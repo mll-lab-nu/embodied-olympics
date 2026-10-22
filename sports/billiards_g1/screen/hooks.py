@@ -19,7 +19,7 @@ import numpy as np
 FORMAT = "eightball"
 ACTION_LEVEL = "low"
 DELAY = 0
-LEVELS = [1, 2, 3]
+LEVELS = [1, 2, 3, 4]                         # 4: the BOSS (eightball.LEVELS)
 REFERENCE = "reference_truth"
 REPLICAS = ["replica"]
 BASELINES = ["greedy_truth", "random", "fixed"]

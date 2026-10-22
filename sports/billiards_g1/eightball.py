@@ -77,7 +77,22 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
     1: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "base", "position": False},
     2: {"aim_sigma_deg": 0.2, "speed_err": 0.03, "select": "plan", "search": "base"},
     3: {"aim_sigma_deg": 0.1, "speed_err": 0.03, "select": "plan", "search": "wide"},
+    # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in the player's own top camera image
+    # (PERCEIVE) and the robot strokes at the table they perceive; level 4 is the BOSS, privileged: the true positions,
+    # the platform's stroke on the true table, the wide search and a finer aim.
+    4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True},
 }
+PERCEIVE = None   # billiards_g1: f(true positions) -> the positions a peer perceives in its top camera image (plugin.py)
+
+
+def view_of(g, level: int):
+    """The game as the scripted opponent of this level sees it: a peer's perceived table (a shallow copy of g with the
+    perceived positions), the BOSS's true one (g itself)."""
+    if LEVELS[level].get("boss") or PERCEIVE is None:
+        return g
+    v = copy.copy(g)
+    v.pos = PERCEIVE(g.pos)
+    return v
 
 
 # ----------------------------------------------------------------------------- rack and physics
@@ -183,7 +198,7 @@ def still(pos: dict) -> dict:
 
 def logged(dec: dict) -> dict:
     """A decision as the logs keep it: a low-level stroke's rows by their count and digest, not in full."""
-    out = {kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in dec.items() if kk != "plan"}
+    out = {kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in dec.items() if kk not in ("plan", "view")}
     if "plan" in dec:
         raw = repr(dec["plan"]).encode()
         out["plan"] = {"rows": len(dec["plan"].get("rows") or []), "sha256": hashlib.sha256(raw).hexdigest()[:16]}
@@ -395,6 +410,8 @@ class Game:
         on8 = self.on_the_8(p)
         call = None if was_break else parse_call(dec["call"])
         called = None if call in (None, "safety") else call          # (ball, pocket)
+        if placed is not None and "view" in dec:              # a peer placed the cue ball itself: it knows where
+            dec = dict(dec, view=dict(dec["view"], cue=(float(placed[0]), float(placed[1]))))
         st = self.stroke(p, dec)
         pos0 = dict(self.pos)
         from_kitchen = self.ball_in_hand == "kitchen" and not was_break     # WPA 3.11 (the break has no such rule)
@@ -1141,12 +1158,24 @@ class Match:
     def follow(self) -> list[dict]:
         recs, voids = [], 0
         while not self.g.done and self.g.turn == 1:
-            d = opponent_decision(self.g, 1, self.level, np.random.default_rng([self.seed, 104729, self.g.k]))
+            view = view_of(self.g, self.level)
+            d = opponent_decision(view, 1, self.level, np.random.default_rng([self.seed, 104729, self.g.k]))
+            if view is not self.g:                           # a peer: its stroke is planned on the table it sees,
+                d = self.legal(dict(d, view=dict(view.pos)))   # and a placement or call its eyes got wrong falls back
             recs.append(self.g.shoot(1, d))
             voids = voids + 1 if recs[-1].get("void") else 0       # a void shot: a new draw next time (k advanced)
             if voids > self.MAX_VOIDS:
                 raise RuntimeError("the physics engine voided the scripted opponent's shot too many times")
         return recs
+
+    def legal(self, d: dict) -> dict:
+        """A peer's decision made legal on the true table: a placement that touches a ball (perception error) gives
+        way to the default placement, then a call of a ball it may not call to safety."""
+        if self.g.check(1, d) and "cue_xy" in d:
+            d = {k: v for k, v in d.items() if k != "cue_xy"}
+        if self.g.check(1, d) and d.get("call") not in (None, "safety"):
+            d = dict(d, call="safety")
+        return d
 
     def shot(self, dec: dict) -> dict:
         return self.g.shoot(0, dec)
