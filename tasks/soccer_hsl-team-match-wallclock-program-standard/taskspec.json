@@ -106,7 +106,7 @@
     "height": 360,
     "history": 1,
     "id": "robot1",
-    "latency_steps": 0,
+    "latency_steps": 10,
     "rate_hz": 50.0,
     "width": 480
    }

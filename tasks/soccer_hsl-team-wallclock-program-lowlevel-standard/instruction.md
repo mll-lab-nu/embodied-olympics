@@ -15,7 +15,7 @@ The winner: more goals after two halves wins (or a 10-goal lead at any time, the
 Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, the motor model, the robot's limits and a released walking policy (optional); nothing else.
 - Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you ten control steps (200 ms of game time) after it is taken.
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.

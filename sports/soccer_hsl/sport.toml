@@ -179,6 +179,11 @@ text = "If your program sends nothing, each robot holds its last row of joint ta
 fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result"]   # no ground truth at either level (Chi 2026-10-21)
 renderer = "mujoco"
 frame_budget_ms = 1500                # three head cameras of 480 x 360 (match, duel): about 0.45 s on a loaded CPU host
+latency_steps = 10                    # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 10, a later one is a render miss), the same for every seat: measured with the
+                                      # Engineer oracle against L1 at x10 (tools/live.py offline, host-1 at load ~40, three
+                                      # 480 x 360 tiles): observation age p50 4, p99 9, max 11 steps (826 observations),
+                                      # so L = ceil(p99) + 1 = 10 (2026-10-21; recalibrate on a dedicated pool)
 columns = 3                           # one tile per own robot, side by side
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them

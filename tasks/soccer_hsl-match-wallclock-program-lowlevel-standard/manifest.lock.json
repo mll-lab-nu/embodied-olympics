@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:2687c8b817e9c2860232b0df899509fc9a7938e10c7f581acac788e7b3d7cfd7",
+   "digest": "sha256:3a82214b1b8b9c0e33864849cfbac1b0d4e45a61986667ae2111284180a41942",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d566d92d27dd6b03f49c14833523d44525b468fa17ea22bf37531388e4fb2d3b",
+   "digest": "sha256:fda7b756f36f9d9ba02f15989fc0c4f6eb1c35d8f5975dadfa49ad28846e18d8",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:79d707776277b28cfffef57ef64003a004aeb5ae3ef574dcb78b070a2128ed97",
+  "digest": "sha256:6e435a4648f12ef326d30e74dd1140e8d86e8f2e1e95b809709017a203a3d07d",
   "path": "instruction.md"
  },
  "private": {
@@ -88,18 +88,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -134,7 +122,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:0ebbfa30ef4519064fa5562ec8531c278785fe6886583992f8a8087aacd66cd3",
+  "digest": "sha256:4178b3b6ab9224b3b68b871ea546b58b7ad20dbd15e19bd55d73fa6562abbe30",
   "path": "taskspec.json"
  }
 }

@@ -15,7 +15,7 @@ The winner: more goals after two halves wins (or a 10-goal lead at any time, the
 Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills; the platform executes each one within the robot's limits.
 - Control: control step 20 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
-- What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you ten control steps (200 ms of game time) after it is taken.
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
