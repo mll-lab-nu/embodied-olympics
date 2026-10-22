@@ -333,10 +333,11 @@ class Scheduler:
         if self.kind == "slurm":
             script = self.batch_script(rdir, name, cpus, mem_mb, time_s, gpus)
             self.tr.write(f"{rdir}/job.sbatch", script, mode="700")
-            out = self.tr.text(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180).strip()
+            r = self.tr.run(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180)
+            out = (r.stdout or b"").decode(errors="replace").strip()
             jid = out.splitlines()[-1].split(";")[0].strip() if out else ""
             if not jid.isdigit():
-                raise SiteError(f"sbatch: no job id ({out[-300:]})")
+                raise SiteError(f"sbatch: no job id ({(out + ' ' + (r.stderr or b'').decode(errors='replace'))[-400:]})")
             return jid
         cmd = (f"cd {shlex.quote(rdir)}\n{self.site.prelude()}\nsetsid nohup {self.site.python} ctl/jobctl.py "
                f"{shlex.quote(rdir)} > status/job.out 2>&1 < /dev/null &\necho $!")
