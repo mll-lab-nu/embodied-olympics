@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c26a107cb3e73d4d166ef766f23f4847bb1c11f3c41638f7610c6a65bc175b87",
+   "digest": "sha256:9598f28475b04df8a465489de2a851d15775121a883a4ec8b9ee71f15ee81b87",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d91d402b7cbf3123f81ed4f9d37053b4ab7f98dd43e9163f3982df7efcb7bcb9",
+   "digest": "sha256:dd22a3714039871ed2b1b5aa99c58ee9816dbe807079868fd7e51af1dc6aa802",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-2+core-0.2"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:0f6bad10c6ac4c7802ef32660016191590ad3187ef49571d629f585fdf4ce9f8",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-2+core-0.2"
