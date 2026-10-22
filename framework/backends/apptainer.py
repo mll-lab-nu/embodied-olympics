@@ -319,11 +319,9 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
-        ctx = Path(task.path) / "environment" / "seat"
-        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"
-        if not ctx.is_dir():
-            raise BackendError("the task has no seat build context (environment/seat)")
-        dk.build_image(ctx, tag, log=self.log)
+        ctx, dockerfile = _seat_context(task)
+        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
+        dk.build_image(ctx, tag, dockerfile, log=self.log)
         s = self.store.ensure(tag)
         sifs["seat"] = s["sif"]
         seat_ident = {"id": s["docker_id"], "repo_digests": s["repo_digests"], "ref": tag, "sif": s["sif"],
@@ -874,6 +872,20 @@ def _whole_cores(cpuset: str, siblings: dict) -> int:
         return len(cpus)
     cores = {tuple(sorted(alloc.parse(v))) for v in siblings.values()}
     return sum(1 for c in cores if c and set(c) <= cpus)
+
+
+def _seat_context(task) -> tuple[Path, str]:
+    """(build context, Dockerfile) of the seat image: the seat service's `build` in the task's compose file (the
+    generator writes either environment/seat or the environment directory itself)."""
+    from . import apptainer_plan as ap  # noqa: PLC0415
+    comp = Path(task.path) / "environment" / "docker-compose.yaml"
+    svcs = (ap.load_compose(comp).get("services") or {})
+    for seat in task.seats:
+        b = (svcs.get(task.services.get(seat)) or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            return (comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile")
+    raise BackendError("the task's compose builds no seat image")
 
 
 def _builtin_kind(ev) -> str:
