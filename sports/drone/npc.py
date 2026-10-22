@@ -134,8 +134,11 @@ def _skill_spec():
 
 PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's cornering speed, 5 m/s, 10 s late
         2: dict(pace=0.9, vmax=15.0, give_s=0.0),      # 0.9 x, 15 m/s, at once
-        3: dict(pace=1.0, vmax=25.0, give_s=0.5, boss=True)}   # BOSS: the reference's own pace, 0.5 s late, and
+        3: dict(pace=1.0, vmax=25.0, give_s=0.5, true_course=True),   # the reference's own pace, 0.5 s late, and
                                                        # the true course (declared asymmetry, sport.toml D11)
+        4: dict(rl=True, weights="rl/l4_v1.npz", course_level=3)}   # the RL racing policy (rl_pilot.py) on the
+                                                       # level-3 circuit: acro commands at either action level; it
+                                                       # reads the true world state (declared asymmetry, D11)
 PEER_EVERY = 3                                         # control steps between its decision points (= D)
 PEER_PROCESS = True                                    # its own process (False: a thread; the same results)
 
@@ -190,7 +193,7 @@ class Courteous(bp.Persistent):
 
 
 def course_truth(seed, level):
-    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): the BOSS level's
+    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): level 3's
     map (its declared asymmetry; it still sees the other drones only through its camera)."""
     gates = R.course(seed, level)
     panels = R.panels_for(gates, seed, level)
@@ -205,11 +208,11 @@ def course_truth(seed, level):
 
 
 def _peer_player(spec, level, action_level, seed, lv=None):
-    """The reference at the level's pace (a new pilot every heat, as the reference makes one); the BOSS level with
+    """The reference at the level's pace (a new pilot every heat, as the reference makes one); level 3 with
     the true course."""
     lv = dict(lv or PEER[int(level)])
     base = bp.OpenReference if action_level == "low" else bp.Reference
-    truth = course_truth(int(seed), int(level)) if lv.get("boss") else None
+    truth = course_truth(int(seed), int(level)) if lv.get("true_course") else None
 
     class PeerReference(base):
         def act(self, view):
@@ -242,11 +245,18 @@ class _PeerBrain:
     """The pilot and its camera, where it plans (its process or a thread)."""
 
     def __init__(self, init):
+        self.rl = None
+        if (init.get("peer") or {}).get("rl"):           # level 4: the RL policy reads the true state, no camera
+            import rl_pilot
+            self.rl = rl_pilot.RLBrain(init)
+            return
         from core.observe import CameraWorker
         self.cam = CameraWorker(init["scene"], init.get("renderer"))
         self.player = _peer_player(init["spec"], init["level"], init["action_level"], init["seed"], init.get("peer"))
 
     def decide(self, job):
+        if self.rl is not None:
+            return self.rl.decide(job)
         st = job["state"]
         p = self.player
         wants = (p.heat != st.get("heat")) or float(st["time_s"]) >= float(p.next_t) - 1e-6
@@ -372,6 +382,7 @@ class PeerPilot:
 
     def __init__(self, level, action_level="low", seed=0):
         self.level, self.action_level, self.seed = int(level), action_level, int(seed)
+        self.rl = bool(PEER.get(self.level, {}).get("rl"))
         self.brain, self.jobs, self.n_jobs = None, [], 0
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "waited_s": 0.0}
         self.heat_no, self.ctl = None, None
@@ -381,7 +392,8 @@ class PeerPilot:
         self.heat_no = world.round_no
         self.timing["dropped"] += len(self.jobs)
         self.jobs = []                                   # (a job still running finishes unused)
-        self.ctl = flyskill.FlyController(_skill_spec()) if self.action_level == "high" else None
+        self.ctl = (flyskill.FlyController(_skill_spec()) if self.action_level == "high" and not self.rl
+                    else None)                         # level 4 sends acro commands at either action level
 
     def control(self, world):
         """The high level: the platform's fly controller's next acro command every 2 control steps (as FlyLayer.tick
@@ -449,12 +461,25 @@ class PeerPilot:
                 self.brain = self._start(match)
             st = match.observe(R.NPC)
             st.update(step=int(k), world="running", seat=R.NPC)
-            render = {"state": match.render_state(), "cams": match.cameras(R.NPC)}
+            if self.rl:                                  # level 4: the true world state, no image
+                job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
+            else:
+                render = {"state": match.render_state(), "cams": match.cameras(R.NPC)}
+                job = {"state": _plain(st), "render": _plain(render)}
             self.n_jobs += 1
             self.timing["jobs"] += 1
             self.jobs.append({"id": self.n_jobs, "k_eff": int(k) + int(match.D), "heat": heat.number,
-                              "fut": self.brain.submit({"state": _plain(st), "render": _plain(render)})})
+                              "fut": self.brain.submit(job)})
         return out
+
+    @staticmethod
+    def _truth(world):
+        """Level 4's privileged facts at this step: the other drone's true position and velocity while it flies."""
+        others = [c for s, c in world.crafts.items() if s != R.NPC and not c.done]
+        if not others:
+            return {"other": None}
+        o = others[0]
+        return {"other": {"position": o.pos().copy(), "velocity": o.vel().copy()}}
 
     def _start(self, match):
         init = {**match.peer_init(), "level": self.level, "action_level": self.action_level, "seed": self.seed,

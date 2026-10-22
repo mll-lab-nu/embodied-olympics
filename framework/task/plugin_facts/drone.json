@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:eac21eae1afcefd1d396a8b546269ab852bf3acee1e22008125f6ed2b23b260c",
+ "source": "sha256:b7920f7b3fdc8a520e64cde080bb7e3478c43f0c2eb3fb2dc78fdd59c6783b8b",
  "sport": "drone",
  "tasks": {
   "drone-duel-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -146,7 +146,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -279,7 +279,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -352,7 +352,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -424,7 +424,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -683,7 +683,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -938,7 +938,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1010,7 +1010,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-9+core-0.2",
+   "revision": "drone-race-10+core-0.2",
    "seats": {
     "A": {
      "actions": [
