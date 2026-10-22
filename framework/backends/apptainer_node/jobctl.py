@@ -125,10 +125,11 @@ class Step(object):
 
     def start(self):
         env = dict(os.environ, EO_R=R, EO_NT=NT, EO_STEP=self.name)
-        if PLAN["scheduler"] != "slurm":         # locally: the GPU the pool ledger reserved for the step, or none
-            env["CUDA_VISIBLE_DEVICES"] = self.spec.get("gpu_devices") or ""
-            if not self.spec.get("gpus"):
-                env.pop("CUDA_VISIBLE_DEVICES")
+        if PLAN["scheduler"] != "slurm":         # locally: the GPU the pool ledger reserved for the step, none for a
+            if not self.spec.get("gpus"):         # step without GPUs (no reservation: the machine's GPUs as they are)
+                env["CUDA_VISIBLE_DEVICES"] = ""
+            elif self.spec.get("gpu_devices"):
+                env["CUDA_VISIBLE_DEVICES"] = self.spec["gpu_devices"]
         out = open(self.log, "ab")
         self.proc = subprocess.Popen(self.argv(), stdout=out, stderr=subprocess.STDOUT, env=env, cwd=R,
                                      start_new_session=True)
