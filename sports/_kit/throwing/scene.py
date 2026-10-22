@@ -5,10 +5,10 @@ at the ends; the boards show the event's name only (spectators' renders may add 
 the kit's default scene ("arena") inside a hall (one tier, walls, a dark roof with trusses and light panels, no sky);
 in the variant "stadium" (dressing(variant=), the sport's sport.toml [observation] scene - the javelin's - or
 $RO_THROWS_SCENE) in the open: two tiers, a ring roof with floodlights along its edge, a city's towers in the haze, a
-sky with clouds (a cube texture) and the competition's people and gear (_crew: judges with flags, the EDM, broadcast
-camera rigs). On the infield the throwing circle (concrete, white rim, the white lines that mark its halves, on a
-synthetic apron) with the cage of the discus and the hammer (netting on steel posts, World Athletics' U shape) or the
-runway and arc (with the lines at its ends, TR 32.9), the sector lines, an arc every tenth of the
+sky with clouds (a cube texture), for spectators also the competition's people and gear (_crew: judges with flags, the
+EDM, broadcast camera rigs). On the infield the throwing circle (concrete, white rim, the white lines that mark its
+halves, on a synthetic apron) with the cage of the discus and the hammer (netting on steel posts, World Athletics' U
+shape) or the runway and arc (with the lines at its ends, TR 32.9), the sector lines, an arc every tenth of the
 venue's reach (10 m for reach_m 100) with its distance painted on the grass and on an upright board beside both sector
 lines, two windsocks on poles beside the sector, and a magenta peg at the thrower's last landing. A fill light
 softens the sun's shadows. Plus the two cameras of the athlete on turn. Nothing orange or magenta (the windsocks' and
@@ -142,15 +142,16 @@ def title(event: str) -> str:
 
 
 def dressing(venue, variant: str | None = None, event: str = "", default: str | None = None,
-             marks: tuple = ()) -> tuple:
+             marks: tuple = (), crew: bool = False) -> tuple:
     """(asset XML, worldbody XML, texture files, touch-up) of everything the venue looks like, in the scene `variant`
     (variant_of: an argument, else $RO_THROWS_SCENE, else the sport's `default`, else DEFAULT), the boards showing
-    `event`'s name (title()); `marks` (lines of text) on the video boards too: spectators' renders of a recorded match
-    only (the match's scene never has them: a texture cannot follow the match)."""
+    `event`'s name (title()). For spectators only (never the players' images: Sport.spectator_scene, showcase renders):
+    `crew` draws the competition's people and gear in the open stadium (_crew), `marks` (lines of text: a recorded
+    match's marks) go on the video boards (a texture cannot follow a match)."""
     v = variant_of(variant, default)
     body = LIGHTS[v] + [_track(), _bowl(v), _boards(v), _scoreboards(v), _hall() if v == "arena" else _skyline()]
     body += [_infield(venue), _cage(venue), _sector(venue), _markers(venue), _windsocks(venue), _peg()]
-    if v == "stadium":
+    if crew and v == "stadium":
         body.append(_crew(venue))
     files = {**textures.files(v, title(event)), **textures.distances(_distances(venue))}
     if marks:

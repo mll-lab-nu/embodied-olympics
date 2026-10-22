@@ -583,10 +583,15 @@ class ThrowSport:
                           level=1)
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 
-    def scene(self, cfg):
+    def scene(self, cfg, crew: bool = False):
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene)
+        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core/spectator.py): the match scene and, in the open stadium, the competition's
+        people and gear (scene._crew: spectators only, the players' images stay light)."""
+        return self.scene(cfg, crew=True)
 
     def spec(self, cfg, seat, match):
         """The structured part of /spec: the cameras (pose and intrinsics), the windsocks' mouths, the robot (joints,
