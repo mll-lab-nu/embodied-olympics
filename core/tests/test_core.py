@@ -841,7 +841,7 @@ def _calls(pattern, gap=5.0, dur=4.0, wait_after_fail=0.5):
 
 
 def test_api_errors_recovered_only_is_valid():
-    """core 0.2.33: recovered transient errors are only recorded; 6 drops (STUNTCAR Big Air L3, 10-17) and 50 are
+    """core 0.2.33: recovered transient errors are only recorded; 6 drops (the stunt-car Big Air L3, 10-17) and 50 are
     valid."""
     from core.metering.api_errors import MAX_TRANSIENT_API_ERRORS, classify_calls
     six = classify_calls(_calls("o" * 57 + "xoxoxoo" + "xoxoxo"))
