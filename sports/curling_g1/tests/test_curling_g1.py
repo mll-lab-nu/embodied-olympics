@@ -754,3 +754,53 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     d0 = m.state_digest()
     first = m.spectator_frames()
     assert m.state_digest() == d0 and sum(f["qpos"] != render.READY_QPOS for f in first) > 30
+
+
+def test_scripted_levels_and_the_boss():
+    """The scripted team's levels are curling.LEVELS 1-4 (the plugin refuses any other). Levels 2 and 3 open an end
+    without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
+    scatter is drawn from its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the
+    record keeps the draw), the player's scatter and level 3's are not; its play is deterministic and each of its
+    plans takes well under 10 s."""
+    import time
+    import numpy as np
+    assert sorted(C.LEVELS) == [1, 2, 3, 4]
+    for bad in (-1, 5):
+        try:
+            SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",
+                                    action_level="high", level=bad))
+        except ValueError:
+            continue
+        raise AssertionError(f"level {bad} accepted")
+    ctx = {"d": 0, "end": 0, "hammer": 0, "k": 0, "left_me": 5, "left_opp": 5}
+    for lv in (2, 3):
+        assert C.opponent_plan(C.Sheet(1.0), lv, False, 5, fgz=True, ctx=ctx)["kind"] == "guard", lv
+
+    def play(level):
+        m = C.Match(level, 1.012)
+        m.L["seed"], m.hammer = 11, 0                          # the scripted team throws the first stone
+        slow = 0.0
+        while not m.done and m.end < 2:
+            t0 = time.time()
+            m.run_to_decision()
+            slow = max(slow, time.time() - t0)
+            if not m.done and m.end < 2:
+                m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4 * (m.k % 3 - 1), "spin": "ccw"})
+        return m, slow
+
+    m, slow = play(4)
+    assert slow < 10.0, slow
+    n_boss = 0
+    for r in m.log:
+        n = r["sid"] - 5 * r["team"]
+        z = np.random.default_rng([11, r["end"], r["team"] + 1, n]).standard_normal(2)
+        drawn = [float(z[0] * C.PLAYER_NOISE["speed"]), float(z[1] * C.PLAYER_NOISE["angle_deg"])]
+        if r["team"] == 1:
+            assert r["noise"] == [0.0, 0.0] and r["noise_cancelled"] == drawn, r
+            n_boss += 1
+        else:
+            assert r["noise"] == drawn and "noise_cancelled" not in r, r
+    assert n_boss == 10
+    assert play(4)[0].state_sha() == m.state_sha()             # deterministic
+    m3, _ = play(3)
+    assert all("noise_cancelled" not in r and r["noise"] != [0.0, 0.0] for r in m3.log)

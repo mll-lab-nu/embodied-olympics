@@ -25,7 +25,7 @@ planners aim from the release point of the release model (release_point); the sk
 Hidden ice (revision curling-3, 2026-10-11): the deceleration is a(v) times the ice's deceleration scale kd, the same
 for both teams and fixed for a match, drawn per match seed from KD_RANGE (plugin.ice_kd: core.rng stream "ice"); the
 players are told the law and the range, not kd. kd = 1 is the FCV1 ice above. The scripted team plays on the true ice
-(sport.toml deviation D8).
+(sport.toml deviation D8). Level 4, the BOSS (boss.py), also reads its execution scatter's draw and cancels it (D11).
 
 Everything is plain Python floats with a fixed operation order, so a match replays bit-exactly in a fresh process.
 """
@@ -77,11 +77,18 @@ PLAYER_NOISE = {"speed": 0.004, "angle_deg": 0.03}
 LEVELS = {   # seed: the level's default instance; MATCH_SEED (env) selects another instance of the same level
     1: {"seed": 7101, "speed": 0.020, "angle_deg": 0.08, "guards": False},
     # curling-4 (2026-10-12): level 2 is level 3's planner with a larger execution error (until curling-3 it was
-    # level 1's one-step greedy plan with more candidates, which a takeout-only program beat 16 times in 20)
+    # level 1's one-step greedy plan with more candidates, which a takeout-only program beat 16 times in 20).
+    # 2026-10-21 (opponents rework): w_guard 0.3 -> 0.8 at levels 2 and 3, so without the hammer they play centre
+    # guards (at 0.3 a draw into the house always ranked above a guard, so no guard reached the lookahead, and the
+    # takeout-only program won 46 % / 42 % of levels 2 / 3: ideal release, true stones, seeds 1-400)
     2: {"seed": 7202, "speed": 0.010, "angle_deg": 0.05, "guards": True, "lookahead": True,
-        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.3, "w_house": 0.1},
+        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     3: {"seed": 7303, "speed": 0.006, "angle_deg": 0.035, "guards": True, "lookahead": True,    # curling-3
-        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.3, "w_house": 0.1},
+        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
+    # cancelled (it reads the draw before it throws: Match._throw)
+    4: {"seed": 7404, "speed": 0.004, "angle_deg": 0.03, "guards": True, "boss": True, "cancels_noise": True,
+        "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
 
@@ -552,7 +559,11 @@ def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STON
     noise, and it does not look ahead. It aims and simulates on the true ice (sheet.kd; deviation D8). Levels 2 and 3
     (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3; they differ only in the
     execution noise (curling-4; until curling-3 level 2 was level 1's greedy choice among more candidates, the
-    `guards` branch of opponent_candidates, kept for a level without lookahead)."""
+    `guards` branch of opponent_candidates, kept for a level without lookahead). Level 4, the BOSS
+    (LEVELS[level]["boss"]): boss.plan, whose plan carries its throw ("throw": speed, angle, spin)."""
+    if LEVELS[level].get("boss") and ctx is not None:
+        import boss                                    # level 4 only (it imports the reference's model of the laws)
+        return boss.plan(sheet, ctx, fgz, LEVELS[level])
     if LEVELS[level].get("lookahead") and ctx is not None:
         return plan_l3(sheet, ctx, sid, fgz, LEVELS[level])
     best, bv = None, -1e9
@@ -620,7 +631,8 @@ def value_l3(stones: list[dict], ctx: dict, k_last: int, cfg: dict | None = None
     phi0 = cfg.get("phi0", 1.0)                 # early in the end a stone in the house is worth less (it will be hit)
     # tuned against the reference (research/rerun/curling_v3, 2026-10-11): w_guard >= 0.5 makes it guard about twice
     # a match and the reference then wins ~12%; top 5 with the minimax reply ~26%; this setting ~51% (both hammer
-    # orders, 80 matches), 27.5% with the official hammer order (level 2: 45%, 37.5%)
+    # orders, 80 matches), 27.5% with the official hammer order (level 2: 45%, 37.5%). 2026-10-21: levels 2 and 3
+    # take w_guard 0.8 (LEVELS), against the strengthened reference of builtin_players (its search plays around guards)
     phi = phi0 + (1.0 - phi0) * (k_last + 1) / (2 * N_STONES)
     own = [dist_tee(s["x"], s["y"]) for s in stones if s["team"] == 1 and in_house(s["x"], s["y"])]
     opp = [dist_tee(s["x"], s["y"]) for s in stones if s["team"] == 0 and in_house(s["x"], s["y"])]
@@ -830,6 +842,9 @@ class Match:
     def _throw(self, team: int, cmd: dict, meta: dict) -> dict:
         """One stone of `team` by `cmd` (a deliver or a throw command, see deliver above) with the team's noise."""
         noise = self._noise(team)
+        drawn = None
+        if team == 1 and self.L.get("cancels_noise"):  # the BOSS reads its draw and cancels it (boss.py, D11)
+            drawn, noise = noise, (0.0, 0.0)
         fe = 1.0 if self.frames_cb is not None else None
         sid = self.stone_id(team)
         rel = self.deliver(team, cmd, noise, self.sensor_key(team))
@@ -843,6 +858,8 @@ class Match:
                "noise": list(noise), "spin": rel.get("spin"), "release": _small(rel), "collisions": ev["collisions"],
                "removed": [list(r) for r in ev["removed"]], "fgz_violation": bool(ev.get("fgz_violation")),
                "t": ev["t"], **meta}
+        if drawn is not None:
+            rec["noise_cancelled"] = list(drawn)
         if self.frames_cb is not None:
             self.frames_cb(ev["frames"], rec, self)
         self.log.append(rec)
@@ -885,7 +902,7 @@ class Match:
         is_last = self.stones_left(1) == 1 and self.hammer == 1
         plan = opponent_plan(self.sheet, self.level, is_last, self.stone_id(1), fgz=self.k < FGZ_STONES,
                              ctx=self.context())
-        v, ang, spin = plan_to_throw(plan, self.kd)
+        v, ang, spin = plan["throw"] if "throw" in plan else plan_to_throw(plan, self.kd)
         return self._throw(1, {"type": "throw", "speed": v, "angle": ang, "spin": spin}, {"plan": plan["kind"]})
 
     def run_to_decision(self, stop_at_end: bool = False) -> list[dict]:
