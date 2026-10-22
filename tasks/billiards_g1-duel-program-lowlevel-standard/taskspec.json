@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "stop",
-   "text": "If you do not act, nothing moves; your chess clock runs on your turn."
+   "text": "the safe action: if you do not act, nothing moves and your chess clock runs on your turn (out of time: you lose the match); a stroke command is played whole, and a stroke that does not reach the cue ball within 10 s, or a robot that falls, is a shot-clock foul (D16); between your strokes the robot is not driven (it is teleported to the next stance)"
   }
  },
  "action_layer": "joint",

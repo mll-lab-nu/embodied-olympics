@@ -299,9 +299,9 @@ digest = "sha256:f73dc717550c8fb702d5e269854bd387cd2c6c94a54d9853ec93191e179aa89
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-duel-program-lowlevel-standard"
-digest = "sha256:b261e652deb4513b5dae209b5192e594c3276a07e320e32ea795a5cf091a9d5a"
+digest = "sha256:d20ef0c73e680a8cf3cb1378f6a3f98f016da1402d8788ca470c1186253090b5"
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-eightball-program-lowlevel-standard"
-digest = "sha256:bdf9088821013ff082a922cf17ae27bc46e054713c5bb0119bfc9773a03d5e14"
+digest = "sha256:eb2b3fd3161d748aeac71c0e3445b828e3ae1b0e4d69f5e7dc6c052d3caecde0"
 

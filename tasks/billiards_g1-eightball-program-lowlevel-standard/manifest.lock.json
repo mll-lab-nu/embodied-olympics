@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:cb71e3bb38c0b93a5a6dc28dcb371fd509abe585c0b4d061d37eaaf0dd9373e1",
+   "digest": "sha256:171163f5158ab80e8ea0878d7a78e1a7611d62832d4a6dd8752458336cc36075",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-2"
   },
@@ -34,7 +34,7 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7f42b6b8c2cda0b65e28b8f6704898429500f4d3e53911820269a5d37d9371f7",
+   "digest": "sha256:ef27987b1f69ee2221d3094aef474df8203fb58b4d9a8a0b37f9239bac0d4b6f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-2"
   },
   "world_decl": {
-   "digest": "sha256:1ebaf7baf4604ceb556249ea630e6dfa352302bda92fb81e33009c588ac4c571",
+   "digest": "sha256:cee90620c4c5d03551facc0c36ba2183126278c671c47ae70835a8ed69efede3",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-2"
   },
   "world_plugin": {
-   "digest": "sha256:4bab254a3ae5be7c072944c8042d7e5ab71d4dd5a4048bcb36e5207544efc762",
+   "digest": "sha256:f27bda6c7b14d1e940173b5ed1067c5b346b41bbecb567cce3aeaec76d6b22a2",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-2"
   }
@@ -77,7 +77,7 @@
    },
    {
     "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "sensors.cameras[top].rate_hz",
@@ -114,7 +114,7 @@
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:ad6b50457d306d387581283c49b86bf21730ecc17fb9e1cde0e861333f75c99a",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-2"
@@ -122,7 +122,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:d990b5bb979ad64653a750206e61f12943930f01df5b83288a8bc7bc42cfd605",
+  "digest": "sha256:1cb8e4e1a8391bff3449764cdd07baec3dc11edc2dea232ef607bcf679914b26",
   "path": "taskspec.json"
  }
 }

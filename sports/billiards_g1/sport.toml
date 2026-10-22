@@ -203,6 +203,7 @@ max_platform_s = 2400                 # + the scripted opponent's turns: at most
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn
 start_timeout_s = 1800
+failure_rule = "the safe action: if you do not act, nothing moves and your chess clock runs on your turn (out of time: you lose the match); a stroke command is played whole, and a stroke that does not reach the cue ball within 10 s, or a robot that falls, is a shot-clock foul (D16); between your strokes the robot is not driven (it is teleported to the next stance)"
 
 [observation]
 fields = ["shot_number", "balls_on_table", "cue_ball_on_table", "breaker", "your_group", "opponent_group",
