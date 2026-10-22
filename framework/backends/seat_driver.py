@@ -4,7 +4,8 @@ no Harbor package).
 
     python -m framework.backends.seat_driver SPEC.json
 
-SPEC (written by ComposeBackend into the Run's platform/seats/<seat>/spec.json; no secret in it): seat, container,
+SPEC (written by ComposeBackend into the Run's platform/seats/<seat>/spec.json, by ApptainerBackend into the seat's
+driver directory, its container then "unix:<the seat's exec channel>"; no secret in it): seat, container,
 service, user, import_path, model_name, kwargs, instruction_file, logs_dir, status_dir, setup_timeout_s, session_id.
 
 1. setup: the adapter's setup() through a SeatEnvironment on the seat's container: its harness installed (system
@@ -68,12 +69,13 @@ def agent_info(agent) -> dict:
 
 
 async def drive(spec: dict, stdin=None) -> int:
-    from framework.backends.seat_env import SeatEnvironment  # noqa: PLC0415
+    from framework.backends.seat_env import environment_for  # noqa: PLC0415
 
     status = Path(spec["status_dir"])
     status.mkdir(parents=True, exist_ok=True)
     log = logging.getLogger(f"eo.seat.{spec['seat']}")
-    env = SeatEnvironment(spec["container"], spec.get("service") or "", default_user=spec.get("user"))
+    # docker exec on ComposeBackend; the seat's exec channel (container "unix:<socket>") on ApptainerBackend
+    env = environment_for(spec["container"], spec.get("service") or "", default_user=spec.get("user"))
     setup = {"seat": spec["seat"], "import_path": spec["import_path"], "model_name": spec.get("model_name"),
              "python": sys.version.split()[0], "started_at": _utc(time.time())}
     try:
