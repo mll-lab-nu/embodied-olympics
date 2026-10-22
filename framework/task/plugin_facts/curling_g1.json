@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b131bbb276c49e0bb2d232e6602dd50b537aa30e32c5b13acaa536c3f5b8a7ce",
+ "source": "sha256:2f1398ae7f3c42eb1a5d050e646eb10ba13a534cf1adb6cfe0c83e9445b772a6",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-4",
+   "revision": "curling_g1-6",
    "seats": {
     "A": {
      "actions": [
@@ -40,6 +40,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",
@@ -94,6 +95,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",
@@ -130,7 +132,7 @@
    "layer_level": "high",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-4",
+   "revision": "curling_g1-6",
    "seats": {
     "A": {
      "actions": [
@@ -159,6 +161,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",
@@ -213,6 +216,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",
@@ -249,7 +253,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-4",
+   "revision": "curling_g1-6",
    "seats": {
     "A": {
      "actions": [
@@ -278,6 +282,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",
@@ -314,7 +319,7 @@
    "layer_level": "high",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-4",
+   "revision": "curling_g1-6",
    "seats": {
     "A": {
      "actions": [
@@ -343,6 +348,7 @@
       "actions",
       "cameras",
       "collisions",
+      "delays",
       "deliver",
       "delivery",
       "duel_format",

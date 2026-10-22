@@ -26,20 +26,21 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 
 | File | What it is |
 |---|---|
-| `sport.toml` | declarations: deviations D1-D10, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors), exploits E1-E21, tasks |
-| `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release) |
+| `sport.toml` | declarations: deviations D1-D12, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors, delays), exploits E1-E24, the practice world (`[devworld]`: opponents none and self; `[package]`: the public files), the bounds (`[termination]`, `[timing]` failure_rule), tasks |
+| `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release); the practice world (`practice_config`: opponent none = `EmptySheet`, self = a duel world; `place_stones`; `practice_truth`) |
 | `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`planned_release_s`, `cut_s`) |
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check) |
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables |
-| `curling.py` | FCV1 ice times kd, collisions, rules, the scripted team (levels 1-3, its throws through the skill), `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone) |
+| `curling.py` | FCV1 ice times kd, collisions, rules, `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone; `Match(level, kd)` builds the scripted team, `Match(None, kd)` has none) |
+| `curling_opponent.py`, `boss.py` | the official scripted team, levels 1-4 (its throws through the skill; level 4 the BOSS, D11); private (`[package] private_official`): never in the practice sandbox or a practice world |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two camera poses and the G1 (drawn only: it waits at the side of the sheet, outside both cameras' views; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`, and the stone's travel in a travel view); two scenes: the match's (the players' images, the core's replay video) and `Renderer`'s (its replay videos: the same, the ice reflecting the hall) |
 | `scenery.py`, `scenery_tex.py`, `scene/` | the venue round the sheet (drawing only), laid out as a televised championship: five sheets A-E (dividers, lettered end boards), the rink's dasher boards, a scoreboard over each end of every sheet (a static layout), end video boards and a centre-hung scoreboard, broadcast camera positions, the officials' table, stands with spectators, a truss ceiling with LED lamp rows; "CURLING" its only word, no emblem or sponsor; `python3 scenery_tex.py` writes the textures `scene/*.png` |
 | `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 76.8 %, L3 70.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin); `OpenReference` (the low tasks' oracle) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
-| `screen/` | screening hooks (high level) and the C stepping loop |
+| `screen/` | screening hooks (high level) and the C stepping loop; `platform_time.py`, the platform's wall time per act (`[termination] max_platform_s`) |
 | `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
-| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control) |
+| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py`, `tests/test_practice.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control); the practice world, the bounds and the failure rule (E22-E24) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.

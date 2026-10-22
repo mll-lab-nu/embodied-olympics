@@ -41,6 +41,7 @@ for p in (SPORT_DIR, *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1]) if (q
         sys.path.insert(0, str(p))
 
 import curling as CURL  # noqa: E402
+import curling_opponent as OPP  # noqa: E402  (the scripted team: private, as this evaluator)
 import plugin as P  # noqa: E402
 import refcheck  # noqa: E402
 from core import local  # noqa: E402
@@ -254,11 +255,11 @@ def spread(items: list, n: int) -> list:
 
 def standing_lines(m) -> list[dict]:
     """The scripted team's draws and guards as the match's ice makes them (its planner's standing lines on a bare sheet,
-    curling.l3_candidates): the matches themselves seldom throw a guard (none in 20 matches), but the game asks the
-    skill for them."""
+    curling_opponent.l3_candidates): the matches themselves seldom throw a guard (none in 20 matches), but the game
+    asks the skill for them."""
     kd = m.g.kd
     out = []
-    for c in CURL.l3_candidates(CURL.Sheet(kd), m.g.context(), False, False):
+    for c in OPP.l3_candidates(CURL.Sheet(kd), m.g.context(), False, False):
         t = CURL.plan_to_throw(c, kd)
         if t is not None and c["kind"] in ("draw", "guard"):
             out.append({"speed": t[0], "angle": t[1], "spin": t[2]})

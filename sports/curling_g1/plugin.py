@@ -52,7 +52,7 @@ import render
 import skill_api
 import skill as SK
 from core.rng import stream
-from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, check_command
+from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
@@ -229,23 +229,36 @@ def starter(cfg) -> str:
     return first if toss == 0 else D.OTHER[first]
 
 
+class EmptySheet(C.Match):
+    """The practice world without an opponent (practice opponent "none"): only your own stones are thrown; the other
+    team's turns pass (heard as passes, as a forfeited stone is), so every act is one throw of yours, as in the match.
+    It has no scripted team (level None): curling_opponent.py is never imported."""
+
+    def opponent_throw(self):
+        return self._pass(1, "no opponent (practice)")
+
+
 class CurlingMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0
         self.single = len(cfg.side_list()) == 1
+        practice = (cfg.params or {}).get("practice") or {}     # practice worlds only (practice_config); {} in a match
         if self.single:
-            level = int(cfg.level or 1)
-            if level not in C.LEVELS:
-                raise ValueError(f"opponent level must be one of {sorted(C.LEVELS)}")
-            self.g = C.Match(level, ice_kd(cfg))
+            if practice.get("opponent") == "none":
+                self.g = EmptySheet(None, ice_kd(cfg))
+            else:                                            # the official scripted team (curling_opponent.py, private;
+                self.g = C.Match(int(cfg.level or 1), ice_kd(cfg))   # a bad level: ValueError)
             self.g.deliver = make_deliver(cfg)
             self.g.L["seed"] = int(cfg.seed)                 # the execution noise of both teams
-            self.g.hammer = self.hammer1 = match_hammer(cfg)  # D6: the coin toss for the hammer in end 1
+            hammer = practice.get("hammer_end_1")            # practice: who has the hammer, if the player chose
+            self.g.hammer = self.hammer1 = (match_hammer(cfg) if hammer is None     # D6: the coin toss for end 1
+                                            else 0 if hammer == "you" else 1)
             self.g.run_to_decision()                         # the scripted team's stones before the player's first
             self.team = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         else:
-            self.g = D.Duel(int(cfg.seed), starter(cfg), ice_kd(cfg))
+            first = practice.get("throws_first") or starter(cfg)   # practice ("self"): who throws first, if chosen
+            self.g = D.Duel(int(cfg.seed), first, ice_kd(cfg))
             self.g.deliver = make_deliver(cfg)
             self.team = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
@@ -421,7 +434,7 @@ class CurlingMatch(MatchBase):
         if not hasattr(self, "_rec"):
             g, out = self.g, []
             if self.single and g.log:
-                twin = C.Match(g.level, g.kd)
+                twin = type(g)(g.level, g.kd)
                 twin.L["seed"], twin.hammer = g.L["seed"], self.hammer1
                 rec = render.Recorder(twin, make_deliver(self.cfg))
                 twin.run_to_decision()
@@ -463,6 +476,81 @@ class CurlingMatch(MatchBase):
                        stone_share={"A": stone_share(g.score[0], g.score[1]), "B": stone_share(g.score[1], g.score[0])},
                        delivery_faults={"A": faults[0], "B": faults[1]})
         return out
+
+
+# ---------------------------------------------------------------------------------------------- the practice world
+PRACTICE_SEED0 = 1_000_000              # practice seed S runs the world of seed 1 000 000 + S (official: < 1 000 000)
+PRACTICE_OPPONENTS = ("none", "self")   # sport.toml [devworld] opponents: public content only (decided 10-21): the
+                                        # empty sheet, self-play; never a scripted level (L1-L4 are official opponents)
+SET_KEYS = ("stones", "hammer", "throw_in_end")
+
+
+def _num(v, what):
+    if not _finite(v):
+        raise Refused(f"{what} must be a finite number")
+    return round(float(v), 6)
+
+
+def place_stones(m, seat, body):
+    """/set and the /new scene (sports/curling's, unchanged): the stones in play become exactly `stones` (at rest, no
+    spin), and it is your throw. The placed stones count as stones already thrown in this end, so the throw in the end
+    is the first one at which you throw and each team has thrown at least as many stones as it has placed (or the
+    `throw_in_end` you name, if that holds too). Returns nothing derived from the sheet: the reply is {"ok": true}
+    (look with /observe)."""
+    if not m.single:
+        raise Refused("stones can be placed only in a one-seat practice world (opponent none)")
+    extra = sorted(set(body) - set(SET_KEYS) - {"id"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra}; /set takes {list(SET_KEYS)}")
+    g = m.g
+    if g.done:
+        raise Refused("this practice world's match is over: open a new one (/new)", 409)
+    stones = body.get("stones")
+    if not isinstance(stones, list) or len(stones) > 2 * C.N_STONES:
+        raise Refused(f"stones must be a list of at most {2 * C.N_STONES} stones "
+                      "[{\"team\": \"you\"|\"opponent\", \"x\": m, \"y\": m}, ...] ([] = an empty sheet)")
+    hammer = body.get("hammer", "you" if g.hammer == 0 else "opponent")
+    if hammer not in ("you", "opponent"):
+        raise Refused("hammer must be you or opponent")
+    placed, count = [], {0: 0, 1: 0}
+    for i, st in enumerate(stones):
+        if not isinstance(st, dict) or set(st) - {"team", "x", "y"} or st.get("team") not in ("you", "opponent"):
+            raise Refused(f"stones[{i}] must be {{\"team\": \"you\"|\"opponent\", \"x\": m, \"y\": m}}")
+        x, y = _num(st.get("x"), f"stones[{i}].x"), _num(st.get("y"), f"stones[{i}].y")
+        if abs(x) + C.R >= C.HALF_W or y - C.R > C.BACK_Y or y < C.HOG_Y + C.R:
+            raise Refused(f"stones[{i}] is not in play: it must lie completely beyond the far hog line "
+                          f"(y >= {C.HOG_Y + C.R:.3f}), not completely beyond the back line (y <= {C.BACK_Y + C.R:.3f}) "
+                          f"and clear of the side lines (|x| < {C.HALF_W - C.R:.3f})")
+        for j, (_, _, x2, y2) in enumerate(placed):
+            if math.hypot(x - x2, y - y2) < 2 * C.R:
+                raise Refused(f"stones[{i}] overlaps stones[{j}] (centres closer than {2 * C.R:.2f} m)")
+        t = 0 if st["team"] == "you" else 1
+        count[t] += 1
+        placed.append((t, count[t] - 1, x, y))
+    if max(count.values()) > C.N_STONES or count[0] >= C.N_STONES:
+        raise Refused(f"at most {C.N_STONES} stones per team, and at most {C.N_STONES - 1} of yours (you still throw)")
+    h = 0 if hammer == "you" else 1
+    first = 1 - h
+
+    def fits(k):                                       # your throw at k, every placed stone already thrown by k
+        thrown = {first: (k + 1) // 2, 1 - first: k // 2}
+        return (k % 2 == 0) == (first == 0) and all(thrown[t] >= count[t] for t in (0, 1))
+
+    want = body.get("throw_in_end")
+    if want is not None:
+        if isinstance(want, bool) or not isinstance(want, int) or not 1 <= want <= 2 * C.N_STONES:
+            raise Refused(f"throw_in_end must be an integer 1-{2 * C.N_STONES}")
+        if not fits(want - 1):
+            raise Refused("throw_in_end does not fit: it must be one of your throws (teams alternate, the team without "
+                          "the hammer first) and each team must have thrown at least the stones it has in play")
+        k = want - 1
+    else:
+        k = next(k for k in range(2 * C.N_STONES) if fits(k))
+    sheet = C.Sheet(g.kd)
+    sheet.stones = [{"id": t * C.N_STONES + n, "team": t, "x": x, "y": y, "vx": 0.0, "vy": 0.0, "w": 0.0, "a": 0.0}
+                    for t, n, x, y in placed]
+    g.sheet, g.k, g.hammer = sheet, k, h
+    return {"ok": True}
 
 
 class ThrowLayer(LowLayer):
@@ -554,7 +642,8 @@ class Curling:
                  "stones_per_team_per_end": C.N_STONES, "free_guard_zone_stones": C.FGZ_STONES,
                  "your_colour": COLOUR[t], "opponent_colour": COLOUR[1 - t]}
         if single:
-            match.update(opponent="scripted computer team", opponent_level=m.g.level,
+            match.update(opponent=("scripted computer team" if m.g.opponent is not None else
+                                   "none (a practice world: the other team's turns pass)"), opponent_level=m.g.level,
                          hammer_end_1="you" if m.hammer1 == 0 else "opponent",
                          throws_first_in_end_1="opponent" if m.hammer1 == 0 else "you",
                          coin_toss="the team with the hammer in end 1 is drawn from the seed (R5(a)); the other team "
@@ -585,6 +674,65 @@ class Curling:
                                  "sends its own deliver commands); a throw of this form is one optional way to "
                                  "structure it")
         return out
+
+    # ------------------------------------------------------------ the practice hooks (core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene=None, first=None):
+        """The practice world of `seat` on seed 1 000 000 + S (its ice kd drawn like a match's from that seed, never
+        the match's; deviation D8), at the task's action level, every throw the G1's delivery as in the match.
+        Opponents (public content only, decided 10-21; no scripted level, the BOSS never): "none", a one-seat `match`
+        world (you are yellow) whose other team never throws (its turns pass), so every act is one throw of yours;
+        "self", a `duel` world of seats A (yellow) and B (red), both yours. Who throws first in end 1: `first` (or
+        scene.first): "you" / your seat, or "opponent" / any other seat; default the coin toss of the practice seed."""
+        if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
+            raise Refused(f"seed must be an integer 0-{PRACTICE_SEED0 - 1}")
+        if opponent not in PRACTICE_OPPONENTS:
+            raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)} (the official scripted team, any of its "
+                          "levels, is not available in practice)")
+        first = first if first is not None else (scene or {}).get("first")
+        if first is not None and not isinstance(first, str):
+            raise Refused("first must be you, opponent or a seat")
+        practice = {"opponent": opponent}
+        base = dict(sport=cfg.sport or self.name, seed=PRACTICE_SEED0 + seed, action_level=cfg.action_level,
+                    play=cfg.play, renderer=cfg.renderer)
+        if opponent == "self":
+            me = seat if seat in D.SIDES else "A"
+            if first is not None:
+                practice["throws_first"] = {"you": me, "opponent": D.OTHER[me], **{x: x for x in D.SIDES}}.get(first)
+                if practice["throws_first"] is None:
+                    raise Refused("first must be you, opponent, A or B")
+            return MatchConfig(format="duel", seats=D.SIDES, first=me, level=None, params={"practice": practice},
+                               **base)
+        if first is not None:
+            practice["hammer_end_1"] = "opponent" if first in ("you", seat) else "you"
+        return MatchConfig(format="match", seats=(seat,), level=None, params={"practice": practice}, **base)
+
+    def practice_seats(self, cfg_practice, seat):
+        """The seats you drive: yours ("none"), both ("self")."""
+        return tuple(cfg_practice.seats) if cfg_practice.format == "duel" else (seat,)
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: {"first"?} (practice_config) plus the /set fields; with "stones" the stones are placed."""
+        rest = {k: v for k, v in (scene or {}).items() if k != "first"}
+        if rest:
+            place_stones(match, seat, rest)
+
+    def practice_set(self, match, seat, body):
+        return place_stones(match, seat, body if isinstance(body, dict) else {})
+
+    def practice_truth(self, match, seat):
+        """The fully open practice (package 1): a practice world's ground truth, never in a match (the match's kd and
+        release stay hidden): every stone (id, team 0 = yellow, position, velocity, angle, spin), the practice ice's
+        deceleration scale kd, the end, the throw in the end, the score, the hammer and each team's last release (the
+        stone's actual state at the release line and the delivery's fault: what the sensors never show)."""
+        g = match.g
+        keys = ("id", "team", "x", "y", "vx", "vy", "a", "w")
+        last = {}
+        for r in g.log:
+            if "release" in r:
+                last[r["team"]] = r["release"]
+        return {"stones": [{k: st.get(k) for k in keys if k in st} for st in g.sheet.stones],
+                "kd": float(g.kd), "end": g.end, "throw_in_end": g.k, "score": list(g.score), "hammer": g.hammer,
+                "last_release": {str(t): dict(v) for t, v in sorted(last.items())}}
 
     def players(self):
         import builtin_players as bp

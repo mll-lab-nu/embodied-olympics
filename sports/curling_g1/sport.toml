@@ -168,11 +168,32 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your toolkit is /opt/robot/toolkit.toml: the delivery's own model, /opt/robot/delivery.xml (the ice, your G1 in the slide pose with the stone's handle in its right hand and a palm pad in its left, the stone with its floating grip; keyframe start: settled in the hack) with its numbers /opt/robot/slide.json, and /opt/robot/lib/slide.py, which runs a deliver command in your own MuJoCo exactly as the match does (the ice's friction law, the locked legs, the upper body on the robot library's servo, the release at y = 8.5 m, the faults); /opt/robot/robot_only.xml (the robot alone, a site grip at the handle) for the IK library /opt/robot/bodies/control/kinematics.py; MuJoCo at the simulator's version and the robot library as the simulator has it (/opt/robot/bodies). There is no throw skill and no calibration at this level: your program sends its own deliver commands (open robot control); a throw.py of the skill contract (game spec skill_contract) is an optional diagnostic, not scored"
 
 [timing]
-clock_s = 3600                        # each player's chess clock, running only on its own turn; an act's service time
-                                      # counts (the robot's delivery, about 0.8-2 s, and in the match format the scripted
-                                      # team's turn: its planning and delivery)
+clock_s = 3600                        # each player's chess clock, running only on its own turn (its thinking, its reviews,
+                                      # its practice on its turn); the service time of its calls is not on it (core/seats.py:
+                                      # the act's G1 delivery and stone run, in the match format the scripted team's turn
+                                      # inside the act, the images): [termination] max_platform_s bounds that time
 start_timeout_s = 1800               # (the fresh-process replay after a match runs every delivery again: about 40 s for
                                       # a match of 41 deliveries, within the 600 s default of replay_timeout_s)
+failure_rule = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s, on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+                                      # no reaction_delay_steps or layer_delay_steps: a turn sport declares none (tools/check);
+                                      # an act takes effect inside the act ([spec] delays)
+
+[termination]                         # the finite bounds of a match (framework/task/spec.py termination_bounds, wall_bound)
+max_units = 7                         # units = ends: 4 regulation ends + at most 3 extra ends (D2); 5 stones per team an end,
+                                      # so at most 35 acts (and reviews) per seat
+max_unit_sim_s = 550                  # simulated seconds of an end: 10 stones x (a delivery <= 15 s: the slowest push-off
+                                      # that still reaches the release line slides 13.4 s, then 1 s; the stones' run to
+                                      # rest <= 40 s: measured <= 29.7 s for delivery and run together)
+max_sim_s = 3850                      # 7 ends x 550 s
+max_platform_s = 1400                 # match: the wall seconds of the platform's work while no chess clock runs. Measured
+                                      # on one cluster A CPU core (screen/platform_time.py, 2026-10-22: 96 matches, levels 1-4,
+                                      # the reference and the random player, 1970 acts; and the low level's deliveries over
+                                      # the push-off range): your act <= 8.8 s (the slowest legal delivery; the high level
+                                      # <= 5.8 s), its reply image <= 2.1 s, a scripted throw <= 8.8 s (the BOSS <= 7.4 s),
+                                      # the worst whole match 230 s; 35 x (8.8 + 2.1) + 35 x 8.8 = 696 s, x 2 margin
+[termination.duel]
+max_platform_s = 1600                 # duel: no platform side, but every act's service (the G1 delivery, the stone run, the
+                                      # reply image) is off both clocks: 70 x (8.8 + 2.1) = 765 s, x 2 margin
 
 [observation]
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
@@ -198,6 +219,7 @@ scoring = "after all 10 stones of an end, the team with the stone closest to the
 hammer = "the team without the hammer (the last stone of the end) throws first and the teams alternate; after an end the team that scored throws first in the next end; a blank end keeps the hammer"
 match_format = "one player (seat A, yellow) against a scripted computer team (red) of level RCB_LEVEL 1-4 (level 1 is a warm-up level; levels 2, 3 and 4 are the official ones, level 4 the BOSS): level 1 draws to the button and takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone allows and, with the last stone, throw-aways, by a positional value (the score if the end ended now, discounted early in the end; its centre guards when it lacks the hammer, so it plays them; your guards and stones in the house when it has it; a finished end by its chance to win the match) and look one reply of yours ahead; level 3 throws more precisely than level 2; level 4, the BOSS (deviation D11), cancels its own execution error, also tries freezes, come-arounds and taps, and answers each of its best shots with your best reply under your execution error; every level plays on the true ice (deviation D8); its execution error is its own size; a coin toss drawn from the seed decides who has the hammer in end 1 (`game spec` match.hammer_end_1 says who); its chess clock never runs. Success = winning the match"
 duel_format = "seat A (yellow) against seat B (red); a coin toss drawn from the seed decides who throws the first stone of end 1 (FIRST_PLAYER when it falls 0, else the other player; `game spec` match.throws_first_in_end_1 says who), and the other player has the hammer in end 1"
+delays = "none: an act takes effect inside the act (no reaction delay, no planning delay): the robot delivers the stone and the stone, and every stone it moves, runs to rest before the reply (in the match format the scripted team's throws follow inside the same act); the images have no delay either: the reply's house camera is drawn when your stone and every stone it moved came to rest, and an observation's cameras show the sheet as it is when you ask (the robot waits outside both views)"
 observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far, the throws since your last one (what was heard: the spin, collisions, stones removed and why, a delivery fault among them; your own command; no stone coordinates), your last delivery's record without its samples (your_last_delivery), and one PNG of two camera tiles: house (straight above the far house, image up = +y, image right = +x) and hack (behind the hack looking down the sheet). Stones are grey granite with a coloured top and handle; the robot waits at the side of the sheet between throws, outside both cameras' views (it is not in the images)"
 
 [tiebreaks]
@@ -289,6 +311,57 @@ test = "test_exploit_skill_sees_only_the_observation"
 id = "E21"
 text = "open robot control ([modes.low] official = \"open\", curling_g1-5; until curling_g1-4 E21 was the skill in the loop): at the low level the seat's own deliver command is accepted on its turn with no skill file and no skill container (the plain deliver layer, whatever RCB_SKILL_INLOOP_* says), under the same checks (E1, E13: out of range or a bad plan 400, nothing changes); a throw (the high level's act) is refused at the low level (400); the oracle lowers its throws by our toolkit-only reference skill in its own process; the low /spec labels the throw contract an optional diagnostic; the generated low tasks have no skill container and no RCB_SKILL_INLOOP_* (tools/check stage 6)"
 test = "test_exploit_open_robot_control"
+[[exploits]]
+id = "E22"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the match tasks: your stones only, the other team's turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own ice kd, never the match's); no scripted level (L1-L4) and never the BOSS: a practice world never imports curling_opponent.py or boss.py, which stay out of the practice sandbox ([package] private_official); /set places stones and replies {ok} only, no observation or reply holds a stone coordinate"
+test = "test_exploit_practice_world_public_only"
+[[exploits]]
+id = "E23"
+text = "a match cannot run on: at most 7 ends (4 + 3 extra) of 5 stones per team, every act one stone, and the platform's work while no chess clock runs (each act's G1 delivery and stone run, the scripted team's turn inside it) stays within [termination] max_platform_s, so the worst-case wall time is the preparation, the chess clocks and that bound"
+test = "test_termination_bound"
+[[exploits]]
+id = "E24"
+text = "a silent program cannot stall the match: if it stops acting, nothing is thrown for it and its chess clock runs on its turn; when the clock runs out it loses the match at once ([timing] failure_rule) and the rest of the stones are not thrown"
+test = "test_exploit_silent_seat_loses_on_its_clock"
+
+[pool]                                # one pool per seat for the seat and its practice service (as sports/curling)
+cpus = 6
+memory = "16g"
+
+[devworld]                            # the practice service (core/practice.py; sports/curling's practice world, the G1's delivery)
+opponents = ["none", "self"]          # public content only (decided 10-21): none = your stones only (the other team's turns
+                                      # pass), self = a duel world, both seats yours. Never a scripted level (curling's L1 is
+                                      # an official opponent's level) and never the BOSS. No [devworld.npc]: the black-box
+                                      # practice NPC plays real-time sports only (core/practice.py), and this is a turn sport
+opponents_by_format = { match = ["none"], duel = ["self"] }   # each task's practice world has its match's shape
+                                      # (tools/practice_check.py): the match tasks' one-seat world (none), the duel tasks'
+                                      # two-seat world (self); a duel seat's none world lacks opponent_clock_left_s
+set = "opponent none: place stones: {\"stones\": [{\"team\": \"you\"|\"opponent\", \"x\": m, \"y\": m}, ...], \"hammer\"?: \"you\"|\"opponent\", \"throw_in_end\"?: n}; the stones in play become exactly these (at rest, in play, not overlapping; at most 5 per team and 4 of yours) and it is your throw: they count as stones already thrown in this end (the throw in the end is the first of yours where that holds, or the one you name). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you | opponent (who throws the first stone of end 1; default the practice seed's coin toss; opponent self: you | opponent | A | B)"
+max_worlds = 4
+note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice, and there is no practice NPC (a turn sport)"
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { hammer = "you", stones = [{ team = "opponent", x = 0.1234, y = 38.3011 }, { team = "opponent", x = -0.6123, y = 36.0417 }] } },
+         { op = "step", body = { acts = [{ type = "throw", speed = 2.4, angle = 2.0, spin = "ccw" }] } },
+         { op = "step", body = { acts = [{ type = "throw", speed = 2.6, angle = -1.0, spin = "cw" }] } }]   # two G1 deliveries among two placed stones (the high level)
+
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice: the import boundary holds since the split of
+                                      # curling_opponent.py (the scripted team, levels 1-4) out of curling.py
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "curling.py", "duel_core.py", "delivery.py", "skill.py", "skill_api.py",
+                  "calibration.json", "slide_pose.json", "render.py", "scenery*.py", "scene"]   # the world: rules, ice,
+                                      # the G1's delivery and the platform's throw skill (the high level's layer), cameras
+public_practice = ["seat", "lowlevel/seat.py", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
+private_official = ["curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md",
+                    "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl"]   # the official scripted team (levels 1-4) and the BOSS, the reference,
+                                      # the grader and the checks, the diagnostic's evaluator and hidden requests
+lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players"]   # the red team (built only for a match with
+                                      # a level: Match(level, kd)), Sport.players()
+transitional_cut = []
 
 [players]
 reference = "reference"

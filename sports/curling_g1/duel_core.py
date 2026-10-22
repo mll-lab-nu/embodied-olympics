@@ -33,7 +33,7 @@ REVISION = "duel-turn-3"
 class Duel(C.Match):
     def __init__(self, seed: int, first: str, kd: float = 1.0):
         assert first in SIDES
-        super().__init__(1, kd)
+        super().__init__(None, kd)          # no scripted red team: two seats
         self.L["seed"] = int(seed)
         self.seed, self.first = int(seed), first
         self.hammer = 1 - TEAM[first]        # the team without the hammer throws first

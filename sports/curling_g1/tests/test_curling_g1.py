@@ -757,14 +757,15 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
 
 
 def test_scripted_levels_and_the_boss():
-    """The scripted team's levels are curling.LEVELS 1-4 (the plugin refuses any other). Levels 2 and 3 open an end
-    without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
+    """The scripted team's levels are curling_opponent.LEVELS 1-4 (the plugin refuses any other). Levels 2 and 3 open an
+    end without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
     scatter is drawn from its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the
     record keeps the draw), the player's scatter and level 3's are not; its play is deterministic and each of its
     plans takes well under 10 s."""
     import time
     import numpy as np
-    assert sorted(C.LEVELS) == [1, 2, 3, 4]
+    import curling_opponent as O
+    assert sorted(O.LEVELS) == [1, 2, 3, 4]
     for bad in (-1, 5):
         try:
             SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",
@@ -774,7 +775,7 @@ def test_scripted_levels_and_the_boss():
         raise AssertionError(f"level {bad} accepted")
     ctx = {"d": 0, "end": 0, "hammer": 0, "k": 0, "left_me": 5, "left_opp": 5}
     for lv in (2, 3):
-        assert C.opponent_plan(C.Sheet(1.0), lv, False, 5, fgz=True, ctx=ctx)["kind"] == "guard", lv
+        assert O.opponent_plan(C.Sheet(1.0), lv, False, 5, fgz=True, ctx=ctx)["kind"] == "guard", lv
 
     def play(level):
         m = C.Match(level, 1.012)

@@ -8,8 +8,8 @@ Its privileges (sport.toml deviation D11):
 The search (plan): builtin_players' model of the laws (model_throw: the FCV1 ice times kd, the collision law, the hog
 line and free guard zone rules; event-driven, about 1 ms a throw, within a few mm of curling.Sheet) and its candidate
 shots (shots: draws, guards, freezes, come-arounds, taps, hits from a tap to a firm takeout, a throw-away; both
-spins), valued as levels 2 and 3 value a position (curling.value_l3 with the level's weights: a finished end by the
-chance to win the match, mid-end the score if it ended now, the closest stones, guards and the hammer's tactics).
+spins), valued as levels 2 and 3 value a position (curling_opponent.value_l3 with the level's weights: a finished end
+by the chance to win the match, mid-end the score if it ended now, the closest stones, guards and the hammer's tactics).
 Every candidate is thrown once; the best of each kind and then the best cfg["top"] are answered by the player's
 reply: the one worst for the BOSS among the player's candidates (builtin_players.shots "reply": draws, guards, hits of
 the BOSS's stones nearest the tee and of its centre guards), then under the player's scatter, within cfg["budget"]
@@ -20,12 +20,13 @@ noise stream or program.
 from __future__ import annotations
 
 import curling as C
+import curling_opponent as O
 import builtin_players as B
 
 
 def _value(st, ctx, n, cfg):
-    """curling.value_l3 of a model position st [(x, y, t)] (t 0 = the BOSS) after n stones of the end."""
-    return C.value_l3([{"team": 1 if t == 0 else 0, "x": x, "y": y} for x, y, t in st], ctx, n - 1, cfg)
+    """curling_opponent.value_l3 of a model position st [(x, y, t)] (t 0 = the BOSS) after n stones of the end."""
+    return O.value_l3([{"team": 1 if t == 0 else 0, "x": x, "y": y} for x, y, t in st], ctx, n - 1, cfg)
 
 
 def _reply(st, shots, ctx, n, fgz, kd, cfg, sig):
