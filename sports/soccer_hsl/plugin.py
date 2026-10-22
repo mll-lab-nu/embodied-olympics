@@ -149,8 +149,8 @@ def head_camera(m, d, robot: str) -> dict:
             "fovy_deg": SC.CAM_FOVY_DEG, "width": SC.TILE[0], "height": SC.TILE[1]}
 
 
-DECENTRAL_FORMATS = ("team",)       # the joint level's one-seat-per-robot format (Chi 2026-10-22); the coach formats
-                                    # (match, duel) keep exact self-localization (D14)
+DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (Chi 2026-10-22): no exact
+                                    # pose; the coach formats (match, duel) keep exact self-localization (D14)
 ODO = dict(scale_sd=0.03, yaw_scale_sd=0.02, gyro_bias_sd=0.005, teleport_m=0.08)
 
 
@@ -228,10 +228,10 @@ class SoccerMatch(MatchBase):
         self._lag = max(0, int(round(OH.VISION_LATENCY_S / S.CONTROL_DT)))   # overhead images: steps behind
         self._qhist = deque(maxlen=self._lag + 1)    # the last qpos per control step (the overhead images' frame)
         self._kin, self._kin_lock = None, threading.Lock()
-        # Chi 2026-10-22: the decentralized format at the joint level (one seat per robot, `team`) gets no exact pose:
-        # its own head camera, body / joint state, IMU attitude, a leg-odometry estimate and the referee (Law 3.8; the
-        # coach formats keep exact self-localization, D14)
-        self.decentral = self.joint_level and getattr(cfg, "format", None) in DECENTRAL_FORMATS
+        # Chi 2026-10-22: the one-seat-per-robot formats (team, team_match; both levels) get no exact pose: its own
+        # head camera, body / joint state, IMU attitude, a leg-odometry estimate and the referee (Law 3.8; the coach
+        # formats keep exact self-localization, D14)
+        self.decentral = getattr(cfg, "format", None) in DECENTRAL_FORMATS
         self.odo = Odometry(self.w, [r for s in cfg.seats for r in robots_of(s)]) if self.decentral else None
 
     @property
@@ -543,7 +543,7 @@ JOINT_SPEC_TEXT = {
                "(HTTP 409); one act per robot in flight; it takes effect at the next control-step boundary",
     "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, penalized) and the "
                    "joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, accelerometer, trunk_pos_z, "
-                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step; in format team (one seat per robot): no pose, "
+                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step; in the formats team and team_match (one seat per robot): no pose, "
                    "velocity, heading or trunk_vel from the simulator, the attitude without its yaw, and `odometry` "
                    "{x, y, yaw}: your robot's leg-odometry estimate in its own frame, zero at the match start, with a "
                    "few per cent scale error and a small gyro drift; a referee's placement (period start, the bench, "

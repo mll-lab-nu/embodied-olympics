@@ -1000,10 +1000,18 @@ def test_termination_bounds_follow_the_rules():
 
 
 def test_exploit_decentralized_observation_has_no_pose():
-    """E28 (Chi 2026-10-22, HSL Law 3.8): in the decentralized format at the joint level (team, one seat per robot)
+    """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
     the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
     and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
+    for fmt, level in (("team", "high"), ("team_match", "high"), ("team_match", "low")):   # the Athlete previews too
+        c = MatchConfig(sport="soccer_hsl", format=fmt, seats=P.FORMAT_SEATS[fmt], seed=5, first="A",
+                        action_level=level, level=1 if fmt == "team_match" else None, sides=P.FORMAT_SIDES[fmt])
+        mm = P.SPORT.build(c)
+        for seat in c.seats:
+            r = mm.observe(seat)["robots"][seat[1]]
+            assert not {"pose", "velocity", "trunk_vel"} & set(r) and "yaw" not in r["imu"], (fmt, level, sorted(r))
+            assert set(r["odometry"]) == {"x", "y", "yaw"}
     m = P.SPORT.build(jcfg("team", seed=5))
     w = m.w
     for seat in m.cfg.seats:
