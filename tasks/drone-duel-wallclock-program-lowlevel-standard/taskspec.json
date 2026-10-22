@@ -36,17 +36,21 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_npc",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "npc",
+    "self"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",

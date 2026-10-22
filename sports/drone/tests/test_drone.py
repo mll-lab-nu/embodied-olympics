@@ -624,3 +624,69 @@ def test_practice_hooks():
         except Refused:
             pass
     assert P.PRACTICE_SEED0 > 999999                      # above core/seeds.py SEED_RANGE
+
+
+# ------------------------------------------------------------------ revision 9 (2026-10-21)
+
+
+def test_practice_npc_and_self_worlds():
+    """Formats duel and match practise against the black-box practice partner (opponent npc) in the duel's shared
+    world, the duel also against itself (self); racing has the solo trial only; no official opponent anywhere."""
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    match = MatchConfig(sport="drone", format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+    racing = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    c = SPORT.practice_config(duel, "B", "npc", 5, {"first": "opponent"})
+    assert (c.format, c.seats, c.seed, c.first) == ("duel", ("A", "B"), 1_000_005, "A")
+    assert SPORT.practice_seats(c, "B") == ("B",)
+    m = SPORT.build(c)
+    assert m.level == 2 and set(m.ev.heat.races) == {"A", "B"} and m.ev.npc is None
+    c = SPORT.practice_config(match, "A", "npc", 5, None)
+    assert c.format == "duel" and SPORT.build(c).level == 3 and SPORT.practice_seats(c, "A") == ("A",)
+    c = SPORT.practice_config(duel, "A", "self", 5, {"first": "B"})
+    assert SPORT.practice_seats(c, "A") == ("A", "B") and c.first == "B"
+    for cfg, opp in ((racing, "npc"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
+                     (match, "opponent")):
+        try:
+            SPORT.practice_config(cfg, "A", opp, 1, None)
+            raise AssertionError((cfg.format, opp))
+        except Refused:
+            pass
+    dw = _toml()["devworld"]
+    assert all(not x.startswith("L") and x != "opponent" for v in dw["opponents_by_format"].values() for x in v)
+    assert dw["npc"]["official"] is False and dw["npc"]["level"] == "high"
+
+
+def test_practice_partner_flies_from_its_own_view():
+    """The practice partner (npc/partner.py) is a player program: it imports neither the simulator nor an official
+    module, and from a practice duel world's own observation (state + FPV image) it sends valid fly commands."""
+    import ast
+    import sys
+    if not (HERE / "npc" / "partner.py").is_file():
+        return                                         # tools/check's simulator holds no npc/ (never in a task's sim):
+                                                       # run from the sport's checkout (core.testkit tests sports/drone)
+    src = (HERE / "npc" / "partner.py").read_text()
+    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+    assert mods <= {"__future__", "base64", "io", "math", "numpy", "PIL"}, mods
+    sys.path.insert(0, str(HERE / "npc"))
+    import partner
+    from core import local
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    c = SPORT.practice_config(duel, "A", "npc", 3, None)
+    m = SPORT.build(c)
+    views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
+    p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    layer = SPORT.action_layer("high")
+    sent = 0
+    for k in range(60):
+        if k % 10 == 0:
+            v = views.view("B", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt,
+                                 "done": False})
+            body = p.act(v)
+            if body is not None:
+                cmd = layer.parse("B", body, m, {})
+                low, _ = layer.lower("B", cmd, None, m)
+                m.apply("B", low)
+                sent += 1
+        m.step()
+    assert sent >= 5
