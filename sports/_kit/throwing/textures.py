@@ -193,22 +193,34 @@ def led_mask(text: str, pitch: int) -> tuple[np.ndarray, np.ndarray]:
     return shrink(lit), shrink(every)
 
 
-def _place(canvas: np.ndarray, mask: np.ndarray, colour, cy: float, cx: float | None = None) -> None:
-    """Paint `mask` (coverage) in `colour` on `canvas`, centred at row cy (and column cx, default the middle)."""
+def _place(canvas: np.ndarray, mask: np.ndarray, colour, cy: float, cx: float | None = None,
+           left: float | None = None) -> None:
+    """Paint `mask` (coverage) in `colour` on `canvas`, centred at row cy and column cx (default the middle), or
+    starting at column `left`."""
     mh, mw = mask.shape
     y0 = int(round(cy - mh / 2))
-    x0 = int(round((canvas.shape[1] if cx is None else 2 * cx) / 2 - mw / 2))
+    x0 = int(round(left if left is not None else (canvas.shape[1] if cx is None else 2 * cx) / 2 - mw / 2))
     ys, xs = slice(max(0, y0), min(canvas.shape[0], y0 + mh)), slice(max(0, x0), min(canvas.shape[1], x0 + mw))
     m = mask[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0, None]
     canvas[ys, xs] = canvas[ys, xs] * (1 - m) + np.asarray(colour) * m
 
 
-def scoreboard(title: str, w: int = 1024, h: int = 400) -> bytes:
+def scoreboard(title: str, rows: tuple = (), w: int = 1024, h: int = 400) -> bytes:
     """The video board: the event's name (a line a word) in white LED dots on a dark screen, a thin band above and
-    below."""
+    below; with `rows` (lines of text: the marks) the name on one line above them."""
     img = np.empty((h, w, 3))
     img[:] = (0.035, 0.045, 0.07)
     img[: h // 14] = img[-h // 14:] = (0.08, 0.2, 0.42)
+    if rows:
+        lines = [title] + list(rows)
+        pitch = int(min(0.92 * w / (6 * max(map(len, lines)) + 1), 0.84 * h / (8 * len(lines) + 1)))
+        x0 = (w - (6 * max(map(len, lines)) + 1) * pitch) / 2
+        for i, line in enumerate(lines):
+            lit, every = led_mask(line, pitch)
+            cy = h / 2 + (i - (len(lines) - 1) / 2) * 8.2 * pitch
+            _place(img, every, (0.09, 0.1, 0.13), cy, left=x0)
+            _place(img, lit, (0.97, 0.97, 0.94) if i == 0 else (0.62, 0.86, 1.0), cy, left=x0)
+        return png(img)
     words = title.split()
     pitch = int(min(0.84 * w / (6 * max(len(x) for x in words) + 1), 0.74 * h / (8 * len(words) + 1)))
     for i, word in enumerate(words):

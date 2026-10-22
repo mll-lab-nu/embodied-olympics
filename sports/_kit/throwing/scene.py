@@ -1,12 +1,14 @@
 """What the venue looks like (visual only: no contacts, no mass, so nothing here changes the physics). An athletics
 stadium: grass with mowing stripes, a red 8-lane 400 m track around the infield with a synthetic apron and a kerb, a
 bowl of stands all round (a seated crowd with aisles, textures.py) behind a front wall of LED boards, two video boards
-at the ends; the boards show the event's name only. In the default scene ("arena") inside a hall (one tier, walls, a
-dark roof with trusses and light panels, no sky); in the variant "stadium" (dressing(variant=) or $RO_THROWS_SCENE)
-in the open: two tiers, a ring roof with floodlights along its edge, a city's towers in the haze and a sky with
-clouds (a cube texture). On the infield the throwing circle (concrete, white rim, the white lines that mark its
-halves, on a synthetic apron) with the cage of the discus and the hammer (netting on steel posts, World Athletics' U
-shape) or the runway and arc (with the lines at its ends, TR 32.9), the sector lines, an arc every tenth of the
+at the ends; the boards show the event's name only (spectators' renders may add the marks: dressing(marks=)). In
+the kit's default scene ("arena") inside a hall (one tier, walls, a dark roof with trusses and light panels, no sky);
+in the variant "stadium" (dressing(variant=), the sport's sport.toml [observation] scene - the javelin's - or
+$RO_THROWS_SCENE) in the open: two tiers, a ring roof with floodlights along its edge, a city's towers in the haze, a
+sky with clouds (a cube texture) and the competition's people and gear (_crew: judges with flags, the EDM, broadcast
+camera rigs). On the infield the throwing circle (concrete, white rim, the white lines that mark its halves, on a
+synthetic apron) with the cage of the discus and the hammer (netting on steel posts, World Athletics' U shape) or the
+runway and arc (with the lines at its ends, TR 32.9), the sector lines, an arc every tenth of the
 venue's reach (10 m for reach_m 100) with its distance painted on the grass and on an upright board beside both sector
 lines, two windsocks on poles beside the sector, and a magenta peg at the thrower's last landing. A fill light
 softens the sun's shadows. Plus the two cameras of the athlete on turn. Nothing orange or magenta (the windsocks' and
@@ -139,14 +141,20 @@ def title(event: str) -> str:
     return TITLES.get(event, f"{event} throw".upper()) if event else ""
 
 
-def dressing(venue, variant: str | None = None, event: str = "", default: str | None = None) -> tuple:
+def dressing(venue, variant: str | None = None, event: str = "", default: str | None = None,
+             marks: tuple = ()) -> tuple:
     """(asset XML, worldbody XML, texture files, touch-up) of everything the venue looks like, in the scene `variant`
     (variant_of: an argument, else $RO_THROWS_SCENE, else the sport's `default`, else DEFAULT), the boards showing
-    `event`'s name (title())."""
+    `event`'s name (title()); `marks` (lines of text) on the video boards too: spectators' renders of a recorded match
+    only (the match's scene never has them: a texture cannot follow the match)."""
     v = variant_of(variant, default)
     body = LIGHTS[v] + [_track(), _bowl(v), _boards(v), _scoreboards(v), _hall() if v == "arena" else _skyline()]
     body += [_infield(venue), _cage(venue), _sector(venue), _markers(venue), _windsocks(venue), _peg()]
+    if v == "stadium":
+        body.append(_crew(venue))
     files = {**textures.files(v, title(event)), **textures.distances(_distances(venue))}
+    if marks:
+        files["venue_score.png"] = textures.scoreboard(title(event) or " ", tuple(marks))
     return _assets(v, len(_distances(venue))), "\n    ".join(b for b in body if b), files, lambda root: _touch_up(root, v)
 
 
@@ -562,6 +570,135 @@ def _peg() -> str:
     return ('<body name="peg" mocap="true" pos="0 0 -50">'
             f'<geom type="cylinder" fromto="0 0 0 0 0 1.6" size="0.05" rgba="1 0 1 1" {VIS}/>'
             f'<geom type="box" pos="0 0.3 1.4" size="0.01 0.3 0.2" rgba="1 0 1 1" {VIS}/></body>')
+
+
+# ------------------------------------------------------------------------------------------------ the competition
+UNIFORM = {"official": ("0.13 0.18 0.34 1", "0.33 0.34 0.37 1", "0.95 0.95 0.95 1"),   # jacket, trousers, cap
+           "crew": ("0.1 0.1 0.11 1", "0.18 0.19 0.22 1", "0.1 0.1 0.11 1")}
+SKIN = "0.8 0.62 0.5 1"
+RIG = 'material="venue_steel"'
+
+
+def _figure(x, y, yaw, kind="official", z=0.0, hold=None) -> list[str]:
+    """A person standing at (x, y, z) facing yaw (rad), 1.77 m: legs, body, arms, head, cap (drawn only); `hold`:
+    "flags" (a white and a red flag, down at the sides) or "pole" (the EDM's reflector on its pole)."""
+    jacket, trousers, cap = UNIFORM[kind]
+    c, s = math.cos(yaw), math.sin(yaw)
+
+    def at(f, l, h):                                            # forward, left, up -> the world
+        return f"{x + f * c - l * s:.3f} {y + f * s + l * c:.3f} {z + h:.3f}"
+    out = [f'<geom type="capsule" fromto="{at(0, l, 0.08)} {at(0, l, 0.85)}" size="0.065" rgba="{trousers}" {VIS}/>'
+           for l in (-0.1, 0.1)]
+    out.append(f'<geom type="capsule" fromto="{at(0, 0, 0.98)} {at(0, 0, 1.36)}" size="0.17" rgba="{jacket}" {VIS}/>')
+    out += [f'<geom type="capsule" fromto="{at(0, l, 1.45)} {at(0.08, 1.08 * l, 0.88)}" size="0.05" rgba="{jacket}" '
+            f'{VIS}/>' for l in (-0.23, 0.23)]
+    out.append(f'<geom type="sphere" pos="{at(0, 0, 1.65)}" size="0.11" rgba="{SKIN}" {VIS}/>')
+    out.append(f'<geom type="ellipsoid" pos="{at(0.02, 0, 1.73)}" size="0.12 0.12 0.05" euler="0 0 {yaw:.4f}" '
+               f'rgba="{cap}" {VIS}/>')
+    if hold == "flags":
+        for l, rgba in ((-0.26, "0.97 0.97 0.97 1"), (0.26, "0.8 0.1 0.12 1")):
+            out.append(f'<geom type="cylinder" fromto="{at(0.1, l, 0.95)} {at(0.16, l, 0.3)}" size="0.01" '
+                       f'rgba="0.25 0.2 0.15 1" {VIS}/>')
+            out.append(f'<geom type="box" pos="{at(0.18, l + (0.14 if l > 0 else -0.14), 0.5)}" size="0.005 0.14 0.12" '
+                       f'euler="0 0 {yaw:.4f}" rgba="{rgba}" {VIS}/>')
+    elif hold == "pole":
+        out.append(f'<geom type="cylinder" fromto="{at(0.3, -0.25, 0)} {at(0.3, -0.25, 1.9)}" size="0.013" '
+                   f'rgba="0.95 0.95 0.95 1" {VIS}/>')
+        out.append(f'<geom type="cylinder" pos="{at(0.3, -0.25, 1.95)}" size="0.04 0.04" rgba="0.75 0.77 0.8 1" '
+                   f'{VIS}/>')
+    return out
+
+
+def _tower(x, y, h, yaw) -> list[str]:
+    """A broadcast camera's scaffold tower at (x, y): four posts with cross bracing, a platform h up with a railing,
+    the camera on its head (facing yaw) and its operator."""
+    w = 1.0
+    corners = [(x + a, y + b) for a, b in ((-w, -w), (w, -w), (w, w), (-w, w))]
+    out = [f'<geom type="cylinder" fromto="{px:.2f} {py:.2f} 0 {px:.2f} {py:.2f} {h + 1.0:.2f}" size="0.05" {RIG} {VIS}/>'
+           for px, py in corners]
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):          # an X on each face, rails at the top
+        out.append(f'<geom type="cylinder" fromto="{ax:.2f} {ay:.2f} 0 {bx:.2f} {by:.2f} {h:.2f}" size="0.03" {RIG} {VIS}/>')
+        out.append(f'<geom type="cylinder" fromto="{bx:.2f} {by:.2f} 0 {ax:.2f} {ay:.2f} {h:.2f}" size="0.03" {RIG} {VIS}/>')
+        out.append(f'<geom type="cylinder" fromto="{ax:.2f} {ay:.2f} {h + 1.0:.2f} {bx:.2f} {by:.2f} {h + 1.0:.2f}" '
+                   f'size="0.03" {RIG} {VIS}/>')
+    out.append(f'<geom type="box" pos="{x:.2f} {y:.2f} {h:.2f}" size="{w + 0.15} {w + 0.15} 0.05" '
+               f'material="venue_frame" {VIS}/>')
+    c, s = math.cos(yaw), math.sin(yaw)
+    out.append(f'<geom type="cylinder" fromto="{x:.2f} {y:.2f} {h:.2f} {x:.2f} {y:.2f} {h + 1.3:.2f}" size="0.04" '
+               f'material="venue_frame" {VIS}/>')
+    out.append(f'<geom type="box" pos="{x:.2f} {y:.2f} {h + 1.42:.2f}" size="0.28 0.13 0.15" euler="0 0 {yaw:.4f}" '
+               f'material="venue_frame" {VIS}/>')
+    out.append(f'<geom type="cylinder" fromto="{x + 0.28 * c:.2f} {y + 0.28 * s:.2f} {h + 1.44:.2f} {x + 0.62 * c:.2f} '
+               f'{y + 0.62 * s:.2f} {h + 1.44:.2f}" size="0.08" material="venue_frame" {VIS}/>')
+    return out + _figure(x - 0.6 * c, y - 0.6 * s, yaw, "crew", z=h + 0.05)
+
+
+def _railcam(x0, x1, y, at) -> list[str]:
+    """A rail camera beside the runway: two rails from x0 to x1 on sleepers, the dolly at x = `at`, its camera turned
+    to the runway (+y if y < 0)."""
+    side = 1 if y < 0 else -1
+    out = [f'<geom type="box" pos="{(x0 + x1) / 2:.2f} {y + d:.2f} 0.06" size="{(x1 - x0) / 2:.2f} 0.025 0.04" {RIG} {VIS}/>'
+           for d in (-0.3, 0.3)]
+    out += [f'<geom type="box" pos="{x:.2f} {y:.2f} 0.015" size="0.07 0.45 0.02" material="venue_frame" {VIS}/>'
+            for x in np_range(x0 + 0.3, x1 - 0.3, 1.5)]
+    out.append(f'<geom type="box" pos="{at:.2f} {y:.2f} 0.25" size="0.45 0.42 0.12" material="venue_frame" {VIS}/>')
+    out.append(f'<geom type="cylinder" fromto="{at:.2f} {y:.2f} 0.37 {at:.2f} {y:.2f} 1.05" size="0.05" {RIG} {VIS}/>')
+    out.append(f'<geom type="box" pos="{at:.2f} {y:.2f} 1.15" size="0.13 0.25 0.12" material="venue_frame" {VIS}/>')
+    out.append(f'<geom type="cylinder" fromto="{at:.2f} {y + side * 0.25:.2f} 1.16 {at:.2f} {y + side * 0.55:.2f} 1.16" '
+               f'size="0.07" material="venue_frame" {VIS}/>')
+    return out
+
+
+def _edm(x, y, yaw) -> list[str]:
+    """The EDM that measures the throws: a tripod, the instrument (its lens towards yaw) and its operator."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    out = [f'<geom type="cylinder" fromto="{x + 0.45 * math.cos(a):.3f} {y + 0.45 * math.sin(a):.3f} 0 {x:.3f} {y:.3f} '
+           f'1.35" size="0.015" rgba="0.75 0.7 0.55 1" {VIS}/>' for a in (yaw, yaw + 2.1, yaw - 2.1)]
+    out.append(f'<geom type="box" pos="{x:.3f} {y:.3f} 1.5" size="0.1 0.09 0.14" euler="0 0 {yaw:.4f}" '
+               f'rgba="0.9 0.91 0.9 1" {VIS}/>')
+    out.append(f'<geom type="cylinder" fromto="{x + 0.08 * c:.3f} {y + 0.08 * s:.3f} 1.55 {x + 0.22 * c:.3f} '
+               f'{y + 0.22 * s:.3f} 1.55" size="0.045" rgba="0.12 0.12 0.13 1" {VIS}/>')
+    return out + _figure(x - 0.55 * c, y - 0.55 * s, yaw, hold=None)
+
+
+def _crew(venue) -> str:
+    """The competition around the throw (the open stadium; drawn only, nothing orange or magenta, nothing between
+    the athlete's cameras and the windsocks): the judges by the landing area outside both sector lines with their
+    flags and one holding the EDM's reflector, the EDM beside the foul line with its operator, a judge at the foul
+    line; the broadcast's cameras: a tower under the athlete's side camera (behind it, out of its view), platforms at
+    the front of the stands and a rail camera beside a runway."""
+    c, half, reach, r0 = venue.centre, venue.sector_deg / 2, venue.reach_m, venue.radius
+
+    def polar(r, deg):
+        return c[0] + r * math.cos(math.radians(deg)), c[1] + r * math.sin(math.radians(deg))
+
+    def facing(p, q):
+        return math.atan2(q[1] - p[1], q[0] - p[0])
+    out = []
+    land = r0 + 0.2 * reach                                             # where the judges stand
+    for side in (-1, 1):
+        p = polar(land, side * (half + math.degrees(math.asin(min(1.0, 3.0 / land)))))
+        out += _figure(*p, facing(p, c), hold="flags")
+    p = polar(r0 + 0.15 * reach, half + math.degrees(math.asin(min(1.0, 2.2 / (r0 + 0.15 * reach)))))
+    out += _figure(*p, facing(p, c), hold="pole")
+    near = r0 + 1.5 + (CAGE_MOUTH if venue.cage_m else 0.0)             # beside the foul line (outside a cage)
+    e = polar(near, -(half + 25.0))
+    out += _edm(*e, facing(e, polar(land, 0.0)))
+    j = polar(near, half + 22.0)
+    out += _figure(*j, facing(j, c), hold="flags")
+    pos, look, _ = layout(venue)["side"]                                # a tower under the side camera (behind it)
+    yaw = math.atan2(look[1] - pos[1], look[0] - pos[0])
+    out += _tower(pos[0] - 4.5 * math.cos(yaw), pos[1] - 4.5 * math.sin(yaw), pos[2] - 2.0, yaw)
+    for x, sy in ((0.0, -1), (45.0, -1), (20.0, 1)):                    # platforms at the front of the stands
+        y, yaw = sy * (FRONT + 1.6), -sy * math.pi / 2
+        out.append(f'<geom type="box" pos="{x} {y:.2f} 1.9" size="1.3 1.1 0.08" material="venue_frame" {VIS}/>')
+        out += _figure(x - 0.5, y + 0.5 * sy, yaw, "crew", z=1.98)
+        out.append(f'<geom type="box" pos="{x + 0.3} {y:.2f} 3.35" size="0.13 0.28 0.15" material="venue_frame" {VIS}/>')
+        out.append(f'<geom type="cylinder" fromto="{x + 0.3} {y:.2f} 1.98 {x + 0.3} {y:.2f} 3.2" size="0.04" '
+                   f'material="venue_frame" {VIS}/>')
+    if venue.kind == "arc":
+        out += _railcam(-36.0, -4.0, -(venue.runway_width / 2 + 1.6), -14.0)
+    return "\n    ".join(out)
 
 
 # ------------------------------------------------------------------------------------------------ the model's finish
