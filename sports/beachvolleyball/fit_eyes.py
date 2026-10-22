@@ -5,7 +5,8 @@ each look the true ball and the camera reference's estimate (its Tracker's fit a
 distance to the end camera; and its landing prediction's error (through palm height). The reference's curves: per
 span of time since the service hit, the median error of its estimate per axis (looks that saw the ball) and the
 median and p90 of its landing prediction's error. A model (C, Q) is played on the same flights (peer.Eyes, its own
-fit, the reference's wind reading, no latency) and scored by the squared log-ratios of its curves to the reference's
+fit, the reference's wind reading, no latency; its share of gross errors OUT too) and scored by the squared log-ratios
+of its curves to the reference's
 (the landing's median weighted 3, its p90 and each axis's estimate 1);
 SEEN: the reference's share of looks that saw the ball per span; SOCK: its windsocks' error (median absolute error
 per axis x 1.4826).
@@ -68,14 +69,12 @@ def simulate(rows, c, q, scale=1.0, seed=0) -> dict:
     errs, lands = [], []
     for j, r in enumerate(rows):
         fl = Flight(BALL, r["wind_read"])
-        eyes = peer.Eyes(fl, scale, np.random.default_rng([seed, j]), r["wind_read"] + [0.0], 0)
-        eyes.winds, eyes.scale = [np.array(r["wind_read"], float)], scale
-        fl.wind = np.r_[r["wind_read"], 0.0]
+        eyes = peer.Eyes(scale, np.random.default_rng([seed, j]), 0)
         down = truth_landing(r)
         for e in r["est"]:
             t, p = e[0], np.array(e[1])
             eyes.look(t, p, -1, t)
-            got = eyes.state(t)
+            got = eyes.state(fl, t)
             if got is None:
                 continue
             if eyes.obs and eyes.obs[-1][0] == t:
@@ -110,23 +109,25 @@ def main(files):
         seen.append(round(sum(1 for e in a if e[3] is not None and abs(e[8]) < 0.005) / len(a), 2))
     w = np.array([np.array(r["wind_read"]) - r["wind"] for r in rows])
     print("SEEN", seen, "SOCK", (1.4826 * np.median(np.abs(w), 0)).round(3).tolist())
-    grid = list(itertools.product(GRID[0], GRID[1], GRID[2]))
+    grid = list(itertools.product(*GRID))
     with Pool(int(os.environ.get("JOBS", os.cpu_count() or 1))) as pool:
         got = pool.map(_score, [(files, c) for c in grid], chunksize=1)
     for c, s in sorted(zip(grid, got), key=lambda x: x[1])[:8]:
-        print(json.dumps({"C": c, "Q": Q, "score": round(s, 3)}), flush=True)
+        print(json.dumps({"C": c[:3], "OUT": c[3], "Q": Q, "score": round(s, 3)}), flush=True)
     best = min(zip(got, grid))[1]
-    show("model", simulate(rows, best, Q))
+    peer.OUT = best[3]
+    show("model", simulate(rows, best[:3], Q))
 
 
-GRID = ((0.003, 0.006, 0.01, 0.015, 0.025), (0.002, 0.004, 0.008, 0.015), (0.005, 0.01, 0.02, 0.03, 0.045))
+GRID = ((0.004, 0.007, 0.01, 0.015, 0.022), (0.002, 0.004, 0.007), (0.004, 0.007, 0.01, 0.015, 0.022), (0.0, 0.02, 0.04))
 Q = (2.0, 1.0, 1.0)
 
 
 def _score(args):
     files, c = args
     rows = load(files)
-    return score(simulate(rows, c, Q), reference(rows))
+    peer.OUT = c[3]
+    return score(simulate(rows, c[:3], Q), reference(rows))
 
 
 if __name__ == "__main__":

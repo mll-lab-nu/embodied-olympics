@@ -308,9 +308,11 @@ class World:
         return None
 
     def copy(self) -> "World":
-        """A copy of the world (its model shared): it moves on the same, bit for bit."""
+        """A copy of the world (its model shared): it moves on the same, bit for bit. (Its MjData by copy.copy: the
+        data alone, 0.5 ms; deepcopy copies the model with it, 30 ms.)"""
         memo = {id(m): m for m in list(sys.modules.values()) if m is not None}
         memo[id(self.model)] = self.model
+        memo[id(self.data)] = copy.copy(self.data)
         return copy.deepcopy(self, memo)
 
     def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, ball=None, track=None) -> dict:

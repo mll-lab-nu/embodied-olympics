@@ -36,6 +36,7 @@ import copy
 import functools
 import json
 import math
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,7 +61,10 @@ SERVE_LEGS = "falcon"          # the server's legs in the rallies it serves (pre
                                # runner keeps stepping and swaying, 5-14 deg: its tosses scatter); its recipes' walker
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
                                # of wall time at x20 for its plans, measured: Team.timing)
+SWITCH_S = 0.001               # s: the interpreter's switch interval once the pair's thread plans (the world's thread
+                               # waits at most this long for the lock it shares with it; Python's default 5 ms)
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
+                               # cluster A node, 40 control steps at x20; the server stands still meanwhile)
 
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse.
@@ -132,10 +136,10 @@ class Team:
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
         self.g = stream(match.cfg, f"scripted/{level}")
         ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
-        if self.tech.get("eyes"):                       # a peer: its sight and its wind (peer.Eyes)
-            self.flight = Flight(ball)
-            self.eyes = peer.Eyes(self.flight, self.tech["eyes"], stream(match.cfg, f"eyes/{level}"), match.W.wind,
-                                  LATENCY)
+        if self.tech.get("eyes"):                       # a peer: its sight (peer.Eyes), the windsocks, then flights
+            self.eyes = peer.Eyes(self.tech["eyes"], stream(match.cfg, f"eyes/{level}"), LATENCY)
+            self.winds, self.wind_seen = [self.eyes.socks(match.W.wind)], -1
+            self.flight = Flight(ball, self.winds[0])
         else:                                           # the truth (read_m, wind_m_s off it)
             self.flight = Flight(ball, match.W.wind[:2] + self.g.normal(0, self.tech["wind_m_s"], 2))
             self.eyes = None
@@ -179,7 +183,7 @@ class Team:
             return self.play()
         if not self.planning or self.job is not None or m.k <= self.done:
             return
-        saved, self.outbox, self.defer = self.memory(), [], True
+        saved, self.outbox, self.defer = self.memory(eyes=False), [], True
         try:
             self.play()
         except Defer as gate:                                    # (nothing was sent before a plan: play() sends only
@@ -192,9 +196,10 @@ class Team:
         finally:
             self.outbox, self.defer = None, False
 
-    def memory(self) -> dict:
-        """A copy of what the pair's plays read and change (not its bookkeeping, VOLATILE)."""
-        return copy.deepcopy({k: v for k, v in self.__dict__.items() if k not in VOLATILE})
+    def memory(self, eyes=True) -> dict:
+        """A copy of what the pair's plays read and change (not its bookkeeping, VOLATILE; its looks, which only the
+        world's thread changes, unless `eyes`)."""
+        return copy.deepcopy({k: v for k, v in self.__dict__.items() if k not in VOLATILE and (eyes or k != "eyes")})
 
     def submit(self, saved, gate=None):
         """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,
@@ -204,6 +209,7 @@ class Team:
         self.n_jobs += 1
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
+            sys.setswitchinterval(min(sys.getswitchinterval(), SWITCH_S))
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": not m.rally.served}
         self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m), lead, gate)
 
@@ -291,7 +297,10 @@ class Team:
     # ------------------------------------------------------------------ a play
     def play(self):
         m = self.m
-        r, b = m.rally, m.W.ball
+        r = m.rally
+        if self.eyes is not None and any(n > self.wind_seen for n, _ in self.eyes.done):
+            self.plans()                                 # a flight seen long enough: the wind it measured
+            self.measure_wind()
         if not r.served:                                 # the service is the server's own timing, not a reaction
             if m.server in self.robots:
                 self.serve()
@@ -324,9 +333,20 @@ class Team:
         """The ball as the pair judges it now: (position, velocity) by its sight (a peer), or the truth off by read_m
         (per look); None if it has not seen this flight yet."""
         if self.eyes is not None:
-            return self.eyes.state(float(self.m.W.data.time))
+            return self.eyes.state(self.flight, float(self.m.W.data.time))
         b, e = self.m.W.ball, self.tech["read_m"]
         return b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3)
+
+    def measure_wind(self):
+        """A peer's reading of the wind: the windsocks', then the mean with the winds its flights measured
+        (peer.wind)."""
+        for n, obs in self.eyes.done:
+            if n > self.wind_seen:
+                w = peer.wind(self.flight, obs)
+                if w is not None:
+                    self.winds.append(w)
+                self.wind_seen = n
+        self.flight.wind = np.r_[np.mean(self.winds, axis=0), 0.0]
 
     def look(self):
         """(The world's thread, every peer.EVERY steps.) A peer's look at the ball in flight (peer.Eyes.look)."""
@@ -845,7 +865,8 @@ class Team:
         if not self.aimed:
             return
         if not over and in_service_flight(r) and r.last["robot"] in self.robots:
-            self.seen = self.see() or self.seen
+            if not self.m.k % 10:                                # (a look every 0.1 s)
+                self.seen = self.see() or self.seen
             return
         if self.seen:
             h, aim = self.aimed

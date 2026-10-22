@@ -20,8 +20,11 @@ from court import HALF_L
 
 C = np.array([0.03, 0.01, 0.03])                       # m at 10 m from the end camera: x (along the court), y, z
 Q = np.array([2.0, 1.0, 1.0])                          # how sigma grows with the distance
-SEEN = ((0.8, 1.0), (1.0, 0.92), (1.7, 0.81), (math.inf, 0.96))   # (up to t s since the last touch, share seen)
-SOCK = np.array([0.15, 0.25])                          # m/s: the windsocks' reading error per axis (x, y)
+SEEN = ((0.8, 0.9), (1.0, 0.9), (1.7, 0.72), (math.inf, 0.85))    # (up to t s since the last touch, share seen)
+OUT, OUT_M = 0.03, 0.5                                 # a look's share that is a gross error (a misdetection), its sd
+                                                       # per axis (m): the reference's estimate is off by > 0.1 m in 3-5 %
+                                                       # of its looks (median 0.4-0.6 m)
+SOCK = np.array([0.10, 0.13])                          # m/s: the windsocks' reading error per axis (x, y)
 EVERY = 2                                              # control steps between looks (50 Hz)
 END = (HALF_L + 5.5, 7.0)                              # the end camera behind a half (plugin END: back, up)
 RESET, RECENT, WINDOW, SPAN = 0.4, 0.7, 1.5, 0.6       # m off its flight: a new one (a touch); s fit; s kept; s of a
@@ -57,7 +60,7 @@ def fit(flight, obs, t_end: float):
                for a in range(3)]
         p0, v0 = np.array([s[0] for s in sol]), np.array([s[1] for s in sol])
         settled = path is not None and np.linalg.norm(v0 - path[0][2]) < 0.01
-        path = flight.path(p0, v0, t_max=max(t_end - t0, 0.0) + 1e-9, floor=-1e9)
+        path = flight.path(p0, v0, t_max=max(round((t_end - t0) / 0.01) * 0.01 - 0.005, 0.0), floor=-1e9)
         if settled:
             break
     return path
@@ -65,14 +68,18 @@ def fit(flight, obs, t_end: float):
 
 class Eyes:
     """A level's sight of the ball: looks (look: the world's thread, every EVERY control steps) into flights (a look
-    RESET off the last ones' parabola starts a new one: a touch), each look usable `latency` steps later (state)."""
+    RESET off the last ones' parabola starts a new one: a touch), each look usable `latency` steps later (state); the
+    flights seen SPAN s or more kept for the wind (done: the level measures it in its plays, wind)."""
 
-    def __init__(self, flight, scale: float, rng, wind, latency: int):
-        self.flight, self.scale, self.g, self.latency = flight, float(scale), rng, int(latency)
+    def __init__(self, scale: float, rng, latency: int):
+        self.scale, self.g, self.latency = float(scale), rng, int(latency)
         self.obs: list = []                             # (t, point, sigma, flight number)
         self.n = 0                                      # the flight under way
-        self.winds = [np.asarray(wind, float)[:2] + self.g.normal(0.0, 1.0, 2) * self.scale * SOCK]   # windsocks
-        self.flight.wind = np.r_[self.winds[0], 0.0]
+        self.done: list = []                            # (flight number, its looks): the last 4 finished flights
+
+    def socks(self, wind) -> np.ndarray:
+        """The windsocks read (x, y)."""
+        return np.asarray(wind, float)[:2] + self.g.normal(0.0, 1.0, 2) * self.scale * SOCK
 
     def look(self, t: float, p, h: int, since: float):
         """A look at the ball truly at p (the level defends half h), `since` s after its last touch."""
@@ -80,6 +87,8 @@ class Eyes:
             return
         s = sigma(self.scale, math.dist(p, (h * END[0], 0.0, END[1])))
         q = np.asarray(p, float) + self.g.normal(0.0, 1.0, 3) * s
+        if self.g.random() < OUT * self.scale:          # (a misdetection)
+            q = q + self.g.normal(0.0, OUT_M, 3)
         cur = [o for o in self.obs if o[3] == self.n][-8:]
         if len(cur) >= 3:                               # off the parabola through the last looks: a new flight
             T = np.array([o[0] for o in cur]) - t
@@ -87,42 +96,42 @@ class Eyes:
             guess = [np.linalg.lstsq(A, np.array([o[1][a] - 0.5 * G[a] * dt * dt for o, dt in zip(cur, T)]),
                                      rcond=None)[0][0] for a in range(3)]
             if np.linalg.norm(q - guess) > RESET + 4.0 * float(np.max(s)):
-                self.wind_of([o for o in self.obs if o[3] == self.n])
+                old = [o for o in self.obs if o[3] == self.n]
+                if len(old) >= 10 and old[-1][0] - old[0][0] >= SPAN:
+                    self.done = (self.done + [(self.n, old)])[-4:]
                 self.n += 1
         self.obs = [o for o in self.obs if t - o[0] < WINDOW] + [(t, q, s, self.n)]
 
-    def wind_of(self, obs):
-        """A finished flight seen SPAN s or more: the wind it measured (its least-squares flight with the wind free,
-        Gauss-Newton on the position, velocity and wind), averaged into the level's reading."""
-        if len(obs) < 10 or obs[-1][0] - obs[0][0] < SPAN:
-            return
-        f = object.__new__(type(self.flight))
-        f.__dict__.update(self.flight.__dict__)
-        t0, T = obs[0][0], np.array([o[0] - obs[0][0] for o in obs])
-        P, W = np.array([o[1] for o in obs]), 1.0 / np.array([o[2] for o in obs])
-        path = fit(self.flight, obs, obs[-1][0])
-        if path is None:
-            return
-        x = np.r_[path[0][1], path[0][2], self.flight.wind[:2]]
-
-        def res(x):
-            f.wind = np.r_[x[6:8], 0.0]
-            pa = f.path(x[:3], x[3:6], t_max=T[-1] + 1e-9, floor=-1e9)
-            k = np.minimum(np.round(T / 0.01).astype(int), len(pa) - 1)
-            return ((np.array([pa[j][1] for j in k]) - P) * W).ravel()
-        for _ in range(3):
-            r = res(x)
-            J = np.stack([(res(x + e) - r) / 1e-4 for e in np.eye(8) * 1e-4], 1)
-            x = x + np.linalg.lstsq(J, -r, rcond=None)[0]
-        if np.all(np.isfinite(x)) and np.linalg.norm(x[6:8]) < 8.0:
-            self.winds.append(x[6:8])
-            self.flight.wind = np.r_[np.mean(self.winds, axis=0), 0.0]
-
-    def state(self, now: float):
-        """(position, velocity) of the ball now by the fit of the flight's looks usable now (the latency), or None."""
+    def state(self, flight, now: float):
+        """(position, velocity) of the ball now by the fit (in `flight`, the level's model) of the flight's looks
+        usable now (the latency), or None."""
         ok = [o for o in self.obs if o[0] <= now - self.latency * 0.01 + 1e-9]
         if not ok:
             return None
         cur = [o for o in ok if o[3] == ok[-1][3] and o[0] >= ok[-1][0] - RECENT]
-        path = fit(self.flight, cur, now)
+        path = fit(flight, cur, now)
         return None if path is None else (path[-1][1].copy(), path[-1][2].copy())
+
+
+def wind(flight, obs):
+    """The wind (x, y) a flight's looks measured: its least-squares flight with the wind free (Gauss-Newton on the
+    position, velocity and wind from the fit in `flight`'s wind), or None."""
+    path = fit(flight, obs, obs[-1][0])
+    if path is None:
+        return None
+    f = object.__new__(type(flight))
+    f.__dict__.update(flight.__dict__)
+    T = np.array([o[0] - obs[0][0] for o in obs])
+    P, W = np.array([o[1] for o in obs]), 1.0 / np.array([o[2] for o in obs])
+    x = np.r_[path[0][1], path[0][2], flight.wind[:2]]
+
+    def res(x):
+        f.wind = np.r_[x[6:8], 0.0]
+        pa = f.path(x[:3], x[3:6], t_max=T[-1] - 0.005, floor=-1e9)
+        k = np.minimum(np.round(T / 0.01).astype(int), len(pa) - 1)
+        return ((np.array([pa[j][1] for j in k]) - P) * W).ravel()
+    for _ in range(3):
+        r = res(x)
+        J = np.stack([(res(x + e) - r) / 1e-4 for e in np.eye(8) * 1e-4], 1)
+        x = x + np.linalg.lstsq(J, -r, rcond=None)[0]
+    return x[6:8] if np.all(np.isfinite(x)) and np.linalg.norm(x[6:8]) < 8.0 else None
