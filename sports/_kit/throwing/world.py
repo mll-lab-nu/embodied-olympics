@@ -278,8 +278,9 @@ class World:
         """Stand the robot ready at `start` (before it has moved in this trial; the trial's clock runs on)."""
         self.rest(start)
         self.ready_up()
-        for g in self.plans:                                       # the target in force
-            self._reset(g)
+        for g in self.plans:                                       # the target in force: the stand's (ready_up)
+            self.plans[g].reset(self.home[R.GROUPS[g]].copy())
+            self.feed[g] = {"qd": None, "tau": None}
         self.gains = (READY_GAINS[0].copy(), READY_GAINS[1].copy())
         for mon in self.monitors.values():                         # the trial's own self-collision record
             mon.reset()

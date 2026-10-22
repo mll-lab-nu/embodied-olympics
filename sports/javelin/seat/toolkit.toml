@@ -12,7 +12,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "2.1.0"
+version = "2.1.1"
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -286,7 +286,7 @@ enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and t
 
 [forbidden]                                  # the event's core skill: the player develops it
 skills = ["throw: our implementation, the high level's act {speed, angle, heading} (kit.throwing.sport.HighLayer) - the player implements throw itself",
-          "the event's library of throws and the techniques behind it (/spec throws at the high level only; techniques.json, throws.json) and the technique search (sports/_kit/throwing/optimize.py)",
+          "the event's library of throws and the techniques behind it (/spec throws at the high level only; techniques.json, throws.json) and the technique search (sports/_kit_offline/throwing/optimize.py, never in a simulator, seat or practice sandbox)",
           "kick: the robot library's kick skill of other sports (bodies/unitree_g1/kick.py; not in the seat)"]
 modules = ["techniques.json", "throws.json", "lowlevel/evaluator.py"]   # not in the seat image
 develop = "throw(speed, angle, heading): a whole-body motion of the G1 that keeps its feet in the circle and itself standing, and lets go of the javelin at the requested speed, angle and heading; where it stands, a turn or a run-up are its own"

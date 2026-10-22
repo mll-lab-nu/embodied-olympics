@@ -402,20 +402,29 @@ BOLD_VALID = 0.5                                          # a level's bold techn
 BOLD_TOP = 0.99                                           # the last level's bold technique: below this of the reference
 
 
-def select(plugin: str, here: str) -> str:
+def select(plugin: str, here: str, axis_margin: float = 0.0) -> str:
     """The reference's technique ("standing" in techniques.json, its builtin TECHNIQUE): the farthest of the search's
     techniques that gives a valid mark in a final at least FINAL_SURE of the time (one of its rounds valid, each as
-    often as library.match_validity says); the scripted athletes' levels stay. Returns the name of the one chosen."""
+    often as library.match_validity says); the scripted athletes' levels stay. With axis_margin (--axis-margin), only
+    one whose release in still air is at least that many deg inside the event's alignment rule (kit.throwing.style
+    .Aligned): the built-in Reference varies its tempo (up to 2 % slower) and its gripper errs, and both turn the
+    release's axis (javelin, 2026-10-22: a standing technique at 29.1 deg broke the 30 deg rule in 28 of 252 trials of
+    42 finals of the Reference). Returns the name of the one chosen."""
     from core.episode import load_plugin
     ev = load_plugin(plugin).ev
     path = os.path.join(here, "techniques.json")
     techs = technique.load(path)
     w = World(ev)
-    marks = {n: judge(ev, w.throw(p["rows"], p["release_s"], (s["x"], s["y"], math.radians(s["facing"])), np.zeros(3),
-                                  qd=p["qd"]))[0] or 0.0 for n, t in techs.items() for s, p in [t.commands(ev.robot)]}
+    marks, axes = {}, {}
+    for n, t in techs.items():
+        s, p = t.commands(ev.robot)
+        r = w.throw(p["rows"], p["release_s"], (s["x"], s["y"], math.radians(s["facing"])), np.zeros(3), qd=p["qd"])
+        marks[n], axes[n] = judge(ev, r)[0] or 0.0, (r["style"] or {}).get("axis_deg")
+    limit = next((r.max_deg for r in getattr(ev.style, "rules", (ev.style,)) if isinstance(r, style.Aligned)), None)
+    inside = {n: limit is None or axes[n] is None or axes[n] <= limit - axis_margin for n in techs}
     rates = {n: library.match_validity(ev, t, world=w) for n, t in techs.items()}
     sure = {n: 1.0 - (1.0 - r) ** ev.rounds for n, r in rates.items()}
-    pick = next((n for n in sorted(techs, key=marks.get, reverse=True) if sure[n] >= FINAL_SURE),
+    pick = next((n for n in sorted(techs, key=marks.get, reverse=True) if sure[n] >= FINAL_SURE and inside[n]),
                 max(techs, key=rates.get))
     print("select:", {n: (round(marks[n], 2), round(rates[n], 2)) for n in techs}, "->", pick)
     if pick != "standing":
@@ -488,6 +497,8 @@ def main():
                                                      "stopped early): its last as standing, the levels as a search's")
     ap.add_argument("--bold", metavar="WAY", help="only pick the levels' bold techniques from a search's way (bold), "
                                                    "then select and rebuild throws.json")
+    ap.add_argument("--axis-margin", type=float, default=0.0, help="select: the reference's still-air release at least "
+                                                                       "this many deg inside the alignment rule")
     ap.add_argument("--select", action="store_true", help="only choose the reference's technique (select) and rebuild "
                                                           "throws.json")
     ap.add_argument("--wind", type=float, nargs=2, metavar=("WX", "WY"), help="search in this wind (m/s, +x down the "
@@ -502,7 +513,7 @@ def main():
     if a.bold:
         bold(a.plugin, here, a.bold)
     if a.select or a.bold:
-        select(a.plugin, here)
+        select(a.plugin, here, a.axis_margin)
         return write_library(a.plugin, here)
     if a.wind and not a.way:
         raise SystemExit("--wind writes only the way: give --way FILE")
@@ -528,7 +539,7 @@ def main():
     technique.dump(os.path.join(here, "techniques.json"), {name: t for name, (_, t) in sorted(found.items())})
     for name, (score, t) in sorted(found.items()):
         print(f"{name}: {score:.2f} m, release {_SEARCH.trial(t)['release']}")
-    select(a.plugin, here)
+    select(a.plugin, here, a.axis_margin)
     write_library(a.plugin, here)
 
 
