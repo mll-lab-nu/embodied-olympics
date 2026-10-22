@@ -8,8 +8,8 @@ entrant: what the seat sees of its GPU and whether its stack can use it.
                                   sees and the driver's version
   writable                        the cache directories a GPU stack writes (WARP_CACHE_PATH, XDG_CACHE_HOME,
                                   $HOME/.cache, /tmp): writable or not
-  torch                           the first interpreter with PyTorch (python3, /opt/*/bin/python): a small CUDA
-                                  operation on the GPU, its result and time (null when no interpreter has PyTorch)
+  torch                           every interpreter with PyTorch (python3, /opt/*/bin/python); for each CUDA
+                                  build a small CUDA operation on the GPU, its result and time
 Standard library only.
 """
 import glob
@@ -62,23 +62,28 @@ def writable(path):
 
 
 def torch_probe():
-    seen = []
+    """Every interpreter with PyTorch (python3, /opt/*/bin/python): its build, and for a CUDA build a small CUDA
+    operation. A CPU-only build (no CUDA) is listed and never tried on the GPU."""
+    found = []
     for py in ["python3"] + sorted(glob.glob("/opt/*/bin/python")):
         try:
-            p = subprocess.run([py, "-c", "import torch"], capture_output=True, timeout=120)
+            p = subprocess.run([py, "-c", "import torch, sys; sys.stdout.write(str(torch.version.cuda))"],
+                               capture_output=True, text=True, timeout=300)
         except (OSError, subprocess.TimeoutExpired):
             continue
-        seen.append(py)
         if p.returncode != 0:
+            continue
+        if p.stdout.strip() in ("", "None"):
+            found.append({"python": py, "cuda_build": False})
             continue
         try:
             p = subprocess.run([py, "-c", TORCH], capture_output=True, text=True, timeout=600)
             out = json.loads(p.stdout.strip().splitlines()[-1])
         except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as e:
-            out = {"error": repr(e)[:200], "stderr": getattr(p, "stderr", "")[-300:]}
-        out["python"] = py
-        return out
-    return {"python": None, "tried": seen}
+            out = {"error": repr(e)[:200], "stderr": (getattr(p, "stderr", "") or "")[-300:]}
+        out.update(python=py, cuda_build=True)
+        found.append(out)
+    return found
 
 
 def main():

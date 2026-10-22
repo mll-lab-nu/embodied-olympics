@@ -584,10 +584,11 @@ class ApptainerBackend(Backend):
                 why.append(f"driver {r['driver']} < {self.site.min_driver()}")
             if (r.get("writable") or {}).get("WARP_CACHE_PATH") is False:
                 why.append("WARP_CACHE_PATH not writable")
-            tq = r.get("torch") or {}
-            if tq.get("python") and not tq.get("ok"):
-                why.append(f"PyTorch ({tq.get('python')}) cannot run a CUDA operation: "
-                           f"{tq.get('error') or tq.get('available')}")
+            cuda = [t for t in r.get("torch") or [] if t.get("cuda_build")]
+            if cuda and not any(t.get("ok") for t in cuda):
+                why.append("no CUDA build of PyTorch in the image can run a CUDA operation: " + "; ".join(
+                    f"{t.get('python')}: {t.get('error') or ('available' if t.get('available') else 'no GPU')}"
+                    for t in cuda))
             r["ok"] = not why
             r["problems"] = why
             out[s] = r
@@ -596,7 +597,8 @@ class ApptainerBackend(Backend):
         if out:
             canon.write_json(h.plan.run_dir / "platform" / "gpu.json", out)
             h.events.add("gpu_probe", ok=not bad, seats={s: {"driver": v.get("driver"), "devices": [
-                d.get("name") for d in v.get("devices") or []], "torch": (v.get("torch") or {}).get("ok")}
+                d.get("name") for d in v.get("devices") or []], "torch": [
+                    (t.get("python"), t.get("ok")) for t in v.get("torch") or [] if t.get("cuda_build")]}
                 for s, v in out.items()})
         if bad:
             raise BackendError("GPU check failed: " + " | ".join(bad))
