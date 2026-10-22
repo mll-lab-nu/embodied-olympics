@@ -43,12 +43,12 @@
    "ref": "drone-toolkit@drone-race-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:92200b6489febc115af259323cc05c336e4d1a4bf520df4cbfe08d4b3a62a6bd",
+   "digest": "sha256:76431d0806dac17e898eb5b8d93a7e910f26aadeffeeb849b5c0bcebe24e8f28",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7ce5b02c43448d117bcb4f91425767ab3f6e11c5ba86bbba46b2a9c4f3d5be7f",
+   "digest": "sha256:2dba8cf952bbdcac9b9f9f4ab558c7eed1302fdabe3308a1ff729b22294f4150",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:cb70d1cf524a7451f47c76de395c19a526d758cd0bfc3848c14391acc4809b4b",
+   "source": "sha256:502be8d4af14b563a9752a526a896280afdfe01bbe83c22e7cc2aef76d89142e",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -39,12 +39,12 @@ import math
 import numpy as np
 from PIL import Image
 
-VMAX = 7.0                        # m/s: its top speed (a moderate partner; the vehicle reaches ~26 m/s)
-V_GATE = 4.5                      # m/s through a frame
+VMAX = 6.0                        # m/s: its top speed (a moderate partner; the vehicle reaches ~26 m/s)
+V_GATE = 3.5                      # m/s through a frame
 A_BRAKE = 3.5                     # m/s^2: its speed profile's braking
 PRE_M, POST_M = 3.5, 4.0          # its two points per gate: before it on the axis, past it
 HOLD_M = 4.0                      # waiting for a shutter: this far before the gate
-LANE_M = 0.35                     # crossing beside a shutter: this far off the centre
+LANE_M = 0.4                      # crossing beside a shutter: this far off the centre
 SEARCH_V = 2.0                    # m/s while the next gate is not mapped
 DURATION = 0.3                    # s: each fly command (it sends one every decision)
 CENTRE = np.array([20.0, 0.0])    # /spec gates circuit: round the hall's centre (20, 0), counter-clockwise
@@ -285,7 +285,11 @@ class Partner:
         gt = spec["gates"]
         self.n = int(gt["count"])
         self.lap = float(gt.get("lap_min_m") or 84.0)
-        self.shutter_gates = {int(x) for x in (spec.get("moving_obstacles") or {}).get("gate_numbers") or []}
+        mo = spec.get("moving_obstacles") or {}
+        self.shutter_gates = {int(x) for x in mo.get("gate_numbers") or []}
+        self.shutter_hw = float(mo.get("width_m") or 0.9) / 2
+        self.shutter_hh = float(mo.get("height_m") or 1.68) / 2
+        self.shutter_off = -float(mo.get("gate_normal_offset_m") or -0.12)   # m in front of the gate's plane
         self.half = float(gt["opening_width_m"]) / 2 + float(gt["border_m"])     # the frame's outer half size
         self.half_mid = float(gt["opening_width_m"]) / 2 + float(gt["border_m"]) / 2   # its bars' centre lines
         tag = gt["tag"]
@@ -393,7 +397,7 @@ class Partner:
         return {"q": q, "half": half, "pix": int(len(pts)), "edge": edge,
                 "size": float(max(xs.max() - xs.min(), ys.max() - ys.min()))}
 
-    def _pose(self, q, half=None):
+    def _pose(self, q, half=None, half_h=None):
         """The frame's centre and plane normal (world) from its image quadrilateral, or None. The model's top corners
         are the two image corners whose rays point highest; seen from the front, +y (the frame's left) is the image's
         left."""
@@ -406,12 +410,13 @@ class Partner:
             u, v = q[i] - cen
             order.append((i in top, u))
         h = self.half if half is None else half
+        hz = h if half_h is None else half_h
         model = []
         for i in range(4):
             is_top, u = order[i]
             same = [j for j in range(4) if order[j][0] == is_top and j != i][0]
             left = u < order[same][1]
-            model.append((h if left else -h, h if is_top else -h))
+            model.append((h if left else -h, hz if is_top else -hz))
         img = [self.lens.norm_xy(u + 0.5, v + 0.5) for u, v in q]
         H = homography(model, img)
         h1, h2, h3 = H[:, 0], H[:, 1], H[:, 2]
@@ -491,6 +496,8 @@ class Partner:
             if num == nxt:
                 target = (fr, H)
                 matched = True
+        if nxt in self.shutter_gates and not (self.gates.get(nxt) or {}).get("sure"):
+            self._gate_by_shutter(img, nxt)
         g = self.gates.get(nxt)
         if g is not None and not g.get("exact"):     # a mapped gate it should see now but does not: a phantom?
             uv = self.lens.project(g["c"])
@@ -506,6 +513,75 @@ class Partner:
                     g = None
         if g is not None and nxt in self.shutter_gates and np.linalg.norm(g["c"] - self.lens.o) < 14.0:
             self._shutter(img, g, t_img)
+
+    def _gate_by_shutter(self, img, nxt):
+        """A gate whose frame its shutter keeps cutting (a shutter gate is seldom seen whole): the shutter's own
+        rectangle (/spec moving_obstacles width x height) gives the gate's plane; the frame's vertical bars on that
+        plane (orange pixels met with it, within the frame's height) give the gate's centre: midway between two bars,
+        or one bar's half width towards the shutter when the shutter hides the other. A guess (not sure) for the next
+        gate, when it lies ahead along the circuit."""
+        m = magenta_mask(img)
+        lab, n_lab = label(m)
+        if n_lab <= 1:
+            return
+        counts = np.bincount(lab.ravel(), minlength=n_lab)
+        i = int(np.argmax(counts[1:])) + 1
+        if counts[i] < 40:
+            return
+        ys, xs = np.nonzero(lab == i)
+        if xs.min() <= 0 or ys.min() <= 0 or xs.max() >= img.shape[1] - 1 or ys.max() >= img.shape[0] - 1:
+            return
+        q = quad_of(hull(np.stack([xs, ys], axis=1)))
+        if q is None:
+            return
+        p = self._pose(q, self.shutter_hw, self.shutter_hh)
+        if p is None:
+            return
+        cs, n, _ = p
+        tang = np.array([-(cs[1] - CENTRE[1]), cs[0] - CENTRE[0], 0.0])
+        if float(n @ tang) < 0:
+            n = -n
+        plane_c = cs + self.shutter_off * n             # the shutter hangs in front of the gate's plane
+        lat = np.array([-n[1], n[0], 0.0])
+        oy, ox = np.nonzero(orange_mask(img))
+        if len(ox) < 10:
+            return
+        step = max(1, len(ox) // 600)
+        d = np.stack([self.lens.ray(u + 0.5, v + 0.5) for u, v in zip(ox[::step], oy[::step])])
+        den = d @ n
+        ok = np.abs(den) > 1e-3
+        t = np.where(ok, ((plane_c - self.lens.o) @ n) / np.where(ok, den, 1.0), -1.0)
+        P = self.lens.o[None, :] + t[:, None] * d
+        sv, zv = (P - plane_c) @ lat, (P - plane_c)[:, 2]
+        keep = ok & (t > 0) & (np.abs(zv) < 0.6) & (np.abs(sv) < 2.6)
+        if keep.sum() < 6:
+            return
+        sv = np.sort(sv[keep])
+        groups, cur = [], [sv[0]]                    # the bars: clusters of lateral positions
+        for x in sv[1:]:
+            if x - cur[-1] > 0.2:
+                groups.append(cur)
+                cur = []
+            cur.append(x)
+        groups.append(cur)
+        bars = [float(np.median(g)) for g in groups if len(g) >= 3]
+        s_sh = float((cs - plane_c) @ lat)              # 0: the shutter's own centre is the plane's origin here
+        pair = [(a, b) for a in bars for b in bars if a < b and abs((b - a) - 2 * self.half_mid) < 0.25]
+        if pair:
+            a, b = min(pair, key=lambda ab: abs((ab[1] - ab[0]) - 2 * self.half_mid))
+            centre = (a + b) / 2
+        elif len(bars) == 1:
+            centre = bars[0] + math.copysign(self.half_mid, s_sh - bars[0])
+        else:
+            return
+        c = plane_c + centre * lat
+        c[2] = cs[2]
+        if np.linalg.norm(c - self.lens.o) > 20.0:
+            return
+        if self.gates.get(nxt) is None and self._assign(c) != nxt:
+            return
+        size = float(max(xs.max() - xs.min(), ys.max() - ys.min()))
+        self._add(nxt, c, n, 0.5 * size, False)
 
     def _assign(self, c):
         """A sighting with no readable number: an already mapped gate within 2 m, else the next gate when it is the
@@ -645,7 +721,7 @@ class Partner:
             return self._toward(pos, vel, goal, 0.0, n), math.atan2(n[1], n[0])
         aim = c + lane * lat
         inside = abs(side - lane) < 0.45 and abs(rel[2]) < 0.45
-        if (along < -0.5 and abs(side - lane) < 0.1 * (-along) + 0.25 and abs(rel[2]) < 0.1 * (-along) + 0.25) or \
+        if (along < -0.5 and abs(side - lane) < 0.08 * (-along) + 0.2 and abs(rel[2]) < 0.08 * (-along) + 0.2) or \
                 (-0.5 <= along < 1.5 and inside):
             goal = aim + (max(along, -POST_M) + 1.5) * n   # in the funnel: the axis 1.5 m ahead (pure pursuit)
             if along > -1.0:
@@ -665,7 +741,7 @@ class Partner:
             goal = c + (out + np.sign(out) * self.half) * lat - (PRE_M + 1.0) * n
             speed = SEARCH_V + 1.0
         v = self._toward(pos, vel, goal, speed, n)
-        if self.mode == "backoff" and np.linalg.norm(v) > speed:
+        if self.mode in ("backoff", "through") and np.linalg.norm(v) > speed:
             v *= speed / np.linalg.norm(v)
         if not (g.get("sure") or g.get("exact")) and float(np.linalg.norm(c - pos)) < 8.0 and \
                 float(np.linalg.norm(v)) > 3.0:      # a guessed gate: slow enough to read its number first
@@ -679,7 +755,7 @@ class Partner:
     def _lane(self, t, along, nxt):
         """The lateral offset to cross at (0 = the centre), or None: wait before the gate. A gate with a shutter
         (/spec moving_obstacles gate_numbers): it decides only near its hold point (HOLD_M before the gate), and goes
-        only while the shutter, seen in the last 0.4 s, is at least 0.5 m off the centre and moving further out (its
+        only while the shutter, seen three times in the last 0.5 s, is at least 0.6 m off the centre and moving further out (its
         free side then stays open for well over a second), on the other side; once it goes it is committed."""
         if nxt not in self.shutter_gates or along < -12.0:
             return 0.0
@@ -687,18 +763,18 @@ class Partner:
             return self.commit[1]
         if along < -HOLD_M - 1.5:
             return None                              # first to the hold point
-        seen = [(tt, s) for tt, s in self.shutter_obs if s is not None and t - tt <= 0.4]
+        seen = [(tt, s) for tt, s in self.shutter_obs if s is not None and t - tt <= 0.5]
         if self.hold_t0 is None:
             self.hold_t0 = t
-        if not any(s is not None for tt, s in self.shutter_obs if t - tt <= 3.0) and t - self.hold_t0 > 3.0:
-            self.commit = (nxt, 0.0)                 # no shutter in sight for 3 s at the hold point: it is away
+        if not any(s is not None for tt, s in self.shutter_obs if t - tt <= 8.0) and t - self.hold_t0 > 8.0:
+            self.commit = (nxt, 0.0)                 # no shutter in sight for 8 s at the hold point: it is away
             return 0.0
-        if len(seen) < 2:
+        if len(seen) < 3:
             return None
-        (t0, s0), (t1, s1) = seen[-2], seen[-1]
-        if t1 - t0 < 1e-6:
+        (t_, s_), (t0, s0), (t1, s1) = seen[-3], seen[-2], seen[-1]
+        if t1 - t_ < 1e-6 or along > -2.0:           # (too close to start a crossing: back to the hold point)
             return None
-        if abs(s1) >= 0.5 and (s1 - s0) * s1 > 0:
+        if abs(s1) >= 0.6 and (s1 - s0) * s1 > 0 and (s0 - s_) * s1 > 0:
             self.commit = (nxt, -math.copysign(LANE_M, s1))
             return self.commit[1]
         return None
