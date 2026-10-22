@@ -41,9 +41,10 @@ from core.rng import stream
 from match import LINEUP, POS_ROBOT
 from world import DT
 
-AWAY = -0.08                                    # m: the pitcher's spots centred this far to the outside (the batter
+AWAY = -0.12                                    # m: the pitcher's spots centred this far to the outside (the batter
                                                 # stands close to the plate: with D9's scatter a pitch aimed inside hit
-                                                # it in 8-22 % of the plate appearances)
+                                                # it in 8-22 % of the plate appearances; from 6.5 m -0.08 hit it 5 %
+                                                # of the pitches)
 MID = 0.5 * (F.ZONE_LO + F.ZONE_HI)
 OUT_EDGE = -F.ZONE_HALF + 0.05                 # m: the zone's outer side a pitcher works (none inside: AWAY)
 LOW, HIGH = F.ZONE_LO + 0.06, F.ZONE_HI - 0.06
@@ -102,6 +103,7 @@ class Team:
             self.pitch()
             self.catch()
             if m.stage == "play" and (m.k - m.ump.released) % REPLAN == 0:
+                self.catcher_up()
                 self.field(None if m.ump.batted else ("catcher",))   # a pitch not held: the catcher gets it
 
     def send(self, cmd):
@@ -252,7 +254,7 @@ class Team:
             if (self.cover is None or self.cover == chaser or self.cover in fallen) and only is None:
                 self.cover = min((r for r in FIELD_ROLES if r not in (chaser, "catcher") and r not in fallen),
                                  key=lambda r: math.dist(pos[r], bag), default=None)
-            if self.cover is not None and self.to_bag and chaser is not None:      # on the bag, facing the fielder
+            if self.cover is not None and self.to_bag and chaser is not None and not self.first_taken(bag):
                 self.move(self.cover, bag, math.atan2(pos[chaser][1] - bag[1], pos[chaser][0] - bag[0]))
             elif self.cover is not None:
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)
@@ -264,7 +266,7 @@ class Team:
             speed = math.hypot(*W.team.vel(R_OF[chaser]))
             moving = speed > STILL_MPS or abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL   # (a turn going on turns
                                                                                            # its scoop away)
-            crouched = fielding.crouched(float(W.data.qpos[W.team.rigs[R_OF[chaser]].fqadr + 2]))
+            crouched = self.crouched(chaser)
             in_time = near is not None and (near[0] >= (fielding.SCOOP_S if crouched else geo["scoop_s"]) or
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
             if near is not None and math.dist(near[1:], reach) <= IN_REACH and (chaser in self.down or in_time) and (
@@ -308,7 +310,7 @@ class Team:
                 self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xr), "y": float(yr)},
                              geo["scoop_s"])
                 return
-            if float(W.data.qpos[W.team.rigs[i].fqadr + 2]) < LOW_Z and (
+            if self.low(chaser, lambda z: z < LOW_Z) and (
                     math.dist(pos[chaser], (sx, sy)) > FINE_TOL[0] or not facing):
                 self.act_for(chaser, {"type": "stand", "entity": chaser}, STAND_BUSY)   # up before it walks
                 return
@@ -328,7 +330,7 @@ class Team:
             busy.discard(role)
         if role in busy:
             return                                           # scooping, standing up, throwing
-        if fielding.crouched(float(W.data.qpos[W.team.rigs[R_OF[role]].fqadr + 2])):
+        if self.crouched(role):
             self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)   # up first, the ball held
             return
         if br is None:                                       # no force at first: the ball into the infield
@@ -349,7 +351,9 @@ class Team:
         if self.cover is None or self.cover in fallen or self.cover == role and math.dist(pos[role], bag) >= RUN_BAG:
             self.cover = min((r for r in FIELD_ROLES if r not in (role, "catcher") and r not in fallen),
                              key=lambda r: math.dist(pos[r], bag), default=role)    # none up: it runs it over
-        if role != self.cover:
+        if role != self.cover and self.first_taken(bag):
+            self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
+        elif role != self.cover:
             self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))   # on the bag now
         if math.dist(pos[role], bag) < RUN_BAG or role == self.cover:
             if math.dist(pos[role], bag) > ARRIVE:           # runs the ball to the bag; on it, stands still
@@ -379,6 +383,37 @@ class Team:
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
         self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
+
+    def first_taken(self, bag) -> bool:
+        """Is a runner of the other side still at first base, or the batter-runner about to reach it with no throw
+        on its way (the coverer on the bag would run into it: obstruction)?"""
+        m = self.m
+        starts = {r["rid"]: r["start"] for r in m.game.runners()}
+        for rid, s in m.slots.items():
+            d = math.dist(m.W.team.pos(s), bag)
+            if starts.get(rid, 0) >= 1 and d < FIRST_TAKEN or starts.get(rid) == 0 and d < RUNNER_CLOSE and \
+                    not self.thrown:
+                return True
+        return False
+
+    def crouched(self, role) -> bool:
+        """Crouched by a plan (a scoop's crouch: stood up by a plan; the catcher's squat on the walking policy's height
+        command is not: a plan from it threw it over)."""
+        return self.low(role, fielding.crouched)
+
+    def low(self, role, below) -> bool:
+        """Is role's pelvis low by `below` (pelvis z -> bool), its legs not on the walking policy (a squat)?"""
+        i = R_OF[role]
+        W = self.m.W
+        return below(float(W.data.qpos[W.team.rigs[i].fqadr + 2])) and W.team.arbs[i].owner["legs"] != "walk"
+
+    def catcher_up(self):
+        """Once the pitch is judged the catcher rises on the walking policy (its squat's height command back to the
+        standing one) before it moves: walking squatted it fell."""
+        policy = self.m.W.team.arbs[R.CATCHER].rig.policy
+        if hasattr(policy, "height") and "up" not in self.done:
+            self.done.add("up")
+            policy.height = float(R.B.decl["walk"]["agile"]["base_height_m"])
 
     def batter_runner(self):
         """The batter-runner still short of first base: (its lineup id, its slot), or None."""
@@ -552,4 +587,7 @@ CATCHER_LOW = 0.33                              # m: the catcher's glove meets a
 CATCHER_X = -0.45                               # m: and only behind this x (the right-handed batter's swing sweeps the
                                                 # bat round it within about 1 m: a glove nearer the plate was hit,
                                                 # catcher's interference)
+FIRST_TAKEN = 1.2                               # m: a runner this near the coverer's spot on first is still there
+RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
+                                                # the coverer steps off the bag
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only

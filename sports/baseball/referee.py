@@ -77,7 +77,7 @@ IFLY_APEX = 3.0                        # m: an infield fly's apex at least this 
 FIELDING_M = 1.0                       # m: a fielder fields the ball (or a throw comes to it) its pocket this near the
                                        # ball's predicted path (D12)
 PATH_S = 1.5                           # s: the predicted path's length
-INCIDENTAL_M = 2.0                     # m: the batter-runner touching the catcher this near the plate: incidental
+INCIDENTAL_M = 3.0                     # m: the batter-runner touching the catcher this near the plate: incidental
 
 
 def fielder_on_ball(path, pockets: dict) -> int | None:
@@ -489,10 +489,12 @@ class Umpire:
                 if on_ball is None:
                     on_ball = self._on_ball(w) if holder is None else -1
                 if self.batted and not self.fielded and fld == on_ball:
+                    self.info.setdefault("calls", []).append(["interference", rid, R.POSITIONS[fld]])
                     return self.report(k, "interference", rid)      # 6.01(a)
                 incidental = fld == R.CATCHER and info[rid]["base"] == 0 and \
                     math.hypot(*w.team.pos(run)) < INCIDENTAL_M          # leaving the plate past the catcher
                 if fld != holder and fld != on_ball and not info[rid]["on_base"] and not incidental:
+                    self.info.setdefault("calls", []).append(["obstruction", rid, R.POSITIONS[fld]])
                     return self.report(k, "obstruction", rid, min(rules.HOME, info[rid]["base"] + 1))   # 6.01(h)
 
     def _bat_on_catcher(self, w) -> bool:
