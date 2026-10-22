@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-4; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-5; design:
 `progress/reports/14-curling-g1-impl/design.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -18,10 +18,11 @@ standard turn as 20 ms rows; noiseless within 0.001 m/s, 0.01 deg, 2 mm). Low (A
 `{"type": "deliver", push_off, angle, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
 keeps the deliver command; the execution noise acts on the push-off and the angle. Each reply carries the robot's
 sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `curling_g1-{match,duel}-program-standard`
-(high) and `curling_g1-{match,duel}-program-lowlevel-standard` (low). The low level's skill evaluation: `skill_api.py`,
-`lowlevel/`, `seat/`, `[modes.low]`. The low tasks play with the skill in the loop (`[modes.low.inloop]`,
-`plugin.SkillInLoop`, E21): the seat sends throw calls, its own `throw.py` lowers each (a deliver sent directly is
-refused, 409); a call that fails delivers nothing (no push-off: the stone leaves play).
+(high) and `curling_g1-{match,duel}-program-lowlevel-standard` (low). The low tasks are open robot control
+(`[modes.low] official = "open"`, curling_g1-5, E21): the player's program sends its own deliver commands on its turn
+(the push-off a declared platform resource, D7; no throw skill, no skill container); the oracle is
+`builtin_players.OpenReference` (the reference's decisions lowered by our toolkit-only skill `lowlevel/reference`).
+The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and cases) is an optional diagnostic.
 
 | File | What it is |
 |---|---|
@@ -33,11 +34,11 @@ refused, 409); a call that fails delivers nothing (no push-off: the stone leaves
 | `curling.py` | FCV1 ice times kd, collisions, rules, the scripted team (levels 1-3, its throws through the skill), `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone) |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two camera poses and the G1 (drawn only: it waits at the side of the sheet, outside both cameras' views, so the players' images are unchanged; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`) |
-| `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 76.8 %, L3 70.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
+| `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 76.8 %, L3 70.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin); `OpenReference` (the low tasks' oracle) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |
 | `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
-| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill (b9 test); the low level (toolkit, cases, the skill in the loop) |
+| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill (b9 test); the low level (toolkit, cases, open robot control) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.

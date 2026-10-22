@@ -3,7 +3,8 @@
   Reference  the scripted camera-only player: stones from the top-down house camera image (the house tile of the
              observation PNG), its documented pose and intrinsics (/spec cameras), and its own model of the ice, the
              collisions and the rules to search its shots. No simulator, no hidden state. It is also the task's oracle.
-  SkillReference  the low level's in-loop oracle (the skill in the loop): the Reference's throws sent as throw calls.
+  OpenReference  the low level's oracle under open robot control: the Reference's throws lowered in this process by
+             our toolkit-only reference skill (lowlevel/reference/throw.py; a task's solution/skill), sent as deliver.
   Random     uniform random valid throws (the generic tests: no draw, whitelist, determinism).
 At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
 deliver command of the same throw without a plan (deliver_for): the push-off that reaches the release line at the
@@ -46,6 +47,8 @@ No simulator import: this file runs in the player's container as the task's orac
 import base64
 import io
 import math
+import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -959,16 +962,42 @@ class Reference:
                 f"reference player: same policy, ice kd = {self.ice.kd:.4f} from {len(self.ice.fits)} throw(s)")
 
 
-class SkillReference:
-    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class; the skill in the loop): the
-    Reference's high-level decisions sent as throw calls, which the simulator lowers with the seat's own throw.py
-    (solution/skill = lowlevel/reference); it learns the ice from the throw's reply as the Reference does."""
+def _load_skill(name: str, tag: str, where: str | None = None):
+    """Our reference skill as a library (exec'd from its file, so it reads its own data.json beside it): a task's
+    solution/skill/<name>.py (tools/generate.py copies [modes.low] reference there) or the sport's
+    lowlevel/reference/<name>.py; `where`: another directory with <name>.py (screening: lowlevel/boundary)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in ([where] if where else [os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")]):
+        f = os.path.join(d, f"{name}.py")
+        if os.path.isfile(f):
+            mod = type(sys)(f"curling_open_{name}_{tag}")
+            mod.__file__ = f
+            with open(f) as fh:
+                exec(compile(fh.read(), f, "exec"), mod.__dict__)
+            return mod
+    raise FileNotFoundError(f"{name}.py: neither solution/skill nor lowlevel/reference")
 
-    def __init__(self, spec, seat, seed=0):
-        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
+
+class OpenReference:
+    """The low level's oracle under open robot control (sport.toml [modes.low] official = "open", oracle_class): the
+    program delivers every stone itself with deliver commands (the push-off, the delivery angle, the start along the
+    hack and the upper body's joint targets). The camera-only Reference's decisions (the release speed, angle and spin
+    it wants) are lowered HERE, in the player's own process, by our reference skill built from the toolkit only
+    (lowlevel/reference/throw.py with its data.json; a task's solution/skill/throw.py), used as a library: the
+    platform's throw skill is never used. It learns the ice from its replies as the Reference does (from the throw it
+    asked for). `ref` / `skill_dir`: another decision maker (refcheck.Truth) or skill (lowlevel/boundary) for the
+    screening."""
+
+    def __init__(self, spec, seat, seed=0, ref=None, skill_dir=None):
+        self.spec = spec
+        self.ref = ref if ref is not None else Reference(dict(spec, action_level="high"), seat, seed)
+        self.skill = _load_skill("throw", f"{seat}_{id(self)}", skill_dir)
 
     def act(self, view):
-        return self.ref.act(view)
+        t = self.ref.act(view)
+        if not isinstance(t, dict) or t.get("type") != "throw":
+            return t
+        return self.skill.throw(t["speed"], t["angle"], t["spin"], state=view.get("state"), spec=self.spec)
 
     def review(self, reply):
         return self.ref.review(reply)

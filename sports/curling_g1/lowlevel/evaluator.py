@@ -85,7 +85,7 @@ def cfg(seed: int, level: str, fmt: str = "match", opp: int = COMPETITION_LEVEL)
 
 
 def skill_spec() -> dict:
-    return P.SPORT.skill_spec()                     # the same spec as the skill in the loop gets (plugin.Curling)
+    return P.SPORT.skill_spec()                     # the low level's game spec (plugin.Curling.skill_spec)
 
 
 def _match():

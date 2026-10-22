@@ -177,78 +177,66 @@ def test_exploit_skill_sees_only_the_observation():
     assert low["push_off"] == 0.0 and info == {"skill_failed": True} and len(bad.failures) == 1
 
 
-# ------------------------------------------------------------------ the skill in the loop
-def test_exploit_skill_in_the_loop():
-    """E21: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, framework/skilleval/inloop.py, plugin.SkillInLoop) a deliver
-    sent directly is refused (409) and a malformed throw call too (400); a throw call is lowered by the seat's own
-    throw.py (the reference skill: exactly its command, through the low level's parse), logged with the sha256 of its
-    files, with the chess clocks of the act, and its reply is the throw's (your_throw, your_delivery) plus the call's
-    record; the skill gets the API test's spec; a skill that raises or answers an invalid command delivers nothing (the
-    noop = the competition test's fallback: no push-off, the stone leaves play, the turn passes). Without the
-    environment the low level is the plain DeliverLayer."""
-    import json
+# ------------------------------------------------------------------ open robot control
+def test_exploit_open_robot_control():
+    """E21, open robot control (sport.toml [modes.low] official = "open", curling_g1-5): the low level is the plain
+    DeliverLayer whatever RCB_SKILL_INLOOP_* says (no skill in the loop, no skill file needed): the seat's own deliver
+    command, with or without a plan, is accepted on its turn and delivered, under the same checks (out of range or a bad
+    plan: 400); a throw (the high level's act) is refused at the low level (400); the oracle (OpenReference) lowers the
+    reference's throw by our toolkit-only reference skill in its own process into exactly that skill's command; the low
+    /spec labels the throw contract an optional diagnostic, the high /spec does not."""
     import os
-    import tempfile
     from core.sport import Refused, parse_action
-    from skilleval.inloop import files_sha
     ev = _evaluator()
     P = sys.modules["plugin"]
-    ref = _module("curling_g1_reference_throw", "lowlevel/reference/throw.py")
-    keys = ("RCB_SKILL_INLOOP_A", "RCB_SKILL_INLOOP_B", "RCB_SKILL_INLOOP", "RCB_SKILL_INLOOP_LOG",
-            "RCB_SKILL_INLOOP_TIMING")
-    saved = {k: os.environ.pop(k, None) for k in keys}
-    tmp = tempfile.TemporaryDirectory()
-    root = Path(tmp.name)
-    for name, body in (("broken", "    raise RuntimeError('no')\n"),
-                       ("bad", "    return {'type': 'deliver', 'push_off': 9.0, 'angle': 0.0}\n")):
-        (root / name).mkdir()
-        (root / name / "throw.py").write_text(f"def throw(speed, angle, spin, *, state, spec):\n{body}")
-    cfg = ev.cfg(1, "low", fmt="duel")                   # seed 1: A throws first
-    req = {"type": "throw", "speed": 2.2, "angle": 0.5, "spin": "ccw"}
-    ctx = {"clock_left_s": {"A": 3000.5, "B": 3100.0}}
+    bp = _module("builtin_players", "builtin_players.py")
+    lo = _toml()["modes"]["low"]
+    assert lo["official"] == "open" and "inloop" not in lo and lo["oracle_class"] == "builtin_players:OpenReference"
+    assert not hasattr(P, "SkillInLoop") and not hasattr(P.Curling, "inloop_layer")
+    saved = os.environ.get("RCB_SKILL_INLOOP_A")
+    os.environ["RCB_SKILL_INLOOP_A"] = str(HERE / "lowlevel" / "reference")
     try:
-        assert type(P.Curling().action_layer("low")) is P.DeliverLayer
-        api_spec = ev.skill_spec()                       # the API test's (no skill in the loop there)
-        os.environ["RCB_SKILL_INLOOP_LOG"] = str(root)
-        os.environ["RCB_SKILL_INLOOP_TIMING"] = "wall"   # the generated tasks' default: the sport runs it "free"
-        for skill in (HERE / "lowlevel" / "reference", root / "broken", root / "bad"):
-            os.environ["RCB_SKILL_INLOOP_A"] = str(skill)
-            sport = P.Curling()                          # the layer is built once per sport object
-            low = sport.action_layer("low")
-            assert isinstance(low, P.SkillInLoop) and type(sport.action_layer("high")) is P.ThrowLayer
-            m = sport.build(cfg)
-            for body, code in (({"type": "deliver", "push_off": 2.0, "angle": 0.0}, 409), ({**req, "x": 1}, 400),
-                               ({**req, "speed": 3.3}, 400)):
-                try:
-                    parse_action(low, "A", body, m, ctx)
-                    raise AssertionError(f"{body} passed")
-                except Refused as r:
-                    assert r.code == code, (body, r.code, str(r))
-            cmd = parse_action(low, "A", req, m, ctx)
-            got, info = low.lower("A", cmd, None, m)
-            assert got["clock_left_s"] == ctx["clock_left_s"]
-            if skill.name == "reference":
-                assert {k: v for k, v in low.loops["A"].host.spec.items() if k != "timing"} == api_spec
-                assert info["ok"] and info["sha256"] == files_sha(skill)
-                assert got == {**P.parse_deliver(ref.throw(2.2, 0.5, "ccw")), "clock_left_s": ctx["clock_left_s"]}
-                rep = low.reply("A", cmd, {**m.apply("A", got), **info}, m)
-                assert rep["accepted"] == {k: req[k] for k in ("speed", "angle", "spin")}
-                assert rep["your_throw"]["your_command"]["push_off"] == got["push_off"] and rep["your_delivery"]
-                assert rep["skill"]["ok"] and rep["skill"]["sha256"] == info["sha256"]
-                calls = [json.loads(x) for x in (root / "inloop_A.jsonl").read_text().splitlines()]
-                assert [c["sha256"] for c in calls if c["op"] == "call"] == [info["sha256"]]
-            else:
-                assert info["skill_failed"] and got == {**P.parse_deliver(ev.NO_THROW), "clock_left_s": ctx["clock_left_s"]}
-                before = [(s["id"], s["x"], s["y"]) for s in m.g.sheet.stones]
-                m.apply("A", got)
-                r = m.g.log[-1]
-                assert r["removed"] == [[r["sid"], P.DV.FAULT_NO_RELEASE]], r["removed"]
-                assert [(s["id"], s["x"], s["y"]) for s in m.g.sheet.stones] == before and m.to_move() == "B"
-            low.close()
+        sport = P.Curling()
+        low = sport.action_layer("low")
     finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        tmp.cleanup()
+        if saved is None:
+            os.environ.pop("RCB_SKILL_INLOOP_A", None)
+        else:
+            os.environ["RCB_SKILL_INLOOP_A"] = saved
+    assert type(low) is P.DeliverLayer and type(sport.action_layer("high")) is P.ThrowLayer
+    cfg = ev.cfg(1, "low", fmt="duel")                   # seed 1: A throws first
+    ctx = {"clock_left_s": {"A": 3000.5, "B": 3100.0}}
+    m = sport.build(cfg)
+    skill = bp._load_skill("throw", "test")             # our reference skill (lowlevel/reference), a library
+    req = {"type": "throw", "speed": 2.2, "angle": 0.5, "spin": "ccw"}
+    rows = skill.throw(2.2, 0.5, "ccw")["plan"]["rows"]
+    for body in (req, {"type": "deliver", "push_off": 9.0, "angle": 0.0},
+                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 0, "rows": [rows[0][:16]]}},
+                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 0, "rows": [[9.0] * 17]}}):
+        try:
+            parse_action(low, "A", body, m, ctx)
+            raise AssertionError(f"{body} passed")
+        except Refused as r:
+            assert r.code == 400, (body, r.code, str(r))
+
+    class Fixed:                                         # a decision maker that always wants `req`
+        def act(self, view):
+            return dict(req)
+
+        def review(self, reply):
+            return ("fixed", "fixed")
+    spec = ev.skill_spec()
+    oracle = bp.OpenReference(spec, "A", 1, ref=Fixed())
+    sent = oracle.act({"state": m.observe("A")})
+    assert sent == skill.throw(2.2, 0.5, "ccw") and sent["plan"]["rows"]
+    for seat, body in (("A", sent), ("B", {"type": "deliver", "push_off": 2.6, "angle": -1.0})):
+        assert m.to_move() == seat
+        cmd = parse_action(low, seat, body, m, ctx)
+        got, info = low.lower(seat, cmd, None, m)
+        assert info == {} and got["clock_left_s"] == ctx["clock_left_s"]
+        assert {k: v for k, v in got.items() if k != "clock_left_s"} == P.parse_deliver(body)
+        rep = low.reply(seat, cmd, {**m.apply(seat, got), **info}, m)
+        assert rep["your_throw"]["your_command"]["push_off"] == body["push_off"] and rep["your_delivery"]
+        assert rep["your_delivery"]["fault"] is None, rep["your_delivery"]["fault"]
+    high = P.Curling().spec(ev.cfg(1, "high", fmt="duel"), "A", m)["skill_contract"]
+    assert "status" not in high and "optional diagnostic" in spec["skill_contract"]["status"]
