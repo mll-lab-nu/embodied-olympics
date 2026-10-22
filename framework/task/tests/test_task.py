@@ -81,6 +81,22 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
         self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
 
+    def test_sport_declared_safe_action(self):
+        """sport.toml [safe_action] (flat or per track) becomes action.safe_action with no gap; an invalid value is an
+        error; no declaration keeps the defaults and the gap."""
+        flat = {"sport": {"name": "x"}, "safe_action": {"on_silence": "stop", "on_exit": "park", "text": "t"}}
+        self.assertEqual(spec.safe_action_of(flat, "engineer"), {"on_silence": "stop", "on_exit": "park", "text": "t"})
+        per = {"sport": {"name": "x"}, "safe_action": {"athlete": {"on_silence": "brake_hold", "on_exit": "hold",
+                                                                  "text": "a"}}}
+        self.assertEqual(spec.safe_action_of(per, "athlete")["on_silence"], "brake_hold")
+        self.assertIsNone(spec.safe_action_of(per, "engineer"))
+        self.assertIsNone(spec.safe_action_of({"sport": {"name": "x"}}, "athlete"))
+        with self.assertRaises(ValueError):
+            spec.safe_action_of({"sport": {"name": "x"}, "safe_action": {"on_silence": "hover", "on_exit": "park",
+                                                                         "text": "t"}}, "athlete")
+        d, t, ctx, ts, gaps = built()
+        self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
+
     def test_slots_platform_and_teams(self):
         _, _, _, ts, _ = built(TT_HIGH)
         sides = ts["slots"]["sides"]

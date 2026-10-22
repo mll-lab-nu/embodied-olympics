@@ -29,21 +29,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:247d591063519ffffed30e93f507bb1a258faab5b2f2fe19d775263ef28964ce",
+   "digest": "sha256:6264e12c81a7b3c705cc5b52c6a937626b08525df527b43866cf173f4574e79c",
    "in": "seat_runtime",
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:390c1ccd04386c71ca7dc384e27d93326456dc89c966207fdd4ff97b94a643e8",
+   "digest": "sha256:fa0cb234324e4d35c3a954f80be51b715061629aaa40ee3a8ff4ba02d17fe758",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:7e2064cd339bc5f6d5e3bc744eaa92df2e7b686cbb0f2677fac6b89ecddce61a",
+   "digest": "sha256:8eb0cb8d000d638a76902a71c61fea65141645b244d50876ac3ceada414a57b0",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:eb1ed6cfc2b38abb483c5c2e6dead10375783777bc78ba39f4acccee648b41d0",
+   "digest": "sha256:5cb2f42784940674c62f29367c68d41e5ff9e4ba5d26afe48dd02917ede0f7b2",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-9+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5243414b6d2d52d52864e8114ac5eed43b300609d0683d413ff3f424770241c7",
+  "digest": "sha256:5b6ef06252fae3dfe856125a94f3d5ebd49ab31ba982c247773021aff5c26405",
   "path": "instruction.md"
  },
  "private": {
@@ -77,24 +77,8 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
     "path": "scoring.points",
     "why": "no points table declared for the ranking"
-   },
-   {
-    "path": "sensors.cameras[fpv].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -121,7 +105,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:d6cee783f5d1df1081aa35607e8964127f852d25fff4b1d0c0488c4b1109dd4b",
+   "source": "sha256:b91d90fcfc29870073e597cd18f871b401083d178b37167664717c0886aa1b7a",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -130,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:a7ed0271fce674af1d50e070f443a30786bc66ed9757e5eaaad5b347dec3e65e",
+  "digest": "sha256:a5091185c9bc4b8a89a243bf7b6c4072c06985a0ef43db06b4f5839670902b1d",
   "path": "taskspec.json"
  }
 }
