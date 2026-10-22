@@ -13,7 +13,8 @@ scene is an outdoor centre court by the sea (`scenery.py`; an indoor arena for r
 robots' head cameras, the sideline camera (10 m off the court, 7.5 m up) and the end camera behind its half's end line
 (5.5 m back, 7 m up, looking down the court: the ball's sideways position and the wind's drift), all fixed cameras'
 poses and intrinsics in `/spec` (`cameras`, `end_cameras`); nothing of the venue hides the court from it (a sampled
-line-of-sight test: only the net, seen through, in front of the far half).
+line-of-sight test: only the net, seen through, in front of the far half). The images reach the seat 6 control steps
+after they are taken (`[observation] latency_steps`, measured in live duels).
 
 **Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the

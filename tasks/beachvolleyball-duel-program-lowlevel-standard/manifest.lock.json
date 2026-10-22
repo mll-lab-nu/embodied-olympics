@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:521d11268c60c15440d6a34cf3d9c234fa0c498af274738a403646543d779b87",
+   "source": "sha256:abc72a27ce076b5cc6c3f27c0f5dc50e05ae4b708eb1e064cd646e9383deec65",
    "stale": null
   },
   "resolver": "framework.task.lock",
