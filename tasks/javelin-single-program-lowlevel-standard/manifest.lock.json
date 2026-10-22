@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ab9a8142a1bdf5cc5ffbd4a700e9afb83429fbba678e972c67b9057d1079ab1b",
+   "digest": "sha256:b217fe9cac67aadfb4dad3860c59ef5ec21893a6e95c67db3379659cde103ca0",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-14"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9fa295158779b0d47ed646aeb39f334610346db3bb9eb696a5f9a93b6791143b",
+   "digest": "sha256:32f093dfb1ca6d7616246d906592553f1edfe623efcb37cdf520bb685aa4a984",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:54fdf934109e11a9bf98a4c80b1cbf3bacba26c1be5bf7176113255732982ccb",
+   "digest": "sha256:96995942f51e722e9b6236fb39979f09abcdc59862921f6a6e68953788a11f60",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "javelin-toolkit@javelin-14"
   },
   "world_decl": {
-   "digest": "sha256:e2a2424ad8bf12088baf13d4d6629c35acc8cfe2105c03a54b68560ead24136a",
+   "digest": "sha256:309ca406916b02f7190c63753bc1e0285222996617f3a0c1b7918a76f22e8f51",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-14"
   },
   "world_plugin": {
-   "digest": "sha256:27f1d22b04b1d28a4fbc533937c1232de257d47c5659feb20c23587d7423b3bc",
+   "digest": "sha256:72ad64da960087a77d669a5a26174d08cb3ac5419bc15247fbf45cb57c03436b",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-14"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:215ae7a7491cdaea1a4de03dac587f6f56771375acba6b81f61d4b470f4d5ccc",
+   "digest": "sha256:949b15458394e51523f5466255603d0ac37421c8f585a5817aef751dc4615902",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:4689db0c33d5fbecb0a945c6223595b62538b8c7c6cc7612d3d98901f1318d89",
+   "source": "sha256:3797dbe495d16a3e5d389966ac6ca5ecdc3bb3d9b56362a2f0c038dfb50bda49",
    "stale": null
   },
   "resolver": "framework.task.lock",

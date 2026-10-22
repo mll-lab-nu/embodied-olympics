@@ -18,7 +18,6 @@ from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
 from kit.throwing import field, library, seat, sport as throwing_sport, venue, world
-from kit.throwing import optimize
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -337,12 +336,12 @@ def test_b9_valid_marks_and_every_request_feasible():
     """Robot and mode rule 2 (B9) for javelin x the G1: an upper-bound player (the platform: it knows the true state)
     does the event's basic action under the real limits. (1) Its safest technique of the event's library, thrown from
     its stance in library.MATCH_ROUNDS rounds' conditions drawn as a match draws them (wind, the gripper's timing error),
-    gives a valid mark at least optimize.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
+    gives a valid mark at least library.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
     contract's tolerances. A run-up or a turn is no part of the bar, and nothing stops one
     (test_running_up_the_runway_is_allowed)."""
     w = world.World(SPORT.ev)
     rates = {n: library.match_validity(SPORT.ev, t, world=w) for n, t in SPORT.ev.techniques.items()}
-    assert max(rates.values()) >= optimize.B9_VALID, rates
+    assert max(rates.values()) >= library.B9_VALID, rates
     ev = Evaluation(HERE)
     for case in skilleval_cases.load(HERE / "lowlevel" / "cases" / "hidden.jsonl"):
         got = ev.api_case(case, ev.platform_skill())
@@ -495,7 +494,7 @@ def test_scene_variants_draw_differently_and_play_alike():
 
 
 def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
-    """Level 4, the BOSS (sport.toml D11, kit.throwing.boss): each scripted robot knows the round's true wind and its own
+    """Level 4, the BOSS (sport.toml D11, boss.py): each scripted robot knows the round's true wind and its own
     gripper timing error and throws the farthest valid of the candidates it rehearses for them. So it picks by the wind
     (other throws in other winds) and is valid more often than level 3 in tail wind, where level 3's standing technique
     lands tail first."""
@@ -511,9 +510,9 @@ def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
 
 
 def test_boss_table_is_the_simulators():
-    """The BOSS's table (boss.json, python3 -m kit.throwing.boss) holds what the simulator gives now: a few of its cells
-    thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
-    from kit.throwing import boss
+    """The BOSS's table (boss.json, python3 -m kit_offline.throwing.boss) holds what the simulator gives now: a few of
+    its cells thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
+    import boss                                   # the sport's own (private_official)
     b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
     for c, i, j in ((0, 0, 0), (len(b.cands) // 2, 10, 1), (len(b.cands) - 1, 16, 2)):
         wx, wy = b.axes[0][i], b.axes[1][j]

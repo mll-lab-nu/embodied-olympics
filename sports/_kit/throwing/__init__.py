@@ -11,7 +11,6 @@ A sport's plugin builds a ThrowEvent from its sport.toml [spec] and calls make_s
   technique.py  a technique as data (key poses, release, stance) -> a low-level command
   library.py the high level's throws: each technique's release as its release time shifts
   field.py   the scripted athletes of the single format
-  boss.py    its BOSS level: privileged scripted athletes (the true wind, a table of their throws, rehearsals)
   scene.py   markings, windsocks, the landing peg and the athlete's cameras
   sport.py   the match, the action layers and the sport (contract ②)
 """

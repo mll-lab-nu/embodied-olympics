@@ -94,6 +94,7 @@
   ],
   "deny": [
    "sports/javelin/boss.json",
+   "sports/javelin/boss.py",
    "sports/javelin/boss_techniques.json",
    "sports/javelin/builtin_players.py",
    "sports/javelin/grade.py",

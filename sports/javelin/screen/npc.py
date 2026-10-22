@@ -2,7 +2,7 @@
 Platform side only: screen/ is never in the sim, a seat or the partner's container (tools/sportlib.py NOT_IN_SIM).
 
   make      the partner's two techniques, each from a search of its own with the kit's optimizer
-            (kit.throwing.optimize: CMA-ES over its synergies from its hand-made start, scored in the event's world),
+            (kit_offline.throwing.optimize: CMA-ES over its synergies from its hand-made start, scored in the event's world),
             its own seeds and settings (SEARCHES; the kit's own run: seed 0, sigma 0.3, 60 candidates, 1500
             generations): far, scored in still air, until its way reaches FAR_M; safe, which must also stay valid in a
             tail wind of 2.5 m/s, 601 generations; then pick
@@ -19,7 +19,8 @@ Platform side only: screen/ is never in the sim, a seat or the partner's contain
     python3 sports/javelin/screen/npc.py pick --out DIR                                    (again from DIR's ways)
     python3 sports/javelin/screen/npc.py strength [--level 1] [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
-them). `make` is about 30 core-hours (an hour on 32 cluster A cores); `pick` and `strength` a few core-minutes each.
+them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 30
+core-hours (an hour on 32 cluster A cores); `pick` and `strength` a few core-minutes each.
 After a change of the event's physics or rules, run `make` again (other seeds: --only far|safe --seed S), then
 `strength`, and record it in sport.toml [devworld.npc] strength.
 """
@@ -65,8 +66,8 @@ def _score(x):
 
 
 def search_class():
-    from kit.throwing import optimize
     from kit.throwing.sport import judge
+    from kit_offline.throwing import optimize
 
     class Windy(optimize.Search):
         """The kit's search; with tail > 0 a technique must also stay valid in that tail wind (else it scores as its
@@ -99,7 +100,8 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, **over) -> str
     """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start, its way written to
     out/way_<name>.json every 10 generations; it stops early once a valid technique scores `until` (its still-air
     mark is at least that)."""
-    from kit.throwing import optimize, technique
+    from kit.throwing import technique
+    from kit_offline.throwing import optimize
     cfg = {**SEARCHES[name], **{k: v for k, v in over.items() if v is not None}}
     _init(cfg["tail"])
     way_path = os.path.join(out, f"way_{name}.json")

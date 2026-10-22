@@ -16,7 +16,7 @@ from core.spec import load
 from bodies import load_body
 from bodies.control.opencontrol import walker_usage
 from kit import aero, throwing
-from kit.throwing import boss, library, robot, style, technique
+from kit.throwing import library, robot, style, technique
 from skill_api import THROW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +45,13 @@ def techniques() -> dict:
     return technique.load(path) if os.path.exists(path) else {}
 
 
+def make_boss(ev):
+    """Level 4, the BOSS (boss.py and its data, private_official: sport.toml [package], lazy_private): imported only
+    when the official sim's field builds it; a practice tree has neither (its worlds have no field)."""
+    from boss import Boss
+    return Boss(ev)
+
+
 EVENT = throwing.ThrowEvent(
     name="javelin",
     implement=throwing.javelin(IMP["mass_kg"], IMP["length_m"], IMP["tip_to_cg_m"], IMP["diameter_m"],
@@ -63,7 +70,7 @@ EVENT = throwing.ThrowEvent(
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
     rig=rig,
-    boss=boss.load(HERE))
+    boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)
 
 
 class Final(throwing.sport.Throws):

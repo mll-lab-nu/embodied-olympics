@@ -21,8 +21,8 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                cameras: two views for the athlete on turn while its robot stands ready, on request (query
                {"images": true}) once it moves; windsocks in view, a peg at its last landing. No wind number, no
                coordinate of a landing. /spec: the robot (joints, limits, MJCF).
-Formats: single = the player + 7 scripted athletes (field.py, its levels; the BOSS: boss.py; success = winning the final), duel and
-multi = players only (multi ranks every side).
+Formats: single = the player + 7 scripted athletes (field.py, its levels; the BOSS: the sport's own, ThrowEvent.boss;
+success = winning the final), duel and multi = players only (multi ranks every side).
 Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
 Opponent none = the player's final alone (cfg.params alone = true: one seat, no scripted athlete; its marks, no
 winner); the sport's practice NPC ([devworld.npc]) = a final of two seats, the player's and the NPC's (the players-only
