@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ead80d9cd0a2c673fb0f929f2fc6c7edbc2245069922f293682088e81acff723",
+   "digest": "sha256:310532daadbc9ecb62d5556665d5d599da674ab27a17a1fa6489ef5b8ba4aed8",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-9+core-0.2"
   },
   "practice_npc": {
-   "digest": "sha256:9f5020fbfc20ea1cdb2511619049edaf8e13db9ab2d5c869a31ebeb2ddabf841",
+   "digest": "sha256:869c383d02a079a01b74860c6cba8cfb474b3cef6a39d064eb8ebfe23c7aa9bd",
    "in": "official_runtime",
    "ref": "drone-practice-npc@drone-race-9+core-0.2"
   },
@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:995840005c95ae33c01b513491f4dd5ea35078638723ad9fe726b97d4dd3214f",
+   "digest": "sha256:3388f30d0d5f3746cf52262dffb9bd4544ab26ff0fc3b8e215a291133bc8abaa",
    "in": "seat_runtime",
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d699a7907efa835f2bc1da718b453c4c5708452c553c7ce894fd4174e564d106",
+   "digest": "sha256:a620ece8816adbae01789b5cfdac606524896ab2cbde7163650cee918f2f034f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:d3439bf7473030a1245271cdc8725d38485672dc8ad8c4ce380dafbf0960380c",
+   "digest": "sha256:fb6f3f6de827f9a94025a362b7356c5d52952555a24f5ddd30a42b3b4df1ad69",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5cb2f42784940674c62f29367c68d41e5ff9e4ba5d26afe48dd02917ede0f7b2",
+   "digest": "sha256:1298ef95f57f0bc5902bee4dbf7d8f7b946cc54f94b975ea86f732f136215228",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-9+core-0.2"
   }
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:b91d90fcfc29870073e597cd18f871b401083d178b37167664717c0886aa1b7a",
+   "source": "sha256:eac21eae1afcefd1d396a8b546269ab852bf3acee1e22008125f6ed2b23b260c",
    "stale": null
   },
   "resolver": "framework.task.lock",

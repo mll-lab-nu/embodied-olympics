@@ -29,21 +29,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:6264e12c81a7b3c705cc5b52c6a937626b08525df527b43866cf173f4574e79c",
+   "digest": "sha256:0c58093b49c9c3459460821a8ddc33b745fa39137be58e90174abc02fc350927",
    "in": "seat_runtime",
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fa0cb234324e4d35c3a954f80be51b715061629aaa40ee3a8ff4ba02d17fe758",
+   "digest": "sha256:5087c795569fc38eee738ee9a6e4c304e0fefabde1633877cf196db3e8918c22",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:8eb0cb8d000d638a76902a71c61fea65141645b244d50876ac3ceada414a57b0",
+   "digest": "sha256:83ff700ac0ee7a716ba8acf1d4eebc758759e6947d15062cfc1732c0e950fb64",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5cb2f42784940674c62f29367c68d41e5ff9e4ba5d26afe48dd02917ede0f7b2",
+   "digest": "sha256:1298ef95f57f0bc5902bee4dbf7d8f7b946cc54f94b975ea86f732f136215228",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-9+core-0.2"
   }
@@ -105,7 +105,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b91d90fcfc29870073e597cd18f871b401083d178b37167664717c0886aa1b7a",
+   "source": "sha256:eac21eae1afcefd1d396a8b546269ab852bf3acee1e22008125f6ed2b23b260c",
    "stale": null
   },
   "resolver": "framework.task.lock",
