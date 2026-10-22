@@ -105,8 +105,8 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:0f6bad10c6ac4c7802ef32660016191590ad3187ef49571d629f585fdf4ce9f8",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:29ac6bd04067ffb4e261ed9bf0dd12dac0695fc61b3c87d9804ec1eee759717b",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-2+core-0.2"

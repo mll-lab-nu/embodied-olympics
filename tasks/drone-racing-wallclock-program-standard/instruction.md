@@ -15,7 +15,7 @@ You play alone; success is a valid, complete match with a score of at least 1.
 Your robot is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills (`fly`); the platform executes each one within the robot's limits.
 - Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you two control steps (20 ms of game time) after it is taken.
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.

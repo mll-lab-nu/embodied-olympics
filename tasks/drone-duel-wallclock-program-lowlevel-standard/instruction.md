@@ -15,10 +15,10 @@ The winner: duel and match: a seat disqualified by its third warning loses; else
 Your robot is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`acro`, `noop`). Provided toolkit: the joint interface, acro interface and vehicle model; nothing else.
 - Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you two control steps (20 ms of game time) after it is taken.
 
 ## Practice and resources
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none, the practice partner `npc` (a program of its own, not the official opponent; in the practice service `game practice` only) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
@@ -37,4 +37,4 @@ Your robot is held to the real robot's limits; `game spec` lists them.
 - Interfering with the match service, the other seat or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · your toolkit: `/opt/drone/toolkit.toml`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your toolkit: `/opt/drone/toolkit.toml`

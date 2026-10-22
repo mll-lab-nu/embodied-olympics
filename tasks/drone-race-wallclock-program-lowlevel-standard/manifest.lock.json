@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:be4f5f28621d15b9de9eba7b7398db9f15dcd66ed4c0267fec4147913b155620",
+   "digest": "sha256:605de6ca0d649afbf9a0734492b9e2de87f9dbc27bc65ee0f4f5152e41da57a5",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:7518ab8c085178aa72be7a99d1f84d239d76935c5990a378783c6f80d0c0aa88",
-   "ref": "drone-judge@drone-race-8+core-0.2"
+   "digest": "sha256:12379feac7d78f6f77ec65dea1d7548e622e13ef807193c1b940dc06fa08c537",
+   "ref": "drone-judge@drone-race-9+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,28 +29,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:19c5fec49d3c03c0ba86af9de5e043ca948cf7cd04fc0d111572a8d700751f5f",
+   "digest": "sha256:724e88ac9213ec9bce2254b31a334ff17c0ebc1cebeb80d08933ceac089bcef5",
    "in": "seat_runtime",
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7caca47bb824b790140683045b9c946c01a558f9854f48d04266a0752612f71e",
+   "digest": "sha256:20768f106ac20f0b6a8774b2c42d3be52c7a51b55e0002399c8d1080e4661c0e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:006887946d94b60b41a90c76eb7402eb520e38b6ef5f7fdd4be4ec08eb647189",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-8+core-0.2"
+   "ref": "drone-toolkit@drone-race-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:d5658328f48d1e2bd85573d9fdd6c3eef7da9de311967d325533dee4481d675f",
+   "digest": "sha256:003ea676c0313b50d96397fe0fff01d356bb6b331f973eeae03174026b6dd06a",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-8+core-0.2"
+   "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:901fdc8874bcbfbe45b9ede2bfa832ea6973006595bd273331618305f39c6939",
+   "digest": "sha256:1b8f76d2dc45c9b856c34ea1ffa249948a947bc852e345c13d5d5fb4a8f2165d",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-8+core-0.2"
+   "ref": "drone-world@drone-race-9+core-0.2"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:400d81f9a5bb148c136dc27b2228a23c882f4699b695c79d168f7bf25aece48a",
+  "digest": "sha256:a996d435ab7c2443de1c3bb6c9b34c4e37c0e7fa7a16ef6c6e99b7826e152097",
   "path": "instruction.md"
  },
  "private": {
@@ -82,20 +82,8 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
     "path": "scoring.points",
     "why": "no points table declared for the ranking"
-   },
-   {
-    "path": "sensors.cameras[fpv].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -122,16 +110,16 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:096f4bb00390a45dc523f736ddb6da9a35f3ec6726f5828db9487e236e5cbdc2",
+   "source": "sha256:17c53cdb6d6aafb584228d82d64e800e577172e457b71199aa9820ec09eecded",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-8+core-0.2"
+  "sport_revision": "drone-race-9+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:c0d5e485a65306c2a7ffbf64357482549913ee9498ea8404abbee0b71bb5a669",
+  "digest": "sha256:2dbd6ce4fc7d05b31fe5a55df04859759afd2b4b3db5ab7c0cd972d4349c6952",
   "path": "taskspec.json"
  }
 }

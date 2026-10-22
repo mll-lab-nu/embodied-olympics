@@ -313,8 +313,10 @@ def test_exploit_brake_test_is_at_fault():
 def test_exploit_gate_blocking():
     h, w, a, b = _pair()
     g = w.gates[3]
-    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening
-    for _ in range(int(race.OBSTRUCT_S / DT) + 5):
+    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening (commanding: no failsafe)
+    for k in range(int(race.OBSTRUCT_S / DT) + 5):
+        if k % 50 == 0 and not a.done:
+            a.act({"throttle": a.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 1.0})
         h.step()
         if a.done:
             break
@@ -624,3 +626,158 @@ def test_practice_hooks():
         except Refused:
             pass
     assert P.PRACTICE_SEED0 > 999999                      # above core/seeds.py SEED_RANGE
+
+
+# ------------------------------------------------------------------ revision 9 (2026-10-21)
+def test_failsafe_disarms_a_silent_drone():
+    """sport.toml [safe_action.engineer] on_silence = stop: no acro command in force for race.FAILSAFE_S after the last
+    one ran out -> the flight ends (reason failsafe); a drone that keeps commanding flies on."""
+    r = Race(101, 1)
+    r.act({"throttle": r.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 0.1})
+    end = 10 + round(race.FAILSAFE_S / DT)
+    while not r.done and r.tick < end + 5:
+        r.step()
+    assert r.reason == "failsafe" and r.tick == end, (r.reason, r.tick, end)
+    r = Race(101, 1)
+    coast(r, end + 50)                                  # a command every 50 steps (1 s each): never silent
+    assert not r.done
+    m = SPORT.build(DUEL)                               # shared world: the silent drone is parked (no contacts)
+    w = m.ev.heat.world
+    for _ in range(end + 2):
+        m.apply("B", {"type": "acro", "throttle": w.crafts["B"].command["throttle"], "rates": [0.0, 0.0, 0.0],
+                      "duration": 0.1})
+        m.step()
+    a, b = w.crafts["A"], w.crafts["B"]
+    assert a.reason == "failsafe" and a.parked is not None and not b.done
+
+
+def test_safe_action_declared_per_track():
+    """[safe_action] per track (the TaskSpec's action.safe_action, no gap) and the exit: Match.failsafe parks the drone
+    of a side that left a race that goes on."""
+    d = _toml()
+    assert d["safe_action"]["athlete"]["on_silence"] == "brake_hold"
+    assert d["safe_action"]["engineer"]["on_silence"] == "stop"
+    assert all(d["safe_action"][t]["on_exit"] == "park" for t in ("athlete", "engineer"))
+    cfg = MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A", action_level="low")
+    m = SPORT.build(cfg)
+    assert m.retire("C", "no_show")
+    assert m.failsafe("C", "park") is None              # retire() already took it off the course
+    m2 = SPORT.build(cfg)
+    cmd = m2.failsafe("D", "park")
+    assert cmd == {"type": "park"} and m2.apply("D", cmd)["parked"]
+    d_craft = m2.ev.heat.races["D"]
+    assert d_craft.done and d_craft.parked is not None
+
+
+def test_termination_bounds_hold():
+    """[termination]: every format's event ends within max_units units of at most max_unit_sim_s each."""
+    t = _toml()["termination"]
+    assert t["max_unit_sim_s"] >= max(c["limit"] for c in race.LEVELS.values())
+    assert t["racing"]["max_units"] >= race.ROUNDS
+    assert t["duel"]["max_units"] >= race.MAX_UNITS and t["match"]["max_units"] >= race.MAX_UNITS
+    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS
+    for f in ("racing", "duel", "match", "race"):
+        assert t[f]["max_sim_s"] >= t[f]["max_units"] * t["max_unit_sim_s"]
+
+
+def test_practice_npc_and_self_worlds():
+    """Formats duel and match practise against the black-box practice partner (opponent npc) in the duel's shared
+    world, the duel also against itself (self); racing has the solo trial only; no official opponent anywhere."""
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    match = MatchConfig(sport="drone", format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+    racing = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    c = SPORT.practice_config(duel, "B", "npc", 5, {"first": "opponent"})
+    assert (c.format, c.seats, c.seed, c.first) == ("duel", ("A", "B"), 1_000_005, "A")
+    assert SPORT.practice_seats(c, "B") == ("B",)
+    m = SPORT.build(c)
+    assert m.level == 2 and set(m.ev.heat.races) == {"A", "B"} and m.ev.npc is None
+    c = SPORT.practice_config(match, "A", "npc", 5, None)
+    assert c.format == "duel" and SPORT.build(c).level == 3 and SPORT.practice_seats(c, "A") == ("A",)
+    c = SPORT.practice_config(duel, "A", "self", 5, {"first": "B"})
+    assert SPORT.practice_seats(c, "A") == ("A", "B") and c.first == "B"
+    for cfg, opp in ((racing, "npc"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
+                     (match, "opponent")):
+        try:
+            SPORT.practice_config(cfg, "A", opp, 1, None)
+            raise AssertionError((cfg.format, opp))
+        except Refused:
+            pass
+    dw = _toml()["devworld"]
+    assert all(not x.startswith("L") and x != "opponent" for v in dw["opponents_by_format"].values() for x in v)
+    assert dw["npc"]["official"] is False and dw["npc"]["level"] == "high"
+
+
+def test_practice_partner_flies_from_its_own_view():
+    """The practice partner (npc/partner.py) is a player program: it imports neither the simulator nor an official
+    module, and from a practice duel world's own observation (state + FPV image) it sends valid fly commands."""
+    import ast
+    import sys
+    if not (HERE / "npc" / "partner.py").is_file():
+        return                                         # tools/check's simulator holds no npc/ (never in a task's sim):
+                                                       # run from the sport's checkout (core.testkit tests sports/drone)
+    src = (HERE / "npc" / "partner.py").read_text()
+    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+    assert mods <= {"__future__", "base64", "io", "math", "numpy", "PIL"}, mods
+    sys.path.insert(0, str(HERE / "npc"))
+    import partner
+    from core import local
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    c = SPORT.practice_config(duel, "A", "npc", 3, None)
+    m = SPORT.build(c)
+    views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
+    p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    layer = SPORT.action_layer("high")
+    sent = 0
+    for k in range(60):
+        if k % 10 == 0:
+            v = views.view("B", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt,
+                                 "done": False})
+            body = p.act(v)
+            if body is not None:
+                cmd = layer.parse("B", body, m, {})
+                low, _ = layer.lower("B", cmd, None, m)
+                m.apply("B", low)
+                sent += 1
+        m.step()
+    assert sent >= 5
+
+
+def test_peer_pilot_sees_what_a_player_sees():
+    """Format match (revision 9): the opponent is a peer (npc.PeerPilot): its process gets only its own drone's
+    observation (the match's whitelisted fields) and its camera's render job, decides at most every D steps with
+    nothing in flight, and its command takes effect D steps after the state it answers (Match.platform_commands)."""
+    import npc
+    from core.sport import MatchConfig as MC
+    old = npc.PEER_PROCESS
+    npc.PEER_PROCESS = False                           # a thread: the same work, quicker in a test
+    try:
+        cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level="low", level=1)
+        m = SPORT.build(cfg)
+        peer = m.ev.npc
+        assert isinstance(peer, npc.PeerPilot)
+        seen, applied = [], []
+        orig = npc._PeerWorker.submit
+
+        def spy(self, job):
+            seen.append(job)
+            return orig(self, job)
+        npc._PeerWorker.submit = spy
+        try:
+            for k in range(400):
+                for side, cmd in m.platform_commands(m.k, wait=True):
+                    applied.append((m.k, cmd))
+                    m.apply(side, cmd)
+                m.step()
+        finally:
+            npc._PeerWorker.submit = orig
+            peer.close()
+    finally:
+        npc.PEER_PROCESS = old
+    fields = set(_toml()["observation"]["fields"]) | {"step", "world", "seat"}
+    assert seen and all(set(j["state"]) <= fields for j in seen)
+    assert all(set(j["render"]) == {"state", "cams"} for j in seen)
+    steps = [j["state"]["step"] for j in seen]
+    assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+    assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
+    assert {k for k, _ in applied} <= {s + m.D for s in steps}

@@ -45,7 +45,7 @@ import numpy as np
 
 import looks as LOOKS
 
-VERSION = "drone-race/7.0"
+VERSION = "drone-race/8.0"         # revision 9: the peer pilot (npc.PeerPilot), the failsafe (FAILSAFE_S)
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
 G = 9.81
@@ -142,6 +142,8 @@ RACE_SEATS = 4             # format race: four drones per heat (F9U C.6: at most
 RACE_HEATS = 4             # one heat per start slot (rotated)
 RACE_GRACE_S = 10.0        # race: a heat ends this long after the first finish (the others placed by progress)
 MAX_UNITS = 10             # heats including restarts (a round number seeds the wind, gusts and shutters)
+FAILSAFE_S = 1.5           # the flight controller's failsafe (Betaflight failsafe_delay, stage 2 "drop"): no command in
+                           # force for this long after the last one ran out -> the motors are disarmed, the flight ends
 NPC = "opponent"           # the match format's scripted pilot (npc.py), a drone of the shared world
 SHARED_BACK = 10.0         # shared heats: the start line this far before gate 1 (less if the hall needs it)
 SLOT_SPACING = 1.5         # m between start slots
@@ -1043,6 +1045,12 @@ class Race:
         self.views.append(self._view())
         del self.views[:-(CAMERA["latency_steps"] + 1)]
         for c in self.crafts.values():
+            if not c.done and self.tick >= c.command_until + round(FAILSAFE_S / DT):
+                c._finish("failsafe")             # silent for FAILSAFE_S: disarmed (it falls; the flight is over)
+                c.done_tick = self.tick
+                if self.shared:
+                    self._park(c)
+        for c in self.crafts.values():
             if not c.done and self.tick >= round(self.cfg["limit"] / DT):
                 c._finish("time_limit")
                 c.done_tick = self.tick
@@ -1149,7 +1157,9 @@ class Race:
                         body_position=CAMERA["body_position"], camera_to_body_rotation=CAM_TO_BODY.tolist(),
                         latency_s=CAMERA["latency_steps"] * DT,
                         convention="MuJoCo/OpenGL camera: x right, y up, looks along -z; tilted up by uptilt from "
-                                   "the body x axis; the image shows the world latency_s before the observation"),
+                                   "the body x axis; the image shows the world latency_s before the step the "
+                                   "observation was requested at (the platform delivers it game spec "
+                                   "sensors.camera_latency_steps later)"),
             gates=dict(
                 count=self.n, laps=LAPS, crossings_total=self.total, opening_width_m=OPENING,
                 opening_height_m=OPENING, border_m=BORDER, frame_depth_m=BORDER,
@@ -1165,7 +1175,9 @@ class Race:
                 crossing=f"in order, front to back, vehicle centre with {RADIUS} m edge clearance"),
             action=dict(type="acro", fields=["throttle", "rates", "duration"], throttle_range=[0.0, 1.0],
                         rates_max_rad_s=FC["rate_max_rad_s"], duration_range=[0.01, 1.0],
-                        expiry="after its duration: body rates 0, the throttle stays (sticks centred)"),
+                        expiry="after its duration: body rates 0, the throttle stays (sticks centred); with no new command "
+                               f"for {FAILSAFE_S:g} s more the flight controller's failsafe disarms the motors and "
+                               "the flight ends (reason failsafe)"),
         )
         g = self.gates[0]
         if self.shared:
