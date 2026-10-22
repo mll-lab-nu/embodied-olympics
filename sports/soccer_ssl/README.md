@@ -20,7 +20,7 @@ Practice world (`[devworld]`, core/practice.py): the match's world with public o
 team's robots stand still; place robots and the ball with /set), in the duels `self`, and `npc`: the black-box
 practice coach (`[devworld.npc]`, `npc/coach.py`, its own container, core/npc.py) commanding the other team of the
 duel's world from a player's observation (its robots' state, the referee, the overhead cameras) at the skill level,
-ball placement and stop rules included; between L1 and L2 in strength (`screen/npcrun.py`). The scripted levels are
+ball placement and stop rules included; about L1's strength, well below L2 (`screen/npcrun.py`). The scripted levels are
 official and never offered. Package 1 (open): the import boundary holds (`[package]`).
 
 | File | Part of contract ② | What it is |

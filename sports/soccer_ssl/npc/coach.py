@@ -29,7 +29,8 @@ substitute, one batch per decision). No ground truth, no simulator import: numpy
 
     Coach(spec, seat, seed=0).act(view) -> an act body (a batch) or None     (core/local.py's player interface)
 
-Strength (sport.toml [devworld.npc] strength; screen/npcrun.py): between the warm-up level L1 and the official L2.
+Strength (sport.toml [devworld.npc] strength; screen/npcrun.py, camera, 2 x 120 s): level with the warm-up level L1
+(3-2-3, goals 5-5 in 8 matches), well below the official L2 (0-1-7) and the reference (0-0-6).
 """
 from __future__ import annotations
 
