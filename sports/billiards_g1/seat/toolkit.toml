@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.0.1"
+version = "1.0.2"
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue welded in the right hand, the bridge (the hand's V-guide or the rest) in the left"
@@ -32,7 +32,7 @@ name = "stroke_stage"
 kind = "library"
 file = "/opt/robot/stage.py"
 source = "stage.py"
-sha256 = "798d6fa67c9822051b78cc689e61a8be4c9fd98deae4f739c18e6ed1430fd16c"
+sha256 = "6dc30cd231c66388befd4f4b9dba87c32d545edf062826187060ca94f18897a2"
 version = "billiards_g1-1"
 module = "stage"
 api = ["the match's stroke stage (MuJoCo, 1 ms steps): world_xml(bridge) the stroke scene's MJCF (the 7-ft table, the 16 balls as mocap bodies, the cue welded in the right hand, the bridge in the left, the G1); the cue's, the bridges' and the table's geometry and holds (cue_xml, bridge_xml, cue_hold(bridge, grip_m), bridge_hold, GRIP, CARRY_ARMS, carry(bridge))",
