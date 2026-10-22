@@ -134,7 +134,7 @@ def _skill_spec():
 
 PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's cornering speed, 5 m/s, 10 s late
         2: dict(pace=0.9, vmax=15.0, give_s=0.0),      # 0.9 x, 15 m/s, at once
-        3: dict(pace=1.0, vmax=25.0, give_s=0.5, boss=True)}   # BOSS: the reference's own pace, 0.5 s late, and
+        3: dict(pace=1.0, vmax=25.0, give_s=0.5, true_course=True)}   # the reference's own pace, 0.5 s late, and
                                                        # the true course (declared asymmetry, sport.toml D11)
 PEER_EVERY = 3                                         # control steps between its decision points (= D)
 PEER_PROCESS = True                                    # its own process (False: a thread; the same results)
@@ -190,7 +190,7 @@ class Courteous(bp.Persistent):
 
 
 def course_truth(seed, level):
-    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): the BOSS level's
+    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): level 3's
     map (its declared asymmetry; it still sees the other drones only through its camera)."""
     gates = R.course(seed, level)
     panels = R.panels_for(gates, seed, level)
@@ -205,11 +205,11 @@ def course_truth(seed, level):
 
 
 def _peer_player(spec, level, action_level, seed, lv=None):
-    """The reference at the level's pace (a new pilot every heat, as the reference makes one); the BOSS level with
+    """The reference at the level's pace (a new pilot every heat, as the reference makes one); level 3 with
     the true course."""
     lv = dict(lv or PEER[int(level)])
     base = bp.OpenReference if action_level == "low" else bp.Reference
-    truth = course_truth(int(seed), int(level)) if lv.get("boss") else None
+    truth = course_truth(int(seed), int(level)) if lv.get("true_course") else None
 
     class PeerReference(base):
         def act(self, view):
