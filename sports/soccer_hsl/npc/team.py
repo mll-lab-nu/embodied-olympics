@@ -37,6 +37,7 @@ import numpy as np
 
 BALL_R = 0.11
 MEMORY_S = 3.0
+SEE_M, GATE_S, GATE_M = 7.0, 1.0, 2.0       # sightings within 7 m; within 1 s of an estimate, only within 2 m of it
 VMAX, VLAT, WMAX = 0.7, 0.35, 0.9          # slower than the reference player (0.8) and the top scripted level
 SHOOT_M = 9.0                               # the in-walk kick within this distance of the goal, else the push (4.5 m and 0.55 m/s: 0 goals in 4 matches against L1)
 PUSH_AHEAD, PUSH_SIDE = 0.97, 0.15          # the push: ball this far ahead and this far to the right of the trunk
@@ -117,7 +118,8 @@ def find_ball(tile, cam):
     mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
     grey = (mx - mn) < 30                                     # the ball's white, shaded grey and black panels
     white = grey & (mn > 150)
-    Ib, Ig, Iw = _integral(grey & ~green), _integral(green), _integral(white)
+    dark = grey & (mx < 90)                                   # the black pentagons
+    Ib, Ig, Iw, Id = _integral(grey & ~green), _integral(green), _integral(white), _integral(dark)
     H, W = green.shape
     best = None
     for vv in range(4, H - 2, 2):
@@ -137,7 +139,9 @@ def find_ball(tile, cam):
         wfrac = box(Iw, y0, y1, a) / n_in
         n_ring = (ry1 - ry0) * (2 * ring + 1) - n_in
         gr = (box(Ig, ry0, ry1, ring) - box(Ig, y0, y1, a)) / max(n_ring, 1)
-        ok = (fill >= 0.7) & (wfrac >= 0.15) & (wfrac <= 0.97) & (gr > 0.45)
+        dfrac = box(Id, y0, y1, a) / n_in
+        # a ball has white and black panels (a field line, a post or a jersey digit is white only)
+        ok = (fill >= 0.7) & (wfrac >= 0.15) & (wfrac <= 0.97) & (gr > 0.45) & (dfrac >= 0.03) & (dfrac <= 0.6)
         if not ok.any():
             continue
         score = np.where(ok, fill + gr, -1.0)
@@ -218,10 +222,13 @@ class Practice:
             det = find_ball(tile, cam)
             if det is not None:
                 p = cam.ground(det[0], det[1], BALL_R)
-                if p is not None and abs(p[0]) < self.L + 0.8 and abs(p[1]) < self.Wd + 0.8:
+                near = p is not None and float(np.hypot(p[0] - st["pose"]["x"], p[1] - st["pose"]["y"])) <= SEE_M
+                if near and abs(p[0]) < self.L + 0.8 and abs(p[1]) < self.Wd + 0.8:
                     seen.append(p)
             opps += find_opponents(tile, self.opp_colour, cam)
         self.stats["views"] += 1
+        if seen and self.ball is not None and t - self.ball[1] < GATE_S:      # near the last estimate only (a
+            seen = [p for p in seen if float(np.hypot(*(p - self.ball[0]))) < GATE_M]   # ball rolls at most ~3 m/s)
         if seen:
             self.stats["ball_seen"] += 1
             self.ball = (np.mean(seen, axis=0), t)

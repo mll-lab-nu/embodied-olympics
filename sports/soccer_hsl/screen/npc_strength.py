@@ -17,6 +17,8 @@ import os
 import sys
 import time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT_DIR = os.path.dirname(HERE)
 for p in (SPORT_DIR, os.path.dirname(os.path.dirname(SPORT_DIR)), os.path.join(SPORT_DIR, "npc")):
@@ -85,6 +87,7 @@ def main(argv=None):
             low, _ = layers[s].lower(s, cmd, None, m)
             m.apply(s, low)
 
+    ball_err = []
     while m.phase().state != FINISHED:
         if m.phase().state == UNIT_OVER:
             for s in players:
@@ -104,6 +107,10 @@ def main(argv=None):
                 body = pl.act({"state": {"seat": s, **core, **state}, "observation": obs})
             elif k % a.every == 0:
                 body = pl.act(views.view(s, core))
+                if isinstance(pl, npc_team.Practice) and pl.ball is not None and abs(pl.ball[1] - k * m.dt) < 1e-6:
+                    import soccer as S_                      # the NPC's fresh ball estimate against the truth
+                    tb = S_.to_team(s[0], m.w.ball_xy())
+                    ball_err.append(float(np.hypot(*(np.asarray(pl.ball[0]) - tb))))
             else:
                 body = None
             if body is not None:
@@ -119,7 +126,8 @@ def main(argv=None):
            "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "offenses": {r: list(v.get("offenses", [])) for r, v in st.items()},
-           "npc_stats": next((p.stats for p in players.values() if isinstance(p, npc_team.Practice)), None)}
+           "npc_stats": next((p.stats for p in players.values() if isinstance(p, npc_team.Practice)), None),
+           "npc_ball_err_m": None if not ball_err else {q: round(float(np.percentile(ball_err, q)), 3) for q in (50, 90)}}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:
