@@ -199,8 +199,11 @@ def one(args):
     marks = [t["mark"] for t in f.get("trials", []) if t["bib"] == me and t["mark"] is not None]
     best = max(marks) if marks else 0.0
     ref = f.get("reference_m") or 0.0
+    field = [t for t in f.get("trials", []) if t["bib"] != me]          # the scripted athletes' trials
     return {"config": ("high:" if action == "high" else "") + config, "level": level, "seed": seed, "won": r.get("winner") == "A", "best_m": best,
-            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks)}
+            "score": round(best / ref, 4) if ref else 0.0, "valid": len(marks),
+            "field_best_m": max((t["mark"] or 0.0 for t in field), default=0.0),
+            "field_valid": round(sum(t["mark"] is not None for t in field) / max(len(field), 1), 3)}
 
 
 def reference_match(plugin: str, format: str = "single", level: int | None = None, seed: int = 1,

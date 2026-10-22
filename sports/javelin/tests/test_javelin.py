@@ -492,3 +492,40 @@ def test_scene_variants_draw_differently_and_play_alike():
     assert len(set(digests.values())) == 1
     assert all(f.shape == (90, 160, 3) and f.std() > 0 for f in frames.values())
     assert (frames["arena"] != frames["stadium"]).any()
+
+
+def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
+    """Level 4, the BOSS (sport.toml D11, kit.throwing.boss): each scripted robot knows the round's true wind and its own
+    gripper timing error and throws the farthest valid of the candidates it rehearses for them. So it picks by the wind
+    (other throws in other winds) and is valid more often than level 3 in tail wind, where level 3's standing technique
+    lands tail first."""
+    f3, f4, w = field.Field(SPORT.ev, 3), field.Field(SPORT.ev, 4), world.World(SPORT.ev)
+    tail = [(np.array([wx, 0.0, 0.0]), j) for wx, j in ((1.5, 0.0), (3.0, 0.002), (4.5, -0.002))]
+    valid3 = sum(throwing_sport.judge(SPORT.ev, f3.throw(w, 0, False, wind, j)[0])[0] is not None for wind, j in tail)
+    thrown = [f4.throw(w, 0, False, wind, j) for wind, j in tail + [(np.array([-2.0, 0.0, 0.0]), 0.0),
+                                                                    (np.zeros(3), 0.0)]]
+    valid4 = sum(throwing_sport.judge(SPORT.ev, r)[0] is not None for r, _ in thrown[:len(tail)])
+    assert valid4 > valid3 and valid4 == len(tail), (valid3, valid4)
+    picks = {(how["boss"]["technique"], how["boss"]["shift_ms"]) for _, how in thrown}
+    assert len(picks) > 1, picks
+
+
+def test_boss_table_is_the_simulators():
+    """The BOSS's table (boss.json, python3 -m kit.throwing.boss) holds what the simulator gives now: a few of its cells
+    thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
+    from kit.throwing import boss
+    b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
+    for c, i, j in ((0, 0, 0), (len(b.cands) // 2, 10, 1), (len(b.cands) - 1, 16, 2)):
+        wx, wy = b.axes[0][i], b.axes[1][j]
+        mark = throwing_sport.judge(SPORT.ev, boss.trial(w, *b.cands[c][2], (wx, wy, 0.0), 0.0))[0] or 0.0
+        assert abs(mark - b.marks[c, i, j]) < 0.005, (b.cands[c][:2], wx, wy, mark, b.marks[c, i, j])
+
+
+def test_boss_level_records_its_choice():
+    """A final at level 4: the scripted robots' trials record what the BOSS threw (technique, release shift, rehearsals);
+    seed 5 puts the player second, so one scripted robot throws before its first trial."""
+    m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "level": 4, "seed": 5}))
+    assert m.field.boss is not None and m.bib["A"] == 2
+    t = m.trials[0]
+    assert t["bib"] == 1 and set(t["boss"]) == {"technique", "shift_ms", "rehearsed"} and not t.get("bold")
+    assert m.final_fields()["field_level"] == 4

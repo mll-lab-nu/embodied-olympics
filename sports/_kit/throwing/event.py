@@ -103,3 +103,4 @@ class ThrowEvent:
     reference_m: float = 0.0          # the reference's technique in still air (sport.toml [spec]): the score's unit
     rig: object = None                # model -> the robot library's rig of the robot (the sport's plugin): its servo,
                                       # limits and self-collision drive every torque (world.World)
+    boss: dict | None = None          # the BOSS level's table and specialists (kit.throwing.boss.load), if it has one

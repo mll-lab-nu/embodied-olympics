@@ -9,7 +9,9 @@ only valid techniques are kept); a fall or a step over the foul line below every
 happens. A technique must also stay valid (by the referee, kit.throwing.sport.judge) under ROBUST: a little slower
 (the reference's tempo varies that much) and with the gripper's timing error of a round (2 ms, one sigma) either way.
 Not in wind: a javelin's short standing throw has little time to turn its nose down, and in a strong head wind it
-lands tail first.
+lands tail first. A search in a given wind (--wind WX WY: every trial and variant in it; --exact: no ROBUST variants,
+for an athlete that knows its wind and timing error) writes only its way (--way): the specialists of a throwing event's
+BOSS (sports/_kit/throwing/boss.py).
 
   python3 -m kit.throwing.optimize sports/discus/plugin.py [--gens 1500] [--workers 30] [--levels 0.6 0.75 0.9]
 writes the sport's techniques.json: "standing", the best found, and "level1", "level2", ... the first technique on the
@@ -219,8 +221,9 @@ class Guard:
 class Search:
     """The search space of one event: x -> a technique; a technique -> its score in the event's world."""
 
-    def __init__(self, ev):
-        self.ev, self.world = ev, World(ev)
+    def __init__(self, ev, wind=(0.0, 0.0), exact: bool = False):
+        self.ev, self.world, self.wind = ev, World(ev), np.array([wind[0], wind[1], 0.0])
+        self.robust = () if exact else ROBUST
         self.guard = Guard(self.world)
         self.pose = Pose(self.world.model, ev.robot)
         keys, times, release, self.facing0 = START[ev.implement.name]
@@ -246,7 +249,7 @@ class Search:
         stance, plan = tech.commands(self.ev.robot)
         start = (stance["x"], stance["y"], math.radians(stance["facing"]))
         self.guard.reset()
-        r = self.world.throw(plan["rows"], plan["release_s"], start, np.zeros(3), jitter_s, qd=plan["qd"])
+        r = self.world.throw(plan["rows"], plan["release_s"], start, self.wind, jitter_s, qd=plan["qd"])
         return {**r, "guard": (self.guard.why(), self.guard.penalty())}
 
     def verdict(self, x) -> tuple[float, str | None]:
@@ -254,13 +257,13 @@ class Search:
         that fails, plus PASSED for each one before it (a way towards robustness). With why it is not valid (the
         failing variant and the referee's reason), or None."""
         tech = self.technique(x)
-        for k, (tempo, jitter) in enumerate(ROBUST):
+        for k, (tempo, jitter) in enumerate(self.robust):
             r = self.trial(tech.at_tempo(tempo), jitter)
             if (why := judge(self.ev, r)[1] or r["guard"][0]) is not None:
                 return (self.rate(tech.at_tempo(tempo), r) + PASSED * k,
                         f"{why}: tempo {tempo}, timing {jitter * 1000:+.0f} ms")
         r = self.trial(tech)
-        return self.rate(tech, r), r["guard"][0]
+        return self.rate(tech, r), judge(self.ev, r)[1] or r["guard"][0]
 
     def rate(self, tech: technique.Technique, r: dict) -> float:
         """A valid trial (by the referee): its distance towards the middle of the sector, less the farther its release
@@ -382,10 +385,10 @@ def embed(path: str, t: technique.Technique) -> None:
 _SEARCH = None
 
 
-def _init(plugin):
+def _init(plugin, wind=(0.0, 0.0), exact=False):
     global _SEARCH
     from core.episode import load_plugin
-    _SEARCH = Search(load_plugin(plugin).ev)
+    _SEARCH = Search(load_plugin(plugin).ev, wind, exact)
 
 
 def _score(x) -> tuple[float, bool]:
@@ -487,6 +490,9 @@ def main():
                                                    "then select and rebuild throws.json")
     ap.add_argument("--select", action="store_true", help="only choose the reference's technique (select) and rebuild "
                                                           "throws.json")
+    ap.add_argument("--wind", type=float, nargs=2, metavar=("WX", "WY"), help="search in this wind (m/s, +x down the "
+                    "runway): writes only the way (--way), never techniques.json")
+    ap.add_argument("--exact", action="store_true", help="with --wind: no ROBUST variants (the trial itself only)")
     a = ap.parse_args()
     here = os.path.dirname(os.path.abspath(a.plugin))
     if a.library:
@@ -498,7 +504,10 @@ def main():
     if a.select or a.bold:
         select(a.plugin, here)
         return write_library(a.plugin, here)
-    _init(a.plugin)
+    if a.wind and not a.way:
+        raise SystemExit("--wind writes only the way: give --way FILE")
+    wind = tuple(a.wind or (0.0, 0.0))
+    _init(a.plugin, wind, a.exact)
     x0 = np.zeros(_SEARCH.size)
     if a.start:
         path, name = a.start.rsplit(":", 1)
@@ -506,12 +515,34 @@ def main():
         print("start:", name, "from", path, "| max key error",
               round(float(np.abs(np.asarray(_SEARCH.technique(x0).keys) - np.asarray(technique.load(path)[name].keys)).max()), 4),
               flush=True)
-    es = CMA(x0, a.sigma, 60, a.seed)
-    stop = time.time() + 3600 * a.hours if a.hours else math.inf
-    with mp.Pool(a.workers, initializer=_init, initargs=(a.plugin,)) as pool:
+    way = run(a.plugin, x0, a.gens, a.workers, a.sigma, a.seed, wind, a.way, a.exact, a.hours)
+    if a.wind or a.way_only:
+        return print(f"way: {len(way)} techniques, best {way[-1][0] if way else float('nan'):.2f}")
+    if not way:
+        raise SystemExit("no valid throw found: nothing written")
+    best = way[-1][0]
+    found = {"standing": way[-1]}
+    for k, frac in enumerate(sorted(a.levels), 1):
+        found[f"level{k}"] = next(w for w in way if w[0] >= frac * best)
+    found = {name: (score, _SEARCH.technique(x)) for name, (score, x) in found.items()}
+    technique.dump(os.path.join(here, "techniques.json"), {name: t for name, (_, t) in sorted(found.items())})
+    for name, (score, t) in sorted(found.items()):
+        print(f"{name}: {score:.2f} m, release {_SEARCH.trial(t)['release']}")
+    select(a.plugin, here)
+    write_library(a.plugin, here)
+
+
+def run(plugin: str, x0, gens: int, workers: int, sigma: float = 0.3, seed: int = 0, wind=(0.0, 0.0),
+        way_path: str | None = None, exact: bool = False, hours: float | None = None) -> list:
+    """The CMA-ES search from x0 in `wind` (exact: without ROBUST; _init has made this process's Search), for `gens`
+    generations or `hours` of wall clock: its way, every new best valid technique in order, [(score, x)] (also written
+    to way_path every 50 generations and at the end)."""
+    es = CMA(x0, sigma, 60, seed)
+    stop = time.time() + 3600 * hours if hours else math.inf
+    with mp.Pool(workers, initializer=_init, initargs=(plugin, wind, exact)) as pool:
         s0, valid0 = pool.apply(_score, (x0,))
         way = [(s0, x0)] if valid0 else []                     # every new best valid technique: (score, x)
-        for g in range(a.gens):
+        for g in range(gens):
             if time.time() > stop:
                 print(f"generation {g}: out of time", flush=True)
                 break
@@ -526,24 +557,11 @@ def main():
                 print(f"generation {g}: best valid {way[-1][0] if way else float('nan'):.2f} m; this generation's "
                       f"top {max(s for s, _ in f):.2f} ({_SEARCH.verdict(top)[1] or 'valid'}), sigma {es.sigma:.3f}",
                       flush=True)
-                if a.way:
-                    dump_way(a.way, way)
-    if a.way:
-        dump_way(a.way, way)
-    if a.way_only:
-        return print(f"way: {len(way)} techniques, best {way[-1][0] if way else float('nan'):.2f}")
-    if not way:
-        raise SystemExit("no valid throw found: nothing written")
-    best = way[-1][0]
-    found = {"standing": way[-1]}
-    for k, frac in enumerate(sorted(a.levels), 1):
-        found[f"level{k}"] = next(w for w in way if w[0] >= frac * best)
-    found = {name: (score, _SEARCH.technique(x)) for name, (score, x) in found.items()}
-    technique.dump(os.path.join(here, "techniques.json"), {name: t for name, (_, t) in sorted(found.items())})
-    for name, (score, t) in sorted(found.items()):
-        print(f"{name}: {score:.2f} m, release {_SEARCH.trial(t)['release']}")
-    select(a.plugin, here)
-    write_library(a.plugin, here)
+                if way_path:
+                    dump_way(way_path, way)
+    if way_path:
+        dump_way(way_path, way)
+    return way
 
 
 def x_of(search, tech: technique.Technique) -> np.ndarray:
