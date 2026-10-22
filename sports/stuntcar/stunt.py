@@ -604,7 +604,8 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
              # gen-2 trick show (provisional 10-22): the open, measured degree of difficulty (trick_difficulty)
              rot_unit=0.6, rot_full_units=2, rot_tail=0.5, rot_max_units=6, rot_tol_deg=30.0,
-             air_per_s=0.1, air_from_s=2.0, air_max=0.4, height_per_m=0.05, height_from_m=3.0, height_max=0.4)
+             air_from_s=1.5, air_per_s=0.2, air_knee_s=2.0, air_cap_s=4.0,              # A: max 0.6 (airtime >= 5.5 s)
+             height_from_m=3.0, height_per_m=0.3, height_knee_m=4.0, height_cap_m=6.0)  # H: max 1.5 (CG rise >= 9 m)
 # The trick show's degree of difficulty (gen-2, provisional 10-22; published in /spec scoring and RULES):
 #   D = 1.0 + row + sum over the body axes of V(n_axis) + A(airtime) + H(peak height)
 #   n_axis = completed units of rotation about that body axis, measured as the integral of the body rate from lift-off
@@ -612,7 +613,10 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #            total is within rot_tol_deg of the unit's multiple (else the completed units below it)
 #   V(n) = rot_unit x (min(n, 2) + rot_tail x (min(n, 6) - 2 if n > 2)): the first two units of an axis count fully,
 #          the next four at half value, nothing beyond six (diminishing returns: one element cannot be farmed)
-#   A(T) = air_per_s x clip(T - 2 s, 0, 4 s); H(h) = height_per_m x clip(h - 3 m, 0, 8 m) (h = the CG's rise)
+#   A(T) = 0.2 x S(T - 1.5 s; knee 2 s, cap 4 s), H(h) = 0.3 x S(h - 3 m; knee 4 m, cap 6 m) (h = the CG's rise), with
+#   S(x; k, c) = min(x, k) + 0.5 x (min(x, c) - k when x > k), x >= 0: full rate to the knee, half rate to the cap,
+#   then flat (10-22, Chi: higher caps; calibrated so the reference's boosted 66-77 m jump scores about a single roll's
+#   former ~20 points; no distance term)
 #   row = 0.1 per vehicle beyond two + 0.3 over a truck (every vehicle of the row must be cleared)
 # The trick's signature (for the best-two-different rule) = its rotation units with their directions, e.g.
 # (("roll", -1, 1),) for one roll to the right; a jump without a completed unit is ("straight",).
@@ -639,6 +643,12 @@ def conditions(rng, level, fmt=None):
                 y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
 
 
+def _sat(x, knee, cap):
+    """Full rate to the knee, half rate from the knee to the cap, then flat (x < 0 counts 0)."""
+    x = max(float(x), 0.0)
+    return min(x, knee) + 0.5 * max(0.0, min(x, cap) - knee)
+
+
 def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
     """The gen-2 trick show's measured degree of difficulty (see SCORE): -> (D, terms, units, signature)."""
     sc = SCORE
@@ -659,8 +669,8 @@ def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
         terms[ax] = round(sc["rot_unit"] * (full + sc["rot_tail"] * tail), 4)
     row = j["row"]
     terms["row"] = round(0.1 * max(0, len(row) - 2) + (sc["dd_truck"] if any(v["kind"] == "truck" for v in row) else 0.0), 4)
-    terms["airtime"] = round(sc["air_per_s"] * float(np.clip(airtime_s - sc["air_from_s"], 0.0, sc["air_max"] / sc["air_per_s"])), 4)
-    terms["height"] = round(sc["height_per_m"] * float(np.clip(rise_m - sc["height_from_m"], 0.0, sc["height_max"] / sc["height_per_m"])), 4)
+    terms["airtime"] = round(sc["air_per_s"] * _sat(airtime_s - sc["air_from_s"], sc["air_knee_s"], sc["air_cap_s"]), 4)
+    terms["height"] = round(sc["height_per_m"] * _sat(rise_m - sc["height_from_m"], sc["height_knee_m"], sc["height_cap_m"]), 4)
     D = 1.0 + sum(terms.values())
     return round(D, 4), terms, units, (tuple(sig) if sig else ("straight",))
 
@@ -1183,9 +1193,9 @@ class Event:
         return int(self.total() >= SUCCESS[self.fmt])
 
 
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 30.0, "longjump": 55.0}   # trick, longjump
-# (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 23/24 events
-# >= 30 (medians 39.6 / 40.7 / 42.8), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml [formats.*] success
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 50.0, "longjump": 55.0}   # trick, longjump
+# (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 22/24 events
+# >= 50 (medians 64.1 / 63.7 / 66.4, A/H of 10-22), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
 
 def public_spec(course):

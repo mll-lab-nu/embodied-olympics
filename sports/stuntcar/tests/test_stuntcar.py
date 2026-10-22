@@ -152,6 +152,10 @@ def test_exploit_trick_measured_and_diverse():
     assert yaw["units"]["yaw"] == 1 and yaw["dd_terms"]["yaw"] == 0.6           # an air 180 counts like one roll
     assert six["dd_terms"]["roll"] == 0.6 * (2 + 0.5 * 4) and ten["dd_terms"]["roll"] == six["dd_terms"]["roll"]
     assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-6
+    big = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=20.0, rise=30.0))
+    assert big["dd_terms"]["airtime"] == 0.6 and big["dd_terms"]["height"] == 1.5     # A and H flatten at their caps
+    mid = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=3.5, rise=7.0))
+    assert abs(mid["dd_terms"]["airtime"] - 0.4) < 1e-9 and abs(mid["dd_terms"]["height"] - 1.2) < 1e-9   # the knees
     base = dict(run=0, practice=False, end="stopped", fail=None, execution=10.0, turns=0)
     ev.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=19.0, trick="roll_right_1"),
                   dict(base, run=5, points=12.0, trick="straight")]
