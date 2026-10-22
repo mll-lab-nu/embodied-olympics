@@ -12,7 +12,8 @@ belongs to the sport, not to the robot). Standard library only.
     [forbidden] skills (the sport's core skills: never given at this level), modules (sport files the seat never
                 gets: the platform's implementation), develop (what the player develops)
     [boundary]  baseline (a skill directory: the simplest implementation from these tools alone) and threshold
-                (its API-test success rate must stay at or below it; rule 5). Level low only.
+                (its API-test success rate must stay at or below it; rule 5). Level low only; or none = "<why>"
+                for open robot control without a skill API test (nothing is delivered, so nothing to bound).
 
 sha256 of a file is its bytes'; of a directory, sha256 over its sorted "relative/path\\0<file sha256>\\n" lines
 (__pycache__ and *.pyc skipped). Changing the toolkit changes the task: bump [toolkit] version and the sport's
@@ -114,7 +115,9 @@ def problems(manifest, sport: str | None = None, level: str | None = None) -> li
                 bad.append(f"[forbidden] module {f} does not exist in the sport")
         bd = m.get("boundary") or {}
         th = bd.get("threshold")
-        if not bd.get("baseline") or not isinstance(th, (int, float)) or not 0 <= th <= 1:
+        if bd.get("none"):              # open robot control without a skill API test: no boundary baseline (why)
+            pass
+        elif not bd.get("baseline") or not isinstance(th, (int, float)) or not 0 <= th <= 1:
             bad.append("[boundary] baseline and threshold (0..1) needed at the low level (rule 5)")
         elif not (root / bd["baseline"]).is_dir():
             bad.append(f"[boundary] baseline {bd['baseline']} is not a directory of the sport")
