@@ -96,13 +96,14 @@ def test_npc_plays_practice_world():
 
 
 def test_coach_reads_the_images():
-    """The coach's own detector on a rendered view: the ball and every robot of the other team within 2 cm."""
+    """The coach's own detector on a rendered view (the camera previews, duel_cam): the ball and every robot of the
+    other team within 2 cm."""
     import math
     from core import local
     from core import spec as spec_mod
     import coach as C
     sp = _sport()
-    cfg = dataclasses.replace(_cfg("duel", ("A", "B"), None), first="A")
+    cfg = dataclasses.replace(_cfg("duel_cam", ("A", "B"), None), first="A")
     m = sp.build(cfg)
     for _ in range(30):
         m.step()
@@ -122,6 +123,26 @@ def test_coach_reads_the_images():
     for p in blue:
         assert min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in opp) < 0.02, p
     assert took < 0.25, took
+
+
+def test_coach_reads_the_vision_packets():
+    """Division A's main formats: the coach reads SSL-Vision's packets (from_vision): the ball and the other team
+    within a few centimetres of the truth at the capture."""
+    import math
+    import coach as C
+    sp = _sport()
+    cfg = dataclasses.replace(_cfg("duel", ("A", "B"), None), first="A")
+    m = sp.build(cfg)
+    for _ in range(30):
+        m.step()
+    o = m.observe("B")
+    t, ball, opp = C.from_vision(o["vision"]["packets"], "blue", None, 1)
+    assert t is not None and t <= (m.k - 4) * 0.01 + 1e-9
+    w = m.w
+    blue = [w.robot_pose(r)[0][:2] for r in w.ids if r[0] == "blue" and w.on_field[r]]
+    assert len(opp) == len(blue)
+    for p in blue:
+        assert min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in opp) < 0.05, p
 
 
 if __name__ == "__main__":

@@ -170,6 +170,34 @@ class Eyes:
         return ball, robots
 
 
+def from_vision(packets, them, last_team, sign):
+    """the newest capture of SSL-Vision's packets -> (t_capture, ball (x, y) or None, [their robots (x, y)]) in the
+    vision (world) frame; several cameras' sightings of one object averaged; of several balls the one nearest to the
+    last known ball (team frame `last_team`, sign = attack_sign)."""
+    dets = [p.get("detection") or {} for p in packets or []]
+    if not dets:
+        return None, None, None
+    t = max(float(d.get("t_capture", -1.0)) for d in dets)
+    dets = [d for d in dets if float(d.get("t_capture", -1.0)) == t]
+    key = "robots_" + them
+    rob = {}
+    balls = []
+    for d in dets:
+        for r in d.get(key) or []:
+            rob.setdefault(r["robot_id"], []).append((r["x"] / 1000.0, r["y"] / 1000.0))
+        for b in d.get("balls") or []:
+            balls.append((b["x"] / 1000.0, b["y"] / 1000.0))
+    opp = [(sum(q[0] for q in v) / len(v), sum(q[1] for q in v) / len(v)) for v in rob.values()]
+    ball = None
+    if balls:
+        if last_team is not None:
+            ref = (sign * last_team[0], sign * last_team[1])
+            ball = min(balls, key=lambda q: dist(q, ref))
+        else:
+            ball = balls[0]
+    return t, ball, opp
+
+
 class BallTrack:
     """The ball in the team frame from the detections: position and velocity (least squares over the last 0.15 s)."""
 
@@ -306,9 +334,15 @@ class Coach:
         frame = st.get("frame") or {}
         s = int(frame.get("attack_sign") or (st.get("referee") or {}).get("attack_sign") or 1)
         vis = st.get("vision") or {}
-        t_cap = float(vis.get("t_capture", t_now - 0.04))
         them = "yellow" if self.colour == "blue" else "blue"
-        ball, opp = self.eyes.see(ob, them) if ob else (None, None)
+        if "packets" in vis:  # SSL-Vision's detections (Division A's main formats): the newest capture
+            t_cap, ball, opp = from_vision(vis["packets"], them, self.ball.p, s)
+            if t_cap is None:
+                return
+            ob = True
+        else:
+            t_cap = float(vis.get("t_capture", t_now - 0.04))
+            ball, opp = self.eyes.see(ob, them) if ob else (None, None)
         if opp is not None:
             self.opp = [(s * x, s * y) for x, y in opp]
         held = [n for n, r in self.rob.items() if r.get("ball_in_beam")]

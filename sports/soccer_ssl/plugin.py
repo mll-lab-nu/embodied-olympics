@@ -23,7 +23,10 @@ The four groups of contract ②:
                an end velocity), declared because the framework requires one, without tasks
   referee      phase(): a goal, half time, full time before a shoot-out and every shoot-out kick end a unit (the world
                freezes for the reviews); tiebreaks(): goals -> shoot-out -> coin toss, the referee's own decision
-  observation  observe(): the team's own robots' state (their own sensors), the game controller's information and the
+  observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
+               packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
+               referee in the team frame and the unit's events; no images, no truth. Previews (perception camera):
+               observe(): the team's own robots' state (their own sensors), the game controller's information and the
                unit's events (team frame, us / them), the vision frame's capture time; no ball, no opponent, no seed;
                cameras(): the four overhead cameras of sim/camera.py (camera_defs()), drawn by the task's renderer from
                scene() and render_state(), the state VISION_DELAY_STEPS control steps ago (40 ms of game time)
@@ -54,6 +57,7 @@ from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
 from sim import division as DIV  # noqa: E402
+from sim import vision as VIS  # noqa: E402
 from sim import onboard as ONB  # noqa: E402
 from sim import field as F  # noqa: E402
 from sim import world as W  # noqa: E402
@@ -253,7 +257,10 @@ class SSLMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
         self.onboard = is_onboard(cfg.format)
+        self.perception = perception_of(cfg.format)  # vision (SSL-Vision detections, the main) | camera | onboard
+        self.gc = GCState()
         self.w = W.World(
+            ssl_vision=self.perception == "vision",
             seed=int(cfg.seed),
             first_kickoff=self.first_team,
             n_per_team=N,
@@ -262,6 +269,7 @@ class SSLMatch(MatchBase):
             onboard=self.onboard,
         )
         self.dt = W.CONTROL_DT
+        self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
         self.opp = (
             scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
             if self.single and not self.practice_none
@@ -310,6 +318,7 @@ class SSLMatch(MatchBase):
                     continue
                 self.execute("yellow", cmd)
         w.step()
+        self.gc.update(w)
         new = w.events[self.n_ev :]
         self.n_ev = len(w.events)
         if self.n_ev > EVENTS_KEEP + EVENTS_SLACK:
@@ -464,6 +473,8 @@ class SSLMatch(MatchBase):
         return out
 
     def observe(self, seat, query=None):
+        if self.perception == "vision":
+            return self.observe_vision(seat, query)
         w, team = self.w, self.team_of_seat(seat)
         k_cap, _ = w.vision_frame()
         out = {
@@ -512,7 +523,71 @@ class SSLMatch(MatchBase):
             }
         return out
 
+    def observe_vision(self, seat, query=None):
+        """The main observation of Division A (soccer_ssl-3, Chi 10-22): what a real SSL team receives. `vision`: the
+        SSL-Vision SSL_WrapperPackets delivered in the last vision_window_s (default 0.1 s; query
+        {"vision_window_s": up to 1.0}; every camera's frame, empty or not; millimetres, radians, the vision = world
+        frame); `tracked`: the automatic referee's tracker output (TrackerWrapperPacket, metres); `gc`: the game
+        controller's Referee message (SSL_Referee fields, the vision frame); plus the robots' own feedback (`robots`),
+        the referee's information in your team's frame (`referee`, the same facts as `gc`) and the unit's events. No
+        ground truth: no ball or robot coordinates other than the detections and the tracker."""
+        w, team = self.w, self.team_of_seat(seat)
+        win = 0.1
+        if isinstance(query, dict) and query.get("vision_window_s") is not None:
+            try:
+                win = min(1.0, max(0.01, float(query["vision_window_s"])))
+            except (TypeError, ValueError):
+                raise Refused("vision_window_s must be a number of seconds (0.01 - 1.0)")
+        V = w.ssl_vision
+        kc = V.latest_capture(w.k)
+        out = {
+            "team": {
+                "colour": team,
+                "your_robots": list(robots_of(seat)),
+                "keeper": 0,
+                "opponent": "scripted" if self.single else "player",
+            },
+            "frame": {
+                "attack_sign": w.sign(team),
+                "note": "your commands, robots and referee: your team's frame (you attack +x), metres; vision, "
+                "tracked and gc: the SSL-Vision (= world) frame as real SSL software gets them (vision and gc in "
+                "millimetres, tracked in metres); team (x, y) = attack_sign * vision (x, y) / 1000",
+            },
+            "vision": {
+                "packets": V.packets(w.k, int(round(win / W.CONTROL_DT))),
+                "window_s": round(win, 3),
+                "latest_t_capture": None if kc is None else round(kc * W.CONTROL_DT, 4),
+            },
+            "tracked": {
+                "source_name": "autoref tracker (platform)",
+                "tracked_frame": V.tracked(w.k),
+            },
+            "gc": self.gc.message(w),
+            "robots": {str(n): w.own_state((team, n)) for n in robots_of(seat)},
+            "referee": w.referee_view(team),
+            "events": self.events_for(team),
+        }
+        if self.stopped is not None:
+            st = self.stopped
+            out["stoppage"] = {
+                "kind": st["kind"],
+                "score": {"us": st["score"][team], "them": st["score"][other(team)]},
+                **({"team": "us" if st["team"] == team else "them"} if st.get("team") else {}),
+            }
+        ref = w.referee
+        if ref.stage == "POST_GAME":
+            so = ref.shootout
+            out["result"] = {
+                "score": {"us": ref.score[team], "them": ref.score[other(team)]},
+                "winner": "us" if ref.winner == team else "them",
+                "how": self.end_how(),
+                "shootout": None if not so else {"us": so["goals"][team], "them": so["goals"][other(team)]},
+            }
+        return out
+
     def cameras(self, seat, query=None):
+        if self.perception == "vision":
+            return []  # no images: the players get SSL-Vision's detections (observe_vision)
         return CAM.camera_defs()
 
     def render_state(self):
@@ -643,6 +718,121 @@ class SSLOnboardMatch(SSLMatch):
 
 def is_onboard(fmt: str) -> bool:
     return str(fmt).endswith("_onboard")
+
+
+def perception_of(fmt) -> str:
+    """the perception of a format (sport.toml [formats.*] perception): vision = SSL-Vision detections (Division A's
+    main formats), camera = the overhead images (previews), onboard = each robot's front camera (previews)."""
+    if is_onboard(fmt):
+        return "onboard"
+    f = DECL["formats"].get(str(fmt)) or {}
+    return str(f.get("perception") or ("vision" if division_of(fmt) == "A" else "camera"))
+
+
+# ---------------------------------------------------------------------------------------------- the GC's message
+_STAGE = {"FIRST_HALF": "NORMAL_FIRST_HALF", "SECOND_HALF": "NORMAL_SECOND_HALF", "SHOOTOUT": "PENALTY_SHOOTOUT",
+          "POST_GAME": "POST_GAME"}
+
+
+class GCState:
+    """The game controller's Referee message (ssl-game-controller, proto/ssl_gc_referee_message.proto SSL_Referee)
+    rebuilt from the platform's referee (sim/referee.py) every control step: the command the GC would have sent
+    (STOP, BALL_PLACEMENT_<TEAM>, PREPARE_KICKOFF_<TEAM>, PREPARE_PENALTY_<TEAM>, NORMAL_START, DIRECT_FREE_<TEAM>,
+    FORCE_START), its counter and time, the next command, the stage, both teams' info, the designated position
+    (millimetres, the vision frame), blue_team_on_positive_half, current_action_time_remaining. No halt and no
+    timeouts (S4); game_events: the newest referee events' types (the GC sends structured game events)."""
+
+    def __init__(self):
+        self.cmd, self.team, self.counter, self.t_cmd = "HALT", None, 0, 0.0
+        self.prev_state = None
+
+    def _command(self, ref):
+        st, ft = ref.state, ref.for_team
+        T = (ft or "").upper()
+        if ref.stage == "POST_GAME":
+            return ("HALT", None)
+        if st == "STOP":
+            return ("STOP", None)
+        if st == "BALL_PLACEMENT":
+            return (f"BALL_PLACEMENT_{T}", ft)
+        if st == "PREPARE_KICKOFF":
+            return (f"PREPARE_KICKOFF_{T}", ft)
+        if st == "PREPARE_PENALTY":
+            return (f"PREPARE_PENALTY_{T}", ft)
+        if st in ("KICKOFF", "PENALTY"):
+            return ("NORMAL_START", None)
+        if st == "FREE_KICK":
+            return (f"DIRECT_FREE_{T}", ft)
+        if st == "RUNNING":  # the GC's command stays the last one; after a stop it is FORCE_START
+            return ("FORCE_START", None) if self.cmd in ("STOP", "HALT") or self.cmd.startswith("BALL_PLACEMENT") \
+                else (self.cmd, self.team)
+        return (self.cmd, self.team)
+
+    def update(self, w):
+        ref = w.referee
+        key = (ref.state, ref.for_team, ref.stage)
+        if key == self.prev_state:
+            return
+        self.prev_state = key
+        cmd, team = self._command(ref)
+        if cmd != self.cmd:
+            self.cmd, self.team = cmd, team
+            self.counter += 1
+            self.t_cmd = float(w.data.time)
+
+    def message(self, w) -> dict:
+        ref = w.referee
+        st = ref.status()
+        us = lambda s: int(round(s * 1e6))  # noqa: E731  (microseconds)
+
+        def team_info(t):
+            return {
+                "name": t.upper(),
+                "score": st["score"][t],
+                "red_cards": st["red_cards"][t],
+                "yellow_card_times": [us(x) for x in st["yellow_cards"][t]],
+                "yellow_cards": ref.cards_given[t]["yellow"],
+                "timeouts": 0,
+                "timeout_time": 0,
+                "goalkeeper": 0,
+                "foul_counter": st["fouls"][t],
+                "ball_placement_failures": st["placement_failures"][t],
+                "can_place_ball": bool(st["robot_placement"]),
+                "max_allowed_bots": st["allowed_robots"][t],
+                "ball_placement_failures_reached": st["placement_failures"][t] >= 5,
+                "bot_substitution_allowed": False,
+            }
+
+        nc = st.get("next_command")
+        nxt = None
+        if nc:
+            name, t = nc
+            T = (t or "").upper()
+            nxt = {"KICKOFF": f"PREPARE_KICKOFF_{T}", "PENALTY": f"PREPARE_PENALTY_{T}",
+                   "FREE_KICK": f"DIRECT_FREE_{T}", "FORCE_START": "FORCE_START"}.get(name, name)
+        stage = _STAGE.get(ref.stage, ref.stage)
+        stage_left = st["time_left"] if ref.stage in ("FIRST_HALF", "SECOND_HALF") else 0.0
+        if ref.state == "BALL_PLACEMENT" and st.get("placement_time_left") is not None:
+            action_left = st["placement_time_left"]
+        else:
+            action_left = 0.0
+        px, py = st["placement"]
+        return {
+            "packet_timestamp": us(float(w.data.time)),
+            "stage": stage,
+            "stage_time_left": us(stage_left),
+            "command": self.cmd,
+            "command_counter": self.counter,
+            "command_timestamp": us(self.t_cmd),
+            "yellow": team_info("yellow"),
+            "blue": team_info("blue"),
+            "designated_position": {"x": round(px * 1000.0, 1), "y": round(py * 1000.0, 1)},
+            "blue_team_on_positive_half": w.sign("blue") < 0,
+            "next_command": nxt,
+            "current_action_time_remaining": us(action_left),
+            "game_events": [e["type"] for e in ref.events[-5:]],
+            "match_type": "FRIENDLY",
+        }
 
 
 ONBOARD_PERIOD = int(SPEC["onboard"]["frame_every_steps"])
@@ -807,6 +997,26 @@ class SSLSport:
             "image up = world +y; tiles in reading order: top-left (x < 0, y > 0), top-right, bottom-left, "
             "bottom-right; the images show the world vision.latency_s ago (vision.t_capture)",
             "robot_top_height_m": 0.148,
+            **(
+                {
+                    "perception": "vision",
+                    "cameras_note": "no images: SSL-Vision's detections (observation.vision.packets: one "
+                    "SSL_WrapperPacket per camera and frame, ~66.7 Hz, delivered 40 ms after capture; noise, missed "
+                    "and false detections as the SSL's RC2021 simulator realism; deviation S2) and the automatic "
+                    "referee's tracker (observation.tracked)",
+                    "vision_geometry": m.w.ssl_vision.geometry(),
+                    "vision_realism": {
+                        **VIS.REALISM,
+                        "frame_hz": round(1.0 / VIS.FRAME_DT, 2),
+                        "delivery_delay_s": round(VIS.DELAY_STEPS * W.CONTROL_DT, 3),
+                        "processing_s": VIS.PROCESSING_S,
+                        "source": "ER-Force simulator realism RC2021 (github.com/robotics-erlangen/framework "
+                        "config/simulator-realism/RC2021.txt)",
+                    },
+                }
+                if getattr(m, "perception", None) == "vision"
+                else {}
+            ),
             **(
                 {
                     "perception": "onboard",
