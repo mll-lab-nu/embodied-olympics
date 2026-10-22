@@ -311,8 +311,12 @@ max_worlds = 2
 note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted opponent (any level, the BOSS included) is not available in practice, and there is no practice NPC (a turn sport). Rehearse a stroke itself, without the table's rules, in your toolkit's stroke stage (/opt/robot/stage.py)"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
-practice_package = "open"             # package 1, the fully open practice: the import boundary holds with skill.py lazy in
-                                      # plugin.py and eightball.py's scripted opponent cut (transitional_cut below)
+practice_package = "api"              # the practice service only (the world on the platform side), not package 1: the
+                                      # sandbox's world needs pooltool 0.6.0, which the seat cannot install under the
+                                      # client pins (numpy 2.5.3: every numba that takes it needs llvmlite >= 0.46,
+                                      # pooltool needs < 0.46; and its panda3d 1.11.0.dev3702 comes only from
+                                      # archive.panda3d.org). The import boundary below holds (tools/gen_package.py
+                                      # check), so "open" needs only a seat with the sim image's stack
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "eightball.py", "duel_core.py", "stage.py", "stroke_codec.py", "render.py",
