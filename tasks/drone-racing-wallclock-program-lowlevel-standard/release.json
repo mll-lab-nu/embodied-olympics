@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-racing-engineer/c2c5281e8619",
+  "class": "drone-racing-engineer/7a93b026e627",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:88795b6c0c7885fc4ebd44712d75c8a3a4f6bf6f2f0fd70aaa4273b6d35fbe03",
-  "lock": "sha256:59310fd2c6827fc0dbd773e176fa3e3e36b923295cfd860dae918c9ad236f5b5",
+  "lock": "sha256:75c012940134cd4f7b9ce6f7f7039ac4733e5bce92dd97cd0fdc3a169ba61d74",
   "taskspec": "sha256:9976ea25baa61616966680016f4d685304088758fc5acb059335aa9c059d1496"
  },
- "release": "sha256:c2c5281e8619d05335b51e2cc1a6e7af969c34ddf3958aeccecacc5a0e333a7f",
+ "release": "sha256:7a93b026e627bf8f14bfff52965b0fc6c2d7de84ea48d8911b139ad220550f55",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
