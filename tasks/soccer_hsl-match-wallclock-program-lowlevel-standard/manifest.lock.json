@@ -48,7 +48,7 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:e69156248a87249fe44cea4b1e0c3323dc939cef2b3d65e21a0f924a07a7d9d3",
+   "digest": "sha256:666f4dd30161a11ff2b3dc05738edd36ae119b4fd79cf7c9bf88e981ae27226e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-2+core-0.2"
   },
@@ -118,8 +118,8 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6e16b90d095c95854bdc11fa4ea6741dbf0a0e348c3747a0d6cb89f3b11d6797",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:0f6bad10c6ac4c7802ef32660016191590ad3187ef49571d629f585fdf4ce9f8",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-2+core-0.2"
