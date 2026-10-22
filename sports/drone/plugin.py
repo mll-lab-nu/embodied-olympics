@@ -555,9 +555,9 @@ class DroneSport:
                       "high_level": "the platform's velocity controller (flyskill.py) on the acro flight controller: "
                                     "a new acro command every 20 ms; after the duration zero velocity and the heading "
                                     "held (it brakes; it does not hold a position)",
-                      "low_level": "open robot control: your program sends acro commands at any time; optionally "
-                                   "your own on-board controller /app/output/skill/fly.py runs next to the simulator "
-                                   "(its step() every 20 ms; a fly action is lowered by its fly())"}
+                      "low_level": "open robot control: your program sends acro commands through act at any time; "
+                                   "the simulator runs none of your code (no on-board controller): your velocity "
+                                   "loop, if any, runs in your own program"}
         out["skill_contract"] = FLY.describe()
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
