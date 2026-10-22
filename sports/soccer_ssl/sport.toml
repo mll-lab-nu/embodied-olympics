@@ -126,6 +126,10 @@ affects_result = true
 seats = ["A"]                         # inside the world (plugin.scripted_team)
 division = "A"
 perception = "vision"                 # SSL-Vision's detections, the tracker, the GC's message (sim/vision.py, S2)
+see = "SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images"
+sim_cpus = 2                          # no images to draw: the world thread (single-threaded Python) and the service; the
+                                      # SSL-Vision smoke at x5 used 0.30 cores mean, 1.07 at most (1-min samples);
+                                      # 2 CPUs = one whole core pair ([observation] sim_cpus = 6 stays for the previews)
 opponent = true                       # success = winning a valid match (core/grading.py)
 levels = [1, 2, 3]                    # RCB_LEVEL; 1 = warm-up, 2 and 3 official (proposal §10.5)
 default_level = 2
@@ -133,6 +137,8 @@ default_level = 2
 seats = ["A", "B"]
 division = "A"
 perception = "vision"
+see = "SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images"
+sim_cpus = 2                          # as [formats.match]
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
 [formats.match_cam]                   # Division A, the overhead camera images as the perception (soccer_ssl-2's main
 seats = ["A"]                         # observation; since soccer_ssl-3 the main formats get SSL-Vision's detections,
@@ -283,7 +289,8 @@ frame_budget_ms = 300                 # four 800 x 600 tiles, no MSAA: 68 ms med
                                       # (docs/screening/soccer_ssl/render/README.md); twice that
 columns = 2                           # 2 x 2 tiles: the four quadrants as they lie on the field
 render_threads = 2                    # llvmpipe threads per render worker (more do not help: C §2)
-sim_cpus = 6                          # two seats' render workers + the world (as table tennis)
+sim_cpus = 6                          # the camera previews (match_cam, duel_cam, Division B, onboard): two seats' render
+                                      # workers + the world (as table tennis); the main formats: [formats.*] sim_cpus
 
 [spec]                                # the rule constants of Division A (the main formats): /spec shows them, the prompt lists
                                       # them; the Division B formats replace some of them with [spec_division_b] (plugin spec())
