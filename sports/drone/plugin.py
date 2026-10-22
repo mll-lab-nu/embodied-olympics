@@ -616,8 +616,8 @@ class DroneSport:
                     "the peer pilot (seat 'opponent', yellow LEDs) of this level: the platform's camera reference "
                     "program with your observation (its own telemetry and FPV image), your action level and your "
                     "reaction delay, no course or drone position; it maps the circuit on lap 1 and flies a racing "
-                    "line at a level-set pace; it keeps clear of the drones it sees ahead; level 3 (BOSS) knows "
-                    "the true course instead of mapping it (sport.toml D11)")
+                    "line at a level-set pace; it keeps clear of the drones it sees ahead; L3 flies with "
+                    "knowledge of the true course; L1 and L2 see only what a player sees (sport.toml D11)")
                 out["event_format"]["opponent_level"] = lv
         elif match.kind == "race":
             out["event_format"] = {"kind": "race", "heats": R.RACE_HEATS, "points": "F9U C.6.5.3: 1, 2, 3, 4 per "
