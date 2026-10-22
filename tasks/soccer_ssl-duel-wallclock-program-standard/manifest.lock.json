@@ -43,7 +43,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-2"
   },
   "world_plugin": {
-   "digest": "sha256:c93ffed6e26bbbed7e53dfc0964fc740642313a3209b1ec448be2c83565a6473",
+   "digest": "sha256:ba1d27458a22b0bdd5b6e29c5e95f4c2518687a3a7b47fbce890af7e3de82381",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-2"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6c2c1d7b0cf45ef66182ca407299bc3d435ad57fce3b59e5514c0c00c66681c7",
+   "source": "sha256:effa9d8134c9a6b7768655812a7148ee60fd01b773f240e3cf60e4cff7282a5d",
    "stale": null
   },
   "resolver": "framework.task.lock",
