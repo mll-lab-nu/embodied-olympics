@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:16d6ea949162764b51e2d9e52bbad5ce67351278e06c01bf5da00d0f7e6d33d2",
+   "digest": "sha256:e40b4ab57eff06a92a9b5609c339e19ded331e5cb7f6692a1c73ce1c2645ed44",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:5445a7acf9151896ac7eaa9f60fec106d1c77a779208bd0f382a2e07ddad9416",
-   "ref": "billiards_g1-judge@billiards_g1-1"
+   "digest": "sha256:d6535d0cd29a81948be9fa436e41e63cbdc79dfb62b2a41289bbcbdd9bf477b6",
+   "ref": "billiards_g1-judge@billiards_g1-2"
   },
   "official_runtime": {
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
@@ -29,28 +29,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:b15f60bfa9b47640e185b291faeb898c35fc533387c41ade2fad94151a6080ca",
+   "digest": "sha256:983787f01621ea954048b4aeaeff1598227c9405b10c2871bd0b9524015f43f3",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:af42bbaf3d990eccdb1c1c22cb7e3859175a708a419de0d93ee359f598562b04",
+   "digest": "sha256:81ed9e02c00a482bba1adecd0aee0c2b157623a75a9cb5ae75d2428bae8c1d74",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:db2694d766cea60165a861aea8a7e83f1fef794156485b4c8df1995902d8cbfa",
+   "digest": "sha256:e6e8b7cff2705783af99a5cf2a0678b6a89ee26569007c7fd2861ad76d2135dc",
    "in": "seat_runtime",
-   "ref": "billiards_g1-toolkit@billiards_g1-1"
+   "ref": "billiards_g1-toolkit@billiards_g1-2"
   },
   "world_decl": {
-   "digest": "sha256:bb570ed0991442ce77769101ccf13130b2a3780d37dab90930fe9a0bee824fa2",
+   "digest": "sha256:7bb4e15c9ec5f31fd3394dcfc25083ea3801a9b67e611cefe4e519e00dfb3c12",
    "in": "official_runtime",
-   "ref": "billiards_g1-world-decl@billiards_g1-1"
+   "ref": "billiards_g1-world-decl@billiards_g1-2"
   },
   "world_plugin": {
-   "digest": "sha256:045907b1eb8544c59b0acde8ff44ab85afc09fa5d131966a728bcf0c069a6f0d",
+   "digest": "sha256:bad4c4e996e574afe51c023b9fa7498db27536f77e97873954cce87e0fb7dcc5",
    "in": "official_runtime",
-   "ref": "billiards_g1-world@billiards_g1-1"
+   "ref": "billiards_g1-world@billiards_g1-2"
   }
  },
  "compat": {
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5d95bee012526729c818a1803a0a117894843ab554a45ae50e41f37efa62fb92",
+  "digest": "sha256:650299fe214ae7d899e94995c9ca4775f24de0fe82ca6e30c11ae706f9bc6869",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:b9a376c8afd61cd00a16e40c4d4ae0f489e6ffab1e53e682b1dfe18cee37c909",
+   "digest": "sha256:5ec53b67c8a333ce49776f329bf29bdf8e26b0d4b396e4879660057ea0f9c9bd",
    "ref": "private://billiards_g1/opponent"
   }
  },
@@ -78,10 +78,6 @@
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[top].width",
@@ -149,16 +145,16 @@
   },
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8d8336005d4a944353ebc9ba86560dc2eae43c2608c1196abccf7796b0585161",
+   "source": "sha256:27f83ffb19e84a877c5f6350acb424dd7c2ed8cac1664aa25704dcb82389f129",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "billiards_g1-1"
+  "sport_revision": "billiards_g1-2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:42f6835a8f56153216d8a380ae8acd6ac61bd95e8a99371c5159ced94a06d02d",
+  "digest": "sha256:de046d4dd226633c93872fbe8ef9bb1046cb81d58dc3172aebbcfb023303c8c4",
   "path": "taskspec.json"
  }
 }

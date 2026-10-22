@@ -82,6 +82,7 @@
    "sports/billiards_g1/lowlevel/boundary/stroke.py",
    "sports/billiards_g1/lowlevel/cases/hidden.jsonl",
    "sports/billiards_g1/lowlevel/evaluator.py",
+   "sports/billiards_g1/lowlevel/reference/engineer.py",
    "sports/billiards_g1/lowlevel/reference/perceive.py",
    "sports/billiards_g1/lowlevel/reference/reach_hand.npz",
    "sports/billiards_g1/lowlevel/reference/reach_rest.npz",

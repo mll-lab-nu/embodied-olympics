@@ -81,7 +81,7 @@ DECL = load(HERE)                                   # sport.toml
 E8.REACH = skill.reachable                          # the scripted opponent plans only strokes the robot can play
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.V_RANGE = (E8.V_RANGE[0], max(skill.speed_cap(b) for b in skill.BRIDGES))   # the robot's fastest stroke
-REVISION = "billiards_g1-1"             # copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-2"             # -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the

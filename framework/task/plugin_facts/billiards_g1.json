@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:27f83ffb19e84a877c5f6350acb424dd7c2ed8cac1664aa25704dcb82389f129",
+ "source": "sha256:f247de9191234c03d1945a03f701b91ac4b11a5e3032872e852294f65d13dda1",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-1",
+   "revision": "billiards_g1-2",
    "seats": {
     "A": {
      "actions": [
@@ -39,6 +39,7 @@
       "call",
       "called_shots",
       "cameras",
+      "cue_contact",
       "duel_format",
       "eight_ball",
       "eightball_format",
@@ -57,7 +58,6 @@
       "robot",
       "rules",
       "seat",
-      "shot",
       "shot_limit",
       "side",
       "simulator",
@@ -96,6 +96,7 @@
       "call",
       "called_shots",
       "cameras",
+      "cue_contact",
       "duel_format",
       "eight_ball",
       "eightball_format",
@@ -114,7 +115,6 @@
       "robot",
       "rules",
       "seat",
-      "shot",
       "shot_limit",
       "side",
       "simulator",
@@ -124,136 +124,6 @@
       "table",
       "tiebreaks",
       "toolkit",
-      "world"
-     ]
-    }
-   },
-   "view": {
-    "image_px": [
-     2080,
-     640
-    ],
-    "view_steps": null
-   }
-  },
-  "billiards_g1-duel-program-standard": {
-   "camera_job": true,
-   "control_dt": null,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "turn",
-   "reply_views": false,
-   "revision": "billiards_g1-1",
-   "seats": {
-    "A": {
-     "actions": [
-      "shoot"
-     ],
-     "cameras": [
-      {
-       "name": "top"
-      },
-      {
-       "name": "sight"
-      },
-      {
-       "name": "image"
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "spec_keys": [
-      "action",
-      "action_level",
-      "actions",
-      "ball_in_hand",
-      "break_rule",
-      "call",
-      "called_shots",
-      "cameras",
-      "duel_format",
-      "eight_ball",
-      "eightball_format",
-      "execution_noise_1sigma",
-      "format",
-      "fouls",
-      "groups",
-      "match",
-      "observation",
-      "physics_model",
-      "play",
-      "pockets",
-      "protocol",
-      "rack",
-      "revision",
-      "robot",
-      "rules",
-      "seat",
-      "shot",
-      "shot_limit",
-      "side",
-      "simulator",
-      "skill_contract",
-      "spots",
-      "stroke",
-      "table",
-      "tiebreaks",
-      "world"
-     ]
-    },
-    "B": {
-     "actions": [
-      "shoot"
-     ],
-     "cameras": [
-      {
-       "name": "top"
-      },
-      {
-       "name": "sight"
-      },
-      {
-       "name": "image"
-      }
-     ],
-     "entities": [],
-     "side": "B",
-     "spec_keys": [
-      "action",
-      "action_level",
-      "actions",
-      "ball_in_hand",
-      "break_rule",
-      "call",
-      "called_shots",
-      "cameras",
-      "duel_format",
-      "eight_ball",
-      "eightball_format",
-      "execution_noise_1sigma",
-      "format",
-      "fouls",
-      "groups",
-      "match",
-      "observation",
-      "physics_model",
-      "play",
-      "pockets",
-      "protocol",
-      "rack",
-      "revision",
-      "robot",
-      "rules",
-      "seat",
-      "shot",
-      "shot_limit",
-      "side",
-      "simulator",
-      "skill_contract",
-      "spots",
-      "stroke",
-      "table",
-      "tiebreaks",
       "world"
      ]
     }
@@ -273,7 +143,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-1",
+   "revision": "billiards_g1-2",
    "seats": {
     "A": {
      "actions": [
@@ -301,6 +171,7 @@
       "call",
       "called_shots",
       "cameras",
+      "cue_contact",
       "duel_format",
       "eight_ball",
       "eightball_format",
@@ -319,7 +190,6 @@
       "robot",
       "rules",
       "seat",
-      "shot",
       "shot_limit",
       "side",
       "simulator",
@@ -329,80 +199,6 @@
       "table",
       "tiebreaks",
       "toolkit",
-      "world"
-     ]
-    }
-   },
-   "view": {
-    "image_px": [
-     2080,
-     640
-    ],
-    "view_steps": null
-   }
-  },
-  "billiards_g1-eightball-program-standard": {
-   "camera_job": true,
-   "control_dt": null,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "turn",
-   "reply_views": false,
-   "revision": "billiards_g1-1",
-   "seats": {
-    "A": {
-     "actions": [
-      "shoot"
-     ],
-     "cameras": [
-      {
-       "name": "top"
-      },
-      {
-       "name": "sight"
-      },
-      {
-       "name": "image"
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "spec_keys": [
-      "action",
-      "action_level",
-      "actions",
-      "ball_in_hand",
-      "break_rule",
-      "call",
-      "called_shots",
-      "cameras",
-      "duel_format",
-      "eight_ball",
-      "eightball_format",
-      "execution_noise_1sigma",
-      "format",
-      "fouls",
-      "groups",
-      "match",
-      "observation",
-      "physics_model",
-      "play",
-      "pockets",
-      "protocol",
-      "rack",
-      "revision",
-      "robot",
-      "rules",
-      "seat",
-      "shot",
-      "shot_limit",
-      "side",
-      "simulator",
-      "skill_contract",
-      "spots",
-      "stroke",
-      "table",
-      "tiebreaks",
       "world"
      ]
     }

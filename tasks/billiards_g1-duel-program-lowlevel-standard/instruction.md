@@ -41,35 +41,3 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## Reference
 `game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign`
-
-## The skill contract (legacy task)
-## Your engineering task (Engineer track): your skill plays the match
-On the Engineer track you are the robotics engineer: the platform does not give you the skill `shoot` (the Athlete
-track's action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
-your program decides when and where, your skill turns each decision into the robot's commands.
-
-- Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
-- Deliverable: `/app/output/skill/stroke.py` (plus any files it needs in `/app/output/skill/`) with
-  `shoot(aim_deg, speed, spin_x, spin_y, bridge, cue_x, cue_y, call, *, state, spec) -> one low-level stroke command {type: stroke, stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m]} or None`; optional: `step(*, state, spec) -> None or a plan update {rows[, qd, tau, kp, kd]} (called every 30 ms during the stroke with the robot's own sensors: the closed loop)`. It may use numpy, scipy, mujoco, the toolkit under /opt/robot (the stroke stage, the robot library, the IK library) and files inside /app/output/skill; module-level memory between the calls of one shot; state = for shoot what you see at the shot (your observation state and the cameras' tiles of the table, never its coordinates), for step the robot's own sensors only; spec = game spec at the low level; no network, no other files, no other processes. It must be deterministic; time limits per call: load 60 s, shoot 120 s, step 10 s.
-- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, stroke_stage, grip, kit_package, g1_model, g1_body, g1_declaration, g1_package, g1_license, g1_meshes, g1_policy_motion_npz, g1_policy_license_unitree_rl_gym, robot_library_init, servo, selfcollision, limits, sources, assembly, hands, control_init, arbiter, ik_library); not given: shoot.
-- Practice requests: `/opt/robot/shoot_cases_public.jsonl` (public; the evaluation uses hidden requests of the same kind).
-
-### The skill in the loop
-- To play `shoot`, send it as an action: `game act '{"type": "shoot", ...}'` with the fields of `skill_contract`. The
-  simulator calls your `stroke.py` in a sandbox of its own (a separate container: no network, no simulator files, a
-  private copy of `/app/output/skill/`, the toolkit at the same paths as in your container) with `state` = for shoot your observation state plus `observation` (the top and sight tiles as /observe draws them, image_png_b64 with tiles and cameras, of the table as the stroke finds it: the cue ball placed first with ball in hand; the sight along aim_deg), never the table's coordinates; for step the robot's own sensors only (step, t, q, qd, tau, imu_quat, imu_gyro) (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
-  robot's kinematics and limits, and `timing`), and applies the joint-level command your function returns.
-- **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
-  `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
-  `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
-  nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
-- If your module defines `step(*, state, spec)`, it is called every 3 control steps during
-  the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
-- Joint-level commands that bypass the skill are refused (HTTP 409) at any time: every stroke is made by your stroke.py (send shoot).
-- The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
-  files changed: improve it between units (write each file completely, e.g. write and rename). Every call is logged
-  with the sha256 of the files it ran (artifact `inloop_<seat>.jsonl`). Have `/app/output/skill/stroke.py` in place before you send
-  `game start`.
-- After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated container (no
-  network, its own process): the API test (hidden requests: the success rate under the contract) and the competition
-  test (our fixed reference strategy calls your `shoot`). The match itself is graded as before.

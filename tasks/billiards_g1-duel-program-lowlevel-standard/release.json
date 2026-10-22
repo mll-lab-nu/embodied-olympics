@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "billiards-g1-duel-engineer/cd99f0edd2da",
+  "class": "billiards-g1-duel-engineer/2f8a6c2dcfda",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:de53266f203f563d2697d4a75acfa95a5cd36b762e9799fcd943cd956f78670e",
-  "lock": "sha256:a44fe3611390ffd931e9ab055e9df48e41c442a04bbc24e2256c09314fa3927f",
-  "taskspec": "sha256:b518325500d6cec60b8e7d588912d55b0f5d8acdfc05c735101ec39ae1f1d344"
+  "instruction": "sha256:0d873501d5c45db61a4bf9b787da9827104fae3872d041506d7ebee4f4d97534",
+  "lock": "sha256:7b8efbc5753884b31942e35e38292ebaff7987fc4439eda5c5f260a055caabac",
+  "taskspec": "sha256:043baa26512e49ef0154f2fb141168d7b20cefb10b91943e3a1ce925d6a3110c"
  },
- "release": "sha256:cd99f0edd2da4a869a28728034775caabcdd7d5a9c968e07dc3277e515729a21",
+ "release": "sha256:2f8a6c2dcfda33514a1ff929181f16337e953703de016897ee9987a6a73d0eb9",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

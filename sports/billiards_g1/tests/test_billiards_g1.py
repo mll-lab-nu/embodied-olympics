@@ -18,7 +18,7 @@ DUEL = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1
 # (the coin toss of seed 1 falls 0: FIRST_PLAYER, A, breaks; the toss stream is keyed on the sport name)
 SINGLE = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=2, first="A", action_level="high",
                      level=1)                                      # seed 2's toss falls 0: the player breaks
-BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
+BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.75, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
 # (billiards_g1: the robot's break, the hand on the head rail at its cap; sport.toml D17)
 REVIEW = {"why": "w", "plan": "p"}
 
