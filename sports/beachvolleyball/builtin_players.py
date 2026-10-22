@@ -1168,6 +1168,22 @@ class Tracker:
         return p + v * dt + 0.5 * G * dt * dt, v + G * dt
 
 
+def frame_time(view, t):
+    """The time of an observation's newest image: its frames' step (eo-seat/1 frames: the images are the declared camera
+    latency older than the state), else t (local play: the image and the state of one step)."""
+    fr = (view.get("observation") or {}).get("frames") or []
+    return max(f["step"] for f in fr) / RATE if fr else t
+
+
+def back(robot, dt):
+    """A robot's state dt s earlier, its pose moved back along its velocity (x, y, yaw): where its head camera was when
+    the image was taken."""
+    if dt <= 0:
+        return robot
+    return robot | {"x": robot["x"] - robot["vx"] * dt, "y": robot["y"] - robot["vy"] * dt,
+                    "yaw": robot["yaw"] - robot["wz"] * dt}
+
+
 def image_of(view):
     from PIL import Image
     obs = view["observation"]
@@ -1265,7 +1281,7 @@ class Reference:
             self.points = service                                                             # second serve
             self.new_rally()
         t = st["time_s"]
-        self.see(view, st, t)
+        self.see(view, st, frame_time(view, t))
         if not self.queue:
             self.decide(st, t)
         for e, t_c in list(self.swings.items()):          # skill: the evaluated hit's corrections under way
@@ -1400,7 +1416,8 @@ class Reference:
         if img is None:
             return
         fixed = {"sideline": self.side_cam, "end": self.end_cams.get(st.get("half"))}     # the fixed cameras
-        cams = {name: fixed[name] if name in fixed else head_camera(self.spec, st["robots"][name[4:]])
+        ago = st["time_s"] - t                                          # the image is this much older than the state
+        cams = {name: fixed[name] if name in fixed else head_camera(self.spec, back(st["robots"][name[4:]], ago))
                 for name in tiles if fixed.get(name) is not None or name[4:] in st["robots"]}
         if st["situation"] == "service" and (self.wind.used < 60 or self.wind.heads < 10):   # it holds all match
             self.wind.add(img, tiles, cams)

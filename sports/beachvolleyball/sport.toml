@@ -225,8 +225,15 @@ high = { move = ["entity", "x", "y", "yaw"], toss = ["entity", "height", "dx", "
 fields = ["score", "half", "time_s", "situation", "serving", "server", "service_clock_s", "serve_attempt", "your_hits",
           "robots", "last_point", "first_serve_fault"]
 renderer = "mujoco"
-frame_budget_ms = 1000                # three or four tiles (360 x 270 heads, 480 x 270 sideline, 480 x 360 end) of four G1s on the CPU (osmesa)
+frame_budget_ms = 1000                # three or four tiles (360 x 270 heads, 480 x 270 sideline, 480 x 360 end) of four G1s on the CPU
+                                      # (osmesa, 2 threads): median 0.27 s (old three 0.20 s) on the 7950X at load 18 of 32, 0.76 s
+                                      # (old 0.53 s) on a cluster A node at load 49 (2026-10-22)
 columns = 2                           # the head cameras, then the sideline and the end camera
+latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at c + 6,
+                                      # a later one is a render miss): measured with the oracle in live duels at x20 on cluster A
+                                      # (8 cores, node load 25-32): delivered - frame step p50 2-3, p99 5, over 5 in 0.4-0.6 %,
+                                      # over 6 only each seat's first frame (the render worker's start), so L = p99 + 1 = 6
+                                      # (soccer's rule); singles (4 cores) p99 3-4
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
 world = { origin = "the middle of the court, on the sand, under the net", "+x" = "across the net", "+y" = "left, seen from the half x < 0", "+z" = "up" }
@@ -251,7 +258,7 @@ set_points = 15
 cap_points = 21
 switch_every = 5
 rally_cap_s = 60.0
-images = "your robots' head cameras (360 x 270, 58 deg vertical field of view), the sideline camera (480 x 270, 56 deg, raised beside the court: 10 m off its middle line, 7.5 m up) and the end camera behind your half's end line (480 x 360, 62 deg, 5.5 m behind it and 7 m up, looking down the court's length over the net: where the ball is across the court), in one PNG of tiles, two a row (head cameras, then sideline and end); /spec `cameras` gives each camera's pose and pinhole intrinsics (focal_px, principal_point_px), `end_cameras` the two end cameras (yours is the one of your observation's half: the sides switch halves, and their end cameras, every switch_every points) and `head_camera` how a head camera sits on its robot (its pose follows the robot: observation robots gives x, y, z, yaw and the waist's yaw joint)"
+images = "your robots' head cameras (360 x 270, 58 deg vertical field of view), the sideline camera (480 x 270, 56 deg, raised beside the court: 10 m off its middle line, 7.5 m up) and the end camera behind your half's end line (480 x 360, 62 deg, 5.5 m behind it and 7 m up, looking down the court's length over the net: where the ball is across the court), in one PNG of tiles, two a row (head cameras, then sideline and end), taken 6 control steps (60 ms of game time) before the state the observation gives (its latency_steps; its frames say the step each was taken at: your robots were where they were then); /spec `cameras` gives each camera's pose and pinhole intrinsics (focal_px, principal_point_px), `end_cameras` the two end cameras (yours is the one of your observation's half: the sides switch halves, and their end cameras, every switch_every points) and `head_camera` how a head camera sits on its robot (its pose follows the robot: observation robots gives x, y, z, yaw and the waist's yaw joint)"
 situation = "observation situation: service (the server holds the ball; the 5 s clock runs), rally (the ball is in play), between_rallies"
 serve_attempt = "observation serve_attempt: 1, or 2 when the first service of this point was a fault (D10); then first_serve_fault says whose and why (rule, text)"
 body = "observation robots: per robot of yours: x, y, yaw (the pelvis: where the robot stands and faces), z, roll, pitch (the trunk, torso_link: its height and lean; the trunk's heading is yaw plus the waist's yaw joint), vx, vy, wz (the pelvis's velocity in the world), the 14 arm angles, the arm targets now and their rates, joints and joint_speeds (all 29, /spec robot joints order), pelvis_quat (w, x, y, z) and pelvis_gyro (rad/s in the pelvis's frame: its IMU), the walking command under way (high level), fallen (the pelvis below 0.45 m), holding_ball (the ball rests on its right palm), tossed_s (the game time the ball left its palm, this rally; else null); at the low level also targets (the 29 targets in force), owners (legs / waist / arms: walk = the walker, plan = yours, hold = held by the body), walker (name, active: it has the legs, targets: its latest 12 leg targets, computed in the shadow while you have the legs) and saturated (the joints saturated this step)"

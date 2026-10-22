@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:718f372da9ea4f79945266c65f667ce61021b5bcce6ff2350a4574ba4282a099",
+   "digest": "sha256:83c49e2bf50daf806537de814763d91fd1a8704bd5cc1196213616db412d18e4",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-9"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d7d8b0542140dd3eeed2de86d0d907facdcc4ede4678729f75a2a9e5303648f4",
+   "digest": "sha256:78f0bde97218de0f36cd111c2051e40540fb43f450bfd27f5452d24c2a149095",
    "in": "seat_runtime",
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a231321105bf2e7b69870bea47fff0b52d306783a84af231ab05a24a18b0b399",
+   "digest": "sha256:26af6fc9e8e9b0d2a4ee800780f57a94d120522ec08a9d298fada96f1abe9335",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-9"
   },
   "world_decl": {
-   "digest": "sha256:982a83ef23472e33b754ea23536d2c5ab6fd32bc6cec9dea51a4b4f0d7b24fa0",
+   "digest": "sha256:756e80f7ca7d6cec0a903300f0cea94746c79b0409975a3f6308073f4e0d5874",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-9"
   },
   "world_plugin": {
-   "digest": "sha256:494a72b65b64bc4ae2597ad1f7885732a6360248e2683f0a46450a2375c1e52b",
+   "digest": "sha256:3a0e6beaab6ba798cecb999ab133d61d5bd2408a8eeff112d85f21e11082b37c",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-9"
   }
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ee9139a8b4969184273205fa5d3dc9390c5ad766806ccefd58b9f5db7d2b98d8",
+  "digest": "sha256:39128fc0ab10d3c6ce0ce5b1af09e8070d0558fa2286d18d89f5c322e4b3adcf",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:0cfc91cbb2bf591ce6652c38ef622460a1ac96d2911acf90df0a05f437caadd8",
+   "digest": "sha256:634e28352a1f298ad5d7ac883f9cef5e1cd4fb703fbadaf63c7ef27d5cc86380",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -102,22 +102,6 @@
     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
-    "path": "sensors.cameras[head1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[head2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[sideline].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[end].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -142,7 +126,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f56a6d2af6322c914ad8eb1f79bc1596732475fe053eb69234aa59657e9d0b14",
+   "source": "sha256:521d11268c60c15440d6a34cf3d9c234fa0c498af274738a403646543d779b87",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -151,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:e7f4f6d67dd97cc86fefc69ccd75cb5625ef1b8f874b849cf8017cef52df4d40",
+  "digest": "sha256:d5d23a7d632ee937a0aec18ea999246d906d0a78ed5d4093dc3d7e958243f77c",
   "path": "taskspec.json"
  }
 }
