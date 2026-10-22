@@ -17,6 +17,9 @@ BOLD_FROM = 4                             # the last three rounds: a scripted at
 class Field:
     def __init__(self, ev, level: int):
         lv = ev.levels[str(level)]
+        if (ev.boss is None) if lv.get("boss") else lv["technique"] not in ev.techniques:
+            raise RuntimeError(f"level {level}'s data is not in this tree (the official sim's private files; a practice "
+                               "tree holds no scripted field)")
         self.ev, self.boss = ev, None
         if lv.get("boss"):
             from kit.throwing.boss import Boss    # not at import: `python3 -m kit.throwing.boss` runs it as a script

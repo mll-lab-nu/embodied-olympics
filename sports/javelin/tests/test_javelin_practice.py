@@ -2,6 +2,7 @@
 partner (npc/partner.py, [devworld.npc]). The partner's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
 the tests that need it run in the repository only."""
 import ast
+import dataclasses
 import json
 import math
 import os
@@ -70,6 +71,16 @@ def test_exploit_official_field_never_in_practice():
             practice.PracticeWorld(PLUGIN, SINGLE, "A", opp, 3)
     assert not any(str(x).startswith("L") for x in DECL["devworld"]["opponents"])
     assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
+    # the practice trees hold none of the field's data (sport.toml [package] private_official): both practice worlds
+    # play without it, and a scripted level cannot start there
+    private = set(DECL["package"]["private_official"])
+    assert {"techniques.json", "throws.json", "boss.json", "boss_techniques.json"} <= private
+    bare = dataclasses.replace(SPORT.ev, techniques={}, throws=(), boss=None)
+    for cfg in (alone, two):
+        assert SPORT.match(bare, cfg).who in ({1: "A"}, {1: "A", 2: "B"})
+    for lv in DECL["spec"]["field_levels"]:
+        with pytest.raises(RuntimeError):
+            SPORT.match(bare, dataclasses.replace(SINGLE, level=int(lv)))
     w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "none", 3)
     try:
         assert w.m.who == {1: "A"} and w.mine == ("A",)

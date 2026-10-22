@@ -165,8 +165,16 @@ opponents = ["none", "npc"]           # none = your final alone (no scripted rob
                                       # of two. The official field (the scripted robots, any level) is never offered (decided 10-21)
 max_worlds = 4
 formats = ["single"]
-levels = ["high", "low"]
+levels = ["low"]                      # the Engineer task only: the Athlete task's high level plans with the throw library
+                                      # (throws.json, techniques.json), the official field's and the platform skill's data
+                                      # (private_official), which a practice tree may not hold; so it has no practice world
 note = "A practice world is a final of its own: practice seed S plays the world seed 1 000 000 + S (its six rounds' winds and the gripper timing errors are drawn from it, never a match's). Opponent none: your final alone, six rounds in which only your robot throws (no scripted robot: the official field is never in practice), each trial judged and measured as in the match; it ends after your sixth trial with your marks, no winner. Opponent npc: the practice partner, a program of its own in its own container (none of the official field's levels; about as strong as level 1), on a second robot: a final of two, six rounds, you throw first in rounds 1-3 (/new first: opponent, the partner first), rounds 4-6 in the reverse ranking; the better best mark wins, as in the match. The partner throws only on its own trials, from its own camera images and state; on its trials keep stepping the world (/step with no acts: yours are refused, it is not your trial). A trial's end is listed in stoppages and the next trial starts at once (no reviews). No scene and no /set. The partner plays in synchronous worlds only (no realtime rehearsal against it)."
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none
+seed = 3
+calls = [{ op = "step", body = { n = 2, acts = [{ type = "stance", x = -2.0, y = 0.0, facing = -20.0 }] } },
+         { op = "step", body = { n = 50, acts = [{ type = "plan", release_s = 0.3, rows = [[-0.1, 0.0, 0.0, 0.3, -0.2, 0.0, -0.1, 0.0, 0.0, 0.3, -0.2, 0.0, 0.0, 0.0, 0.0, 0.2, 0.2, 0.0, 1.28, 0.0, 0.0, 0.0, 0.2, -0.2, 0.0, 1.28, 0.0, 0.0, 0.0]] }] } },
+         { op = "step", body = { n = 50 }, repeat = 8 }]   # the stance, a plan holding the stand that lets go at 0.3 s, then the javelin's fall and the trial's end
 
 [devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
 name = "npc"                          # its practice opponent name (/new {opponent: npc})
@@ -221,7 +229,7 @@ series = "6 rounds; rounds 1-3 in the draw order (bib 1, 2, ...), rounds 4-6 in 
 images = "during your trial: while your robot stands ready, and on request once it moves (game observe '{\"images\": true}'): two camera tiles, behind (from behind the runway down the sector) and side (from beside the landing area), both showing the windsocks; the runway and the arc, the sector lines and an arc every 10 m from the arc (thicker at 50 m); a magenta peg marks where your last valid or invalid trial first landed; the distance boards are drawn only; /spec `cameras` gives every camera's pose and intrinsics"
 body = "observation.body: last_release (the javelin's state as your hand let it go last time, as your robot measured it: t (s from that trial's whistle, the clock of trial.t_s), pos (m, world frame), speed (m/s), angle (deg above horizontal), heading (deg, 0 = +x, + = left), attitude (deg: the javelin's axis above horizontal)), and during your trial its sensors: joints, joint_speeds (joint encoders, /spec robot.joints order), pelvis_quat (pelvis orientation, w x y z), pelvis_gyro (pelvis angular velocity in its own frame, rad/s), fallen (the pelvis below fall_z_m), holding (the implement still in the hand), control (who drives each joint group: plan, walk, handover, hold); observation.trial: yours, t_s (game time since the whistle), moving, released"
 field = "single format: you and 7 scripted robots of the configured level (1-4) contest one final; you succeed by winning it. At levels 1-3 the scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind. Level 4 is the BOSS, privileged (deviation D11): each of its robots knows the round's true wind and its own gripper timing error, rehearses its best candidate throws for them in its own world (the event's techniques and techniques searched for a given wind) and throws the farthest valid one"
-practice = "the practice service (game practice; never scored, not part of the match) holds finals of their own, never with the scripted robots: opponent none, your final alone (six rounds, only your robot throws, judged and measured as in the match, no winner); opponent npc, a final of two with the practice partner, a program of its own on a second robot that reads the windsocks and throws on its own trials (about as strong as level 1; not the scripted robots of any level); practice seed S plays the world seed 1 000 000 + S"
+practice = "Engineer task only (the Athlete task has none): the practice service (game practice) and the practice sandbox in your seat (/opt/practice: the public code of this world, opponent none only), never scored, not part of the match, hold finals of their own, never with the scripted robots (their techniques and the library of throws are not in them): opponent none, your final alone (six rounds, only your robot throws, judged and measured as in the match, no winner); opponent npc (the practice service only), a final of two with the practice partner, a program of its own on a second robot that reads the windsocks and throws on its own trials (about as strong as level 1; not the scripted robots of any level); practice seed S plays the world seed 1 000 000 + S"
 field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 }, "4" = { boss = true } }
 reference_m = 18.88                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
 rounds = 6
@@ -304,16 +312,23 @@ counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20 }   # single/L4 
 [check]
 stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fairness matches take hours (3 h ran out under load)
 
-[package]                             # the public module manifest (tools/gen_package.py): what the practice service's tree holds; paths relative to this directory
-shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "techniques.json", "throws.json"]   # techniques.json / throws.json: the high level's
-                                      # planner (the platform's throw skill, HighLayer) throws the library's techniques, the field's levels among them
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py); see [package]
+practice_package = "open"             # the Engineer task: the practice sandbox in the seat (/opt/practice), the public files only
+                                      # (the Athlete task has no practice world: [devworld] levels)
+
+[package]                             # the public module manifest (tools/gen_package.py): what the practice trees hold; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py"]
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]
-private_official = ["builtin_players.py", "grade.py", "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary",
-                    "lowlevel/reference_results.json", "lowlevel/cases/hidden.jsonl"]   # the reference player and skill, the grader, the hidden cases
+private_official = ["techniques.json", "throws.json", "boss.json", "boss_techniques.json",   # the field's levels and the BOSS
+                    "builtin_players.py", "grade.py", "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary",
+                    "lowlevel/reference_results.json", "lowlevel/cases/hidden.jsonl"]
+                                      # techniques.json: the field's techniques (and the reference's); throws.json: the high
+                                      # level's library of them (the platform's throw skill, toolkit.toml [forbidden]); boss*.json:
+                                      # the BOSS's table and specialists; then the reference player and skill, the grader, the
+                                      # hidden cases. plugin.py loads the data files only where they are (the official sim): the
+                                      # practice worlds have no field and the low level no library
 lazy_private = []                     # (Sport.players() imports builtin_players in the kit, sports/_kit/throwing/sport.py)
 transitional_cut = []
-                                      # practice.package stays "api" (no [options]): an open sandbox would hand the Engineer
-                                      # seat the high level's throw library and planner (toolkit.toml [forbidden] throw)
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "mark_vs_reference"

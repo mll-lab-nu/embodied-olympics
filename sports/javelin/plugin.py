@@ -38,6 +38,13 @@ def rig(model):
     return G1.rig(model, "", hand=None, walker=WALKER)
 
 
+def techniques() -> dict:
+    """techniques.json (the field's and the high level's techniques: private_official, sport.toml [package]); a
+    practice tree has none (its worlds have no field, its low level no library): the field then refuses to start."""
+    path = os.path.join(HERE, "techniques.json")
+    return technique.load(path) if os.path.exists(path) else {}
+
+
 EVENT = throwing.ThrowEvent(
     name="javelin",
     implement=throwing.javelin(IMP["mass_kg"], IMP["length_m"], IMP["tip_to_cg_m"], IMP["diameter_m"],
@@ -50,7 +57,7 @@ EVENT = throwing.ThrowEvent(
     rounds=S["rounds"],
     reference_m=S["reference_m"],
     levels=S["field_levels"],
-    techniques=technique.load(os.path.join(HERE, "techniques.json")),
+    techniques=techniques(),
     style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1]),        # D6
                        style.Aligned(S["release_axis_max_deg"]))),                # D10
     throws=library.load(os.path.join(HERE, "throws.json")),

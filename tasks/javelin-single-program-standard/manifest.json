@@ -85,11 +85,11 @@
    "sports/javelin/seat/thrower.xml",
    "sports/javelin/seat/toolkit.toml",
    "sports/javelin/skill_api.py",
-   "sports/javelin/sport.toml",
-   "sports/javelin/techniques.json",
-   "sports/javelin/throws.json"
+   "sports/javelin/sport.toml"
   ],
   "deny": [
+   "sports/javelin/boss.json",
+   "sports/javelin/boss_techniques.json",
    "sports/javelin/builtin_players.py",
    "sports/javelin/grade.py",
    "sports/javelin/lowlevel/boundary/throw.py",
@@ -97,7 +97,9 @@
    "sports/javelin/lowlevel/evaluator.py",
    "sports/javelin/lowlevel/reference/data.json",
    "sports/javelin/lowlevel/reference/throw.py",
-   "sports/javelin/lowlevel/reference_results.json"
+   "sports/javelin/lowlevel/reference_results.json",
+   "sports/javelin/techniques.json",
+   "sports/javelin/throws.json"
   ]
  },
  "schema": "eo-task-manifest/1",

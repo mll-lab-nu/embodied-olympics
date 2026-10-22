@@ -19,8 +19,11 @@ the joint encoders and the pelvis IMU between them) with the release time. High 
 `sports/_kit/throwing/library.py`). `/spec` gives the robot's joint table and
 its MJCF; the player's container has MuJoCo for it.
 
-**Practice** (`[devworld]`, `game practice`). Opponent `none`: your final alone (no scripted robot); opponent `npc`: a
-final of two with the practice partner (`npc/`). The scripted robots never enter practice (the kit's `practice_config`).
+**Practice** (`[devworld]`; the Engineer task: `game practice` and the sandbox `/opt/practice` in the seat). Opponent
+`none`: your final alone (no scripted robot); opponent `npc`: a final of two with the practice partner (`npc/`). The
+scripted robots never enter practice (the kit's `practice_config`), and the practice trees hold only the public files
+(`[package]`): no techniques, library of throws or BOSS data. The Athlete task has no practice world (its planner needs
+the library).
 
 | File | Part of contract ② | What it is |
 |---|---|---|
