@@ -76,7 +76,7 @@
    "core/",
    "renderers/",
    "sports/baseball/lowlevel/cases/public.jsonl",
-   "sports/baseball/robots.py",
+   "sports/baseball/robot_model.py",
    "sports/baseball/seat/g1_batter.xml",
    "sports/baseball/seat/g1_fielder.xml",
    "sports/baseball/seat/lib/robot_sim.py",

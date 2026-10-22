@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:544f2c23ef42a200945ed42a31f7b6ea64765cb29cb7fe148f177166d79fd18f",
+   "digest": "sha256:74d5b06c7551e7042bbea107a510851b5bbda8c311e99006e440ef501f1a46a9",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:be0544fbcfff2d0cfba0a22efc22673f56542af210d3f2530539ef164350526a",
-   "ref": "baseball-judge@baseball-g1-2+core-0.4"
+   "digest": "sha256:698b239a40ae14b858d5551d0db680fa6a607a9912874799bcf0fc8ccc672f04",
+   "ref": "baseball-judge@baseball-g1-3+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,28 +29,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:290cf22db1b04e48ac88808b8185d2ff37eaa33049e32780d7feae173725db7d",
+   "digest": "sha256:c2b4cd00af83f758b02290b1b3552de82bcdf8704c2aac3e8a9a18f11daa22d6",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0ccc5400caba2446103e0e2be193ad54cf1b12942be85b0ad636bf7406d29806",
+   "digest": "sha256:5767da143f6e3d1f3c59bc1615cceec65236a01b5ac02e64157d8010eea2e999",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:cf1c0a5f45d58dc7b87b85f24b7024c467247209a1bad1451969cf5674ff6c9a",
+   "digest": "sha256:47a3f825b71c3fcf939eaaa685102941e88913bda85c45050ad070108aa74527",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-2+core-0.4"
+   "ref": "baseball-toolkit@baseball-g1-3+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:28f294bc17804a287d62b74fc62cbe33269bdaebd1246b9c6aac1aa9aedc1393",
+   "digest": "sha256:24d70b54030c07fed0378284e9ce92fabe2451bf16a465258a3cc51678807485",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-2+core-0.4"
+   "ref": "baseball-world-decl@baseball-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:6ca862a47b8d33ecbf8968a404c740049d1f811e15761e1b312e2fc5b420dc2d",
+   "digest": "sha256:141b1f8a281b615cb1d4f9b1598a544aa10ac94639a00a1e356f1d124d1d2bfb",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-2+core-0.4"
+   "ref": "baseball-world@baseball-g1-3+core-0.4"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:edf24a7311e6c0d092774da84b75b1778fa20dc2d85def88ea67ddf3e760fd2f",
+  "digest": "sha256:b51bb13885ae7725b90d55ecd6efac23d56bc0fd2e1963690a6588589cf6e809",
   "path": "instruction.md"
  },
  "private": {},
@@ -79,7 +79,7 @@
     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
-    "path": "sensors.cameras[batter].latency_steps",
+    "path": "sensors.cameras[b1].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
@@ -123,16 +123,16 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:079e44e0e1aa0f80179ddc80e86d304a338719504007012508ad4d9b68120b1a",
+   "source": "sha256:cba038364fa46ed98cac46e0ac1ee3b3fcbc0d357d446688c3d3359f639a61d6",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-2+core-0.4"
+  "sport_revision": "baseball-g1-3+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:08a5f8d907a4df4b15b7c1c489620abd0cff8e4a81e538d3f012cbd2f562023a",
+  "digest": "sha256:88ab045aee558b0bfb898aeed10d0b0d5c8df80865eac6d7f792c7e079283c40",
   "path": "taskspec.json"
  }
 }

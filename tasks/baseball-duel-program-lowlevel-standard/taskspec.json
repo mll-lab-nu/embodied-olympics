@@ -105,7 +105,7 @@
    {
     "height": 240,
     "history": 1,
-    "id": "batter",
+    "id": "b1",
     "latency_steps": 0,
     "rate_hz": 100.0,
     "width": 320
@@ -164,6 +164,26 @@
    {
     "body": "unitree_g1",
     "id": "r5"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r6"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r7"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r8"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r9"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r10"
    }
   ],
   "sides": [
@@ -171,13 +191,21 @@
     "id": "A",
     "kind": "entrant",
     "robots": [
-     "r1"
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5"
     ],
     "seats": [
      {
       "id": "A",
       "robots": [
-       "r1"
+       "r1",
+       "r2",
+       "r3",
+       "r4",
+       "r5"
       ]
      }
     ],
@@ -187,19 +215,21 @@
     "id": "B",
     "kind": "entrant",
     "robots": [
-     "r2",
-     "r3",
-     "r4",
-     "r5"
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10"
     ],
     "seats": [
      {
       "id": "B",
       "robots": [
-       "r2",
-       "r3",
-       "r4",
-       "r5"
+       "r6",
+       "r7",
+       "r8",
+       "r9",
+       "r10"
       ]
      }
     ],
@@ -214,7 +244,7 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-2+core-0.4",
+   "ref": "baseball/duel@baseball-g1-3+core-0.4",
    "text": "The winner: more runs; level after the extra innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
   "wall_bound_s": null
