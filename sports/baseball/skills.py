@@ -28,12 +28,12 @@ import robots as R
 import skill_api as API
 import throwing
 from core.sport import Refused
-from match import ROBOT
+from match import FIELDING, LINEUP
 from world import DT, SUB
 
 MOVE_EASE_S = 0.8                           # s: a move's upper body back to the ready pose
 
-ENT = ("pitcher", "fielder1", "fielder2", "fielder3", "batter")
+ENT = FIELDING + LINEUP
 
 
 def schema(entities) -> dict:
@@ -51,10 +51,18 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
     kind = cmd["type"]
     if kind == "align":
         return {"type": "align", "stations": cmd["stations"]}, {}
-    ent = "batter" if kind == "swing" else "pitcher" if kind == "pitch" else cmd["entity"]
+    if kind == "swing":
+        b = match.game.batter
+        if side != match.batting() or b is None:
+            return {"type": "noop"}, {"not_done": "you have no batter at the plate now"}
+        ent = LINEUP[b]
+    else:
+        ent = "pitcher" if kind == "pitch" else cmd["entity"]
     if ent not in match.roles_of(side):
         return {"type": "noop"}, {"not_done": f"{ent} is not your robot now"}
-    i = ROBOT[ent]
+    i = match.robot_of(side, ent)
+    if i is None:
+        return {"type": "noop"}, {"not_done": f"{ent} is not on the field now"}
     W, team = match.W, match.W.team
     arb = team.arbs[i]
     now = arb.target()[12:29]
@@ -95,13 +103,13 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
                 "hold_face": bool(cmd.get("hold_face")) and cmd.get("face") is not None,
                 "rows": fielding.ease(q0, ready, MOVE_EASE_S), **start}
         low = {**team.lower(i, goal), "entity": ent}
-        if i == R.BATTER and W.bat_held() and match.stage == "play":     # the swing finished, the bat dropped
+        if W.bat_held(i) and match.stage == "play":                      # the swing finished, the bat dropped
             return {"type": "batch", "cmds": [{"type": "drop_bat", "entity": ent, "k0": start.get("k0", match.k)},
                                               low]}, {}
         return low, {}
     if kind in ("glove", "scoop"):         # the platform's reach (fielding.Reacher): closed on the pelvis as it moves
-        if i == R.BATTER:
-            return {"type": "noop"}, {"not_done": "the batter has no glove"}
+        if i in R.OFFENCE:
+            return {"type": "noop"}, {"not_done": "a batting robot has no glove"}
         if kind == "glove":
             reach = {"type": "reach", "entity": ent, "x": cmd["x"], "y": cmd["y"], "z": cmd["z"], "s": fielding.REACH_S}
             return ({**reach, "face": cmd["face"]} if cmd.get("face") is not None else reach), {}

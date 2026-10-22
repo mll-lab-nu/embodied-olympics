@@ -1,5 +1,5 @@
 """The MJCF of the match: the ground, the fence and the backstop net (the physical field), the ball, the bat and the
-five players; the field's looks (markings, stands, boards: scenery.py) are visual geoms only. The same text is the
+nine players (robots.py: five defence robots, four offence slots); the field's looks (markings, stands, boards: scenery.py) are visual geoms only. The same text is the
 physics model (world.py) and the renderers' scene (Sport.scene).
 
 Contacts are set on the compiled model (contact_bits), every geom's bits by what it is: robot k's collision geoms bit k
@@ -24,7 +24,7 @@ import robots as R
 import scenery
 
 H = 0.001                                         # s: the physics step
-ROBOTS = (1 << R.N) - 1                           # bits 0..4: the robots
+ROBOTS = (1 << R.N) - 1                           # bits 0..8: the robots
 FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 # the ball's bounces: restitution 0.5 on the ground, its friction 0.9 (natural turf: a ball at 40.2 m/s and 0.44 rad
 # keeps 0.46 of its speed; measured 0.445, Brosnan, McNitt & Serensits 2011, J. Test. Eval. 39(3); 0.479 on major-league
@@ -51,8 +51,9 @@ def fence() -> str:
 
 
 def scene_xml(n: int = R.N, looks: bool = True) -> str:
-    """The match's MJCF (the first n robots: n < 5 for a solo world, the batter alone, a preview); with looks the
-    ballpark (scenery.py: visual geoms only, a robot moves the same bit for bit without them)."""
+    """The match's MJCF (the first n robots: n < 9 for a small world, the batter alone, the batter and the pitcher, a
+    preview); with looks the ballpark (scenery.py: visual geoms only, a robot moves the same bit for bit without
+    them)."""
     ground = 'material="grass"' if looks else f'rgba="{GRASS}"'      # the looks' grass: scenery.py
     root = ET.fromstring(f"""<mujoco model="baseball">
   <compiler angle="radian" autolimits="true"/>
@@ -67,7 +68,7 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
     <geom name="ground" type="plane" size="40 40 0.1" {ground}/>
     {scenery.xml() if looks else ""}
     {fence()}
-    <geom name="net" type="box" pos="{F.BACKSTOP} 0 {F.BACKSTOP_H / 2}" size="0.02 3 {F.BACKSTOP_H / 2}"
+    <geom name="net" type="box" pos="{F.BACKSTOP} 0 {F.BACKSTOP_H / 2}" size="0.02 {F.NET_HALF} {F.BACKSTOP_H / 2}"
           rgba="0.15 0.15 0.15 0.5"/>
     <body name="ball" pos="0 0 -1"><freejoint/>
       <inertial pos="0 0 0" mass="{BL.MASS}" diaginertia="{BL.INERTIA} {BL.INERTIA} {BL.INERTIA}"/>

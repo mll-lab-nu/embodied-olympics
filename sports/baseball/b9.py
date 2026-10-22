@@ -26,13 +26,13 @@ import batting
 import field as F
 import robots as R
 import throwing
-from referee import LIVE, Play
+from world import FENCE, GROUND, NET
 from world import DT, World
 
 PITCH_MIN, SWING_MIN = 0.9, 0.9
 STRIKES = (0.55, 0.75)                         # the match's share of strikes at the zone's middle (MLB: about 0.63)
 BAT_STAND = F.BATTER_SPOT
-SPEEDS = (7.0, 8.5, 10.0)
+SPEEDS = (8.0, 9.25, 10.5)                     # m/s: the pitching speeds from the 6.5 m rubber
 FAIR_DEG = 40.0                                # deg: the upper-bound batter's fair spray (fair: 45)
 LAUNCH_DEG = 15.0                              # deg: and its launch, a line drive
 GROUNDER_AT = (F.ZONE_X + 0.3, 0.0, 0.5)       # a ground ball's start: off the bat just in front of the plate
@@ -152,22 +152,56 @@ def at_bat(w: World, speed: float, target, error=(0.0, 0.0), steps: int = 600) -
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
     w.release_after(i, n, plan["k0"], error)
-    play, swung, out = Play(team.k, 0.01), None, {}
+    judge, swung, out, released = Judge(), None, {}, False
     for _ in range(steps):
-        k = team.k
         ev = w.step()
-        play.step(k, w, ev)
+        released = released or any(e["ev"] == "release" for e in ev)
+        judge.step(w, ev)
         bat = next((e for e in ev if e["ev"] == "bat"), None)
         if bat:
-            v = np.array(bat["exit"])
-            out.update(exit=round(float(np.linalg.norm(v)), 2),
-                       launch=round(math.degrees(math.asin(v[2] / max(np.linalg.norm(v), 1e-9))), 1),
-                       spray=round(math.degrees(math.atan2(v[1], v[0])), 1), s=bat["s"])
-        if play.released is not None and swung is None:
+            out.update(_exit(bat))
+        if released and swung is None:
             swung = swing_at(w)
-        if play.decision is not None or play.state == LIVE:
+        if judge.decision is not None:
             break
-    return {**out, "swing": swung, "decision": play.decision, "fair": _fair(play)}
+    return {**out, "swing": swung, "decision": judge.decision, "fair": judge.decision == "fair"}
+
+
+def _exit(bat: dict) -> dict:
+    v = np.array(bat["exit"])
+    return {"exit": round(float(np.linalg.norm(v)), 2),
+            "launch": round(math.degrees(math.asin(v[2] / max(np.linalg.norm(v), 1e-9))), 1),
+            "spray": round(math.degrees(math.atan2(v[1], v[0])), 1), "s": bat["s"]}
+
+
+class Judge:
+    """A pitch's batted ball judged fair or foul as the umpire does (referee.Umpire._batted, without the rules engine
+    or the fielders): decision "fair", "foul", "miss" (past the batter untouched) or None until then."""
+
+    def __init__(self):
+        self.hit, self.touched, self.decision = False, False, None
+
+    def step(self, w, events):
+        p, v = w.ball_pos(), w.ball_vel()
+        for e in events:
+            if e["ev"] == "bat":
+                self.hit = True
+            elif self.hit and e["ev"] == "touch":
+                self.touched = True
+                if e["what"] == NET or p[0] < 0.0:
+                    self.decision = "foul"
+                elif e["what"] in (GROUND, FENCE) and math.hypot(p[0], p[1]) >= F.BASE or 0 <= e["what"] < R.N:
+                    self.decision = "fair" if F.fair(p[0], p[1]) else "foul"
+                if self.decision:
+                    return
+        if not self.hit:
+            if p[0] < -0.5:
+                self.decision = "miss"
+            return
+        if not F.in_play_area(p[0], p[1]):
+            self.decision = "fair" if F.fair(p[0], p[1]) else "foul"
+        elif self.touched and (math.hypot(p[0], p[1]) >= F.BASE or np.linalg.norm(v) < 0.05):
+            self.decision = "fair" if F.fair(p[0], p[1]) else "foul"
 
 
 RELEASE = (F.PITCH + 0.1, 0.45, 0.72)          # a pitch's release point (the calibrated throw's, about)
@@ -199,28 +233,18 @@ def machine_at_bat(w: World, speed: float, target, steps: int = 400) -> dict:
     swing at it, judged by the umpire until its decision: the batter's skill alone."""
     w.hands.reset()
     w.put_ball(RELEASE, machine(speed, target))
-    play = Play(w.team.k, 0.01)
-    play.released = w.team.k                                # the umpire's pitch has been released
-    swung, out = swing_at(w), {}
+    judge, out = Judge(), {}
+    swung = swing_at(w)
     for _ in range(steps):
-        k = w.team.k
         ev = w.step()
-        play.step(k, w, ev)
+        judge.step(w, ev)
         bat = next((e for e in ev if e["ev"] == "bat"), None)
         if bat:
-            v = np.array(bat["exit"])
-            out.update(exit=round(float(np.linalg.norm(v)), 2),
-                       launch=round(math.degrees(math.asin(v[2] / max(np.linalg.norm(v), 1e-9))), 1),
-                       spray=round(math.degrees(math.atan2(v[1], v[0])), 1), s=bat["s"])
-        if play.decision is not None or play.state == LIVE:
+            out.update(_exit(bat))
+        if judge.decision is not None:
             break
-    return {**out, "swing": swung, "decision": play.decision, "fair": _fair(play), "speed": speed,
+    return {**out, "swing": swung, "decision": judge.decision, "fair": judge.decision == "fair", "speed": speed,
             "target": list(target)}
-
-
-def _fair(play: Play) -> bool:
-    """A fair ball: in play (LIVE) or decided as one (a home run)."""
-    return play.state == LIVE or bool(play.decision and play.decision[0] == "play")
 
 
 def swing_share(n: int = 40, seed: int = 0) -> tuple[float, list]:
@@ -268,7 +292,9 @@ def _fielding_match(seed: int):
     import match as M
     from core.sport import MatchConfig
     m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", level=1))
-    m.inn.top = False
+    m.game.top = False                              # the bottom half: side A fields
+    m.game.batter = m.game.next_batter()
+    m.scripted.side = m.batting()
     m.reset()
     for _ in range(60):
         m.step()
@@ -311,7 +337,7 @@ def catch_share(n: int = 24) -> tuple[float, list]:
         v = sp * np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])
         path = BL.track(frm, v, x_end=-20.0)[:, 1:]                # the true flight: the glove where it passes
         to = path[int(np.argmin(np.linalg.norm(path - to, axis=1)))]
-        ent = ("fielder1", "fielder2", "fielder3")[j % 3]
+        ent = ("first", "short", "centre")[j % 3]
         face = [float(x) for x in -v / np.linalg.norm(v)]            # the opening towards the ball coming
         _run(m, 250, {1: lambda: _act(m, {"type": "glove", "entity": ent, "x": to[0], "y": to[1], "z": to[2],
                                           "face": face}),
@@ -329,7 +355,7 @@ def scoop_share(n: int = 24) -> tuple[float, list]:
         p, f, left = _frame(m.W, i)
         g = np.random.default_rng(1000 + j)
         at = p + g.uniform(0.25, 0.5) * f + g.uniform(0.22, 0.36) * left
-        ent = ("fielder1", "fielder2", "fielder3")[j % 3]
+        ent = ("first", "short", "centre")[j % 3]
         _run(m, 320, {1: lambda: m.W.put_ball((*at, BL.RADIUS), (0.0, 0.0, 0.0)),
                       5: lambda: _act(m, {"type": "scoop", "entity": ent, "x": float(at[0]), "y": float(at[1])})})
         out.append({"ok": m.W.hands.holder == (i, "glove"), "fallen": m.W.fallen(i)})
@@ -338,7 +364,7 @@ def scoop_share(n: int = 24) -> tuple[float, list]:
 
 def throw_share(n: int = 24) -> tuple[float, list]:
     """A fielder 0.375-1 base length (3.75-10 m) from first base in fair territory (a direct throw's reach) with the
-    ball in its glove, turned for the throw (tactics.throw_heading), throws to the coverer on the bag (fielder1, its
+    ball in its glove, turned for the throw (tactics.throw_heading), throws to the coverer on the bag (first, its
     glove waiting on the throw's way at chest height, then meeting the throw on its way as the scripted team's does:
     scripted.meet) at the slowest speed rising at most scripted.THROW_EL: the share the coverer holds."""
     import fielding
@@ -356,7 +382,7 @@ def throw_share(n: int = 24) -> tuple[float, list]:
             frm = bag + d * np.array([math.cos(a), math.sin(a)])
             if frm[0] > abs(frm[1]) + 1.0 and math.hypot(*frm) < F.BASE * 1.6:
                 break
-        i, ent = (R.FIELDERS[1], "fielder2") if j % 2 else (R.FIELDERS[2], "fielder3")
+        i, ent = (R.FIELDERS[1], "short") if j % 2 else (R.FIELDERS[2], "centre")
         to = bag - scripted.CATCH_OUT * (bag - frm) / np.linalg.norm(bag - frm)
         team = scripted.Team(m, "A", 2)
         speed = team.throw_speed(tuple(frm), tuple(to))
@@ -371,14 +397,14 @@ def throw_share(n: int = 24) -> tuple[float, list]:
             out.append({"ok": False, "why": "no calibrated throw", "dist": round(float(np.linalg.norm(bag - frm)), 1)})
             continue
         sp, el, az = thr
-        glove = {"type": "glove", "entity": "fielder1", "x": float(to[0]), "y": float(to[1]), "z": scripted.CATCH_Z,
+        glove = {"type": "glove", "entity": "first", "x": float(to[0]), "y": float(to[1]), "z": scripted.CATCH_Z,
                  "face": [float(x) for x in np.r_[frm - to, scripted.OPEN_UP * np.linalg.norm(frm - to)] /
                           np.linalg.norm(np.r_[frm - to, scripted.OPEN_UP * np.linalg.norm(frm - to)])]}
         _run(m, 2, {1: lambda: _act(m, glove)})
         _act(m, {"type": "throw", "entity": ent, "speed": sp, "elevation": el, "azimuth": az})
         for k in range(400):                         # the coverer's glove meets the throw on its way (scripted)
             if w.hands.holder is None and k % scripted.REPLAN == 0:
-                _act(m, scripted.meet(geo, w, "fielder1"))
+                _act(m, scripted.meet(geo, w, "first"))
             m.step()
         out.append({"ok": w.hands.holder == (R.FIELDERS[0], "glove"), "speed": round(sp, 1),
                     "dist": round(float(np.linalg.norm(bag - frm)), 1)})
@@ -393,36 +419,41 @@ def ground_out_share(n: int = 24) -> tuple[float, list]:
 
 def ground_out(j: int) -> dict:
     """Case j of the whole chain against the clock: a ground ball off the bat (5-9 m/s, 2-8 deg down, over the
-    infield's fair +-35 deg) from just in front of the plate, the batter-runner off to first at once; the reference's
-    fielding (the scripted team's, level 2) from the stations: the chase, the scoop, the stand, the throw to the
-    coverer on the bag. Whether the play itself (referee.Play) ends in an out; when a fielder first held the ball,
-    whether one threw it, which fell."""
-    import referee
+    infield's fair +-35 deg) from just in front of the plate, the batter-runner off to first at once (the scripted
+    batting side's running); the scripted team's fielding (level 2) from the stations: the chase, the scoop, the stand,
+    the throw to the coverer on the bag. Whether the play (referee.Umpire, rules.py) puts the batter-runner out; when a
+    fielder first held the ball, whether one threw it, which fell."""
+    import rules
     import scripted
     m = _fielding_match(400 + j)
-    team, w = scripted.Team(m, "A", 2), m.W
-    g = np.random.default_rng(3000 + j)
-    sp, el, az = g.uniform(5.0, 9.0), math.radians(g.uniform(-8.0, -2.0)), math.radians(g.uniform(-35.0, 35.0))
-    w.drop_bat()
-    for i in (R.BATTER, R.PITCHER):                 # as after the pitch and the swing: on their walking legs
+    team, w, g = scripted.Team(m, "A", 2), m.W, m.game
+    rng = np.random.default_rng(3000 + j)
+    sp, el, az = rng.uniform(5.0, 9.0), math.radians(rng.uniform(-8.0, -2.0)), math.radians(rng.uniform(-35.0, 35.0))
+    batter, slot = g.batter, m.batter_slot()
+    for i in (slot, R.PITCHER):                     # as after the pitch and the swing: on their walking legs
         w.team.command(i, {"type": "release", "group": "legs"})
     _run(m, GROUNDER_SETTLE, {})
+    w.hands.reset()
     w.put_ball(GROUNDER_AT, sp * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)]))
-    m.play.released = m.play.hit_k = m.k
-    m.play.state = referee.BATTED
-    n_log, held, thrown, fell = len(m.log), None, False, set()
+    u = m.ump                                       # the umpire: the pitch released and met by the bat
+    u.released = u.crossed = m.k
+    m.report(round(m.k * DT, 3), "pitch_released")
+    u.reached, u.judged, u.batted, m.stage = True, True, True, "play"
+    m.report(round(m.k * DT, 3), "pitch_result", "in_play")
+    n_log, held, thrown, fell = len(g.log), None, False, set()
     for k in range(GROUNDER_STEPS):
-        if len(m.log) > n_log:
+        if any(d["kind"] == "out" and d["who"] == batter or d["kind"] == "base" for d in g.log[n_log:]) or \
+                any(r["rid"] == batter and r["base"] >= 1 for r in g.runners()) or m.stage != "play":
             break
         team.act()
         ev = m.step()
         held = held if held is not None or w.hands.holder is None else round(k * DT, 1)
-        thrown = thrown or any(e["ev"] == "release" and e["robot"] != R.BATTER for e in ev)
-        fell |= {e["robot"] for e in ev if e["ev"] == "fall" and e["robot"] != R.BATTER}
-    e = m.log[n_log] if len(m.log) > n_log else {}
-    return {"ok": e.get("reached") == 0, "result": e.get("result"), "speed": round(sp, 1),
+        thrown = thrown or any(e["ev"] == "release" and e["robot"] in R.DEFENCE for e in ev)
+        fell |= {e["robot"] for e in ev if e["ev"] == "fall" and e["robot"] in R.DEFENCE}
+    out = next((d for d in g.log[n_log:] if d["kind"] == "out" and d["who"] == batter), None)
+    return {"ok": out is not None, "result": out["text"] if out else "safe", "speed": round(sp, 1),
             "spray": round(math.degrees(az)), "held_s": held, "thrown": thrown, "fell": sorted(fell),
-            "s": round(k * DT, 1)}
+            "s": round(k * DT, 1), "phase": g.phase if g.phase != rules.LIVE else "live"}
 
 
 def fielding_shares(n: int = 24) -> dict:

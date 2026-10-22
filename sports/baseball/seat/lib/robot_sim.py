@@ -7,8 +7,9 @@ torque limits) at the match's steps (10 ms control steps of ten 1 ms physics ste
 ball, other robot or umpire: the match's world runs in the simulator, not in your container.
 
     from robot_sim import RobotSim
-    sim = RobotSim("batter")                 # or "pitcher", "fielder"; at (x, y) facing yaw (default the match's
-                                             # place: the batter in its box, the pitcher behind the rubber); the legs
+    sim = RobotSim("batter")                 # or "pitcher", "catcher", "fielder"; at (x, y) facing yaw (default the
+                                             # match's place: the batter in its box, the pitcher behind the rubber, the
+                                             # catcher in its box, the first baseman at its station); the legs
                                              # on the walker (legs="walk") or yours, held where they are ("agent")
     sim.command(q=Q, walk=None, qd=None)     # as the match's joints action: None or why it was refused
     sim.plan(groups, Q, QD=None)             # as the match's plan action (from the next step)
@@ -39,8 +40,9 @@ import robots as R  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 from bodies.unitree_g1.body import STAND_Z, quat_z  # noqa: E402
 
-ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "fielder": R.FIELDERS[0]}
-PLACES = {"batter": (0.15, 0.47, -math.pi / 2), "pitcher": (4.25, 0.0, math.pi), "fielder": (10.0, -3.0, math.pi)}
+ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "catcher": R.CATCHER, "fielder": R.FIELDERS[0]}
+PLACES = {"batter": (0.15, 0.47, -math.pi / 2), "pitcher": (6.75, 0.0, math.pi), "catcher": (-0.85, -0.35, 0.0),
+          "fielder": (10.47, -7.69, 2.508)}           # the match's places (field.py; the first baseman's station)
 WALKER = "agile"                                     # the match's ([modes.low] walker)
 SCENE = f"""<mujoco model="g1_alone">
   <compiler angle="radian" autolimits="true"/>

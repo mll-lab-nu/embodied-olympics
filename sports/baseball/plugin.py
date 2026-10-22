@@ -1,13 +1,14 @@
 """baseball: robot baseball by Unitree G1 humanoids, real time. The four groups of contract ② (core/sport.py):
-  world        world.py: five G1s (robots.py; their control g1team.py), the bat, the gloves (hands.py), the ball
-               (ball.py) in MuJoCo on a field scaled to the G1 (field.py, scene.py)
+  world        world.py: nine G1s (robots.py: five defence robots, four offence slots; their control g1team.py), the
+               bat, the gloves (hands.py), the ball (ball.py) in MuJoCo on a field scaled to the G1 (field.py, scene.py)
   actions      low: open robot control (sport.toml [modes.low] official = "open", the user's decision of 2026-10-18):
                the arbiter's commands, walk_plan and joints (lowcmd.py) for robots on the library's OpenArbiter (the
                platform's fixed gains, no feed-forward, AGILE an optional walking service), no skill; the skill in the
                loop (inloop_layer: the pitches and swings by the player's own pitch.py) only as a diagnostic, not
                wired; high: the skills (skills.py), lowered to the arbiter's commands
-  referee      referee.py rules each pitch and its play; innings.py keeps the count, the outs, the runners, the score;
-               match.py runs the stages (placing, the pitch, the result, the reviews between half-innings)
+  referee      referee.py turns each pitch and its play into the rules engine's events; rules.py (Little League
+               Majors over OBR 2026) decides: the count, the outs, the runners, the runs, the game; match.py runs the
+               stages (placing, the pitch, the play, the reviews between half-innings)
   observation  the referee's information and the seat's own robots (match.observe); each own robot's head camera
 """
 from __future__ import annotations
@@ -19,7 +20,8 @@ import lowcmd
 import skills
 from core.spec import load
 from core.sport import LowLayer, check_command
-from match import ROBOT, Baseball
+import robots as R
+from match import LINEUP, Baseball
 from renderers.base import Scene
 from scene import scene_xml
 from skill_api import CONTRACTS
@@ -29,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)
 REVISION = DECL["sport"]["revision"]
 PITCH_ON = ("ready", "pitch")           # the stages of a pitch: the pitcher set with the ball, the ball on its way
-SKILL_ROBOT = {"pitch": "pitcher", "swing": "batter"}
+SKILL_ROBOT = {"pitch": "pitcher", "swing": "batter"}   # "batter": the lineup member at the plate
 
 
 class HighLayer(LowLayer):
@@ -76,7 +78,8 @@ class BaseballSport:
         lo = DECL["modes"]["low"]
         out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                           "tools": lo["tools"], "forbidden": lo["forbidden"]}
-        arb = match.W.team.arbs[ROBOT[match.entities(seat)[0]]] if getattr(match, "open", False) else None
+        mine = list(match.on_field(match.side_of_seat(seat)).values()) if getattr(match, "open", False) else []
+        arb = match.W.team.arbs[mine[0]] if mine else None
         if hasattr(arb, "spec"):                        # open robot control (OpenArbiter): the interface's numbers
             out["open_control"] = {
                 **arb.spec(), "action": "joints: " + lowcmd.JOINTS_DOC,
@@ -115,10 +118,13 @@ def skill_spec() -> dict:
 def skill_state(seat, match, cmd=None) -> dict:
     """A call's `state`, as in the API test: its robot's observed state (the pitcher's for pitch, the batter's for
     swing; the seat's first robot when that one is not its) with t (s) and k (the control step a plan's k0 counts in)."""
-    ents = match.entities(seat)
+    side = match.side_of_seat(seat)
+    mine = match.on_field(side)
     role = SKILL_ROBOT.get((cmd or {}).get("type"))
-    role = role if role in ents else ents[0]
-    return match.W.robot_state(ROBOT[role]) | {"t": round(match.k * DT, 3), "k": int(match.k)}
+    i = R.PITCHER if role == "pitcher" and side == match.fielding() else \
+        match.batter_slot() if role == "batter" and side == match.batting() else None
+    i = i if i is not None else next(iter(mine.values()))
+    return match.W.robot_state(i) | {"t": round(match.k * DT, 3), "k": int(match.k)}
 
 
 def raw_allowed(seat, match, cmd) -> bool:
@@ -126,7 +132,9 @@ def raw_allowed(seat, match, cmd) -> bool:
     commands are refused); the other robots, and every robot between pitches, take them."""
     if match.stage not in PITCH_ON:
         return True
-    return not any(c.get("entity") in SKILL_ROBOT.values() for c in (cmd["cmds"] if cmd["type"] == "batch" else [cmd]))
+    batter = match.game.batter
+    held = {"pitcher"} | ({LINEUP[batter]} if batter is not None else set())
+    return not any(c.get("entity") in held for c in (cmd["cmds"] if cmd["type"] == "batch" else [cmd]))
 
 
 _INLOOP: dict = {}

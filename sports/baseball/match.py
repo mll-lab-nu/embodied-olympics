@@ -1,15 +1,19 @@
-"""The match: the world (world.py), the umpire (referee.py) and the innings (innings.py), stage by stage.
+"""The match: the world (world.py), the umpire (referee.py: physics -> events) and the rules engine (rules.py: events ->
+decisions), stage by stage. Five a side (sport.toml D2): the fielding side commands its five defence robots (pitcher,
+catcher, first, short, centre), the batting side its lineup b1-b5 by name, each on the field (an offence slot of the
+world, robots.OFFENCE) while it bats or is on base; out, scored or not up it is parked off the field.
 
-A pitch: READY (the robots placed: the batter in the box with its bat, the pitcher on the rubber with a new ball, the
-fielders at their side's stations; the pitch clock running) -> the pitch and its play (referee.Play) -> DEAD (DEAD_S
-for the result) -> the next pitch, or (3 outs or the run limit) a review between half-innings, the sides changing
-roles. Robot 0 bats (the batting side's), robots 1-4 field (the fielding side's: pitcher, fielder1-3, their entities).
-The fielding side sets its fielders' stations (align): from the next pitch on every fielder is placed there (D8), the
-default stations otherwise. Fallen robots are stood up GETUP_S later where they are (world.py).
+A pitch: READY (the robots placed, deviation D8: the runners on the bases the rules give them, the batter in the box
+with the bat, the pitcher on the rubber with a new ball, the catcher in its box, the fielders at their side's
+stations; the pitch timer running) -> the pitch and its play (referee.Umpire reports every event to the rules engine,
+whose decisions park the robots that are out or scored and drop the bat of a batter who runs) -> time (the umpire's,
+or a dead ball shown DEAD_S) -> the next pitch, or (the half over) a review between half-innings, the sides changing
+roles. The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
+are placed there (D8, D11), the default stations otherwise. Fallen robots are stood up GETUP_S later where they are
+(world.py).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
-commands at a pitch are on the library's OpenArbiter (set at each placement: the batting side's robot 0 and the
-fielding side's 1-4 change hands every half-inning), the scripted team's on the plain arbiter; whether the players
-used the walking policy is recorded per side and role (final.json walker_usage, not scored).
+commands at a pitch are on the library's OpenArbiter (set at each placing), the scripted team's on the plain arbiter;
+whether the players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
 """
 from __future__ import annotations
 
@@ -22,28 +26,32 @@ from bodies.control.opencontrol import walker_usage
 
 import field as F
 import robots as R
+import rules
 from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, sha_json
-from innings import ON_BASE, Innings
-from referee import Play
+from referee import PITCH_CLOCK, PITCH_CLOCK_ON, Umpire
 from world import DT, World
 
-DEAD_S = 1.0                                    # s: a pitch's result shown before the next
-ROLES = {R.BATTER: "batter", R.PITCHER: "pitcher", 2: "fielder1", 3: "fielder2", 4: "fielder3"}
-ROBOT = {v: k for k, v in ROLES.items()}
-BATTING, FIELDING = ("batter",), ("pitcher", "fielder1", "fielder2", "fielder3")
+DEAD_S = 1.0                                    # s: a dead ball's result shown before the next pitch
+FIELDING = ("pitcher", "catcher", "first", "short", "centre")   # the fielding side's entities (robots.POSITIONS)
+POS_ROBOT = {v: k for k, v in R.POSITIONS.items()}
+LINEUP = tuple(f"b{j + 1}" for j in range(rules.LINEUP))    # the batting order's names (rules' lineup ids 0-4)
 DECL = load(os.path.dirname(os.path.abspath(__file__)))
 BROADCAST = {"name": "broadcast", **{k: v for k, v in DECL["broadcast"]["camera"].items() if k != "name"}}
 LOW = DECL["modes"]["low"]
 OPEN = LOW.get("official", "skill") == "open"   # the low level is open robot control (the user's decision, 2026-10-18)
 OPEN_WALKER = LOW.get("walker") if OPEN else None   # its players' robots' walker ([modes.low] walker)
-CENTREFIELD = {"name": "centrefield", "pos": [9.0, -1.3, 3.0], "lookat": [0.2, 0.3, 0.6], "fovy_deg": 24.0,
-               "width": 640, "height": 360}       # the pitch from behind the pitcher (a G1 has no neck: the batter's
-                                                  # head camera faces the plate, not the pitcher)
+CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lookat": [0.2, 0.3, 0.6],
+               "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher (a G1 has no neck:
+                                                                # the batter's head camera faces the plate)
 HEAD = {"fovy_deg": 80.0, "width": 320, "height": 240}
+CATCHER_HEIGHT = 0.4                            # m: the walking policy's height command (AGILE, a velocity-height
+                                                # policy) for a catcher not under open control: it squats, the pelvis
+                                                # at about 0.53 m (measured: stands; a held deep crouch fell in 2 s)
 HEAD_POS, HEAD_DOWN = (0.08, 0.0, 0.42), 0.3     # the head camera from (x, y, z) by the trunk's heading, looking down
 WAIST_YAW = R.JOINTS.index("waist_yaw_joint")
+LAST = 8                                        # the latest decisions in the observation
 
 
 def head_camera(st, name):
@@ -60,6 +68,12 @@ def facing_home(x, y) -> float:
     return math.atan2(-y, F.PLATE_FRONT / 2 - x)
 
 
+def facing_next(b: int) -> float:
+    """A runner on base b faces the next base (third: home)."""
+    (x0, y0), (x1, y1) = F.base_xy(b), F.base_xy(b + 1)
+    return math.atan2(y1 - y0, x1 - x0)
+
+
 class Baseball(MatchBase):
     dt = DT
 
@@ -69,17 +83,20 @@ class Baseball(MatchBase):
         self.single = len(sides) == 1
         self.sides = sides if not self.single else [sides[0], "opponent"]
         first = cfg.first if cfg.first in self.sides else self.sides[0]
-        self.name = {"A": self.sides[0], "B": self.sides[1]}             # innings' sides -> the match's
-        self.inn = Innings("A" if first == self.sides[0] else "B", lot="AB"[int(stream(cfg, "lot").integers(2))])
+        self.name = {"A": self.sides[0], "B": self.sides[1]}             # the rules' sides -> the match's
+        self.game = rules.Game(first="A" if first == self.sides[0] else "B", seed=cfg.seed)
         self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
         self.seat_sides = set(sides)                         # the sides a seat plays (single: not the scripted team)
         self.W = World(open_walker=OPEN_WALKER)
-        self.commander: list = [None] * R.N                  # open control: (side, role) commanding each robot now
-        self.usage: dict = {}                                # (side, role) -> its robots' owner log (walker_usage)
+        self.slots: dict = {}                                # the batting side's lineup id -> its offence slot
+        self.commander: list = [None] * R.N                  # open control: (side, entity) commanding each robot
+        self.usage: dict = {}                                # (side, entity) -> its robots' owner log (walker_usage)
         self.scatter = {s: stream(cfg, f"scatter/{s}") for s in self.sides}   # rule 11: one stream per side
         self.stations = {s: [list(x) for x in F.default_stations()] for s in self.sides}
-        self.stage, self.play, self.dead_until = "ready", None, None
-        self.n_unit, self.review, self.half_over, self.log = 0, False, False, []
+        self.stage, self.ump, self.dead_until, self.drop_at = "ready", None, None, None
+        self.n_unit, self.review, self.half_over = 0, False, False
+        self.pitches: list = []                              # one record per pitch (the umpire's info)
+        self.errors: list = []                               # events the rules engine refused (none expected)
         self.scripted = None
         if self.single:
             import scripted
@@ -88,73 +105,156 @@ class Baseball(MatchBase):
 
     # ------------------------------------------------------------------ sides and robots
     def batting(self) -> str:
-        return self.name[self.inn.batting()]
+        return self.name[self.game.batting()]
 
     def fielding(self) -> str:
-        return self.name[self.inn.fielding()]
+        return self.name[self.game.fielding()]
 
     def side_of_seat(self, seat) -> str:
         return self.cfg.side_of(seat) if hasattr(self.cfg, "side_of") else seat
 
     def entities(self, seat):
-        return BATTING if self.side_of_seat(seat) == self.batting() else FIELDING
-
-    def robot(self, seat, entity) -> int:
-        if entity not in self.entities(seat):
-            raise KeyError(entity)
-        return ROBOT[entity]
+        return self.roles_of(self.side_of_seat(seat))
 
     def roles_of(self, side) -> tuple:
-        return BATTING if side == self.batting() else FIELDING
+        return LINEUP if side == self.batting() else FIELDING
+
+    def robot_of(self, side, entity) -> int | None:
+        """The robot `entity` of `side` is now (None: a lineup member not on the field); KeyError if not its."""
+        if entity not in self.roles_of(side):
+            raise KeyError(entity)
+        if entity in POS_ROBOT:
+            return POS_ROBOT[entity]
+        return self.slots.get(LINEUP.index(entity))
+
+    def robot(self, seat, entity) -> int:
+        i = self.robot_of(self.side_of_seat(seat), entity)
+        if i is None:
+            raise KeyError(entity)
+        return i
+
+    def on_field(self, side) -> dict:
+        """Side's robots on the field now: entity -> robot."""
+        if side == self.fielding():
+            return {e: POS_ROBOT[e] for e in FIELDING}
+        return {LINEUP[rid]: s for rid, s in sorted(self.slots.items())}
+
+    def batter_slot(self) -> int | None:
+        """The offence slot of the batter at the plate (None between plate appearances)."""
+        b = self.game.batter
+        return None if b is None else self.slots.get(b)
+
+    def entity_of(self, i: int) -> str | None:
+        if i in R.POSITIONS:
+            return R.POSITIONS[i]
+        rid = next((r for r, s in self.slots.items() if s == i), None)
+        return None if rid is None else LINEUP[rid]
+
+    # ------------------------------------------------------------------ the rules engine
+    def report(self, t: float, event: str, *args, **kw) -> list:
+        """An umpire's event to the rules engine; its decisions acted on (park, the bat) and kept in its log."""
+        try:
+            out = getattr(self.game, event)(t, *args, **kw)
+        except (ValueError, RuntimeError) as e:
+            self.errors.append({"t": t, "event": event, "args": [str(a) for a in args], "error": str(e)})
+            return []
+        for d in out:
+            self._act(d)
+        return out
+
+    def _act(self, d: dict):
+        kind = d["kind"]
+        if kind in ("out", "run", "run_void") and isinstance(d["who"], int):
+            s = self.slots.pop(d["who"], None)
+            if s is not None:
+                self.W.park(s)
+        elif kind == "batter_runner":
+            s = self.slots.get(d["who"])
+            if s is not None and self.W.bat_held(s):
+                self.W.drop_bat()                      # the batter-runner drops its bat (a bat boy takes it away)
+        elif kind == "half_over":
+            self.half_over = True
+            for s in list(self.slots.values()):        # the side's robots leave the field
+                self.W.park(s)
+            self.slots = {}
 
     # ------------------------------------------------------------------ placing (frozen time)
     def reset(self):
         """The next pitch: the robots placed (module docstring), standing ready in frozen time (World.stand_ready)."""
-        W = self.W
+        W, g = self.W, self.game
+        self.take_logs()
+        want = {rid: b for b, rid in enumerate(g.bases(), 1) if rid is not None}
+        batter = g.next_batter()
+        want[batter] = 0
+        slots = {rid: s for rid, s in self.slots.items() if rid in want}
+        free = [s for s in R.OFFENCE if s not in slots.values()]
+        for rid in sorted(want):
+            if rid not in slots:
+                slots[rid] = free.pop(0)
+        self.slots = slots
         self.hand_over()
-        W.place(R.BATTER, *F.BATTER_SPOT)
+        for s in R.OFFENCE:
+            if s not in slots.values():
+                W.park(s)
+        for rid, s in sorted(slots.items()):
+            if rid == batter:
+                W.place(s, *F.BATTER_SPOT, bat=True)
+            else:
+                W.place(s, *F.base_xy(want[rid]), facing_next(want[rid]), bat=False)
         W.place(R.PITCHER, *F.MOUND)
+        W.place(R.CATCHER, *F.CATCHER)
         for (x, y), i in zip(self.stations[self.fielding()], R.FIELDERS):
             W.place(i, x, y, facing_home(x, y))
         W.settle()
         W.hands.give(R.PITCHER, "hand")
         W.pending_release.clear()
         W.stand_ready()
-        self.stage, self.play, self.dead_until, self.drop_at = "ready", Play(self.k, DT), None, None
         W.reacher.jobs.clear()
+        self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, self.k), None, None
+        self.half_over = False
         self.n_unit += 1
 
-    def hand_over(self):
-        """Open control, before a pitch's placing: each robot's owner log since the last pitch to the side and role
-        that commanded it; the robots a player's side commands now under open control, the others not."""
+    def take_logs(self):
+        """Open control: each robot's owner log since the last pitch to the side and robot that commanded it."""
         for i in range(R.N):
             log = self.W.team.take_log(i)
             if self.commander[i] is not None:
                 self.usage.setdefault(self.commander[i], []).extend(log)
-            side = self.batting() if i == R.BATTER else self.fielding()
-            self.commander[i] = (side, ROLES[i]) if self.open and side in self.seat_sides else None
-            self.W.set_open(i, self.commander[i] is not None)
+
+    def hand_over(self):
+        """Open control, before a pitch's placing: the robots a player's side commands now under open control (its
+        five fielders, or its lineup members on the field), the others not."""
+        for i in range(R.N):
+            ent = self.entity_of(i)
+            side = self.fielding() if i in R.DEFENCE else self.batting()
+            self.commander[i] = (side, ent) if self.open and ent is not None and side in self.seat_sides else None
+            if ent is not None:
+                self.W.set_open(i, self.commander[i] is not None)
+        policy = self.W.team.arbs[R.CATCHER].rig.policy          # the catcher's squat: the platform's (the high
+        if hasattr(policy, "height"):                            # level, the scripted team), not open control's
+            policy.height = float(R.B.decl["walk"]["agile"]["base_height_m"]) if self.commander[R.CATCHER] else \
+                CATCHER_HEIGHT
 
     def walker_usage(self) -> dict:
-        """Open robot control (S3, recorded only, not scored): per side and role, whether the player used the walking
-        policy for that robot's legs (bodies/control/opencontrol.py walker_usage over the control steps it commanded
-        it: steps, the legs' steps per owner, walker_share, used, switches)."""
+        """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player
+        used the walking policy for that robot's legs (bodies/control/opencontrol.py walker_usage over the control
+        steps it commanded it: steps, the legs' steps per owner, walker_share, used, switches)."""
         logs = {k: list(v) for k, v in self.usage.items()}
         for i, who in enumerate(self.commander):
             if who is not None:
                 logs.setdefault(who, []).extend(self.W.team.peek_log(i))
         out: dict = {}
         for side in [s for s in self.sides if s in self.seat_sides]:
-            for role in ROLES.values():
-                if (side, role) in logs:
-                    log = SimpleNamespace(owner_log=logs[(side, role)])
+            for ent in FIELDING + LINEUP:
+                if (side, ent) in logs:
+                    log = SimpleNamespace(owner_log=logs[(side, ent)])
                     log.switches = lambda log=log: Arbiter.switches(log)
-                    out.setdefault(side, {})[role] = walker_usage(log)
+                    out.setdefault(side, {})[ent] = walker_usage(log)
         return out
 
     def align(self, side, stations) -> str | None:
-        """The fielding side's stations for its fielders from the next pitch on (each where a fielder may stand at
-        the pitch: field.station_problem, D11)."""
+        """The fielding side's stations for first, short and centre from the next pitch on (each where a fielder may
+        stand at the pitch: field.station_problem, D11)."""
         if side != self.fielding():
             return "only the fielding side aligns its fielders"
         for x, y in stations:
@@ -173,39 +273,49 @@ class Baseball(MatchBase):
             if self.W.bat_held():
                 self.W.drop_bat()
         events = self.W.step()
+        g = self.game
         if self.stage in ("ready", "pitch", "play"):
-            self.play.step(self.k, self.W, events)
-            if self.play.released is not None and self.stage == "ready":
+            ump = self.ump
+            if ump.released is not None:
+                for e in events:
+                    if e["ev"] == "release" and e["robot"] in R.DEFENCE and self.k != ump.released:
+                        ump.throw_released(self.k)
+            ump.step(self.k, self.W, events)
+            if ump.released is not None and self.stage == "ready":
                 self.stage = "pitch"
-            if self.play.state != "pitch" and self.stage == "pitch":
+            if ump.judged and self.stage == "pitch":
                 self.stage = "play"
-            if self.play.decision is not None:
-                self.decide(self.play.decision)
+            if g.over or g.phase == rules.DEAD:
+                self.end_pitch()
+                self.stage, self.dead_until = "dead", self.k + round(DEAD_S / DT)
+            elif g.phase == rules.PITCH and ump.over:
+                self.end_pitch()
+                self.reset()
         elif self.stage == "dead" and self.k >= self.dead_until:
-            if self.inn.over:
+            if g.over:
                 self.stage = "over"
             elif self.half_over:
                 self.review = True
             else:
-                self.reset()
+                self.report(round(self.k * DT, 3), "time")
+                if g.phase == rules.PITCH:
+                    self.reset()
+                else:                                                     # the play's end made the third out
+                    self.dead_until = self.k + round(DEAD_S / DT)
         self.k += 1
         return events
 
-    def decide(self, decision):
-        kind, what = decision
-        half, batter, fielder = (self.inn.inning, self.inn.top), self.batting(), self.fielding()
-        result = self.inn.pitch(what) if kind == "call" else self.inn.ball_in_play(what)
-        self.log.append({"k": self.k, "inning": half[0], "top": half[1], "batting": batter,
-                         "call": what if kind == "call" else None, "reached": what if kind == "play" else None,
-                         "result": result})
-        self.half_over = (self.inn.inning, self.inn.top) != half
-        self.stage, self.dead_until = "dead", self.k + round(DEAD_S / DT)
-        if result and self.scripted is not None and self.scripted.side == fielder:
-            self.scripted.learned(result in ON_BASE)          # the plate appearance's end: level 3's memory
+    def end_pitch(self):
+        """The pitch's record (the umpire's info) once its play is over."""
+        if self.ump is not None and self.ump.released is not None and not getattr(self.ump, "recorded", False):
+            self.ump.recorded = True
+            g = self.game
+            self.pitches.append({**self.ump.info, "inning": g.inning, "batting": self.batting()})
 
     def resume(self):
         """After the review between half-innings: the sides changed roles; the next pitch."""
         self.review = False
+        self.report(round(self.k * DT, 3), "time")
         self.reset()
 
     # ------------------------------------------------------------------ the core's hooks
@@ -220,34 +330,55 @@ class Baseball(MatchBase):
         return self.n_unit
 
     def scores(self):
-        return {self.name[s]: n for s, n in self.inn.runs.items()}
+        return {self.name[s]: n for s, n in self.game.runs.items()}
 
     def tiebreaks(self):
-        return [("runs", lambda m: m.name.get(m.inn.leader())),
-                ("hits", lambda m: m.name.get(m.inn.hits_leader())),
-                ("lot", lambda m: m.name[m.inn.lot])]
+        def lead(d):
+            a, b = d["A"], d["B"]
+            return None if a == b else ("A" if a > b else "B")
+        return [("runs", lambda m: m.name.get(lead(m.game.runs))),
+                ("hits", lambda m: m.name.get(lead(m.game.hits))),
+                ("lot", lambda m: m.name[m.game.lot])]
 
     def state_digest(self):
         d = self.W.data
-        return sha_json({"k": self.k, "inn": self.inn.state(), "stage": self.stage, "unit": self.n_unit,
+        return sha_json({"k": self.k, "game": self.game.state(log=True), "stage": self.stage, "unit": self.n_unit,
                          "q": [round(float(x), 6) for x in d.qpos], "v": [round(float(x), 6) for x in d.qvel],
                          "control": self.W.team.memory(), "hands": self.W.hands.memory(),
                          "reach": self.W.reacher.memory(), "stations": self.stations, "drop_at": self.drop_at,
-                         "log": self.log})
+                         "slots": sorted(self.slots.items()), "pitches": self.pitches, "errors": self.errors})
 
     # ------------------------------------------------------------------ observation
-    def game(self, side) -> dict:
+    def decision_view(self, d: dict, side) -> dict:
+        """A rules decision as `side` reads it: lineup names for robots, you / opponent for sides."""
+        who = d["who"]
+        if d["kind"] in ("half_over", "game_over"):
+            who = None if who is None else ("you" if self.name[who] == side else "opponent")
+        elif isinstance(who, int):
+            who = LINEUP[who]
+        return {k: (who if k == "who" else v) for k, v in d.items()}
+
+    def game_view(self, side) -> dict:
         """The referee's information as `side` sees it."""
-        g = self.inn.state()
-        who = lambda s: None if s is None else ("you" if self.name[s] == side else "opponent")    # noqa: E731
+        g = self.game
+        who = lambda s: "you" if self.name[s] == side else "opponent"      # noqa: E731
+        name = lambda rid: None if rid is None else LINEUP[rid]            # noqa: E731
         clock = None
-        if self.stage == "ready" and self.play is not None:
-            clock = round(max(0.0, 15.0 - (self.k - self.play.k0) * DT), 2)
-        return {"inning": g["inning"], "half": "top" if g["top"] else "bottom", "batting": who(g["batting"]),
-                "outs": g["outs"], "balls": g["balls"], "strikes": g["strikes"], "bases": g["bases"],
-                "runs": {"you": g["runs"][self.inv(side)], "opponent": g["runs"][self.inv(self.other(side))]},
-                "hits": {"you": g["hits"][self.inv(side)], "opponent": g["hits"][self.inv(self.other(side))]},
-                "stage": self.stage, "pitch_clock_s": clock, "last": self.log[-1] if self.log else None}
+        if self.stage == "ready" and self.ump is not None:
+            limit = PITCH_CLOCK_ON if any(g.bases()) else PITCH_CLOCK
+            clock = round(max(0.0, limit - (self.k - self.ump.k0) * DT), 2)
+        balls, strikes, outs = g.count()
+        mine, theirs = self.inv(side), self.inv(self.other(side))
+        return {"inning": g.inning, "half": "top" if g.top else "bottom", "batting": who(g.batting()),
+                "outs": outs, "balls": balls, "strikes": strikes,
+                "bases": {str(b): name(rid) for b, rid in enumerate(g.bases(), 1)},
+                "batter": name(g.next_batter()) if not g.over else None,
+                "runners": [{"name": LINEUP[r["rid"]], "base": r["base"], "on_base": r["on_base"],
+                             "forced": r["forced"], "must_retouch": r["must_retouch"]} for r in g.runners()],
+                "runs": {"you": g.runs[mine], "opponent": g.runs[theirs]},
+                "hits": {"you": g.hits[mine], "opponent": g.hits[theirs]},
+                "phase": g.phase, "batted": g.play.get("batted"), "stage": self.stage, "pitch_clock_s": clock,
+                "last": [self.decision_view(d, side) for d in g.log[-LAST:]]}
 
     def inv(self, side) -> str:
         return "A" if self.name["A"] == side else "B"
@@ -257,24 +388,50 @@ class Baseball(MatchBase):
 
     def observe(self, seat, query=None):
         side = self.side_of_seat(seat)
-        roles = self.roles_of(side)
-        out = {"game": self.game(side), "robots": {r: self.W.robot_state(ROBOT[r]) for r in roles}}
+        out = {"game": self.game_view(side),
+               "robots": {e: self.W.robot_state(i) for e, i in self.on_field(side).items()}}
         if side == self.fielding():
             out["stations"] = self.stations[side]
         return out
 
     def cameras(self, seat, query=None):
-        """Each own robot's head camera, the broadcast camera and the centre-field camera."""
-        return [head_camera(self.W.team.state(ROBOT[r]), r) for r in self.roles_of(self.side_of_seat(seat))] + \
+        """Each own robot's head camera (those on the field), the broadcast camera and the centre-field camera."""
+        side = self.side_of_seat(seat)
+        return [head_camera(self.W.team.state(i), e) for e, i in self.on_field(side).items()] + \
             [BROADCAST, CENTREFIELD]
 
     def render_state(self):
         return {"qpos": [float(x) for x in self.W.data.qpos]}
 
+    def stats(self) -> dict:
+        """The match's numbers (final.json): per side batting, the pitches, strikes, balls in play, hits, runs, the
+        outs by kind (the decisions' rules)."""
+        out = {}
+        for s in rules.SIDES:
+            side = self.name[s]
+            ps = [p for p in self.pitches if p["batting"] == side]
+            bat = [d for d in self.game.log if (self.game.first if d["top"] else rules.OTHER[self.game.first]) == s]
+            outs: dict = {}
+            for d in bat:
+                if d["kind"] == "out":
+                    why = d["text"].split(" (")[0]
+                    key = ("strikeout" if "strikeout" in why else "fly" if "fly" in why else "force" if "force" in why
+                           or "touched 1st" in why else "tag" if "tag" in why else "other")
+                    outs[key] = outs.get(key, 0) + 1
+            kinds = [p.get("result") for p in ps]
+            strikes = sum(k in ("called_strike", "swinging_strike", "foul", "foul_tip", "in_play") for k in kinds)
+            out[side] = {"pitches": len(ps), "strikes": strikes, "strike_pct": round(100 * strikes / len(ps), 1)
+                         if ps else None, "balls_in_play": kinds.count("in_play"), "hits": self.game.hits[s],
+                         "runs": self.game.runs[s], "outs": outs, "plate_appearances": self.game.pa[s],
+                         "walks": sum(d["kind"] == "award" and "walk" in d["text"] for d in bat),
+                         "hbp": kinds.count("hbp")}
+        return out
+
     def final_fields(self):
-        return {"runs": self.scores(), "innings": self.inn.state(), "log": self.log,
+        return {"runs": self.scores(), "game": self.game.state(log=False), "decisions": self.game.log,
+                "pitches": self.pitches, "stats": self.stats(), "umpire_errors": self.errors,
                 **({"level": int(self.cfg.level or 1)} if self.single else {}),
-                "self_collision": {ROLES[i]: self.W.team.self_collisions(i) for i in range(R.N)},
+                "self_collision": {str(i): self.W.team.self_collisions(i) for i in range(R.N)},
                 **({"walker_usage": self.walker_usage()} if self.open else {})}
 
     # ------------------------------------------------------------------ actions
@@ -298,11 +455,13 @@ class Baseball(MatchBase):
             return {"rejected": why} if why else {}
         if cmd["entity"] not in self.roles_of(side):
             return {"rejected": f"{cmd['entity']} is not your robot now"}
-        i = ROBOT[cmd["entity"]]
+        i = self.robot_of(side, cmd["entity"])
+        if i is None:
+            return {"rejected": f"{cmd['entity']} is not on the field now (it bats later, is out or has scored)"}
         if self.W.fallen(i):
             return {"rejected": "the robot is down (stood up 3 s after its fall)"}
         if cmd["type"] == "drop_bat":
-            why = None if i == R.BATTER and self.W.bat_held() else "the batter holds no bat"
+            why = None if self.W.bat_held(i) else "this robot holds no bat"
             if why is None:
                 self.drop_at = max(self.k, cmd.get("k0") or self.k)
         else:

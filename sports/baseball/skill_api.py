@@ -73,7 +73,7 @@ STAND = SkillContract(name="stand", call="stand(entity)", args={},
 ALIGN = SkillContract(
     name="align",
     call="align(stations)",
-    args={"stations": {"type": "rows", "max_rows": 3, "doc": "[[x, y], ...] for fielder1-3"}},
+    args={"stations": {"type": "rows", "max_rows": 3, "doc": "[[x, y], ...] for first, short and centre"}},
     returns="the fielders' stations from the next pitch on (D11)",
     measured=HIGH_ONLY,
 )

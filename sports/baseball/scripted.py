@@ -1,17 +1,24 @@
 """The scripted team of the single format (levels 1-3), part of the world: it reads the true state and plays through
-the high level's skills (skills.lower -> match.do; not logged, as every scripted opponent).
+the high level's skills (skills.lower -> match.do; not logged, as every scripted opponent). A minimal team for the
+5-a-side game (the peer-level opponents are a later step): every role, the simplest plays.
 
-Pitching: after a delay into the pitch clock, a speed and a spot (SPOTS: level 1 the zone's middle, level 2 its
-quadrants, level 3 its edges and corners and, ahead in the count, low and away below it), missed by the level's
-spread, aimed with the throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batter did against
-each speed and go where it did worst half the time.
-Batting: at the release the pitch's true flight to the swing's contact plane; it swings at what it judges a strike
-(errors in time and height by level), then runs to first base.
+Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1 the zone's quadrants, level 3 its
+edges and corners and, ahead in the count, low and away below it), missed by the level's spread, aimed with the
+throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batters did against each speed and go where
+they did worst half the time.
+Catching: at the release, the catcher's glove to the pitch's true flight (meet: the point of its reach nearest its
+ready pocket).
+Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
+strike (errors in time and height by level), then runs through first base.
+Running: a runner forced by the batter-runner runs to the next base once the batted ball is on the ground (a fly:
+it waits; caught, it goes back to its base); the others hold; from level 2 every runner takes the next base while a
+fair ball is free beyond the infield.
 Fielding (tactics.py): the fielder with the earliest catch chases it (a ball on the ground: to where it comes to the
 middle of the scoop's reach, still and facing it, then the scoop: crouched, the glove down; one in the air: the
-glove's pocket up to it), the one nearest first base covers it (waiting off the runner's way, on the bag once a
-teammate is about to field it); the holder stands up if crouched, steps on first if it is near, else turns and
-throws to the bag, the coverer's glove meeting the throw there.
+glove's pocket up to it; the catcher only near the plate), the one nearest first base covers it (waiting off the
+runner's way, on the bag once a teammate is about to field it); the holder stands up if crouched, steps on first if it
+is near, else turns and throws to the bag, the coverer's glove meeting the throw there; once the batter-runner is on
+first (or out) the holder brings the ball into the infield (time).
 """
 from __future__ import annotations
 
@@ -26,10 +33,12 @@ import fielding
 import hands
 import poses
 import robots as R
+import rules
 import skills
 import tactics
 import throwing
 from core.rng import stream
+from match import LINEUP, POS_ROBOT
 from world import DT
 
 AWAY = -0.08                                    # m: the pitcher's spots centred this far to the outside (the batter
@@ -44,21 +53,22 @@ SPOTS = {    # the pitcher's spots at the zone's plane (y, z)
     "edges": tuple((y, z) for y in (OUT_EDGE, AWAY) for z in (LOW, MID, HIGH) if (y, z) != (AWAY, MID)),
 }
 CHASE = (OUT_EDGE, F.ZONE_LO - 0.10)            # low and away below the zone: ahead in the count, a pitch to chase
-LEARNT = 0.5                                    # the share of pitches at the speed the batter did worst against
-LEVELS = {   # the pitcher's delay into the clock (s), speeds (those that reach the zone: about 7-11.4 m/s; from 8.5
-    #          a batter that sees the release barely starts its swing in time), spots (SPOTS), the share of chase
-    #          pitches when ahead (CHASE), spread (m) about its spot; the batter's errors (s, m) and the share of
-    #          strikes and balls it swings at; the pitcher's memory of the batter (LEARNT). Level 2 plays as the
-    #          reference does (step 4's true-state reference), level 1 weaker, level 3 stronger (its edges, a change
-    #          of pace, a sharper batter)
-    1: {"delay": 2.0, "speeds": (7.0, 8.0), "spots": "quadrants", "chase": 0.0, "spread": 0.08, "dt": 0.04, "dh": 0.06,
-        "swing": (0.6, 0.4), "learn": 0},
-    2: {"delay": 1.5, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
-        "dh": 0.01, "swing": (0.95, 0.1), "learn": 1},
-    3: {"delay": 1.0, "speeds": (7.0, 8.5, 10.0), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
-        "dh": 0.006, "swing": (0.95, 0.05), "learn": 1},
+LEARNT = 0.5                                    # the share of pitches at the speed the batters did worst against
+LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m rubber: 8-10.5 m/s, about Little League's
+    #          flight time at the fastest), spots (SPOTS), the share of chase pitches when ahead (CHASE), spread (m)
+    #          about its spot; the batter's errors (s, m) and the share of strikes and balls it swings at; the
+    #          pitcher's memory of the batters (learn); runners taking the next base on a free ball (extra)
+    1: {"delay": 2.0, "speeds": (8.0, 9.0), "spots": "quadrants", "chase": 0.0, "spread": 0.08, "dt": 0.04, "dh": 0.06,
+        "swing": (0.6, 0.4), "learn": 0, "extra": False},
+    2: {"delay": 1.5, "speeds": (8.0, 9.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
+        "dh": 0.01, "swing": (0.95, 0.1), "learn": 1, "extra": True},
+    3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
+        "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True},
 }
 REPLAN = 10                                     # control steps between fielding plans
+FIELD_ROLES = ("pitcher", "first", "short", "centre", "catcher")
+R_OF = POS_ROBOT
+ROLE_OF = R.POSITIONS
 
 
 class Team:
@@ -66,8 +76,9 @@ class Team:
         self.m, self.side, self.lv = match, side, LEVELS[level]
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
-        self.memory = {}                        # speed -> [pitches, batter on base]: the batter's record (the levels that learn)
+        self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
         self.unit = None
+        self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
 
     # ------------------------------------------------------------------ each control step
     def act(self):
@@ -82,12 +93,16 @@ class Team:
             self.to_bag = False                        # the coverer on the bag (a teammate about to field it)
             self.moved = {}                            # role -> the control step of its last move sent
             self.racing = False                        # the holder walks the ball to the bag (it is there first)
+            self.targets = {}                          # runner -> the base it runs to
         if self.side == m.batting():
             self.bat()
+            if m.stage == "play" and m.k % REPLAN == 0:
+                self.run()
         else:
             self.pitch()
-            if m.stage == "play" and (m.k - m.play.hit_k) % REPLAN == 0:
-                self.field()
+            self.catch()
+            if m.stage == "play" and (m.k - m.ump.released) % REPLAN == 0:
+                self.field(None if m.ump.batted else ("catcher",))   # a pitch not held: the catcher gets it
 
     def send(self, cmd):
         """A skill's act through the high level's lowering, once per distinct act and role in this pitch (a glove
@@ -102,19 +117,26 @@ class Team:
             self.m.do(self.side, low)
             self.sent[key] = cmd
 
-    # ------------------------------------------------------------------ pitching
+    # ------------------------------------------------------------------ pitching and catching
     def pitch(self):
         m = self.m
-        if m.stage != "ready" or "pitch" in self.done or (m.k - m.play.k0) * DT < self.lv["delay"]:
+        if m.stage != "ready" or "pitch" in self.done or (m.k - m.ump.k0) * DT < self.lv["delay"]:
             return
         self.done.add("pitch")
+        g = m.game
+        pa = (g.inning, g.top, g.pa[g.batting()])
+        if self.pa is not None and pa != self.pa:          # the last plate appearance ended: its record
+            self.learned(any(d["kind"] == "batter_runner" or d["kind"] == "award" and d["who"] == self.pa_batter
+                             for d in g.log[self.pa_log:]))
+        self.pa, self.pa_batter, self.pa_log = pa, g.next_batter(), len(g.log)
         speeds = self.lv["speeds"]
-        if self.lv["learn"] and self.memory and self.rng.random() < LEARNT:     # where the batter did worst so far
+        if self.lv["learn"] and self.memory and self.rng.random() < LEARNT:     # where the batters did worst so far
             speed = min(speeds, key=lambda s: (lambda r: r[1] / r[0] if r[0] else 0.5)(self.memory.get(s, [0, 0])))
         else:
             speed = speeds[int(self.rng.integers(len(speeds)))]
-        spots, inn = SPOTS[self.lv["spots"]], m.inn
-        ahead = inn.strikes > inn.balls and self.rng.random() < self.lv["chase"]
+        spots = SPOTS[self.lv["spots"]]
+        balls, strikes, _ = g.count()
+        ahead = strikes > balls and self.rng.random() < self.lv["chase"]
         y, z = CHASE if ahead else spots[int(self.rng.integers(len(spots)))]
         target = (float(self.rng.normal(y, self.lv["spread"])), float(self.rng.normal(z, self.lv["spread"])))
         team = m.W.team
@@ -123,48 +145,90 @@ class Team:
         self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
 
     def learned(self, on_base: bool):
-        """The plate appearance's end: the batter's record against the last speed (level 3's memory)."""
+        """A plate appearance's end: the batter's record against the last speed (the levels that learn)."""
         r = self.memory.setdefault(getattr(self, "last_speed", None), [0, 0])
         r[0] += 1
         r[1] += int(on_base)
 
-    # ------------------------------------------------------------------ batting
+    def catch(self):
+        """The catcher's glove to the pitch on its way (once its scatter has turned it)."""
+        m, W = self.m, self.m.W
+        if m.stage != "pitch" or "catch" in self.done or W.hands.holder is not None or \
+                (m.k - m.ump.released) * DT <= hands.CLEAR_S:
+            return
+        self.done.add("catch")
+        self.send(meet(self.geo, W, "catcher", low=CATCHER_LOW))
+
+    # ------------------------------------------------------------------ batting and running
     def bat(self):
         m, W = self.m, self.m.W
-        if m.stage == "pitch" and "swing" not in self.done and (m.k - m.play.released) * DT > hands.CLEAR_S:
-            self.done.add("swing")                                           # (the release's scatter turned the ball)
-            p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()               # its spin's lift too (without it the
-            hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])   # swings missed)
-            if hit is None:
-                return
-            _, q, _ = hit
-            hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(q[2], q[1])["x"])   # the contact plane where it comes
-            if hit is None:
-                return
-            t, q, _ = hit
-            strike = F.in_zone(q[1], q[2], BL.RADIUS)
-            if self.rng.random() > self.lv["swing"][0 if strike else 1]:
-                return
-            self.send({"type": "swing", "t": m.k * DT + t + float(self.rng.normal(0.0, self.lv["dt"])),
-                       "height": float(np.clip(q[2] + self.rng.normal(0.0, self.lv["dh"]), 0.3, 0.8)),
-                       "y": float(np.clip(q[1] + self.rng.normal(0.0, self.lv["dh"]), -0.4, 0.4))})
-        if m.stage == "play" and "run" not in self.done:
-            self.done.add("run")
-            _, (x, y) = tactics.first_base_spots(self.geo)      # through the bag, past it (5.09(b)(4))
-            self.send({"type": "move", "entity": "batter", "x": x, "y": y, "face": -math.pi / 4, "speed": 0.8})
+        b = m.game.batter
+        if b is None or m.stage != "pitch" or "swing" in self.done or (m.k - m.ump.released) * DT <= hands.CLEAR_S:
+            return
+        self.done.add("swing")                                           # (the release's scatter turned the ball)
+        p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()               # its spin's lift too (without it the
+        hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])   # swings missed)
+        if hit is None:
+            return
+        _, q, _ = hit
+        hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(q[2], q[1])["x"])   # the contact plane where it comes
+        if hit is None:
+            return
+        t, q, _ = hit
+        strike = F.in_zone(q[1], q[2], BL.RADIUS)
+        if self.rng.random() > self.lv["swing"][0 if strike else 1]:
+            return
+        self.send({"type": "swing", "t": m.k * DT + t + float(self.rng.normal(0.0, self.lv["dt"])),
+                   "height": float(np.clip(q[2] + self.rng.normal(0.0, self.lv["dh"]), 0.3, 0.8)),
+                   "y": float(np.clip(q[1] + self.rng.normal(0.0, self.lv["dh"]), -0.4, 0.4))})
+
+    def run(self):
+        """Every REPLAN steps of a play: each runner to the base it runs to (module docstring)."""
+        m, W, g = self.m, self.m.W, self.m.game
+        if g.phase != rules.LIVE:
+            return
+        state = g.play.get("batted")
+        p = W.ball_pos()
+        free_deep = state == "fair" and W.hands.holder is None and not F.infield(p[0], p[1], margin=3.0)
+        for r in g.runners():
+            rid, base, start = r["rid"], r["base"], r["start"]
+            if base >= rules.HOME or rid not in m.slots:
+                continue
+            ent = LINEUP[rid]
+            if W.fallen(m.slots[rid]):                       # down: its move sent afresh once it is stood up
+                self.moves.pop(ent, None)
+                self.sent.pop(ent, None)
+                continue
+            if start == 0 and base == 0:                     # the batter-runner: through first
+                _, (x, y) = tactics.first_base_spots(self.geo)
+                self.move(ent, (x, y), -math.pi / 4)
+                continue
+            target = self.targets.get(rid, base)          # hold the base it last touched (back to it if off)
+            if r["must_retouch"] or state == "caught":
+                target = start                               # a caught fly: back to tag up
+            elif r["forced"] and (state == "fair" or state == "air" and m.ump.touched or g.play.get("k_run")):
+                target = max(target, start + 1)              # forced: on once the batted ball is on the ground
+            elif self.lv["extra"] and free_deep and base == target and r["on_base"]:
+                target = min(rules.HOME, base + 1)
+            self.targets[rid] = target
+            if base == target and r["on_base"]:
+                continue
+            self.move(ent, F.base_xy(target), facing_next(target) if target < rules.HOME else None)
 
     # ------------------------------------------------------------------ fielding
-    def field(self):
-        """Every REPLAN steps of a play: the chaser to the ball (the ball on the ground at the middle of its scoop's
-        reach: there, still and facing it, the scoop; in the air, the glove's pocket up to it), the coverer waiting
-        by first base; the holder stands up if crouched, turns to the coverer and throws it (skills) or steps on the
-        bag; a throw on its way: the coverer's glove to it."""
+    def field(self, only=None):
+        """Every REPLAN steps of a play (only: these fielders; a loose pitch: the catcher): the chaser to the ball (the
+        ball on the ground at the middle of its scoop's reach: there, still and facing it, the scoop; in the air, the
+        glove's pocket up to it), the coverer waiting by first base; the holder stands up if crouched, turns to the coverer and throws it (skills) or steps on the
+        bag; a throw on its way: the coverer's glove to it; the batter-runner on first or out: the ball into the
+        infield."""
         m, W, geo = self.m, self.m.W, self.geo
         pos = {r: tuple(W.team.pos(R_OF[r])) for r in FIELD_ROLES}
         busy = {r for r in FIELD_ROLES if m.k < self.busy.get(r, 0)}       # scooping, throwing
         bag, _ = tactics.first_base_spots(geo)
         holder = W.hands.holder
         fallen = {r for r in FIELD_ROLES if W.fallen(R_OF[r])}
+        br = self.batter_runner()                            # the batter-runner short of first: (rid, slot) or None
         for r in fallen:                                     # its commands lost: sent afresh once it is stood up
             for d in (self.moves, self.sent, self.busy, self.down):
                 d.pop(r, None)
@@ -173,7 +237,9 @@ class Team:
                 self.send(meet(geo, W, self.cover))
                 return
             track = tactics.path(geo, W.ball_pos(), W.ball_vel())
-            free = {r: pos[r] for r in FIELD_ROLES if r not in fallen and (r not in busy or r in self.down)}
+            near_plate = math.hypot(*track[-1][1:3]) < CATCHER_FIELDS if track else False
+            free = {r: pos[r] for r in (only or FIELD_ROLES) if r not in fallen and (r not in busy or r in self.down)
+                    and (r != "catcher" or near_plate or only)}
             chaser, plans = tactics.assign(geo, free, track)
             kept = self.chaser in plans and plans[self.chaser] is not None
             if kept and chaser != self.chaser and plans[chaser][0] > plans[self.chaser][0] - SWITCH_S:
@@ -181,8 +247,8 @@ class Team:
             if self.chaser in busy or self.chaser in self.down:
                 chaser = self.chaser                         # its head down: it waits for the ball
             self.chaser = chaser
-            if self.cover is None or self.cover == chaser or self.cover in fallen:
-                self.cover = min((r for r in FIELD_ROLES if r != chaser and r not in fallen),
+            if (self.cover is None or self.cover == chaser or self.cover in fallen) and only is None:
+                self.cover = min((r for r in FIELD_ROLES if r not in (chaser, "catcher") and r not in fallen),
                                  key=lambda r: math.dist(pos[r], bag), default=None)
             if self.cover is not None and self.to_bag and chaser is not None:      # on the bag, facing the fielder
                 self.move(self.cover, bag, math.atan2(pos[chaser][1] - bag[1], pos[chaser][0] - bag[0]))
@@ -227,9 +293,6 @@ class Team:
                                                              # one only while it rolls)
             elif low and rolling and v[0] * (pos[chaser][0] - x) + v[1] * (pos[chaser][1] - y) > 0:
                 face, head_on = math.atan2(-v[1], -v[0]), True   # rolling its way: met head-on, into the glove
-                                                             # (else from where it is: a slow ball from any side;
-                                                             # coming in set to throw only moved its turn earlier
-                                                             # and added the way round)
             sx, sy, face = tactics.spot_for(geo, pos[chaser], (x, y), low, face)
             self.approach = ((x, y), face, head_on)
             i = R_OF[chaser]
@@ -266,11 +329,15 @@ class Team:
         if fielding.crouched(float(W.data.qpos[W.team.rigs[R_OF[role]].fqadr + 2])):
             self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)   # up first, the ball held
             return
-        if m.play.base >= 1:
-            self.move(role, pos[role], None)                 # safe at first: stand, the ball held up
+        if br is None:                                       # no force at first: the ball into the infield
+            if not F.infield(*pos[role]) and not F.near_home(*pos[role]):
+                self.move(role, (F.PITCH, 0.0), None)
+            else:
+                self.move(role, pos[role], None)
             return
         self.thrown = False                                  # caught (or the throw never left): no throw on its way
-        if self.racing or math.dist(pos[role], bag) + RACE_M < math.dist(W.team.pos(R.BATTER), bag):
+        runner = W.team.pos(br[1])
+        if self.racing or math.dist(pos[role], bag) + RACE_M < math.dist(runner, bag):
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
@@ -278,7 +345,7 @@ class Team:
                 self.move(role, bag, None)
             return
         if self.cover is None or self.cover in fallen or self.cover == role and math.dist(pos[role], bag) >= RUN_BAG:
-            self.cover = min((r for r in FIELD_ROLES if r != role and r not in fallen),
+            self.cover = min((r for r in FIELD_ROLES if r not in (role, "catcher") and r not in fallen),
                              key=lambda r: math.dist(pos[r], bag), default=role)    # none up: it runs it over
         if role != self.cover:
             self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))   # on the bag now
@@ -287,12 +354,13 @@ class Team:
                 self.move(role, bag, None)
             return
         (to, speed, heading), i = self.bag_throw(pos[role]), R_OF[role]
-        d = math.dist(to, pos[role])
         throw = self.throw_for(pos[role], to, W.team.heading(i), speed)   # across its body as it faces, if it can
+        if throw is None and math.dist(to, pos[role]) > THROW_REACH:
+            self.move(role, bag, None)                       # too far for a throw: it runs the ball towards the bag
+            return
         if throw is None and abs((heading - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) > FACE_TOL:
             self.move(role, pos[role], heading, (TURN_POS_TOL, FACE_TOL / 2), hold_face=True)   # turned towards the
-                                                                                                # bag in place
-            return
+            return                                                                              # bag in place
         if throw is None:
             self.move(role, bag, None)                       # no throw there it can make: run the ball over
             return
@@ -303,9 +371,18 @@ class Team:
             return                                           # the coverer set on the bag first (gloving a throw
                                                              # as it walked, it fell)
         sp, el, az = throw
+        d = math.dist(to, pos[role])
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
         self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
+
+    def batter_runner(self):
+        """The batter-runner still short of first base: (its lineup id, its slot), or None."""
+        m = self.m
+        r = next((r for r in m.game.runners() if r["start"] == 0 and r["base"] == 0), None)
+        if r is None or r["rid"] not in m.slots:
+            return None
+        return r["rid"], m.slots[r["rid"]]
 
     def bag_throw(self, frm) -> tuple:
         """A throw to first from frm: the coverer's glove on the bag held out towards frm, the speed (throw_speed) and
@@ -368,6 +445,11 @@ class Team:
                    "hold_face": hold_face and face is not None})
 
 
+def facing_next(b: int) -> float:
+    (x0, y0), (x1, y1) = F.base_xy(b), F.base_xy(b + 1)
+    return math.atan2(y1 - y0, x1 - x0)
+
+
 def glove(role, xyz, face) -> dict:
     """The glove act: role's pocket to xyz, its opening facing along `face` (left to the skill if it is about 0)."""
     cmd = {"type": "glove", "entity": role, "x": float(xyz[0]), "y": float(xyz[1]), "z": float(xyz[2])}
@@ -401,22 +483,22 @@ def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     return el, math.degrees(az)
 
 
-def meet(geo, W, role) -> dict:
-    """The glove act meeting a ball in the air (a throw): role's pocket to the point of its flight (ball.track, with its
-    spin: the throw's lift moves it by a pocket's size) within its standing reach nearest its ready pocket, open
-    against the ball."""
+def meet(geo, W, role, low: float | None = None) -> dict:
+    """The glove act meeting a ball in the air (a throw, a pitch): role's pocket to the point of its flight (ball.track,
+    with its spin: the throw's lift moves it by a pocket's size) within its standing reach (down to `low` if given)
+    nearest its ready pocket, open against the ball."""
     lo, hi = geo["pocket_stand"]
+    lo = lo if low is None else low
     i = R_OF[role]
     (cx, cy), h = W.team.pos(i), W.team.heading(i)
     fx, fy, fz = poses.READY["pocket"]
     ready = (cx + fx * math.cos(h) - fy * math.sin(h), cy + fx * math.sin(h) + fy * math.cos(h), fz)
-    x, y, z = min(((x, y, z) for _, x, y, z in BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin())
+    x, y, z = min(((x, y, z) for _, x, y, z in BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=-5.0)
                    if lo <= z <= hi and math.dist((x, y), (cx, cy)) <= geo["reach"]),
                   key=lambda q: math.dist(q, ready), default=ready)
     return glove(role, (x, y, z), -W.ball_vel())
 
 
-FIELD_ROLES = ("pitcher", "fielder1", "fielder2", "fielder3")
 ARRIVE = 0.25                                   # m: a chaser this near its spot is there
 IN_REACH = 0.10                                 # m: the ball's way this near the middle of the scoop's reach: in reach
                                                 # (skill_api scoop: the glove takes a ball 0.25-0.5 m in front and
@@ -441,11 +523,13 @@ OPEN_UP = 0.2                                   # the coverer's glove open towar
 RACE_M = 0.8                                    # m: a holder this much nearer first base than the batter-runner
                                                 # walks the ball there (no throw: as fast, and surer)
 RUN_BAG = 2.5                                   # m: a holder this near first base runs the ball to it
+THROW_REACH = 10.5                              # m: a holder farther from its target walks the ball nearer first (the
+                                                # fielder's table's fastest, 10.5 m/s at up to 40 deg, carries ~11 m)
 THROW_SPEEDS = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.5)   # m/s: a throw to first base, the slowest the throw makes (D9:
                                                         # the faster, the more scatter; 10.5: the table's fastest)
 RELEASE_Z = fielding.RELEASE_AT[2]              # m: a throw's release height, a first guess (throw_for)
 THROW_EL = 40.0                                 # deg: a throw's speed the slowest that rises at most this (the
-                                                # fielder's table reaches 40 deg up at 10.5 m/s: about 10 m, a base)
+                                                # fielder's table reaches 40 deg up at 10.5 m/s: about 10 m)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
 GLOVE_TOL = 0.05                                # m: a glove re-aimed only when its point moved this much
@@ -457,5 +541,5 @@ SCOOP_FACE = 0.4                                # rad, scoops
 SWITCH_S = 0.5                                  # s: another fielder takes over the chase only if this much sooner
 APPROACH_KEEP = 0.3                             # m: the ball's point moving less, the chaser keeps its way in
 WAIT_FACE = math.pi * 3 / 4                     # rad: the waiting coverer faces the infield
-R_OF = {"pitcher": R.PITCHER, "fielder1": 2, "fielder2": 3, "fielder3": 4}
-ROLE_OF = {v: k for k, v in R_OF.items()}
+CATCHER_LOW = 0.33                              # m: the catcher's glove meets a pitch down to this height
+CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only

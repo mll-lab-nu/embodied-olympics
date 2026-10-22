@@ -1,19 +1,18 @@
 """baseball's part of reward.json (the common part is core/grading.py): numbers only, from final.json alone (the
-verifier has no simulator)."""
-
-ON_BASE = ("walk", "hbp", "single", "double", "triple", "home run")   # innings.ON_BASE (the grader runs alone)
+verifier has no simulator): the match's stats (match.Baseball.stats) per side."""
 
 
 def evaluate(d):
     f = d.get("sport_fields") or {}
-    log, inn, runs = f.get("log") or [], f.get("innings") or {}, f.get("runs") or {}
-    out = {"pitches": len(log), "plate_appearances": sum(bool(x.get("result")) for x in log),
-           "innings": inn.get("inning", 0)}
+    stats, runs, game = f.get("stats") or {}, f.get("runs") or {}, f.get("game") or {}
+    out = {"pitches": sum(s.get("pitches", 0) for s in stats.values()),
+           "plate_appearances": sum(s.get("plate_appearances", 0) for s in stats.values()),
+           "innings": game.get("inning", 0)}
     for seat, side in (d.get("sides") or {s: s for s in d["cfg"]["seats"]}).items():
-        bat = [x for x in log if x.get("batting") == side]
-        pa = [x for x in bat if x.get("result")]
+        s = stats.get(side) or {}
         out[seat + "_runs"] = runs.get(side, 0)
-        out[seat + "_plate_appearances"] = len(pa)
-        out[seat + "_on_base"] = sum(x["result"] in ON_BASE for x in pa)
-        out[seat + "_strikeouts"] = sum(x["result"] == "strikeout" for x in pa)
+        out[seat + "_plate_appearances"] = s.get("plate_appearances", 0)
+        out[seat + "_hits"] = s.get("hits", 0)
+        out[seat + "_on_base"] = s.get("hits", 0) + s.get("walks", 0) + s.get("hbp", 0)
+        out[seat + "_strikeouts"] = (s.get("outs") or {}).get("strikeout", 0)
     return out

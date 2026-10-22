@@ -1,8 +1,10 @@
-"""The world: the field, the ball, the bat and the five G1s in MuJoCo (scene.py), stepped in control steps of 10 ms
+"""The world: the field, the ball, the bat and the nine G1s in MuJoCo (scene.py), stepped in control steps of 10 ms
 (10 physics steps of 1 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
 air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the fielders' holds (hands.Hands), the
 ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
-A low-level player's robots are under open robot control (set_open: the library's OpenArbiter, g1team.py).
+A low-level player's robots are under open robot control (set_open: the library's OpenArbiter, g1team.py). An offence
+slot not in the game (park) stands frozen under the ground off the field with its contacts off (no torque, no
+walking policy: g1team.Players.park); the bat is in the hands of the slot that bats (arm_bat).
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ HOLD = 300                                       # control steps placed robots s
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
 BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
+PARK = (-40.0, -20.0, 5.0, 3.0)                  # m: parked slot k at (x, y0 + k dy), depth under the ground
 
 
 def bat_radius(s: float) -> float:
@@ -55,13 +58,14 @@ class World:
         j = m.body_jntadr[self.ball]
         self.bq, self.bv = m.jnt_qposadr[j], m.jnt_dofadr[j]
         self.has_bat = n > R.BATTER
+        self.batter_slot = None                  # the offence slot holding the bat (arm_bat), or None
         if self.has_bat:
-            p = R.prefix(R.BATTER)
-            self.bat = m.body(p + "bat").id
+            self.bat = m.body(R.BAT_P + "bat").id
             jb = m.body_jntadr[self.bat]
             self.batq, self.batv = m.jnt_qposadr[jb], m.jnt_dofadr[jb]
-            self.bat_eq = [m.equality(p + "bat_left").id, m.equality(p + "bat_right").id]
-            self.bat_hand = m.body(p + "left_wrist_yaw_link").id
+            self.bat_eqs = {i: [m.equality(R.prefix(i) + "bat_left").id, m.equality(R.prefix(i) + "bat_right").id]
+                            for i in R.OFFENCE if i < n}
+            self.bat_hands = {i: m.body(R.prefix(i) + "left_wrist_yaw_link").id for i in self.bat_eqs}
         self.geom_kind = self._geom_kinds()
         self.body_geoms = [[g for g in range(m.ngeom) if self.geom_kind[g] == i and m.geom_contype[g]]
                            for i in range(n)]                  # each robot's collision geoms
@@ -71,6 +75,9 @@ class World:
         self.not_feet = [np.array([g for g in self.body_geoms[i] if not any(g in s for s in feet) and g not in gloves])
                          for i in range(n)]             # what down() watches: a glove on the ground is no fall
         self.ground = m.geom("ground").id
+        self.bits = (m.geom_contype.copy(), m.geom_conaffinity.copy())   # every geom's contact bits (park: off)
+        self.robot_geoms = [np.array([g for g in range(m.ngeom) if self.geom_kind[g] == i]) for i in range(n)]
+        self.robot_body_ids = [np.array(sorted(self.team.arbs[i].robot_bodies)) for i in range(n)]
         self.step_n = 0                          # physics steps
         self.fell: dict[int, int] = {}           # robot -> physics step it fell
         self.events: list[dict] = []             # this control step's events
@@ -106,41 +113,75 @@ class World:
     def is_open(self, i: int) -> bool:
         return i in self.team.open
 
-    def place(self, i: int, x: float, y: float, yaw: float, upper=None, stand: bool = True):
+    def place(self, i: int, x: float, y: float, yaw: float, upper=None, stand: bool = True, bat: bool | None = None):
         """Robot i standing at (x, y) facing yaw in its role's stance (stand False: the walking policy's; g1team.place),
-        its upper body at its ready pose (or `upper`); the batter's bat back in its hands."""
+        its upper body at its ready pose (or `upper`), its contacts on (a parked slot back in the game); bat (default:
+        robot 0, the small worlds' batter): the bat in its hands."""
+        if i in self.team.parked:
+            self._contacts(i, True)
         self.team.place(i, x, y, yaw, upper, stand)
         self.fell.pop(i, None)
-        if i == R.BATTER and self.has_bat:
-            self.arm_bat()
+        if (i == R.BATTER if bat is None else bat) and self.has_bat:
+            self.arm_bat(i)
 
-    def arm_bat(self):
-        """The bat in the batter's hands (its left palm's GRIP pose; the hands' constraints on)."""
+    def park(self, i: int):
+        """Offence slot i off the field: frozen under the ground far away, no contacts (g1team.Players.park); the bat
+        dropped if it held it."""
+        if self.batter_slot == i:
+            self.drop_bat()
+        k = R.OFFENCE.index(i) if i in R.OFFENCE else i
+        self.team.park(i, PARK[0], PARK[1] + PARK[2] * k, PARK[3])
+        self._contacts(i, False)
+        self.fell.pop(i, None)
+        self.pending_release.pop(i, None)
+        self.reacher.stop(i)
+
+    def parked(self, i: int) -> bool:
+        return i in self.team.parked
+
+    def _contacts(self, i: int, on: bool):
+        """Robot i's geoms' contact bits as compiled (on) or none, and its bodies' (the broad phase's) with them."""
+        m, g = self.model, self.robot_geoms[i]
+        if len(g):
+            m.geom_contype[g] = self.bits[0][g] if on else 0
+            m.geom_conaffinity[g] = self.bits[1][g] if on else 0
+        for b in self.robot_body_ids[i]:
+            gs = slice(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b])
+            m.body_contype[b] = np.bitwise_or.reduce(m.geom_contype[gs], initial=0)
+            m.body_conaffinity[b] = np.bitwise_or.reduce(m.geom_conaffinity[gs], initial=0)
+
+    def arm_bat(self, i: int = R.BATTER):
+        """The bat in offence slot i's hands (its left palm's GRIP pose; its hands' constraints on, the others' off)."""
         m, d = self.model, self.data
         mujoco.mj_kinematics(m, d)
-        b = self.bat_hand
+        b = self.bat_hands[i]
         Rw = d.xmat[b].reshape(3, 3)
         q = np.zeros(4)
         mujoco.mju_mulQuat(q, d.xquat[b], np.array(R.GRIP))
         d.qpos[self.batq:self.batq + 3] = d.xpos[b] + Rw @ np.array(R.PALM)
         d.qpos[self.batq + 3:self.batq + 7] = q
         d.qvel[self.batv:self.batv + 6] = 0.0
-        for e in self.bat_eq:
-            d.eq_active[e] = 1
+        for j, eqs in self.bat_eqs.items():
+            for e in eqs:
+                d.eq_active[e] = int(j == i)
+        self.batter_slot = i
         mujoco.mj_kinematics(m, d)
 
     def drop_bat(self):
         """The batter lets the bat go: it is taken off the field at once (a bat boy), laid still behind the backstop
         (a light thin free body tumbling on the ground can go numerically unstable: MuJoCo then resets the world)."""
         d = self.data
-        for e in self.bat_eq:
-            d.eq_active[e] = 0
+        for eqs in self.bat_eqs.values():
+            for e in eqs:
+                d.eq_active[e] = 0
+        self.batter_slot = None
         d.qpos[self.batq:self.batq + 3] = (F.BACKSTOP - 1.0, 1.5, R.BAT["r"]["barrel"] + 0.005)
         d.qpos[self.batq + 3:self.batq + 7] = BAT_DOWN
         d.qvel[self.batv:self.batv + 6] = 0.0
 
-    def bat_held(self) -> bool:
-        return self.has_bat and bool(self.data.eq_active[self.bat_eq[0]])
+    def bat_held(self, i: int | None = None) -> bool:
+        """Does a slot (or slot i) hold the bat?"""
+        return self.has_bat and self.batter_slot is not None and (i is None or i == self.batter_slot)
 
     def put_ball(self, pos, vel=(0.0, 0.0, 0.0), spin=(0.0, 0.0, 0.0)):
         """The ball free at pos with velocity vel and spin (world frame); any hold let go."""
@@ -163,8 +204,9 @@ class World:
         standing on, sinks and spreads the feet for seconds, and a swing's or a pitch's turn changes with them; under
         open robot control not held: their legs stay on the walker, g1team.Players.hold_legs); the robots stand HOLD
         steps in frozen time."""
-        for i in (R.BATTER, R.PITCHER)[:self.n]:
-            self.team.hold_legs(i)
+        for i in (self.batter_slot, R.PITCHER if self.n > R.PITCHER else None):
+            if i is not None and i not in self.team.parked:
+                self.team.hold_legs(i)
         self.stand_still(HOLD)
 
     def settle(self):
@@ -258,7 +300,7 @@ class World:
         st = self.team.state(i)
         h = self.hands.holder
         st["holding"] = h[1] if h is not None and h[0] == i else None
-        st["bat"] = self.bat_held() if i == R.BATTER else None
+        st["bat"] = self.bat_held(i) if i in R.OFFENCE else None
         st["fallen"] = self.fallen(i)
         return st
 
@@ -322,6 +364,7 @@ class World:
             team.drive(sub)
             self._air()
             mujoco.mj_step(m, d)
+            team.freeze()
             self.step_n += 1
             n = self.step_n
             ev = []
@@ -349,9 +392,11 @@ class World:
         it is stood up where its feet are, facing as it faces, in the walking policy's stance (the walking policy has
         its legs; from a role's deep stance, robots.STANDS, its first steps throw it up and it falls again)."""
         for i in range(self.n):
+            if i in self.team.parked:
+                continue
             if i not in self.fell and self.down(i):
                 self.fell[i] = self.step_n
-                if i == R.BATTER and self.bat_held():
+                if self.bat_held(i):
                     self.drop_bat()
                 self.events.append({"ev": "fall", "robot": i, "n": self.step_n})
             elif i in self.fell and (self.step_n - self.fell[i]) * S.H >= GETUP_S:

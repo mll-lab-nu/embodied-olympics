@@ -57,7 +57,7 @@ REACH = 0.65                                               # m: the pocket in th
 RELEASE_AT = (0.21, -0.20, 0.67)                           # m: a fielder's throw's release point (forward, left of
                                                            # the pelvis, up: the median of throws_fielder.json's
                                                            # releases at 8-10.5 m/s, 0-30 deg up)
-THROW_AZ = ((5.0, 64.3), (6.0, 59.6), (7.0, 55.2), (8.0, 48.5), (9.0, 33.7), (10.0, 33.6))
+THROW_AZ = ((5.0, 58.9), (6.0, 56.6), (7.0, 54.3), (8.0, 49.5), (9.0, 36.0), (10.0, 32.1))
 # (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's releases
 # 5-35 deg up: the slower, the earlier in the swing, the more to the left)
 THROW_PREP_S = 2.06                                        # s: a fielder's throw's command to its release (the set

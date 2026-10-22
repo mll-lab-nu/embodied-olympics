@@ -17,6 +17,7 @@ from core.sport import LowLayer, Refused, check_command
 GROUPS = ("legs", "waist", "arms")                  # the arbiter's joint groups
 PLAN_FIELDS = ("groups", "q", "qd", "tau", "kp", "kd", "k0", "open")
 MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]
+MAX_BATCH = 9                                       # commands in one batch: one for each of the robots on the field
 
 
 JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.command, passed unchanged): q = joint "
@@ -32,7 +33,7 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
 def schema(entities, open_control: bool = False) -> dict:
     """The low level's command types for a seat commanding `entities` (its robots' roles now); with open_control also
     joints (open robot control: OpenArbiter.command)."""
-    ents = list(entities) or ["batter"]
+    ents = list(entities) or ["b1"]
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots (its role)"}
     rows = {"type": "rows", "max_rows": MAX_ROWS}
     plan = {"q": {**rows, "unit": "rad", "doc": "one row of joint targets per 10 ms control step (each held for its "
@@ -80,9 +81,10 @@ def schema(entities, open_control: bool = False) -> dict:
             "drop_bat": {"entity": ent, "k0": {"type": "integer", "default": None,
                                                "doc": "optional: the control step the hands let go (now if past)"}},
             "align": {"stations": {"type": "rows", "max_rows": 3, "unit": "m",
-                                   "doc": "[[x, y], ...]: fielder1-3's stations from the next pitch on (fair, at least "
-                                          "the pitching distance from home)"}},
-            "batch": {"cmds": {"type": "list", "doc": "up to 4 of these commands, applied in order at one step"}}}
+                                   "doc": "[[x, y], ...]: first's, short's and centre's stations from the next pitch on "
+                                          "(fair, at least the pitching distance from home)"}},
+            "batch": {"cmds": {"type": "list", "doc": f"up to {MAX_BATCH} of these commands, applied in order at one "
+                                                      "step"}}}
 
 
 def numbers(v, what, rows=False):
@@ -203,12 +205,12 @@ class PlanLayer(LowLayer):
         if kind == "align":
             st = numbers(body.get("stations"), "stations", rows=True)
             if np.shape(st) != (3, 2) or set(body) - {"type", "stations"}:
-                raise Refused("align takes stations: three [x, y] (fielder1-3)")
+                raise Refused("align takes stations: three [x, y] (first, short, centre)")
             return {"type": "align", "stations": st}
         if kind == "batch":
             cmds = body.get("cmds")
-            if not isinstance(cmds, list) or not 0 < len(cmds) <= 4 or set(body) - {"type", "cmds"}:
-                raise Refused("batch takes cmds: 1 to 4 commands")
+            if not isinstance(cmds, list) or not 0 < len(cmds) <= MAX_BATCH or set(body) - {"type", "cmds"}:
+                raise Refused(f"batch takes cmds: 1 to {MAX_BATCH} commands")
             if any(not isinstance(c, dict) or c.get("type") == "batch" for c in cmds):
                 raise Refused("a batch's commands are commands (no batch)")
             return {"type": "batch", "cmds": [self.parse(seat, c, match, ctx) for c in cmds]}

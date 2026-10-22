@@ -3,6 +3,8 @@
     python3 calibrate.py swing HEIGHT Y [GENERATIONS] [WORKERS] [START.json]  # a swing into swings.json
     python3 calibrate.py throw-base hand [GENERATIONS] [WORKERS]   # the throw's base motion (throws.json)
     python3 calibrate.py throws hand|fielder [WORKERS]             # its grid (the pitcher's, a fielder's)
+    python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
+    python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
     python3 calibrate.py stands                                    # the placed robots' stances (robots.STANDS)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
 
@@ -390,6 +392,11 @@ SIDES = {"hand": {"cols": TJ, "el": (6.0, 20.0), "z": (0.6, 1.2), "turn": 60.0, 
                   "tilts": np.linspace(-0.6, 0.1, 15), "yaws": np.r_[np.linspace(-1.0, -0.25, 16), YAWS],
                   "at": ((0.0, 0.0), (0.37, 0.21))}}   # placed at both (their float sums differ): a motion that
 #                                                      stands at one and falls at the other is kept by neither
+REFINE = {"hand": {"scales": np.arange(0.625, 1.0001, 0.025), "tilts": np.arange(-0.425, -0.0249, 0.0125),
+                   "yaws": np.arange(-0.975, 0.1251, 0.025)}}
+# the pitch's grid refined for the 6.5 m rubber (baseball-g1-3): from it only about 190 of the table's 52 000 releases
+# crossed near the zone, their nearest 8-12 cm from a corner's aim at 8 m/s; the cells about them (8-10.5 m/s, the
+# waist pitched 0-0.43 rad back, turned 1 rad right to 0.13 left) at half or a quarter of the grid's steps
 SIDES["fielder"] = {**SIDES["hand"], "fielder": True, "legs": None, "at": ((0.0, 0.0),),
                     "yaws": np.r_[np.linspace(-1.2, -0.3, 8), YAWS, np.linspace(0.3, 1.2, 8)],
                     "scales": np.linspace(0.4, 1.0, 13)}   # from a fielder's start, on the walking policy (it throws in
@@ -637,6 +644,65 @@ def optimise_throw(side: str, gens: int, workers: int, seed: int = 1):
         json.dump(table, f, separators=(",", ":"))
 
 
+def throw_cells_part(side: str, part: int, parts: int, workers: int, out: str):
+    """Part `part` of `parts` of side's REFINE grid (the cells not in its table yet) measured into `out` (JSON: the
+    kept cells and the rejected): a job of an array (calibrate.py throws-part; merged by throws-merge)."""
+    import multiprocessing as mp
+    with open(throwing.PATHS["hand"]) as f:
+        table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
+    have = {(c["scale"], c["tilt"], c["yaw"]) for c in table["cells"]}
+    G = REFINE[side]
+    jobs = [(round(float(s), 4), round(float(t), 4), round(float(y), 4), table) for s in G["scales"]
+            for t in G["tilts"] for y in G["yaws"]]
+    jobs = [j for j in jobs if j[:3] not in have][part::parts]
+    with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
+        cells = pool.map(_throw_cell, jobs)
+    with open(out, "w") as f:
+        json.dump({"cells": [c for c in cells if c.get("ok")],
+                   "rejected": [{k: c.get(k) for k in ("scale", "tilt", "yaw", "force_n", "depth_m", "zmin",
+                                                       "overspeed", "why")} for c in cells if not c.get("ok")]},
+                  f, separators=(",", ":"))
+    print(len(jobs), "cells measured into", out)
+
+
+def merge_throw_cells(side: str, parts: list):
+    """The cells measured by throws-part added to side's table (its base motion and its cells kept), each keeping
+    only its safe releases that a pitcher on the rubber (field.MOUND) sends within NEAR_ZONE of the zone (the refined
+    grid is for the pitch: the rest would only grow the file)."""
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    have = {(c["scale"], c["tilt"], c["yaw"]) for c in table["cells"]}
+    new = []
+    for p in parts:
+        with open(p) as f:
+            got = json.load(f)
+        for c in got["cells"]:
+            if (c["scale"], c["tilt"], c["yaw"]) not in have:
+                new.append(c)
+                have.add((c["scale"], c["tilt"], c["yaw"]))
+        table.setdefault("rejected", []).extend(got["rejected"])
+    X = throwing._crossings(F.MOUND[:2], F.MOUND[2], {"cells": new, "side": side})
+    y, z = X["cross"][:, 0], X["cross"][:, 1]
+    near = (np.abs(y) <= NEAR_ZONE[0]) & (z >= NEAR_ZONE[1]) & (z <= NEAR_ZONE[2])
+    keep: dict = {}
+    for (ci, si), ok in zip(X["ref"], near):
+        if ok:
+            keep.setdefault(ci, []).append(si)
+    added = 0
+    for ci, sis in keep.items():
+        c = new[ci]
+        S = np.asarray(c["samples"], float).reshape(-1, throwing.COLUMNS[side])
+        table["cells"].append({**c, "samples": S[sorted(sis)].tolist()})
+        added += 1
+    table["cells"].sort(key=lambda c: (c["scale"], c["tilt"], c["yaw"]))
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    print(added, "cells added (of", len(new), "measured):", len(table["cells"]), "in all")
+
+
+NEAR_ZONE = (0.6, -0.2, 1.3)                    # m: |y| and z from, to where a kept release crosses the zone's plane
+
+
 def calibrate_throws(side: str, workers: int):
     """Side's grid (its scales x tilts x yaws: SIDES) into its table (its base motion kept); cells beyond a limit left
     out."""
@@ -838,6 +904,12 @@ if __name__ == "__main__":
         sys.exit()
     if kind == "throws":
         calibrate_throws(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 4)
+        sys.exit()
+    if kind == "throws-part":                  # throws-part hand PART PARTS WORKERS OUT.json (an array's job)
+        throw_cells_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        sys.exit()
+    if kind == "throws-merge":                 # throws-merge hand OUT.json ...
+        merge_throw_cells(sys.argv[2], sys.argv[3:])
         sys.exit()
     if kind == "throw-base":
         optimise_throw(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 100,

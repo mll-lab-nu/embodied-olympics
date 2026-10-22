@@ -1,28 +1,36 @@
-"""The field (MLB Official Baseball Rules 2026, rule 2, scaled to the G1: deviation D1). Pure constants and geometry.
+"""The field (Little League Baseball, Major Division (ages 9-12), 2026, after MLB Official Baseball Rules 2026 rule 2,
+scaled to the G1 by time ratios: deviation D1). Pure constants and geometry.
 
 Frame: the origin on the ground at home plate's back point (its apex), +x from home towards second base (centre
-field), +y towards third base, z up. The diamond is the MLB one times SCALE, chosen for the fielders' time to the ball
-and to first base; the pitching distance is set by the batter's reaction time (D1); the plate, the batter's box, the
-bases and the strike zone keep their size (they are about the body, not the speed).
+field), +y towards third base, z up. The base path is set by the time ratio of a runner's trip to first and a routine
+ground ball's defence (Little League's, at the G1's safe 2.0 m/s); the pitching distance by Little League's flight time
+(the same time: the same drop under gravity); the backstop scaled with the base path; the plate, the batter's box,
+the bases and the strike zone keep their size (they are about the body, not the speed). Flat ground (no mound).
 """
 from __future__ import annotations
 
 import math
 
-SCALE = 0.3646                                  # the diamond's scale: 10.0 m / 27.43 m (OBR 2.01: 90 ft)
-BASE = 10.0                                     # m: home to first, first to second, ... (the bases' back corners;
-                                                # chosen for the fielders' time to the ball and to first base, D1)
-PITCH = 4.0                                     # m: the pitcher's plate's front edge to the plate's apex (D1: set by the
-                                                # batter's reaction time, not the scale: OBR 2.01 60.5 ft x SCALE = 5.4)
+LL_BASE, LL_PITCH = 18.288, 14.021              # m: Little League Majors' base path (60 ft) and pitching distance (46 ft)
+BASE = 12.0                                     # m: home to first, first to second, ... (the bases' back corners; the
+                                                # runner's time to first over a routine ground ball's defence time as
+                                                # Little League's, about 1.25, at 2.0 m/s: D1)
+SCALE = BASE / LL_BASE                          # the diamond's scale (0.656)
+PITCH = 6.5                                     # m: the pitcher's plate's front edge to the plate's apex (D1: Little
+                                                # League's flight time, 14.02 m at about 22 m/s, 0.64 s, at the G1's
+                                                # 10 m/s; not the scale: 46 ft x SCALE = 9.2 m)
 RUBBER = (0.61, 0.15)                           # m: the pitcher's plate, wide x deep (OBR 2.02: 24 x 6 in), flat ground
 PLATE_W = 0.432                                 # m: home plate's front edge (OBR 2.02: 17 in)
 PLATE_FRONT = 0.431                             # m: the apex to the front edge (8.5 in + the 12 in sides' run)
 BAG = 0.381                                     # m: a base's side (OBR 2.03: 15 in)
-FENCE = 20.6                                    # m: the outfield fence's radius from the apex (scaled with the
-                                                # bases, D1)
+FENCE = 25.0                                    # m: the outfield fence's radius from the apex (a G1's batted ball
+                                                # leaves at about 20 m/s and carries about 25 m: a start, to be tuned
+                                                # to Little League's share of home runs, D1)
 FENCE_H = 1.0                                   # m: its height
-BACKSTOP = -1.6                                 # m: the backstop net's x (it stands in for the catcher, D2)
+BACKSTOP = -5.0                                 # m: the backstop net's x (Little League about 25 ft x SCALE)
 BACKSTOP_H = 2.5
+NET_HALF = 3.0                                  # m: the net's half width (scene.py; scenery.NET_HALF draws the stands
+                                                # beside it)
 LINE_W = 0.05                                   # m: the foul lines and the boxes' chalk
 
 # the strike zone as MLB's automated ball-strike system (2026) draws it: from 27 % to 53.5 % of the batter's height
@@ -37,9 +45,15 @@ BOX_IN, BOX_OUT = PLATE_W / 2 + 0.152, PLATE_W / 2 + 0.152 + 1.219      # its li
 BOX_X = (PLATE_FRONT / 2 - 0.914, PLATE_FRONT / 2 + 0.914)              # its lines' x
 BATTER_SPOT = (0.15, 0.47, -math.pi / 2)        # the batter's pelvis (x, y, facing): its swings' contacts over the plate
 MOUND = (PITCH + 0.25, 0.0, math.pi)            # the pitcher's pelvis: just behind the rubber, facing home
+CATCHER = (-0.85, -0.35, 0.0)                   # the catcher's pelvis: in the catcher's box (OBR 5.02(a)) on its
+                                                # first-base side, clear of the right-handed batter's swing (the
+                                                # platform's swings sweep the bat to x = -0.63 at y = 0.1-0.5), its
+                                                # glove (left) hand towards the plate's line, facing the pitcher
+CATCHER_BOX = (-PLATE_FRONT / 2 - 2.438, BOX_X[0], 0.546)   # its x from, x to (the batter's box's back line) and half
+                                                # width (OBR 2.01: 43 in wide, 8 ft from the plate's middle)
 
-# where a fielder may stand at the pitch (D11, after OBR 5.02(c): fair territory; clear of the bases and the base paths
-# so that the batter-runner passes without touching it: two G1 half widths and a margin)
+# where a fielder (first, short, centre) may stand at the pitch (D11, after OBR 5.02(c): fair territory; clear of the
+# bases and the base paths so that a runner passes without touching it: two G1 half widths and a margin)
 MIN_HOME = PITCH                                # m: from the plate's apex (none in front of the pitcher's plate)
 BAG_CLEAR = 1.0                                 # m: from every base's centre
 PATH_CLEAR = 0.6                                # m: from the base paths (home-first-second-third-home)
@@ -96,13 +110,43 @@ def station_problem(x: float, y: float) -> str | None:
 
 
 def default_stations() -> list[tuple[float, float]]:
-    """The fielders' default stations (fielder1-3): fielder1 a first baseman, beside the first-second base path 0.15
-    of the way from first (it covers the bag at once); fielder3 beside the second-third path a third of the way from
-    third; fielder2 behind second base; each a metre clear of the paths."""
-    (x1, y1), (x2, y2) = base_xy(1), base_xy(2)
+    """The fielders' default stations (first, short, centre): the first baseman beside the first-second base path
+    0.15 of the way from first (it covers the bag at once), the shortstop beside the second-third path 0.4 of the way
+    from second, the centre fielder deep behind second; each a metre clear of the paths."""
+    (x1, y1), (x2, y2), (x3, y3) = base_xy(1), base_xy(2), base_xy(3)
     out = 1.0 / math.sqrt(2)                    # the outward normal of the first-second path: (1, -1) / sqrt 2
+    first = (x1 + 0.15 * (x2 - x1) + out, y1 + 0.15 * (y2 - y1) - out)
+    short = (x2 + 0.4 * (x3 - x2) + out, y2 + 0.4 * (y3 - y2) + out)
+    return [first, short, (x2 + 4.5, 0.0)]
 
-    def beside(f):                              # beside the first-second path, f of the way from first
-        return x1 + f * (x2 - x1) + out, y1 + f * (y2 - y1) - out
-    first, short = beside(0.15), beside(0.35)
-    return [first, (x2 + 1.5, 0.0), (short[0], -short[1])]
+
+def infield(x: float, y: float, margin: float = 1.0) -> bool:
+    """Is the ground point (x, y) in the infield: the diamond (home, first, second, third) and `margin` around it?"""
+    c = math.cos(math.pi / 4)
+    u, v = (x - y) * c, (x + y) * c             # along the first-base line, along the third-base line
+    return -margin <= u <= BASE + margin and -margin <= v <= BASE + margin
+
+
+def near_home(x: float, y: float) -> bool:
+    """The catcher's ground round the plate (inside the backstop): with the infield, where a held ball ends a play."""
+    return x >= BACKSTOP and math.hypot(x - PLATE_FRONT / 2, y) <= -BACKSTOP + 0.5
+
+
+def in_catcher_box(x: float, y: float, margin: float = 0.2) -> bool:
+    """Is a catcher's pelvis at (x, y) in the catcher's box (its feet: `margin` round it for a squat's lean)?"""
+    x0, x1, hw = CATCHER_BOX
+    return x0 - margin <= x <= x1 + margin and abs(y) <= hw + margin
+
+
+def in_play_area(x: float, y: float) -> bool:
+    """Is the ground point (x, y) inside the playing field: before the backstop, inside the fence, and in foul
+    territory short of the stands (the line from the net's ends to the foul poles)? A ball leaving it is out of play."""
+    if x < BACKSTOP or (fair(x, y) and math.hypot(x, y) >= FENCE):
+        return False
+    pole = FENCE / math.sqrt(2)
+    ax, ay, bx, by = BACKSTOP, NET_HALF, pole, pole
+    for s in (1.0, -1.0):                       # the stand line on each side: inside it (the field's side)?
+        cross = (bx - ax) * (s * y - ay) - (by - ay) * (x - ax)
+        if cross > 0:
+            return False
+    return True

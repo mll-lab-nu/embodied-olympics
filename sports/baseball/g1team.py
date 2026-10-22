@@ -10,7 +10,9 @@ library's OpenArbiter (bodies/control/opencontrol.py: the platform's fixed gains
 optional service) and it also takes joints (OpenArbiter.command, passed unchanged). The high level and the scripted
 team lower each intent to one walk_plan (Players.lower: the rows joined from where the targets are, their speeds and the upper body's gravity and velocity
 torques with the implement fed forward). Placing a robot stands it in the walking policy's stance with its upper body at its role's
-ready pose (the library's rig.place) and clears its plans: the walking policy stands it.
+ready pose (the library's rig.place) and clears its plans: the walking policy stands it. A parked robot (park: an
+offence slot not in the game now) stands frozen under the ground off the field: no arbiter, no walking policy, no motor
+torque, its joints and free joint held where they were put (freeze, after every physics step; no contacts: world.py).
 """
 from __future__ import annotations
 
@@ -123,7 +125,9 @@ class Players:
         self.pending: list = [None] * n                  # per player: (k0, a plan due) its arbiter takes later
         self.waiting = [Waiting() for _ in range(n)]     # per player: the commands waiting for their step (k0)
         self.refused: list = [None] * n                  # per player: (step, why) of its latest command refused late
-        self.gravity = [Gravity(R.role(i)) for i in range(n)]
+        grav = {r: Gravity(r) for r in {R.role(i) for i in range(n)}}
+        self.gravity = [grav[R.role(i)] for i in range(n)]   # one per role (a pure function of the joints)
+        self.parked: dict = {}                            # robot -> (qpos indices, qpos, dof indices): parked
         self.route: list = [None] * n                    # per player walking to a goal: [the goal, a detour point,
                                                          # the step of the next check]
         self.k = 0                                        # the control step (the world advances it)
@@ -196,7 +200,32 @@ class Players:
         self.log_from[i] = 0
         self.plans[i] = self.pending[i] = self.refused[i] = None
         self.waiting[i] = Waiting()
+        self.parked.pop(i, None)
         mujoco.mj_kinematics(self.m, d)
+
+    def park(self, i, x, y, depth: float):
+        """Robot i parked: placed standing at (x, y) `depth` under the ground, its motors' torques zero, frozen there
+        (freeze) until it is placed again; its owner log so far kept."""
+        self.place(i, x, y, 0.0, stand=False)
+        r, arb, d = self.rigs[i], self.arbs[i], self.data
+        d.qpos[r.fqadr + 2] -= depth
+        q, v = np.r_[r.fqadr:r.fqadr + 7, arb.qadr], np.r_[r.fvadr:r.fvadr + 6, arb.vadr]
+        d.qvel[v] = 0.0
+        d.ctrl[arb.aid] = 0.0
+        arb.act.tau = np.zeros_like(arb.act.tau)
+        self.parked[i] = (q, d.qpos[q].copy(), v)
+        mujoco.mj_kinematics(self.m, d)
+
+    def freeze(self):
+        """The parked robots back where they were put, still (after each physics step: gravity moved them by a few
+        micrometres)."""
+        d = self.data
+        for q, q0, v in self.parked.values():
+            d.qpos[q] = q0
+            d.qvel[v] = 0.0
+
+    def active(self, i) -> bool:
+        return i not in self.parked
 
     # ------------------------------------------------------------------ state
     def own(self, i) -> dict:
@@ -264,7 +293,7 @@ class Players:
                                                                  "why": self.refused[i][1]}, **self.open_state(i)}
 
     def fallen(self, i) -> bool:
-        return bool(self.data.xpos[self.pelvis[i]][2] < R.FALL_Z)
+        return i not in self.parked and bool(self.data.xpos[self.pelvis[i]][2] < R.FALL_Z)
 
     def upright(self, i) -> bool:
         """Standing or walking again (RoboCup's 'standing or walking posture'): the pelvis high, the trunk upright."""
@@ -482,7 +511,7 @@ class Players:
 
     def memory(self) -> list:
         """The players' control for a state hash: each one's arbiter, walk_plan and waiting plan."""
-        return [[[round(float(x), 6) for x in self.arbs[i].memory()],
+        return [None if i in self.parked else [[round(float(x), 6) for x in self.arbs[i].memory()],
                  None if self.plans[i] is None else self.plans[i].memory(),
                  None if self.pending[i] is None else self.pending[i][0],
                  self.waiting[i].memory(),
@@ -497,6 +526,8 @@ class Players:
         observation), the walk_plans' walking and arm parts, then each arbiter's step."""
         d = self.data
         for i in range(self.n):
+            if i in self.parked:
+                continue
             for cmd in self.waiting[i].due(self.k):     # the commands whose step has come
                 why = self.take(i, cmd)
                 if why is not None and cmd["type"] == "plan" and why.startswith("one plan per"):
@@ -520,7 +551,9 @@ class Players:
         physics step (its rig's and its implement's Monitor; the arbiter drives the motors without the rig's apply, which
         would feed it) and every arbiter's motor torques."""
         d = self.data
-        for arb, tool in zip(self.arbs, self.tool_col):
+        for i, (arb, tool) in enumerate(zip(self.arbs, self.tool_col)):
+            if i in self.parked:
+                continue
             arb.rig.selfcol.update(d)
             tool.update(d)
             arb.apply(d, sub)

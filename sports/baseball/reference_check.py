@@ -38,13 +38,13 @@ class _Recorded:
         return self.match
 
 
-def _counts(log: list, seat: str) -> dict:
+def _counts(pitches: list, seat: str) -> dict:
     """Playability: the seat's pitches not called a ball (strikes, fouls, balls in play), its pitches seen put in
-    play."""
-    pitched = [e for e in log if e["batting"] != seat]
-    batted = [e for e in log if e["batting"] == seat]
-    return {"pitches not called a ball": [sum(e["call"] not in ("ball", "hbp") for e in pitched), len(pitched)],
-            "pitches put in play": [sum(e["reached"] is not None for e in batted), len(batted)]}
+    play (match.Baseball.pitches)."""
+    pitched = [e for e in pitches if e["batting"] != seat]
+    batted = [e for e in pitches if e["batting"] == seat]
+    return {"pitches not called a ball": [sum(e.get("result") not in ("ball", "hbp") for e in pitched), len(pitched)],
+            "pitches put in play": [sum(e.get("result") == "in_play" for e in batted), len(batted)]}
 
 
 def reference_match(format: str, level, seed: int, perception: str) -> dict:
@@ -63,4 +63,4 @@ def reference_match(format: str, level, seed: int, perception: str) -> dict:
         raise RuntimeError(f"the match did not finish: {r}")
     sc = r["scores"]
     them = sc["opponent"] if format == "single" else sc["B"]
-    return {"won": r["winner"] == "A", "scores": [sc["A"], them], "report": _counts(sport.match.log, "A")}
+    return {"won": r["winner"] == "A", "scores": [sc["A"], them], "report": _counts(sport.match.pitches, "A")}

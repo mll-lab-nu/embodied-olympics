@@ -37,10 +37,10 @@ R_BALL = 0.0368
 ZONE_X = 0.2155                         # the strike zone's plane (the plate's middle)
 ZONE_Y = 0.216 + R_BALL                 # |y| within it
 ZONE_Z = (0.356 - R_BALL, 0.706 + R_BALL)
-RUBBER_X = 4.0                          # the pitcher's plate's front edge
-FIRST = np.array([7.071, -6.802])
+RUBBER_X = 6.5                          # the pitcher's plate's front edge
+FIRST = np.array([8.485, -8.216])
 LINE, FAIR = np.array([1.0, -1.0]) / math.sqrt(2), np.array([1.0, 1.0]) / math.sqrt(2)   # along the first-base line
-FIELDERS = ("pitcher", "fielder1", "fielder2", "fielder3")
+FIELDERS = ("pitcher", "first", "short", "centre")   # the catcher stays in its box
 
 # ------------------------------------------------------------------------------------------- the player's own choices
 CONTACT_X = 0.28                        # m: where a swing's sweet spot meets the pitch's line, on average (the swings'
@@ -49,7 +49,7 @@ SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact,
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
 MARGIN = (0.02, 0.08)                   # m outside the zone it still swings at (two strikes: the second)
-PITCH_SPEEDS = (7.5, 8.5)               # m/s
+PITCH_SPEEDS = (9.0, 10.0)              # m/s (from the 6.5 m rubber)
 PITCH_AIM = (-0.05, 0.53)               # (y, z) at the zone's plane: its middle, a little away from the batter
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
 GAIN = 0.5                              # of a pitch's seen miss corrected in the next aim
@@ -61,10 +61,11 @@ SCOOP_AT = (0.40, 0.30)                 # m: crouched, the ball the glove takes 
                                         # skill's contract)
 RELEASE_AT = (0.21, -0.20, 0.67)        # m: a throw's release (forward, left of the pelvis, up: the throw's contract)
 THROW_S = 2.06                          # s from a fielder's throw's command to its release (the set, the throw)
-THROW_AZ = 33.7                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
+THROW_AZ = 36.0                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
 RUN_BAG = 2.5                           # m: a holder this near first runs the ball there
 THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
 THROW_FACE = 0.25                       # rad: the holder faces the coverer within this before it throws
+BASES = {1: (16.971, 0.0), 2: (8.485, 8.216), 3: (0.2155, 0.0)}   # the base after 1st, 2nd, 3rd (a forced runner's)
 COVER = FIRST + 0.6 * FAIR              # the coverer's spot (inside the bag); the runner's: through the bag
 RUN_TO = FIRST + 1.5 * LINE - 0.3 * FAIR
 RESEND = 0.3                            # m: a move or scoop target that moved this much is sent again
@@ -174,7 +175,7 @@ class Eye:
     taken nearer the plate than FIRST_X, clear of the pitcher's hand and past D9's scatter (at the release the ball's
     spot and the hand's paired into points 0.3-0.5 m off)."""
     EXACT = False
-    FIRST_X = 3.9
+    FIRST_X = 6.3
 
     def __init__(self, spec):
         self.cams = {c["name"]: Cam(c) for c in spec.get("cameras", []) if c.get("name") in FIXED}
@@ -366,7 +367,7 @@ class Reference:
             return self.bat(g, t, stage)
         if stage == "ready" and self.pitched is None:
             return self.pitch(robots.get("pitcher"), g)
-        if stage == "play":
+        if stage == "play" and g.get("batted") in ("air", "fair"):
             return self.field(robots, p, t)
         return None
 
@@ -428,9 +429,14 @@ class Reference:
                 y, z = float(meet[1][1]), float(meet[1][2])
             return {"type": "swing", "t": round(float(t_c), 3), "height": float(np.clip(z, 0.3, 0.8)),
                     "y": float(np.clip(y, -0.4, 0.4))}
-        if stage == "play" and not self.sent.get("run"):
-            self.sent["run"] = True
-            return move("batter", RUN_TO, -math.pi / 4)
+        if stage == "play":                 # the runners: the batter-runner through first, a forced runner on
+            for r in g.get("runners") or []:
+                if r["base"] == 0 and not self.sent.get(("run", r["name"])):
+                    self.sent[("run", r["name"])] = True
+                    return move(r["name"], RUN_TO, -math.pi / 4)
+                if r["forced"] and 1 <= r["base"] <= 3 and not self.sent.get(("run", r["name"])):
+                    self.sent[("run", r["name"])] = True
+                    return move(r["name"], BASES[r["base"]])
         return None
 
     # ------------------------------------------------------------------ pitching
@@ -654,13 +660,13 @@ class OpenReference:
         if a is None:
             return None
         if a["type"] in ("pitch", "swing"):
-            role = "pitcher" if a["type"] == "pitch" else "batter"
             st = view.get("state") or {}
+            role = "pitcher" if a["type"] == "pitch" else (st.get("game") or {}).get("batter")   # the batter: b1-b5
             me = (st.get("robots") or {}).get(role)
             if me is None or "step" not in st:
                 return None
             state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3), "k": int(st["step"])}
-            args = (a["speed"], a["elevation"], a["azimuth"]) if role == "pitcher" else (a["t"], a["height"], a["y"])
+            args = (a["speed"], a["elevation"], a["azimuth"]) if a["type"] == "pitch" else (a["t"], a["height"], a["y"])
             return entity_of(self.skill.call(a["type"], *args, state=state), role)
         if a["type"] == "move":
             return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],
@@ -686,8 +692,8 @@ class Random:
                         "height": float(self.g.uniform(0.35, 0.7)), "y": float(self.g.uniform(-0.2, 0.2))}
             return None
         if g.get("stage") == "ready":
-            return {"type": "pitch", "speed": float(self.g.uniform(7.0, 10.0)),
-                    "elevation": float(self.g.uniform(-2.0, 8.0)),
+            return {"type": "pitch", "speed": float(self.g.uniform(8.0, 10.5)),
+                    "elevation": float(self.g.uniform(2.0, 14.0)),
                     "azimuth": float((self.g.uniform(-4, 4) + 360.0) % 360.0 - 180.0)}
-        role = FIELDERS[int(self.g.integers(1, 4))]
-        return move(role, (self.g.uniform(4, 14), self.g.uniform(-6, 6)))
+        role = ("first", "short", "centre")[int(self.g.integers(0, 3))]
+        return move(role, (self.g.uniform(8, 20), self.g.uniform(-8, 8)))

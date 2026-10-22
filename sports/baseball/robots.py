@@ -1,12 +1,17 @@
-"""The players: five of the robot library's Unitree G1 (bodies/unitree_g1: MuJoCo Menagerie's model, its 29 motors on
+"""The players: nine of the robot library's Unitree G1 (bodies/unitree_g1: MuJoCo Menagerie's model, its 29 motors on
 the library's servo, its self-collision pairs; the legs walked by the walking policy WALKER), as MJCF.
 
-Robot 0 bats; robots 1-4 field (1 pitches). The physics model is the same for every half-inning: the batting team
-commands robot 0, the fielding team robots 1-4 (deviation D2).
-- The batter's bat (a youth bat, D7) is a free body held by both hands: a `weld` to the left (bottom) hand at the knob,
-  a `connect` from the right palm on the handle. Dropping the bat lets both go (the bat falls); the next plate
-  appearance puts it back in the hands (world.py). Its self-collision pairs are planned with the bat in the left hand
-  (bat_pairs), the right hand excluded (it wraps the handle).
+Five a side (deviation D2). The physics model is the same every half-inning: robots DEFENCE are the fielding side's
+(the pitcher, the catcher, the first baseman, the shortstop, the centre fielder: each a youth glove on the left hand
+and the Dex3-1 throwing hand on the right), robots OFFENCE the batting side's slots (the batter with the bat and up to
+three runners): a lineup member takes a slot while it bats or is on base; out, scored or not yet up, a slot is parked
+off the field (world.py). Robot 0 is an offence slot and robot 1 the pitcher, so that the small worlds of the
+calibrations (the first n robots: the batter, then the pitcher, then the fielders) are the match's robots.
+- The batter's bat (a youth bat, D7) is a free body held by both hands of the slot that bats: a `weld` to its left
+  (bottom) hand at the knob, a `connect` from its right palm on the handle (one pair of equalities per offence slot,
+  the batter's active). Dropping the bat lets both go (the bat is taken off the field); the next plate appearance
+  puts it in the next batter's hands (world.py). Its self-collision pairs with each offence slot are planned with the
+  bat in that slot's left hand (bat_pairs), the right hand excluded (it wraps the handle).
 - A fielder's left hand wears a youth glove (D7: a body welded to the wrist over the robot's own hand: its leather
   back, thumb and finger walls and web round a pocket open on the palm's side, the site `<p>pocket` at its middle, its
   z the opening's normal; catching: hands.py), its right hand is the Dex3-1 stand-in of basketball's D18 (a massless
@@ -27,9 +32,11 @@ from bodies.control.arbiter import layout
 B = load_body("unitree_g1")
 JOINTS = layout(B)[0]                        # the arbiter's order: legs (left, right), waist, left arm, right arm
 WALKER = "agile"                             # the walking policy (rig walker=): AGILE drifts least standing (D6)
-N = 5
-BATTER, PITCHER, FIELDERS = 0, 1, (2, 3, 4)
-DEFENCE = (PITCHER,) + FIELDERS
+N = 9
+BATTER, PITCHER, FIELDERS, CATCHER = 0, 1, (2, 3, 4), 5   # robot 0: the first offence slot (the batter of the small
+OFFENCE = (BATTER, 6, 7, 8)                              # worlds); FIELDERS: first, short, centre (stationed: align)
+DEFENCE = (PITCHER, *FIELDERS, CATCHER)
+POSITIONS = {PITCHER: "pitcher", CATCHER: "catcher", 2: "first", 3: "short", 4: "centre"}   # the fielding entities
 PELVIS_Z = 0.690                             # m: the pelvis standing on AGILE (it stands at 0.67-0.71 m)
 HEAD_PITCH = 0.25                            # rad: the head cameras' tilt down (the library's default 0.6 looks at feet)
 FALL_Z, FALL_TILT = 0.25, math.radians(60)   # fallen: the pelvis below FALL_Z, the trunk tilted beyond FALL_TILT, or
@@ -62,7 +69,7 @@ GRIPPED = {"bodies": ["right_wrist_yaw_link", "bat"],          # names without t
 TAKES = {"bodies": ["right_wrist_yaw_link", "glove"],
          "reason": "the throwing hand reaches into the glove to take the ball (the set position, hands.TRANSFER_R)"}
 BAT_RGBA = "0.78 0.6 0.38 1"
-JERSEY = {BATTER: "0.13 0.22 0.5 1", PITCHER: "0.62 0.12 0.14 1"}   # the batter navy, the fielders red (by role:
+JERSEY = {BATTER: "0.13 0.22 0.5 1", PITCHER: "0.62 0.12 0.14 1"}   # the offence navy, the defence red (by role:
 JERSEY_PARTS = ("pelvis", "torso_link", "hip_roll", "hip_yaw", "knee")   # the model is the same every half-inning)
 NONE = 'contype="0" conaffinity="0"'
 LEATHER, LACE, POCKET_RGBA = "0.71 0.47 0.25 1", "0.36 0.21 0.10 1", "0.55 0.35 0.18 1"   # saddle tan
@@ -123,10 +130,10 @@ STANDS = {  # the stances placed robots stand in (calibrate.py stands: the walki
 
 
 def stance(i: int) -> dict:
-    """Robot i's placed stance (STANDS): the batter's and the pitcher's shallow (held at the pitch: handing the legs
-    back from deeper throws the robot up), a fielder's its ready crouch (on the walking policy: its glove reaches
-    low)."""
-    return STANDS["batter" if i == BATTER else "pitcher" if i == PITCHER else "fielder"]
+    """Robot i's placed stance (STANDS): an offence robot's (the batter's, a runner's) and the pitcher's shallow (held
+    at the pitch: handing the legs back from deeper throws the robot up), a fielder's and the catcher's its ready
+    crouch (on the walking policy: its glove reaches low)."""
+    return STANDS["batter" if i in OFFENCE else "pitcher" if i == PITCHER else "fielder"]
 
 
 def placed_pose(i: int) -> tuple:
@@ -139,8 +146,9 @@ def prefix(i: int) -> str:
 
 
 def role(i: int) -> int:
-    """Robot i's role: BATTER or PITCHER (fielders field like the pitcher)."""
-    return BATTER if i == BATTER else PITCHER
+    """Robot i's role: BATTER (an offence slot: no glove; the bat while it bats) or PITCHER (a defence robot: the glove
+    and the throwing hand; the fielders and the catcher field like the pitcher)."""
+    return BATTER if i in OFFENCE else PITCHER
 
 
 def tool_tag(i: int) -> str:
@@ -161,10 +169,12 @@ def _bat_masses() -> tuple[float, float, float]:
     return rest - mb, mt, mb
 
 
-def bat_body(p: str, pos=(0.0, 0.0, 0.0), quat=(1.0, 0.0, 0.0, 0.0), free: bool = True) -> ET.Element:
-    """Batter p's bat as a body (free: with its free joint), named <p>bat: its axis along the body's -z from the knob
-    at z = grip_left (the left palm's point) downwards; sites at the knob, the right hand's grip, the sweet spot, the
-    tip."""
+def bat_body(p: str, pos=(0.0, 0.0, 0.0), quat=(1.0, 0.0, 0.0, 0.0), free: bool = True,
+             parts: str | None = None) -> ET.Element:
+    """The bat as a body (free: with its free joint), named <p>bat, its geoms and sites <parts>bat_* (default p): its
+    axis along the body's -z from the knob at z = grip_left (the left palm's point) downwards; sites at the knob, the
+    right hand's grip, the sweet spot, the tip."""
+    q = p if parts is None else parts
     def z(s):                                                      # the bat's z of the point s from the knob
         return BAT["grip_left"] - s
     geoms = []
@@ -172,9 +182,9 @@ def bat_body(p: str, pos=(0.0, 0.0, 0.0), quat=(1.0, 0.0, 0.0, 0.0), free: bool 
         r = BAT["r"][name]
         a0 = s0 + (r if s0 == 0.0 else 0.0)                          # the capsules' caps inside the bat's ends
         a1 = s1 - (r if s1 == BAT["length"] else 0.0)
-        geoms.append(f'<geom name="{p}bat_{name}" type="capsule" fromto="0 0 {z(a0):.5f} 0 0 {z(a1):.5f}" '
+        geoms.append(f'<geom name="{q}bat_{name}" type="capsule" fromto="0 0 {z(a0):.5f} 0 0 {z(a1):.5f}" '
                      f'size="{r}" mass="{mass:.5f}" rgba="{BAT_RGBA}" {NONE}/>')
-    sites = "".join(f'<site name="{p}bat_{n}" pos="0 0 {z(s):.5f}" size="0.01"/>'
+    sites = "".join(f'<site name="{q}bat_{n}" pos="0 0 {z(s):.5f}" size="0.01"/>'
                     for n, s in (("knob", 0.0), ("rgrip", BAT["grip_right"]), ("sweet", SWEET),
                                  ("tip", BAT["length"])))
     joint = "<freejoint/>" if free else ""
@@ -182,12 +192,17 @@ def bat_body(p: str, pos=(0.0, 0.0, 0.0), quat=(1.0, 0.0, 0.0, 0.0), free: bool 
                          '</body>')
 
 
-def bat_equalities(p: str) -> list[ET.Element]:
-    """The batter's hands on the bat: the left palm welded to it (GRIP), the right palm connected to the handle."""
-    return [ET.fromstring(f'<weld name="{p}bat_left" body1="{p}left_wrist_yaw_link" body2="{p}bat" '
-                          f'relpose="{fmt(PALM)} {fmt(GRIP)}" solref="0.002 1"/>'),
-            ET.fromstring(f'<connect name="{p}bat_right" site1="{p}right_palm" site2="{p}bat_rgrip" '
-                          'solref="0.004 1"/>')]
+BAT_P = "r0_"                                # the bat's own prefix: the match's bat is r0_bat (robot 0's)
+
+
+def bat_equalities(p: str, active: bool = True) -> list[ET.Element]:
+    """Offence slot p's hands on the bat: the left palm welded to it (GRIP), the right palm connected to the handle
+    (inactive unless the slot bats)."""
+    on = "" if active else ' active="false"'
+    return [ET.fromstring(f'<weld name="{p}bat_left" body1="{p}left_wrist_yaw_link" body2="{BAT_P}bat" '
+                          f'relpose="{fmt(PALM)} {fmt(GRIP)}" solref="0.002 1"{on}/>'),
+            ET.fromstring(f'<connect name="{p}bat_right" site1="{p}right_palm" site2="{BAT_P}bat_rgrip" '
+                          f'solref="0.004 1"{on}/>')]
 
 
 def glove(p: str) -> ET.Element:
@@ -222,14 +237,14 @@ def _implement_pairs(root: ET.Element, p: str, names: set, tag: str, exclude=())
 
 
 def bat_pairs(root: ET.Element, p: str) -> SC.Plan:
-    """The bat's self-collision pairs with its batter's body, planned on a copy with the bat in the left hand (the
-    left hand holds it; the right hand wraps the handle: GRIPPED)."""
+    """The bat's self-collision pairs with offence slot p's body, planned on a copy with the bat in its left hand (the
+    left hand holds it; the right hand wraps the handle: GRIPPED); the pairs name the match's bat (<BAT_P>bat_*)."""
     t = copy.deepcopy(root)
     wb = t.find("worldbody")
-    wb.remove(next(b for b in wb.findall("body") if b.get("name") == p + "bat"))
+    wb.remove(next(b for b in wb.findall("body") if b.get("name") == BAT_P + "bat"))
     hand = next(b for b in t.iter("body") if b.get("name") == p + "left_wrist_yaw_link")
-    hand.append(bat_body(p, PALM, GRIP, free=False))
-    return _implement_pairs(t, p, {f"{p}bat_{k}" for k in BAT["s"]}, "selfcol_bat", [GRIPPED])
+    hand.append(bat_body(p, PALM, GRIP, free=False, parts=BAT_P))
+    return _implement_pairs(t, p, {f"{BAT_P}bat_{k}" for k in BAT["s"]}, "selfcol_bat", [GRIPPED])
 
 
 def dress(root: ET.Element, p: str, i: int) -> None:
@@ -259,9 +274,9 @@ def mount(root: ET.Element, i: int) -> None:
     B.mount(root, p, (0.0, 0.0, 0.0), 0.0, hand=None, head_pitch=HEAD_PITCH)
     dress(root, p, i)
     eq = root.find("equality")
-    if i == BATTER:
+    if role(i) == BATTER:
         SC.add_pairs(root, bat_pairs(root, p))
-        for el in bat_equalities(p):
+        for el in bat_equalities(p, active=i == BATTER):
             eq.append(el)
     else:
         SC.add_pairs(root, _implement_pairs(root, p, {p + g for g in (*GLOVE_GEOMS, "hand")}, "selfcol_hands", [TAKES]))

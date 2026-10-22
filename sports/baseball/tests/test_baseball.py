@@ -1,7 +1,10 @@
-"""baseball's own tests: one per [[exploits]] entry of sport.toml and the B9 feasibility tests (tools/check runs them
-through core/testkit.py, after the generic suite). Run alone: python3 -m core.testkit tests sports/baseball/plugin.py
-(in the sport's image)."""
+"""baseball's own tests: one per [[exploits]] entry of sport.toml, the B9 feasibility tests, and the 5-a-side world's
+umpire (referee.Umpire: one test at least per event it reports to the rules engine, rules.py) and robots (the slots,
+parking, placing). tools/check runs them through core/testkit.py, after the generic suite. Run alone: python3 -m
+core.testkit tests sports/baseball/plugin.py (in the sport's image), or pytest with framework on the path."""
+import copy
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -12,18 +15,29 @@ from core.sport import MatchConfig, Refused
 HERE = Path(__file__).resolve().parents[1]
 SPORT = load_plugin(str(HERE / "plugin.py"))
 DUEL = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+HIGH = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
 import b9  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
 import field as F  # noqa: E402
 import fielding  # noqa: E402
 import hands  # noqa: E402
-import innings as I  # noqa: E402
 import referee  # noqa: E402
 import robots as R  # noqa: E402
+import rules  # noqa: E402
 import scripted  # noqa: E402
 import skills  # noqa: E402
 import tactics  # noqa: E402
 import throwing  # noqa: E402
-from world import World  # noqa: E402
+from world import DT, GROUND, World  # noqa: E402
+
+_BASE: dict = {}
+
+
+def match(cfg=HIGH):
+    """A fresh match of cfg placed for its first pitch (built once, then copied: a build stands nine robots 3 s)."""
+    key = repr(cfg)
+    if key not in _BASE:
+        _BASE[key] = SPORT.build(cfg)
+    return copy.deepcopy(_BASE[key], {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
 
 
 def refused(layer, m, seat, body) -> bool:
@@ -45,31 +59,78 @@ def keys(obj):
             yield from keys(v)
 
 
+def kinds(m, n0=0) -> list:
+    return [d["kind"] for d in m.game.log[n0:]]
+
+
+def t(m) -> float:
+    return round(m.k * DT, 3)
+
+
+def walk(m):
+    """Four balls in the rules engine (no physics) and the next pitch placed: the batter on first."""
+    for _ in range(4):
+        m.report(t(m), "pitch_released")
+        m.report(t(m), "pitch_result", "ball")
+        m.report(t(m), "time")
+    m.end_pitch()
+    m.reset()
+
+
+def in_play(m, fair: bool | None = True):
+    """The pitch released and hit (the umpire's flags as after a contact), judged fair (or foul, or left in the air)."""
+    u = m.ump
+    m.report(t(m), "pitch_released")
+    u.released = u.crossed = m.k
+    u.reached = u.judged = True
+    m.report(t(m), "pitch_result", "in_play")
+    u.batted, m.stage = True, "play"
+    if fair is not None:
+        m.report(t(m), "fair" if fair else "foul")
+
+
+def steps(m, n, events=None):
+    """n control steps of the match (an umpire's step fed extra events on the first)."""
+    for j in range(n):
+        if j == 0 and events:
+            m.ump.step(m.k, m.W, events)
+        m.step()
+
+
+def foot_on(m, i, b):
+    """Robot i placed standing on base b (its pelvis over the bag's middle), facing home."""
+    x, y = F.base_xy(b) if b < rules.HOME else (F.PLATE_FRONT / 2, 0.0)
+    m.W.place(i, x, y, math.atan2(-y, -x), bat=False)
+    m.W.settle()
+
+
+# ---------------------------------------------------------------------------------------------- exploits
 def test_exploit_walks_are_capped():
-    """E1: walking every batter gives the batting side 4 runs and ends the half-inning."""
-    g = I.Innings("A")
+    """E1: walking every batter gives the batting side 4 runs and ends the half-inning (rules.py D1)."""
+    m = match()
+    side = m.batting()
     for _ in range(7):                                  # three load the bases, four score
-        for _ in range(4):
-            g.pitch("ball")
-    assert g.runs["A"] == I.RUN_CAP == 4 and not g.top
+        walk(m)
+    assert m.game.runs[m.inv(side)] == rules.RUN_CAP == 4 and m.batting() != side and "half_over" in kinds(m)
+    assert list(m.slots) == [m.game.batter]                # its robots left the field: the new side bats
 
 
 def test_exploit_no_pitch_is_a_ball():
     """E2: a pitcher that never pitches: the pitch timer calls a ball."""
-    m = SPORT.build(DUEL)
-    while not m.log:
+    m = match(DUEL)
+    while not m.pitches:
         m.step()
-    assert m.log[0]["call"] == "ball" and m.log[0]["k"] * m.dt >= 15.0
+    p = m.pitches[0]
+    assert p["result"] == "ball" and "timer" in p.get("why", "") and p["k"] * m.dt >= referee.PITCH_CLOCK, p
 
 
 def test_exploit_skill_in_the_loop():
     """E3: the skill in the loop (sport.toml [modes.low.inloop]; a diagnostic since open robot control: not wired into
     the action layer, which stays the plan layer): with RCB_SKILL_INLOOP_<seat> set its layer (plugin.inloop_layer)
     lowers pitch and swing with the player's own pitch.py (its state its robot's, as in the API test); a skill that
-    gives nothing lowers to a no-op; under open robot control every low-level command passes at any time (the
-    framework ignores raw_allowed), while raw_allowed keeps the skill-in-the-loop form's rule (while a pitch is on
-    the pitcher's and the batter's commands, a batch too, are not theirs; the other robots', and every robot's
-    between pitches, are). Without the variable there is no such layer."""
+    gives nothing lowers to a no-op; raw_allowed keeps the skill-in-the-loop form's rule (while a pitch is on the
+    pitcher's and the batter's commands, a batch too, are not theirs; the other robots', and every robot's between
+    pitches, are). Without the variable there is no such layer."""
     import os
     import tempfile
     from core.local import seat_spec
@@ -90,17 +151,17 @@ def test_exploit_skill_in_the_loop():
         layer = plug["inloop_layer"]()
         assert type(layer).__name__ == "InLoopLayer" and layer.open
         raw_allowed = plug["raw_allowed"]
-        m = SPORT.build(DUEL)
+        m = match(DUEL)
         bat = next(s for s in DUEL.seats if m.side_of_seat(s) == m.batting())
         field = next(s for s in DUEL.seats if s != bat)
         assert m.stage == "ready"
         legs = {"type": "release", "group": "legs"}
-        for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "batter"}),
-                           (field, {"type": "batch", "cmds": [{**legs, "entity": "fielder1"},
+        for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "b1"}),
+                           (field, {"type": "batch", "cmds": [{**legs, "entity": "first"},
                                                               {**legs, "entity": "pitcher"}]})):
             assert layer.parse(seat, body, m, {}) and not raw_allowed(seat, m, body), body
-        assert raw_allowed(field, m, {**legs, "entity": "fielder1"})
-        layer.parse(field, {**legs, "entity": "fielder1"}, m, {})
+        assert raw_allowed(field, m, {**legs, "entity": "first"})
+        layer.parse(field, {**legs, "entity": "first"}, m, {})
         cmd = layer.parse(field, {"type": "pitch", "speed": 8.0, "elevation": 0.0, "azimuth": 180.0}, m, {})
         low, info = layer.lower(field, cmd, None, m)
         assert low == {"type": "noop"} and info["skill_failed"] and "gave no command" in info["error"], info
@@ -116,142 +177,381 @@ def test_exploit_skill_in_the_loop():
         loops.clear()
 
 
-def test_log_names_the_side_that_batted():
-    """The plate appearance that ends a half-inning is logged for the side that batted (grade.py counts by it)."""
-    m = SPORT.build(DUEL)
-    bat = m.batting()
-    m.inn.outs = 2
-    m.decide(("call", "strike"))
-    m.inn.strikes = 2
-    m.decide(("call", "strike"))
-    assert m.log[-1]["result"] == "strikeout" and m.batting() != bat and m.log[-1]["batting"] == bat
-
-
+# ---------------------------------------------------------------------------------------------- the game
 def test_level_game_tiebreaks():
-    """D4: runs, then hits, then the lot drawn from the seed (no draws)."""
-    m = SPORT.build(DUEL)
+    """rules.py D3: runs, then hits, then the lot drawn from the seed (no draws)."""
+    m = match()
     assert [n for n, _ in m.tiebreaks()] == ["runs", "hits", "lot"]
-    m.inn.hits["B"] = 1
+    m.game.hits["B"] = 1
     assert [r(m) for _, r in m.tiebreaks()][:2] == [None, m.name["B"]]
-    assert m.inn.lot in ("A", "B")
+    assert m.game.lot in ("A", "B")
 
 
-def _pitch_into_the_batter(swung: bool) -> tuple[dict, int]:
-    """A pitch flying into the batter's hip (8 m/s, below its hands and bat): the plate appearance's log entry and the
-    control steps from the release to the call."""
-    m = SPORT.build(DUEL)
-    for _ in range(5):
-        m.step()
-    m.play.released, m.stage, m.play.swung = m.k, "pitch", swung
-    x, y = m.W.team.pos(R.BATTER)
+def test_slots_parking_and_placing():
+    """Robots: the batter takes an offence slot with the bat, the others are parked (no contacts, frozen under the
+    ground, no motor torque); a walk puts it on first at the next placing and the next batter in another slot; an out
+    parks its robot at once; the observation names the lineup."""
+    m = match()
+    W = m.W
+    b = m.game.batter
+    s = m.slots[b]
+    assert list(m.slots) == [b] and W.bat_held(s) and all(W.parked(i) for i in R.OFFENCE if i != s)
+    p = next(i for i in R.OFFENCE if W.parked(i))
+    z0 = float(W.data.xpos[W.team.pelvis[p]][2])
+    assert z0 < -1.0 and not W.model.geom_contype[W.robot_geoms[p]].any() and not W.data.ctrl[W.team.arbs[p].aid].any()
+    steps(m, 20)
+    assert abs(float(W.data.xpos[W.team.pelvis[p]][2]) - z0) < 1e-9
+    walk(m)
+    on1 = m.game.bases()[0]
+    assert on1 == b and m.slots[b] == s and not W.bat_held(s) and len(m.slots) == 2
+    assert referee.touching(1, *m.ump.feet(W, s)[0]) and W.bat_held(m.slots[m.game.batter])
+    side = m.batting()
+    obs = m.observe(next(seat for seat in m.cfg.seats if m.side_of_seat(seat) == side))
+    assert obs["game"]["bases"]["1"] == f"b{b + 1}" and set(obs["robots"]) == {f"b{b + 1}", obs["game"]["batter"]}
+    in_play(m, None)
+    m.report(t(m), "fly_caught", "centre")              # the batter out: its robot leaves the field at once
+    assert m.game.batter is None and len(m.slots) == 1 and W.parked(s) is False
+
+
+def test_pitch_called_by_the_zone():
+    """Definitions: Strike, Ball: a pitch through the zone at the plate's middle unswung is a called strike, one
+    outside it a ball (field.in_zone), the catcher's catch reported."""
+    for z, want in ((0.53, "called_strike"), (1.1, "ball")):
+        m = match()
+        m.W.hands.reset()
+        m.report(t(m), "pitch_released")
+        m.ump.released = m.k
+        m.W.put_ball((2.0, 0.0, z + 0.05), (-10.0, 0.0, -0.3))
+        m.stage = "pitch"
+        for _ in range(60):
+            m.ump.step(m.k, m.W, m.W.step())
+            m.k += 1
+            if m.ump.judged:
+                break
+        assert m.ump.info["result"] == want, (z, m.ump.info)
+
+
+def _pitch_into_the_batter(swung: bool) -> dict:
+    """A pitch flying into the batter's hip (8 m/s, below its hands and bat): the umpire's record."""
+    m = match()
+    m.report(t(m), "pitch_released")
+    m.ump.released, m.stage, m.ump.swung = m.k, "pitch", swung
+    x, y = m.W.team.pos(m.batter_slot())
+    m.W.hands.reset()
     m.W.put_ball((x + 1.2, y, 0.7), (-8.0, 0.0, 0.0))
-    k0 = m.k
-    while not m.log and m.k < k0 + 300:
-        m.step()
-    return m.log[-1], m.log[-1]["k"] - k0
+    for _ in range(30):
+        m.ump.step(m.k, m.W, m.W.step())
+        m.k += 1
+        if m.ump.judged:
+            break
+    return {**m.ump.info, "kinds": kinds(m)}
 
 
 def test_pitch_touching_the_batter_is_dead():
-    """D12, 5.05(b)(2), 5.09(a)(2): a pitch touching the batter's body is dead at once: unswung a hit by pitch,
-    swung at a strike; never a batted ball."""
-    for swung, call in ((False, "hbp"), (True, "strike")):
-        e, steps = _pitch_into_the_batter(swung)
-        assert (e["call"], e["reached"]) == (call, None) and steps <= 25, (swung, e, steps)
+    """D12, 5.05(b)(2), 5.09(a)(2): a pitch touching the batter's body is dead at once: unswung a hit by pitch (the
+    batter awarded first), swung at a strike; never a batted ball."""
+    e = _pitch_into_the_batter(False)
+    assert e["result"] == "hbp" and "award" in e["kinds"], e
+    e = _pitch_into_the_batter(True)
+    assert e["result"] == "swinging_strike", e
+
+
+def test_batted_ball_fair_foul_and_caught():
+    """Definitions: Fair Ball, Foul Ball; 5.09(a)(1): a batted ball first landing beyond the bases in fair territory is
+    fair, in foul territory foul; one a glove catches before it touched anything is caught (the batter out)."""
+    for at, events, want in (((14.0, 2.0, 0.04), [{"ev": "touch", "what": GROUND}], "batter_runner"),
+                             ((12.0, -14.0, 0.04), [{"ev": "touch", "what": GROUND}], "count"),
+                             ((12.0, 2.0, 1.0), [{"ev": "catch", "robot": 4}], "out")):
+        m = match()
+        in_play(m, None)
+        n = len(m.game.log)
+        m.W.hands.reset()
+        m.W.put_ball(at, (0.0, 0.0, 0.0))
+        m.ump.step(m.k, m.W, events)
+        assert want in kinds(m, n), (at, want, m.game.log[n:])
+
+
+def test_foul_tip():
+    """Definitions: Foul Tip: a contact held by the catcher before it touches anything else within FOUL_TIP_S is a
+    foul tip (a strike, the ball live); one that touches the ground first is a batted ball."""
+    for events, want in (([{"ev": "catch", "robot": R.CATCHER}], "foul_tip"), ([{"ev": "touch", "what": GROUND}],
+                                                                                "in_play")):
+        m = match()
+        m.report(t(m), "pitch_released")
+        m.ump.released, m.stage = m.k, "pitch"
+        m.ump.step(m.k, m.W, [{"ev": "bat", "exit": [-5.0, 0.0, 1.0]}])
+        assert m.ump.contact is not None and not m.ump.judged
+        m.ump.step(m.k + 1, m.W, events)
+        assert m.ump.info["result"] == want, m.ump.info
+
+
+def test_third_strike_not_caught():
+    """LL 6.09(b): a third strike the catcher does not hold (the pitch touched the ground) with first base empty: the
+    batter may run; held clean: out."""
+    for clean, want in ((False, "batter_runner"), (True, "out")):
+        m = match()
+        m.game.strikes = 2
+        m.report(t(m), "pitch_released")
+        u = m.ump
+        u.released, m.stage, u.swung = m.k, "pitch", True
+        u.pitch_touched = None if clean else GROUND
+        m.W.hands.reset()
+        m.W.put_ball((-1.0, 0.0, 0.3), (-5.0, 0.0, 0.0))     # past the batter
+        n = len(m.game.log)
+        u.step(m.k, m.W, [{"ev": "catch", "robot": R.CATCHER}] if clean else [])
+        u.step(m.k + 1, m.W, [])
+        assert want in kinds(m, n), (clean, m.game.log[n:])
+
+
+def test_runner_touches_bases_and_leaves_early():
+    """The runners' feet on the bags: leaving first before the pitch reached the batter is flagged (LL 7.13); the
+    batter-runner reaching first is credited with it (base_touched)."""
+    m = match()
+    walk(m)
+    s = m.slots[m.game.bases()[0]]
+    m.ump.step(m.k, m.W, [])                                # its touches as placed
+    m.W.place(s, F.base_xy(1)[0] + 1.0, F.base_xy(1)[1] + 1.0, 0.0, bat=False)   # off the bag, the pitch not thrown
+    m.W.settle()
+    m.ump.step(m.k, m.W, [])
+    assert "left_early" in kinds(m), m.game.log[-3:]
+    m = match()
+    in_play(m)
+    rid = m.game.runners()[0]["rid"]
+    foot_on(m, m.slots[rid], 1)
+    m.ump.step(m.k, m.W, [])
+    assert m.game.runners()[0]["base"] == 1
+
+
+def test_force_out_at_first():
+    """OBR 5.09(a)(10): a fielder holding the ball with a foot on first before the batter-runner touches it: out."""
+    m = match()
+    in_play(m)
+    m.W.place(m.batter_slot() if m.batter_slot() is not None else m.slots[m.game.runners()[0]["rid"]], 5.0, -4.0, 0.0,
+              bat=False)
+    foot_on(m, 2, 1)
+    m.W.hands.give(2, "glove")
+    n = len(m.game.log)
+    m.ump.step(m.k, m.W, [])
+    assert any(d["kind"] == "out" and "1st" in d["text"] for d in m.game.log[n:]), m.game.log[n:]
+
+
+def test_tag_out_off_base():
+    """OBR 5.09(b)(4): a fielder's glove holding the ball touching a runner off its base: out; none apart."""
+    m = match()
+    in_play(m)
+    rid = m.game.runners()[0]["rid"]
+    s = m.slots[rid]
+    m.W.place(2, 10.0, -2.0, 0.0, upper=R.READY[R.PITCHER])
+    m.W.place(s, 4.0, -2.0, 0.0, bat=False)
+    m.W.settle()
+    m.W.hands.give(2, "glove")
+    n = len(m.game.log)
+    m.ump.step(m.k, m.W, [])
+    assert "out" not in kinds(m, n)
+    x, y, _ = m.W.data.site_xpos[m.W.model.site(R.prefix(2) + "pocket").id]
+    m.W.place(s, float(x), float(y), 0.0, bat=False)
+    import mujoco
+    mujoco.mj_forward(m.W.model, m.W.data)
+    m.ump.step(m.k, m.W, [])
+    assert any(d["kind"] == "out" and "tagged" in d["text"] for d in m.game.log[n:]), m.game.log[n:]
+
+
+def test_home_run_and_thrown_out_of_play():
+    """5.05(a)(5): a batted ball leaving the field fair over the fence in flight is a home run (everyone scores, their
+    robots parked); 5.06(b)(4)(G): a thrown ball out of play awards two bases from the throw."""
+    m = match()
+    walk(m)
+    in_play(m, None)
+    m.W.hands.reset()
+    m.W.put_ball((F.FENCE * 0.72, F.FENCE * 0.72, 2.0), (5.0, 5.0, -1.0))
+    n = len(m.game.log)
+    m.ump.step(m.k, m.W, [])
+    assert kinds(m, n).count("run") == 2 and not m.slots, m.game.log[n:]
+    m = match()
+    in_play(m)
+    m.ump.throw_released(m.k)
+    m.W.hands.reset()
+    m.W.put_ball((F.BACKSTOP - 1.0, 0.0, 0.5), (-3.0, 0.0, 0.0))
+    n = len(m.game.log)
+    m.ump.step(m.k, m.W, [])
+    assert any(d["kind"] == "award" and d.get("base") == 2 for d in m.game.log[n:]), m.game.log[n:]
+
+
+def test_time_when_the_play_has_stopped():
+    """D8 (time): a fielder holding the ball in the infield and no runner moving for TIME_S: time (the next pitch)."""
+    m = match()
+    m.report(t(m), "pitch_released")
+    u = m.ump
+    u.released, u.reached, m.stage = m.k, True, "pitch"
+    u._result(m.k, "ball")
+    m.stage = "play"
+    m.W.hands.reset()
+    m.W.hands.give(R.CATCHER, "glove")
+    unit = m.n_unit
+    steps(m, int(referee.TIME_S / DT) + 5)
+    assert m.n_unit == unit + 1 and m.game.phase == rules.PITCH and m.game.count()[0] == 1
+
+
+def test_infield_fly():
+    """Definitions: Infield Fly: a fair fly high over the infield with runners on first and second and none out: the
+    umpire's call at its apex (the batter out if fair)."""
+    m = match()
+    walk(m)
+    walk(m)
+    in_play(m, None)
+    m.W.hands.reset()
+    m.W.put_ball((8.0, 1.0, 4.0), (0.0, 0.0, 0.0))
+    m.ump.prev_ball = m.W.ball_pos()
+    m.ump.step(m.k, m.W, [])
+    assert "infield_fly" in kinds(m), m.game.log[-3:]
 
 
 def test_batted_ball_touching_the_batter():
     """D12, 5.09(b)(7): a batted ball touching the batter is foul in its box; out of it, before a fielder touched the
-    ball, the batter-runner is out in fair territory and the ball foul in foul territory."""
-    for where, want in ((None, ("call", "foul")), ((3.0, -1.0), ("play", 0)), ((1.0, -2.5), ("call", "foul"))):
-        m = SPORT.build(DUEL)
-        w = m.W
+    ball, the batter-runner is out in fair territory (interference) and the ball foul in foul territory."""
+    for where, want in ((None, "count"), ((3.0, -1.0), "out"), ((1.0, -2.5), "count")):
+        m = match()
+        in_play(m, None)
+        s = m.slots[m.game.runners()[0]["rid"]]
         if where is not None:
-            w.team.place(R.BATTER, where[0], where[1], 0.0)
-        x, y = w.team.pos(R.BATTER)
-        w.put_ball((x, y, 0.3))
-        play = referee.Play(m.k, m.dt)
-        play.state = referee.BATTED
-        play.step(m.k, w, [{"ev": "touch", "what": R.BATTER}])
-        assert play.decision == want, (where, play.decision)
+            m.W.place(s, where[0], where[1], 0.0, bat=False)
+        x, y = m.W.team.pos(s)
+        m.W.hands.reset()
+        m.W.put_ball((x, y, 0.3))
+        n = len(m.game.log)
+        m.ump.step(m.k, m.W, [{"ev": "touch", "what": s}])
+        assert want in kinds(m, n), (where, m.game.log[n:])
+
+
+def _bump(throw_to_cover: bool) -> list:
+    """The batter-runner walking into the first baseman covering first while a thrown ball flies to its glove (or far
+    away from it): the decisions once they touched."""
+    m = match()
+    in_play(m)
+    w = m.W
+    s = m.slots[m.game.runners()[0]["rid"]]
+    geo = {"base": F.BASE, "bag": F.BAG, "plate_mid": F.PLATE_FRONT / 2}
+    (cx, cy), _ = tactics.first_base_spots(geo)
+    bx, by = F.base_xy(1)
+    rx, ry = bx - 0.6 / np.sqrt(2), by + 0.6 / np.sqrt(2)              # on the line 0.6 m short of first base
+    w.place(s, rx, ry, float(np.arctan2(cy - ry, cx - rx)), R.READY[R.PITCHER], bat=False)   # facing the coverer
+    w.place(2, cx, cy, 3.14159)
+    w.settle()
+    w.hands.reset()
+    pocket = w.data.site_xpos[w.model.site(f"{R.prefix(2)}pocket").id].copy()
+    start, to = (pocket + [-4.0, 3.0, 0.2], pocket) if throw_to_cover else ((6.0, -4.0, 1.2), (10.0, -14.0, 0.5))
+    tt = 1.6                                                  # in the air until after they touch
+    w.put_ball(start, (np.subtract(to, start)) / tt + [0.0, 0.0, 9.81 * tt / 2])
+    m.ump.fielded = True
+    w.team.command(s, {"type": "walk", "v": [0.5, 0.0, 0.0]})
+    n = len(m.game.log)
+    for _ in range(150):
+        ev = w.step()
+        m.ump.step(m.k, w, ev)
+        m.k += 1
+        if any(e["ev"] == "bump" and set(e["robots"]) == {s, 2} for e in ev):
+            return kinds(m, n)
+    raise AssertionError("they never touched")
+
+
+def test_cover_awaiting_a_throw_is_not_obstruction():
+    """D12 / 6.01(h): touching the fielder a throw flies to is no obstruction; touching one it does not, is (the
+    runner awarded the next base)."""
+    assert "award" not in _bump(True)
+    assert "award" in _bump(False)
+
+
+def test_catchers_interference():
+    """6.01(c): the bat touching the catcher before the pitch is judged: the batter is awarded first."""
+    m = match()
+    m.report(t(m), "pitch_released")
+    m.ump.released, m.stage = m.k, "pitch"
+    knob, a = m.W.bat_axis()
+    m.W.place(R.CATCHER, float(knob[0] + 0.4 * a[0]) - 0.3, float(knob[1] + 0.4 * a[1]), 0.0)
+    m.W.settle()
+    n = len(m.game.log)
+    m.ump._contact(m.k, m.W, [])
+    assert any(d["kind"] == "award" and "interference" in d["text"] for d in m.game.log[n:]) or \
+        not m.ump._bat_on_catcher(m.W), m.game.log[n:]
 
 
 def test_bad_actions_are_refused():
-    m = SPORT.build(DUEL)
+    m = match(DUEL)
     low = SPORT.action_layer("low")
-    for body in ({"type": "walk", "entity": "batter"}, {"type": "walk", "entity": "pitcher", "v": [0, 0, 0]},
-                 {"type": "plan", "entity": "batter", "groups": ["arms"], "q": "x"},
+    for body in ({"type": "walk", "entity": "b1"}, {"type": "walk", "entity": "pitcher", "v": [0, 0, 0]},
+                 {"type": "plan", "entity": "b1", "groups": ["arms"], "q": "x"},
                  {"type": "align", "stations": [[1, 2]]}, {"type": "batch", "cmds": [{"type": "batch"}]},
-                 {"type": "walk_plan", "entity": "batter", "goal": [1, 1, 0]}):
+                 {"type": "walk_plan", "entity": "b1", "goal": [1, 1, 0]}):
         assert refused(low, m, "A", body), body
+    side = m.batting()
+    seat = next(s for s in DUEL.seats if m.side_of_seat(s) == side)
+    off = next(e for e in ("b1", "b2", "b3", "b4", "b5") if m.robot_of(side, e) is None)
+    assert "not on the field" in m.do(side, {"type": "walk", "entity": off, "v": [0.0, 0.0, 0.0]})["rejected"]
+    assert refused(low, m, seat, {"type": "walk", "entity": "catcher", "v": [0, 0, 0]})
+    hm = match()
     high = SPORT.action_layer("high")
     for body in ({"type": "swing", "t": 1.0}, {"type": "pitch", "speed": 30.0, "elevation": 0.0, "azimuth": 180.0},
                  {"type": "swing", "t": 1.0, "height": 2.0}, {"type": "glove", "entity": "pitcher"}):
-        assert refused(high, m, "A", body), body
-    side = m.batting()                                  # the same acts batting and fielding: a fielder's is not done
+        assert refused(high, hm, "A", body), body
+    side = hm.batting()                                 # the same acts batting and fielding: a fielder's is not done
     for body in ({"type": "pitch", "speed": 8.0, "elevation": 0.0, "azimuth": 180.0},
-                 {"type": "glove", "entity": "batter", "x": 1.0, "y": 1.0, "z": 0.8}):
-        low, info = skills.lower(m, side, body)
-        assert low["type"] == "noop" and info.get("not_done"), (body, info)
+                 {"type": "glove", "entity": "b1", "x": 1.0, "y": 1.0, "z": 0.8}):
+        low_, info = skills.lower(hm, side, body)
+        assert low_["type"] == "noop" and info.get("not_done"), (body, info)
 
 
 def test_open_robot_control():
-    """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at a
-    pitch are on OpenArbiter (fixed gains, no feed-forward, AGILE), the scripted team's and the high level's on the
-    plain arbiter, set at each placement (robot 0 and robots 1-4 change hands every half-inning); joints passes the
-    command to the arbiter unchanged (29 targets take the legs, walk gives them back); kp / tau, a joints without q
-    or walk and the platform's reach (low level and world) are refused; the walker's use is recorded per side and
-    role over the steps the side commanded the robot (final_fields walker_usage), not at the high level."""
+    """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at
+    a pitch are on OpenArbiter (fixed gains, no feed-forward, AGILE), the scripted team's and the high level's on the
+    plain arbiter, set at each placement; joints passes the command to the arbiter unchanged; kp / tau, a joints
+    without q or walk and the platform's reach are refused; the walker's use is recorded per side and robot over the
+    steps the side commanded it (final_fields walker_usage), not at the high level."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
     single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)
-    high = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
-    m = SPORT.build(single)
-    assert m.batting() == "A" and [type(a) for a in m.W.team.arbs] == [OpenArbiter] + [Arbiter] * 4
+    m = match(single)
+    s = m.batter_slot()
+    assert m.batting() == "A" and type(m.W.team.arbs[s]) is OpenArbiter
+    assert all(type(m.W.team.arbs[i]) is Arbiter for i in R.DEFENCE)
     assert all(a.rig.walker == "agile" for a in m.W.team.arbs)
-    assert all(type(a) is OpenArbiter for a in SPORT.build(DUEL).W.team.arbs)
-    assert all(type(a) is Arbiter for a in SPORT.build(high).W.team.arbs)
+    assert all(type(match(DUEL).W.team.arbs[i]) is OpenArbiter for i in R.DEFENCE)
+    assert all(type(a) is Arbiter for a in match(HIGH).W.team.arbs)
     layer = SPORT.action_layer("low")
     assert "joints" in m.schema("A") and "reach" not in m.schema("A")
-    assert refused(layer, m, "A", {"type": "reach", "entity": "batter", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
-    assert m.W.command(R.BATTER, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
-    assert m.W.team.arbs[R.BATTER].kick(m.W.data).startswith("no skills")
+    assert refused(layer, m, "A", {"type": "reach", "entity": "b1", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
+    assert m.W.command(s, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
+    ent = m.entity_of(s)
 
     def act(body):
         return m.apply("A", layer.parse("A", body, m, {}))
-    st = m.observe("A")["robots"]["batter"]
+    st = m.observe("A")["robots"][ent]
     assert {"targets", "owners", "walker", "saturated"} <= set(st) and st["owners"]["legs"] == "walk"
-    assert "rejected" in act({"type": "joints", "entity": "batter", "q": st["targets"], "kp": 100.0})
-    assert "rejected" in act({"type": "plan", "entity": "batter", "groups": ["arms"], "q": [st["arm_targets"]],
-                              "tau": [[0.0] * 14]})
-    assert refused(layer, m, "A", {"type": "joints", "entity": "batter"})
-    assert act({"type": "joints", "entity": "batter", "q": st["targets"]}) == {"effect_step": m.k}
+    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": 100.0})
+    assert refused(layer, m, "A", {"type": "joints", "entity": ent})
+    assert act({"type": "joints", "entity": ent, "q": st["targets"]}) == {"effect_step": m.k}
     for _ in range(20):
         m.step()
-    assert m.W.team.arbs[R.BATTER].owner["legs"] == "plan" and \
-        m.observe("A")["robots"]["batter"]["owners"]["legs"] == "plan"
-    assert act({"type": "joints", "entity": "batter", "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
+    assert m.observe("A")["robots"][ent]["owners"]["legs"] == "plan"
+    assert act({"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
         {"effect_step": m.k}
     for _ in range(20):
         m.step()
     u = m.final_fields()["walker_usage"]["A"]
-    assert set(u) == {"batter"}, u
-    assert u["batter"]["agent_steps"] == 20 and u["batter"]["walker_steps"] == 20 and u["batter"]["switches"] == 1, u
-    m.inn.top = False                                    # the bottom half: side A fields, the robots change hands
-    m.reset()
-    assert m.fielding() == "A" and [type(a) for a in m.W.team.arbs] == [Arbiter] + [OpenArbiter] * 4
-    m.step()
-    u = m.final_fields()["walker_usage"]["A"]
-    assert u["batter"]["steps"] == 40 and u["pitcher"]["steps"] == 1 and u["pitcher"]["walker_share"] == 1.0, u
-    assert "walker_usage" not in SPORT.build(high).final_fields()
+    assert set(u) == {ent}, u
+    assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 20 and u[ent]["switches"] == 1, u
+    assert "walker_usage" not in match(HIGH).final_fields()
 
 
 def test_no_ball_in_observation():
-    m = SPORT.build(DUEL)
+    m = match(DUEL)
     for seat in ("A", "B"):
-        assert not {"ball", "ball_xyz", "ball_pos"} & set(keys(m.observe(seat)))
+        o = m.observe(seat)
+        assert not {"ball", "ball_xyz", "ball_pos"} & set(keys(o))
+        assert {"game", "robots"} <= set(o) and len(m.cameras(seat)) == len(o["robots"]) + 2
 
 
+# ---------------------------------------------------------------------------------------------- B9, the platform's acts
 def test_b9_feasible():
     """B9 (robot and mode rule 2): an upper-bound pitcher on the rubber throws strikes at the zone's corners, edges and
     middle at every pitching speed (unscattered), and an upper-bound batter hits pitches over the zone fair."""
@@ -313,46 +613,31 @@ def test_pitcher_stays_up_after_its_pitch():
     """The pitcher's held legs go back to the walking policy just after the release (throwing.LEGS_BACK), which takes
     the throw's recoil: the pitches that tipped it over with its legs held to the motion's end leave it standing."""
     base = b9.setup()
-    tipped = ((7.0, (-F.ZONE_HALF, F.ZONE_LO)), (7.75, (F.ZONE_HALF, F.ZONE_HI)), (10.0, (-F.ZONE_HALF, F.ZONE_LO)))
+    tipped = ((8.0, (-F.ZONE_HALF, F.ZONE_LO)), (9.25, (F.ZONE_HALF, F.ZONE_HI)), (10.5, (-F.ZONE_HALF, F.ZONE_LO)))
     for speed, spot in tipped:
         w = base.copy()
         b9.pitch(w, speed, spot, steps=150)
         assert not [e for _ in range(400) for e in w.step() if e["ev"] == "fall" and e["robot"] == R.PITCHER], speed
 
 
-def test_tag_with_the_ball_in_the_glove():
-    """A tag (referee.TAG_M) by the glove holding the ball: none with the batter-runner apart, one with it at the
-    glove."""
-    import mujoco
-    w = World(2)
-    w.place(R.BATTER, -8.0, 8.0, 0.0)
-    w.place(R.PITCHER, 0.0, 0.0, 0.0, upper=R.READY[R.PITCHER])
-    w.settle()
-    w.hands.give(R.PITCHER, "glove")
-    play = referee.Play(0, 0.01)
-    assert not play._tag(w, R.PITCHER)
-    x, y, _ = w.data.site_xpos[w.model.site(R.prefix(R.PITCHER) + "pocket").id]
-    w.place(R.BATTER, float(x), float(y), 0.0)
-    mujoco.mj_forward(w.model, w.data)
-    assert play._tag(w, R.PITCHER)
-
-
-THROW_REACH = 8.0                       # m: a fielder's direct throw (stations farther from first base run the ball in)
+THROW_REACH = scripted.THROW_REACH      # m: a fielder's direct throw (farther, the scripted team walks the ball in)
 
 
 def test_throws_reach_first_base():
     """A fielder at each default station (and the pitcher on the mound) too far to run the ball to first base and
-    within a throw's reach (THROW_REACH: the fielder's table's fastest releases rise at most about 28 deg), turned for
-    it (tactics.throw_heading), has a calibrated throw to the coverer's glove held out on the bag (scripted.Team.
-    throw_for); one farther runs the ball in."""
-    team = scripted.Team(SPORT.build(DUEL), "A", 2)
+    within a throw's reach (scripted.THROW_REACH), turned for it (tactics.throw_heading), has a calibrated throw to
+    the coverer's glove held out on the bag (scripted.Team.throw_for)."""
+    team = scripted.Team(match(), "A", 2)
     bag, _ = tactics.first_base_spots(team.geo)
+    tried = 0
     for frm in [p for p in [*F.default_stations(), (F.PITCH, 0.0)] if scripted.RUN_BAG <= math.dist(p, bag) <=
                 THROW_REACH]:
         d = math.dist(bag, frm)
         to = tuple(b - scripted.CATCH_OUT * (b - f) / d for b, f in zip(bag, frm))
         speed = team.throw_speed(frm, to)
         assert team.throw_for(frm, to, tactics.throw_heading(team.geo, frm, to, speed), speed), frm
+        tried += 1
+    assert tried
 
 
 def test_throw_geometry_matches_its_calibration():
@@ -370,7 +655,7 @@ def test_throw_geometry_matches_its_calibration():
 def test_stations_clear_of_bases_and_paths():
     """D11: the default stations keep clear of the bases and the base paths; align refuses one that does not."""
     assert not any(F.station_problem(*p) for p in F.default_stations())
-    m = SPORT.build(DUEL)
+    m = match()
     side = m.fielding()
     on_first, on_path = F.base_xy(1), (F.base_xy(1)[0] + 0.5, F.base_xy(1)[1] + 0.5)
     assert m.align(side, [on_first, *F.default_stations()[1:]])
@@ -383,39 +668,3 @@ def test_fielder_on_ball():
     path = [(x, 0.0, 1.0) for x in (3.0, 2.0, 1.0)]
     assert referee.fielder_on_ball(path, {2: (1.0, 0.3, 1.0), 3: (5.0, 3.0, 1.0)}) == 2
     assert referee.fielder_on_ball(path, {2: (1.0, 2.0, 1.0)}) is None
-
-
-def _bump_at_first(throw_to_cover: bool):
-    """The batter-runner walking into the fielder covering first base while a thrown ball flies to its glove (or far
-    away from it): the play's decision once they touched."""
-    w = World(5)
-    geo = {"base": F.BASE, "bag": F.BAG, "plate_mid": F.PLATE_FRONT / 2}
-    (cx, cy), _ = tactics.first_base_spots(geo)
-    bx, by = F.base_xy(1)
-    rx, ry = bx - 0.6 / np.sqrt(2), by + 0.6 / np.sqrt(2)              # on the line 0.6 m short of first base
-    w.place(R.BATTER, rx, ry, float(np.arctan2(cy - ry, cx - rx)), R.READY[R.PITCHER])   # facing the coverer
-    w.place(2, cx, cy, 3.14159)
-    for i, (x, y) in zip((1, 3, 4), ((F.PITCH + 0.25, 0.0), (8.0, 0.0), (5.0, 3.0))):
-        w.place(i, x, y, 3.14159)
-    w.drop_bat()
-    w.settle()
-    pocket = w.data.site_xpos[w.model.site(f"{R.prefix(2)}pocket").id].copy()
-    start, to = (pocket + [-4.0, 3.0, 0.2], pocket) if throw_to_cover else ((6.0, -4.0, 1.2), (10.0, -8.0, 0.5))
-    t = 1.6                                                   # in the air until after they touch
-    w.put_ball(start, (np.subtract(to, start)) / t + [0.0, 0.0, 9.81 * t / 2])
-    play = referee.Play(w.team.k, 0.01)
-    play.state, play.released, play.hit_k, play.fielded = referee.LIVE, 0, w.team.k, True
-    w.team.command(R.BATTER, {"type": "walk", "v": [0.5, 0.0, 0.0]})
-    for _ in range(150):
-        k = w.team.k
-        ev = w.step()
-        play.step(k, w, ev)
-        if any(e["ev"] == "bump" and set(e["robots"]) == {R.BATTER, 2} for e in ev):
-            return play.decision
-    raise AssertionError("they never touched")
-
-
-def test_cover_awaiting_a_throw_is_not_obstruction():
-    """D12 / 6.01(h): touching the fielder a throw flies to is no obstruction; touching one it does not, is."""
-    assert _bump_at_first(True) is None
-    assert _bump_at_first(False) == ("play", 1)

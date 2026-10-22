@@ -48,9 +48,10 @@ SLIP_N = 30.0                                    # N: the throwing hand's hold (
 HOLD_GAP = 0.005                                 # m: a held ball's surface off the palm
 SOFT, HARD = 0.02, 0.004                         # s: the welds' time constant (solref, critically damped) at a
                                                  # catch, stiffening to the hold's over its settling
-SCATTER = 0.32                                   # deg per m/s: an opening's scatter (D9): the sigma of the ball's
+SCATTER = 0.2                                    # deg per m/s: an opening's scatter (D9): the sigma of the ball's
                                                  # elevation and heading, each, per m/s of its speed (an estimate:
-                                                 # speed against control)
+                                                 # speed against control; 0.32 from the 4 m rubber, 0.2 from the
+                                                 # 6.5 m one: a strike share at the zone's middle about MLB's)
 CLEAR_S = 0.02                                   # s: the scatter turns the ball this long after the opening, once it
                                                  # has left the hand (turned at once, it would brush the fingers)
 
