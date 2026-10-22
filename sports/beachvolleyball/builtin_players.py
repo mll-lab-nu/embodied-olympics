@@ -1790,7 +1790,8 @@ class OpenReference(Reference):
     commands, the toss."""
 
     def __init__(self, spec, seat, seed=0):
-        super().__init__(spec, seat, seed, skill=LocalSkill(spec, f"{seat}_{id(self)}"))
+        skill = LocalSkill(spec, f"{seat}_{id(self)}")             # (its strokes: our skill's, as /spec strokes)
+        super().__init__(dict(spec, strokes=skill.mod.strokes_spec()), seat, seed, skill=skill)
 
 
 class Random:
