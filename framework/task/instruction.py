@@ -22,7 +22,10 @@ NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "s
 TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robot's model",
              "robot_meshes": "its meshes", "ik_library": "an inverse-kinematics library",
              "servo_model": "a model of your robot's servo", "kinematics": "a kinematics library",
-             "practice_cases": "practice cases"}
+             "practice_cases": "practice cases", "robot_sim": "a one-robot simulator with the match's execution chain",
+             "motor_model": "the motor model", "walking_policy": "a released walking policy (optional)",
+             "walking_policy_weights": None, "motor_model_limits": None, "motor_model_sources": None,
+             "robot_limits": "the robot's limits"}
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 
@@ -164,6 +167,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         tools = ctx.get("toolkit") or []
         given = [TOOL_TEXT.get(x, x.replace("_", " ")) for x in tools if x != "joint_interface"]
+        given = [g for g in given if g]                    # (None: a tool another one's text covers)
         acts = ctx.get("actions") or []
         track = ("- You are the engineer: the platform gives you no skill. You drive the robot with joint-level "
                  "(actuator) commands" + (f" ({', '.join(f'`{a}`' for a in acts)})" if acts else "") + ". Provided toolkit: "
@@ -200,7 +204,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     prac = []
     sb_opp = ctx.get("sandbox_opponents") or []
     sc_opp = ctx.get("sidecar_opponents") or []
-    opp_names = _practice_opponents(sb_opp, sc_opp)
+    npc = ((ctx.get("decl") or {}).get("devworld") or {}).get("npc")
+    opp_names = _practice_opponents(sb_opp, sc_opp, (npc or {}).get("name", "npc") if isinstance(npc, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "
@@ -281,6 +286,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         ref.append("practice: `game practice`")
     if ctx.get("robot_model"):
         ref.append(f"your robot's model: `{ctx['robot_model']}`")
+    if ctx.get("toolkit_path"):
+        ref.append(f"your toolkit: `{ctx['toolkit_path']}`")
 
     out = [title, "", "## Goal", *goal, "", "## How the match runs", prep, play, review, end, stay, "",
            "## Your robot and interface", robot, track, control, see, "",
@@ -289,7 +296,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def _practice_opponents(sandbox: list, sidecar: list) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -301,6 +308,9 @@ def _practice_opponents(sandbox: list, sidecar: list) -> str:
             text.append("none")
         elif x == "self":
             text.append("your own program")
+        elif npc is not None and x == npc:      # the sport's black-box practice NPC (decided 10-21)
+            text.append(f"the practice partner `{x}` (a program of its own, not the official opponent; in the "
+                        "practice service `game practice` only)")
         elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
             raise ValueError(f"practice opponent {x!r} is an official opponent level; practice shows public content "
                              "only (framework/task/practice.py)")

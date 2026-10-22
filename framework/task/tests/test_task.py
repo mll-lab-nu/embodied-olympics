@@ -76,9 +76,26 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual([(c["id"], c["width"], c["height"], c["history"], c["rate_hz"])
                           for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
         self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
-        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "self"])     # no official L1 (D5)
+        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "npc", "self"])  # no official L1 (D5);
+        self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")       # the practice NPC (10-21)
         self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
         self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
+
+    def test_sport_declared_safe_action(self):
+        """sport.toml [safe_action] (flat or per track) becomes action.safe_action with no gap; an invalid value is an
+        error; no declaration keeps the defaults and the gap."""
+        flat = {"sport": {"name": "x"}, "safe_action": {"on_silence": "stop", "on_exit": "park", "text": "t"}}
+        self.assertEqual(spec.safe_action_of(flat, "engineer"), {"on_silence": "stop", "on_exit": "park", "text": "t"})
+        per = {"sport": {"name": "x"}, "safe_action": {"athlete": {"on_silence": "brake_hold", "on_exit": "hold",
+                                                                  "text": "a"}}}
+        self.assertEqual(spec.safe_action_of(per, "athlete")["on_silence"], "brake_hold")
+        self.assertIsNone(spec.safe_action_of(per, "engineer"))
+        self.assertIsNone(spec.safe_action_of({"sport": {"name": "x"}}, "athlete"))
+        with self.assertRaises(ValueError):
+            spec.safe_action_of({"sport": {"name": "x"}, "safe_action": {"on_silence": "hover", "on_exit": "park",
+                                                                         "text": "t"}}, "athlete")
+        d, t, ctx, ts, gaps = built()
+        self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
 
     def test_slots_platform_and_teams(self):
         _, _, _, ts, _ = built(TT_HIGH)
@@ -298,7 +315,7 @@ class Secrets(unittest.TestCase):
             self.assertEqual(secretset.scan(out), [])
             # the sidecar mounts the practice tree, never the simulator directory
             mounts = [m.relative_to(out.resolve()).as_posix() for m in secretset.sidecar_mounts(out)]
-            self.assertEqual(mounts, ["environment/seat/practice_sandbox"])
+            self.assertEqual(mounts, ["environment/seat/practice_sandbox", "environment/practice_npc"])
             leak = out / "environment" / "seat" / "seat_files" / "leak.py"
             shutil.copy2(sportlib.SPORTS / TT / "builtin_players.py", leak)
             df = out / "environment" / "seat" / "Dockerfile"
@@ -320,13 +337,19 @@ class Secrets(unittest.TestCase):
             self.assertNotIn("eai-olympiad:0.1.0\n", compose)
             seat = compose[compose.index("  seat_a:"):compose.index("  seat_b:")]
             self.assertIn('security_opt: ["no-new-privileges:true"]', seat)
-            self.assertIn('PRACTICE_OPPONENTS: "none,self"', compose)
+            self.assertIn('PRACTICE_OPPONENTS: "none,npc,self"', compose)
+            # the practice NPC: its own container on a network shared only with its seat's practice service
+            npc = compose[compose.index("  practice_npc_a:"):compose.index("  practice_b:")]
+            self.assertIn("aliases: [npc]", npc)
+            self.assertIn("      npc_a:", npc)
+            self.assertNotIn("npc_a", compose[compose.index("  seat_a:"):compose.index("  seat_b:")])
             self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
 
 
 class PracticePublicOnly(unittest.TestCase):
-    """Decided 10-21 (SIDECAR rule 1): practice shows public content only; the release check (framework/task/
-    practice.py) fails a Task whose practice exposes an official opponent, by name or by the content of its files."""
+    """Decided 10-21 (SIDECAR rule 1, amended: public content plus declared non-official black-box NPCs); the release
+    check (framework/task/practice.py) fails a Task whose practice exposes an official opponent, by name or by the
+    content of its files, or whose practice NPC is not a non-official black box."""
 
     def test_marked_task_and_what_exposes(self):
         from framework.task import practice
@@ -334,13 +357,19 @@ class PracticePublicOnly(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = g.write_task(TT, TT_LOW, t, Path(tmp))
             ts = json.loads((out / "taskspec.json").read_text())
-            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_only")
+            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")
             self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
-            # table tennis's practice world still declares L1: the generator marks the Task (a gap, not freezable)
-            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
-            self.assertTrue(practice.marked(out))
-            with self.assertRaises(release.ReleaseError):
-                release.freeze(out, registry=Path(tmp) / "registry")
+            self.assertIn("npc", ts["practice"]["sidecar"]["opponents"])
+            # table tennis practises against its practice NPC, not the official L1: the Task passes, unmarked
+            self.assertEqual(practice.violations(out), [])
+            self.assertFalse(practice.marked(out))
+            # an NPC sidecar that does not say so
+            ts2 = copy.deepcopy(ts)
+            ts2["practice"]["sidecar"]["exposes"] = "public_only"
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            self.assertIn("taskspec practice.sidecar.exposes",
+                          [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
+            (out / "taskspec.json").write_text(json.dumps(ts))
             # by name: an official level in the TaskSpec's sidecar opponents or in the compose's practice opponents
             ts2 = copy.deepcopy(ts)
             ts2["practice"]["sidecar"]["opponents"].append("L1")
@@ -356,17 +385,46 @@ class PracticePublicOnly(unittest.TestCase):
                           [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
             (out / "taskspec.json").write_text(json.dumps(ts))
             cf = out / "environment" / "docker-compose.yaml"
-            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,self"', 'PRACTICE_OPPONENTS: "none,self,L2"'))
+            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,npc,self"',
+                                                 'PRACTICE_OPPONENTS: "none,self,L2"'))
             hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
             self.assertTrue(hits and all(v["where"].startswith("compose ") for v in hits), hits)
-            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,self"'))
-            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
+            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,npc,self"'))
+            self.assertEqual(practice.violations(out), [])
             # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
             mount = secretset.sidecar_mounts(out)[0]
             shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
             hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
             self.assertIn("practice sidecar practice_sandbox/renamed.json", [v["where"] for v in hits])
             self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
+
+    def test_npc_rule(self):
+        """The practice NPC must be declared non-official, hold no official / reference file and import no official
+        module, and never be in the seat image or the practice tree."""
+        from framework.task import practice
+        d = sportlib.decl(TT)
+        self.assertEqual(practice.npc_problems(TT, d), [])
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["official"] = True
+        self.assertTrue(any("official = false" in x for x in practice.npc_problems(TT, bad)))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["name"] = "L1"
+        self.assertTrue(any("official opponent's name" in x for x in practice.npc_problems(TT, bad)))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["dir"] = "lowlevel/reference"          # the platform's reference skill: a secret
+        self.assertTrue(any("reference_skill" in x for x in practice.npc_problems(TT, bad)), practice.npc_problems(TT, bad))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["dir"] = "sim"                         # imports the official opponent's module
+        self.assertTrue(any("imports opponent" in x for x in practice.npc_problems(TT, bad)))
+        # its files never in the seat image or the practice tree
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            self.assertEqual(practice.violations(out), [])
+            shutil.copy2(sportlib.SPORTS / TT / "npc" / "partner.py",
+                         out / "environment" / "practice_sandbox" / "sport" / "p.py")
+            hits = [v for v in practice.violations(out) if v["kind"] == "npc"]
+            self.assertTrue(hits and "practice NPC" in hits[0]["what"], hits)
 
     def test_public_task_passes(self):
         from framework.task import practice

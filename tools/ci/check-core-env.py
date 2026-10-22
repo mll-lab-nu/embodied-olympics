@@ -15,6 +15,8 @@ from pathlib import Path
 
 ALLOWED = {
     "core/taskspec.py": "the loader itself",
+    "core/npc_server.py": "the practice NPC container's standalone server (environment/practice_npc, no core/ next to "
+                          "it): NPC_PLAYER, NPC_PORT",
     "core/grading.py": "the verifier's standalone copy (tests/grade.py, no core/ next to it): RCB_DATA, RCB_LOG; "
                        "owned by IMPL-JUDGE (framework/judge), to move onto ro_taskspec or arguments",
 }

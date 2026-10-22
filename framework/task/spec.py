@@ -181,6 +181,15 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
     return out
 
 
+def practice_exposes(d: dict, ctx: dict) -> str:
+    """practice.sidecar.exposes: public_and_npc when the sidecar offers the sport's declared black-box practice NPC
+    (sport.toml [devworld.npc]), else public_only (framework/task/practice.py checks either)."""
+    from . import practice as practice_mod  # noqa: PLC0415
+    n = practice_mod.npc_decl(d)
+    offers = n is not None and n["name"] in (ctx.get("sidecar_opponents") or [])
+    return practice_mod.PUBLIC_AND_NPC if offers else practice_mod.PUBLIC_ONLY
+
+
 def build(ctx: dict) -> tuple[dict, list]:
     """The TaskSpec of one task and its gaps. ctx (tools/generate.py task_context): decl, task, key, track (the task's
     declaration: decided 10-21, never derived), protocol, options, timing {prepare_s, review_s, match_s, clock_s,
@@ -215,9 +224,13 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
-                                                      "[safe_action]" + ("; the text is its [timing] failure_rule"
-                                                                         if fr else "")})
+    declared = safe_action_of(d, track)
+    if declared is not None:                     # sport.toml [safe_action] (or [safe_action.<track>]): the sport's own
+        safe = declared
+    else:
+        gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
+                                                          "[safe_action]" + ("; the text is its [timing] failure_rule"
+                                                                             if fr else "")})
     bounds = termination_bounds(d, fmt)
     termination = {"rule": {"ref": f"{d['sport']['name']}/{fmt}@{d['sport']['revision']}",
                             "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
@@ -280,8 +293,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                      "package": opts.get("practice.package", defaults.get("practice.no_world_package")),
                      "sandbox": {"in_seat": bool(ctx.get("pkg_open")), "resettable_host": bool(ctx.get("pkg_open")),
                                  "truth": bool(ctx.get("pkg_open"))},
-                     "sidecar": {"exposes": "public_only",           # decided 10-21: practice shows public
-                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # content only
+                     "sidecar": {"exposes": practice_exposes(d, ctx),   # decided 10-21: public content
+                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared NPC)
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
         "tools": tools_of(d, t, track),
@@ -324,6 +337,28 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwspec taskspec.schema.yaml Action.safe_action
+SAFE_EXIT = ("park", "hold", "stop")
+
+
+def safe_action_of(d: dict, track: str) -> dict | None:
+    """The sport's declared safe action for a track (sport.toml [safe_action]: on_silence, on_exit, text, or one such
+    table per track, [safe_action.athlete] / [safe_action.engineer]), checked against the schema's values; None when the
+    sport declares none (the defaults and a gap then)."""
+    sa = d.get("safe_action")
+    if not isinstance(sa, dict):
+        return None
+    if isinstance(sa.get(track), dict):
+        sa = sa[track]
+    elif any(isinstance(v, dict) for v in sa.values()):
+        return None                                  # per-track tables, none for this track
+    out = {k: sa.get(k) for k in ("on_silence", "on_exit", "text")}
+    if out["on_silence"] not in SAFE_SILENCE or out["on_exit"] not in SAFE_EXIT or not str(out["text"] or "").strip():
+        raise ValueError(f"{d['sport']['name']}: [safe_action] needs on_silence in {SAFE_SILENCE}, on_exit in "
+                         f"{SAFE_EXIT} and a text (track {track})")
+    return out
 
 
 def termination_bounds(d: dict, fmt: str) -> dict:

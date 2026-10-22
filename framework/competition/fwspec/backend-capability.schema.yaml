@@ -17,7 +17,7 @@ properties:
     type: string
     description: "后端实例名，例如 compose-host-1、harbor-host-2。"
   kind:
-    enum: [harbor, compose, slurm]
+    enum: [harbor, compose, slurm, apptainer]
     description: "后端类型；Harbor 的 job / trial 只在 HarborBackend 内部出现。"
   version:
     type: string
