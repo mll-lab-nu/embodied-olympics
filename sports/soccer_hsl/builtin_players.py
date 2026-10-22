@@ -1295,8 +1295,59 @@ class JointReference(Reference):
                 out[r] = w.step(st, v)
             return out
 
+    # the decentralized format (one seat per robot, Chi 2026-10-22): no pose from the simulator. The reference
+    # dead-reckons from its odometry, anchored at the placements the rules make known: each period's start on the own
+    # touchline (robot n at x = -5.8 + 2.5 (n - 1), y = -4.5, facing the field; the handlers' 0.1 m jitter is not known)
+    # and the bench spot after a removal penalty (x = -5 + 0.8 (n - 1), y = -4.85, facing the field). No visual
+    # correction (field lines, goals): a preview oracle, not a localization benchmark.
+    START_SPOT = staticmethod(lambda n: (-5.8 + 2.5 * (n - 1), -4.5, math.pi / 2))
+    BENCH_SPOT = staticmethod(lambda n: (-5.0 + 0.8 * (n - 1), -4.85, math.pi / 2))
+
+    def localize(self, now):
+        """now with a dead-reckoned pose per own robot when the observation has none (format team at the joint
+        level); unchanged otherwise."""
+        rs = now.get("robots") or {}
+        if not rs or all("pose" in st for st in rs.values()):
+            return now
+        if not hasattr(self, "anchor"):
+            self.anchor, self.was_pen, self.period_seen = {}, {}, None
+        ref = now.get("referee") or {}
+        new_period = ref.get("period") != self.period_seen and ref.get("state") == "ready"
+        if new_period:
+            self.period_seen = ref.get("period")
+        out = dict(now, robots={})
+        for r, st in rs.items():
+            o = st.get("odometry") or {"x": 0.0, "y": 0.0, "yaw": 0.0}
+            odo = (float(o["x"]), float(o["y"]), float(o["yaw"]))
+            pen = bool(st.get("penalized")) and not (st.get("penalized") or {}).get("in_place")
+            if r not in self.anchor or new_period:
+                self.anchor[r] = (self.START_SPOT(int(r)), odo)
+            elif self.was_pen.get(r) and not pen:
+                self.anchor[r] = (self.BENCH_SPOT(int(r)), odo)
+            self.was_pen[r] = pen
+            (ax, ay, ath), (ox, oy, oth) = self.anchor[r]
+            dth = ath - oth
+            dx, dy = odo[0] - ox, odo[1] - oy
+            x = ax + math.cos(dth) * dx - math.sin(dth) * dy
+            y = ay + math.sin(dth) * dx + math.cos(dth) * dy
+            yaw = wrap(ath + odo[2] - oth)
+            st = dict(st, pose={"x": x, "y": y, "yaw": yaw})
+            st["imu"] = dict(st.get("imu") or {}, yaw=yaw)
+            if st.get("trunk_quat") is not None:           # the attitude with the estimated heading (kick IK)
+                w0, x0, y0, z0 = st["trunk_quat"]
+                c, s_ = math.cos(yaw / 2), math.sin(yaw / 2)
+                st["trunk_quat"] = [c * w0 - s_ * z0, c * x0 - s_ * y0, c * y0 + s_ * x0, c * z0 + s_ * w0]
+            out["robots"][r] = st
+        return out
+
+    def message(self, view):
+        with self.lock:
+            v = dict(view, state=self.localize(view["state"]))
+        return super().message(v)
+
     def act(self, view):
-        now = view["state"]
+        with self.lock:
+            now = self.localize(view["state"])
         if now.get("stoppages") != self.unit:
             self.unit = now.get("stoppages")
             self.ball = self.own = None
@@ -1334,7 +1385,7 @@ class JointReference(Reference):
                 if now.get("world") == "running" and ob.get("image_png_b64"):
                     with self.lock:
                         if now.get("stoppages") == self.unit:
-                            self.perceive(ob, now)
+                            self.perceive(ob, self.localize(now))
                 else:
                     _time.sleep(0.2)
 

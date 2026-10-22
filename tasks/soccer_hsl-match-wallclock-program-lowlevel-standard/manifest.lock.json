@@ -29,12 +29,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:3909eb2df7748b9c9ef32bc4b52aa144ec36e3eaff69c2d23a60714d1443b624",
+   "digest": "sha256:f8384f029f9ef0ea7b94e64dc5485e9c05a95490edb819421c03125705312b22",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e4d7792600958b29f7d60f043a7f69d37f5d54d3e9de0831d13377698f12cb79",
+   "digest": "sha256:04ae9a107ddb370ff99f76c78de64e635553706fe4fff26a2be52c6744f69bf1",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:7967bbb06a10e07243ce57b4cfd4cb75494ffe5b132f3a8f725541da4e3bbb97",
+   "digest": "sha256:f167d083b27289099fb57a47faf6238136f4568f1d2239231ce25b4c69bbe44b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6ad18ac992f97ad52bdff406b6af2666aaa7d1fc9c5a3428a18d1e11584d98f2",
+   "digest": "sha256:d3d4e09f02b2115b9afcfc673c57120f12840ad564c39cd2e9d8e063195c6498",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6e435a4648f12ef326d30e74dd1140e8d86e8f2e1e95b809709017a203a3d07d",
+  "digest": "sha256:aff45e86f8e7e2f6c2f52d808a9f899615fc8e279fac1845a3567ce5b5ee45db",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:2e981b84827e840ea2792671363f278179fb12cb041f454d7cfdb08ab00f7939",
+   "digest": "sha256:f157379500898aaf23c701992c7a27d420c9ba87cb0c4d3a9428a9efafbe6b28",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -113,8 +113,8 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:3ecd0ff1c2c9c987eefb97f707d520c6d907e0f2783b50ccd7f3131bfbd2d2a8",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ee4637ad648cceec0b110dd07fddd554b6f719cddf168939ee39541f30121755",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"

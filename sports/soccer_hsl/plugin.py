@@ -30,6 +30,7 @@ head camera) and models/ (the walking policy). The four groups of contract ②:
 """
 from __future__ import annotations
 
+import math
 import os
 import threading
 import tomllib
@@ -148,6 +149,65 @@ def head_camera(m, d, robot: str) -> dict:
             "fovy_deg": SC.CAM_FOVY_DEG, "width": SC.TILE[0], "height": SC.TILE[1]}
 
 
+DECENTRAL_FORMATS = ("team",)       # the joint level's one-seat-per-robot format (Chi 2026-10-22); the coach formats
+                                    # (match, duel) keep exact self-localization (D14)
+ODO = dict(scale_sd=0.03, yaw_scale_sd=0.02, gyro_bias_sd=0.005, teleport_m=0.08)
+
+
+def _tilt_quat(q):
+    """The attitude (w x y z) with its yaw removed: roll and pitch as an IMU measures them without a heading."""
+    w, x, y, z = (float(v) for v in q)
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    c, s_ = math.cos(-yaw / 2), math.sin(-yaw / 2)              # q_tilt = q_z(-yaw) * q
+    return [c * w - s_ * z, c * x - s_ * y, c * y + s_ * x, c * z + s_ * w]
+
+
+class Odometry:
+    """A leg-odometry estimate per robot (the decentralized format): the trunk's horizontal motion and heading change
+    each control step, in the robot's own odometry frame (zero at the match start), with a seeded per-robot scale
+    error and gyro bias (ODO; no other noise), integrated from the robot's own motion: a referee's placement (a
+    teleport: period start, the bench, the shoot-out) is not seen, as a real robot does not feel being carried."""
+
+    def __init__(self, w, robots):
+        self.k = {}
+        for r in robots:
+            g = np.random.default_rng([int(w.seed), 31337, ord(r[0]), int(r[1:])])
+            self.k[r] = dict(scale=1.0 + g.normal(0, ODO["scale_sd"]), yscale=1.0 + g.normal(0, ODO["yaw_scale_sd"]),
+                             bias=g.normal(0, ODO["gyro_bias_sd"]), pose=np.zeros(3), prev=None)
+        self.update(w)
+
+    def update(self, w):
+        for r, o in self.k.items():
+            rb = w.rob[r]
+            xy, yaw = rb.xy(w.d), rb.yaw(w.d)
+            if o["prev"] is not None:
+                pxy, pyaw = o["prev"]
+                d = xy - pxy
+                dyaw = (yaw - pyaw + math.pi) % (2 * math.pi) - math.pi
+                if float(np.hypot(*d)) <= ODO["teleport_m"] and abs(dyaw) < 0.5:
+                    c, s_ = math.cos(pyaw), math.sin(pyaw)
+                    db = np.array([c * d[0] + s_ * d[1], -s_ * d[0] + c * d[1]]) * o["scale"]
+                    th = o["pose"][2]
+                    o["pose"][0] += math.cos(th) * db[0] - math.sin(th) * db[1]
+                    o["pose"][1] += math.sin(th) * db[0] + math.cos(th) * db[1]
+                    o["pose"][2] += dyaw * o["yscale"] + o["bias"] * S.CONTROL_DT
+            o["prev"] = (xy.copy(), yaw)
+
+    def view(self, w, r, st):
+        """The robot's state without the simulator's pose: no pose, velocity, heading or trunk velocity; the attitude
+        without its yaw; the odometry estimate instead."""
+        st = dict(st)
+        for k in ("pose", "velocity", "trunk_vel"):
+            st.pop(k, None)
+        if isinstance(st.get("imu"), dict):
+            st["imu"] = {k: v for k, v in st["imu"].items() if k != "yaw"}
+        if st.get("trunk_quat") is not None:
+            st["trunk_quat"] = [round(v, 6) for v in _tilt_quat(st["trunk_quat"])]
+        p = self.k[r]["pose"]
+        st["odometry"] = {"x": round(float(p[0]), 3), "y": round(float(p[1]), 3), "yaw": round(float(p[2]), 4)}
+        return st
+
+
 class SoccerMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
@@ -168,6 +228,11 @@ class SoccerMatch(MatchBase):
         self._lag = max(0, int(round(OH.VISION_LATENCY_S / S.CONTROL_DT)))   # overhead images: steps behind
         self._qhist = deque(maxlen=self._lag + 1)    # the last qpos per control step (the overhead images' frame)
         self._kin, self._kin_lock = None, threading.Lock()
+        # Chi 2026-10-22: the decentralized format at the joint level (one seat per robot, `team`) gets no exact pose:
+        # its own head camera, body / joint state, IMU attitude, a leg-odometry estimate and the referee (Law 3.8; the
+        # coach formats keep exact self-localization, D14)
+        self.decentral = self.joint_level and getattr(cfg, "format", None) in DECENTRAL_FORMATS
+        self.odo = Odometry(self.w, [r for s in cfg.seats for r in robots_of(s)]) if self.decentral else None
 
     @property
     def k(self):
@@ -187,6 +252,8 @@ class SoccerMatch(MatchBase):
     def step(self):
         n = len(self.w.events)
         self.w.advance()
+        if self.odo is not None:
+            self.odo.update(self.w)
         if self.overhead:
             self._qhist.append(self.w.d.qpos.copy())
         return self.w.events[n:]
@@ -326,6 +393,9 @@ class SoccerMatch(MatchBase):
         if self.joint_level:
             for r in robots_of(seat):
                 out["robots"][r[1]].update(w.joint_state(r))
+        if self.odo is not None:                           # decentralized: no pose from the simulator
+            for r in robots_of(seat):
+                out["robots"][r[1]] = self.odo.view(w, r, out["robots"][r[1]])
         if w.stopped:
             st = w.stopped
             out["stoppage"] = {"kind": st["kind"], "score": {"us": st["score"][team], "them": st["score"][S.OTHER[team]]},
@@ -473,7 +543,11 @@ JOINT_SPEC_TEXT = {
                "(HTTP 409); one act per robot in flight; it takes effect at the next control-step boundary",
     "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, penalized) and the "
                    "joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, accelerometer, trunk_pos_z, "
-                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step); the referee's information (score, "
+                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step; in format team (one seat per robot): no pose, "
+                   "velocity, heading or trunk_vel from the simulator, the attitude without its yaw, and `odometry` "
+                   "{x, y, yaw}: your robot's leg-odometry estimate in its own frame, zero at the match start, with a "
+                   "few per cent scale error and a small gyro drift; a referee's placement (period start, the bench, "
+                   "the shoot-out) is not in it: localize yourself from your camera and odometry); the referee's information (score, "
                    "period, clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; "
                    "per own robot one head-camera tile (480 x 360, 80 degree vertical field of view, tile robotN): the "
                    "ball and the other robots only from the cameras (no ball or opponent coordinates are served). "

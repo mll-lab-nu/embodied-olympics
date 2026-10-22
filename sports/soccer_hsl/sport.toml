@@ -88,7 +88,7 @@ affects_result = true
 [[deviations]]
 id = "D14"
 rule = "Law 3.8 (sensors), robot perception"
-text = "each robot's own pose comes from the simulator (exact self-localization in the team frame); a real T1 localizes itself from its camera and odometry with errors of several centimetres to decimetres. The ball and the other robots are only in the camera images"
+text = "coach formats (match, duel; one seat commands the whole team): each robot's own pose comes from the simulator (exact self-localization in the team frame); a real T1 localizes itself from its camera and odometry with errors of several centimetres to decimetres. The decentralized format at the joint level (team, one seat per robot; Chi 2026-10-22): no exact pose; each seat gets its own robot's head camera, body and joint state, the IMU attitude without a heading, a leg-odometry estimate (a few per cent scale error, a small gyro drift, blind to the referee's placements), the referee and the team channel, and must localize its robot itself (the Athlete track's one-seat-per-robot previews, team and team_match at the high level, keep the exact pose for now). The ball and the other robots are only in the camera images"
 affects_result = true
 [[deviations]]
 id = "D15"
@@ -314,6 +314,11 @@ test = "test_exploit_self_collision_at_the_joint_level"
 id = "E25"
 text = "the Engineer seat's toolkit is exactly seat/toolkit.toml (sha256 of every file): the robot-only model and simulator execute rows as the match does, the motor model is the simulator's own, the walking policy is the released one; no Athlete skill (walk, stand, kick) is executed by the simulator for an Engineer seat's robots"
 test = "test_exploit_toolkit_is_the_manifest"
+
+[[exploits]]
+id = "E28"
+text = "the decentralized format at the joint level (team, one seat per robot; Chi 2026-10-22) gives no exact pose: its own robot's head camera, body and joint state, the attitude without a heading, a leg-odometry estimate (seeded scale error and gyro drift, blind to the referee's placements), the referee and the team channel; the coach formats keep exact self-localization (D14)"
+test = "test_exploit_decentralized_observation_has_no_pose"
 
 [players]
 reference = "reference"               # Sport.players() names: camera-only (swing kicks); on the soccer-2v2-8 physics it won 0 of 10 against the swing-kick level 2 (docs/screening/soccer.md section 13)

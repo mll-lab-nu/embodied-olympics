@@ -29,21 +29,21 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:f833c34f9d27a90bc2542b9262005f9e83458cff2888bbbbb368ce8543aa4772",
+   "digest": "sha256:09920557212b7c7adee8bf3395a6b077fc9e71b38467fcef27a88cb409797635",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fb2f6766abd6a633712ff94b7b2d204c95f3522a2b0a78f881d10bd96912e987",
+   "digest": "sha256:f293a8176a925426ce7475ecfd1f79c081a7e40a6e081be360ada0f7a89e7560",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:4980fd7af1881b98351d4340b961e06de016891f46a66d0d1330c9aecfbc4e7b",
+   "digest": "sha256:882465c95e5727bb1d5bd85bcc5caada077704d992347d1f8231d5bd24c6f41e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6ad18ac992f97ad52bdff406b6af2666aaa7d1fc9c5a3428a18d1e11584d98f2",
+   "digest": "sha256:d3d4e09f02b2115b9afcfc673c57120f12840ad564c39cd2e9d8e063195c6498",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:70f7de0faab4669af4a7eac574b53e5211a02e8daab4f230cfa9ab223de8ccd7",
+  "digest": "sha256:6e4e93f6fbd1a1ca522d6133b148ef5cb1fa0b565f86e7a65cd764277b00e6b7",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:2e981b84827e840ea2792671363f278179fb12cb041f454d7cfdb08ab00f7939",
+   "digest": "sha256:f157379500898aaf23c701992c7a27d420c9ba87cb0c4d3a9428a9efafbe6b28",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:3ecd0ff1c2c9c987eefb97f707d520c6d907e0f2783b50ccd7f3131bfbd2d2a8",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ee4637ad648cceec0b110dd07fddd554b6f719cddf168939ee39541f30121755",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"

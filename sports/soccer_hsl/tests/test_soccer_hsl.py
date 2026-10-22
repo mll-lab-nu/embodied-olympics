@@ -999,6 +999,57 @@ def test_termination_bounds_follow_the_rules():
     assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
 
 
+def test_exploit_decentralized_observation_has_no_pose():
+    """E28 (Chi 2026-10-22, HSL Law 3.8): in the decentralized format at the joint level (team, one seat per robot)
+    a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
+    the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
+    and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
+    m = P.SPORT.build(jcfg("team", seed=5))
+    w = m.w
+    for seat in m.cfg.seats:
+        st = m.observe(seat)
+        assert set(st["robots"]) == {seat[1]} and "truth" not in st
+        r = st["robots"][seat[1]]
+        keys, values = set(), []
+        walk_json(st, keys, values)
+        assert not keys & {"pose", "velocity", "trunk_vel", "truth", "ball", "ball_v", "xy", "qpos", "seed"}, keys
+        assert not {"pose", "velocity", "trunk_vel"} & set(r), sorted(r)
+        assert "yaw" not in r["imu"] and set(r["odometry"]) == {"x", "y", "yaw"}
+        q = r["trunk_quat"]
+        assert abs(math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))) < 1e-4
+    for fmt in ("match", "duel"):                           # coach formats: exact pose, no odometry
+        mc = P.SPORT.build(jcfg(fmt, seed=5))
+        r = mc.observe("A")["robots"]["1"]
+        assert "pose" in r and "odometry" not in r
+    # the odometry follows the robot's own motion (a few per cent) and does not see a teleport
+    _, t1_walk = _seat_lib()
+    walker = t1_walk.T1Walk()
+    w.state, w.ko, w.ready = "play", None, None
+    for x in S.ROBOTS:
+        if x != "A2":
+            w._penalize(x, "test", counts=False)
+    w.place("A2", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o0 = dict(m.observe("A2")["robots"]["2"]["odometry"])
+    p0 = w.rob["A2"].xy(w.d).copy()
+    for i in range(250):
+        if w.stopped:
+            w.resume()
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        w.command("A2", {"type": "joints", "q": walker.step(o, (0.6, 0.0, 0.0) if i > 50 else (0, 0, 0))})
+        m.step()
+    o1 = m.observe("A2")["robots"]["2"]["odometry"]
+    true_d = float(np.hypot(*(w.rob["A2"].xy(w.d) - p0)))
+    odo_d = float(np.hypot(o1["x"] - o0["x"], o1["y"] - o0["y"]))
+    assert true_d > 1.0 and abs(odo_d - true_d) < 0.15 * true_d, (true_d, odo_d)
+    w.place("A2", 2.0, 2.0, 1.0)                            # a referee's placement: not in the odometry
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o2 = m.observe("A2")["robots"]["2"]["odometry"]
+    assert abs(o2["x"] - o1["x"]) < 0.05 and abs(o2["y"] - o1["y"]) < 0.05
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
