@@ -87,8 +87,9 @@ SUN = ('<light directional="true" pos="0 0 30" dir="0.35 0.45 -1" diffuse="0.86 
 
 
 def world_xml(ev, dressing: tuple = ("", "", {})) -> str:
-    """The model; `dressing` = (asset XML, worldbody XML, texture files) of what the venue looks like (scene.dressing:
-    visual only; its asset XML has the sky and the grass, else PLAIN's; its worldbody its key light, else SUN)."""
+    """The model; `dressing` = (asset XML, worldbody XML, texture files[, touch-up]) of what the venue looks like
+    (scene.dressing: visual only; its asset XML has the sky and the grass, else PLAIN's; its worldbody its key light,
+    else SUN; the touch-up, called on the finished model, changes only how it looks)."""
     imp, board = ev.implement, rules.board_xml(ev.venue)
     root = ET.fromstring(f"""<mujoco model="{ev.name}">
   <compiler angle="radian" autolimits="true"/>
@@ -118,6 +119,8 @@ def world_xml(ev, dressing: tuple = ("", "", {})) -> str:
     held_pairs(root, imp, r.hand)
     ET.SubElement(root, "equality").append(ET.fromstring(grip.weld_xml("grip", r.hand, "implement", r.grip_pos,
                                                                         r.grip_quat)))
+    if len(dressing) > 3 and dressing[3]:
+        dressing[3](root)
     return ET.tostring(root, encoding="unicode")
 
 

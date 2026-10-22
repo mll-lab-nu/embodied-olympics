@@ -53,7 +53,7 @@ class Throws(MatchBase):
 
     def __init__(self, ev, cfg):
         self.ev, self.cfg, self.k = ev, cfg, 0
-        self.W = World(ev, scene.dressing(ev.venue))
+        self.W = World(ev, scene.dressing(ev.venue, event=ev.name))
         sides = cfg.side_list()
         self.single = len(sides) == 1
         if self.single:
@@ -73,7 +73,7 @@ class Throws(MatchBase):
         self.jitters = {b: [float(np.clip(stream(cfg, f"jitter/{b}/round{n}").normal(0.0, ev.jitter_s),
                                           -3 * ev.jitter_s, 3 * ev.jitter_s)) for n in r] for b in self.who}
         self.trials: list[dict] = []
-        self.F = World(ev, scene.dressing(ev.venue)) if self.scripted else None     # the scripted athletes' world
+        self.F = World(ev, scene.dressing(ev.venue, event=ev.name)) if self.scripted else None     # the scripted athletes' world
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
@@ -583,7 +583,7 @@ class ThrowSport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue)
+        d = scene.dressing(self.ev.venue, event=self.ev.name)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
 
     def spec(self, cfg, seat, match):
