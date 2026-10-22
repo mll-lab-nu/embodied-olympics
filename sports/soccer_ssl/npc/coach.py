@@ -48,6 +48,8 @@ APLAN = 2.2                    # the arrival-time plans' acceleration it assumes
 R = 0.09                       # robot radius
 FRONT = 0.093                  # robot centre to the centre of a ball at its front (0.0715 + 0.0215)
 BALL_Z = 0.0215                # ball centre height
+DRIB_FALSE = 0.08              # where SSL-Vision's false balls appear: at a robot's dribbler, 8 cm ahead (the public
+                               # vision model, sim/vision.py: ER-Force's dribbler_ball_detections)
 TOP_Z = 0.148                  # robot top height (/spec robot_top_height_m)
 ROLL_DEC = 0.45                # rolling ball deceleration (/spec ball)
 STOP_V = 1.0                   # its speed in a stop (the rule: 1.5 m/s)
@@ -170,24 +172,41 @@ class Eyes:
         return ball, robots
 
 
+def vision_frames(packets, them):
+    """SSL-Vision's packets -> [(t_capture, [balls (x, y)], [their robots (x, y)])] per capture, oldest first, in the
+    vision (world) frame, metres; several cameras' sightings of one robot averaged, the balls of all cameras (merged
+    within 5 cm)."""
+    caps: dict = {}
+    for pk in packets or []:
+        d = pk.get("detection") or {}
+        t = d.get("t_capture")
+        if t is None:
+            continue
+        c = caps.setdefault(round(float(t), 4), {"balls": [], "rob": {}})
+        for r in d.get("robots_" + them) or []:
+            c["rob"].setdefault(r["robot_id"], []).append((r["x"] / 1000.0, r["y"] / 1000.0,
+                                                          float(r.get("orientation", 0.0))))
+        for bl in d.get("balls") or []:
+            q = (bl["x"] / 1000.0, bl["y"] / 1000.0)
+            if all(dist(q, o) > 0.05 for o in c["balls"]):
+                c["balls"].append(q)
+    out = []
+    for t in sorted(caps):
+        c = caps[t]
+        opp = [(sum(q[0] for q in v) / len(v), sum(q[1] for q in v) / len(v)) for v in c["rob"].values()]
+        fronts = [(v[0][0] + DRIB_FALSE * math.cos(v[0][2]), v[0][1] + DRIB_FALSE * math.sin(v[0][2]))
+                  for v in c["rob"].values()]
+        out.append((t, c["balls"], opp, fronts))
+    return out
+
+
 def from_vision(packets, them, last_team, sign):
     """the newest capture of SSL-Vision's packets -> (t_capture, ball (x, y) or None, [their robots (x, y)]) in the
-    vision (world) frame; several cameras' sightings of one object averaged; of several balls the one nearest to the
-    last known ball (team frame `last_team`, sign = attack_sign)."""
-    dets = [p.get("detection") or {} for p in packets or []]
-    if not dets:
+    vision (world) frame; of several balls the one nearest to the last known ball (team frame `last_team`)."""
+    fr = vision_frames(packets, them)
+    if not fr:
         return None, None, None
-    t = max(float(d.get("t_capture", -1.0)) for d in dets)
-    dets = [d for d in dets if float(d.get("t_capture", -1.0)) == t]
-    key = "robots_" + them
-    rob = {}
-    balls = []
-    for d in dets:
-        for r in d.get(key) or []:
-            rob.setdefault(r["robot_id"], []).append((r["x"] / 1000.0, r["y"] / 1000.0))
-        for b in d.get("balls") or []:
-            balls.append((b["x"] / 1000.0, b["y"] / 1000.0))
-    opp = [(sum(q[0] for q in v) / len(v), sum(q[1] for q in v) / len(v)) for v in rob.values()]
+    t, balls, opp, _ = fr[-1]
     ball = None
     if balls:
         if last_team is not None:
@@ -201,8 +220,8 @@ def from_vision(packets, them, last_team, sign):
 class BallTrack:
     """The ball in the team frame from the detections: position and velocity (least squares over the last 0.15 s)."""
 
-    def __init__(self, lim=(6.5, 4.7)):
-        self.lim = lim
+    def __init__(self, lim=(6.5, 4.7), window=0.16, jump=0.25):
+        self.lim, self.window, self.jump = lim, window, jump
         self.hist: list = []              # (t, x, y)
         self.p, self.v, self.t = None, (0.0, 0.0), None
 
@@ -231,10 +250,10 @@ class BallTrack:
     def seen(self, t, p):
         if self.p is not None and self.t is not None:
             q, _ = self.predict(t)
-            if dist(q, p) > 0.25:                      # a kick or a deflection: start over
-                self.hist = []
+            if dist(q, p) > self.jump:                 # a kick or a deflection: start over from the last sighting
+                self.hist = self.hist[-1:] if self.hist and t - self.hist[-1][0] < 0.03 else []
         self.hist.append((t, p[0], p[1]))
-        self.hist = [h for h in self.hist if t - h[0] <= 0.16]
+        self.hist = [h for h in self.hist if t - h[0] <= self.window]
         if len(self.hist) >= 3:
             T = np.array([h[0] for h in self.hist]) - t
             A = np.vstack([T, np.ones_like(T)]).T
@@ -293,6 +312,9 @@ class Coach:
         self.pen = None
         self.rng = np.random.default_rng(int(seed) * 7907 + sum(map(ord, str(seat))))
         self.cost: list = []
+        self.last_cap = -1.0
+        self.ball_fast = False
+        self.pending = None
         self.dbg: dict = {}
         self.stats: dict = {}
         self.kick_plan = None
@@ -335,32 +357,85 @@ class Coach:
         s = int(frame.get("attack_sign") or (st.get("referee") or {}).get("attack_sign") or 1)
         vis = st.get("vision") or {}
         them = "yellow" if self.colour == "blue" else "blue"
-        if "packets" in vis:  # SSL-Vision's detections (Division A's main formats): the newest capture
-            t_cap, ball, opp = from_vision(vis["packets"], them, self.ball.p, s)
-            if t_cap is None:
-                return
-            ob = True
-        else:
-            t_cap = float(vis.get("t_capture", t_now - 0.04))
-            ball, opp = self.eyes.see(ob, them) if ob else (None, None)
+        if "packets" in vis:  # SSL-Vision's detections (Division A's main formats): every new capture
+            if not self.ball_fast:          # 66.7 Hz detections, 1 mm noise: a short fit follows bounces sooner
+                self.ball.window, self.ball.jump, self.ball_fast = 0.07, 0.05, True
+            self.from_packets(vis["packets"], them, s, t_now)
+            return
+        t_cap = float(vis.get("t_capture", t_now - 0.04))
+        ball, opp = self.eyes.see(ob, them) if ob else (None, None)
         if opp is not None:
             self.opp = [(s * x, s * y) for x, y in opp]
-        held = [n for n, r in self.rob.items() if r.get("ball_in_beam")]
-        if held:
-            r = self.rob[held[0]]
-            p, th = r["pose"], r["pose"][2]
-            v = r.get("vel") or (0.0, 0.0)
-            self.ball.held(t_now, (p[0] + FRONT * math.cos(th), p[1] + FRONT * math.sin(th)), (v[0], v[1]))
-        elif ball is not None:
+        if self.held_now(t_now):
+            return
+        if ball is not None:
             self.ball.seen(t_cap, (s * ball[0], s * ball[1]))
         elif self.ball.p is not None and ob:
-            # not in the picture: under a robot's front; take the robot nearest to where it was
-            q, _ = self.ball.predict(t_cap)
-            near = [o for o in self.opp if dist(o, q) < 0.25]
-            if near:
-                o = min(near, key=lambda o: dist(o, q))
-                u = unit(q[0] - o[0], q[1] - o[1])
-                self.ball.held(t_cap, (o[0] + FRONT * u[0], o[1] + FRONT * u[1]), (0.0, 0.0))
+            self.hidden(t_cap)
+
+    def held_now(self, t_now):
+        """the ball in one of its own robots' break beam: at that robot's front, moving with it."""
+        held = [n for n, r in self.rob.items() if r.get("ball_in_beam")]
+        if not held:
+            return False
+        r = self.rob[held[0]]
+        p, th = r["pose"], r["pose"][2]
+        v = r.get("vel") or (0.0, 0.0)
+        self.ball.held(t_now, (p[0] + FRONT * math.cos(th), p[1] + FRONT * math.sin(th)), (v[0], v[1]))
+        return True
+
+    def hidden(self, t):
+        """not seen: under the front of the other team's robot nearest to where it was, if one is there."""
+        q, _ = self.ball.predict(t)
+        near = [o for o in self.opp if dist(o, q) < 0.25]
+        if near:
+            o = min(near, key=lambda o: dist(o, q))
+            u = unit(q[0] - o[0], q[1] - o[1])
+            self.ball.held(t, (o[0] + FRONT * u[0], o[1] + FRONT * u[1]), (0.0, 0.0))
+
+    def from_packets(self, packets, them, s, t_now):
+        """every capture newer than the last one used, oldest first: the ball detection nearest to the track's
+        prediction within a gate (a detection outside it, e.g. a false ball at a robot's dribbler, counts only when
+        the next capture confirms it: a kick or a deflection); no ball in a capture: a missed detection; no ball for
+        0.12 s: hidden under a robot. The other team's robots from the newest capture."""
+        frames = [f for f in vision_frames(packets, them) if f[0] > self.last_cap + 1e-6]
+        if frames:
+            self.opp = [(s * x, s * y) for x, y in frames[-1][2]]
+            self.last_cap = frames[-1][0]
+        if self.held_now(t_now):
+            self.pending = None
+            return
+        own = [r for r in self.rob.values() if not r.get("ball_in_beam")]
+        for t, balls, _, fronts in frames:
+            cands = [(s * x, s * y) for x, y in balls]
+            ago = max(0.0, t_now - t)                    # its own robots' dribblers where they were at the capture
+            spots = [(r["pose"][0] - (r.get("vel") or (0, 0))[0] * ago + DRIB_FALSE * math.cos(r["pose"][2]),
+                      r["pose"][1] - (r.get("vel") or (0, 0))[1] * ago + DRIB_FALSE * math.sin(r["pose"][2]))
+                     for r in own] + [(s * x, s * y) for x, y in fronts]
+            # a detection right at a robot's dribbler without the ball there before: the break beam's light (a
+            # false ball) unless the next capture confirms it
+            cands = [c for c in cands if (self.ball.p is not None and dist(c, self.ball.p) < 0.06) or
+                     all(dist(c, d) > 0.025 for d in spots)]
+            if not cands:
+                continue
+            if self.ball.p is None:
+                self.ball.seen(t, cands[0])
+                continue
+            q, v = self.ball.predict(t)
+            c = min(cands, key=lambda b: dist(b, q))
+            gate = min(0.8, 0.2 + 0.03 * math.hypot(*v) + 1.0 * max(0.0, t - (self.ball.t or t)))
+            if dist(c, q) <= gate:
+                self.ball.seen(t, c)
+                self.pending = None
+            elif self.pending is not None and dist(c, self.pending[1]) < 0.12 and t - self.pending[0] < 0.1:
+                self.ball.reset()
+                self.ball.seen(self.pending[0], self.pending[1])
+                self.ball.seen(t, c)
+                self.pending = None
+            else:
+                self.pending = (t, c)
+        if self.ball.p is not None and self.ball.t is not None and self.last_cap - self.ball.t > 0.12:
+            self.hidden(self.last_cap)
 
     # ------------------------------------------------------------------------------------- commands
     def move(self, n, p, th, v=None, force=False):
@@ -1067,16 +1142,16 @@ class Coach:
         th = math.atan2(u[1], u[0])
         if pl["phase"] == "release":
             out.append({"type": "dribble", "entity": str(n), "rpm": 0.0})
-            if self.t - pl["t_rel"] > 0.35:
+            if self.t - pl["t_rel"] > 0.6:
                 pl["phase"] = "back"
             return out + self.others_clear(n, P)
-        if pl["phase"] == "back" and dist(b, P) > 0.1 and math.hypot(*self.bv) < 0.1 and dist(rp, b) > 0.2:
+        if pl["phase"] == "back" and dist(b, P) > 0.09 and math.hypot(*self.bv) < 0.1:
             pl["phase"] = "fetch"                       # it rolled off the position: fetch it again
             return out + self.others_clear(n, P)
         own_fk = (self.ref.get("next_command") or [None, None]) == ["FREE_KICK", "us"]
         back = 0.25 if own_fk else 0.75
         q = (P[0] - (FRONT + back) * u[0], P[1] - (FRONT + back) * u[1])
-        out.append(self.move(n, q, th, 0.35 if dist(rp, P) < 0.25 else 0.8))
+        out.append(self.move(n, q, th, 0.25 if dist(rp, P) < 0.3 else 0.8))
         return out + self.others_clear(n, P)
 
     def others_clear(self, placer, P):

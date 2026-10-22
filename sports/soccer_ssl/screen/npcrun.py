@@ -104,6 +104,8 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     npc_team = team_of[npc_seat]
     pending: dict = {}
     zone = [0, 0, 0]
+    perr: list = []
+    perr_near: list = []
     kick_watch: list = []
     kicks = {"n": 0, "fwd": 0, "side": 0, "back": 0, "speed": 0.0}                          # the ball's third while running (NPC frame: own, middle, attacking)
     refused = {s: 0 for s in players}
@@ -130,9 +132,22 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
             v = views.view(s, extra)
             if s == npc_seat and eyes == "truth":
                 v["observation"] = {"_truth": hist.get(max(0, m.k - vd)) or hist[min(hist)]}
+                (v["state"].get("vision") or {}).pop("packets", None)     # the truth, not SSL-Vision's detections
             if s != npc_seat:
                 v["state"]["truth"] = m.w.truth_view(team_of[s])
             body = pl.act(v)
+            if s == npc_seat and getattr(pl, "b", None) is not None and m.w.referee.state == "RUNNING":
+                tb = m.w.truth_view(npc_team)["ball"]["pos"]          # the coach's ball now vs the truth now
+                perr.append(math.hypot(pl.b[0] - tb[0], pl.b[1] - tb[1]))
+                if any(math.hypot(r["pose"][0] - tb[0], r["pose"][1] - tb[1]) < 0.35
+                       for r in m.w.truth_view(npc_team)["us"].values() if r["on_field"]):
+                    perr_near.append(perr[-1])
+                    if os.environ.get("NPC_ERR_LOG") and perr[-1] > 0.08:
+                        tv = m.w.truth_view(npc_team)["ball"]
+                        print("ERR", round(m.k * m.dt, 2), round(perr[-1], 3), "est", [round(c, 3) for c in pl.b],
+                              "true", [round(c, 3) for c in tv["pos"][:3]], "tv", [round(c, 2) for c in tv["vel"][:2]],
+                              "bv", [round(c, 2) for c in pl.bv], "age", round(pl.last_cap - (pl.ball.t or 0), 3),
+                              "lastcap_lag", round(m.k * m.dt - pl.last_cap, 3), flush=True)
             if log and os.environ.get("NPC_BODY_AT") and abs(m.k * m.dt - float(os.environ["NPC_BODY_AT"])) < 0.03 \
                     and s == npc_seat:
                 print("BODY", json.dumps(body), flush=True)
@@ -219,6 +234,11 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
                cards={"npc": dict(ref.cards_given[npc_team]), "opp": dict(ref.cards_given[other])},
                placements={"npc": plc[npc_team], "opp": plc[other]},
                refused=refused, acts=acts, ball_thirds=[round(z / max(1, sum(zone)), 3) for z in zone],
+               ball_err_m=dict(p50=round(float(np.median(perr)), 3), p90=round(float(np.percentile(perr, 90)), 3),
+                               over_0_3=round(float(np.mean(np.array(perr) > 0.3)), 3),
+                               near_p50=round(float(np.median(perr_near)), 3) if perr_near else None,
+                               near_p90=round(float(np.percentile(perr_near, 90)), 3) if perr_near else None)
+               if perr else None,
                npc_arms=dict(getattr(players[npc_seat], "stats", {})),
                npc_kicks=dict(kicks, speed=round(kicks["speed"] / max(1, kicks["n"]), 2)),
                npc_cost_ms=dict(n=int(len(cost)), mean=round(float(cost.mean()), 2) if len(cost) else None,
