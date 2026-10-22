@@ -298,6 +298,27 @@ class Analyze(unittest.TestCase):
         a = single.analyze(load.load(r.finish({"A": 1, "OPPONENT": 1})))
         self.assertEqual([d["phase"] for d in a["seats"]["A"]["programs"]["deploys"]], ["match", "review"])
 
+    def test_delay_faults_are_serve_faults_with_a_sub_count(self):
+        """Chi 10-22: serve faults = technique faults + delay faults; both are reported."""
+        dirs = []
+        for i, hows in enumerate((["serve_fault:out: long", "serve_fault:undue_delay: you did not toss within 5 s",
+                                   "serve_fault:dropped: the toss fell", "missed: no paddle contact"],
+                                  ["serve_fault:undue_delay: you did not toss within 5 s", "missed: no contact"])):
+            r = Run(self.tmp, name=f"FD-{i}")
+            r.start()
+            for j, how in enumerate(hows):
+                r.point("opponent", how, [0, j + 1])
+            dirs.append(r.finish({"A": 0, "OPPONENT": len(hows)}, winner="OPPONENT"))
+        outs = [single.analyze(load.load(d)) for d in dirs]
+        top = outs[0]["seats"]["A"]["losses"]["by_class"][0]
+        self.assertEqual((top["class"], top["n"], top["technique"], top["delay"]), ("own_serve_fault", 3, 2, 1))
+        self.assertTrue(outs[0]["findings"][0]["text"].startswith("4 个失分里 3 个是自己发球失误（技术失误 2，拖延 1；"))
+        self.assertIn("3（技术 2 + 拖延 1）", render.markdown(outs[0]))
+        c = compare.compare(outs)
+        self.assertEqual(c["trends"]["serve_delay"], [1, 1])
+        self.assertIn("自己发球失误失分 3→1（逐场），其中拖延 1→1、技术失误 2→0", [f["text"] for f in c["findings"]])
+        self.assertIn("（技术失误 2→0，拖延 1→1）", compare.markdown(c))
+
     def test_loss_classes(self):
         for how, want in (("serve_fault:dropped: the toss fell", "own_serve_fault"),
                           ("A let the ball bounce twice", "no_contact"), ("fall (A1)", "fall"),

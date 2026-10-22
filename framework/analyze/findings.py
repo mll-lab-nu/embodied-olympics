@@ -50,8 +50,11 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
         if top["n"] >= 2 and share >= 0.4 and top["class"] not in ("other", "opponent_scored"):
             fams = [f"{f['family']} ×{f['n']}" for f in top["families"][:3] if f["family"] != "?"]
             t = f"{los['lost']} 个失分里 {top['n']} 个是{top['zh']}"
+            parts = [f"技术失误 {top['technique']}，拖延 {top['delay']}"] if top.get("delay") else []
             if fams:
-                t += "（" + "、".join(fams) + "）"
+                parts.append("、".join(fams))
+            if parts:
+                t += "（" + "；".join(parts) + "）"
             add(round(60 + 35 * share), "loss_concentration", t)
     # reviews
     n = rev["submitted"]
@@ -173,7 +176,12 @@ def series_findings(rows: list) -> list:
         seq = [(r["loss_classes"] or {}).get(k, 0) for r in valid]
         if len(set(seq)) > 1 and len(seq) > 1:
             zh = next(r["loss_zh"][k] for r in valid if k in (r["loss_zh"] or {}))
-            add(82 if seq[-1] < seq[0] else 76, f"loss_{k}", f"{zh}失分 {_seq(seq)}（逐场）")
+            t = f"{zh}失分 {_seq(seq)}（逐场）"
+            if k == "own_serve_fault":
+                dl = [(r.get("serve_delay") or 0) for r in valid]
+                if any(dl):
+                    t += f"，其中拖延 {_seq(dl)}、技术失误 {_seq([a - b for a, b in zip(seq, dl)])}"
+            add(82 if seq[-1] < seq[0] else 76, f"loss_{k}", t)
     prep = [r["prep_s"] for r in valid]
     if len(prep) > 1 and all(p is not None for p in prep) and prep[0] and (prep[-1] / prep[0] <= 0.5 or
                                                                           prep[-1] / prep[0] >= 2):

@@ -126,7 +126,8 @@ def _loss_lines(x) -> list:
         L += ["", "| 归类（启发式） | 失分 | 主要的 how 前缀 |", "|---|---|---|"]
         for c in los["by_class"]:
             fams = "，".join(f"{f['family']} ×{f['n']}" for f in c["families"])
-            L.append(f"| {c['zh']} | {c['n']} | {_cell(fams, 90)} |")
+            n = f"{c['n']}（技术 {c['technique']} + 拖延 {c['delay']}）" if "delay" in c else c["n"]
+            L.append(f"| {c['zh']} | {n} | {_cell(fams, 90)} |")
         L += ["", "失分原文（数字归一）：" + "；".join(f"{_cell(b['label'], 80)} ×{b['n']}" for b in los["by_label"][:5])]
     if los["won_by_family"]:
         L.append("得分来源：" + "；".join(f"{w['family']} ×{w['n']}" for w in los["won_by_family"]))

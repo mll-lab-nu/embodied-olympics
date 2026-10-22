@@ -28,6 +28,8 @@ def row(a: dict, seat: str | None = None) -> dict:
             "lost": los["lost"] if los else None,
             "loss_classes": {c["class"]: c["n"] for c in los["by_class"]} if los else {},
             "loss_zh": {c["class"]: c["zh"] for c in los["by_class"]} if los else {},
+            "serve_delay": next((c.get("delay", 0) for c in los["by_class"] if c["class"] == "own_serve_fault"), 0)
+            if los else 0,
             "top_loss": (los["by_class"][0]["zh"] + f" {los['by_class'][0]['n']}") if los and los["by_class"] else "—",
             "api_wait_s": ((a["platform"]["model_api"] or {}).get(seat) or {}).get("wait_s"),
             "faults": a["platform"]["faults"], "top_finding": (a["findings"][0]["text"] if a["findings"] else "")}
@@ -39,6 +41,7 @@ def compare(analyses: list, seat: str | None = None) -> dict:
                                                   "templates", "changed_after_review", "lost")}
     classes = sorted({k for r in rows for k in r["loss_classes"]})
     trends["loss_classes"] = {k: [r["loss_classes"].get(k, 0) for r in rows] for k in classes}
+    trends["serve_delay"] = [r["serve_delay"] for r in rows]
     return {"schema": "eo-analysis-series/1", "seat": rows[0]["seat"] if rows else seat, "rows": rows,
             "trends": trends, "findings": series_findings(rows)}
 
@@ -64,7 +67,10 @@ def markdown(c: dict) -> str:
     for r in c["rows"]:
         zh.update(r["loss_zh"])
     for k, seq in t["loss_classes"].items():
-        L.append(f"- 失分·{zh.get(k, k)}：{_seq(seq)}")
+        extra = ""
+        if k == "own_serve_fault":
+            extra = f"（技术失误 {_seq([a - b for a, b in zip(seq, t['serve_delay'])])}，拖延 {_seq(t['serve_delay'])}）"
+        L.append(f"- 失分·{zh.get(k, k)}：{_seq(seq)}{extra}")
     L += ["", "## 每场最突出的一条", ""] + [f"{i}. `{r['run_id']}`：{r['top_finding']}" for i, r in
                                             enumerate(c["rows"], 1)]
     return "\n".join(L) + "\n"

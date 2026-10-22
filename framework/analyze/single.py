@@ -25,6 +25,9 @@ LOSS_CLASSES = (
     ("opponent_scored", "对手得分", re.compile(r"goal|winner|scored|\bace\b|point")),
 )
 OTHER_CLASS = ("other", "其他")
+# Chi 10-22: a delay fault (not serving in time) counts as an own serve fault and is also reported as its own
+# sub-count: serve faults = technique faults + delay faults
+DELAY_FAULT = re.compile(r"delay|did not (toss|serve)|not .*within \d|too late|stall", re.I)
 KEEP_PLAN = re.compile(r"^\W*(no change|unchanged|keep|same|continue|stay|nothing to change|as before)", re.I)
 EDIT_HINT = re.compile(r"apply_patch|cat\s*>|sed\s+-i|\btee\b|write_text\(|>\s*[\w./-]+\.(py|json|toml|sh|cfg|yaml)\b"
                        r"|\"name\":\s*\"(edit|write|multiedit|notebookedit)\"", re.I)
@@ -475,6 +478,7 @@ def _losses(view) -> dict:
     lost = [u for u in view["units"] if not u["won"]] if view else []
     fam, lab, cls = Counter(), Counter(), Counter()
     zh, cls_fam = {}, {}
+    delay = 0
     for u in lost:
         f, l2 = _norm_label(u["how"])
         k, z = loss_class(u["how"])
@@ -483,10 +487,14 @@ def _losses(view) -> dict:
         cls[k] += 1
         zh[k] = z
         cls_fam.setdefault(k, Counter())[f] += 1
+        if k == "own_serve_fault" and DELAY_FAULT.search(u["how"]):
+            delay += 1
     won = [u for u in view["units"] if u["won"]] if view else []
     wfam = Counter(_norm_label(u["how"])[0] for u in won)
     return {"lost": len(lost), "by_class": [{"class": k, "zh": zh[k], "n": n,
-                                             "families": [{"family": f, "n": m} for f, m in cls_fam[k].most_common(3)]}
+                                             "families": [{"family": f, "n": m} for f, m in cls_fam[k].most_common(3)],
+                                             **({"technique": n - delay, "delay": delay}
+                                                if k == "own_serve_fault" else {})}
                                             for k, n in cls.most_common()],
             "by_family": [{"family": k, "n": n} for k, n in fam.most_common()],
             "by_label": [{"label": k, "n": n} for k, n in lab.most_common(8)],
