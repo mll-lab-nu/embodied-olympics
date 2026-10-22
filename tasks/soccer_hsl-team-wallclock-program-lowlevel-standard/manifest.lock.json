@@ -48,7 +48,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:fda7b756f36f9d9ba02f15989fc0c4f6eb1c35d8f5975dadfa49ad28846e18d8",
+   "digest": "sha256:4913e1ba49f12a65abde8b7906a0b640b4001a4580952ed6cd079d88426bf6f5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }

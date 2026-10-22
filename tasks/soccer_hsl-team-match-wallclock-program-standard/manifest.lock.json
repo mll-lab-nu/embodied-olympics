@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:fda7b756f36f9d9ba02f15989fc0c4f6eb1c35d8f5975dadfa49ad28846e18d8",
+   "digest": "sha256:4913e1ba49f12a65abde8b7906a0b640b4001a4580952ed6cd079d88426bf6f5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:7aae7467379347d1861da923574a349bedb09d88f0506fd1c6f05e3b4dd110da",
+   "digest": "sha256:2e981b84827e840ea2792671363f278179fb12cb041f454d7cfdb08ab00f7939",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
