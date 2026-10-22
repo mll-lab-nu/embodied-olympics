@@ -384,12 +384,12 @@ practice_package = "open"             # package 1, the fully open practice (the 
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "aero.py", "court.py", "impact.py", "referee.py", "robot.py",
                   "scenery.py", "waiting.py", "wind.py", "world.py", "scene"]
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]
-private_official = ["scripted.py", "levels.py", "baselines.py", "builtin_players.py", "fast.py", "grade.py",
+private_official = ["scripted.py", "boss.py", "levels.py", "baselines.py", "builtin_players.py", "fast.py", "grade.py",
                     "reference_check.py", "sensitivity.py", "audit.py", "drill.py", "drill_feeds.json",
                     "plan.py", "navigate.py", "tactics.py", "strokes.py", "strokes.npz", "strokes_opt.json", "serves.json",
                     "strokefit.py", "servefit.py", "serves_opt.json", "b9.py",
                     "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference", "lowlevel/boundary",
-                    "lowlevel/cases/hidden.jsonl", "runner"]   # scripted.py: the official scripted pair; plan.py, navigate.py: the platform's skills (the high level's hit and move); strokes.py, strokes.npz (strokes_opt.json, strokefit.py: their regeneration): the planner's stroke library; serves.json (serves_opt.json, servefit.py: their regeneration): the scripted server's two-hand services; tactics.py: the players' helpers (flight, launch, palm, stance, block, stroke choice); b9.py: the B9 test; runner: the fast running policy (World.give: the platform's robots); the rest: references, checks, the training ground, the post-match skill test
+                    "lowlevel/cases/hidden.jsonl", "runner"]   # scripted.py: the official scripted pair; boss.py: the BOSS (level 4, non-peer); plan.py, navigate.py: the platform's skills (the high level's hit and move); strokes.py, strokes.npz (strokes_opt.json, strokefit.py: their regeneration): the planner's stroke library; serves.json (serves_opt.json, servefit.py: their regeneration): the scripted server's two-hand services; tactics.py: the players' helpers (flight, launch, palm, stance, block, stroke choice); b9.py: the B9 test; runner: the fast running policy (World.give: the platform's robots); the rest: references, checks, the training ground, the post-match skill test
 lazy_private = ["plugin.py:scripted", "plugin.py:drill", "plugin.py:builtin_players", "plugin.py:plan", "plugin.py:tactics",
                 "world.py:navigate", "world.py:runner"]   # the scripted pair (built only with an opponent), the training-ground drill (RCB_DRILL), Sport.players(), the high level's planner (its intents, the scripted pair's), the world's navigation (a goal: the high level's and the scripted pair's), the running policy (World.give: the platform's robots only)
 transitional_cut = []

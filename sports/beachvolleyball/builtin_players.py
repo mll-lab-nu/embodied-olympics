@@ -1286,6 +1286,9 @@ SERVE_COLUMN = ((-0.6, 0.5), (-0.7, 0.1), (0.7, 1.45))   # where our service's s
                                                  # the ball (the robot's frame)
 TOSS = 1.15                                      # m: our toss
 SERVE_TURN = 0.7                                 # rad: the server turns at most this far off facing the net
+SERVE_TOL = 0.3                                  # rad: low level, the two-hand service facing the net, of the recipes
+                                                 # aimed within this of it (their open rows were rehearsed so: after a
+                                                 # turn the stance has moved and they miss)
 
 
 class Reference:
@@ -1804,8 +1807,9 @@ class Reference:
         if self.key is None:                                           # where to aim, the heading
             g = np.random.default_rng([self.seed, *self.points, 0])
             aim = np.array([-h * float(g.uniform(3.8, 5.0)), float(g.uniform(-1.5, 1.5))])
+            face = 0.0 if h < 0 else math.pi
             got = recipe_aim(self.flight, self.serves, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0), judge,
-                             0.0 if h < 0 else math.pi, SERVE_TURN)
+                             face, SERVE_TURN, face, SERVE_TOL)
             if not got:
                 return
             self.key, self.serving = "turn", {"aim": aim, "yaw": got[0][1], "rec": got[0][0]}

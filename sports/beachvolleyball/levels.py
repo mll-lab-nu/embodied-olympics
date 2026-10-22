@@ -17,6 +17,7 @@ sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import scripted  # noqa: E402
 from baselines import Fixed  # noqa: E402
+from reference_check import rallies, services, tallied  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
@@ -32,13 +33,15 @@ def match(mine: int, theirs: int, seed: int) -> dict:
 
     def with_ours(c):                                    # the match, its scripted pair also playing side A's robots
         m = build(c)
-        ours = scripted.Team(m, [i for i in range(4) if m.team[i] == "A"], mine)
+        ours = scripted.team(m, [i for i in range(4) if m.team[i] == "A"], mine)
         act, new, plat, apply = m.scripted.act, m.scripted.new_rally, m.platform_commands, m.apply
         m.scripted.act = lambda: (act(), ours.act())
         m.scripted.new_rally = lambda: (new(), ours.new_rally())
         m.platform_commands = lambda k, wait=True: plat(k, wait) + [("A", r) for r in ours.due(k, wait)]
         m.apply = lambda seat, cmd: ours.install(cmd) if seat == "A" and cmd.get("type") == "scripted" else \
             apply(seat, cmd)
+        tallied(m)
+        m.ours = ours
         built.append(m)
         return m
     sport.build = with_ours
@@ -47,7 +50,8 @@ def match(mine: int, theirs: int, seed: int) -> dict:
     m = built[-1]
     return {"mine": mine, "theirs": theirs, "seed": seed, "score": {s: sum(p["winner"] == s for p in m.points)
                                                                     for s in ("A", "scripted")},
-            "winner": r["winner"], "finished": r["finished"]}
+            "winner": r["winner"], "finished": r["finished"], "services": services(m), "rallies": rallies(m),
+            "timing": {"A": m.ours.timing_report(), "scripted": m.scripted.timing_report()}}
 
 
 if __name__ == "__main__":

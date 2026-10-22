@@ -65,6 +65,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "read_m": 0.03, "wind_m_
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "read_m": 0.0, "wind_m_s": 0.2, "serve_x": (3.6, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": LEGS}}
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
+BOSS = 4                                               # the BOSS's level (boss.py: non-peer, the strongest; team())
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 SET = (1.8, 0.0)                                       # where the pass goes (x from the net, y): the attack is made there
 DEFEND = 4.0                                           # m off the net: where the pair waits after its attack
@@ -111,8 +112,8 @@ VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "
 
 
 class Team:
-    def __init__(self, match, robots, level, lead=PLAN_LEAD):
-        self.m, self.robots, self.tech = match, robots, LEVELS[level]
+    def __init__(self, match, robots, level, lead=PLAN_LEAD, tech=None):
+        self.m, self.robots, self.tech = match, robots, tech or LEVELS[level]
         self.lead = lead                                # 0: every play at once on the world itself
         self.planning = False                           # the Host asks for the pair's commands (due): it plans. A
         self.job, self.ready, self.done = None, [], -1  # replay never does (the rows carry the commands): the play
@@ -288,20 +289,27 @@ class Team:
         hits = r.hits if r.owner == h else 0
         if hits >= 3:
             return
-        e = self.tech["read_m"]                                  # how far off it judges the ball (per look)
-        ball = (b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3))
+        ball = self.see()
         path = self.flight.path(*ball)
         nxt = hits + 1 if r.owner == h else 1
         if not self.coming(path, h):                     # going (or gone) to the other half: not ours to play
-            if self.planned != "defend" and r.last_side == h:
-                self.planned, self.attack = "defend", None
-                self.defend(h)
-            return
+            return self.away(h)
         last = r.last.get("robot") if r.owner == h and r.last else None
         if self.role(nxt) == 3 and nxt > 1:
             self.plan_attack(path, h, last, ball)
         else:
             self.plan_block(path, h, nxt, last)
+
+    def see(self):
+        """The ball as the pair judges it now: (position, velocity), its reading off by read_m (per look)."""
+        b, e = self.m.W.ball, self.tech["read_m"]
+        return b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3)
+
+    def away(self, h):
+        """The ball going (or gone) to the other half: not ours to play; after our touch both go back to defend."""
+        if self.planned != "defend" and self.m.rally.last_side == h:
+            self.planned, self.attack = "defend", None
+            self.defend(h)
 
     # ------------------------------------------------------------------ receiving: a block
     def plan_block(self, path, h, nxt, last):
@@ -647,8 +655,19 @@ class Team:
     def serve_plan(self, i, tried=()):
         """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and the
         heading to turn to: that of the recipe nearest it (serve_recipes; not one of `tried`); or None."""
+        h = self.m.side_of_robot(i)
+        aim = self.serve_aim(i, h)
+        target = aim - self.serve_err.get(h, np.zeros(2))
+        for apex in (SERVICE_APEX + self.tech["serve_high"], SERVICE_APEX + MARGIN[1]):   # as high as the level likes
+            got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
+            if got:
+                break
+        return {"step": "turn", "h": h, "aim": aim, "target": target, "yaw": got[0][1], "apex": apex} if got else None
+
+    def serve_aim(self, i, h) -> np.ndarray:
+        """Where our service from half h should come down (the level's spread, at the worse receiver: target), and
+        which receiver it is served to (served_to)."""
         m = self.m
-        h = m.side_of_robot(i)
         tx = -h * float(self.g.uniform(*self.tech["serve_x"])) + float(self.g.normal(0, self.tech["serve_aim_m"]))
         y0 = float(self.g.uniform(-self.tech["serve_y"], self.tech["serve_y"]))
         them = [k for k in range(4) if m.team[k] != m.team[i]]
@@ -657,13 +676,7 @@ class Team:
                                self.tech["serve_y"]))
         self.served_to = min(them, key=lambda k: math.hypot(self.pos(k)[0] - tx, self.pos(k)[1] - y0))
         ty = float(np.clip(y0 + self.g.normal(0, self.tech["serve_aim_m"]), -HALF_W + 0.2, HALF_W - 0.2))
-        aim = np.array([tx, ty])
-        target = aim - self.serve_err.get(h, np.zeros(2))
-        for apex in (SERVICE_APEX + self.tech["serve_high"], SERVICE_APEX + MARGIN[1]):   # as high as the level likes
-            got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
-            if got:
-                break
-        return {"step": "turn", "h": h, "aim": aim, "target": target, "yaw": got[0][1], "apex": apex} if got else None
+        return np.array([tx, ty])
 
     def serve_recipes(self, i, target, h, apex, yaw=None):
         """The service recipes (serves.json: servefit.py) whose ball the model sends in as a legal service from robot
@@ -843,6 +856,14 @@ class Team:
             if low:
                 self.send(i, low)
         return True
+
+
+def team(match, robots, level, **kw) -> Team:
+    """The platform's pair of a level: Team (levels 1-3) or, level BOSS, the BOSS (boss.py)."""
+    if level == BOSS:
+        import boss
+        return boss.Boss(match, robots, level, **kw)
+    return Team(match, robots, level, **kw)
 
 
 class Ahead:

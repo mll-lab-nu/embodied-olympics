@@ -134,7 +134,7 @@ class Volley(MatchBase):
         self.scripted = None
         if self.single and not self.no_opponent:
             import scripted
-            self.scripted = scripted.Team(self, [2, 3], int(cfg.level or 1))
+            self.scripted = scripted.team(self, [2, 3], int(cfg.level or 1))
         self.setup()
 
     @property
