@@ -40,13 +40,13 @@ SPORT = os.path.dirname(HERE)
 PLUGIN = os.path.join(SPORT, "plugin.py")
 OUT = os.path.join(SPORT, "npc", "technique.json")
 LAM = 48                          # candidates per generation (the kit's: 60)
-FAR_M = 13.5                      # the far technique: the first on its way to reach this in still air (about the
-                                  # L1 robots' best marks in a final, 13.4 m on average)
+FAR_M = 12.3                      # the far technique: the first on its way to reach this in still air (about the
+                                  # L1 robots' best marks in a final, 12.35 m on average with the 10-22 technique set)
 PICK_TAIL = 3.0                   # the safe technique: the farthest valid in this tail wind (m/s down the runway)
 TAIL_STEP = 0.25                  # the far technique's tail-wind tolerance, measured in these steps (m/s)
 READ_SHORT = 0.4                  # the partner reads a tail wind about this much short (median, 40 rendered rounds)
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
-            "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there)
+            "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there; 10-22: 11, 44, 51)
 STRENGTH_SEED0 = 1                # strength: official single finals of seeds 1.. (never practice seeds)
 
 
