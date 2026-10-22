@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:46d82360340d05f13b266ebc5eb3d481a2e61d2acb6f17430a445c16fd5789bd",
+   "digest": "sha256:f41e412a2fc9f730a9b64d8b96390bf99716153d97331397e7cd301c63916a04",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:502f17e7b5b95492853107f3814b79a543411fe21b08f3a59c5adb7007b33ec4",
+   "digest": "sha256:3b043488bd333f02bd2e7ddf68f0b1ea83dbc377a9c26bc60e9fddc8b62a4de0",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6ef689cf37da106952c1bce30f41fc9bcbb5d7872d9b117a1aa60bfdf2ae98c1",
+   "digest": "sha256:afd4bea0380c61c85bd0698851c4f4dad3c91ebc4e282763685abc842df47788",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
