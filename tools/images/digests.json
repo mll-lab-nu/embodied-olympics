@@ -14,11 +14,13 @@
   "ghcr.io/mll-lab-nu/eai-olympiad-sim3d:0.1.0": {
    "created": "2026-10-22T06:54:49.006816061-05:00",
    "digest": "sha256:62d349161c3babdb79b44fd9bdedfa127f25316c5e38f084b9c01383a99e7948",
-   "pinned_at": "2026-10-22T11:56:07Z",
+   "pinned_at": "2026-10-22T17:42:16Z",
    "pinned_on": "host-1",
    "recipe": "tools/images/olympiad-sim3d",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-sim3d",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-sim3d@sha256:e8d3809eeed6b055a7c6135896f2fa2cfa361d75c3f9414007bf6e82234c83da"
+   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0": {
    "created": "2026-10-04T22:35:50.332166919-05:00",
