@@ -71,24 +71,53 @@ class SifStore:
                 "sif_sha256": v["sif_sha256"]}
 
     def convert(self, image_id: str, ident: dict) -> None:
-        """docker save | the submit side, then apptainer build from the docker archive there; the provenance last."""
+        """docker save, then apptainer build from the docker archive: on the submit side (build = remote: the archive
+        is streamed there), or on this machine and the SIF copied over (build = local: a site whose apptainer cannot
+        read this docker's archives); the provenance last."""
         d = self.site.images_dir().rstrip("/")
         h = hex_of(image_id)
         tar, sif = f"{d}/.{h}.tar", self.path(image_id)
-        self.log(f"converting {ident.get('ref')} ({image_id[:19]}) into {sif}")
+        self.log(f"converting {ident.get('ref')} ({image_id[:19]}) into {sif} ({self.site.build} build)")
         self.tr.mkdir(d)
         t0 = time.time()
-        self.tr.pipe_in(["docker", "save", image_id], f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
-        build = (f"{self.site.prelude()}\n{self.site.apptainer} build --force {shlex.quote(sif)}.part "
-                 f"docker-archive://{shlex.quote(tar)} >/dev/null && mv -f {shlex.quote(sif)}.part {shlex.quote(sif)}"
-                 f"; rc=$?; rm -f {shlex.quote(tar)}; exit $rc")
-        r = self.tr.run(build, timeout=7200, login=bool(self.site.setup))
-        if r.returncode != 0:
-            raise SiteError(f"apptainer build of {image_id[:19]}: {(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
+        if self.site.build == "local":
+            ver = self._build_local(image_id, sif)
+        else:
+            self.tr.pipe_in(["docker", "save", image_id], f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
+            build = (f"{self.site.prelude()}\n{self.site.apptainer} build --force {shlex.quote(sif)}.part "
+                     f"docker-archive://{shlex.quote(tar)} >/dev/null && mv -f {shlex.quote(sif)}.part "
+                     f"{shlex.quote(sif)}; rc=$?; rm -f {shlex.quote(tar)}; exit $rc")
+            r = self.tr.run(build, timeout=7200, login=bool(self.site.setup))
+            if r.returncode != 0:
+                raise SiteError(f"apptainer build of {image_id[:19]}: "
+                                f"{(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
+            ver = self.tr.text(f"{self.site.prelude()}\n{self.site.apptainer} --version",
+                               login=bool(self.site.setup)).strip()
         sha = self.tr.text(f"sha256sum {shlex.quote(sif)}", timeout=1800).split()[0]
         size = int(self.tr.text(f"stat -c %s {shlex.quote(sif)}").strip() or 0)
-        ver = self.tr.text(f"{self.site.prelude()}\n{self.site.apptainer} --version", login=bool(self.site.setup)).strip()
         rec = {"docker_id": image_id, "ref": ident.get("ref"), "repo_digests": ident.get("repo_digests") or [],
                "sif_sha256": f"sha256:{sha}", "size": size, "apptainer": ver.splitlines()[-1] if ver else None,
                "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "seconds": round(time.time() - t0, 1)}
         self.tr.write(sif + ".json", json.dumps(rec, indent=1, sort_keys=True) + "\n", mode="644")
+
+    def _build_local(self, image_id: str, sif: str) -> str:
+        """The SIF built on this machine (a temporary directory), then copied to the store; this apptainer's
+        version."""
+        import subprocess  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+        app = self.site.local_apptainer or "apptainer"
+        with tempfile.TemporaryDirectory(prefix="eo-sif-") as tmp:
+            tar, out = f"{tmp}/image.tar", f"{tmp}/image.sif"
+            env = {**dk.minimal_env(), "APPTAINER_TMPDIR": tmp, "APPTAINER_CACHEDIR": f"{tmp}/cache"}
+            r = subprocess.run(["docker", "save", "-o", tar, image_id], capture_output=True, timeout=7200)
+            if r.returncode != 0:
+                raise SiteError(f"docker save {image_id[:19]}: {r.stderr.decode(errors='replace')[-300:]}")
+            r = subprocess.run([app, "build", "--force", out, f"docker-archive://{tar}"], capture_output=True,
+                               timeout=7200, env=env)
+            if r.returncode != 0:
+                raise SiteError(f"local apptainer build of {image_id[:19]}: "
+                                f"{(r.stderr or r.stdout).decode(errors='replace')[-600:]}")
+            self.tr.put(out, sif + ".part", extra=("--chmod=F755",))
+            self.tr.run(f"mv -f {shlex.quote(sif)}.part {shlex.quote(sif)}", check=True)
+            v = subprocess.run([app, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+        return f"{v} (built on the submit host)"

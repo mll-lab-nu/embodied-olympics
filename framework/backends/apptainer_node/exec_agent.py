@@ -29,6 +29,8 @@ import threading
 import time
 
 
+TAR_KW = {"filter": "fully_trusted"} if hasattr(tarfile, "fully_trusted_filter") else {}   # names checked above
+
 def recv_line(c):
     buf = b""
     while not buf.endswith(b"\n"):
@@ -97,7 +99,7 @@ def run_put(req, data):
         for m in t.getmembers():               # no owner change (one user), no absolute or parent paths
             if m.name.startswith("/") or ".." in m.name.split("/"):
                 continue
-            t.extract(m, d, set_attrs=False)
+            t.extract(m, d, set_attrs=False, **TAR_KW)
             p = os.path.join(d, m.name)
             if m.isfile() or m.isdir():
                 try:

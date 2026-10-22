@@ -339,6 +339,26 @@ def wait_files(paths, timeout_s, why):
     return False
 
 
+def node_credentials():
+    """The model seats' credentials kept in files on the site (`remote:PATH`), read here on the node: each declared
+    variable sourced from its file and appended to the world's node-local env file as RO_SEAT_ENV_<VAR>_<seat> (that
+    seat's metering proxy alone gets it). credentials.json holds names and paths only; values are never logged."""
+    rows = read_json(os.path.join(R, "credentials.json")) or []
+    if not rows:
+        return
+    with open(os.path.join(NT, "world.env"), "a") as out:
+        for c in rows:
+            path = os.path.expanduser(c["file"])
+            p = subprocess.run(["bash", "-c", 'set -a; . "$1" >/dev/null 2>&1 </dev/null; printenv -- "$2"', "x",
+                                path, c["from"]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               universal_newlines=True)
+            val = p.stdout.rstrip("\n")
+            if val and "'" not in val and "\n" not in val:
+                out.write("%s='%s'\n" % (c["to"], val))
+            event("credential", seat=c.get("seat"), var=c.get("var"), file=c["file"], found=bool(val))
+            del val
+
+
 def job_end_epoch():
     if PLAN["scheduler"] != "slurm" or not JOB:
         return None
@@ -371,6 +391,7 @@ def main():
             f.write(text)
         os.unlink(secret)
         del text
+    node_credentials()
     for e in PLAN.get("egress") or []:                 # the gateway's only ways out: one allow-listed proxy a seat
         t = threading.Thread(target=relay.connect_proxy,
                              args=(os.path.join(NT, e["sock"]), set(e["allow"]), e.get("upstream") or None))

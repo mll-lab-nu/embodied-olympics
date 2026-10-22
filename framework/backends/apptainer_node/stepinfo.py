@@ -81,6 +81,9 @@ def main():
             out["memory_bytes"] = smallest(walk("/sys/fs/cgroup/memory", cg["memory"], "memory.limit_in_bytes"))
         if "pids" in cg:
             out["pids_max"] = smallest(walk("/sys/fs/cgroup/pids", cg["pids"], "pids.max"))
+    for line in (read("/proc/meminfo") or "").splitlines():       # the node's memory: what a step without a
+        if line.startswith("MemTotal:"):                           # memory limit may use
+            out["mem_total_bytes"] = int(line.split()[1]) * 1024
     print(json.dumps(out, sort_keys=True))
 
 

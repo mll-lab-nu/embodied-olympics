@@ -183,8 +183,12 @@ class ApptainerBackend(Backend):
             "--network none", why, site_ok)
         sh = self.shape()
         need = self._job_size(request, entries)
-        row("memory", size_text(need["mem_mb"] << 20), size_text((sh.get("mem_mb") or 0) << 20) or "unknown",
-            not sh.get("mem_mb") or need["mem_mb"] <= sh["mem_mb"])
+        if not local and not self.site.slurm_memory():   # the nodes declare no memory: nothing is reserved
+            row("memory", size_text(need["mem_mb"] << 20), "not managed by the site's scheduler (no --mem; the job "
+                "has the whole node, its steps no memory limit)", False)
+        else:
+            row("memory", size_text(need["mem_mb"] << 20), size_text((sh.get("mem_mb") or 0) << 20) or "unknown",
+                not sh.get("mem_mb") or need["mem_mb"] <= sh["mem_mb"])
         if not local:
             row("whole_cores", need["cpus"], int(sh.get("cpus") or 0), need["cpus"] <= int(sh.get("cpus") or 0))
         cg = self.site.cgroup()
@@ -206,9 +210,11 @@ class ApptainerBackend(Backend):
                 src = ms.credential_sources(s, ev, self.env_file, self.credentials)
                 text = (task.path / "environment" / "docker-compose.yaml").read_text() if task is not None else ""
                 add.append(_credential_row(s, ev, text, src, self.tr))
-                allow = self.site.allow(_route(ev))
-                row(f"egress.{s}", f"the seat's model API ({_route(ev)})", ", ".join(allow) or
-                    "no allowlist for this route in the site file ([egress.allow])", bool(allow))
+                route = _route(ev)
+                allow = self.site.allow(route)
+                row(f"egress.{s}", f"the seat's model API ({route})", "none needed" if route == "none" else
+                    (", ".join(allow) or "no allowlist for this route in the site file ([egress.allow])"),
+                    route == "none" or bool(allow))
         pre["checks"] = rows + add
         if base.verdict_of(pre["checks"], mode) == "refuse":
             if pre.get("reservation"):
@@ -273,7 +279,8 @@ class ApptainerBackend(Backend):
         try:
             h.kinds = {s: ("adapter" if ms.is_adapter(ev) else _builtin_kind(ev)) for s, ev in plan.entries.items()}
             sifs, adapters = self._images(h)
-            egress = {s: self.site.allow(_route(ev)) for s, ev in plan.entries.items() if h.kinds[s] == "adapter"}
+            egress = {s: self.site.allow(_route(ev)) for s, ev in plan.entries.items()
+                      if h.kinds[s] == "adapter" and _route(ev) != "none"}
             b = ap.build(task, plan, sifs=sifs, entry_kinds=h.kinds, egress=egress, site=self.site,
                          video=self.video, adapters=adapters)
             b.job["slug"] = slug
@@ -293,6 +300,8 @@ class ApptainerBackend(Backend):
                      f"{fmt_time(tlim)})")
             self._await_start(h)
             self._await_ready(h)
+            if getattr(h, "node_creds", None):
+                self._credentials_check(h)
             self._probe(h)
             h.numeric = self._world_probe(h)
             return h
@@ -382,11 +391,13 @@ class ApptainerBackend(Backend):
         h.events.add("staged", dir=h.rdir, files=len(b.files), uploads=sorted(b.uploads))
 
     def _credentials(self, h: ApptainerHandle) -> None:
-        """Each model seat's declared credentials appended to the world's env file as RO_SEAT_ENV_<VAR>_<seat> (its
-        metering proxy alone gets them, core/launch.py): a local file through a pipe (`bash` sources it and prints
-        the one variable into ssh's stdin); a `remote:PATH` file sourced on the submit side. Names and paths only
-        are recorded (platform/credentials.json)."""
+        """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
+        world's env, core/launch.py). A `remote:PATH` file (kept on the site) is read on the node by the job
+        controller (credentials.json: names and paths only). A local file goes through a pipe: `bash` sources it and
+        prints the one variable into ssh's stdin, appended to the world's 0600 env file, which the controller moves
+        to the node's disk before anything starts; this process never holds a value. Recorded: names and paths."""
         plan = h.plan
+        node = []
         for s, ev in plan.entries.items():
             if h.kinds[s] != "adapter":
                 continue
@@ -394,18 +405,33 @@ class ApptainerBackend(Backend):
             h.cred_sources[s] = rows
             for c in rows:
                 to = f"RO_SEAT_ENV_{c['var']}_{s}"
-                emit = (f"set -a; . {shlex.quote(c['file'].split(':', 1)[1] if c['file'].startswith('remote:') else c['file'])}"
-                        f" >/dev/null 2>&1 </dev/null; v=$(printenv -- {shlex.quote(c['from'])}); "
-                        f"[ -n \"$v\" ] && printf \"%s='%s'\\n\" {shlex.quote(to)} \"$v\"; true")
-                dest = f"umask 077; cat >> {shlex.quote(h.rdir)}/world.env"
                 if c["file"].startswith("remote:"):
-                    self.tr.run(f"bash -c {shlex.quote(emit)} >> {shlex.quote(h.rdir)}/world.env", check=True)
-                else:
-                    self.tr.pipe_in(["bash", "-c", emit], dest, timeout=120)
+                    node.append({"seat": s, "var": c["var"], "to": to, "file": c["file"].split(":", 1)[1],
+                                 "from": c["from"], "key": c["to"]})
+                    continue
+                emit = (f"set -a; . {shlex.quote(c['file'])} >/dev/null 2>&1 </dev/null; "
+                        f"v=$(printenv -- {shlex.quote(c['from'])}); "
+                        f"[ -n \"$v\" ] && printf \"%s='%s'\\n\" {shlex.quote(to)} \"$v\"; true")
+                self.tr.pipe_in(["bash", "-c", emit], f"umask 077; cat >> {shlex.quote(h.rdir)}/world.env",
+                                timeout=120)
                 got = self.tr.run(f"grep -c '^{to}=' {shlex.quote(h.rdir)}/world.env").stdout.decode().strip()
                 h.cred_found[c["to"]] = got not in ("", "0")
-        canon.write_json(plan.run_dir / "platform" / "credentials.json",
+        h.node_creds = node
+        if node:
+            self.tr.write(f"{h.rdir}/credentials.json", json.dumps(node, sort_keys=True))
+        self._credentials_check(h, final=not node)
+
+    def _credentials_check(self, h: ApptainerHandle, final: bool = True) -> None:
+        """After the node read the remote ones (its `credential` events): every model seat has at least one."""
+        for e in h.events.of("job.credential"):
+            key = next((c["key"] for c in getattr(h, "node_creds", []) if c["seat"] == e.get("seat")
+                        and c["var"] == e.get("var")), None)
+            if key:
+                h.cred_found[key] = bool(e.get("found"))
+        canon.write_json(h.plan.run_dir / "platform" / "credentials.json",
                          ms.credentials_record(h.cred_sources, h.cred_found))
+        if not final:
+            return
         none = [s for s, rows in h.cred_sources.items() if rows and not any(h.cred_found.get(c["to"]) for c in rows)]
         if none:
             raise BackendError(f"seat(s) {', '.join(none)}: no declared credential was found in its file(s)")
@@ -755,8 +781,9 @@ class ApptainerBackend(Backend):
                 for s in h.plan.entries:                 # a driver still waiting at its gate: told not to run
                     self.tr.run(f"touch {shlex.quote(h.rdir)}/gate/{s}/no", timeout=60)
                 self._ctl(h, "stop")
-                done = base_poll(lambda: self.tr.exists(f"{h.rdir}/status/done.json") or
-                                 self.sched.state(h.jid) == "DONE", 150, every=3)
+                done = self.sched.state(h.jid) in ("PENDING", "DONE") or base_poll(
+                    lambda: self.tr.exists(f"{h.rdir}/status/done.json") or self.sched.state(h.jid) == "DONE",
+                    150, every=3)
                 if not done:
                     h.events.add("job_cancel", job=h.jid, why="the controller did not stop in time")
                 if self.sched.state(h.jid) != "DONE":
@@ -804,11 +831,13 @@ class ApptainerBackend(Backend):
 
         def view(r, st):
             cpus = r.get("cpus_allowed") or ""
-            mem = r.get("memory_bytes")
+            lim = r.get("memory_bytes")
+            mem = lim or r.get("mem_total_bytes")       # no limit (a site whose steps get none): the node's memory
             return {"cpuset": cpus, "whole_cores": _whole_cores(cpus, sib), "memory_bytes": mem or 0,
                     "memory": size_text(mem or 0) if mem else "0MiB", "pids": r.get("pids_max") or 0,
                     "cgroup_cpuset": r.get("cpuset"), "requested": {"cpus": st["cpus"], "mem_mb": st["mem_mb"]},
-                    "enforced": bool(mem) and (r.get("cpuset") or "") == cpus, "host": r.get("host")}
+                    "memory_limited": bool(lim), "cpuset_by": "cgroup" if (r.get("cpuset") or "") == cpus
+                    else "affinity", "host": r.get("host")}
         steps = {st["name"]: st for st in h.bundle.steps}
         w = view(res("world"), steps["world"])
         out = {"world": {**w, "host": node.get("host")}, "seats": {}, "node": {k: node.get(k) for k in (
@@ -822,7 +851,7 @@ class ApptainerBackend(Backend):
                                "memory": size_text(mem) if mem else "0MiB", "gpu": None, "pids": pool["pids"],
                                "network": "isolated: own network namespace (loopback only), unix-socket relays to "
                                           "the world, its gateway and its practice",
-                               "memory_layout": "per_step",
+                               "memory_layout": "parent_cgroup",      # one step (cgroup) holds the seat's pool
                                "containers": {**{m: pool for m in steps[f"seat_{s}"]["members"]},
                                               **{n: v for n, v in others.items()}}}
         return out

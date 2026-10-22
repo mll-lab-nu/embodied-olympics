@@ -52,6 +52,11 @@ class Site:
     keep_remote: bool = False
     build_tmp: str = ""                        # APPTAINER_TMPDIR / CACHEDIR for SIF builds (default workdir/tmp)
     images: str = ""                           # the SIF store (default workdir/images)
+    build: str = "remote"                      # where SIFs are built: remote (the submit side's apptainer) | local
+    ssh_multiplex: bool = False                # one shared ssh connection of our own (ControlMaster): for a host
+    #                                            whose sshd refuses many quick connections; leave it off when your
+    #                                            ssh config already multiplexes the host (an existing master is reused)
+    local_apptainer: str = ""                  # build = local: this machine's apptainer (default: `apptainer`)
     slurm: dict = field(default_factory=dict)
     local: dict = field(default_factory=dict)
     egress: dict = field(default_factory=dict)
@@ -78,6 +83,8 @@ class Site:
                    apptainer=str(s.get("apptainer") or os.environ.get("EO_APPTAINER") or "apptainer"),
                    setup=[str(x) for x in s.get("setup") or []], keep_remote=bool(s.get("keep_remote")),
                    build_tmp=str(s.get("build_tmp") or ""), images=str(s.get("images") or ""),
+                   build=str(s.get("build") or "remote"), ssh_multiplex=bool(s.get("ssh_multiplex")),
+                   local_apptainer=str(s.get("local_apptainer") or os.environ.get("EO_LOCAL_APPTAINER") or ""),
                    slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
                    egress=dict(raw.get("egress") or {}), path=str(path) if path else None)
         if site.scheduler not in ("slurm", "local"):
@@ -145,19 +152,32 @@ class Transport:
     def remote(self) -> bool:
         return bool(self.site.ssh)
 
+    def ssh_opts(self) -> list[str]:
+        opts = list(SSH_OPTS)
+        if self.site.ssh_multiplex:
+            opts += ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/eo-cm-%C", "-o", "ControlPersist=15m"]
+        return opts
+
     def argv(self, cmd: str, login: bool = False) -> list[str]:
         shell = ["bash", "-lc" if login else "-c", cmd]
         if not self.remote:
             return shell
-        return ["ssh", *SSH_OPTS, self.site.ssh, "--", " ".join(shlex.quote(x) for x in shell)]
+        return ["ssh", *self.ssh_opts(), self.site.ssh, "--", " ".join(shlex.quote(x) for x in shell)]
 
     def run(self, cmd: str, input: bytes | None = None, timeout: float = 120, login: bool = False,
-            check: bool = False) -> subprocess.CompletedProcess:
-        try:
-            r = subprocess.run(self.argv(cmd, login), input=input, capture_output=True, timeout=timeout)
-        except subprocess.TimeoutExpired as e:
-            raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after {timeout:g} s: "
-                            f"{cmd[:120]}") from e
+            check: bool = False, retries: int = 4) -> subprocess.CompletedProcess:
+        """One command on the submit side; an ssh connection failure (exit 255 before the command ran: a reset, a
+        refused or throttled connection) is retried with a back-off, never the command's own failure."""
+        for attempt in range(retries + 1):
+            try:
+                r = subprocess.run(self.argv(cmd, login), input=input, capture_output=True, timeout=timeout)
+            except subprocess.TimeoutExpired as e:
+                raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after "
+                                f"{timeout:g} s: {cmd[:120]}") from e
+            err = (r.stderr or b"").decode(errors="replace")
+            if not (self.remote and r.returncode == 255 and _ssh_connect_error(err)) or attempt == retries:
+                break
+            time.sleep(5 * (attempt + 1))
         if check and r.returncode != 0:
             raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'} (rc {r.returncode}): "
                             f"{cmd[:160]}: {(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
@@ -194,8 +214,12 @@ class Transport:
     def _rsync(self, src: str, dst: str, timeout: float, extra=()) -> None:
         argv = ["rsync", "-a", "--delete", *extra]
         if self.remote:
-            argv += ["-e", "ssh " + " ".join(SSH_OPTS)]
-        r = subprocess.run(argv + [src, dst], capture_output=True, timeout=timeout)
+            argv += ["-e", "ssh " + " ".join(self.ssh_opts())]
+        for attempt in range(5):
+            r = subprocess.run(argv + [src, dst], capture_output=True, timeout=timeout)
+            if r.returncode != 255 or not _ssh_connect_error(r.stderr.decode(errors="replace")):
+                break
+            time.sleep(5 * (attempt + 1))
         if r.returncode not in (0, 24):                # 24: files vanished while copying (a live run dir)
             raise SiteError(f"rsync {src} -> {dst}: {r.stderr.decode(errors='replace')[-400:]}")
 
@@ -212,6 +236,8 @@ class Transport:
     def pipe_in(self, producer: list[str], remote_cmd: str, timeout: float = 3600, login: bool = False) -> None:
         """`producer | <remote_cmd>`: bytes from a local command (docker save, a credential extraction) straight
         into a command on the submit side; this process never holds them."""
+        if self.remote:
+            self.run("true")                       # the connection first (a pipe cannot be replayed on a reset)
         p1 = subprocess.Popen(producer, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             r = subprocess.run(self.argv(remote_cmd, login), stdin=p1.stdout, capture_output=True, timeout=timeout)
@@ -222,6 +248,11 @@ class Transport:
         if p1.returncode != 0 or r.returncode != 0:
             raise SiteError(f"{producer[0]} | {remote_cmd[:80]}: rc {p1.returncode}/{r.returncode} "
                             f"{(err1 + (r.stderr or b'').decode(errors='replace'))[-400:]}")
+
+
+def _ssh_connect_error(err: str) -> bool:
+    return any(x in err for x in ("Connection reset", "Connection refused", "Connection closed", "kex_exchange",
+                                  "Connection timed out", "ssh_exchange_identification", "mux_client"))
 
 
 # ------------------------------------------------------------------ schedulers

@@ -199,6 +199,8 @@ def _q(s: str) -> str:
     return shlex.quote(s)
 
 
+TAR_KW = {"filter": "fully_trusted"} if hasattr(tarfile, "fully_trusted_filter") else {}   # names checked above
+
 class ExecChannelEnvironment(SeatEnvironment):
     """The environment a seat adapter gets on ApptainerBackend: the seat's container reached through its exec channel
     (a unix socket the seat's exec agent offers, apptainer_node/exec_agent.py), with SeatEnvironment's semantics:
@@ -268,7 +270,7 @@ class ExecChannelEnvironment(SeatEnvironment):
             for m in t.getmembers():
                 if m.name.startswith("/") or ".." in m.name.split("/"):
                     continue
-                t.extract(m, str(target_dir), set_attrs=False)
+                t.extract(m, str(target_dir), set_attrs=False, **TAR_KW)
 
 
 def environment_for(container: str, service: str = "", default_user=None):

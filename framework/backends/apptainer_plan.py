@@ -143,6 +143,7 @@ class Container:
     ports: list = field(default_factory=list)
     pool: bool = False              # in its seat's step
     src: str = ""                   # its caller address (127.0.0.x) in every server it dials
+    home: tuple | None = None       # (source, the seat user's home): `--home`
 
 
 @dataclass
@@ -333,7 +334,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         for p in SEAT_WRITABLE:
             binds[svc].append((f"$R/seats/{s}/fs{p}", p, False))
         if home:
-            binds[svc].append((f"$R/seats/{s}/home", home, False))
+            c.home = (f"$R/seats/{s}/home", home)                 # --home: HOME is the seat user's, as in docker
             prepare.append(_home_cmd(site, sifs[c.image], home, f"$EO_R/seats/{s}/home"))
         if kind == "oracle":
             binds[svc].append((f"$R/seats/{s}/solution", "/solution", False))
@@ -421,6 +422,8 @@ def _apptainer(site, c: Container, binds: list, sif: str, extra=()) -> list[str]
     a = [site.apptainer, "exec", "--containall", "--cleanenv", "--net", "--network", "none",
          "--workdir", f"$NT/work/{c.name}", "--pwd", c.workdir]
     a += ["--env-file", "$NT/world.env" if c.role == "world" else f"$R/env/{c.name}.env"]
+    if c.home:
+        a += ["--home", f"{c.home[0]}:{c.home[1]}"]
     for src, dst, ro in binds:
         a += ["-B", f"{src}:{dst}" + (":ro" if ro else "")]
     a += ["-B", f"$R/ctl:/eo/ctl:ro", "-B", f"$R/ctl/hosts/{c.name}:/etc/hosts:ro", "-B", f"$R/logs/{c.name}:/eo/log"]
