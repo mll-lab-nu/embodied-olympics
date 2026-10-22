@@ -496,15 +496,15 @@ def test_scene_variants_draw_differently_and_play_alike():
 def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
     """Level 4, the BOSS (sport.toml D11, boss.py): each scripted robot knows the round's true wind and its own
     gripper timing error and throws the farthest valid of the candidates it rehearses for them. So it picks by the wind
-    (other throws in other winds) and is valid more often than level 3 in tail wind, where level 3's standing technique
-    lands tail first."""
+    (other throws in other winds), is valid in every tail wind and throws farther than level 3 there (since rule D10
+    level 3's technique also stays valid in these tail winds)."""
     f3, f4, w = field.Field(SPORT.ev, 3), field.Field(SPORT.ev, 4), world.World(SPORT.ev)
     tail = [(np.array([wx, 0.0, 0.0]), j) for wx, j in ((1.5, 0.0), (3.0, 0.002), (4.5, -0.002))]
-    valid3 = sum(throwing_sport.judge(SPORT.ev, f3.throw(w, 0, False, wind, j)[0])[0] is not None for wind, j in tail)
+    marks3 = [throwing_sport.judge(SPORT.ev, f3.throw(w, 0, False, wind, j)[0])[0] for wind, j in tail]
     thrown = [f4.throw(w, 0, False, wind, j) for wind, j in tail + [(np.array([-2.0, 0.0, 0.0]), 0.0),
                                                                     (np.zeros(3), 0.0)]]
-    valid4 = sum(throwing_sport.judge(SPORT.ev, r)[0] is not None for r, _ in thrown[:len(tail)])
-    assert valid4 > valid3 and valid4 == len(tail), (valid3, valid4)
+    marks4 = [throwing_sport.judge(SPORT.ev, r)[0] for r, _ in thrown[:len(tail)]]
+    assert None not in marks4 and all(m4 > (m3 or 0.0) for m3, m4 in zip(marks3, marks4)), (marks3, marks4)
     picks = {(how["boss"]["technique"], how["boss"]["shift_ms"]) for _, how in thrown}
     assert len(picks) > 1, picks
 
