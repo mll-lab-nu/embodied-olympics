@@ -5,7 +5,7 @@
 # hand), the sensor log without `fallen`, toolkit 1.1.0. curling_g1-4 (2026-10-21): the low tasks play with the skill
 # in the loop ([modes.low.inloop]), toolkit 1.1.1 (every tool's licence). curling_g1-5 (2026-10-21): the low tasks are
 # open robot control ([modes.low] official = "open": the program sends its own deliver commands; no skill in the loop).
-# 2026-10-21 (scripted opponents): levels 2 and 3 play centre guards without the hammer (the takeout-only program won
+# curling_g1-6 (2026-10-21, scripted opponents and rules review): levels 2 and 3 play centre guards without the hammer (the takeout-only program won
 # ~46% of level 2), level 4 is the BOSS (boss.py, deviation D11); official levels 2-4.
 # Design: progress/reports/14-curling-g1-impl/design.md.
 # curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
@@ -20,7 +20,7 @@ name = "curling_g1"
 title = "Curling (G1)"
 summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and a Unitree G1 robot delivers every one of its stones, sliding from the hack and letting go at the release line: at the high level you choose each release (speed, direction, spin) and the platform's skill makes the robot deliver it, at the low level you program the robot's delivery (push-off and upper-body joint targets); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
 protocol = "turn"
-revision = "curling_g1-5"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
+revision = "curling_g1-6"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
 physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release line, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -39,8 +39,8 @@ url = "https://worldcurling.org/wp-content/uploads/2025/08/Rules-2025.pdf"
 
 [[deviations]]
 id = "D1"
-rule = "C5, R2(b)"
-text = "4 ends of 5 stones per team (official: 8 or 10 ends of 8 stones)"
+rule = "C5, R2(b), R3(a)"
+text = "4 ends of 5 stones per team (official: 8 or 10 ends of 8 stones; mixed doubles, R17: 8 ends of 5 delivered stones and 1 placed stone per team)"
 affects_result = true
 [[deviations]]
 id = "D2"
@@ -60,7 +60,7 @@ affects_result = false
 [[deviations]]
 id = "D5"
 rule = "R7"
-text = "no no-tick rule"
+text = "no no-tick rule (R7 does not apply to mixed doubles either)"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -69,12 +69,12 @@ text = "the team with the hammer in end 1 is decided by a coin toss drawn from t
 affects_result = true
 [[deviations]]
 id = "D7"
-rule = "R5 (delivery)"
-text = "the push-off out of the hack is given by the platform: robot and stone start sliding together at the same speed along the delivery angle, 0 to 3.45 m/s (the leg drive out of the hack is not simulated). The cap 3.45 m/s is an estimate, not a measured push-off: it is chosen so that, with the slide's friction, the platform's hold releases at 3.2 m/s at most, the top of measured human release speeds: takeouts 2.4-3.2 m/s (Harms 2000, https://commons.und.edu/pt-grad/194), draws 2.0-2.33 m/s (Kivi & Auld, https://ojs.ub.uni-konstanz.de/cpa/article/view/4577/4264). A human pushes off at about 1.2-2.2 m/s and adds speed with the arm; here the arm holds and turns the stone, the push-off gives all the speed"
+rule = "R5 (delivery), R1(e), R5(c)"
+text = "the delivery, in three parts. (1) The legs are locked in the slide pose (a PD holds them; the player does not control them). (2) The push-off out of the hack is given by the platform: robot and stone start sliding together at the same speed along the delivery angle; the player chooses that speed (push_off, 0-3.45 m/s), the delivery angle (-5..5 deg) and the start offset along the hack (start_x, -0.05..0.05 m); the leg drive out of the hack is not simulated. This counts as joints only: a basic leg tool the Engineer track may get (part of every delivery; recorded, not scored). (3) The robot's 17 upper-body joints (waist 3, left arm 7, right arm 7) are the player's: one row of joint targets per 20 ms (at the high level the platform's skill writes them). The cap 3.45 m/s is an estimate, not a measured push-off: it is chosen so that, with the slide's friction, the release is at most 3.2 m/s, the top of measured human release speeds: takeouts 2.4-3.2 m/s (Harms 2000, https://commons.und.edu/pt-grad/194), draws 2.0-2.33 m/s (Kivi & Auld, https://ojs.ub.uni-konstanz.de/cpa/article/view/4577/4264). A human pushes off at about 1.2-2.2 m/s and adds speed with the arm; here the arm holds and turns the stone, the push-off gives all the speed. The robot starts from one hack point on the centre line (officially two hacks, their inside edges 0.076 m either side of the centre line, a right-handed delivery from the left one: R1(e), R5(c))"
 affects_result = false
 [[deviations]]
 id = "D8"
-rule = "- (the ice and pre-game practice, not from the rulebook)"
+rule = "C4 (pre-game practice; the ice itself is not in the rulebook)"
 text = "the ice's deceleration scale kd (hidden, drawn per match from 0.97-1.03, the same for both teams) is learnt during the match: there is no pre-game practice on the sheet. Match format: the scripted computer team plays on the true ice (it knows kd, like a home team on its own ice); you learn it from your throws"
 affects_result = true
 [[deviations]]
@@ -92,6 +92,11 @@ id = "D11"
 rule = "- (the scripted computer team, match format)"
 text = "level 4, the BOSS, is a privileged scripted team, the strongest opponent, not a fair player: it plays on the true ice (as levels 2 and 3, D8); before each of its throws it reads its own execution scatter's draw (made at your sizes from its own stream) and cancels it, so its stones leave as planned (only the robot's delivery and the platform skill's accuracy remain); it searches its shots on a model of the laws on the true ice and answers each of its best candidates with your best reply under your documented execution scatter. It reads the sheet, the score and its own draw, never your noise stream or your program"
 affects_result = true
+[[deviations]]
+id = "D12"
+rule = "R5(g), R9(a)"
+text = "a delivery fault removes the delivered stone and moves nothing else: the robot fell before the release, touched the moving stone in the 1 s after it, or the stone never reached the release line (/spec in_play). Officially a stone that has not reached the tee line at the delivery end may be redelivered (R5(g)), and a double touch by the deliverer before the hog line at the delivery end is no violation (R9(a) I); here both remove the stone. The platform's skill made no delivery fault in its feasibility tests (tests/test_delivery.py, tests/test_feasibility.py); a low-level plan can make one"
+affects_result = true
 
 [formats.match]
 seats = ["A"]
@@ -108,8 +113,9 @@ engineer = "low"
 [modes]
 action_levels = ["high", "low"]       # high first (tools/check stage 4, the fairness check, plays action_levels[0])
 plays = ["program"]
-b9_test = "test_b9_every_throw_request_is_feasible"   # robot and mode rule 2 (tests/test_delivery.py): the skill delivers
-                                      # every throw of the high level's ranges within the low level's
+b9_test = "test_b9_feasibility_rate"  # robot and mode rule 2 (tests/test_feasibility.py): the range corners
+                                      # (test_delivery.test_b9_every_throw_request_is_feasible), then >= 90% of 60 legal
+                                      # shot requests delivered as the ideal release would (300 shots: 300/300)
 [modes.high]                          # Agent as Athlete: the platform's delivery skill (skill.py)
 skills = ["throw"]                    # the high level's act; its answer is a deliver command (the low level's act)
 contract = "skill_api.py"             # CONTRACTS = {"throw": ...}, the source of the throw schema (plugin.SCHEMA)
