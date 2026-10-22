@@ -4,9 +4,9 @@
                arbiter (FALCON walking the legs); the ball (court.py) by impulses on the palms, bodies and the net
   actions      low: the arbiter's own commands for a robot: walk (FALCON's velocity command), plan (rows of joint
                targets for some of legs / waist / arms), release (a group back), walk_plan (a walk: v or v as rows;
-               with a plan), and toss (open control: joints too; no goal: the player walks its robots); high: move /
-               hit / toss, lowered by plan.py (not public: imported only for them) into walk_plan commands (move: a
-               goal the world walks to; hit: the arms' plan)
+               with a plan) (open control: joints too; no goal: the player walks its robots, no toss: its arm tosses
+               the ball off the palm); high: move / hit / toss, lowered by plan.py (not public: imported only for
+               them) into walk_plan commands (move: a goal the world walks to; toss, hit: the arms' plan)
   referee      referee.py rules a rally from the world's events; this file keeps the score, the side switches every
                5 points and the service order (FIVB 12.2); one set to 15 (2 ahead), capped at 21-all; and the falls
                (D11: a robot not up within 3 s of a fall is stood up where it lies)
@@ -68,13 +68,16 @@ SIDELINE = {"name": "sideline", "pos": [0.0, -6.5, 3.4], "lookat": [0.0, 0.0, 0.
             "width": 480, "height": 270}
 HEAD = {"width": 360, "height": 270}                         # the head camera's image (its optics: /spec robot)
 ROBOT = RB.spec(S["walking"], S["walker"])
-SERVE_PALM = (0.30, -0.12, 0.08)                             # the server's right palm (trunk frame), facing up:
-                                                             # the tossed ball falls clear of the trunk
+SERVE_PALM = (0.30, -0.12, 0.08)                             # the server's right palm (trunk frame), facing up, the
+                                                             # ball resting on it: tossed, it falls clear of the trunk
 SERVER_ARMS = RB.ARM_REST[:7] + [-0.1908, -0.7469, 0.4466, -0.0227, -0.835, -0.2315, -0.1129]   # its right arm:
                                                              # plan.Body.ik of SERVE_PALM, rounded (a test checks)
 MAX_ROWS = RB.B.decl["lowlevel"]["max_rows"]                 # a walk_plan's walking rows (3 s)
 NUM = {"type": "number", "digits": 4}
-TOSS_DOC = "the server lets the ball go straight up, fast enough to rise this high without drag"
+TOSS_H = (0.2, 0.6)                                          # m: the high level's toss (plan.py toss: higher, the palm
+                                                             # would leave its reach or a joint its speed)
+TOSS_DOC = ("the server's right palm, the ball resting on it, rises straight up and brakes: the ball leaves it fast "
+            "enough to rise about this high (plan.py toss: the servos' lag leaves it a little lower)")
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
 RECEIVERS_X = 1.8                                            # D4: the receivers' spot off the net
@@ -204,11 +207,6 @@ class Volley(MatchBase):
             p[0] = h * max(STAND_UP_NET, h * p[0])
             p = R.stand_spot(p, [W.ground_xy(j) for j in range(4) if j != i], STAND_UP_APART)
             self.W.place(i, float(p[0]), float(p[1]), 0.0 if h < 0 else math.pi)
-
-    def toss(self, i, height):
-        if self.W.ball.held == i and not self.rally.tossed:
-            self.W.toss(i, height)
-            R.decide(self.rally, {"kind": "toss", "robot": i, "t": float(self.W.data.time)})
 
     def launch(self, p, v):
         """Practice without an opponent (D1 /set): the ball in flight from p at v now, as the opposing side's ball
@@ -378,9 +376,6 @@ class Volley(MatchBase):
 
     def apply(self, seat, cmd):
         i = self.robot(seat, cmd["entity"])
-        if cmd["type"] == "toss":
-            self.toss(i, cmd["height"])
-            return {"tossed": self.W.ball.held is None}
         why = self.W.command(i, cmd)
         return {"refused": why} if why else {"effect_step": self.k}
 
@@ -423,8 +418,8 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
 
 
 def low_schema(entities, open_control: bool = False):
-    """The low level: the robot library's arbiter commands for one robot (bodies/control/arbiter.py), and the toss;
-    with open_control also joints (OpenArbiter.command)."""
+    """The low level: the robot library's arbiter commands for one robot (bodies/control/arbiter.py); with
+    open_control also joints (OpenArbiter.command). No toss: the server's arm tosses the ball off its palm."""
     ents = list(entities)
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots"}
     rows = {"type": "rows", "max_rows": RB.B.decl["lowlevel"]["max_rows"]}
@@ -451,8 +446,7 @@ def low_schema(entities, open_control: bool = False):
                           "groups": {"type": "list", "doc": "the plan's groups, as plan's"},
                           "q": {**rows, "unit": "rad"}, "qd": {**rows, "unit": "rad/s"}, "tau": {**rows, "unit": "N m"},
                           "kp": {"type": "number or list"}, "kd": {"type": "number or list"},
-                          "k0": {"type": "integer", "doc": K0_DOC}},
-            "toss": {"entity": ent, "height": {**NUM, "min": 0.3, "max": 3.0, "unit": "m", "doc": TOSS_DOC}}}
+                          "k0": {"type": "integer", "doc": K0_DOC}}}
 
 
 def numbers(v, what, rows=False):
@@ -468,7 +462,7 @@ def numbers(v, what, rows=False):
 
 class PlanLayer(LowLayer):
     """The low level: the arbiter's commands (their content is checked by the arbiter when applied: a refused one is
-    answered with the reason and changes nothing), or the server's toss."""
+    answered with the reason and changes nothing)."""
 
     def __init__(self):
         super().__init__(None)
@@ -527,7 +521,7 @@ class PlanLayer(LowLayer):
                     raise Refused("k0 must be a control step (an integer)")
                 out["k0"] = int(k0)
             return out
-        return check_command({k: kinds[k] for k in ("release", "toss")}, body)
+        return check_command({"release": kinds["release"]}, body)
 
 
 class HighLayer(LowLayer):
@@ -545,7 +539,8 @@ class HighLayer(LowLayer):
                          "y": {**NUM, "min": -5.0, "max": 5.0, "unit": "m"},
                          "yaw": {**NUM, "min": -math.pi, "max": math.pi, "unit": "rad", "doc": "the facing at the end"}},
                 "hit": {"entity": ent, **HIT.request_schema()["hit"]},           # the skill (skill_api.py)
-                "toss": {"entity": ent, "height": {**NUM, "min": 0.3, "max": 3.0, "unit": "m", "doc": TOSS_DOC}}}
+                "toss": {"entity": ent, "height": {**NUM, "min": TOSS_H[0], "max": TOSS_H[1], "unit": "m",
+                                                    "doc": TOSS_DOC}}}
 
     def parse(self, seat, body, match, ctx):
         return check_command(self.schema(match, seat), body)
@@ -569,8 +564,6 @@ class HighLayer(LowLayer):
         the lock, its rows from this step on); one the robot cannot do lowers to an empty walk_plan (nothing changes)
         and says why."""
         i = match.robot(seat, cmd["entity"])
-        if cmd["type"] == "toss":
-            return cmd, {}
         import plan as P
         low, why = P.lower_intent(P.channels(match.channels, match.W, i), match, i, cmd, prepared)
         info = {"not_done": why, **hit_hint(match, i, cmd, why)} if why else {}

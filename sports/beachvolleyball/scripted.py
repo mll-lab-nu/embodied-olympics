@@ -22,6 +22,8 @@ from court import HALF_L, HALF_W
 from referee import in_service_flight
 from tactics import SERVE_DROP, SERVE_SHIFT_MIN, SERVE_TOSS, SHIFT_S, Flight, serve_stand, stance
 
+SETTLE = 50                    # control steps from a placement to the toss
+
 # L1, a beginner: slow (1.0 s: the slowest of 1.2 / 1.0 / 0.8 s at which the simple players lose), misjudges the ball
 # (by 6 cm its one touch went off a G1's palm, about 8 x 10 cm) and the wind, aims loose, serves high, short and in the
 # middle. target: serves at the receiver that returns them worse.
@@ -215,13 +217,13 @@ class Team:
         m = self.m
         i = m.server
         if not self.tossed and m.W.ball.held == i:
-            if self.shifted is None:
-                self.shifted = self.shift(i)
+            if self.shifted is None:                                   # (the robots settle on their feet after
+                self.shifted = max(self.shift(i), m.k + SETTLE)        # a placement: a toss then is weak)
             if m.k < self.shifted:
                 return
-            m.toss(i, SERVE_TOSS)
-            self.tossed = float(m.W.ball.p[2])
-            self.planned = None
+            if self.together(i, [{"type": "toss", "height": SERVE_TOSS}]):   # the ball leaves the palm on its own
+                self.tossed = float(m.W.ball.p[2])
+                self.planned = None
             return
         if m.W.ball.held is not None or self.planned == "serve":
             return

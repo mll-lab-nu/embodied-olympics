@@ -4,7 +4,9 @@ A real-time sport on the v0.2 framework. Two Unitree G1s a side of the robot lib
 motor curves and limits), each driven only through the library's joint-group arbiter with FALCON's released policy
 walking its legs, on a children's-size 2 v 2 court, 6 x 3.05 m with a 1.60 m net (the G1 is the size of a 9-year-old;
 the net just above its stretch height; the court as short as a walking G1 can defend, D7). The ball (0.21 kg, with
-drag, in the match's wind) meets palms, bodies and the net by an impulse law outside MuJoCo.
+drag, in the match's wind) meets palms and bodies (of their effective mass at the contact; the robot gets the opposite
+impulse) and the net by an impulse law outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves
+it (`world.py` carry: the toss).
 
 **Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
@@ -16,12 +18,13 @@ ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
 the robot (`navigate.py`) and swings the arms (`plan.py`: the swing previewed on a copy of its robot, then sent as one
-arm plan, open loop, starting 0.2 s after the order: its walk_plan's k0). Low (Agent as Robotics Engineer, open
+arm plan, open loop, starting 0.2 s after the order: its walk_plan's k0; the toss an arm plan that lifts the ball off
+the palm). Low (Agent as Robotics Engineer, open
 robot control since 2026-10-18: `[modes.low] official = "open"`): the players' robots run on the robot library's
 `OpenArbiter` at the platform's fixed gains with FALCON on the legs only (`falcon_legs`), an optional walking service;
 the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
-`plan`, `walk_plan` (walking rows `v`; a goal is refused), `release`, and `toss`; no skill is given (no `hit`, no kick,
-no walking to a goal). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded
+`plan`, `walk_plan` (walking rows `v`; a goal is refused) and `release`; no skill is given (no `hit`, no kick, no
+walking to a goal, no toss: the server's arm tosses the ball off its palm). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded
 (`final.json` `walker_usage`), not scored. Toolkit (`seat/toolkit.toml` 3.0.0): the robot model, the robot library's
 code, FALCON (of the walking policies only its files), the IK library, robot-only physics (`seat/lib/robot_sim.py`)
 and the practice service's client (`seat/lib/practice.py`; the practice worlds, D1: a ball launcher, launch only, run

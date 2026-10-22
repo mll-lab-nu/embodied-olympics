@@ -2,7 +2,9 @@
 low-level commands they lower to (walk_plan, world.py). A robot has two channels, each changed by its own intent:
   walk  move(x, y, yaw) -> walk_plan goal: the world walks the robot there (navigate.py: the walking policy's speed,
         acceleration and lag), turning to face yaw meanwhile, then standing
-  arms  hit(t, arm, p, n, speed) -> walk_plan of the arms: the palm(s) at point p with normal n moving at `speed`
+  arms  toss(height) -> walk_plan of the arms: the right palm, the ball resting on it, straight up and braking (the
+        ball leaves it physically: world.py carry)
+        hit(t, arm, p, n, speed) -> walk_plan of the arms: the palm(s) at point p with normal n moving at `speed`
         along n at time t (IK on the arm chain of /spec robot), from where the arms are now; then they slow down to
         rest. Only the normal speed acts on the ball (frictionless palms). Bumping and setting use both palms (arm
         "both": p between them). The swing starts LEAD control steps after the hit (its walk_plan's k0: the platform
@@ -58,6 +60,10 @@ WRIST_COST = np.array([1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 6.0])   # how much less the
 MARGIN = 0.05                                    # rad: the IK keeps this far inside each joint's range
 COMFORT = 0.2                                    # the IK's drift towards READY in the null space (per step)
 LOOSE = (0.03, 0.03)                             # the IK's loose tolerance (m, 0.3 x normal): about 3 cm, 6 deg
+TOSS_ACCEL, TOSS_BRAKE = 3.0 * 9.81, 4.0 * 9.81  # m/s2: a toss's palm speeds up straight up at TOSS_ACCEL, then brakes
+                                                 # at TOSS_BRAKE (faster than gravity: the ball leaves it)
+TOSS_BACK = 0.25                                 # s: then the palm goes back down to where it started (out of the
+                                                 # ball's way down, ready for the service's swing)
 
 
 def box_out(box, x) -> float:
@@ -277,6 +283,59 @@ def hit(body: Body, state, arms_now, t_rel: float, arm: str, p, n, speed: float,
     return (first, None) if first and not clear else (None, why)
 
 
+def toss_release(height: float) -> tuple[float, float]:
+    """A toss of `height`: (how far above where it rested, how long after the toss's rows start) the ball leaves the
+    palm, at sqrt(2 g height) straight up (as planned: the servos lag a little)."""
+    v0 = math.sqrt(2 * 9.81 * height)
+    return v0 * v0 / (2 * TOSS_ACCEL), v0 / TOSS_ACCEL
+
+
+def follow(body: Body, torso_p, torso_R, side: str, q, p, n):
+    """The arm's angles nearest q that put its palm's centre at p facing up along n (1 mm, 0.6 deg): damped least
+    squares from q without Body.ik's drift towards READY, so that a path of nearby targets is a smooth one; None when
+    it does not get there within the joints' ranges."""
+    j = 0 if side == "left" else 7
+    lo, hi = body.lo[j:j + 7] + MARGIN, body.hi[j:j + 7] - MARGIN
+    q, p, n = np.asarray(q, float), np.asarray(p, float), np.asarray(n, float)
+    for _ in range(10):
+        c, nn, org, axs = body.fk(torso_p, torso_R, side, q)
+        m = n if nn @ n >= 0 else -n                     # (the palm's face nearer n)
+        e = np.concatenate([p - c, 0.3 * (m - nn)])
+        if np.linalg.norm(e[:3]) < 1e-3 and np.linalg.norm(e[3:]) < 0.003:
+            return q
+        J = np.vstack([np.cross(axs, c - org).T, 0.3 * np.cross(axs, nn).T])
+        q = np.clip(q + J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(6), e), lo, hi)
+    return None
+
+
+def toss(body: Body, state, arms_now, height: float):
+    """A toss's arm rows (14 targets each): the right palm, facing up with the ball resting on it, straight up from
+    where it is, speeding up at TOSS_ACCEL to the speed that would lift the ball `height` m without drag, then braking
+    at TOSS_BRAKE to a stop (the ball leaves it there: toss_release), then back down to where it started in TOSS_BACK
+    s. (rows, None), or (None, why)."""
+    tp, tR = torso_frame(state, [state["x"], state["y"], state["z"], state["yaw"]])
+    q = np.asarray(arms_now, float).copy()
+    c = body.fk(tp, tR, "right", q[SIDE["right"]])[0]
+    v0 = math.sqrt(2 * 9.81 * height)
+    t_a, t_b = v0 / TOSS_ACCEL, v0 / TOSS_BRAKE
+    rows = []
+    top = 0.5 * TOSS_ACCEL * t_a ** 2 + 0.5 * v0 * t_b
+    for k in range(1, int(math.ceil((t_a + t_b + TOSS_BACK) * RATE)) + 1):
+        t = k / RATE
+        s = min(max(0.0, t - t_a), t_b)
+        z = 0.5 * TOSS_ACCEL * min(t, t_a) ** 2 + v0 * s - 0.5 * TOSS_BRAKE * s * s
+        if t > t_a + t_b:                                # back down (a half cosine)
+            z = top * 0.5 * (1.0 + math.cos(math.pi * min(1.0, (t - t_a - t_b) / TOSS_BACK)))
+        r = follow(body, tp, tR, "right", q[SIDE["right"]], c + [0.0, 0.0, z], [0.0, 0.0, 1.0])
+        if r is None:
+            return None, "the palm cannot rise that far facing up"
+        q[SIDE["right"]] = r
+        rows.append(q.copy())
+    if any((np.abs(b - a) * RATE > body.vmax).any() for a, b in zip([np.asarray(arms_now, float)] + rows, rows)):
+        return None, "the toss would exceed a joint's speed"
+    return rows, None
+
+
 def swing_rows(body: Body, state, q0, t_rel: float, q_c, qd, ahead=None, out=0.0):
     """hit's rows from q0 (moving at state's arm_target_rates) through the stroke (q_c at t_rel, rates qd), or None
     with the reason (a joint's range or speed broken); ahead: the share of its way each joint has gone half-way
@@ -329,14 +388,20 @@ def channels(store: dict, world, i) -> dict:
 
 def lower_intent(ch: dict, match, i, cmd, prepared=None):
     """Robot i's intent as the low-level command it lowers to: move -> walk_plan goal (the world walks it there,
-    navigate.py), hit -> walk_plan of the arms from LEAD steps after the hit (k0; swing: planned from the robot then
-    and previewed; `prepared`: swing's result for the step it was made at, else made now); its channel updated.
-    (command, None), or (None, why) when the robot cannot do it."""
+    navigate.py), toss -> walk_plan of the arms from now (toss), hit -> walk_plan of the arms from LEAD steps after
+    the hit (k0; swing: planned from the robot then and previewed; `prepared`: swing's result for the step it was made
+    at, else made now); its channel updated. (command, None), or (None, why) when the robot cannot do it."""
     body, k = match.body, match.k
     if cmd["type"] == "move":
         ch["walk"] = (k, walk_rows(match, i, cmd))
         return {"type": "walk_plan", "goal": [cmd["x"], cmd["y"], body.v_fwd], "face": cmd["yaw"],
                 "hold_face": True}, None
+    if cmd["type"] == "toss":
+        rows, why = toss_of(match, i, cmd)
+        if why:
+            return None, why
+        ch["arms"] = (k, rows)
+        return arms(body, match.W.robot_state(i), rows), None
     got = prepared or dict(swing(body, match.W, i, cmd, walk_of(ch, k)), k=k)
     if got["cmd"] is None:
         return None, got["why"]
@@ -353,9 +418,19 @@ def check(ch: dict, match, i, cmd) -> str | None:
     if cmd["type"] == "move":
         ch["walk"] = (match.k, walk_rows(match, i, cmd))
         return None
+    if cmd["type"] == "toss":
+        return toss_of(match, i, cmd)[1]
     st = match.W.robot_state(i)
     return hit(match.body, st, st["arm_targets"], cmd["in_s"] - LEAD / RATE, cmd["arm"], cmd["p"], cmd["n"],
                cmd["speed"], walk_of(ch, match.k), clear=False)[1]
+
+
+def toss_of(match, i, cmd):
+    """Robot i's toss rows (toss), or (None, why): only the robot with the ball on its palm tosses."""
+    if match.W.ball.held != i:
+        return None, "not holding the ball"
+    st = match.W.robot_state(i)
+    return toss(match.body, st, st["arm_targets"], cmd["height"])
 
 
 def walk_rows(match, i, cmd) -> list:

@@ -93,8 +93,6 @@ def send(sim, body) -> int:
         cmd = P.PlanLayer().parse("A", body, _Seat(), {})
     except Refused:
         return 1
-    if cmd["type"] == "toss":
-        return 1                                           # (no ball to toss in the API test)
     return int(sim.act(cmd) is not None)
 
 

@@ -1,6 +1,7 @@
 """Volleyball geometry for players (numpy only; the reference player carries a copy): the ball's flight with drag and
 wind as /spec states it, when it comes down through a height, the launch that carries it to a point over a chosen
-apex, and the palm (normal, velocity) that turns an incoming ball into an outgoing one by the impulse law."""
+apex, and the palm (normal, velocity) that turns an incoming ball into an outgoing one by the impulse law (a palm of
+a stroke's typical effective mass)."""
 from __future__ import annotations
 
 import math
@@ -8,6 +9,7 @@ import math
 import numpy as np
 
 G = np.array([0.0, 0.0, -9.81])
+M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 
 
 class Flight:
@@ -64,12 +66,13 @@ class Flight:
             rise += apex - top
         return v
 
-    def plate(self, v_in, v_out):
-        """(normal, speed along it) of a palm that turns v_in into v_out: frictionless impulse, restitution e."""
+    def plate(self, v_in, v_out, m_eff=M_EFF):
+        """(normal, speed along it) of a palm of effective mass m_eff that turns v_in into v_out: frictionless impulse,
+        restitution e (the ball's normal speed changes by (1 + e) m_eff / (m_eff + m) of the palm's relative to it)."""
         v_in, v_out = np.asarray(v_in, float), np.asarray(v_out, float)
         d = v_out - v_in
         n = d / np.linalg.norm(d)
-        return n, float((v_out @ n + self.e * (v_in @ n)) / (1 + self.e))
+        return n, float(v_in @ n + np.linalg.norm(d) * (m_eff + self.m) / ((1 + self.e) * m_eff))
 
 
 ARM = 0.36                    # m from the shoulder to the palm's centre at a hit (the arm a little bent)

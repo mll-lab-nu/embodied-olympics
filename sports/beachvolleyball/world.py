@@ -20,8 +20,11 @@ torque through the library's output stage, bodies/servo.py), by the low level's 
 A plan or walk_plan may carry k0, the control step it takes over at (waiting.py: the commands before it go on until
 then; a command replaces the parts it has of those waiting for its step or a later one; k0 past: at once, its rows
 of steps past skipped).
-The ball flies (drag, wind) and meets palms, robot bodies and the net by the impulse law; contacts (with the highest
-point the ball reached since its last contact), net touches, crossings and the landing are reported as events.
+The ball flies (drag, wind) and meets palms, robot bodies and the net by the impulse law (impact.py: a robot's part
+of its effective mass at the contact point, the robot getting the opposite impulse; the net fixed); contacts (with the
+highest point the ball reached since its last contact), net touches, crossings and the landing are reported as events.
+Before the service the ball rests on the server's right palm (carry) until the palm cannot hold it: then it leaves
+with the palm's velocity there, the toss event.
 """
 from __future__ import annotations
 
@@ -50,7 +53,11 @@ WALK, ARMS = 3, 14
 LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)   # the arbiter's joint order (Unitree's motor order)
 ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (the arbiter's caps): the palm within a few mm
 ACCENT = ((0.85, 0.25, 0.2, 1.0), (0.85, 0.25, 0.2, 1.0), (0.2, 0.4, 0.85, 1.0), (0.2, 0.4, 0.85, 1.0))
-HOLD = 0.011                                     # m: a held ball sits r + HOLD above the right palm's face
+GRIP = 0.7                                       # the ball resting on a palm: rubber on rubber, static friction about
+COS_GRIP = 1.0 / math.sqrt(1.0 + GRIP ** 2)      # 0.7: it stays while the palm faces up within atan(GRIP) (35 deg)
+LIFT = 0.05                                      # m: a ball this far off the palm carrying it has left it (the toss);
+                                                 # nearer, it lands back on it (a palm that shakes makes it hop: the
+                                                 # robots settling on their feet at a placement lift it about 3 cm)
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
                                                  # its pelvis
 VIS = 'contype="0" conaffinity="0"'               # looks only
@@ -142,9 +149,15 @@ class World:
         self.owner = {g: i for i in range(n) for g in range(m.ngeom) if m.geom_contype[g] == 1 << i}
         self.parts = [[g for g, i2 in self.owner.items() if i2 == i and g not in self.palms[i]
                        and m.geom_bodyid[g] not in hands] for i in range(n)]       # the palms cover the hands
+        self.dofs = [self.own(i)["dof"] for i in range(n)]
+        self.stops = [[(int(m.jnt_dofadr[j]), int(m.jnt_qposadr[j]), *map(float, m.jnt_range[j])) for j in range(m.njnt)
+                       if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE and m.jnt_limited[j] and m.jnt_dofadr[j] in dofs]
+                      for dofs in self.dofs]           # (dof, qpos address, lo, hi) of each robot's limited joints
         self.netg, self.ballg = m.geom("net").id, m.geom("ball").id
         self.ball_mocap = m.body_mocapid[m.body("ball").id]
         self.ball = court.Ball(spec)
+        self.palm_v, self.lifted = None, None             # the carrying palm's face velocity at the last step; when
+                                                          # the ball left it (hopping), else None
         self.rows = [None] * n                            # (k0, walk rows) per robot
         self.goals = [None] * n                           # the navigator of a robot walking to a goal
         self.pending = [None] * n                         # (k0, arm rows) not yet taken by the arbiter
@@ -422,33 +435,52 @@ class World:
 
     # ------------------------------------------------------------------ the ball
     def held_pose(self, i):
-        """(where a ball held on robot i's right palm is, the palm's upward face)."""
+        """(where a ball resting on robot i's right palm is: its centre r above the middle of the face, the palm's upward
+        face normal)."""
         d, g = self.data, self.palms[i][1]
         n = d.geom_xmat[g].reshape(3, 3)[:, 1]
         n = n if n[2] >= 0 else -n
-        return d.geom_xpos[g] + n * (self.ball.r + HOLD + self.model.geom_size[g][1]), n
+        return d.geom_xpos[g] + n * (self.ball.r + self.model.geom_size[g][1]), n
 
     def hold(self, i) -> None:
         """The ball rests on robot i's right palm (a server before the toss)."""
-        self.ball.held = i
+        self.ball.held, self.palm_v, self.lifted = i, None, None
 
-    def toss(self, i, height: float) -> None:
-        """The server lets the ball go straight up from its right palm, at the speed that lifts it `height` m (without
-        drag), whatever the palm is doing."""
-        self.ball.held = None
-        self.ball.v = np.array([0.0, 0.0, math.sqrt(2 * 9.81 * max(0.0, height))])
+    def carry(self, t) -> list[dict]:
+        """The ball carried on its robot's right palm: resting, it follows the face while the palm can hold it (facing
+        up within atan(GRIP), else it rolls off; the face's acceleration along its normal not below gravity's: the palm
+        pushes the ball, never pulls it); lifted off, it flies (with the face's velocity then), and lands back on the
+        face, or has left the palm once LIFT above it: the toss (the events; at the moment it lifted off)."""
+        b, i = self.ball, self.ball.held
+        p, n = self.held_pose(i)
+        v = impact.point_velocity(self.model, self.data, self.palms[i][1], p - n * b.r)
+        a = np.zeros(3) if self.palm_v is None else (v - self.palm_v) / H
+        self.palm_v = v
+        if self.lifted is None:
+            b.p, b.v, b.top = p, v, float(p[2])
+            if n[2] < COS_GRIP:
+                return self.toss(i, t)
+            if a @ n >= court.G @ n:
+                return []
+            self.lifted = t
+        b.fly(H, self.wind)
+        gap = float((b.p - p) @ n)
+        if gap <= 0.0:
+            b.p, b.v, self.lifted = p, v, None
+        elif gap > LIFT:
+            return self.toss(i, self.lifted)
+        return []
+
+    def toss(self, i, t) -> list[dict]:
+        """The ball has left robot i's palm at t: from now on it flies and meets what it meets."""
+        self.ball.held, self.palm_v, self.lifted = None, None, None
+        return [{"kind": "toss", "robot": i, "t": t}]
 
     def ball_step(self) -> list[dict]:
         d, b, out = self.data, self.ball, []
         t = round(d.time, 4)
         if b.held is not None:
-            g = self.palms[b.held][1]
-            b.p = self.held_pose(b.held)[0]
-            b.top = float(b.p[2])
-            v = np.zeros(6)
-            mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
-            b.v = v[3:].copy()
-            return out
+            return self.carry(t)
         p0 = b.p.copy()
         b.fly(H, self.wind)
         for i in range(self.n):
@@ -504,11 +536,15 @@ class World:
         return -dist, n / nn, ft[3:].copy()
 
     def contact(self, g, hit, e) -> bool:
-        """Apply the impulse of a ball contact with geom g (its point's velocity); True if they were approaching."""
+        """Apply the impulse of a ball contact with robot geom g (impact.py: the robot's effective mass at the point,
+        the opposite impulse on its velocities); True if they were approaching."""
         depth, n, point = hit
-        b = self.ball
-        moved = b.hit(n, impact.point_velocity(self.model, self.data, g, point), e)
+        b, m, d = self.ball, self.model, self.data
+        i = self.owner[g]
+        m_eff, per = impact.effective_mass(m, d, m.geom_bodyid[g], point, n, self.dofs[i], self.stops[i])
+        P = b.hit(n, impact.point_velocity(m, d, g, point), e, m_eff)
+        d.qvel -= P * per
         b.p = b.p + n * depth                                # no overlap left
-        if moved:                                            # a contact: the ball's top counts from here
+        if P > 0.0:                                          # a contact: the ball's top counts from here
             b.top_before, b.top = b.top, float(b.p[2])
-        return moved
+        return P > 0.0

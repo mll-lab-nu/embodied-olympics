@@ -24,6 +24,7 @@ import navigate  # noqa: E402
 import b9  # noqa: E402
 import builtin_players as bp  # noqa: E402
 import court  # noqa: E402
+import impact  # noqa: E402
 import plan as P  # noqa: E402
 import referee as R  # noqa: E402
 import robot as RB  # noqa: E402
@@ -45,6 +46,12 @@ def act(m, seat, body):
     return m.apply(seat, SPORT.action_layer(m.cfg.action_level).parse(seat, body, m, {}))
 
 
+def toss(m, seat="A", height=0.5):
+    """The high level's toss of the seat's server, lowered by the platform (plan.toss) and applied; the reply."""
+    cmd = {"type": "toss", "entity": str(m.robots_of(seat).index(m.server) + 1), "height": height}
+    return m.apply(seat, SPORT.action_layer("high").lower(seat, cmd, None, m)[0])
+
+
 def arms_held(m, seat="A", n=10):
     """A low-level plan: robot 1's arms held where they are sent now."""
     st = m.W.robot_state(m.robot(seat, "1"))
@@ -60,7 +67,7 @@ def test_exploit_bad_actions_are_refused():
     for body in ({**ok, "groups": ["hands"]}, {**ok, "groups": "arms"}, {**ok, "q": []}, {**ok, "q": [[math.nan] * 14]},
                  {**ok, "kp": "stiff"}, {**ok, "entity": "3"}, {**ok, "extra": 1},
                  {"type": "walk", "entity": "1", "v": [0.5, 0.0]}, {"type": "walk", "entity": "1", "v": "fast"},
-                 {"type": "release", "entity": "1", "group": "hands"}, {"type": "toss", "entity": "1", "height": 9.0},
+                 {"type": "release", "entity": "1", "group": "hands"}, {"type": "toss", "entity": "1", "height": 0.5},
                  {"type": "move", "entity": "1", "x": 0, "y": 0, "yaw": 0},
                  {"type": "walk_plan", "entity": "1", "goal": [-2.0, 0.0, 0.5]},       # no navigation at the low level
                  {"type": "walk_plan", "entity": "1", "v": [0.3, 0.0, 0.0], "face": 0.5}):
@@ -82,7 +89,8 @@ def test_exploit_bad_actions_are_refused():
 
 def test_exploit_no_ball_in_observation():
     m = SPORT.build(DUEL)
-    m.toss(m.server, 2.0)
+    m.W.toss(m.server, 0.0)                                              # the ball off the server's palm, flying
+    m.W.ball.v = np.array([1.1, 0.7, 6.3])
     for _ in range(60):
         m.step()
     text = repr(m.observe("A")) + repr(m.observe("B"))
@@ -320,7 +328,6 @@ def test_exploit_reference_carries_the_planner():
                 assert inspect.getsource(mine) == inspect.getsource(theirs), (mod.__name__, name)
             else:
                 assert repr(mine) == repr(theirs), (mod.__name__, name)
-    assert bp.HOLD == world.HOLD
     plug = type(SPORT).spec.__globals__                                 # the server's arms: the planner's IK
     q = P.Body(plug["ROBOT"]).ik(np.zeros(3), np.eye(3), "right", np.array(plug["SERVE_PALM"]),
                                  np.array([0.0, 0.0, 1.0]), np.array(RB.ARM_REST[7:]))
@@ -352,6 +359,7 @@ def test_exploit_toolkit_is_the_manifest():
     from practice_world import PARKED, Practice
     m = SPORT.build(DUEL)
     assert m.W.open == {0, 1, 2, 3}
+    m.W.ball.held, m.W.ball.p = None, np.array([0.0, 0.0, -5.0])         # (the ball away: it would push the robot)
     sim = Practice({**S, "open_control": {"pd": {"gains": "fixed"}}}, 3.0, 0.0, math.pi)
     m.W.place(0, 3.0, 0.0, math.pi)                                    # placed as the practice world places
     for i, (x, y) in zip(range(1, 4), PARKED):                          # them, then a forward pass (as the match's
@@ -496,8 +504,55 @@ def test_robots_touch_each_other_their_bodies_and_the_ball():
     n = D.geom_xmat[g].reshape(3, 3)[:, 1]
     n = n if n @ (D.geom_xpos[g] - D.xpos[W.pelvis[0]]) > 0 else -n      # the palm's face away from the body
     W.ball.held, W.ball.p, W.ball.v = None, D.geom_xpos[g] + n * (W.ball.r + 0.03), -3.0 * n
+    seen, contact = [], W.contact
+
+    def spy(g, hit, e):                                  # the law: the ball's normal speed and the palm's
+        m_eff, per = impact.effective_mass(M, D, M.geom_bodyid[g], hit[2], hit[1], W.dofs[0], W.stops[0])
+        v0, q0 = W.ball.v.copy(), D.qvel.copy()
+        vs = impact.point_velocity(M, D, g, hit[2])
+        jac = np.zeros((3, M.nv))
+        mujoco.mj_jac(M, D, jac, None, hit[2], M.geom_bodyid[g])
+        out = contact(g, hit, e)
+        P = W.ball.m * float((W.ball.v - v0) @ hit[1])
+        seen.append((m_eff, P, (1 + e) * W.ball.m * m_eff / (m_eff + W.ball.m) * float((vs - v0) @ hit[1]),
+                     float(hit[1] @ jac @ (D.qvel - q0)), -P / m_eff))
+        return out
+    W.contact = spy
     assert any(e["kind"] == "touch" and e["part"] == "palm" and e["robot"] == 0
                for _ in range(5) for e in W.ball_step())
+    m_eff, P, want, dv, want_dv = seen[0]                # the robot's point gets the opposite impulse: -P / m_eff
+    assert 0.1 < m_eff < 20.0 and abs(P - want) < 1e-9 and abs(dv - want_dv) < 1e-9, seen[0]
+
+
+def test_ball_rests_on_the_palm_until_it_leaves():
+    """Before the service the ball rests on the server's right palm: it stays there while the robot stands (the
+    robots settling at their placement only make it hop), it rolls off a palm turned over, and the high level's toss
+    (the platform's arm plan) lifts it off physically: the toss event, observation tossed_s."""
+    m = SPORT.build(DUEL)
+    for _ in range(200):
+        assert not any(e["kind"] == "toss" for e in m.W.step())
+    e = str(m.robots_of("A").index(m.server) + 1)
+    assert m.observe("A")["robots"][e]["holding_ball"] and m.W.ball.held == m.server
+    st = m.W.robot_state(m.server)
+    q = np.array(st["arm_targets"])
+    rows = [q + (k + 1) / 50 * 2.0 * np.eye(14)[11] for k in range(50)]          # the right wrist rolled over
+    assert act(m, "A", {"type": "plan", "entity": e, "groups": ["arms"], "q": [list(r) for r in rows]}) == {
+        "effect_step": m.k}
+    events = [ev for _ in range(100) for ev in m.step()]
+    assert any(ev["kind"] == "toss" for ev in events) and m.W.ball.held is None and m.rally.tossed
+    m = SPORT.build(DUEL_HIGH)
+    for _ in range(50):
+        m.step()
+    rest = float(m.W.ball.p[2])
+    assert "not_done" not in toss(m, height=0.5)
+    top = 0.0
+    for _ in range(60):
+        m.step()
+        top = max(top, float(m.W.ball.p[2]) - rest)
+    srv = m.observe("A")["robots"][str(m.robots_of("A").index(m.server) + 1)]
+    assert m.rally.tossed and srv["tossed_s"] is not None and not srv["holding_ball"]
+    rise = P.toss_release(0.5)[0]
+    assert 0.7 * (0.5 + rise) < top < 1.05 * (0.5 + rise), top
 
 
 def test_walk_goes_around_other_robots():
@@ -530,8 +585,7 @@ def test_scene_variants_play_the_same_and_both_render(monkeypatch):
     for v in scenery.VARIANTS:
         monkeypatch.setenv("RO_SCENE_VARIANT", v)
         m = SPORT.build(DUEL_HIGH)
-        server = m.robots_of("A").index(m.server) + 1
-        m.apply("A", {"type": "toss", "entity": str(server), "height": 3.0})
+        toss(m)
         for _ in range(150):
             m.step()
         digests[v] = m.state_digest()

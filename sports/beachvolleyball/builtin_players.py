@@ -57,7 +57,12 @@ WRIST_COST = np.array([1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 6.0])   # how much less the
 MARGIN = 0.05                                    # rad: the IK keeps this far inside each joint's range
 COMFORT = 0.2                                    # the IK's drift towards READY in the null space (per step)
 LOOSE = (0.03, 0.03)                             # the IK's loose tolerance (m, 0.3 x normal): about 3 cm, 6 deg
+TOSS_ACCEL, TOSS_BRAKE = 3.0 * 9.81, 4.0 * 9.81  # m/s2: a toss's palm speeds up straight up at TOSS_ACCEL, then brakes
+                                                 # at TOSS_BRAKE (faster than gravity: the ball leaves it)
+TOSS_BACK = 0.25                                 # s: then the palm goes back down to where it started (out of the
+                                                 # ball's way down, ready for the service's swing)
 G = np.array([0.0, 0.0, -9.81])
+M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 
 
 # ------------------------------------------------------------------------------------------------ copied from navigate.py
@@ -425,6 +430,59 @@ def hit(body: Body, state, arms_now, t_rel: float, arm: str, p, n, speed: float,
     return (first, None) if first and not clear else (None, why)
 
 
+def toss_release(height: float) -> tuple[float, float]:
+    """A toss of `height`: (how far above where it rested, how long after the toss's rows start) the ball leaves the
+    palm, at sqrt(2 g height) straight up (as planned: the servos lag a little)."""
+    v0 = math.sqrt(2 * 9.81 * height)
+    return v0 * v0 / (2 * TOSS_ACCEL), v0 / TOSS_ACCEL
+
+
+def follow(body: Body, torso_p, torso_R, side: str, q, p, n):
+    """The arm's angles nearest q that put its palm's centre at p facing up along n (1 mm, 0.6 deg): damped least
+    squares from q without Body.ik's drift towards READY, so that a path of nearby targets is a smooth one; None when
+    it does not get there within the joints' ranges."""
+    j = 0 if side == "left" else 7
+    lo, hi = body.lo[j:j + 7] + MARGIN, body.hi[j:j + 7] - MARGIN
+    q, p, n = np.asarray(q, float), np.asarray(p, float), np.asarray(n, float)
+    for _ in range(10):
+        c, nn, org, axs = body.fk(torso_p, torso_R, side, q)
+        m = n if nn @ n >= 0 else -n                     # (the palm's face nearer n)
+        e = np.concatenate([p - c, 0.3 * (m - nn)])
+        if np.linalg.norm(e[:3]) < 1e-3 and np.linalg.norm(e[3:]) < 0.003:
+            return q
+        J = np.vstack([np.cross(axs, c - org).T, 0.3 * np.cross(axs, nn).T])
+        q = np.clip(q + J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(6), e), lo, hi)
+    return None
+
+
+def toss(body: Body, state, arms_now, height: float):
+    """A toss's arm rows (14 targets each): the right palm, facing up with the ball resting on it, straight up from
+    where it is, speeding up at TOSS_ACCEL to the speed that would lift the ball `height` m without drag, then braking
+    at TOSS_BRAKE to a stop (the ball leaves it there: toss_release), then back down to where it started in TOSS_BACK
+    s. (rows, None), or (None, why)."""
+    tp, tR = torso_frame(state, [state["x"], state["y"], state["z"], state["yaw"]])
+    q = np.asarray(arms_now, float).copy()
+    c = body.fk(tp, tR, "right", q[SIDE["right"]])[0]
+    v0 = math.sqrt(2 * 9.81 * height)
+    t_a, t_b = v0 / TOSS_ACCEL, v0 / TOSS_BRAKE
+    rows = []
+    top = 0.5 * TOSS_ACCEL * t_a ** 2 + 0.5 * v0 * t_b
+    for k in range(1, int(math.ceil((t_a + t_b + TOSS_BACK) * RATE)) + 1):
+        t = k / RATE
+        s = min(max(0.0, t - t_a), t_b)
+        z = 0.5 * TOSS_ACCEL * min(t, t_a) ** 2 + v0 * s - 0.5 * TOSS_BRAKE * s * s
+        if t > t_a + t_b:                                # back down (a half cosine)
+            z = top * 0.5 * (1.0 + math.cos(math.pi * min(1.0, (t - t_a - t_b) / TOSS_BACK)))
+        r = follow(body, tp, tR, "right", q[SIDE["right"]], c + [0.0, 0.0, z], [0.0, 0.0, 1.0])
+        if r is None:
+            return None, "the palm cannot rise that far facing up"
+        q[SIDE["right"]] = r
+        rows.append(q.copy())
+    if any((np.abs(b - a) * RATE > body.vmax).any() for a, b in zip([np.asarray(arms_now, float)] + rows, rows)):
+        return None, "the toss would exceed a joint's speed"
+    return rows, None
+
+
 def swing_rows(body: Body, state, q0, t_rel: float, q_c, qd, ahead=None, out=0.0):
     """hit's rows from q0 (moving at state's arm_target_rates) through the stroke (q_c at t_rel, rates qd), or None
     with the reason (a joint's range or speed broken); ahead: the share of its way each joint has gone half-way
@@ -519,12 +577,13 @@ class Flight:
             rise += apex - top
         return v
 
-    def plate(self, v_in, v_out):
-        """(normal, speed along it) of a palm that turns v_in into v_out: frictionless impulse, restitution e."""
+    def plate(self, v_in, v_out, m_eff=M_EFF):
+        """(normal, speed along it) of a palm of effective mass m_eff that turns v_in into v_out: frictionless impulse,
+        restitution e (the ball's normal speed changes by (1 + e) m_eff / (m_eff + m) of the palm's relative to it)."""
         v_in, v_out = np.asarray(v_in, float), np.asarray(v_out, float)
         d = v_out - v_in
         n = d / np.linalg.norm(d)
-        return n, float((v_out @ n + self.e * (v_in @ n)) / (1 + self.e))
+        return n, float(v_in @ n + np.linalg.norm(d) * (m_eff + self.m) / ((1 + self.e) * m_eff))
 
 
 ARM = 0.36                    # m from the shoulder to the palm's centre at a hit (the arm a little bent)
@@ -565,7 +624,6 @@ def stance(centre, n, facing, arm: str, overhead: bool, stand_trunk: float):
 
 
 # ------------------------------------------------------------------------------------------------ seeing the ball
-HOLD = 0.011                                     # the held ball sits r + HOLD above the right palm's face
 NEAR = 0.9                                       # m: a ball closer to a camera is not used
 RECEIVE_X = 2.1                                  # m off the net: where our receivers wait for a service (the middle of
                                                  # where one may come down: past the service line, 1.5 m, to the end line)
@@ -884,10 +942,8 @@ ARM_KP, ARM_KD = 400.0, 10.0                     # low level: an arm plan's gain
 SEND_S = 0.02                                    # wall s an act takes to reach the service
 TAKEN_STEPS = 1.0                                # control steps from an observation's state to the step its act is
                                                  # taken at, beyond the thinking (measured on the live service)
-TOSS = 0.8                                       # m: our toss, higher than SERVE_TOSS: over the network the toss takes
-                                                 # effect a while after it is sent, and the swing starts LEAD later
-LOW_TOSS = 0.3                                   # m: our toss in a wind that would take the high one farther than
-                                                 # SHIFT_MIN (its swing goes out with it, not after seeing the ball)
+TOSS = 0.6                                       # m: our toss, higher than SERVE_TOSS: the swing is planned once the
+                                                 # cameras have the ball's flight (the palm's toss drifts a little)
 SHIFT_MIN, SHIFT_S = 0.15, 0.6                   # a toss the wind takes farther (m): the palm first moves upwind by
                                                  # as much, in this long (s; a hit with the palm up, at rest)
 WALK_EVERY = 0.1                                 # s: low level: a walking robot's rows planned again from where it is
@@ -916,7 +972,6 @@ class Reference:
         self.key, self.tossed, self.last_hitter, self.mode, self.zone = None, None, None, None, None
         self.serve_from = None                                         # where the tossed ball started
         self.shifted = None                                            # when the palm is upwind for the toss
-        self.toss_h = TOSS                                             # our toss's height this rally
         self.returned = None                                           # (h, aim, contact time) of our return until seen
         self.aimed = None                                              # (h, aim, contact time) of our serve until
                                                                        # it is seen (then False: once a rally)
@@ -964,6 +1019,10 @@ class Reference:
                 if cmd is None:
                     continue
                 return cmd
+            if item["type"] == "toss_rows":                # its rows from the next step (none skipped)
+                e = item["entity"]
+                self.sent.setdefault(e, [None, None])[1] = self.ch[e]["arms"]
+                return {k: v for k, v in self.arm_plan(e, st["robots"][e], self.ch[e]["arms"]).items() if k != "k0"}
             if "at" in item:
                 in_s = round(item.pop("at") - t - self.lag(), 4)
                 if in_s < 0.06:
@@ -1043,8 +1102,9 @@ class Reference:
         k0, rows = arms
         q = np.array(rows)
         qd = np.clip(np.diff(np.vstack([rob["arm_targets"], q]), axis=0) * RATE, -self.vmax, self.vmax)
-        return {"type": "plan", "entity": e, "groups": ["arms"], "q": q.round(4).tolist(),
-                "qd": qd.round(3).tolist(), "kp": ARM_KP, "kd": ARM_KD, "k0": int(k0)}
+        gains = {} if self.spec.get("open_control") else {"kp": ARM_KP, "kd": ARM_KD}   # (open control: the
+        return {"type": "plan", "entity": e, "groups": ["arms"], "q": q.round(4).tolist(),             # platform's)
+                "qd": qd.round(3).tolist(), **gains, "k0": int(k0)}
 
     def correct(self, st, e, t):
         """Low level: robot e's swing planned again from its body now (its trunk sways and turns while the arms
@@ -1078,6 +1138,8 @@ class Reference:
             self.wind.add(img, tiles, cams)
             self.sock_wind = np.array([*self.wind.wind(), 0.0])
             self.flight.wind = self.wind_now()
+        if any(r["holding_ball"] for r in st["robots"].values()):     # on our palm: no flight to fit yet
+            return
         guess = self.track.at(t)                        # about to meet one of our robots for our planned hit:
         if guess is not None and self.expect is not None and t < self.expect[0] - 0.02 and any(
                 math.dist(guess[0], (r["x"], r["y"], r["z"] + 0.1)) < HIDE for r in st["robots"].values()):
@@ -1117,17 +1179,19 @@ class Reference:
         cmd = dict(cmd, entity=e)
         if cmd["type"] == "move":
             cmd["x"], cmd["y"] = round(float(np.clip(cmd["x"], -6.9, 6.9)), 4), round(float(np.clip(cmd["y"], -4.9, 4.9)), 4)
-        if cmd["type"] != "toss":
+        if cmd["type"] != "toss" or not self.high:              # (the high level's toss: the platform's arms)
             why = self.lower(st, e, cmd, self.ch.setdefault(e, {}))
             if why:
                 return why
         if cmd["type"] == "hit" and not self.high and self.skill is None:    # its corrections (correct)
             k0, swing = self.ch[e]["arms"]
             self.strokes[e] = (st["time_s"] + cmd["in_s"], cmd, swing[int(round(cmd["in_s"] * RATE)) - 1], -9.0)
-        if self.high or cmd["type"] == "toss" or (self.skill is not None and cmd["type"] == "hit"):
+        if self.high or (self.skill is not None and cmd["type"] == "hit"):
             if "in_s" in cmd:
                 cmd["at"] = st["time_s"] + cmd.pop("in_s")
             self.queue.append(cmd)
+        elif cmd["type"] == "toss":                                 # low level: its own arm tosses the ball
+            self.queue.append({"type": "toss_rows", "entity": e})
         elif not any(q["type"] == "rows" and q["entity"] == e for q in self.queue):
             self.queue.append({"type": "rows", "entity": e})
         return None
@@ -1138,6 +1202,11 @@ class Reference:
         if cmd["type"] == "move":
             nav = Navigator(self.spec["robot"]["walking"], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True)
             ch["walk"], ch["nav"] = (k, rows(nav, rob, HORIZON)), nav
+        elif cmd["type"] == "toss":
+            got, why = toss(self.body, rob, rob["arm_targets"], cmd["height"])
+            if why:
+                return why
+            ch["arms"] = (k, got)
         else:
             w = ch.get("walk")
             walk = None if w is None else [list(r) for r in w[1][max(0, k - w[0]):]]
@@ -1341,14 +1410,13 @@ class Reference:
     def serve(self, st, e, h, t):
         rob = st["robots"][e]
         if rob["holding_ball"] and rob["tossed_s"] is None and self.key not in ("toss", "serve-planned", "serve"):
-            if self.wind.heads < WIND_READS and st["service_clock_s"] > 2.0:          # the wind first: a light
-                return                                                          # ball drifts in the toss
-            if self.key is None:                                       # the palm upwind of the toss's drift (it
-                c, drift = self.toss_drift(rob, TOSS)                  # drifts from wherever the palm lets it go);
-                self.toss_h = TOSS if np.linalg.norm(drift) <= SHIFT_MIN else LOW_TOSS   # a strong wind: hardly
-                c, drift = self.toss_drift(rob, self.toss_h)           # a toss (its drift goes as its time squared)
-                self.key = "shifted"
-                if (self.toss_h == LOW_TOSS or np.linalg.norm(drift) > SHIFT_MIN) and st["service_clock_s"] > 1.8:
+            if self.wind.heads < WIND_READS and st["service_clock_s"] > 2.0 or st["service_clock_s"] > 4.5:
+                return                                  # the wind first: a light ball drifts in the toss; the robots
+                                                        # settle on their feet after their placement (a toss then is weak)
+            if self.key is None:                                       # the palm, the ball on it, upwind of the
+                c, drift = self.toss_drift(rob, TOSS)                  # toss's drift (it drifts from wherever the
+                self.key = "shifted"                                   # palm lets it go)
+                if np.linalg.norm(drift) > SHIFT_MIN and st["service_clock_s"] > 1.8:
                     self.key, self.shifted = "shift", t + SHIFT_S + LEAD / RATE
                     self.send(st, e, {"type": "hit", "in_s": SHIFT_S, "arm": "right",
                                       "p": [round(float(x), 4) for x in (c[0] - drift[0], c[1] - drift[1], c[2])],
@@ -1356,27 +1424,28 @@ class Reference:
                 return
             if self.key == "shift" and t < self.shifted:
                 return
-            self.key = "toss"
-            self.send(st, e, {"type": "toss", "height": self.toss_h})
-            if self.toss_h == LOW_TOSS:                                # too short a flight to see it first: the
-                self.serve_from, self.tossed = self.held(rob)[1], t + self.lag()   # swing goes out with the toss,
-        if rob["tossed_s"] is not None:                                # for when it takes effect (on arrival)
-            self.tossed = rob["tossed_s"]                              # when the ball left the palm, seen
-        if self.tossed is None or self.key == "serve":
+            self.key, self.serve_from = "toss", self.held(rob)[1]      # (where the ball rests)
+            self.send(st, e, {"type": "toss", "height": TOSS})
+        if rob["tossed_s"] is not None:                                # when the ball left the palm, seen
+            self.tossed = rob["tossed_s"]
+        if self.tossed is None or self.key == "serve" or self.serve_from is None:
             return
-        if self.serve_from is None:                                    # the ball's start: on the palm at the toss
-            self.serve_from = self.held(rob)[1]
-        p0 = self.serve_from
-        path = self.flight.path(p0, [0.0, 0.0, math.sqrt(2 * 9.81 * self.toss_h)])
-        lag = t - self.tossed
+        frames = self.track.frames()                                   # its flight from the cameras once steady,
+        fit = self.track.fit() if len(frames) >= 5 and frames[-1] - frames[0] >= 0.15 else None   # else from the
+        if fit is not None:                                                                       # toss as planned
+            path, lag = self.flight.path(fit[1], fit[2]), t - fit[0]
+        else:
+            path = self.flight.path(self.serve_from + [0.0, 0.0, toss_release(TOSS)[0]],
+                                    [0.0, 0.0, math.sqrt(2 * 9.81 * TOSS)])
+            lag = t - self.tossed
         g = np.random.default_rng([self.seed, *self.points, 0])
         aim = np.array([-h * float(g.uniform(2.0, 2.4)), float(g.uniform(-0.5, 0.5))])  # high, between the
         tx, ty = aim - self.serve_err.get(h, 0.0)                                # service line (D12) and the end
-        got = self.flight.down_through(path, p0[2] - SERVE_DROP)                     # line; less how far ours went
+        got = self.flight.down_through(path, self.serve_from[2] - SERVE_DROP)        # line; less how far ours went
         if got is None or got[0] - lag < 0.1:                                    # (below its start: the palm
             return                                                               # swings up)
         t_c, p, v = got
-        self.aimed = (h, aim, self.tossed + t_c) if self.aimed is None else self.aimed
+        self.aimed = (h, aim, t - lag + t_c) if self.aimed is None else self.aimed
         n, speed = self.flight.plate(v, self.flight.launch(p, [tx, ty, 0.1], SERVE_APEX))
         centre = p - n * (self.flight.r + 0.01)
         hit = {"type": "hit", "in_s": round(t_c - lag, 4), "arm": "right", "p": [round(float(x), 4) for x in centre],
@@ -1396,13 +1465,14 @@ class Reference:
         c, nrm, _, _ = self.body.fk(*torso_frame(rob, [rob["x"], rob["y"], rob["z"], rob["yaw"]]), "right",
                                     rob["joints"][22:29])
         nrm = nrm if nrm[2] >= 0 else -nrm                             # the palm's upward face
-        return c, c + nrm * (self.flight.r + HOLD + self.body.chain["right"]["palm_half"][1])
+        return c, c + nrm * (self.flight.r + self.body.chain["right"]["palm_half"][1])
 
     def toss_drift(self, rob, height):
         """(the right palm's centre, how far (x, y) the wind takes our toss of `height` from it by the time the ball
         comes down to where the palm meets it)."""
         c, b = self.held(rob)
-        got = self.flight.down_through(self.flight.path(b, [0.0, 0.0, math.sqrt(2 * 9.81 * height)]), b[2] - SERVE_DROP)
+        path = self.flight.path(b + [0.0, 0.0, toss_release(height)[0]], [0.0, 0.0, math.sqrt(2 * 9.81 * height)])
+        got = self.flight.down_through(path, b[2] - SERVE_DROP)
         return c, (np.zeros(2) if got is None else np.asarray(got[1][:2], float) - b[:2])
 
     def review(self, reply):
@@ -1459,8 +1529,8 @@ class Random:
             return None
         e = sorted(robots)[int(self.g.integers(0, len(robots)))]
         rob, h = robots[e], st["half"]
-        if rob["holding_ball"]:
-            return {"type": "toss", "entity": e, "height": round(float(self.g.uniform(1.0, 2.5)), 3)}
+        if rob["holding_ball"] and self.high:                        # (low level: no toss of the platform's)
+            return {"type": "toss", "entity": e, "height": round(float(self.g.uniform(0.2, 0.6)), 3)}
         x, y = h * float(self.g.uniform(0.5, 4.0)), float(self.g.uniform(-2.0, 2.0))
         if self.high:
             return {"type": "move", "entity": e, "x": round(x, 3), "y": round(y, 3), "yaw": 0.0 if h < 0 else math.pi}

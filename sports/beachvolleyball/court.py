@@ -44,12 +44,11 @@ class Ball:
         self.p = self.p + self.v * dt
         self.top = max(self.top, float(self.p[2]))
 
-    def hit(self, n, v_surface, e: float) -> bool:
-        """An impulse against a surface (normal n towards the ball); False if they were separating."""
-        v, _ = impact.bounce(self.v, np.zeros(3), n, v_surface, e, 0.0, self.r, 0.4)
-        moved = not np.array_equal(v, self.v)
-        self.v = v
-        return moved
+    def hit(self, n, v_surface, e: float, m_eff: float = math.inf) -> float:
+        """An impulse against a surface (normal n towards the ball) of effective mass m_eff (inf: fixed): the impulse
+        on the ball along n (N s), 0 if they were separating."""
+        self.v, P = impact.bounce(self.v, n, v_surface, e, self.m, m_eff)
+        return P
 
     def state(self) -> list[float]:
         return [round(float(x), 6) for x in (*self.p, *self.v, self.top)]
