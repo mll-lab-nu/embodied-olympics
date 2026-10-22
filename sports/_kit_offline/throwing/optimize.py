@@ -11,7 +11,7 @@ happens. A technique must also stay valid (by the referee, kit.throwing.sport.ju
 Not in wind: a javelin's short standing throw has little time to turn its nose down, and in a strong head wind it
 lands tail first. A search in a given wind (--wind WX WY: every trial and variant in it; --exact: no ROBUST variants,
 for an athlete that knows its wind and timing error) writes only its way (--way): the specialists of a throwing event's
-BOSS (sports/_kit/throwing/boss.py).
+BOSS (kit_offline.throwing.boss).
 
   python3 -m kit_offline.throwing.optimize sports/discus/plugin.py [--gens 1500] [--workers 30] [--levels 0.6 0.75 0.9]
 writes the sport's techniques.json: "standing", the best found, and "level1", "level2", ... the first technique on the

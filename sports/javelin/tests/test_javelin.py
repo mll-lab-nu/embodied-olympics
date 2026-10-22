@@ -494,7 +494,7 @@ def test_scene_variants_draw_differently_and_play_alike():
 
 
 def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
-    """Level 4, the BOSS (sport.toml D11, kit.throwing.boss): each scripted robot knows the round's true wind and its own
+    """Level 4, the BOSS (sport.toml D11, boss.py): each scripted robot knows the round's true wind and its own
     gripper timing error and throws the farthest valid of the candidates it rehearses for them. So it picks by the wind
     (other throws in other winds) and is valid more often than level 3 in tail wind, where level 3's standing technique
     lands tail first."""
@@ -510,9 +510,9 @@ def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
 
 
 def test_boss_table_is_the_simulators():
-    """The BOSS's table (boss.json, python3 -m kit.throwing.boss) holds what the simulator gives now: a few of its cells
-    thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
-    from kit.throwing import boss
+    """The BOSS's table (boss.json, python3 -m kit_offline.throwing.boss) holds what the simulator gives now: a few of
+    its cells thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
+    import boss                                   # the sport's own (private_official)
     b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
     for c, i, j in ((0, 0, 0), (len(b.cands) // 2, 10, 1), (len(b.cands) - 1, 16, 2)):
         wx, wy = b.axes[0][i], b.axes[1][j]

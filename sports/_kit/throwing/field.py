@@ -4,8 +4,8 @@ best one by sports/_kit_offline/throwing/optimize.py), data in sport.toml [spec]
 aim (their facings spread evenly over `spread` degrees). A level's bold technique (techniques.json <technique>_bold,
 if there is one: farther, valid less often) is what its athletes throw from round BOLD_FROM on while they do not lead
 the final (they react to the standings, the player's marks included). They do not read the wind. A boss level
-({boss = true}) is the BOSS (kit.throwing.boss): privileged, it knows the true wind and its own timing error and picks
-each throw by them."""
+({boss = true}) is the BOSS (ThrowEvent.boss: the sport's own, e.g. sports/javelin/boss.py): privileged, it knows
+the true wind and its own timing error and picks each throw by them."""
 from __future__ import annotations
 
 import math
@@ -22,8 +22,7 @@ class Field:
                                "tree holds no scripted field)")
         self.ev, self.boss = ev, None
         if lv.get("boss"):
-            from kit.throwing.boss import Boss    # not at import: `python3 -m kit.throwing.boss` runs it as a script
-            self.boss = Boss(ev)
+            self.boss = ev.boss(ev)               # the sport's private module, imported only here (official sim)
         else:
             self.tech, self.spread = ev.techniques[lv["technique"]], lv["spread"]
             self.bold = ev.techniques.get(lv["technique"] + "_bold", self.tech)

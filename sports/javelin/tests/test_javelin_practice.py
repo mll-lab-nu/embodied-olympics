@@ -74,7 +74,7 @@ def test_exploit_official_field_never_in_practice():
     # the practice trees hold none of the field's data (sport.toml [package] private_official): both practice worlds
     # play without it, and a scripted level cannot start there
     private = set(DECL["package"]["private_official"])
-    assert {"techniques.json", "throws.json", "boss.json", "boss_techniques.json"} <= private
+    assert {"techniques.json", "throws.json", "boss.py", "boss.json", "boss_techniques.json"} <= private
     bare = dataclasses.replace(SPORT.ev, techniques={}, throws=(), boss=None)
     for cfg in (alone, two):
         assert SPORT.match(bare, cfg).who in ({1: "A"}, {1: "A", 2: "B"})

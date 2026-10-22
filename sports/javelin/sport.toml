@@ -74,7 +74,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "TR 25.5"
-text = "single format, level 4 (the BOSS, sports/_kit/throwing/boss.py): its 7 scripted robots are privileged, unlike levels 1-3 and the player: (1) information: before each throw each knows the round's true wind (the simulator's number, not read from the windsocks) and its own gripper timing error of that trial (a player meets it only as scatter), and moves its release time against that error (its hand lets go when it plans); (2) offline computation: a table of every candidate throw's mark over a grid of winds (boss.json) and wind specialists, techniques searched offline for one known wind without robustness to scatter (boss_techniques.json; kit.throwing.optimize --wind --exact); (3) computation during the final: the seven share out the candidates in the table's order for the true wind (robot i takes the i-th, the (i+7)-th, ...), each rehearses the first 3 of its share (up to 6 if none is valid) in its own world under the true conditions and throws the farthest valid one (the world is deterministic: the rehearsal is its trial), so the field's best of a round is the best of the table's top 21. Its candidates: the event's techniques (techniques.json) and the specialists, each with its release shifted by -10 to +20 ms in 2 ms steps. The specialists release the javelin faster than the techniques of levels 1-3 (about 17-20.5 m/s, D7: up to 16.3 m/s) and most fail 1 ms earlier or with 0.25 m/s more tail wind (the robot falls or the javelin lands tail first): only a thrower that knows the conditions can use them. The same robot, limits, physics and referee as every athlete; it does not read the player's commands"
+text = "single format, level 4 (the BOSS, sports/javelin/boss.py): its 7 scripted robots are privileged, unlike levels 1-3 and the player: (1) information: before each throw each knows the round's true wind (the simulator's number, not read from the windsocks) and its own gripper timing error of that trial (a player meets it only as scatter), and moves its release time against that error (its hand lets go when it plans); (2) offline computation: a table of every candidate throw's mark over a grid of winds (boss.json) and wind specialists, techniques searched offline for one known wind without robustness to scatter (boss_techniques.json; kit_offline.throwing.optimize --wind --exact); (3) computation during the final: the seven share out the candidates in the table's order for the true wind (robot i takes the i-th, the (i+7)-th, ...), each rehearses the first 3 of its share (up to 6 if none is valid) in its own world under the true conditions and throws the farthest valid one (the world is deterministic: the rehearsal is its trial), so the field's best of a round is the best of the table's top 21. Its candidates: the event's techniques (techniques.json) and the specialists, each with its release shifted by -10 to +20 ms in 2 ms steps. The specialists release the javelin faster than the techniques of levels 1-3 (about 17-20.5 m/s, D7: up to 16.3 m/s) and most fail 1 ms earlier or with 0.25 m/s more tail wind (the robot falls or the javelin lands tail first): only a thrower that knows the conditions can use them. The same robot, limits, physics and referee as every athlete; it does not read the player's commands"
 affects_result = true
 
 [body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
@@ -319,15 +319,16 @@ practice_package = "open"             # the Engineer task: the practice sandbox 
 [package]                             # the public module manifest (tools/gen_package.py): what the practice trees hold; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py"]
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]
-private_official = ["techniques.json", "throws.json", "boss.json", "boss_techniques.json",   # the field's levels and the BOSS
+private_official = ["techniques.json", "throws.json", "boss.py", "boss.json", "boss_techniques.json",   # the field's levels and the BOSS
                     "builtin_players.py", "grade.py", "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary",
                     "lowlevel/reference_results.json", "lowlevel/cases/hidden.jsonl"]
                                       # techniques.json: the field's techniques (and the reference's); throws.json: the high
-                                      # level's library of them (the platform's throw skill, toolkit.toml [forbidden]); boss*.json:
-                                      # the BOSS's table and specialists; then the reference player and skill, the grader, the
-                                      # hidden cases. plugin.py loads the data files only where they are (the official sim): the
-                                      # practice worlds have no field and the low level no library
-lazy_private = []                     # (Sport.players() imports builtin_players in the kit, sports/_kit/throwing/sport.py)
+                                      # level's library of them (the platform's throw skill, toolkit.toml [forbidden]); boss.py,
+                                      # boss*.json: the BOSS (level 4), its table and specialists; then the reference player
+                                      # and skill, the grader, the hidden cases. plugin.py loads the data files only where they
+                                      # are (the official sim): the practice worlds have no field and the low level no library
+lazy_private = ["plugin.py:boss"]     # make_boss (the field at level 4 only); Sport.players() imports builtin_players in the
+                                      # kit (sports/_kit/throwing/sport.py)
 transitional_cut = []
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
