@@ -585,8 +585,9 @@ OPPONENT_TEXT = {
            "your observation (its own telemetry and FPV image), your action level and your reaction delay, no course "
            "or drone position; it maps the circuit on lap 1 and flies a racing line at a level-set pace (levels 1-3: "
            "0.3 / 0.9 / 1.0 x the reference's cornering pace, at most 5 / 15 / 25 m/s, leaving the start line 10 / 0 / "
-           "0.5 s late); it keeps clear of the drones it sees ahead; level 3 knows the true course (gates, panels, "
-           "each heat's shutter timing) instead of mapping it (sport.toml D11)" for lv in (1, 2, 3)},
+           "0.5 s late); it keeps clear of the drones it sees ahead; L3 flies with knowledge of the true course "
+           "(gates, panels, each heat's shutter timing) instead of mapping it; L1 and L2 see only what a player "
+           "sees (sport.toml D11)" for lv in (1, 2, 3)},
     4: "level 4 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement "
        "learning in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies "
        "the engineer interface at either action level: acro commands (throttle and body rates within the flight "

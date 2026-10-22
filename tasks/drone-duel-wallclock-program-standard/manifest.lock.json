@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6864fceabaa67169f5b43e2764d8aa38a71743a2c230af0e90424942b8a94c68",
+   "digest": "sha256:590aea821635037ecf36cb8b20c8071e8012caa933826dbca0eed3f706950b74",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:af3bd518fe3d1b6360f9ea7a272c75ee4b1ae0d2535f5a7aa9038fe95e58668c",
+   "digest": "sha256:dce60ebf48de4e7ce088defd8cd61129b3e69a3e118fa747feb718db80fb2ec0",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-10+core-0.2"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:581933836de5148c38dad6fed804ccdd3aa8972485c1f0070e0d611c2fff56b9",
+   "digest": "sha256:2684f3fa7a8d904e436ef2594146da41b17f2b4d49c11a6b821d7ef6639fdae1",
    "in": "seat_runtime",
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d288037b83ad26d571c6b26d8331c8eebde76148fcbf6060b5c28fdd865a6aee",
+   "digest": "sha256:169aad2e9cf6f4ff768bbddf83f02f6e4b69144e5ca26fea54fedbd8f6135658",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:8a7a1af95391c3490ff8cd02da90af2eace73f699afca6023449a1ef3fba226b",
+   "digest": "sha256:bd67771f4fe56f06a7276c157f44fab6bcd1e1b810ffeb520d4095e76b98f51a",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:e33d298c898ed88726d282a27e830a5bc6333c1550a4414946150cc26cf2a228",
+   "digest": "sha256:db000f5bdb19a84b8e40fbb1fe4b9e25b5d610391ad25c5ec24c4e75233c5c41",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-10+core-0.2"
   }
@@ -106,7 +106,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b7920f7b3fdc8a520e64cde080bb7e3478c43f0c2eb3fb2dc78fdd59c6783b8b",
+   "source": "sha256:4e7a4f91a42c3ebafb54341f94d59aee7c84c12de7a0bfbf8ead7d8d09b93d9d",
    "stale": null
   },
   "resolver": "framework.task.lock",

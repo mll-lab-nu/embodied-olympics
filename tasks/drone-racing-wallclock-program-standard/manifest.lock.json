@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6a539829cff57f44ca1b928dc5af348577653b36431abf78c5b82d32239baa20",
+   "digest": "sha256:efc3b8e508d4526f421b6262a8c9621603db7b27583564d7148a4e76de68b929",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:716bd58eee3deced5259d3de1922cae9da68547d278eeeeb3df34ffc999dc662",
+   "digest": "sha256:b948fc3afc60e02b158b45b4bcc19e7885c1969097b2d3966b5b252a88abb750",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-10+core-0.2"
   },
@@ -29,21 +29,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:e2e64a554eb14cf5acfb639e9777b772423b5b0ccfc80bbe7236a2f12f577477",
+   "digest": "sha256:d68f1e7f06b0cca58754ea83e4a59cfa5bab3a68f7007d8ccc954e567127a062",
    "in": "seat_runtime",
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:933a3f1279b548e770ced0c4fff07e765ee9e624d0be3625524d40f508e4bc58",
+   "digest": "sha256:50034f221f1d8758577da124daa8669c42a344cba0b4fe8cafbd90a72a425700",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:872797432e48d4c3a10486598c5ab5db90e51674f6d8dd13c28b9831a7b9f0e1",
+   "digest": "sha256:57f0aa05d64c815d4d9fd928edd7104be05aa031e9dd955a92f61e010aaf068a",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:e33d298c898ed88726d282a27e830a5bc6333c1550a4414946150cc26cf2a228",
+   "digest": "sha256:db000f5bdb19a84b8e40fbb1fe4b9e25b5d610391ad25c5ec24c4e75233c5c41",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-10+core-0.2"
   }
@@ -101,7 +101,7 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:b7920f7b3fdc8a520e64cde080bb7e3478c43f0c2eb3fb2dc78fdd59c6783b8b",
+   "source": "sha256:4e7a4f91a42c3ebafb54341f94d59aee7c84c12de7a0bfbf8ead7d8d09b93d9d",
    "stale": null
   },
   "resolver": "framework.task.lock",
