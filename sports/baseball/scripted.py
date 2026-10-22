@@ -157,7 +157,9 @@ class Team:
                 (m.k - m.ump.released) * DT <= hands.CLEAR_S:
             return
         self.done.add("catch")
-        self.send(meet(self.geo, W, "catcher", low=CATCHER_LOW))
+        cmd = meet(self.geo, W, "catcher", low=CATCHER_LOW, x_max=CATCHER_X)
+        if cmd is not None:                              # none behind the swing within its reach: it waits
+            self.send(cmd)
 
     # ------------------------------------------------------------------ batting and running
     def bat(self):
@@ -366,6 +368,8 @@ class Team:
             return
         if math.hypot(*W.team.vel(i)) > THROW_STILL[0] or abs(W.team.turn_rate(i)) > THROW_STILL[1] or \
                 (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
+            if self.moves.get(role) is not None and self.moves[role][1] is None:
+                self.move(role, pos[role], W.team.heading(i))   # walking the ball in: within reach, it stops
             return                                           # about still (its turn done) for the throw
         if math.dist(pos[self.cover], bag) > ARRIVE or math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
             return                                           # the coverer set on the bag first (gloving a throw
@@ -483,19 +487,22 @@ def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     return el, math.degrees(az)
 
 
-def meet(geo, W, role, low: float | None = None) -> dict:
+def meet(geo, W, role, low: float | None = None, x_max: float | None = None) -> dict | None:
     """The glove act meeting a ball in the air (a throw, a pitch): role's pocket to the point of its flight (ball.track,
     with its spin: the throw's lift moves it by a pocket's size) within its standing reach (down to `low` if given)
-    nearest its ready pocket, open against the ball."""
+    nearest its ready pocket, open against the ball; with x_max (the catcher: behind the swing) only points with x
+    up to it, and None if there is none."""
     lo, hi = geo["pocket_stand"]
     lo = lo if low is None else low
     i = R_OF[role]
     (cx, cy), h = W.team.pos(i), W.team.heading(i)
     fx, fy, fz = poses.READY["pocket"]
     ready = (cx + fx * math.cos(h) - fy * math.sin(h), cy + fx * math.sin(h) + fy * math.cos(h), fz)
-    x, y, z = min(((x, y, z) for _, x, y, z in BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=-5.0)
-                   if lo <= z <= hi and math.dist((x, y), (cx, cy)) <= geo["reach"]),
-                  key=lambda q: math.dist(q, ready), default=ready)
+    pts = [(x, y, z) for _, x, y, z in BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=-5.0)
+           if lo <= z <= hi and math.dist((x, y), (cx, cy)) <= geo["reach"] and (x_max is None or x <= x_max)]
+    if not pts and x_max is not None:
+        return None
+    x, y, z = min(pts, key=lambda q: math.dist(q, ready), default=ready)
     return glove(role, (x, y, z), -W.ball_vel())
 
 
@@ -542,4 +549,7 @@ SWITCH_S = 0.5                                  # s: another fielder takes over 
 APPROACH_KEEP = 0.3                             # m: the ball's point moving less, the chaser keeps its way in
 WAIT_FACE = math.pi * 3 / 4                     # rad: the waiting coverer faces the infield
 CATCHER_LOW = 0.33                              # m: the catcher's glove meets a pitch down to this height
+CATCHER_X = -0.45                               # m: and only behind this x (the right-handed batter's swing sweeps the
+                                                # bat round it within about 1 m: a glove nearer the plate was hit,
+                                                # catcher's interference)
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only

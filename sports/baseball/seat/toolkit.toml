@@ -5,7 +5,7 @@
 # robot models of the two roles (the batter with its bat, a fielder with its glove and hand), the robot library's own
 # code as the simulator runs it under /opt/robot (the model's meshes beside it; the IK library and the open-control
 # arbiter), AGILE (an optional walking service; FALCON's and Unitree's files ship too) and robot-only physics
-# (lib/robot_sim.py: one robot of a role alone on flat ground, with the sport's assembly sim/robots.py). No world (the
+# (lib/robot_sim.py: one robot of a role alone on flat ground, with the sport's robot model sim/robot_model.py). No world (the
 # field, the ball, the hands' holds, the other robots: the simulator's, never in the seat) and no task skill: the
 # platform's pitch, swing and throw (throwing.py, batting.py, their calibrations), its reach (fielding.py) and its
 # strategy are not given, nor the library's kick (OpenArbiter refuses it). The seat has this file as
@@ -15,14 +15,16 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "2.1.0"                            # 2.1.0 (baseball-g1-3): the 5-a-side game (robots.py: nine slots, the
-                                             # bat for any offence slot; robot_sim.py: the catcher, the new places);
+version = "3.0.0"                            # 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
+                                             # slots, the bat for any offence slot; the model only, the platform's
+                                             # stances and ready poses no longer in the seat; robot_sim.py: the
+                                             # catcher, the new places, placed in the walker's stance or your joints);
                                              # 2.0.0 (baseball-g1-2): open robot control (opencontrol.py, robot_sim.py,
                                              # the role models); the in-seat match world (practice.py, world.py and its
                                              # modules, lowcmd.py) and g1_kick out; reach is not a low-level command
 sport = "baseball"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robots.py) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; AGILE on the legs (rig walker='agile'), an optional walking service + kinematics"
+configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; AGILE on the legs (rig walker='agile'), an optional walking service + kinematics"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
 optional = true                              # every tool but the joint interface is optional
 
@@ -51,7 +53,7 @@ kind = "model"
 file = "/opt/ro/g1_batter.xml"
 source = "seat/g1_batter.xml"
 sha256 = "91ffd664242ce1e24ccdfd4e82fe2d80cfb5fba05903db0c2ce41baadb9fa4e4"
-api = ["MJCF of your batter alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the youth bat rigid in its left hand (sites bat_knob, bat_rgrip, bat_sweet, bat_tip; in the match the right palm holds the handle too); the palm sites left_palm / right_palm; the head camera tilted as in the match; no mesh geoms (python3 robots.py writes it)"]
+api = ["MJCF of your batter alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the youth bat rigid in its left hand (sites bat_knob, bat_rgrip, bat_sweet, bat_tip; in the match the right palm holds the handle too); the palm sites left_palm / right_palm; the head camera tilted as in the match; no mesh geoms (python3 robot_model.py writes it)"]
 
 [[tools]]
 name = "robot_model_fielder"
@@ -59,7 +61,7 @@ kind = "model"
 file = "/opt/ro/g1_fielder.xml"
 source = "seat/g1_fielder.xml"
 sha256 = "165037d0450512c2f435537f5bed8843fd29b133f81ac94923adc4dfb028305a"
-api = ["MJCF of a fielder (the pitcher too) alone as this sport mounts it (floating base, no world): the library's G1 with the youth glove on its left hand (its leather parts glove_*, the site pocket: its z the opening's normal) and the Dex3-1-sized throwing hand on its right (the box hand, the site right_palm); the head camera tilted as in the match; no mesh geoms (python3 robots.py writes it)"]
+api = ["MJCF of a fielder (the pitcher too) alone as this sport mounts it (floating base, no world): the library's G1 with the youth glove on its left hand (its leather parts glove_*, the site pocket: its z the opening's normal) and the Dex3-1-sized throwing hand on its right (the box hand, the site right_palm); the head camera tilted as in the match; no mesh geoms (python3 robot_model.py writes it)"]
 
 [[tools]]
 name = "ik_library"
@@ -75,18 +77,18 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "240fa10055db3e83fa6abc7a7df4a4f734b6aad155202d7ab4ee363e6ad219fc"
-version = "1.1.0"
-api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, walker='agile', legs='walk'): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, placed as a pitch places it (its stance, its ready pose: the pitcher at the set position); robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps; no ball", "command(q, walk, qd): as the joints action", "plan(groups, Q, QD): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
+sha256 = "cb7e84f62b91391ba66a1e86743a4575c4ef14a16201b953da0e41c2b841106f"
+version = "2.0.0"
+api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, walker='agile', legs='walk', joints=None): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the walking policy's stance with the rest pose, or placed with the 29 joints given (its feet on the ground); robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps; no ball", "command(q, walk, qd): as the joints action", "plan(groups, Q, QD): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
 
 [[tools]]
 name = "sim_robots"
 kind = "library"
-file = "/opt/ro/sim/robots.py"
-source = "robots.py"
-sha256 = "8fd1895108a714444a33ae3dde5ce022db67b72bc1b1b6704e48c3110cddc05d"
-version = "1.1.0"
-api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), the ready and set poses (READY, SET), the placed stances (STANDS, stance), robot_only_xml(role) (the role models)"]
+file = "/opt/ro/sim/robot_model.py"
+source = "robot_model.py"
+sha256 = "45cc3bfc47d93d87f2abb96cfb9031c7f50e1c32d331e595891d95f031639227"
+version = "2.0.0"
+api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models)"]
 
 [[tools]]
 name = "bodies_package"
@@ -122,7 +124,7 @@ file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
 sha256 = "92634c19d3e7cb005f79b7ffe5af9a119bda1538a4ceab1cd32927029277c7c2"
 version = "g1-4"
-api = ["self-collision: the robot's MuJoCo contact pairs from body.toml [self_collision] (the bat's and the glove's with the body too: robots.py), plan / add_pairs, the Monitor that records them (the match records each robot's contacts); the arms cannot pass through the body"]
+api = ["self-collision: the robot's MuJoCo contact pairs from body.toml [self_collision] (the bat's and the glove's with the body too: robot_model.py), plan / add_pairs, the Monitor that records them (the match records each robot's contacts); the arms cannot pass through the body"]
 
 [[tools]]
 name = "bodies_sources"
@@ -148,7 +150,7 @@ kind = "data"
 file = "/opt/robot/bodies/hands"
 source = "../../bodies/hands"
 sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
-api = ["the library's wrist attachments (none mounted here: the bat, the glove and the throwing hand are the sport's, robots.py)"]
+api = ["the library's wrist attachments (none mounted here: the bat, the glove and the throwing hand are the sport's, robot_model.py)"]
 
 [[tools]]
 name = "bodies_control"

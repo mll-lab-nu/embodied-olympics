@@ -1,7 +1,8 @@
-"""Robot-only physics (toolkit: /opt/ro/lib/robot_sim.py): one G1 of a role as this sport mounts it (robots.py: the
-batter's bat in both hands, a fielder's glove on the left hand and its throwing hand on the right, the head camera's
-tilt, the self-collision pairs) alone on flat ground, placed as a pitch places that role (its stance, its waist and
-arms at the role's ready pose: the pitcher at the set position; the legs on the walker), driven by the robot library
+"""Robot-only physics (toolkit: /opt/ro/lib/robot_sim.py): one G1 of a role as this sport mounts it (robot_model.py:
+the batter's bat in both hands, a fielder's glove on the left hand and its throwing hand on the right, the head
+camera's tilt, the self-collision pairs) alone on flat ground, standing in the walking policy's stance with the
+library's rest pose, or with the 29 joints you give it (e.g. those a pitch placed your robot with: the observation's
+robots[R].joints; the legs on the walker or yours), driven by the robot library
 code the match runs (bodies: the rig, AGILE, OpenArbiter at the platform's fixed gains, the servo's motor curves and
 torque limits) at the match's steps (10 ms control steps of ten 1 ms physics steps, MuJoCo's implicitfast). No field,
 ball, other robot or umpire: the match's world runs in the simulator, not in your container.
@@ -10,7 +11,8 @@ ball, other robot or umpire: the match's world runs in the simulator, not in you
     sim = RobotSim("batter")                 # or "pitcher", "catcher", "fielder"; at (x, y) facing yaw (default the
                                              # match's place: the batter in its box, the pitcher behind the rubber, the
                                              # catcher in its box, the first baseman at its station); the legs
-                                             # on the walker (legs="walk") or yours, held where they are ("agent")
+                                             # on the walker (legs="walk") or yours, held where they are ("agent");
+                                             # joints=[29]: placed with these joints, its feet on the ground
     sim.command(q=Q, walk=None, qd=None)     # as the match's joints action: None or why it was refused
     sim.plan(groups, Q, QD=None)             # as the match's plan action (from the next step)
     sim.step(n)                              # n control steps
@@ -36,14 +38,15 @@ for d in (HERE.parent / "sim", Path("/opt/robot")) if SEAT else (HERE.parents[1]
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
-import robots as R  # noqa: E402
+import robot_model as R  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
-from bodies.unitree_g1.body import STAND_Z, quat_z  # noqa: E402
+from bodies.unitree_g1.body import STAND_Z  # noqa: E402
 
 ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "catcher": R.CATCHER, "fielder": R.FIELDERS[0]}
 PLACES = {"batter": (0.15, 0.47, -math.pi / 2), "pitcher": (6.75, 0.0, math.pi), "catcher": (-0.85, -0.35, 0.0),
           "fielder": (10.47, -7.69, 2.508)}           # the match's places (field.py; the first baseman's station)
 WALKER = "agile"                                     # the match's ([modes.low] walker)
+FOOT_Z = 0.0                                         # m: the soles' sites on the ground when placed with joints
 SCENE = f"""<mujoco model="g1_alone">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{1.0 / R.B.substeps / 100}" integrator="implicitfast"/>
@@ -59,7 +62,7 @@ SCENE = f"""<mujoco model="g1_alone">
 
 class RobotSim:
     def __init__(self, role: str = "batter", x: float | None = None, y: float | None = None, yaw: float | None = None,
-                 walker: str = WALKER, legs: str = "walk"):
+                 walker: str = WALKER, legs: str = "walk", joints=None):
         i = self.i = ROLES[role]
         p = self.prefix = R.prefix(i)
         root = ET.fromstring(SCENE)
@@ -73,15 +76,14 @@ class RobotSim:
         self.arb = arb = OpenArbiter(rig, gains="fixed", feedforward=False)
         x0, y0, yaw0 = PLACES[role]
         x, y, yaw = x0 if x is None else x, y0 if y is None else y, yaw0 if yaw is None else yaw
-        s = R.stance(i)                                # as g1team.Players.place: where its stance has taken it
-        (dx, dy, dyaw), c, sn = s["moved"], math.cos(yaw), math.sin(yaw)
-        x, y, yaw = x + c * dx - sn * dy, y + sn * dx + c * dy, yaw + dyaw
-        rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)
-        q = np.zeros(4)
-        mujoco.mju_mulQuat(q, np.array(quat_z(yaw)), np.array(s["tilt"]))
-        d.qpos[rig.lqadr], d.qpos[rig.fqadr + 2], d.qpos[rig.fqadr + 3:rig.fqadr + 7] = s["legs"], s["z"], q
-        rig.leg_targets = np.array(s["legs"], float)
-        d.qpos[arb.qadr[12:29]] = R.placed_pose(i)
+        rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)    # the walking policy's stance, the rest pose
+        if joints is not None:                         # the joints given: the feet put back on the ground
+            q = np.asarray(joints, float)
+            d.qpos[arb.qadr] = q
+            rig.leg_targets = q[:12].copy()
+            mujoco.mj_kinematics(m, d)
+            low = min(d.site_xpos[s][2] for s in arb.foot_site.values())
+            d.qpos[rig.fqadr + 2] -= low - FOOT_Z
         if i == R.BATTER:
             self._arm_bat()
         arb.reset(d, legs=legs)
