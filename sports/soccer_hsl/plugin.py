@@ -315,7 +315,9 @@ class SoccerMatch(MatchBase):
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
         if w.stopped:
-            return Phase(UNIT_OVER, review=tuple(self.cfg.seats), reason=w.stopped["kind"])
+            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once)
+            review = () if w.stopped["kind"] == "pso_kick" else tuple(self.cfg.seats)
+            return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
         return Phase(PLAYING)
 
     def resume(self):

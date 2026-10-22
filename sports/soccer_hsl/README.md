@@ -69,8 +69,8 @@ and the player is free to train its own gaits; the observation is the cameras, t
   the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
   in `docs/screening/soccer_hsl.md`.
 - **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 41 units, 651 s per unit, 2141 s of
-  simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`); wall bound 47 810 s at x10 with
-  600 s reviews. On silence a robot holds its last row (a T1 left alone falls and is stood up 3 s later).
+  simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`); wall bound 28 130 s at x10 with
+  120 s reviews (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a T1 left alone falls and is stood up 3 s later).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 

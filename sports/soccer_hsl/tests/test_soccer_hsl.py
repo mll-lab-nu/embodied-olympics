@@ -997,6 +997,13 @@ def test_termination_bounds_follow_the_rules():
     while w.state == "ready":
         w.advance()
     assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
+    m = P.SPORT.build(cfg("duel"))                    # reviews (Chi 2026-10-22): every stoppage but a shoot-out kick
+    m.w.stopped = dict(kind="pso_kick")
+    assert m.phase().state == "unit_over" and m.phase().review == ()
+    m.w.stopped = dict(kind="goal")
+    assert m.phase().review == tuple(m.cfg.seats)
+    m.w.stopped = None
+    assert P.DECL["timing"]["ready_timeout_s"] == 120
 
 
 def test_exploit_decentralized_observation_has_no_pose():
