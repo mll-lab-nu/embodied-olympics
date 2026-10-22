@@ -20,9 +20,10 @@ ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11
 1-3). Duel: two coaches. Team: one seat per robot with a team channel.
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
-the robot (`navigate.py`) and swings the arms (`plan.py`: the swing previewed on a copy of its robot, then sent as one
-arm plan, open loop, starting 0.2 s after the order: its walk_plan's k0; the toss an arm plan that lifts the ball off
-the palm). Low (Agent as Robotics Engineer, open
+the robot (`navigate.py`) and swings the arms (`plan.py`: previewed on a copy of its robot, then sent as one arm plan,
+open loop, starting 0.2 s after the order: its walk_plan's k0; above 5 m/s a stroke of its library, `strokes.py`: the
+fit study's strokes, optimised and mapped in the match's physics by `strokefit.py`; a still palm a block, the arm
+straight and the wrist's yaw on its stop; the toss an arm plan that lifts the ball off the palm, previewed and aimed). Low (Agent as Robotics Engineer, open
 robot control since 2026-10-18: `[modes.low] official = "open"`): the players' robots run on the robot library's
 `OpenArbiter` at the platform's fixed gains with FALCON on the legs only (`falcon_legs`), an optional walking service;
 the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
@@ -46,10 +47,11 @@ scored). The oracle is `OpenReference` (it walks by its own navigation copy and 
 | `waiting.py` | world | commands waiting for their control step (k0; the same module in every G1 sport) |
 | `court.py`, `impact.py`, `aero.py`, `wind.py` | world | the court and the ball's flight and contacts; the impulse law, drag, wind (copies of kit's) |
 | `referee.py` | referee | a rally's rules, one function each; the falls rule |
-| `plan.py` | actions (high) | the arm chain's kinematics and IK; move / hit lowered to walk_plans (the swing previewed; private) |
+| `plan.py` | actions (high) | the arm chain's kinematics and IK; move / hit / toss lowered to walk_plans (the swing, stroke or block previewed; private) |
+| `strokes.py`, `strokes.npz`, `strokefit.py`, `strokes_opt.json`, `serves.json` | actions (high) | the stroke library (rows, contacts measured on the arbiter and under open control), its regeneration (optimisation, map) and the scripted server's recipes (private) |
 | `skill_api.py` | modes | the hit contract (request, measurement, tolerances) |
 | `plugin.py` | all four | the match (rallies, score, service order, falls, the high level's snapshot / prepare / lower), observation, cameras, action layers |
-| `tactics.py`, `scripted.py` | world (single) | the players' helpers (flight, launch, palm, stance); the scripted pairs L1-L3 (both private) |
+| `tactics.py`, `scripted.py` | world (single) | the players' helpers (flight, launch, palm, stance, block, stroke choice); the scripted pairs L1-L3 (both private) |
 | `scenery.py`, `scene/` | world (looks) | the venue's looks (nothing collides) |
 | `seat/` | modes | the toolkit manifest, the robot model, robot-only physics, the practice service's client |
 | `lowlevel/` | modes | the evaluator hooks, the reference and boundary skills, the API test's cases |

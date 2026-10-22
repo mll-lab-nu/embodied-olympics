@@ -527,7 +527,8 @@ def test_robots_touch_each_other_their_bodies_and_the_ball():
 def test_ball_rests_on_the_palm_until_it_leaves():
     """Before the service the ball rests on the server's right palm: it stays there while the robot stands (the
     robots settling at their placement only make it hop), it rolls off a palm turned over, and the high level's toss
-    (the platform's arm plan) lifts it off physically: the toss event, observation tossed_s."""
+    (the platform's arm plan, previewed and corrected) lifts it off physically as high as asked: the toss event,
+    observation tossed_s."""
     m = SPORT.build(DUEL)
     for _ in range(200):
         assert not any(e["kind"] == "toss" for e in m.W.step())
@@ -552,7 +553,7 @@ def test_ball_rests_on_the_palm_until_it_leaves():
     srv = m.observe("A")["robots"][str(m.robots_of("A").index(m.server) + 1)]
     assert m.rally.tossed and srv["tossed_s"] is not None and not srv["holding_ball"]
     rise = P.toss_release(0.5)[0]
-    assert 0.7 * (0.5 + rise) < top < 1.05 * (0.5 + rise), top
+    assert 0.95 * (0.5 + rise) < top < 1.02 * (0.5 + rise), top
 
 
 def test_walk_goes_around_other_robots():
@@ -611,3 +612,29 @@ def test_b9_receives_legal_services():
     the real robots receive at least 90 % of 100 legal services (any depth, side, arc and wind)."""
     rate = b9.run(100)
     assert rate >= 0.9, rate
+
+
+def test_stroke_library_rows_and_blocks():
+    """The planner's stroke library (strokes.py): every stroke's rows from the arms at rest stay within the joints'
+    ranges and speed limits (the arbiter takes them) and its contacts are fast; the low level's oracle carries the same
+    code and the open control's contacts; a block's posture (plan.block_arm) holds the forearm and the palm's normal
+    along n with the wrist's yaw on its stop."""
+    import filecmp
+    import strokes as S_
+    lib, body, sport = P.library(), P.Body(RB.spec(S["walking"], S["walker"])), Path(PLUGIN).parent
+    assert filecmp.cmp(sport / "strokes.py", sport / "lowlevel" / "reference" / "strokes.py", shallow=False)
+    own = S_.Library(sport / "lowlevel" / "reference" / "strokes.npz")
+    assert np.array_equal(own.table("open", "right"), lib.table("open", "right"))
+    rest = np.array(RB.ARM_REST)
+    for v in range(0, len(lib.params), 17):
+        for side in ("right", "left"):
+            Q, _ = S_.rows(lib.params[v], rest, side, lib.n_windup, lib.n_hold, 0.004, body.vmax)
+            assert ((Q >= body.lo - 1e-9) & (Q <= body.hi + 1e-9)).all()
+            assert (np.abs(np.diff(np.vstack([rest, Q]), axis=0)) <= body.vmax * 0.01 + 1e-9).all()
+    tab = lib.table("arbiter", "right")
+    assert (np.einsum("ij,ij->i", tab[:, S_.COLS["vs"]], tab[:, S_.COLS["n"]]) >= 2.0).all()
+    n = np.array([0.5, -0.3, 0.8]) / np.linalg.norm([0.5, -0.3, 0.8])
+    q = P.block_posture(body, "right", n, rest)
+    _, nn, o, _ = body.fk(np.zeros(3), np.eye(3), "right", q)
+    assert abs(q[6] - body.lo[13]) < 1e-9 and abs(q[3] - P.ELBOW_STRAIGHT) < 1e-9
+    assert (o[4] - o[3]) / np.linalg.norm(o[4] - o[3]) @ n > 0.999 and abs(nn @ n) > 0.999

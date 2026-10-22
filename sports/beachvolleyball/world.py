@@ -58,6 +58,7 @@ COS_GRIP = 1.0 / math.sqrt(1.0 + GRIP ** 2)      # 0.7: it stays while the palm 
 LIFT = 0.05                                      # m: a ball this far off the palm carrying it has left it (the toss);
                                                  # nearer, it lands back on it (a palm that shakes makes it hop: the
                                                  # robots settling on their feet at a placement lift it about 3 cm)
+SERVE_PALM = 1                                   # the server holds and tosses the ball with its right palm
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
                                                  # its pelvis
 VIS = 'contype="0" conaffinity="0"'               # looks only
@@ -284,21 +285,38 @@ class World:
         memo[id(self.model)] = self.model
         return copy.deepcopy(self, memo)
 
-    def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0) -> dict:
+    def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, ball=None, track=None) -> dict:
         """Robot i `steps` control steps after it is sent cmd, `lead` steps from now, if nothing else changes, on a
         world of this robot alone (its state carried over: solo; the same physics but for the other robots and the
         ball, which a swing rarely meets): {trunk: (position, rotation, horizontal velocity) of its torso_link then,
         palms: (centre, normal: the y axis, velocity) of its left and right palm then, self_force: the strongest
         self-collision from cmd to `after` steps later (bodies/selfcollision.py Monitor: its 10 ms mean normal force,
-        N), over_speed: the fastest joint then, each control step}."""
+        N), over_speed: the fastest joint then, each control step, ball: the ball's tosses and touches as (control
+        steps from now, the event, its position and velocity at the end of that step), track: a palm's (centre, face
+        normal: the y axis turned to the way it moves, linear and angular velocity, the effective mass at the face's
+        middle along the normal) at each step from k_a to k_b steps from now}. ball: the ball resting on the robot's
+        right palm ("held") or in flight from now ((position, velocity)); else none. track: (palm 0 left / 1 right, k_a,
+        k_b). cmd: a command, or several sent in turn (one waiting for its k0)."""
         w = self.solo(i)
-        for _ in range(lead):
-            w.step()
-        w.command(0, cmd)
+        if ball == "held":
+            w.hold(0)
+        elif ball is not None:
+            w.ball.p, w.ball.v = np.array(ball[0], float), np.array(ball[1], float)
+            w.ball.top = w.ball.top_before = float(w.ball.p[2])
+        seen, palm = [], []
+
+        def step(k):
+            seen.extend((k, e, w.ball.p.copy(), w.ball.v.copy()) for e in w.step() if e["kind"] in ("toss", "touch"))
+            if track and track[1] <= k <= track[2]:
+                palm.append((k, *w.palm_state(track[0])))
+        for k in range(lead):
+            step(k + 1)
+        for c in cmd if isinstance(cmd, list) else [cmd]:
+            w.command(0, c)
         w.arbs[0].rig.selfcol.reset()
         fast = 0.0
         for k in range(steps + after):
-            w.step()
+            step(lead + k + 1)
             fast = max(fast, w.over_speed(0))
             if k == steps - 1:
                 t, d = w.torso[0], w.data
@@ -309,7 +327,20 @@ class World:
                 for g in w.palms[0]:
                     mujoco.mj_objectVelocity(w.model, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
                     palms.append((d.geom_xpos[g].copy(), d.geom_xmat[g].reshape(3, 3)[:, 1].copy(), v[3:].copy()))
-        return {"trunk": trunk, "palms": palms, "self_force": w.arbs[0].rig.selfcol.peak_force_10ms, "over_speed": fast}
+        return {"trunk": trunk, "palms": palms, "self_force": w.arbs[0].rig.selfcol.peak_force_10ms, "over_speed": fast,
+                "ball": seen, "track": palm}
+
+    def palm_state(self, side: int, i: int = 0):
+        """Robot i's palm (0 left, 1 right): its centre, face normal (the y axis turned to the way the face moves),
+        linear and angular velocity, the effective mass at the face's middle along the normal (impact.py)."""
+        m, d, g = self.model, self.data, self.palms[i][side]
+        v = np.zeros(6)
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
+        c, n = d.geom_xpos[g].copy(), d.geom_xmat[g].reshape(3, 3)[:, 1].copy()
+        n = n if v[3:] @ n >= 0 else -n
+        pt = c + n * m.geom_size[g][1]
+        return c, n, v[3:].copy(), v[:3].copy(), impact.effective_mass(m, d, m.geom_bodyid[g], pt, n, self.dofs[i],
+                                                                       self.stops[i])[0]
 
     def over_speed(self, i) -> float:
         """Robot i's fastest joint now, as a share of its speed limit (the robot library's servo does not brake a
@@ -437,7 +468,7 @@ class World:
     def held_pose(self, i):
         """(where a ball resting on robot i's right palm is: its centre r above the middle of the face, the palm's upward
         face normal)."""
-        d, g = self.data, self.palms[i][1]
+        d, g = self.data, self.palms[i][SERVE_PALM]
         n = d.geom_xmat[g].reshape(3, 3)[:, 1]
         n = n if n[2] >= 0 else -n
         return d.geom_xpos[g] + n * (self.ball.r + self.model.geom_size[g][1]), n
@@ -453,7 +484,7 @@ class World:
         face, or has left the palm once LIFT above it: the toss (the events; at the moment it lifted off)."""
         b, i = self.ball, self.ball.held
         p, n = self.held_pose(i)
-        v = impact.point_velocity(self.model, self.data, self.palms[i][1], p - n * b.r)
+        v = impact.point_velocity(self.model, self.data, self.palms[i][SERVE_PALM], p - n * b.r)
         a = np.zeros(3) if self.palm_v is None else (v - self.palm_v) / H
         self.palm_v = v
         if self.lifted is None:

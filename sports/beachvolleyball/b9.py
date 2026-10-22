@@ -1,15 +1,14 @@
 """B9 (robot and mode rule 2, CONTRIBUTING.md): can the real robots receive a legal service? The upper-bound
 receiver is the scripted pair at its best (BEST: the ball's and the wind's true state, a look every 50 ms, no aiming
-error, every way to play the ball) on the sport's own robots, limits and planner, waiting where it chooses (WAIT); the
+error; a block of either arm, scripted.py) on the sport's own robots, limits and planner, waiting where it chooses (WAIT); the
 services are drawn over every legal service a server could make (behind its end line, any depth past the service
 line and any side of the receiving half, any arc that rises at least 4 m (D12), any wind of the match), put in flight
 as a service just hit. A receive is good when the receivers touch the ball first (a palm, or any part of the body:
 9.2.1) and the ball then rises at least RISE m above the contact and comes down inside the court (on the receiving
 half: a pass; or across the net inside the crossing space: a return).
 
-    python3 b9.py [N] [SEED] [WAIT_X] [DEPTH_LO,HI] [APEX_LO,HI] [SET_X]   one line per service and the rate (in
-                                                                            the sport's directory, the repository on
-                                                                            the path)
+    python3 b9.py [N] [SEED] [WAIT_X] [DEPTH_LO,HI] [APEX_LO,HI]   one line per service and the rate (in the sport's
+                                                                    directory, the repository on the path)
 """
 from __future__ import annotations
 
@@ -20,11 +19,11 @@ import numpy as np
 
 import court
 import referee as R
+from plugin import SERVER_ARMS
 from tactics import Flight
 
-BEST = {"react": 5, "aim_m": 0.0, "attack": "free", "serve_apex": 3.6, "read_m": 0.0,
-        "wind_m_s": 0.0, "serve_x": (2.5, 3.8), "serve_y": 1.15, "serve_aim_m": 0.0,
-        "ways": [("right", False), ("left", False), ("both", False), ("both", True), ("right", True), ("left", True)]}
+BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6), "serve_y": 2.3,
+        "serve_aim_m": 0.0, "serve_apex": 4.2}
 DEPTH = (court.SERVICE_LINE, court.HALF_L - 0.2)  # m off the net: where a service comes down (D12: past the line)
 APEX = (court.SERVICE_APEX, 4.6)                 # m: its arc's highest point (D12: at least SERVICE_APEX)
 CONTACT = ((0.25, 0.7), 2.4, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height
@@ -89,8 +88,8 @@ def receive(sport, cfg, service, wait=WAIT) -> dict:
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
-    for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way
-        m.W.place(i, -court.HALF_L - 2.0, y, 0.0)
+    for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way (the
+        m.W.place(i, -court.HALF_L - 2.0, y, 0.0, SERVER_ARMS if i == m.server else None)   # server holding it)
     h = m.side_of_robot(T.robots[0])
     for i, y in zip(T.robots, (-wait[1], wait[1])):             # the receivers where they wait, standing
         m.W.place(i, h * wait[0], y, 0.0 if h < 0 else math.pi)
@@ -150,8 +149,6 @@ def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 100
     wait = (float(sys.argv[3]), WAIT[1]) if len(sys.argv) > 3 else WAIT
-    if len(sys.argv) > 6:                                                                  # where the pass goes
-        BEST["set_x"] = float(sys.argv[6])
     depth = tuple(map(float, sys.argv[4].split(","))) if len(sys.argv) > 4 else DEPTH      # what-ifs: a shorter court,
     apex = tuple(map(float, sys.argv[5].split(","))) if len(sys.argv) > 5 else APEX       # higher services only
     rate = run(n, int(sys.argv[2]) if len(sys.argv) > 2 else 9, log=lambda j, r: print(j, r, flush=True), wait=wait,

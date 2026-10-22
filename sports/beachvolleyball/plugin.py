@@ -76,10 +76,13 @@ SERVER_ARMS = RB.ARM_REST[:7] + [-0.1908, -0.7469, 0.4466, -0.0227, -0.835, -0.2
                                                              # plan.Body.ik of SERVE_PALM, rounded (a test checks)
 MAX_ROWS = RB.B.decl["lowlevel"]["max_rows"]                 # a walk_plan's walking rows (3 s)
 NUM = {"type": "number", "digits": 4}
-TOSS_H = (0.2, 0.6)                                          # m: the high level's toss (plan.py toss: higher, the palm
+TOSS_H = (0.2, 1.6)                                          # m: the high level's toss (plan.py toss: higher, the palm
                                                              # would leave its reach or a joint its speed)
-TOSS_DOC = ("the server's right palm, the ball resting on it, rises straight up and brakes: the ball leaves it fast "
-            "enough to rise about this high (plan.py toss: the servos' lag leaves it a little lower)")
+TOSS_D = 0.8                                                 # m: how far aside a toss may go (dx, dy)
+TOSS_DOC = ("the server's right palm, the ball resting on it, rises and brakes: the ball leaves it fast enough to "
+            "rise this high above where it leaves (plan.py toss: previewed, the palm's velocity at the release "
+            "corrected by the ball's)")
+TOSS_DXY = "how far {} of where it rested (the robot's frame) the ball comes back down to that height (no drag, no wind)"
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
 RECEIVERS_X, RECEIVERS_Y = 3.6, 1.5                          # D4: the receivers' spots (off the net, either side)
@@ -543,7 +546,9 @@ class HighLayer(LowLayer):
                          "yaw": {**NUM, "min": -math.pi, "max": math.pi, "unit": "rad", "doc": "the facing at the end"}},
                 "hit": {"entity": ent, **HIT.request_schema()["hit"]},           # the skill (skill_api.py)
                 "toss": {"entity": ent, "height": {**NUM, "min": TOSS_H[0], "max": TOSS_H[1], "unit": "m",
-                                                    "doc": TOSS_DOC}}}
+                                                    "doc": TOSS_DOC},
+                         **{k: {**NUM, "min": -TOSS_D, "max": TOSS_D, "default": 0.0, "unit": "m",
+                                "doc": TOSS_DXY.format(way)} for k, way in (("dx", "forward"), ("dy", "left"))}}}
 
     def parse(self, seat, body, match, ctx):
         return check_command(self.schema(match, seat), body)
@@ -573,26 +578,66 @@ class HighLayer(LowLayer):
         return {"type": "walk_plan", "entity": cmd["entity"], **(low or {})}, info
 
 
+STROKES_DOC = ("the platform's strokes (plan.py, strokes.py): a hit of one palm faster than swing_max_m_s is made as a "
+               "stroke of its library when the hit (the palm's centre, normal and speed along it, the robot's frame as it "
+               "stands at the contact) is within the hit's tolerances of one of its contacts (else not done, with where "
+               "to stand and face: stand_at, face); a hit slower than block_speed_m_s by one palm (not holding the ball) "
+               "is a block: the arm straight along n, the wrist's yaw on its stop (an effective mass of 5-12 kg: the ball "
+               "rebounds), the palm's centre where that arm puts it (else stand_at); other hits the IK swing. Some of "
+               "the library's contacts of the right arm (the left arm's: y and the y components negated), each row "
+               "[stroke, control step after the stroke's start, the palm face's point (m: x forward, y left of the "
+               "pelvis, z up from the ground, the robot's frame at the stroke's start), the face's normal, its velocity "
+               "(m/s), the effective mass there (kg)] (the palm's centre: the point less 0.026 m along the normal), "
+               "from the arm at rest: its windup about windup_s, its hold at least hold_s, then the stroke (in_s at least "
+               "0.2 s + windup_s + hold_s + its step / 100 s). A server tosses with its right palm (dx, dy as needed), then "
+               "strokes with it")
+
+
+@functools.cache
+def strokes_spec() -> dict:
+    """/spec strokes (the high level): the platform's stroke library in brief (plan.spec_strokes)."""
+    import plan as P
+    return {"text": STROKES_DOC, "swing_max_m_s": P.SWING_MAX, "block_speed_m_s": P.BLOCK_SPEED,
+            "windup_s": P.library().n_windup / P.RATE, "hold_s": P.HOLD_MIN / P.RATE, **P.spec_strokes()}
+
+
 def hit_hint(match, i, cmd, why: str) -> dict:
     """What would let robot i make a hit it cannot (its body's facts): too soon -> the least in_s; out of reach ->
-    where to stand for it (stand_at: tactics.stance), about how long the walk there takes (walk_s: forward at the
-    walking speed, sideways at vy_gain of it, plus the walking policy's lag) and the nearest point the palm reaches
-    from where the trunk will be (/spec robot reach); into the body or too fast -> what to change."""
+    where to stand for it (stand_at: tactics.stance for a swing, where a block's straight arm puts the palm at p, where
+    and facing which way (face) a stroke of the library meets it), about how long the walk there takes (walk_s:
+    forward at the walking speed, sideways at vy_gain of it, plus the walking policy's lag) and, for a swing, the
+    nearest point the palm reaches from where the trunk will be (/spec robot reach); into the body or too fast -> what
+    to change."""
     if cmd["type"] != "hit":
         return {}
     import plan as P
     from tactics import stance
+    kind = P.style(match.W, i, cmd)
+    st, w = match.W.robot_state(i), match.robot_spec["walking"]
     if why == "too soon":
-        return {"least_in_s": round(P.LEAD / P.RATE + P.CRUISE + 0.06, 2)}
+        return {"least_in_s": round(P.least_in_s(match.body, st["arm_targets"], cmd["arm"], kind), 2)}
+    p, n = np.asarray(cmd["p"], float), np.asarray(cmd["n"], float) / np.linalg.norm(cmd["n"])
+    walk = P.walk_of(P.channels(match.channels, match.W, i), match.k)
+
+    def walk_s(xy):                                                      # about how long the walk there takes
+        d = P.rot_z(-st["yaw"])[:2, :2] @ (np.asarray(xy, float) - [st["x"], st["y"]])     # the robot's frame
+        return round(float(max(abs(d[0]) / w["vx_max_m_s"], abs(d[1]) / (w["vy_max_m_s"] * w["vy_gain"])) + P.LAG[0]), 1)
+    if kind == "stroke":
+        got = P.stroke_stance(match.body, cmd["arm"], p, n, cmd["speed"]) if why.startswith("no stroke") else None
+        return {} if got is None else {"stand_at": [round(got[0], 2), round(got[1], 2)], "face": round(got[2], 3),
+                                       "walk_s": walk_s(got[:2])}
+    if kind == "block":
+        tp = P.block(match.body, st, st["arm_targets"], cmd["in_s"] - P.LEAD / P.RATE, cmd["arm"], p, n, walk)[2]
+        if tp is None or not why.startswith("the palm cannot be there"):
+            return {}
+        xy = np.array([st["x"], st["y"]]) + tp[:2] - P.trunk_at(st, cmd["in_s"] - P.LEAD / P.RATE, walk,
+                                                                 w["vy_gain"])[:2]
+        return {"stand_at": [round(float(x), 2) for x in xy], "walk_s": walk_s(xy)}
     if not why.startswith("the palm cannot be there"):
         return {"try": "the other arm, or a contact farther from the trunk"} if "body" in why else {}
-    st, w = match.W.robot_state(i), match.robot_spec["walking"]
-    p, n = np.asarray(cmd["p"], float), np.asarray(cmd["n"], float) / np.linalg.norm(cmd["n"])
     facing = (math.cos(st["yaw"]), math.sin(st["yaw"]))
     stand, _ = stance(p, n, facing, cmd["arm"], p[2] > 1.1, w["stand_trunk_m"])
-    d = P.rot_z(-st["yaw"])[:2, :2] @ (stand - [st["x"], st["y"]])          # the robot's frame
-    walk_s = max(abs(d[0]) / w["vx_max_m_s"], abs(d[1]) / (w["vy_max_m_s"] * w["vy_gain"])) + P.LAG[0]
-    root = P.trunk_at(st, cmd["in_s"], P.walk_of(P.channels(match.channels, match.W, i), match.k), w["vy_gain"])
+    root = P.trunk_at(st, cmd["in_s"], walk, w["vy_gain"])
     tp, tR = P.torso_frame(st, root)
     q = tR.T @ (p - tp)                                                  # the trunk's frame at the contact
     bands = match.robot_spec["reach"]
@@ -600,7 +645,7 @@ def hit_hint(match, i, cmd, why: str) -> dict:
     ys = {"left": band["y"], "right": [-band["y"][1], -band["y"][0]],
           "both": [max(band["y"][0], -band["y"][1]), min(band["y"][1], -band["y"][0])]}[cmd["arm"]]
     near = np.clip(q, [band["x"][0], ys[0], band["z"][0]], [band["x"][1], ys[1], band["z"][1]])
-    return {"stand_at": [round(float(x), 2) for x in stand], "walk_s": round(float(walk_s), 1),
+    return {"stand_at": [round(float(x), 2) for x in stand], "walk_s": walk_s(stand),
             "nearest_p": [round(float(x), 3) for x in tp + tR @ near]}
 
 
@@ -628,7 +673,7 @@ class VolleySport:
         from renderers.base import CameraDef
         cams = match.cameras(seat)
         lo = DECL["modes"]["low"]
-        skill = {"skill_contract": HIT.describe()} if cfg.action_level != "low" else {
+        skill = {"skill_contract": HIT.describe(), "strokes": strokes_spec()} if cfg.action_level != "low" else {
             "skill_contract": HIT.describe(lo["deliverable"]),
             "toolkit": {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                         "tools": lo["tools"], "forbidden": lo["forbidden"]}}

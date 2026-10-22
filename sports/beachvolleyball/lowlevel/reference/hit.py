@@ -9,7 +9,12 @@ accelerations: the IK library's bias forces and mass matrix), so the servo's gai
 pass through its body (self-collision): of the IK's postures (from where the arms are sent, then other starts) the swing
 taken is the first whose arms keep CLEAR from the trunk, the legs and each other (the robot's self-collision pairs, the
 palms' too: the toolkit's robot.py and bodies/selfcollision.py). step(): every 20 ms in the last WINDOW s the same again
-from the body then (the trunk sways and turns while the arms swing). Deterministic, numpy + mujoco."""
+from the body then (the trunk sways and turns while the arms swing). As the platform's planner makes them (plan.py), a
+still palm of one arm (|speed| <= BLOCK_SPEED, not holding the ball) is a block: the arm straight along n, the wrist's
+yaw on its stop (the IK library), there BLOCK_EARLY s before the contact; a hit faster than STROKE_SPEED a stroke of
+our library (strokes.py, strokes.npz: the platform's strokes measured under open robot control), the contact nearest
+the hit. strokes_spec(): a few of their contacts (the oracle's table, as /spec strokes).
+Deterministic, numpy + mujoco."""
 
 import itertools
 import math
@@ -23,8 +28,11 @@ if not ROOT.is_dir():                                       # (outside the seat:
 else:
     sys.path[:0] = [str(ROOT), str(ROOT / "sim")]
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # (our stroke library)
+
 import numpy as np  # noqa: E402
 
+import strokes as S  # noqa: E402
 from bodies.control.kinematics import Kinematics  # noqa: E402
 
 DT, CRUISE, BOTH, STOP = 0.01, 0.025, 0.08, 0.15   # s, s of straight stroke either side, m between the palms, s braking
@@ -42,6 +50,13 @@ POSES = ((-1.5, 0.2, 0.0, 1.5, 0.0, 0.0, 0.0),      # other starts of the IK (th
          (-2.2, 0.3, 0.0, 0.3, 0.0, -1.2, 0.0),     # upper arm turned out (an underhand serve's)
          (-0.45, 0.24, -0.77, 0.65, 0.81, 0.05, 0.2))
 MIRROR = np.array([1, -1, -1, 1, -1, 1, -1])
+BLOCK_SPEED, STROKE_SPEED = 0.3, 5.0               # m/s: a still palm is a block; a faster hit than this a stroke
+ELBOW_STRAIGHT, BLOCK_EARLY = 1.394, 0.15          # rad: a block's elbow (the longest arm); s: there before the contact
+BLOCK_SEEDS = ((-0.3, 0.2, 0.0, 1.4, 0.0, 0.0, 0.0), (-1.5, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0),   # the left arm's starts
+               (-2.6, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0), (-0.8, 1.0, 0.0, 1.4, 0.0, 0.0, 0.0))   # of a block posture
+STROKE_SHARE, HOLD_MIN = 0.4, 10                   # a stroke's windup within this share of the speed limits; its hold
+TOL = (0.05, 8.0, 0.3, 0.1)                        # the hit contract's tolerances (m, deg, m/s and its share)
+SPEC = {"strokes": ("open", (0.0, 0.0, -3.0), ((-0.6, 0.6), (-0.7, 0.4), (0.75, 1.6)), (-20.0, 70.0))}   # as plan.py's
 
 _S: dict = {}
 
@@ -261,7 +276,109 @@ def anchored(cmd, state, spec):
     return cmd
 
 
+def _limits(spec):
+    J = spec["robot"]["joints"]
+    return (np.array([j["range"][0] for j in J]), np.array([j["range"][1] for j in J]),
+            np.array([j["speed_rad_s"] for j in J]))
+
+
+def _block(state, spec, left, arm, p, n):
+    """A block's arm plan (or None): the forearm along n, the palm's normal along n, the elbow straight, the wrist's
+    yaw on its stop (the right arm's lower one, the left's upper one), on the trunk as it is now (Levenberg-Marquardt
+    on the shoulder and the wrist's roll and pitch, from the arm sent now, else BLOCK_SEEDS); its palm's centre within
+    TOL of p; reached in a minimum-jerk move within half the joints' speeds BLOCK_EARLY s before the contact, held."""
+    K, (lo, hi, vmax) = _kin(), _limits(spec)
+    p, n = np.asarray(p, float), np.asarray(n, float) / np.linalg.norm(n)
+    bp, bq = _base(K, state)
+    q0 = np.asarray(state["joints"], float).copy()
+    q0[ARM] = state["arm_targets"]
+    j0 = 15 if arm == "left" else 22
+    free = j0 + np.array([0, 1, 2, 4, 5])
+
+    def res(x, start):
+        K.set_state(bp, bq, x)
+        f = K.body_pose(f"{arm}_wrist_roll_link")[0] - K.body_pose(f"{arm}_elbow_link")[0]
+        y = K.site_pose(f"{arm}_palm")[1][:, 1]
+        return np.r_[f / np.linalg.norm(f) - n, (y if y @ n >= 0 else -y) - n, 0.02 * (x - start)[free]]
+    for seed in [q0[j0:j0 + 7]] + [np.array(b) * (MIRROR if arm == "right" else 1) for b in BLOCK_SEEDS]:
+        x = q0.copy()
+        x[j0:j0 + 7] = np.clip(seed, lo[j0:j0 + 7] + 0.05, hi[j0:j0 + 7] - 0.05)
+        x[j0 + 3], x[j0 + 6] = ELBOW_STRAIGHT, hi[j0 + 6] if arm == "left" else lo[j0 + 6]
+        start, lam = x.copy(), 1e-2
+        r = res(x, start)
+        for _ in range(60):
+            Jm = np.empty((len(r), len(free)))
+            for c, k in enumerate(free):
+                dx = x.copy()
+                dx[k] += 1e-6
+                Jm[:, c] = (res(dx, start) - r) / 1e-6
+            x1 = x.copy()
+            x1[free] = np.clip(x[free] + np.linalg.solve(Jm.T @ Jm + lam * np.eye(len(free)), -Jm.T @ r),
+                               lo[free] + 0.05, hi[free] - 0.05)
+            r1 = res(x1, start)
+            x, r, lam = (x1, r1, lam * 0.5) if r1 @ r1 < r @ r else (x, r, lam * 4)
+            if lam > 1e4:
+                break
+        if np.linalg.norm(r[:6]) < 0.02:
+            break
+    else:
+        return None
+    K.set_state(bp, bq, x)
+    if np.linalg.norm(K.site_pose(f"{arm}_palm")[0] - p) > TOL[0]:
+        return None
+    a0, goal = np.asarray(state["arm_targets"], float), x[ARM]
+    t_move = max(0.2, float(np.max(1.875 * np.abs(goal - a0) / (0.5 * vmax[ARM]))))
+    k_a = int(round((left - BLOCK_EARLY - t_move) / DT))
+    if k_a < 0:
+        return None
+    k_b = k_a + int(math.ceil(t_move / DT))
+    s = np.clip((np.arange(1, int(round((left + 0.3) / DT)) + 1) - k_a) / (k_b - k_a), 0.0, 1.0)
+    rows = a0 + (10 * s**3 - 15 * s**4 + 6 * s**5)[:, None] * (goal - a0)
+    rates = np.diff(np.vstack([a0, rows]), axis=0) / DT
+    return {"type": "plan", "groups": ["arms"], "q": np.round(rows, 6).tolist(), "qd": np.round(rates, 4).tolist()}
+
+
+def _lib():
+    if "L" not in _S:
+        _S["L"] = S.Library(Path(__file__).resolve().with_name(S.FILE.name))
+    return _S["L"]
+
+
+def _stroke(state, spec, left, arm, p, n, speed):
+    """A stroke of our library's (or None): of its contacts (the robot's frame as it stands now) whose windup
+    (STROKE_SHARE) and hold (HOLD_MIN) fit in `left`, the one nearest the hit (within TOL); its rows timed so that its
+    contact comes `left` s from now."""
+    lib, (_, _, vmax) = _lib(), _limits(spec)
+    tab = lib.table("open", arm)
+    c, s_ = math.cos(state["yaw"]), math.sin(state["yaw"])
+    R = np.array([[c, s_, 0.0], [-s_, c, 0.0], [0.0, 0.0, 1.0]])               # the world in the robot's frame
+    miss = S.miss(tab, R @ (np.asarray(p, float) - [state["x"], state["y"], 0.0]), R @ np.asarray(n, float),
+                  speed, TOL)
+    var, k = tab[:, S.COLS["variant"]].astype(int), tab[:, S.COLS["k"]].astype(int)
+    a0 = np.asarray(state["arm_targets"], float)
+    n_w = {v: S.windup_steps(lib.params[v], a0, arm, vmax[ARM], STROKE_SHARE) for v in set(var.tolist())}
+    hold = int(round(left / DT)) - k - np.array([n_w[v] for v in var])
+    ok = np.flatnonzero((hold >= HOLD_MIN) & (miss <= 1.0))
+    if not len(ok):
+        return None
+    j = ok[np.argmin(miss[ok])]
+    Q, QD = S.rows(lib.params[var[j]], a0, arm, n_w[var[j]], int(hold[j]), 0.0, vmax[ARM])
+    return {"type": "plan", "groups": ["arms"], "q": np.round(Q, 6).tolist(), "qd": np.round(QD, 4).tolist()}
+
+
+def strokes_spec() -> dict:
+    """A few contacts of our library (as /spec strokes at the high level: strokes.spec), for our oracle's play."""
+    lib = _lib()
+    return {"windup_s": lib.n_windup * DT, "hold_s": HOLD_MIN * DT, **S.spec(lib, SPEC, STROKE_SPEED, 0.27, 0.6)}
+
+
 def hit(in_s, arm, p, n, speed, *, state, spec):
+    if arm != "both" and abs(speed) <= BLOCK_SPEED and not state.get("holding_ball"):
+        _S.pop("req", None)
+        return anchored(_block(state, spec, in_s, arm, p, n), state, spec)
+    if arm != "both" and speed > STROKE_SPEED:
+        _S.pop("req", None)
+        return anchored(_stroke(state, spec, in_s, arm, p, n, speed), state, spec)
     _S["req"], _S["seed"] = (state["t"] + in_s, arm, p, n, speed), None
     return anchored(_plan(state, spec, in_s, arm, p, n, speed), state, spec)
 
