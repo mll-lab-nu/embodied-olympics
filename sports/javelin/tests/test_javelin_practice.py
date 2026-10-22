@@ -2,6 +2,7 @@
 partner (npc/partner.py, [devworld.npc]). The partner's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
 the tests that need it run in the repository only."""
 import ast
+import contextlib
 import dataclasses
 import json
 import math
@@ -10,7 +11,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
+
+try:
+    import pytest
+except ImportError:          # the sport image has no pytest: core/testkit.py imports this file for its exploit test
+    pytest = None
 
 from core import practice, taskspec
 from core.episode import load_plugin
@@ -26,7 +31,18 @@ DECL = load(PLUGIN)
 NPC = HERE / "npc"
 SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1,
                      platform={"B": {"kind": "scripted", "ref": "opponent", "levels": ["L1", "L2", "L3"]}})
-with_npc = pytest.mark.skipif(not NPC.is_dir(), reason="the partner's directory is not in the sim (NOT_IN_SIM)")
+with_npc = (pytest.mark.skipif(not NPC.is_dir(), reason="the partner's directory is not in the sim (NOT_IN_SIM)")
+            if pytest else (lambda f: f))
+
+
+@contextlib.contextmanager
+def _raises(exc):
+    """pytest.raises without pytest (the exploit test runs in the sport image too)."""
+    try:
+        yield
+    except exc:
+        return
+    raise AssertionError(f"{exc.__name__} not raised")
 
 
 class _Idle:
@@ -65,9 +81,9 @@ def test_exploit_official_field_never_in_practice():
     m3 = SPORT.build(SPORT.practice_config(SINGLE, "A", "npc", 3, None, first="opponent"))
     assert m3.who == {1: "B", 2: "A"} and m3.on_turn("B") and not m3.on_turn("A")
     for opp in ("L1", "L2", "L3", "self"):
-        with pytest.raises(Refused):
+        with _raises(Refused):
             SPORT.practice_config(SINGLE, "A", opp, 3, None)
-        with pytest.raises(Refused):
+        with _raises(Refused):
             practice.PracticeWorld(PLUGIN, SINGLE, "A", opp, 3)
     assert not any(str(x).startswith("L") for x in DECL["devworld"]["opponents"])
     assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
@@ -79,7 +95,7 @@ def test_exploit_official_field_never_in_practice():
     for cfg in (alone, two):
         assert SPORT.match(bare, cfg).who in ({1: "A"}, {1: "A", 2: "B"})
     for lv in DECL["spec"]["field_levels"]:
-        with pytest.raises(RuntimeError):
+        with _raises(RuntimeError):
             SPORT.match(bare, dataclasses.replace(SINGLE, level=int(lv)))
     w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "none", 3)
     try:
