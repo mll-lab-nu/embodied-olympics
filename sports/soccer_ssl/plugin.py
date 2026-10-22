@@ -69,6 +69,7 @@ LEVELS = tuple(DECL["formats"]["match"]["levels"])
 UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time"}   # the reviews (soccer_ssl-2:
 # no review after each shoot-out kick; at most GOAL_REVIEWS goals are reviewed: the finite bound, sport.toml
 # [termination])
+EVENTS_KEEP, EVENTS_SLACK = 2000, 2000  # SSLMatch.step trims World.events to the newest EVENTS_KEEP
 GOAL_REVIEWS = int((DECL.get("termination") or {}).get("goal_reviews", 8))
 POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
@@ -311,6 +312,15 @@ class SSLMatch(MatchBase):
         w.step()
         new = w.events[self.n_ev :]
         self.n_ev = len(w.events)
+        if self.n_ev > EVENTS_KEEP + EVENTS_SLACK:
+            # keep the world's event list short: an 11 v 11 match makes ~200k command events, and a heap that grows
+            # all match long made the garbage collector's full passes (and the world's lag) grow with it; only the
+            # newest events of the current unit are ever read (events_for: the last 40), the goals come from the
+            # referee's own list
+            cut = self.n_ev - EVENTS_KEEP
+            del w.events[:cut]
+            self.n_ev -= cut
+            self.unit_ev0 = max(0, self.unit_ev0 - cut)
         for e in new:
             kind = UNIT_ENDS.get(e.get("type"))
             if kind == "goal" and sum(1 for x in self.stops if x["kind"] == "goal") >= GOAL_REVIEWS:
@@ -532,7 +542,7 @@ class SSLMatch(MatchBase):
             "shootout": None if ref.shootout is None else dict(ref.shootout["goals"]),
             "goals": [
                 {k: e.get(k) for k in ("t", "half", "play_time", "team", "robot", "penalty")}
-                for e in self.w.events
+                for e in self.w.referee.events
                 if e.get("type") == "GOAL"
             ],
             "division": self.division,

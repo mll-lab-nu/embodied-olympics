@@ -70,8 +70,8 @@ PUSH_DIST = 0.3  # S1: proposal §2.3 S1, both robots travel > 0.3 m towards the
 PUSH_GAP_S = 0.1  # S1: contact gaps up to 0.1 s keep one pushing episode (ESTIMATE)
 HOLD_DIST, HOLD_S = 0.15, 1.0  # S1: ball holding: >= 2 robots of a team within 0.15 m of the ball for 1 s (ESTIMATE)
 PENALTY_BACK_TOL = 0.05  # S1: "the ball has to only move towards the goal": 5 cm back is a violation (ESTIMATE)
-HALF_GAME_LIMIT_S = 900.0  # S18: half n ends at the latest at game time n x 900 s (300 s playing + 600 s of stops)
-MATCH_GAME_LIMIT_S = 2400.0  # S18: the shoot-out ends by a seeded coin toss at game time 2400 s at the latest
+HALF_GAME_LIMIT_S = 1500.0  # S18: half n ends at the latest at game time n x 1500 s (300 s playing + 1200 s of stops)
+MATCH_GAME_LIMIT_S = 3600.0  # S18: the shoot-out ends by a seeded coin toss at game time 3600 s at the latest
 SHOOTOUT_MAX_ROUNDS = 10  # S5: §10 note ("after 10 shoot-outs") -> then a seeded coin toss
 KEEPER = 0  # interfaces v1 §3: robot 0 is the keeper (§4.3.6)
 
