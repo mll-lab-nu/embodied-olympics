@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.0.4"
+version = "1.0.5"
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue welded in the right hand, the bridge (the hand's V-guide or the rest) in the left"
@@ -45,7 +45,7 @@ name = "stroke_codec"
 kind = "library"
 file = "/opt/robot/stroke_codec.py"
 source = "stroke_codec.py"
-sha256 = "08ce06d1663b9db9fe8a725e3d09dd6f72b15b738ce0229c08cab91d909a7e00"
+sha256 = "5f54f0d597e7af580db0668feb754a5d38e0af712f485f3a67f70ec17a876001"
 version = "billiards_g1-2"
 module = "stroke_codec"
 api = ["encode(a, scale) -> a list of base64 strings, decode(chunks, scale) -> the n x m array: the compact form of a stroke command's columns (rows_z, qd_z, tau_z, kp_z, kd_z; SCALES: the grid of each, quantize(a, scale): a on it); a whole stroke must fit a request of at most 64 KiB (the command at most 60 KiB of JSON)"]
