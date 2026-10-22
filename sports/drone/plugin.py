@@ -1,5 +1,5 @@
 """drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 9 (race.py drone-race/8.0;
-revision 8 = open robot control at the low level; 9 = the match's peer pilot, practice duels):
+revision 8 = open robot control at the low level; 9 = the match's peer pilot, the failsafe, practice duels):
 a 5-inch racing quadrotor with a Betaflight-like acro flight controller on an F9U-sized closed circuit (3 laps).
 The four groups of contract ② (core/sport.py):
 
@@ -170,10 +170,24 @@ class Drone(MatchBase):
             return heat.npc.apply(heat.world, cmd) if getattr(heat.npc, "peer", False) else {"ignored": "no peer"}
         if cmd.get("type") == "noop":
             return {"noop": True, "heat": heat.number}
+        if cmd.get("type") == "park":                     # the safe exit of a side that left (Match.failsafe)
+            r = heat.races.get(seat)
+            if r is not None and not r.done:
+                r._finish("retired")
+                if heat.world is not None:
+                    r.done_tick = heat.world.tick
+                    heat.world._park(r)
+            return {"parked": True, "heat": heat.number}
         if seat not in heat.races or heat.races[seat].done:
             return {"ignored": "your flight of this unit is over", "heat": heat.number}
         heat.act(seat, low_action(cmd))
         return {"applied_tick": heat.k, "heat": heat.number}
+
+    def failsafe(self, seat, mode="park"):
+        """Core 0.4.0 (sport.toml [safe_action] on_exit = park): a side that left a match that goes on (format race)
+        has its drone disarmed and taken off the course (it lies on the floor without contacts), at once."""
+        r = self.ev.heat.races.get(seat)
+        return {"type": "park"} if r is not None and not r.done else None
 
     def platform_commands(self, k, wait=True):
         """Core 0.4.1: the peer pilot's commands due at the boundary before step k (format match, npc.PeerPilot),
@@ -704,8 +718,9 @@ class DroneSport:
         gate `gate` (1..N) of lap `lap` (1..3) on the gate's axis facing it, or at `pos` [x, y, z] (inside the safety
         line) with heading `yaw` (rad) and world velocity `vel`, the referee's next crossing `crossing` (1..3N+1;
         default: unchanged). The gates before it count as passed at the present time. The rotors spin at hover, the
-        rate loop's memory is cleared, the acro command in force is the hover throttle with zero rates (it holds until
-        your next command) and the camera's 30 ms history restarts at the new pose; `battery: "full"` also recharges
+        rate loop's memory is cleared, the acro command in force is the hover throttle with zero rates (until your next
+        command; the failsafe disarms the drone 1.5 s after it ran out, race.FAILSAFE_S)
+        and the camera's 30 ms history restarts at the new pose; `battery: "full"` also recharges
         the battery. The reply is {"ok": true} only (no gate or course coordinate; the observation is the match's)."""
         known = {"id", "gate", "lap", "back_m", "speed", "pos", "yaw", "vel", "crossing", "battery"}
         bad = sorted(set(body) - known)

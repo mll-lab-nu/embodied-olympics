@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:981ea5089c71ce283d49b0e998c3d263a504aafa88452d0bed56156a761fd850",
+   "digest": "sha256:7683c2e4999c5fc1cb2f46ceb90f928949b088d1df16c55e684050b205ba9c7a",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-9+core-0.2"
   },
@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:6f835e640cca89b0f8e385905fc7cf835f7e965431738bc3e9a11bae3d6c3181",
+   "digest": "sha256:2c90ce41293b2315616883d04c1b3f09bc64238e8cefdd68ddfabe80ae88be28",
    "in": "seat_runtime",
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3b9e1e9c3b23546cffba4e18b52977a53ac04da24ca213bccbfc4422ae553995",
+   "digest": "sha256:a584bc8fb15bb0bdf1cfd8ee716a10970f992457964495070d8594d2617639dc",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:d4d6873a986984a43fa02dd910fa30b04cf3adef1ed4f08272198779763c79be",
+   "digest": "sha256:c24d278fdc49a436098ae2f5a7891bc3c095e35b5c64a0abde1c9cdf5ab3e36f",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:a8f97275df76f40f361190592d2f03fdfcf32389fde442e9dbe8088540de2d69",
+   "digest": "sha256:1298ef95f57f0bc5902bee4dbf7d8f7b946cc54f94b975ea86f732f136215228",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-9+core-0.2"
   }
@@ -64,12 +64,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8f3ec5ad269b6a06fe8e7dbca41f2b79dd186cf9a43f73fcccb35b4bd625587b",
+  "digest": "sha256:2d46204bed588be591fad305263cfe18266e4b211089ec1d2064dc356322cad5",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:0bcae1c71cf4332ee449cc2bf0f9e9936085adfa13efdcc694a1a16aafb42d39",
+   "digest": "sha256:823c4a8a4fcefd2c67d6452db636ac34c16801e999e669ab199d4b227c475408",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -93,18 +93,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[fpv].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -131,7 +119,7 @@
   },
   "legacy_task_id": "drone-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:512b019c578e451b4f17399b5ee4e49b76ad77691e209149315fdf5515401474",
+   "source": "sha256:eac21eae1afcefd1d396a8b546269ab852bf3acee1e22008125f6ed2b23b260c",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -140,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:2e8dd6c4a994e8d31c357676bcb4c451f1ce76ab4f796b749929b3b54e225df2",
+  "digest": "sha256:2de5055087d5ea47beaab847b301cf0fcaf0d092686934f799c750c8f553958f",
   "path": "taskspec.json"
  }
 }

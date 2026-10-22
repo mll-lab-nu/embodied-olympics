@@ -224,9 +224,13 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
-                                                      "[safe_action]" + ("; the text is its [timing] failure_rule"
-                                                                         if fr else "")})
+    declared = safe_action_of(d, track)
+    if declared is not None:                     # sport.toml [safe_action] (or [safe_action.<track>]): the sport's own
+        safe = declared
+    else:
+        gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
+                                                          "[safe_action]" + ("; the text is its [timing] failure_rule"
+                                                                             if fr else "")})
     bounds = termination_bounds(d, fmt)
     termination = {"rule": {"ref": f"{d['sport']['name']}/{fmt}@{d['sport']['revision']}",
                             "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
@@ -333,6 +337,28 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwspec taskspec.schema.yaml Action.safe_action
+SAFE_EXIT = ("park", "hold", "stop")
+
+
+def safe_action_of(d: dict, track: str) -> dict | None:
+    """The sport's declared safe action for a track (sport.toml [safe_action]: on_silence, on_exit, text, or one such
+    table per track, [safe_action.athlete] / [safe_action.engineer]), checked against the schema's values; None when the
+    sport declares none (the defaults and a gap then)."""
+    sa = d.get("safe_action")
+    if not isinstance(sa, dict):
+        return None
+    if isinstance(sa.get(track), dict):
+        sa = sa[track]
+    elif any(isinstance(v, dict) for v in sa.values()):
+        return None                                  # per-track tables, none for this track
+    out = {k: sa.get(k) for k in ("on_silence", "on_exit", "text")}
+    if out["on_silence"] not in SAFE_SILENCE or out["on_exit"] not in SAFE_EXIT or not str(out["text"] or "").strip():
+        raise ValueError(f"{d['sport']['name']}: [safe_action] needs on_silence in {SAFE_SILENCE}, on_exit in "
+                         f"{SAFE_EXIT} and a text (track {track})")
+    return out
 
 
 def termination_bounds(d: dict, fmt: str) -> dict:

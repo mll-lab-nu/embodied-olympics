@@ -313,8 +313,10 @@ def test_exploit_brake_test_is_at_fault():
 def test_exploit_gate_blocking():
     h, w, a, b = _pair()
     g = w.gates[3]
-    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening
-    for _ in range(int(race.OBSTRUCT_S / DT) + 5):
+    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening (commanding: no failsafe)
+    for k in range(int(race.OBSTRUCT_S / DT) + 5):
+        if k % 50 == 0 and not a.done:
+            a.act({"throttle": a.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 1.0})
         h.step()
         if a.done:
             break
@@ -627,6 +629,55 @@ def test_practice_hooks():
 
 
 # ------------------------------------------------------------------ revision 9 (2026-10-21)
+def test_failsafe_disarms_a_silent_drone():
+    """sport.toml [safe_action.engineer] on_silence = stop: no acro command in force for race.FAILSAFE_S after the last
+    one ran out -> the flight ends (reason failsafe); a drone that keeps commanding flies on."""
+    r = Race(101, 1)
+    r.act({"throttle": r.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 0.1})
+    end = 10 + round(race.FAILSAFE_S / DT)
+    while not r.done and r.tick < end + 5:
+        r.step()
+    assert r.reason == "failsafe" and r.tick == end, (r.reason, r.tick, end)
+    r = Race(101, 1)
+    coast(r, end + 50)                                  # a command every 50 steps (1 s each): never silent
+    assert not r.done
+    m = SPORT.build(DUEL)                               # shared world: the silent drone is parked (no contacts)
+    w = m.ev.heat.world
+    for _ in range(end + 2):
+        m.apply("B", {"type": "acro", "throttle": w.crafts["B"].command["throttle"], "rates": [0.0, 0.0, 0.0],
+                      "duration": 0.1})
+        m.step()
+    a, b = w.crafts["A"], w.crafts["B"]
+    assert a.reason == "failsafe" and a.parked is not None and not b.done
+
+
+def test_safe_action_declared_per_track():
+    """[safe_action] per track (the TaskSpec's action.safe_action, no gap) and the exit: Match.failsafe parks the drone
+    of a side that left a race that goes on."""
+    d = _toml()
+    assert d["safe_action"]["athlete"]["on_silence"] == "brake_hold"
+    assert d["safe_action"]["engineer"]["on_silence"] == "stop"
+    assert all(d["safe_action"][t]["on_exit"] == "park" for t in ("athlete", "engineer"))
+    cfg = MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A", action_level="low")
+    m = SPORT.build(cfg)
+    assert m.retire("C", "no_show")
+    assert m.failsafe("C", "park") is None              # retire() already took it off the course
+    m2 = SPORT.build(cfg)
+    cmd = m2.failsafe("D", "park")
+    assert cmd == {"type": "park"} and m2.apply("D", cmd)["parked"]
+    d_craft = m2.ev.heat.races["D"]
+    assert d_craft.done and d_craft.parked is not None
+
+
+def test_termination_bounds_hold():
+    """[termination]: every format's event ends within max_units units of at most max_unit_sim_s each."""
+    t = _toml()["termination"]
+    assert t["max_unit_sim_s"] >= max(c["limit"] for c in race.LEVELS.values())
+    assert t["racing"]["max_units"] >= race.ROUNDS
+    assert t["duel"]["max_units"] >= race.MAX_UNITS and t["match"]["max_units"] >= race.MAX_UNITS
+    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS
+    for f in ("racing", "duel", "match", "race"):
+        assert t[f]["max_sim_s"] >= t[f]["max_units"] * t["max_unit_sim_s"]
 
 
 def test_practice_npc_and_self_worlds():
