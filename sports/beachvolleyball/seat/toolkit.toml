@@ -14,12 +14,14 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "3.0.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "3.1.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out; 3.0.0
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
                                              # level), only FALCON's policy files (AGILE's and Unitree's out), the
-                                             # practice client without serve
+                                             # practice client without serve; 3.1.0 (2026-10-22): the practice
+                                             # client's opponents npc / self, first and per-seat acts; the toss from
+                                             # the left palm (the two-hand service)
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"

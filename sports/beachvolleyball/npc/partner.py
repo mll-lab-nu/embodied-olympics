@@ -21,9 +21,10 @@ arms, walk for FALCON on the legs). No ground truth, no simulator import.
             whose ball (the finite-mass impact law) clears the net and lands in the far court, that the nearer robot
             can walk to in time; it walks there (its own law on FALCON's velocity command), winds up, swings on time;
             the other robot keeps clear; both then go back to their spots
-  serve     its own underhand serve: the server's palm raises the ball and brakes (the ball lifts off), the arm winds
-            up and swings through it (a recipe searched in the physics so that the service rises over 4 m and comes
-            down beyond the service line, D12)
+  serve     its own underhand serve with the left arm (the ball rests on the left palm): the palm, the ball on it,
+            moves to where its recipe starts, raises the ball and brakes (the ball lifts off), the arm winds up and
+            swings through it (a recipe searched in the physics with the right arm, mirrored, so that the service
+            rises over 4 m and comes down beyond the service line, D12)
 
     Partner(spec, seat, seed=0, lead=None).act(view) -> one low-level command or None   (core/local.py's interface)
 
@@ -52,6 +53,7 @@ TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the 
 AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
                                                  # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
+MOVE_S, SETTLE_ROWS = 0.5, 20                    # s, control steps: the left palm to the recipe's start, held there
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
 
@@ -227,24 +229,37 @@ class Partner:
         if n_wait > 12:                           # it stands still (no stepping) until its toss
             return [self._walk(e, rob, (rob["x"], rob["y"]), rob["yaw"], k_eff, stop=True)]
         self.served = True
-        rec = self.serve_rec
+        Q, V = self.serve_rows(rob, max(n_wait, 0))
+        return [self._joints(e, Q, V)]
+
+    def serve_rows(self, rob, n_wait: int = 0):
+        """The serve's rows (17 targets each: the right arm held), n_wait steps from now: the left arm to the recipe's
+        start and the waist turned to its aim (MOVE_S, the ball resting on the palm), held SETTLE_ROWS, then the toss,
+        the windup, the swing and back to rest (the recipe found for the right arm, mirrored; waist: the turn that
+        sends it down the court). (Q, QD)."""
+        rec, M = self.serve_rec, body.MIRROR
         tp, tR = body.trunk(rob)
         q17 = np.asarray(rob.get("targets", rob["joints"])[12:29], float)
-        arm = self.arm["right"]
-        Qt, Vt, _ = body.toss_rows(arm, q17[10:], tp, tR, rec["toss_h"], settle=0)
+        start, q_w, q_e = (np.asarray(rec[k], float) * M for k in ("start", "q_w", "q_e"))
+        nm = int(round(MOVE_S / DT))
+        Qm, Vm = body.hermite(q17[3:10], np.zeros(7), start, np.zeros(7), nm * DT, nm)
+        Qt, Vt, _ = body.toss_rows(self.arm["left"], start, tp, tR, rec["toss_h"], settle=0)
         nw = max(1, int(round(rec["windup_s"] / DT)))
-        Qw, Vw = body.hermite(Qt[-1], np.zeros(7), np.asarray(rec["q_w"]), np.zeros(7), nw * DT, nw)
+        Qw, Vw = body.hermite(Qt[-1], np.zeros(7), q_w, np.zeros(7), nw * DT, nw)
         nh = int(round(rec["hold_s"] / DT)) + int(rec.get("extra", 0))
-        Qs, Vs = body.swing_rows(rec["q_w"], rec["q_e"], rec["T"], rec["d"], 35)
+        Qs, Vs = body.swing_rows(q_w, q_e, rec["T"], rec["d"], 35)
         Qb, Vb = body.hermite(Qs[-1], Vs[-1], Qs[-1] + Vs[-1] * 0.06, np.zeros(7), 0.12, 12)
-        Qr, Vr = body.hermite(Qb[-1], np.zeros(7), np.asarray(self.rest["right"], float), np.zeros(7), 0.6, 60)
-        n_wait = max(n_wait, 0)
-        Q7 = np.vstack([np.tile(q17[10:], (n_wait, 1)), Qt, Qw, np.tile(rec["q_w"], (nh, 1)), Qs, Qb, Qr])
-        V7 = np.vstack([np.zeros((n_wait, 7)), Vt, Vw, np.zeros((nh, 7)), Vs, Vb, Vr])
+        Qr, Vr = body.hermite(Qb[-1], np.zeros(7), np.asarray(self.rest["left"], float), np.zeros(7), 0.6, 60)
+        Q7 = np.vstack([np.tile(q17[3:10], (n_wait, 1)), Qm, np.tile(start, (SETTLE_ROWS, 1)), Qt, Qw,
+                        np.tile(q_w, (nh, 1)), Qs, Qb, Qr])
+        V7 = np.vstack([np.zeros((n_wait, 7)), Vm, np.zeros((SETTLE_ROWS, 7)), Vt, Vw, np.zeros((nh, 7)), Vs, Vb, Vr])
         Q = np.tile(q17, (len(Q7), 1))
         V = np.zeros_like(Q)
-        Q[:, 10:], V[:, 10:] = Q7, V7
-        return [self._joints(e, Q, V)]
+        Q[:, 3:10], V[:, 3:10] = Q7, V7
+        Qy, Vy = body.hermite(q17[:1], np.zeros(1), np.array([rec.get("waist", 0.0)]), np.zeros(1), nm * DT, nm)
+        Q[n_wait:, 0], V[n_wait:n_wait + nm, 0] = rec.get("waist", 0.0), Vy[:, 0]
+        Q[n_wait:n_wait + nm, 0] = Qy[:, 0]
+        return Q, V
 
     # ------------------------------------------------------------------ the rally
     def _play(self, st, robots, k, k_eff, h):

@@ -7,7 +7,8 @@ own inverse kinematics, and the joint rows of its strokes and tosses. numpy only
              damped least-squares IK of the palm's centre and normal
   swing      the rows of a swing: from a windup posture each joint along a minimum-jerk curve of its own duration and
              delay (or speeding up to a share of its speed limit), the rate fed forward
-  toss       the server's right arm: the palm, the ball on it, up and braking harder than gravity (the ball leaves it)
+  toss       the server's arm (its left: the ball rests on the left palm): the palm, the ball on it, up and braking
+             harder than gravity (the ball leaves it)
 """
 from __future__ import annotations
 

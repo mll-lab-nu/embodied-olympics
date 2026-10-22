@@ -5,8 +5,9 @@ and slowed (SLOW), is played once by a robot standing still under open robot con
 the swing), and every control step where its right palm's face moves faster than 4 m/s along its normal is kept: the
 step after the swing's start, the face's centre, normal and velocity in the robot's frame at the swing's start (x
 forward, y left from the pelvis, z up from the ground) and the robot's effective mass there along the normal
-(impact.py, the world's own law). The serve's recipe is copied as it is (its search: the toss, the windup, the swing
-and the extra hold that meets the ball).
+(impact.py, the world's own law). The serve's recipe is copied as it is (its search, with the right arm: the toss, the
+windup, the swing and the extra hold that meets the ball; start: that arm's posture under the ball; partner.py plays
+it mirrored with the left arm, the ball on the left palm).
 
     python3 sports/beachvolleyball/screen/npc_tables.py        (from the repository root; mujoco and the sim needed)
 """
