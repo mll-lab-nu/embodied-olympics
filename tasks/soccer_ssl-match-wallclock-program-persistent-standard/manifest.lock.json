@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c310f4be05a95be161698ea551d4ea20e3000adb2405984d875beebdff766759",
+   "digest": "sha256:305c962d20f3f92fcf13812465f0c66bdbee4ae4e887ee51b7e12ca321878c1f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d1a7ad0f79c7e013b81eee18853de7fd421cb6772e07296ffde7eb969415e168",
+   "digest": "sha256:c11f9456cd72965396bd3a7764b9ddb155a1729038a9166dbb12272a8cac3bc0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-2"
   },
@@ -34,16 +34,16 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a7f1356e41c40c4ca649b7fce1216c7bcd3a58f6a143091308f0d72c81eacc08",
+   "digest": "sha256:006568149b319580163d76eec41db1041bb7e9e4a12796432fe53e51b7cb4fe7",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:91eff861cfbd133f1eac3d46cfdfe6d9687e44358b673d638556180d9bda8ff3",
+   "digest": "sha256:9fc6b67ac4c9e9ae0dce542b192ec77186a53a50e050ecb536cea307c58a53b1",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-2"
   },
   "world_plugin": {
-   "digest": "sha256:b64a08fb9ba83b475f18fa626353dd43018e8e5a8249fc311093aaa652428dfd",
+   "digest": "sha256:2a1c6f7e8f9a4aebce4beb7ce4b66e7b245b14c494351dacf01421bf71e5e1f5",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:3637c13fac169b7ab37596513b0ff8a486867c83618c7bf2cb6b25d8610f9f41",
+   "digest": "sha256:f18dc2416b5e72a17066d1b7d0acd0ce4afbd39597433e4a6bf9a129d43537f8",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -133,8 +133,8 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:dd5216f5e551d83607cd433427093d7df93319a00f44c5237a47ad53117e9d36",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:271b9613b0c1a7b42b3b4c6c96b768ef968cf3660e25c16a571ea68a1b1ae4ca",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-2"
