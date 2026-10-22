@@ -864,10 +864,12 @@ def robot_spec() -> dict:
                  " down to the floor",
         "cue": {"length_m": stage.CUE_LEN, "mass_kg": stage.CUE_M, "tip_dome_radius_m": stage.TIP_R,
                 "extenders_m": list(stage.EXTENDERS), "grip_m": dict(stage.GRIP)},
-        "bridges": {"rest": "a mechanical bridge (WPA 1.4(c): 1.2 m, 0.25 kg) held in the left hand, its head on "
-                            "the cloth behind the cue ball",
-                    "hand": "the left hand on the rail top, a V-guide closed over the cue like a finger (a closed "
-                            "rail bridge): for a cue ball near the cushion behind the shot",
+        "hands": "no hands (D19): a grip sleeve on the right wrist holds the cue, a bridge cradle on the left wrist "
+                 "holds the bridge (drawn only: the welds hold them)",
+        "bridges": {"rest": "a mechanical bridge (WPA 1.4(c): 1.2 m, 0.25 kg) held by the left wrist's cradle, its "
+                            "head on the cloth behind the cue ball",
+                    "hand": "a V-guide on the rail top held by the left wrist's cradle, a bar closed over the cue like "
+                            "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot",
                     "speed_note": "a stroke's speed is at most its bridge's cap and lower when the cue ball is near the "
                                   "cushion behind the shot (a short backswing); a faster request is refused",
                     "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},

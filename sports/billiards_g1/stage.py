@@ -407,7 +407,50 @@ def world_xml(bridge: str, ext_m: float = 0.0) -> str:
     for w in eq:                                  # a firm grip: MuJoCo's default impedance (0.9) lets the cue turn
         w.set("solimp", WELD_SOLIMP)              # 1.3 deg in the hand under the 1-5 N m of its own weight and the
                                                   # groove's push; 0.99 holds it to 0.08 deg
+    for parent in root.iter("body"):              # no rubber hands (open hands, the cue through a palm): tools on
+        for g in list(parent.findall("geom")):    # the wrists hold the cue and the bridge (looks only; the welds hold)
+            if g.get("mesh", "").endswith("_rubber_hand"):
+                parent.remove(g)
+    for name, tool in (("bridge", cradle_xml(bridge)), ("right_wrist_yaw_link", clamp_xml(bridge))):
+        next(b for b in root.iter("body") if b.get("name") == name).extend(ET.fromstring(f"<a>{tool}</a>"))
     return ET.tostring(root, encoding="unicode")
+
+
+TOOL_VIS = 'contype="0" conaffinity="0" group="1" mass="0" rgba="0.18 0.18 0.2 1"'   # the wrist tools: looks only
+
+
+def cradle_xml(bridge: str) -> str:
+    """The cradle that replaces the left hand (visual geoms in the bridge's frame): a disk on the wrist's flange and a
+    strut from it to the V block's left side, or to a sleeve round the rest's shaft near its butt."""
+    p, q = bridge_hold(bridge)
+    Rhb = np.zeros(9)
+    mujoco.mju_quat2Mat(Rhb, q)
+    Rhb = Rhb.reshape(3, 3)
+    flange = Rhb.T @ (np.array([0.042, 0.0, 0.0]) - p)       # where the rubber hand sat, in the bridge frame
+    axis = Rhb.T @ np.array([1.0, 0.0, 0.0])
+    vis = TOOL_VIS
+    out = [f'<geom name="cradle_disk" type="cylinder" fromto="{_fmt(flange)} {_fmt(flange + 0.012 * axis)}" '
+           f'size="0.03" {vis}/>']
+    if bridge == "hand":
+        end = np.array([0.0, V_WALL * 2 * math.sqrt(0.5) + V_T, -0.004])
+    else:
+        d = np.asarray(REST_DIR)
+        end = REST_FOOT + (REST_LEN - 0.05) * d
+        out.append(f'<geom name="cradle_sleeve" type="cylinder" fromto="{_fmt(end - 0.03 * d)} '
+                   f'{_fmt(end + 0.03 * d)}" size="{REST_R + 0.005}" {vis}/>')
+    out.append(f'<geom name="cradle_strut" type="capsule" fromto="{_fmt(flange + 0.006 * axis)} {_fmt(end)}" '
+               f'size="0.008" {vis}/>')
+    return "\n".join(out)
+
+
+def clamp_xml(bridge: str) -> str:
+    """The clamp that replaces the right hand (visual geoms in right_wrist_yaw_link's frame): a disk on the wrist's
+    flange and a sleeve closed round the cue at the grip point (PALM, along CUE_IN_HAND), 8 cm long."""
+    r = float(cue_radius(GRIP[bridge] + TIP_R)) + 0.004
+    c, d = np.asarray(PALM), np.asarray(CUE_IN_HAND)
+    return (f'<geom name="clamp_disk" type="cylinder" fromto="0.042 0 0 0.054 0 0" size="0.03" {TOOL_VIS}/>\n'
+            f'<geom name="clamp_sleeve" type="cylinder" fromto="{_fmt(c - 0.04 * d)} {_fmt(c + 0.04 * d)}" '
+            f'size="{r:.4g}" {TOOL_VIS}/>')
 
 
 # ---------------------------------------------------------------- the robot standing ready (CARRY)

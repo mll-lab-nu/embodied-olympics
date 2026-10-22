@@ -95,7 +95,7 @@ def address_index(ST, W, frames, c, u) -> int:
     return int(np.nonzero(hold <= hold.min() + 0.002)[0][-1]) + max(peak - 150, 0)
 
 
-def render(ST, W, bridge, q, c, u, out: Path, tag: str):
+def render(ST, W, bridge, q, c, u, out: Path, tag: str, focus: str = "bridge"):
     import mujoco
     mount = ST.BODY.mount
     ST.BODY.mount = functools.partial(mount, lod="25k")
@@ -123,6 +123,22 @@ def render(ST, W, bridge, q, c, u, out: Path, tag: str):
              "side": (np.array([g[0], g[1], ST.CLOTH_Z + 0.05]), 0.45 * span, phi + (-90.0 if side > 0 else 90.0),
                       -8.0),
              "detail": (g.copy(), 0.12, phi + (-60.0 if side > 0 else 60.0), -20.0)}   # the bridge up close
+    if focus == "rhand":                              # the right hand's grip up close, and the whole robot
+        rh = d.xpos[m.body("right_wrist_yaw_link").id] + d.xmat[m.body("right_wrist_yaw_link").id].reshape(3, 3) @ \
+            np.array([0.07, 0.0, 0.0])
+        pel = d.xpos[m.body("pelvis").id]
+        views = {"robot": (np.array([pel[0], pel[1], 0.75]), 1.9, phi + (-90.0 if side > 0 else 90.0) + 180.0, -5.0),
+                 "robot_front": (np.array([pel[0], pel[1], 0.75]), 1.9, phi + 180.0, -10.0),
+                 "grip": (rh, 0.3, math.degrees(math.atan2(*(pel - rh)[1::-1])) + 30.0, -25.0)}   # from outside
+    if focus == "lhand":                              # the left hand and what it holds: top, side, up close
+        lh = d.xpos[m.body("left_wrist_yaw_link").id] + d.xmat[m.body("left_wrist_yaw_link").id].reshape(3, 3) @ \
+            np.array([0.08, 0.0, 0.0])
+        mid = 0.5 * (lh + g)
+        views = {"top": (mid, max(0.5, 1.4 * float(np.linalg.norm((lh - g)[:2]))), phi + 180.0, -89.9),
+                 "side": (mid, max(0.45, 1.2 * float(np.linalg.norm((lh - g)[:2]))),
+                          phi + (-90.0 if side > 0 else 90.0), -10.0),
+                 "closeup": (lh, 0.28, phi + (-150.0 if side > 0 else 150.0), -35.0) if bridge == "hand" else
+                 (lh, 0.4, phi, -15.0)}              # (the rest's hand behind the body: from behind it)
     for name, (at, dist, az, el) in views.items():
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
@@ -156,7 +172,21 @@ def snap(args):
     dome, ax = dome_and_frame(ST, W)
     g = W.d.xpos[W.m.body("bridge").id].copy()
     feet = g + W.d.xmat[W.m.body("bridge").id].reshape(3, 3) @ np.array([-0.004, 0.0, -ST.HEAD_H])
-    render(ST, W, bridge, frames[i], c, u, Path(args.out), args.tag)
+    render(ST, W, bridge, frames[i], c, u, Path(args.out), args.tag, args.focus)
+    R = W.d.xmat[W.m.body("left_wrist_yaw_link").id].reshape(3, 3)       # the rubber hand: fingers +x, thumb +z,
+    right = np.cross(u, (0.0, 0.0, 1.0))                                   # palm -y (screen: diag_y hand frame)
+    right /= np.linalg.norm(right)
+    def ang(a, b):
+        return round(math.degrees(math.acos(float(np.clip(a @ b, -1.0, 1.0)))), 1)
+    hand = {"palm_from_down_deg": ang(-R[:, 1], np.array([0.0, 0.0, -1.0])),
+            "fingers_from_shot_deg": ang(R[:, 0], u), "fingers_up_deg": round(math.degrees(math.asin(R[2, 0])), 1),
+            "thumb_from_up_deg": ang(R[:, 2], np.array([0.0, 0.0, 1.0])),
+            "thumb_toward": "the cue's right" if R[:, 2] @ right > 0 else "the cue's left",
+            "palm_faces": max((("down", -R[:, 1] @ np.array([0.0, 0, -1])), ("up", -R[:, 1] @ np.array([0.0, 0, 1])),
+                               ("the player", -R[:, 1] @ -u), ("the ball", -R[:, 1] @ u),
+                               ("the cue's right", -R[:, 1] @ right), ("the cue's left", -R[:, 1] @ -right)),
+                              key=lambda t: t[1])[0],
+            "left_wrist_qpos": [round(float(W.d.qpos[W.arb.qadr[j]]), 3) for j in (19, 20, 21)]}
     on_rail = not (0.0 < g[0] < ST.W and 0.0 < g[1] < ST.L)
     info = {"tag": args.tag, "shot": label, "address_t_s": round(i * 0.01, 2), "contact": o["contact"],
             "da": None if not o["contact"] else round(o["a"] - a, 3),
@@ -167,7 +197,7 @@ def snap(args):
             "rest_feet_above_cloth_m": round(float(feet[2] - ST.CLOTH_Z), 3) if bridge == "rest" else None,
             "notch_behind_contact_m": round(float((c - g) @ u), 3), "dome_behind_contact_m":
             round(float((c - dome) @ u), 3), "loop_closed_s": o.get("loop_closed_s"),
-            "stance": [round(float(v), 3) for v in p["stance"]], "grip_m": p["grip_m"]}
+            "stance": [round(float(v), 3) for v in p["stance"]], "grip_m": p["grip_m"], "left_hand": hand}
     print(json.dumps(info))
 
 
@@ -375,6 +405,7 @@ def main():
     ap.add_argument("--tag", default="hand_closed")
     ap.add_argument("--out", default=".")
     ap.add_argument("--n", type=int, default=4)
+    ap.add_argument("--focus", default="bridge", choices=("bridge", "lhand", "rhand"))
     args = ap.parse_args()
     {"snap": snap, "sway": sway, "params": params}[args.what](args)
 

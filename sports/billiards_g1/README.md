@@ -17,8 +17,8 @@ foul (WPA 3.14, D16).
 |---|---|
 | robot | the library's G1 (29 DOF, no fingers), driven only through its joint arbiter (`bodies/control/arbiter.py`) |
 | cue | pooltool's (1.47 m, 0.567 kg), welded in the right hand (`sports/_kit/grip.py`'s way) |
-| bridges (the player's choice) | `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth); `hand`: the left hand on the rail, a V-guide that closes over the cue like the finger of a closed bridge |
-| reach | either bridge plays 81 % of (cue-ball position, direction) pairs on an empty table; the hand only near the cushion behind (0.08-0.33 m, 12 %); `/spec robot.bridges.reach` is the table |
+| bridges (the player's choice) | `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth); `hand`: a V-guide on the rail that closes over the cue like the finger of a closed bridge; both held by a cradle on the left wrist (no hands, D19) |
+| reach | either bridge plays 72 % of (cue-ball position, direction) pairs on an empty table (61 % with 15 balls); the rest 62 %, the hand only near the cushion behind (0.08-0.33 m, 12 %); `/spec robot.bridges.reach` is the table |
 | speed | 0.3-2.0 m/s: rest up to 1.3, hand up to 2.0, lower with a short backswing (D17); billiards: 0.3-7 |
 | break | the hand from (W/2, 0.25) at 2.0 m/s: 28/40 racks break legally, 2/40 pot a ball (billiards at 6 m/s: 40/40, 26/40) |
 | accuracy | 170/180 strokes land within 0.5 deg, 5 % speed, 0.15 tip offset (`docs/screening/billiards_g1/caps/`) |

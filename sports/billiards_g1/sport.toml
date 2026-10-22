@@ -83,7 +83,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "section 1 (the player shoots with the cue)"
-text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right hand. The bridge, the player's choice on every shot: rest, a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg as real ones, its head's friction on the cloth 0.35) held in the left hand; or hand, the left hand on the rail with a V-guide that closes over the cue like the finger of a closed bridge (the library's G1 has no fingers, so a small guide on its wrist is the bridge). Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
+text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right grip (D19). The bridge, the player's choice on every shot: rest, a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg as real ones, its head's friction on the cloth 0.35) held by the left wrist; or hand, a V-guide on the rail held by the left wrist, with a bar that closes over the cue like the finger of a closed bridge. Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
 affects_result = true
 [[deviations]]
 id = "D12"
@@ -115,6 +115,11 @@ id = "D17"
 rule = "none (the robot)"
 text = "the cue speed is 0.3 to 2.0 m/s, not billiards' 0.3 to 7: the fastest strokes the G1 lands (the hand on the rail 2.0 m/s, the rest 1.3), lower when the cue ball is near the cushion behind the shot (a short backswing); faster, the rest swings sideways and the stroke turns the robot on its feet. The break is played at 2.0 m/s with the hand from (W/2, 0.25): 28 of 40 racks break legally and 2 of 40 pot a ball (billiards at 6 m/s: 40 legal, 26 pot), so the breaker rarely keeps the table"
 affects_result = true
+[[deviations]]
+id = "D19"
+rule = "section 1 (the player's hands)"
+text = "the robot has no hands: the robot library's G1 hands are rigid rubber shells without finger joints, which cannot form a bridge or close around a cue, so both are replaced by tool mounts on the wrists: a grip sleeve closed around the cue (right) and a bridge cradle (left) that carries the rail V-guide or the rest's shaft. The mounts are drawn only (no mass, no contact): the cue and the bridge are held by the same welds as before, so the strokes are unchanged"
+affects_result = false
 [[deviations]]
 id = "D18"
 rule = "none (simulation)"
