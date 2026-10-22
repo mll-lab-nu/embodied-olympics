@@ -42,7 +42,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Each robot is controlled only by its own seat; a teammate cannot take over yours.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml` · your toolkit: `/opt/ro/toolkit.toml`
 
 ## The skill contract (legacy task)
 ## Your engineering task (Engineer track)
