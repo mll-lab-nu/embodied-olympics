@@ -276,6 +276,12 @@ class SSLMatch(MatchBase):
         )
         if self.opp is not None:  # the scripted team commands true poses (it reads the truth), never odometry ones
             self.w.truth_frame_teams.add("yellow")
+        # the scripted levels are peers (Chi 10-22): in the SSL-Vision formats they see SSL-Vision's packets with the
+        # same realism as the player, from their own noise stream (one per level; the physics never depends on it)
+        self.opp_vision = None
+        if self.opp is not None and self.perception == "vision":
+            self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"))
+            self.opp_vision.capture(self.w)
         self.opp_refused = 0
         self.stopped = None  # the unit end now under review
         self.stops: list = []
@@ -309,7 +315,8 @@ class SSLMatch(MatchBase):
     def step(self):
         w = self.w
         if self.opp is not None and w.referee.stage != "POST_GAME":
-            for body in self.opp.act(w.truth_view("yellow")) or []:
+            for body in self.opp.act(self.opponent_view() if self.opp_vision is not None
+                                     else w.truth_view("yellow")) or []:
                 try:
                     cmd = check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
                 except Refused:
@@ -317,6 +324,8 @@ class SSLMatch(MatchBase):
                     continue
                 self.execute("yellow", cmd)
         w.step()
+        if self.opp_vision is not None:
+            self.opp_vision.capture(w)
         self.gc.update(w)
         new = w.events[self.n_ev :]
         self.n_ev = len(w.events)
@@ -337,6 +346,20 @@ class SSLMatch(MatchBase):
                 self.stopped = dict(kind=kind, k=w.k, score=dict(w.referee.score), team=e.get("team"))
                 self.stops.append(self.stopped)
         return [e for e in new if e.get("type") not in ("skill", "robot_event")]
+
+    def opponent_view(self) -> dict:
+        """what the scripted team gets in the SSL-Vision formats, as a player of its team: its own robots' state (pose,
+        velocity, break beam: their own sensors, S14), the referee (team frame) and SSL-Vision's packets of the last
+        0.1 s (its own noise stream); no ball or opponent coordinates."""
+        w = self.w
+        tv = w.truth_view("yellow")
+        us = {}
+        for n, r in tv["us"].items():
+            rig = w.rigs[("yellow", int(n))]
+            st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
+            us[n] = dict(r, ball_in_beam=bool(st.get("ball_in_beam", False)))
+        return {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
+                "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
 
     def execute(self, team, cmd) -> dict:
         if cmd["type"] == "batch":
