@@ -305,7 +305,3 @@ digest = "sha256:fa7e58cc6e8d0f5be7554baf963508ee3127635697db81605703d13180d9241
 name = "robot-coding-bench/soccer_hsl-match-wallclock-program-lowlevel-standard"
 digest = "sha256:c1cd007ff9665e49ec02f057dbaca21ccdb804690f0fe316f54cae38a04e265e"
 
-[[tasks]]
-name = "robot-coding-bench/soccer_hsl-team-wallclock-program-lowlevel-standard"
-digest = "sha256:8b766d667ae6dd28b020e6a49d1920e85fdd6bf52ed4c5a71bed5fca08e99daf"
-
