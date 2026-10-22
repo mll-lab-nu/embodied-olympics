@@ -21,7 +21,7 @@ Plan (moderate strength by design: slower walking than any scripted level above 
           its team kicks off); set: stand
   play    robot 1 keeps goal (on its goal line between the ball and the goal centre, clears a ball in front of it with
           the push); of robots 2 and 3 the one nearer the ball attacks: behind the ball on the line to the opponents'
-          goal, a push (style push) from far out, the in-walk kick (style step) within 4.5 m of the goal; the other
+          goal, a push (style push) from far out, the in-walk kick (style step) within 9 m of the goal; the other
           waits 2.5 m behind the ball on the side of its own goal; robots steer around opponents close in front
           (pushing is a foul)
   no ball the robots turn on the spot to look for it; the keeper faces the field
@@ -37,8 +37,8 @@ import numpy as np
 
 BALL_R = 0.11
 MEMORY_S = 3.0
-VMAX, VLAT, WMAX = 0.55, 0.3, 0.8          # slower than the reference player and the upper scripted levels
-SHOOT_M = 4.5                               # the in-walk kick within this distance of the goal, else the push
+VMAX, VLAT, WMAX = 0.6, 0.3, 0.8           # slower than the reference player and the upper scripted levels
+SHOOT_M = 9.0                               # the in-walk kick within this distance of the goal, else the push (4.5 m and 0.55 m/s: 0 goals in 4 matches against L1)
 PUSH_AHEAD, PUSH_SIDE = 0.97, 0.15          # the push: ball this far ahead and this far to the right of the trunk
 STEP_AHEAD, STEP_SIDE = 0.62, 0.16          # the in-walk kick: line up this far behind, on the kicking foot's line
 COLOURS = {"A": "blue", "B": "red"}
