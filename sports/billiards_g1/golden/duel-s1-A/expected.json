@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "66b52447af86f4f5e72c90f5c6e7a05efe6e46b7cbec72dda34dd453b5a57cd4",
+  "scores": {
+   "A": 0,
+   "B": 0
+  },
+  "winner": "B",
+  "k": 34
+ },
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'billiards_g1', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
+}
