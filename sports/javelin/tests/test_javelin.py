@@ -180,7 +180,7 @@ def test_exploit_spec_matches_the_simulator():
     robot = mujoco.MjModel.from_xml_string(spec["robot"]["mjcf"], meshes)
     assert robot.nu == len(spec["robot"]["joints"]) == 29 and len(spec["cameras"]) == 2
     assert [j["name"] for j in spec["robot"]["joints"]] == [robot.joint(i).name for i in range(1, robot.njnt)]
-    assert spec["robot"]["servo"]["max_rows"] == 300 and spec["robot"]["stand"] == [round(x, 4) for x in world.R.home()]
+    assert spec["robot"]["servo"]["max_rows"] == 300 and spec["robot"]["stand"] == [round(x, 4) for x in ev.robot.home]
 
 
 
@@ -200,7 +200,7 @@ def test_exploit_tip_first():
     v = SPORT.ev.venue
     assert venue.mark(v, (61.26, 0.0)) == 61.26 and venue.mark(v, (61.2699, 0.0)) == 61.26
     flat = {"landing": {"geom": "shaft", "pos": [60.0, 0.0, 0.0]}, "overstep": -1.0, "fell": None, "unstable": False,
-            "release": {"t": 1.0}, "style": {"above": 0.1}}
+            "release": {"t": 1.0}, "style": {**SPORT.ev.style.facts(), "above": 0.1}}
     assert throwing_sport.judge(SPORT.ev, flat) == (None, "the shaft touched the ground before the tip")
     assert throwing_sport.judge(SPORT.ev, {**flat, "landing": {"geom": "tip", "pos": [60.0, 0.0, 0.0]}}) == (60.0, None)
     m = SPORT.build(SINGLE)
