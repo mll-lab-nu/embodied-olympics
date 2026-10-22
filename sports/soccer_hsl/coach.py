@@ -37,6 +37,10 @@ COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
 for _k in (1, 2, 3):                        # soccer-rc-1: every team size (soccer-2v2-9: 2 v 2)
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], step=True)
 COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
+# the levels as camera peers (screening 2026-10-21, not official): the same plans on what the team's cameras give
+# (CamView); "1c", "2c", "3c"
+for _k in (1, 2, 3):
+    COACH_LEVELS[f"{_k}c"] = dict(COACH_LEVELS[_k], obs="camera")
 # level 4 (L-RL, not official; RCB_LEVEL=4): the RL-trained opponent of rl_opponent.py (a fixed-weight policy that
 # chooses skills per robot); levels 1-3 unchanged
 # level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with
@@ -377,6 +381,89 @@ def one_touch_deflection(v_left):
     return 0.3 * v_left if v_left > 0 else 0.6 * v_left
 
 
+
+# ------------------------------------------------------------------------------------------------ camera observation
+# The levels as peers (Chi 2026-10-21: L1-L3 see what a player sees, with the same latency): CamView turns the world's
+# true state into what the team's own head cameras give, with the geometry of the players' cameras (game spec camera:
+# 80 degree vertical field of view on 480 x 360 tiles, the floor from about 0.55 m ahead of the trunk), the camera
+# latency the players get (sport.toml [observation] latency_steps, 5 steps at the screening) and the white-ball
+# detector's measured reach (docs/screening/soccer_hsl.md: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
+# ball or an opponent counts as seen by a robot when it is ahead of the robot's head camera within its field of view
+# and range, then found with that probability; its position carries a range-proportional error; the team keeps the
+# last sighting (the ball up to CAM["memory_s"]) and knows its own robots' poses (the players' exact
+# self-localization, D14). No occlusion by robots and no pixel detector: a geometric model of the cameras, declared as
+# such. Deterministic (its draws come from the world seed, the team and the step).
+CAM = dict(hfov=2.0 * math.atan(math.tan(math.radians(40.0)) * 480.0 / 360.0), near=0.55, far=10.0,
+           latency_steps=5, p_near=0.95, p_far=0.62, far_from=6.0, noise=0.03, memory_s=6.0, opp_memory_s=1.0)
+
+
+class CamView:
+    def __init__(self, team, seed):
+        self.team = team
+        self.rng = np.random.default_rng([int(seed), 4242, ord(team)])
+        self.q = deque(maxlen=CAM["latency_steps"] + 1)
+        self.reset()
+
+    def reset(self):
+        self.q.clear()
+        self.ball, self.ball_v, self.ball_k = np.zeros(2), np.zeros(2), None   # the restart spot (the centre mark)
+        self.opps = {}
+
+    def _sees(self, cams, p):
+        best = None
+        for xy, yaw in cams:
+            rel = np.asarray(p, float) - xy
+            d = float(np.hypot(*rel))
+            fwd = rel[0] * math.cos(yaw) + rel[1] * math.sin(yaw)
+            bearing = math.atan2(rel[1], rel[0]) - yaw
+            bearing = (bearing + math.pi) % (2 * math.pi) - math.pi
+            if fwd < CAM["near"] or d > CAM["far"] or abs(bearing) > CAM["hfov"] / 2:
+                continue
+            best = d if best is None else min(best, d)
+        if best is None:
+            return None
+        pr = CAM["p_near"] if best < CAM["far_from"] else CAM["p_far"]
+        return best if self.rng.random() < pr else None
+
+    def __call__(self, w, tr):
+        """The team's view: tr (World.truth, team frame) with the ball and the opponents as the cameras give them."""
+        self.q.append(tr)
+        old = self.q[0]                                   # the frame the cameras show (latency_steps ago)
+        rob = old["robots"]
+        cams = [(np.asarray(rob[r]["xy"], float), float(rob[r]["yaw"])) for r in TEAM_ROBOTS[self.team]
+                if not rob[r]["fallen"] and not rob[r]["bench"]]
+        u = self.rng.random(2)                             # the draws of this step, used or not (determinism)
+        d = self._sees(cams, old["ball"])
+        if d is not None:
+            nb = np.asarray(old["ball"], float) + self.rng.normal(0.0, CAM["noise"] * d, 2)
+            if self.ball_k is not None and 0 < w.k - self.ball_k <= 25:
+                self.ball_v = (nb - self.ball) / ((w.k - self.ball_k) * CONTROL_DT)
+            else:
+                self.ball_v = np.zeros(2)
+            self.ball, self.ball_k = nb, w.k
+        elif self.ball_k is not None and (w.k - self.ball_k) * CONTROL_DT > 1.0:
+            self.ball_v = np.zeros(2)
+        for o in ROBOTS:
+            if o[0] == self.team:
+                continue
+            od = None if rob[o]["bench"] else self._sees(cams, rob[o]["xy"])
+            if od is not None:
+                self.opps[o] = (np.asarray(rob[o]["xy"], float) + self.rng.normal(0.0, CAM["noise"] * od, 2),
+                                float(rob[o]["yaw"]), w.k)
+        del u
+        robots = {}
+        for r, v in tr["robots"].items():
+            if r[0] == self.team:
+                robots[r] = v                              # its own robots: exact (D14)
+                continue
+            seen = self.opps.get(r)
+            if seen is None or (w.k - seen[2]) * CONTROL_DT > CAM["opp_memory_s"]:
+                robots[r] = dict(v, xy=np.array([99.0, 99.0]), fallen=True, bench=True)   # unknown: not planned with
+            else:
+                robots[r] = dict(v, xy=seen[0], yaw=seen[1])
+        return dict(tr, ball=self.ball.copy(), ball_v=self.ball_v.copy(), robots=robots)
+
+
 class Coach:
     """The scripted team (single-player opponent; the feasibility study's team plans): reacts to the true ball and
     robot positions of `delay_s` ago (its own robots: now); a new decision every `every` control steps. 5 v 5 plans
@@ -387,10 +474,13 @@ class Coach:
         self.team, self.lv = team, COACH_LEVELS[level]
         self.style = self.lv.get("style", style)          # a level may fix its team plan (level 3: chase)
         self.hist = deque(maxlen=max(1, int(round(self.lv["delay_s"] / CONTROL_DT))) + 1)
+        self.cam = None                                   # CamView (lv obs "camera"), made with the world's seed
         self.reset()
 
     def reset(self):
         self.hist.clear()
+        if self.cam is not None:
+            self.cam.reset()
         self.striker = None
         self.last = {}
         self.plan = None                                 # a pass under way (lv "pass"): passer, receiver, spot, mode
@@ -463,6 +553,10 @@ class Coach:
 
     def decide(self, w, robots=None):
         tr = w.truth(self.team)
+        if self.lv.get("obs") == "camera":               # the peers' observation: what the team's cameras give
+            if self.cam is None:
+                self.cam = CamView(self.team, w.seed)
+            tr = self.cam(w, tr)
         self.hist.append(tr)
         if w.k % self.lv["every"]:
             return {}
