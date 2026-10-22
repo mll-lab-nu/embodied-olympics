@@ -1219,6 +1219,36 @@ class JointReference(Reference):
             return None
         return self.ball[0]
 
+    STUCK_GUARD_S, STUCK_MOVE_M, STUCK_NEAR_M, FK_CLEAR_M = 7.0, 0.3, 1.1, 2.1
+
+    def keep_clear(self, now, t):
+        """Two HSL rules the camera reference's plan does not know: an opponents' free kick (its robots must leave the
+        1.5 m radius within 5 s: walk out to FK_CLEAR_M) and the local game stuck (the ball still for 10 s with a robot
+        within 1 m removes the nearest one: a robot near a ball that has not moved for STUCK_GUARD_S steps back)."""
+        rs, ref = now["robots"], now.get("referee") or {}
+        ball = self.ball_now(t)
+        if ball is None:
+            self.stuck = None
+            return
+        if getattr(self, "stuck", None) is None or float(np.hypot(*(ball - self.stuck[0]))) > self.STUCK_MOVE_M:
+            self.stuck = (np.array(ball, float), t)
+        fk = ref.get("free_kick") or {}
+        theirs = bool(fk) and not fk.get("ours") and not fk.get("ball_in_play")
+        still = t - self.stuck[1] > self.STUCK_GUARD_S and ref.get("state") == "play"
+        for r in self.robots:
+            st = rs[r]
+            if st.get("fallen") or st.get("penalized"):
+                continue
+            p = np.array([st["pose"]["x"], st["pose"]["y"]])
+            d = float(np.hypot(*(p - ball)))
+            away = (p - ball) / max(d, 1e-6) if d > 1e-6 else np.array([-1.0, 0.0])
+            if theirs and d < self.FK_CLEAR_M:
+                self.kicks.pop(r, None)
+                self.want[r] = go(st, ball + self.FK_CLEAR_M * away, face=math.atan2(-away[1], -away[0]))
+            elif still and d < self.STUCK_NEAR_M:
+                self.kicks.pop(r, None)
+                self.want[r] = go(st, ball + (self.STUCK_NEAR_M + 0.3) * away, face=math.atan2(-away[1], -away[0]))
+
     def rows(self, now):
         """{robot: 12 joint targets} for this control step (the robots that may act)."""
         t = float(now.get("t_sim", 0.0))
@@ -1228,6 +1258,7 @@ class JointReference(Reference):
             if t - self.dec_t >= self.DECIDE_S - 1e-9:
                 self.dec_t = t
                 self.want.update(self.decide(now))
+                self.keep_clear(now, t)
             out = {}
             for r in self.robots:
                 st = rs[r]
