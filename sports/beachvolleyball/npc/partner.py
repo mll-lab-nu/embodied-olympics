@@ -53,7 +53,8 @@ AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should l
                                                  # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
 SERVE_TURN = -0.15                               # rad: the server first turns this much (right) from facing the net:
-                                                 # its service drifts about 1.5 m to its left over 10 m
+                                                 # its service drifts about 1.5 m to its left over 10 m; then by half
+                                                 # of each service's own miss aside (the wind), within +-0.5
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
 
@@ -118,12 +119,17 @@ class Partner:
         self.rally = None
         self.last_walker = None
         self.log: list = []
+        self.serve_turn = SERVE_TURN              # its aim (rad off the net), corrected by its services' misses
+        self.serve_miss = None                    # this service's landing aside (m, to the server's left), as seen
         self.serve_seen = None                    # the opponents' last service's path (x, y times our half's sign)
         self.serve_now = None                     # this one's (its estimate from the most frames)
         self._new_rally(None)
 
     # ------------------------------------------------------------------ bookkeeping
     def _new_rally(self, key):
+        if getattr(self, "serve_miss", None) is not None:                 # half of its last service's miss
+            self.serve_turn = float(np.clip(self.serve_turn - 0.5 * math.atan2(self.serve_miss, 10.5), -0.5, 0.5))
+            self.serve_miss = None
         if getattr(self, "serve_now", None) is not None:
             self.serve_seen, self.serve_now = self.serve_now[1:], None
         self.rally = key
@@ -226,7 +232,7 @@ class Partner:
         whistle = int(round((float(st["time_s"]) - (5.0 - float(clock))) / DT))
         n_wait = whistle + int(round(SETTLE_S / DT)) - k_eff
         if n_wait > 60:                           # turned to aim, then still for 0.6 s
-            return [self._walk(e, rob, (rob["x"], rob["y"]), self._yaw0(h) + SERVE_TURN, k_eff, stop=True)]
+            return [self._walk(e, rob, (rob["x"], rob["y"]), self._yaw0(h) + self.serve_turn, k_eff, stop=True)]
         if n_wait > 12:                           # the next observation is still in time
             return [self._walk(e, rob, (rob["x"], rob["y"]), rob["yaw"], k_eff, stop=True)]
         self.served = True
@@ -257,6 +263,9 @@ class Partner:
         t, P, V = path
         land = P[-1]
         ours = land[0] * h > -0.3                 # it comes down on our half (or at the net)
+        if st.get("serving") and not ours and self.hits == 0 and self.track.est[5] >= 6 and \
+                self.serve_miss is None and land[2] < self.r + 0.05:
+            self.serve_miss = float(-h * land[1])  # our service, well seen: where it comes down, to the server's left
         if ours and not st.get("serving") and self.hits == 0 and self.last_hitter is None and \
                 self.serve_now is None and self.track.est[5] >= 6:
             flip = np.array([h, h, 1.0])          # the service's path once well seen (still high), in our half's frame
