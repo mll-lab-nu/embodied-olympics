@@ -26,7 +26,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
 
 ## Rules
-- Before each rally the server stands 0.6 m behind its end line, its right palm forward and facing up, the ball resting on it (its centre r above the middle of the palm's face).
+- Before each rally the server stands 0.6 m behind its end line, its left palm forward and facing up, the ball resting on it (its centre r above the middle of the palm's face), its right arm at rest (/spec server: the pose's numbers); players toss with the left arm and strike with the right.
 - The server must toss and hit the ball within 5 s of the whistle (12.4.4); the robots settle on their feet in the first 0.3 s after their placement (a palm then shakes), standing in the service zone (behind the end line, between the sidelines' extensions) at the hit (12.4.3); the service rises at least 4 m and comes down beyond the receiving side's service line, 3 m from the net (D12)
 - Winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner.
 - A rally longer than 60 s goes against the side holding the ball (anti-stalling, not from the rulebook)
