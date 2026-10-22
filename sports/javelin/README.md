@@ -19,6 +19,9 @@ the joint encoders and the pelvis IMU between them) with the release time. High 
 `sports/_kit/throwing/library.py`). `/spec` gives the robot's joint table and
 its MJCF; the player's container has MuJoCo for it.
 
+**Practice** (`[devworld]`, `game practice`). Opponent `none`: your final alone (no scripted robot); opponent `npc`: a
+final of two with the practice partner (`npc/`). The scripted robots never enter practice (the kit's `practice_config`).
+
 | File | Part of contract ② | What it is |
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations, formats, modes, observation whitelist, the physics constants and their documentation, tiebreaks, exploit list, players, fairness, tasks |
@@ -28,7 +31,9 @@ its MJCF; the player's container has MuJoCo for it.
 | `builtin_players.py` | built-in players | `Reference` (throws `standing`, turning its stance by its measured release heading), `Random` |
 | `grade.py` | reward fields | best mark, valid trials and rank per seat |
 | `seat/robot_only.xml` | the low seat | the robot's own model for the player's container (`python3 -m kit.throwing.seat sports/javelin/plugin.py`) |
-| `tests/test_javelin.py` | exploit list | one test per `[[exploits]]` entry |
+| `npc/` | practice partner | the black-box practice NPC (`[devworld.npc]`): `partner.py` (reads the wind off the windsocks, picks its far or safe technique, aims by its measured release heading, sends stance and plans) and `technique.json` (its own two techniques); only its own container mounts it |
+| `screen/npc.py` | practice partner | `make`: its techniques from its own optimizer searches (then `pick`); `strength`: its record against the scripted levels |
+| `tests/test_javelin.py` | exploit list | one test per `[[exploits]]` entry (`tests/test_javelin_practice.py`: the practice worlds and the partner) |
 | `golden/` | golden replays | recorded matches (`tools/golden.py record`) |
 
 Run everything: `PYTHON=python3.11 tools/check javelin`.
