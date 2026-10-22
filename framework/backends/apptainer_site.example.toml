@@ -1,0 +1,54 @@
+# A site file for ApptainerBackend (`eo run --backend apptainer --site FILE`, or $EO_APPTAINER_SITE).
+# Copy it outside the repository and fill it in for your machine or cluster; every value below is a placeholder.
+# framework/backends/apptainer_site.py reads it; framework/backends/apptainer.py says what a match does with it.
+
+[site]
+name = "mysite"                         # recorded in the Run's backend id (apptainer-<name>-<scheduler>)
+scheduler = "slurm"                     # slurm | local (this machine, no scheduler); `eo run --scheduler` overrides
+ssh = "login.example.org"               # ssh destination of the host that submits jobs; "" = run commands here.
+                                        # BatchMode: it never prompts. A ControlMaster in your ssh config is reused.
+ssh_multiplex = false                   # true: keep one ssh connection of our own (a host that resets bursts of
+                                        # new connections); leave false when your ssh config multiplexes the host
+workdir = "/path/to/shared/eo"          # on the submit side, visible from the compute nodes: runs/, images/, tmp/
+images = ""                             # the SIF store (default <workdir>/images)
+node_tmp = "/tmp"                       # node-local scratch for the sockets and container scratch ($VARS are
+                                        # expanded on the node, e.g. "$TMPDIR")
+python = "python3"                      # Python >= 3.6 on the nodes (the job controller, the step readings)
+apptainer = "apptainer"                 # or "singularity", or a full path; needs `exec --net --network none` as a
+                                        # normal user (setuid, or user namespaces with squashfuse)
+setup = []                              # shell lines before apptainer / sbatch, e.g. ["module load apptainer"]
+build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer) |
+local_apptainer = ""                    # local (this machine's apptainer at local_apptainer; the SIF is copied)
+build_tmp = ""                          # APPTAINER_TMPDIR for builds (default <workdir>/tmp)
+keep_remote = false                     # keep the Run's directory on the site after it is collected
+
+[slurm]
+account = "my-account"
+partition = "cpu"
+qos = ""
+time = ""                               # the job's time limit; default the Task's bound (+30 min), capped by max_time
+max_time = "48:00:00"                   # the partition's limit (default: sinfo)
+cpus_per_node = 0                       # 0 = sinfo
+mem_per_node = ""                       # "" = sinfo
+cgroup = true                           # false when the cluster's TaskPlugin lacks task/cgroup: steps are pinned by
+                                        # affinity only and memory is not enforced per step (a resource_shape row
+                                        # of the pre-start check: dev Runs waive it, official Runs need it)
+memory = true                           # false when the nodes declare no memory to Slurm (no --mem anywhere)
+cpu_bind = "cores"
+sbatch_extra = []                       # more "#SBATCH" options, e.g. ["--exclusive"]
+srun_extra = []                         # more options for every job step
+queue_wait_s = 21600                    # give up on a job that has not started after this long
+
+[local]
+limits = "systemd"                      # systemd: each step in a systemd user scope (memory, pids) + taskset to its
+                                        # reserved cores | taskset: CPUs only | none
+
+[egress]
+upstream = ""                           # host:port of the site's HTTP proxy when the nodes reach the internet only
+                                        # through one
+[egress.allow]                          # what each model route's gateway may reach (host:port, TLS end to end)
+anthropic = ["api.anthropic.com:443"]
+chatgpt = ["chatgpt.com:443"]
+openrouter = ["openrouter.ai:443"]
+azure = []                              # your Azure endpoint, e.g. ["myresource.openai.azure.com:443"]
+azure_sol = []
