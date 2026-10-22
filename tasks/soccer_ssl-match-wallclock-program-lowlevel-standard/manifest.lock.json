@@ -43,7 +43,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-3"
   },
   "world_plugin": {
-   "digest": "sha256:fa350d6ec5bf315046c969481e6455758ce9fda53133fb666596d2662537c9d7",
+   "digest": "sha256:20fd96858f4efc7afffff7f5e0d2505c9023ca772d95050042b351562e0661cc",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-3"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:e3035cc50c1249c9d0ec091b69c0a8512db024b0586b94791388e002146d5ee2",
+   "digest": "sha256:8d3e81d949c05bc9611a9e0444d6ee0327dd0baf6ae4072b3a6c2fc6a86b8f99",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:cd6a47cf61c043308682e89c405b6277d676a69e87d5ee9519d24387db314b50",
+   "source": "sha256:8c7f9d724de1563ba6fccb9e046a78c185984a801b9a005c0092459227751654",
    "stale": null
   },
   "resolver": "framework.task.lock",
