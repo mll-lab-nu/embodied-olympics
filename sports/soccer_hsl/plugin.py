@@ -82,8 +82,8 @@ SCHEMA = {
     "stand": {},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
-                              "the ball off at about 1.2 m/s at power 0 to 4.3 m/s at power 1); step: the in-walk "
-                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.7-3.9 m/s); push: the run "
+                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: the in-walk "
+                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s); push: the run "
                               "speed 0.6 + 0.4 power m/s"},
              "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
