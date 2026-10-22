@@ -31,6 +31,7 @@ path). Without `alone` a single format is the official final, unchanged.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import os
 import threading
 
@@ -58,7 +59,7 @@ class Throws(MatchBase):
 
     def __init__(self, ev, cfg):
         self.ev, self.cfg, self.k = ev, cfg, 0
-        self.W = World(ev, scene.dressing(ev.venue))
+        self.W = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene))
         sides = cfg.side_list()
         self.single = len(sides) == 1 and not (cfg.params or {}).get(ALONE)    # alone: practice, no field
         if self.single:
@@ -78,7 +79,7 @@ class Throws(MatchBase):
         self.jitters = {b: [float(np.clip(stream(cfg, f"jitter/{b}/round{n}").normal(0.0, ev.jitter_s),
                                           -3 * ev.jitter_s, 3 * ev.jitter_s)) for n in r] for b in self.who}
         self.trials: list[dict] = []
-        self.F = World(ev, scene.dressing(ev.venue)) if self.scripted else None     # the scripted athletes' world
+        self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) if self.scripted else None     # the scripted athletes' world
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
@@ -556,6 +557,7 @@ class ThrowSport:
     protocol, workers = "realtime", ()
 
     def __init__(self, here: str, ev, decl: dict):
+        ev = dataclasses.replace(ev, scene=(decl.get("observation") or {}).get("scene", ev.scene))   # its venue's look
         self.ev, self.here, self.decl = ev, here, decl
         self.name, self.revision = decl["sport"]["name"], decl["sport"]["revision"]
         self.source_dirs = [here, KIT]
@@ -588,10 +590,15 @@ class ThrowSport:
                           level=1)
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 
-    def scene(self, cfg):
+    def scene(self, cfg, crew: bool = False):
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue)
+        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core/spectator.py): the match scene and, in the open stadium, the competition's
+        people and gear (scene._crew: spectators only, the players' images stay light)."""
+        return self.scene(cfg, crew=True)
 
     def spec(self, cfg, seat, match):
         """The structured part of /spec: the cameras (pose and intrinsics), the windsocks' mouths, the robot (joints,

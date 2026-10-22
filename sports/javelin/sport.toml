@@ -7,7 +7,10 @@ title = "Javelin throw"
 summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
 protocol = "realtime"
 revision = "javelin-14"               # bump on any change that alters play (14: the throw along the javelin's axis (D10),
-                                      # the fist hold, every technique searched again, level 4 the BOSS (D11), the practice worlds; 13: the Engineer track is open robot control:
+                                      # the fist hold, every technique searched again, level 4 the BOSS (D11), the practice worlds,
+                                      # the venue's new look in the images (a stadium bowl, boards with the event's name, the
+                                      # javelin's and the robot's finish; the open-air stadium by default, [observation] scene);
+                                      # 13: the Engineer track is open robot control:
                                       # no skill in the loop, the walking policy on the legs only and its use recorded;
                                       # 12: skill_contract in the spec, the indoor hall the players see, the deadlines in the instruction)
 physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized"
@@ -194,6 +197,9 @@ low = { stance = ["x", "y", "facing"] }
 [observation]
 fields = ["round", "rounds", "you", "to_throw", "order", "attempts_left", "standings", "last", "trial", "body"]
 renderer = "mujoco"
+scene = "stadium"                     # the venue the images show (sports/_kit/throwing/scene.py VARIANTS; $RO_THROWS_SCENE
+                                      # overrides): the open-air stadium, as real javelin is thrown outdoors, in the wind;
+                                      # the throws' indoor hall (Chi, 10-16) changed for the javelin by the user 10-22
 frame_budget_ms = 4000                # two 640 x 360 tiles on the CPU (osmesa), while the robot stands ready or on request
 columns = 2
 render_threads = 2                    # llvmpipe threads of the seat's render process (LP_NUM_THREADS); one seat renders

@@ -104,3 +104,5 @@ class ThrowEvent:
     rig: object = None                # model -> the robot library's rig of the robot (the sport's plugin): its servo,
                                       # limits and self-collision drive every torque (world.World)
     boss: dict | None = None          # the BOSS level's table and specialists (kit.throwing.boss.load), if it has one
+    scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
+                                      # set from sport.toml [observation] scene (sport.ThrowSport); visual only
