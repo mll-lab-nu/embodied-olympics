@@ -9,7 +9,14 @@ The noise model (sport.toml [formats.single] peer_text; fitted by fit_eyes.py on
 reference's estimate at every look of 240 legal services into its half, 50 Hz, any wind up to 5 m/s): each look a
 point p + N(0, sigma) per axis, sigma = scale * C[axis] * (d / 10 m) ** Q[axis], d the ball's distance to the end
 camera behind the level's half; a look is missed with the probability 1 - SEEN(t), t the time since the ball was last
-touched (the reference's share of looks that saw it); the windsocks read with an error N(0, scale * SOCK) per axis."""
+touched (the reference's share of looks that saw it); a share scale * OUT of the looks off by N(0, OUT_M) more (its
+misdetections); the windsocks read with an error N(0, scale * SOCK) per axis. Fitted (a grid of C x OUT, Q fixed;
+score: the squared log-ratios of the two curves per span of 0.2-0.4 s after the hit, the landing's median weighted 3):
+C = (0.010, 0.004, 0.022) m, Q = (2, 1, 1), OUT = 0.02; the reference vs the model, its estimate's median error x / z
+(cm) and its landing prediction's median / p90 (m) at 0-0.2 s 0.9 / 2.2, 0.33 / 1.36 vs 1.6 / 1.9, 0.49 / 1.35; at
+0.4-0.6 s 1.5 / 0.6, 0.15 / 0.99 vs 0.8 / 1.1, 0.12 / 0.61; at 1.0-1.3 s 0.9 / 1.5, 0.13 / 0.40 vs 0.6 / 0.9,
+0.07 / 0.43; at 1.3-1.7 s 0.4 / 1.8, 0.04 / 0.37 vs 0.5 / 0.8, 0.04 / 0.29 (the reference's tails come from its
+misdetections and occlusions: a Gaussian model with OUT matches them only roughly)."""
 from __future__ import annotations
 
 import math
@@ -18,10 +25,10 @@ import numpy as np
 
 from court import HALF_L
 
-C = np.array([0.03, 0.01, 0.03])                       # m at 10 m from the end camera: x (along the court), y, z
+C = np.array([0.010, 0.004, 0.022])                    # m at 10 m from the end camera: x (along the court), y, z
 Q = np.array([2.0, 1.0, 1.0])                          # how sigma grows with the distance
 SEEN = ((0.8, 0.9), (1.0, 0.9), (1.7, 0.72), (math.inf, 0.85))    # (up to t s since the last touch, share seen)
-OUT, OUT_M = 0.03, 0.5                                 # a look's share that is a gross error (a misdetection), its sd
+OUT, OUT_M = 0.02, 0.5                                 # a look's share that is a gross error (a misdetection), its sd
                                                        # per axis (m): the reference's estimate is off by > 0.1 m in 3-5 %
                                                        # of its looks (median 0.4-0.6 m)
 SOCK = np.array([0.10, 0.13])                          # m/s: the windsocks' reading error per axis (x, y)
