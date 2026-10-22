@@ -15,7 +15,7 @@ The winner: more goals after two halves wins (or 10 goals with a lead of more th
 Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface and your robot's model; nothing else.
 - Control: control step 10 ms; up to 3 actions in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
-- What you see: your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images; your robot's own state; the referee's information (the fields: `game spec`).
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.

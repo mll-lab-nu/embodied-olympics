@@ -1349,7 +1349,7 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     the player's `cpus`, the sim to its own."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d)
+    sc = sim_cpus(d, t)
 
     def span(a: int, n: int) -> str:
         return f"{a}-{a + n - 1}" if n > 1 else str(a)
@@ -1382,9 +1382,14 @@ def official_image(d) -> str:
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
-def sim_cpus(d) -> int:
-    """The sim container's CPUs: sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g. fine
-    visual meshes drawn on the CPU), else 4."""
+def sim_cpus(d, t=None) -> int:
+    """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
+    draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
+    fine visual meshes drawn on the CPU), else 4."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus")
+        if own is not None:
+            return int(own)
     return int(d.get("observation", {}).get("sim_cpus", 4))
 
 
@@ -1415,7 +1420,7 @@ def compose(d, t) -> str:
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
-              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", "    mem_limit: 8g", "    pids_limit: 256"]),
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]

@@ -176,7 +176,7 @@ class Instruction(unittest.TestCase):
         self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
         _, _, _, ts, _ = built("archery-program-standard", "archery")
         self.assertIsNone(instruction.opponent_kind(ts))
-        _, _, _, ts, _ = built("soccer_ssl-team-wallclock-program-standard", "soccer_ssl")
+        _, _, _, ts, _ = built("soccer_ssl-divb-team-wallclock-program-standard", "soccer_ssl")  # the team format: Division B (soccer_ssl-2)
         self.assertEqual(instruction.opponent_kind(ts), "a team of five agent systems")
 
 

@@ -193,8 +193,15 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     lat = max([int(c.get("latency_steps") or 0) for c in cams] or [0])      # the latency the Host keeps (core 0.4.0)
     late = (f" The newest image reaches you {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
             "after it is taken." if realtime and lat and tm.get("control_dt_s") else "")
-    see = (f"- What you see: {see}your robot's own state; the referee's information (the fields: `game spec`). Each "
-           "image is stamped with its physics step." + late)
+    # a sport's own perception text for the format (sport.toml [formats.<f>] see, else [observation] see): e.g. the
+    # detection data of a shared vision system that a sport gives instead of (or besides) camera images
+    decl = ctx.get("decl") or {}
+    fmt_decl = (decl.get("formats") or {}).get((ctx.get("task") or {}).get("format")) or {}
+    own_see = fmt_decl.get("see") or (decl.get("observation") or {}).get("see")
+    if own_see:
+        see += str(own_see).rstrip("; ") + "; "
+    see = (f"- What you see: {see}your robot's own state; the referee's information (the fields: `game spec`)."
+           + (" Each image is stamped with its physics step." if cams else "") + late)
 
     # Practice and resources
     prac = []
