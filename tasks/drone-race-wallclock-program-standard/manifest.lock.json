@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:581ff3c08d372820988e3ef5236573ea32b086f87db2a313d99758aa5cf88a46",
+   "digest": "sha256:57d034b981f46c683e3c4f1a63b11109ac620b56edbcc95beb509d04a7bb5d5f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:e5c679e875e1e71ae3e5630187b4af5910f8e505a6b4784be3cdee13471e8a64",
-   "ref": "drone-judge@drone-race-8+core-0.2"
+   "digest": "sha256:dd056647047881ebf49fe7f4692c3cd783cbd88cf03eff5a03a35a2ab0f9ef9d",
+   "ref": "drone-judge@drone-race-9+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:0088e3aa58bf3dc5c6aab4ac9f328f17cb7ec4aa31f38ba698f4dab66975a6ca",
+   "digest": "sha256:247d591063519ffffed30e93f507bb1a258faab5b2f2fe19d775263ef28964ce",
    "in": "seat_runtime",
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:53db428b351f24445f62c822a673f41819fe290f0385073f199b2a501890da7e",
+   "digest": "sha256:390c1ccd04386c71ca7dc384e27d93326456dc89c966207fdd4ff97b94a643e8",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c7e5afb00135daac7d1f1aae2d035e48425ff21db04a1322cca61571b89767a6",
+   "digest": "sha256:7e2064cd339bc5f6d5e3bc744eaa92df2e7b686cbb0f2677fac6b89ecddce61a",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-8+core-0.2"
+   "ref": "drone-world-decl@drone-race-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7ce5b02c43448d117bcb4f91425767ab3f6e11c5ba86bbba46b2a9c4f3d5be7f",
+   "digest": "sha256:eb1ed6cfc2b38abb483c5c2e6dead10375783777bc78ba39f4acccee648b41d0",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-8+core-0.2"
+   "ref": "drone-world@drone-race-9+core-0.2"
   }
  },
  "compat": {
@@ -121,16 +121,16 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:cb70d1cf524a7451f47c76de395c19a526d758cd0bfc3848c14391acc4809b4b",
+   "source": "sha256:d6cee783f5d1df1081aa35607e8964127f852d25fff4b1d0c0488c4b1109dd4b",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-8+core-0.2"
+  "sport_revision": "drone-race-9+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:5d1d6cdb2a5ef25b043589bd69d86e22ae811b89660937ffef0616a222b24d51",
+  "digest": "sha256:a7ed0271fce674af1d50e070f443a30786bc66ed9757e5eaaad5b347dec3e65e",
   "path": "taskspec.json"
  }
 }
