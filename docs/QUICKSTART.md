@@ -80,7 +80,12 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   its model API through an allow-listed CONNECT proxy (`[egress.allow]` per route: Anthropic api.anthropic.com:443,
   ChatGPT chatgpt.com:443, OpenRouter openrouter.ai:443). A credential FILE may be `remote:PATH`, a file on the
   site's submit side that is read only there.
-- Persistent lines and GPU seats are not supported on this backend yet (the pre-start check refuses them).
+- GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
+  `gpu:{n}`); the seat and its practice run with `--nv`, the world and the other sidecars get none (`--gres=none`).
+  Before anything of the entrant runs, a probe inside the seat checks nvidia-smi, the driver (`[gpu] min_driver`,
+  525 for CUDA 12), the GPU stack's cache directories and a small PyTorch CUDA operation when the image has PyTorch.
+  Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
+- Persistent lines are not supported on this backend yet (the pre-start check refuses them).
 
 ## 3. Run a competition
 

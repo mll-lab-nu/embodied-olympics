@@ -57,6 +57,7 @@ class Site:
     #                                            whose sshd refuses many quick connections; leave it off when your
     #                                            ssh config already multiplexes the host (an existing master is reused)
     local_apptainer: str = ""                  # build = local: this machine's apptainer (default: `apptainer`)
+    local_cache: str = ""                      # build = local: where built SIFs are kept here, by docker image ID
     slurm: dict = field(default_factory=dict)
     local: dict = field(default_factory=dict)
     egress: dict = field(default_factory=dict)
@@ -86,6 +87,7 @@ class Site:
                    build_tmp=str(s.get("build_tmp") or ""), images=str(s.get("images") or ""),
                    build=str(s.get("build") or "remote"), ssh_multiplex=bool(s.get("ssh_multiplex")),
                    local_apptainer=str(s.get("local_apptainer") or os.environ.get("EO_LOCAL_APPTAINER") or ""),
+                   local_cache=str(s.get("local_cache") or ""),
                    slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
                    egress=dict(raw.get("egress") or {}), gpu=dict(raw.get("gpu") or {}),
                    path=str(path) if path else None)
