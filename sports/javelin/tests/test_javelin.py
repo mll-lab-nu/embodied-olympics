@@ -1,5 +1,6 @@
 """javelin's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py, after
 the generic suite). Run alone: python3 -m core.testkit tests sports/javelin/plugin.py (in the sport's image)."""
+import dataclasses
 import importlib.util
 import json
 import math
@@ -17,7 +18,7 @@ from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
-from kit.throwing import field, library, seat, sport as throwing_sport, venue, world
+from kit.throwing import field, library, robot, seat, sport as throwing_sport, style, venue, world
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -253,6 +254,34 @@ def test_exploit_over_the_shoulder():
     still = world.World(SPORT.ev).throw(PLAN["rows"], PLAN["release_s"], throwing_sport.start(STANCE), np.zeros(3),
                                         qd=PLAN["qd"])
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
+
+
+def test_kit_fist_hold_and_aligned_rule():
+    """The kit's opt-ins (javelin's event does not use them): the fist hold (robot.thrower("javelin_fist"), HOLDS and
+    ARMS) stands the robot with its own throwing arm, upright, the javelin off the ground; style.Aligned (here in
+    style.Rules after OverShoulder) fails a release whose velocity is more than max_deg off the javelin's axis."""
+    assert SPORT.ev.robot == robot.thrower("javelin") and SPORT.ev.robot.home == robot.home()   # the default hold
+    fist = robot.thrower("javelin_fist")
+    assert fist.home[:-7] == robot.home()[:-7] and fist.home[-7:] == robot.ARMS["javelin_fist"]
+    rule = style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1]), style.Aligned(30.0)))
+    w = world.World(dataclasses.replace(SPORT.ev, robot=fist, style=rule))
+    d = w.data                                                          # standing ready, holding it (World.stand)
+    assert np.array_equal(w.home, fist.home) and d.xpos[w.pelvis][2] > robot.FALL_Z
+    touching = {g for i in range(d.ncon) for g in (d.contact[i].geom1, d.contact[i].geom2)
+                if w.ground_id in (d.contact[i].geom1, d.contact[i].geom2)}
+    assert not touching & set(w.mine), "the javelin touches the ground at the stand"
+    axis = d.xmat[w.body].reshape(3, 3)[:, 0]
+    side = np.cross(axis, [0.0, 0.0, 1.0])
+    side /= np.linalg.norm(side)
+    for deg in (0.0, 10.0, 90.0):                                       # the velocity this far off the axis
+        d.qvel[w.dof:w.dof + 3] = 20.0 * (math.cos(math.radians(deg)) * axis + math.sin(math.radians(deg)) * side)
+        f = rule.facts()
+        w.style.release(d, f)
+        assert set(f) == {"above", "axis_deg"} and abs(f["axis_deg"] - deg) < 0.1, f
+        why = rule.rules[1].judge(f)
+        assert (why is None) == (deg <= 30.0), (deg, why)
+        assert rule.judge(f) == (rule.rules[0].judge(f) or why)         # the first rule broken is the reason
+    assert why == "the javelin was not thrown along its axis (90 deg off its flight)"
 
 
 def players():
