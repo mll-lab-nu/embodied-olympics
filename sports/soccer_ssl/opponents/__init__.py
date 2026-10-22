@@ -13,7 +13,7 @@ numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Divis
 Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
 
   L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + field robots that chase the ball (B: all
-                 four; A: the three nearest the ball, the other seven hold the team's zones, builtin_players.HOME_A,
+                 four; A: the two nearest the ball, the other eight hold the team's zones, builtin_players.HOME_A,
                  shifted with the ball); with the ball: shoots from the attacking half, else kicks it towards the
                  goal. No passes.
   L2  official   0.2 s late, 2.5 m/s; man-to-man with a double press: the robot nearest the ball presses it and
@@ -138,8 +138,8 @@ class Scripted(BP.Reference):
                 self.move(k, v.own[k].p, v.own[k].yaw)
         if sc == "chase":
             chasers = ids
-            if len(ids) > 4:  # Division A: the three nearest the ball chase it, the others hold the team's zones
-                chasers = sorted(ids, key=lambda k: BP.dist(v.own[k].p, v.ball))[:3]
+            if len(ids) > 4:  # Division A: the two nearest the ball chase it, the others hold the team's zones
+                chasers = sorted(ids, key=lambda k: BP.dist(v.own[k].p, v.ball))[:2]
                 if carrier is not None and carrier not in chasers:
                     chasers.append(carrier)
                 rest = [k for k in ids if k not in chasers]
@@ -427,7 +427,9 @@ class Scripted(BP.Reference):
             best = None
             cands = [(k, v.own[k].p) for k in self.receivers(n) if v.own[k].p[0] >= b[0] + 1.0]
             for (k, q), o in zip(cands, self._pass_options(n, cands)):
-                if o is not None and o["margin"] > -0.2 and (best is None or q[0] > best[1]["target"][0]):
+                # (Division A, the physical kicker: only lanes that are open; a risky one lost the ball 2 of 3 times)
+                mmin = 0.0 if BP.FAST else -0.2
+                if o is not None and o["margin"] > mmin and (best is None or q[0] > best[1]["target"][0]):
                     best = (k, o)
             if best is not None:
                 k, o = best
