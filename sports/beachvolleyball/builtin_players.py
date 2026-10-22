@@ -23,6 +23,7 @@ kinematics, the planner, the navigation and the flight model below are copies of
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import itertools
 import math
@@ -514,8 +515,7 @@ def serve_rows(body: Body, state, arms_now, params, n_w: int, n_h: int, k_toss: 
     right arm's stroke (params, a windup of n_w steps, held n_h, its ramps `shift` s later) and meanwhile, from step
     k_toss, the left arm's toss along v_toss (toss: the world's frame, then down and out to TOSS_CLEAR), its rates its
     rows' slopes; the left arm held until then. (Q, QD, None) or (None, None, why)."""
-    import strokes as S
-    Q, QD = S.rows(params, arms_now, "right", n_w, n_h, shift, vmax)
+    Q, QD = own_module("strokes").rows(params, arms_now, "right", n_w, n_h, shift, vmax)
     got, why = toss(body, state, arms_now, 0.0, v_toss)
     if why:
         return None, None, why
@@ -1883,24 +1883,37 @@ class Reference:
         return "reference: rally over", "track the ball, receive, set, attack"
 
 
+def load_own(name: str, tag: str):
+    """A fresh module of our reference's own file <name>.py (lowlevel/reference; in a task solution/skill): its copy of
+    the stroke library (strokes.py) and its hit, never the platform's (camera only: no import of the simulator's)."""
+    import os
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+        f = os.path.join(d, f"{name}.py")
+        if os.path.isfile(f):
+            break
+    else:
+        raise FileNotFoundError(f"{name}.py: neither solution/skill nor lowlevel/reference")
+    mod = type(sys)(f"bv_open_{name}_{tag}")
+    mod.__file__ = f
+    with open(f) as fh:
+        exec(compile(fh.read(), f, "exec"), mod.__dict__)
+    return mod
+
+
+@functools.cache
+def own_module(name: str):
+    """load_own, once (a library without memory: the stroke library)."""
+    return load_own(name, "shared")
+
+
 class LocalSkill:
     """Our reference skill (the toolkit-only hit: lowlevel/reference/hit.py; in a task solution/skill/hit.py) called in
     the player's own process: a library of the open reference's program, not a skill of the platform's."""
 
     def __init__(self, spec, tag="ref"):
-        import os
-        import sys
-        here = os.path.dirname(os.path.abspath(__file__))
-        for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
-            f = os.path.join(d, "hit.py")
-            if os.path.isfile(f):
-                break
-        else:
-            raise FileNotFoundError("hit.py: neither solution/skill nor lowlevel/reference")
-        self.mod = type(sys)(f"bv_open_hit_{tag}")          # a fresh module per player (its memory is its own)
-        self.mod.__file__ = f
-        with open(f) as fh:
-            exec(compile(fh.read(), f, "exec"), self.mod.__dict__)
+        self.mod = load_own("hit", tag)             # a fresh module per player (its memory is its own)
         self.spec = spec
 
     def call(self, fn, *args, state):
