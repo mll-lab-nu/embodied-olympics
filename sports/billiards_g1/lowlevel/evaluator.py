@@ -1,17 +1,16 @@
-"""billiards_g1's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
-evaluator), and the commands that build the low level's data:
+"""billiards_g1's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml
+[modes.low] evaluator), and the commands that build the low level's data. The official engineer task is open robot
+control ([modes.low] official = "open"): this skill contract is an OPTIONAL diagnostic (not scored), kept as the open
+sports keep theirs (framework/skilleval/declare.py asks for it in this tree):
 
 skill_spec()                  what every call of the skill gets as `spec`: the low-level seat's game spec
 platform()                    our implementation of shoot (the high level's: skill.plan on the true table, then its
                               closed loop StrokeController) as a low-level skill: the reference row of the API test
                               (in process; the evaluator hands it the true table, as the high level has it)
 api_case(case, skill)         one hidden request: the shot played as a ball-in-hand shot on the case's table, the
-                              skill's shoot() (it sees the table only in the cameras' tiles: shot_state) and step()
-                              through the low level (plugin.skill_stroke: the command's checks, the stroke stage with
-                              the skill's closed loop), measured at the tip-ball contact (the contract, skill_api.py)
-competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference, the camera images and /spec
-                              only), each shot made by the skill in the loop (plugin.SkillLayer): one rack of the
-                              eightball format against the scripted opponent of level COMPETITION_LEVEL, seed s
+                              skill's shoot() (it sees the table only in the cameras' tiles: shot_state) read by the
+                              low level (plugin.stroke_command), then the stroke stage with the skill's step() every
+                              30 ms as its closed loop (plugin.Loop), measured at the tip-ball contact (skill_api.py)
 
   python3 sports/billiards_g1/lowlevel/evaluator.py make-reference   copy the platform's skill and its data into
                                                                      lowlevel/reference/ (after the skill changed)
@@ -26,6 +25,8 @@ evaluation container it is /opt/robot/toolkit.toml).
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import math
 import os
 import shutil
@@ -49,26 +50,24 @@ from skilleval.sandbox import InProcessSkill, SkillError  # noqa: E402
 
 PLUGIN = str(SPORT_DIR / "plugin.py")
 SPORT = load_plugin(PLUGIN)
-P = type(SPORT).build.__globals__                     # the loaded plugin module's namespace (skill_stroke, ...)
+P = type(SPORT).build.__globals__                     # the loaded plugin module's namespace (stroke_command, ...)
 import eightball as E8  # noqa: E402  (the plugin's directory is on sys.path now)
 import skill as SK  # noqa: E402
 import skill_api  # noqa: E402
 import stage as ST  # noqa: E402
 
 CONTRACTS = skill_api.CONTRACTS
-COMPETITION_SEEDS = [1, 2, 3, 4]
-COMPETITION_LEVEL = 1                 # the tasks' setting (robot and mode rule 9: our reference wins it)
 CASE_SEED = 11                        # the draws of the API-test requests
 N_CASES, MAX_TRIED = 60, 100          # requests kept (hidden + public), drawn at most
 SPIN_DRAW = 0.4                       # spins drawn uniform in [-0.4, 0.4] (within the miscue limit)
-MAX_RETRIES = 50                      # competition test: the same shot asked this often without a stroke ends it (as
-                                      # core.local.MAX_REFUSED)
 REFERENCE_FILES = ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json")
 
 
 # ------------------------------------------------------------------ the hooks
 def skill_spec() -> dict:
-    spec = SPORT.skill_spec()
+    cfg = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=1, first="A", action_level="low",
+                      level=1)
+    spec = local.seat_spec(SPORT, cfg, "A", plugin=PLUGIN)
     if os.environ.get("RO_TOOLKIT"):                     # a local run: the seat's toolkit elsewhere than /opt/robot
         spec["toolkit"] = os.environ["RO_TOOLKIT"]
     return spec
@@ -111,32 +110,45 @@ def platform():
     return Platform()
 
 
-class Caller:
-    """An evaluator's skill (SkillProcess / InProcessSkill) as the skill in the loop's host (skilleval.inloop.InLoop's
-    interface, for plugin.SkillLayer and plugin.skill_stroke): an error or a time-out answers None."""
-    sha = None
-
-    def __init__(self, skill):
-        self.skill, self.last, self.errors = skill, {}, {}
-
-    def refresh(self, unit):
-        pass
-
-    def has(self, fn: str) -> bool:
-        return self.skill.has(fn)
-
-    def status(self) -> dict:
-        return {}
-
-    def call(self, fn: str, *args, state: dict, k: int = 0):
+def answers(skill):
+    """call(fn, *args, state=...) of an evaluator's skill (SkillProcess / InProcessSkill): an error or a time-out
+    answers None (the skill's counters keep them)."""
+    def call(fn, *args, state):
         try:
-            ret = self.skill.call(fn, *args, state=state)
-        except SkillError as e:
-            self.last = {"fn": fn, "ok": False, "error": str(e)[:600]}
-            self.errors[fn] = self.errors.get(fn, 0) + 1
+            return skill.call(fn, *args, state=state)
+        except SkillError:
             return None
-        self.last = {"fn": fn, "ok": True}
-        return ret
+    return call
+
+
+def skill_stroke(call, req: dict, pos: dict, state: dict, closed: bool):
+    """The stroke a skill makes of the shot `req` (the contract's fields) on the table `pos`: shoot(...) with `state`
+    (what the player sees: never the table's coordinates), its command read by the low level (plugin.stroke_command;
+    the request's bridge, placement and call), then the stroke run on the true table with the skill's step() as its
+    closed loop (closed: the skill has one; every 30 ms, the robot's own sensors). Returns (command, the stage's result,
+    the Loop); raises Refused if the skill gives no command the low level takes."""
+    ret = call("shoot", *[req.get(k) for k in skill_api.SHOOT.args], state=state)
+    if ret is None:
+        raise Refused("the skill gave no stroke")
+    if not isinstance(ret, dict) or ret.get("type", "stroke") != "stroke":
+        raise Refused("the skill's answer is not a stroke command (game spec: the low level)")
+    if ret.get("bridge", "hand") != req["bridge"]:
+        raise Refused(f"the skill's stroke uses the {ret.get('bridge', 'hand')} bridge, the shot the {req['bridge']}")
+    body = {k: v for k, v in ret.items() if k not in ("cue_x", "cue_y", "call", "updates", "clock_left_s")}
+    body.update({k: req[k] for k in ("cue_x", "cue_y", "call") if req.get(k) is not None})
+    cmd = P["stroke_command"](body)
+    plan = {k: cmd[k] for k in P["PLAN_KEYS"] if cmd.get(k) is not None}
+    loop = P["Loop"](plan, step=(lambda s: call("step", state=s)) if closed else None)
+    st = P["run_stroke"](pos, cmd["bridge"], dict(plan, stance=P["stance_rad"](cmd["stance"])), loop)
+    return cmd, st, loop
+
+
+def shot_view(pos: dict, aim_deg: float) -> dict:
+    """The observation's images of a table as the stroke finds it (plugin.view_job, drawn by Billiards.worker_call:
+    the top and sight tiles, the sight along the shot's aim) with the cameras and the tiles, as /observe gives them."""
+    key = hashlib.sha256(repr(sorted((k, tuple(v)) for k, v in pos.items())).encode()).hexdigest()
+    job, meta = P["view_job"](dict(pos), aim_deg % 360.0, key)
+    return {"image_png_b64": base64.b64encode(SPORT.worker_call(None, "render", job)["png"]).decode(), **meta}
 
 
 def table_of(case: dict) -> dict:
@@ -149,7 +161,7 @@ def shot_state(pos: dict, req: dict) -> dict:
     """What a skill gets at a case's shot (a ball-in-hand shot): the observation state a player has there and the
     cameras' tiles of the table (plugin.shot_view), never its coordinates."""
     return {"balls_on_table": [b for b in E8.OBJ_IDS if b in pos], "cue_ball_on_table": True,
-            "ball_in_hand": "anywhere", "step": 0, "observation": P["shot_view"](pos, req["aim_deg"])}
+            "ball_in_hand": "anywhere", "step": 0, "observation": shot_view(pos, req["aim_deg"])}
 
 
 def truthful(skill, pos: dict) -> None:
@@ -163,9 +175,8 @@ def api_case(case: dict, skill) -> dict:
     req = dict(case["request"])
     pos = table_of(case)
     truthful(skill, pos)
-    host = Caller(skill)
     try:
-        _, st, loop = P["skill_stroke"](host.call, req, pos, shot_state(pos, req), skill.has("step"))
+        _, st, loop = skill_stroke(answers(skill), req, pos, shot_state(pos, req), skill.has("step"))
     except Refused as e:
         return {"measured": False, "refused": 1, "fouls": 0, "speed": req["speed"], "why": str(e)[:300]}
     return measure(req, st, bool(st["refused"]) + len(loop.bad))
@@ -185,62 +196,6 @@ def measure(req: dict, st: dict, refused: int) -> dict:
                  spin_x_err=round(abs(st["a"] - req["spin_x"]), 5), spin_y_err=round(abs(st["b"] - req["spin_y"]), 5),
                  t_contact_s=round(st["t_contact_s"], 3))
     return m
-
-
-class _WithSkill:
-    """The sport with its low level lowered by one skill (the competition test)."""
-
-    def __init__(self, layer):
-        self.layer = layer
-
-    def __getattr__(self, k):
-        return getattr(SPORT, k)
-
-    def action_layer(self, level):
-        return self.layer if level == "low" else SPORT.action_layer(level)
-
-
-class _Patient:
-    """The reference player, stopped when the skill makes no stroke for the same shot MAX_RETRIES times."""
-
-    def __init__(self, player):
-        self.p, self.last, self.n = player, None, 0
-
-    def act(self, view):
-        n = view["state"].get("shot_number")
-        self.n = self.n + 1 if n == self.last else 0
-        self.last = n
-        if self.n >= MAX_RETRIES:
-            raise RuntimeError(f"no stroke for shot {n} after {MAX_RETRIES} requests")
-        return self.p.act(view)
-
-    def __getattr__(self, k):
-        return getattr(self.p, k)
-
-
-class _PlatformLayer(P["SkillLayer"]):
-    """SkillLayer for our in-process implementation: the true table of each shot handed to it first."""
-
-    def __init__(self, loops: dict, skill):
-        super().__init__(loops)
-        self.skill = skill
-
-    def lower(self, seat, cmd, prepared, match):
-        truthful(self.skill, match.g.table_for(match.decision(cmd)))
-        return super().lower(seat, cmd, prepared, match)
-
-
-def competition_match(skill, seed: int) -> dict:
-    """One rack (eightball format) against the scripted opponent of level COMPETITION_LEVEL: our reference player
-    decides each shot, the skill makes it (plugin.SkillLayer). Success: the rack won."""
-    cfg = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=seed, first="A",
-                      action_level="low", level=COMPETITION_LEVEL)
-    sport = _WithSkill(_PlatformLayer({"A": Caller(skill)}, skill))
-    players = {"A": _Patient(local.make_players(sport, cfg, {"A": "reference"}, plugin=PLUGIN)["A"])}
-    res = local.play(sport, cfg, players, plugin=PLUGIN)
-    ff = res["final_fields"]
-    return {"seed": seed, "success": int(res["winner"] == "A"), "ball_share": ff["ball_share"],
-            "shots": ff["our_shots"], "pots": ff["our_pots"], "fouls": ff["our_fouls"]}
 
 
 # ------------------------------------------------------------------ the data

@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.0.2"
+version = "1.0.3"
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue welded in the right hand, the bridge (the hand's V-guide or the rest) in the left"
@@ -20,9 +20,9 @@ optional = true                              # every tool but the joint interfac
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act stroke {stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m]} (game spec actions): where the robot stands (teleported there in its carry posture, /spec robot.carry) and its joint targets from there, one row of 29 per 10 ms control step, through the robot library's joint arbiter (bodies/control/arbiter.py); with the skill in the loop your stroke.py returns it and its step() returns plan updates {rows[, qd, tau, kp, kd]} every 30 ms (game spec skill_contract)",
-       "observe in the stroke (step()'s state): the robot's own sensors only: joint encoders q, joint speeds qd, motor torques tau, the pelvis IMU (imu_quat, imu_gyro), the control step and its time"]
-rate = "100 Hz: one row per 10 ms control step; a plan update every 30 ms at most (step()); the stroke at most 10 s (1000 rows)"
+api = ["act stroke {stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m, updates][, cue_x, cue_y][, call]} (game spec actions), one per turn: the whole stroke, open robot control: where the robot stands (teleported there in its carry posture, /spec robot.carry) and its joint targets from there, one row of 29 per 10 ms control step, through the robot library's joint arbiter (bodies/control/arbiter.py); updates [{k, rows[, qd, tau, kp, kd]}]: the plan from control step k on (a column left out keeps the plan in force's), decided before the stroke (nothing calls you during it)",
+       "rehearse: the stroke stage's run() moves the robot exactly as the match does, with its controller hook (controller.step(sensors) every controller.period steps: the robot's own sensors) and the measurement at the tip-ball contact; what your controller did there can be sent as updates"]
+rate = "100 Hz: one row per 10 ms control step; the stroke at most 10 s (1000 rows)"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, the first row from the carry posture's target",
           "qd within the speed limits, tau within the peak torques, kp and kd within the caps (body.toml [lowlevel])", "the stance: the carry posture there 1 cm clear of the table"]
 servo = "every 1 ms a joint's motor torque is kp (q_row - q) + kd (qd_row - qd) + tau_row, within its motor's torque-speed curve and peak torque (bodies/servo.py: Unitree's actuator model); no gravity compensation; /spec robot.control"
@@ -226,11 +226,11 @@ license = "the repository's"
 source = "bodies/unitree_g1/body.toml [limits], [motors], [lowlevel] (Unitree SDK and URDF g1_29dof_rev_1_0, the actuator model of unitree_rl_lab)"
 enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and the peak torque) and bodies/control/arbiter.py (plans: ranges, speed limits, continuity, gain caps), through the stroke stage (stage.check_plan, stage.run); a command they refuse is refused with the reason"
 
-[forbidden]                                  # the sport's core skill: the player develops it
-skills = ["shoot: our stroke skill, the high level's act {aim_deg, speed, spin_x, spin_y, bridge} (skill.py: plan, the reach models, the closed loop) - the player implements shoot itself"]
+[forbidden]                                  # no task skill: the player develops the stroke itself
+skills = ["shoot: our stroke skill, the high level's act {aim_deg, speed, spin_x, spin_y, bridge} (skill.py: plan, the reach models, the closed loop) - no task uses it; the player strokes with joint commands itself"]
 modules = ["skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "lowlevel/evaluator.py"]   # not in the seat
-develop = "shoot(aim_deg, speed, spin_x, spin_y, bridge, ...): seeing the balls in the camera tiles, where the G1 stands, the posture that lays the cue on the bridge along the aim, the stroke that meets the cue ball at the requested speed and tip offset, and its closed loop (step(): the robot's own sensors every 30 ms), touching no other ball"
-privileged = "no simulator handle and no coordinates: shoot sees the table only in the cameras' tiles (the cue ball at cue_x, cue_y when the request places it), step gets only the robot's own sensors; the true poses only in your own rehearsals"
+develop = "the whole stroke: seeing the balls in the camera images, where the G1 stands, the posture that lays the cue on the bridge along the aim, the stroke that meets the cue ball at the speed and tip offset you want, and the corrections decided before it (e.g. a closed loop rehearsed in the stroke stage), touching no other ball"
+privileged = "no simulator handle and no coordinates: the table only in the camera images; the true poses only in your own rehearsals"
 
 [boundary]
 # A check on the toolkit itself (rule 5), not a limit on your skill: the boundary baseline (the tools used

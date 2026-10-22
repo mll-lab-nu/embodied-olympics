@@ -134,66 +134,71 @@ seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
 
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
-action_levels = ["high", "low"]       # high: the shot and the bridge (ShootLayer: the platform's stroke skill);
-                                      # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets;
-                                      # with the skill in the loop SkillLayer: the shot, made by the seat's stroke.py)
+action_levels = ["low"]               # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets, plan updates);
+                                      # the high level (ShootLayer: the shot, the platform's stroke skill) has no task: it
+                                      # serves the platform's own players (the scripted opponent, the reference) and checks
 plays = ["program"]
 b9_test = "test_b9_every_hidden_request_feasible"   # robot and mode rule 2 (tests/test_lowlevel.py)
 
-[modes.high]                          # Agent as Athlete: the platform provides the skill API
-skills = ["shoot"]                    # the high level's act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge, ...}
-contract = "skill_api.py"             # CONTRACTS: the shot's fields, the measurement, the tolerances (framework/skilleval/contract.py)
-implementation = "plugin.py:ShootLayer"   # our implementation (skill.py): the reference row of the API test
-
-[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
-implements = ["shoot"]
+[modes.low]                           # Agent as Robotics Engineer: open robot control
+official = "open"                     # the official engineer task (the release plan): the program sends whole strokes itself,
+                                      # joints only; the skill contract below (implements, deliverable, cases, evaluator,
+                                      # reference, boundary, thresholds) is an OPTIONAL post-match diagnostic, not scored,
+                                      # kept as the open sports keep theirs (framework/skilleval/declare.py asks for it
+                                      # in this tree; drop it once declare accepts bare open control, g1tt2 b6ddcd5f2)
+oracle_class = "builtin_players:OpenReference"   # the camera Reference's decisions, each lowered by our reference library
+                                      # (lowlevel/reference/engineer.py: the toolkit only) to one rehearsed stroke
+open_note = "One action per turn is the whole stroke (`game spec` actions.stroke): where the robot stands, the bridge, its joint rows from the carry posture (10 ms each, at most 1000) with optional qd, tau, kp, kd, grip_m and plan updates at chosen control steps. Nothing calls you during the stroke: decide the corrections before it, e.g. by rehearsing it in the toolkit's stroke stage (/opt/robot/stage.py: run() moves the robot exactly as the match does, with a controller hook and the measurement at the tip-ball contact) and sending what your controller did there as `updates`. You see the table only in the camera images."
+implements = ["shoot"]                # (diagnostic) skill_api.py CONTRACTS
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["joint_interface", "stroke_stage", "grip", "kit_package", "g1_model", "g1_body", "g1_declaration",
          "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz", "g1_policy_license_unitree_rl_gym",
          "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
          "arbiter", "ik_library"]
-forbidden = ["shoot"]                 # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
-reference = "lowlevel/reference"      # the platform's stroke skill run on the toolkit alone (rule 4)
-boundary = "lowlevel/boundary"        # the right arm alone swung open loop (rule 5)
-reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
-thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
-[modes.low.deliverable]               # robot and mode rule 10
+forbidden = ["shoot"]                 # no task skill: no stroke skill, no reach models, no calibration is given
+evaluator = "lowlevel/evaluator.py"   # (diagnostic) hooks of framework/skilleval/evaluate.py (the API test)
+reference = "lowlevel/reference"      # our reference library (the toolkit only; private): the oracle's (engineer.py) and
+                                      # the diagnostic's reference skill (stroke.py)
+boundary = "lowlevel/boundary"        # (diagnostic) the right arm alone swung open loop (rule 5)
+reference_results = "lowlevel/reference_results.json"   # (diagnostic) platform / reference / boundary rows
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # (diagnostic) API-test success rates
+[modes.low.deliverable]               # (diagnostic, optional) robot and mode rule 10
 path = "/app/output/skill/stroke.py"
-functions = ["shoot"]                 # the skill's function in stroke.py (the act's type)
+functions = ["shoot"]                 # the skill's function in stroke.py (the high level's act type)
 signature = "shoot(aim_deg, speed, spin_x, spin_y, bridge, cue_x, cue_y, call, *, state, spec) -> one low-level stroke command {type: stroke, stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m]} or None"
 optional = ["step(*, state, spec) -> None or a plan update {rows[, qd, tau, kp, kd]} (called every 30 ms during the stroke with the robot's own sensors: the closed loop)"]
 allowed = "numpy, scipy, mujoco, the toolkit under /opt/robot (the stroke stage, the robot library, the IK library) and files inside /app/output/skill; module-level memory between the calls of one shot; state = for shoot what you see at the shot (your observation state and the cameras' tiles of the table, never its coordinates), for step the robot's own sensors only; spec = game spec at the low level; no network, no other files, no other processes"
-memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test,
-                                      # 4 seeds: lowlevel/evaluator.py COMPETITION_SEEDS; a rack takes ~2.5 min)
+memory = "per_case"                   # a fresh process per request
 time_limits_s = { load = 60, shoot = 120, step = 10 }
-[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases` (the image)
+[modes.low.cases]                     # (diagnostic) framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases` (the image)
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the request, the skill's state with the tiles, the true table)
 practice_path = "/opt/robot/shoot_cases_public.jsonl"
-
-[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; plugin.SkillLayer; tools/generate.py)
-skills = ["shoot"]                    # each shot is made by the player's own stroke.py (shoot, then step every 30 ms)
-step_every = 3                        # step() every 30 ms, in the stroke
-noop = { type = "noop" }              # a failed call: SkillLayer.lower adds the shot, played as a shot-clock foul (WPA 3.14,
-                                      # D16; plugin.BilliardsMatch.apply); a bare noop changes nothing
-cpus = 1                              # the seat's skill container
-memory = "2g"
-reference_class = "builtin_players:Reference"   # the in-loop oracle: the reference's shots, made by lowlevel/reference
-raw_rule = "at any time: every stroke is made by your stroke.py (send shoot)"
-state = "for shoot your observation state plus `observation` (the top and sight tiles as /observe draws them, image_png_b64 with tiles and cameras, of the table as the stroke finds it: the cue ball placed first with ball in hand; the sight along aim_deg), never the table's coordinates; for step the robot's own sensors only (step, t, q, qd, tau, imu_quat, imu_gyro)"
 
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the stroke stage, the robot library, the IK library
 files = { "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../_kit/grip.py", "/opt/robot/kit/__init__.py" = "../_kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot'); import stage; assert stage.legal_stance((-0.8, 1.0, 0.0), 'rest') is None\""]
-note = "Your toolkit is /opt/robot/toolkit.toml: the stroke stage itself (/opt/robot/stage.py: the stroke scene's MJCF, the cue and the bridges, the stance and plan checks, and a stroke run exactly as the match runs it, with its measurement), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the IK library bodies/control/kinematics.py). There is no stroke skill at this level: you develop shoot yourself (game spec skill_contract), and the match is graded as before"
+note = "Your toolkit is /opt/robot/toolkit.toml: the stroke stage itself (/opt/robot/stage.py: the stroke scene's MJCF, the cue and the bridges, the stance and plan checks, and a stroke run exactly as the match runs it, with its measurement), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the IK library bodies/control/kinematics.py). There is no stroke skill at this level: your program sends whole strokes with joint commands itself (open robot control)"
 
-[tracks]                              # the one track mapping (decided 10-21): the skill level serves Athlete, the joint level
-athlete = "high"                      # (the player's own stroke skill in the loop) Engineer
-engineer = "low"
+[tracks]                              # the one track mapping (fwspec decision 5): the joint level serves Engineer; no Athlete
+engineer = "low"                      # track (the release plan: Engineer only, open robot control; as tabletennis_g1)
+
+[termination]                         # finite bounds (framework/task/spec.py termination_bounds; derived from the rules):
+                                      # a unit is a shot; each player has at most 60 counted shots (D8) and the engine's void
+                                      # shots (D10) are bounded by 20 in a row per player, so at most 2 x 60 + 2 x 20 = 160
+max_units = 160
+max_unit_sim_s = 10                   # the stroke's time limit in MuJoCo (D16, the shot clock); the table runs on pooltool's
+                                      # event time, not stepped
+max_sim_s = 1600                      # 160 x 10 s
+max_platform_s = 800                  # duel: the service's own work on the players' shots, not on their clocks: at most 160
+                                      # strokes x 5 s (plan p95 1.2 s + stroke 1.6 s + pooltool and the images, with margin)
+
+[termination.eightball]
+max_platform_s = 2400                 # + the scripted opponent's turns: at most 80 shots x 20 s (its planning, perception
+                                      # and stroke) and 80 player strokes x 5 s
 
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn
@@ -225,7 +230,7 @@ groups = "on an open table you may hit any object ball except the 8 first, unles
 fouls = "after the break: the cue ball is potted; an object ball is driven off the table; no ball is hit; the first ball hit is not one you may hit first; after the first contact no ball is potted and no ball reaches a cushion; the robot, its cue or its bridge touches a ball before the stroke (WPA 3.6); no stroke reaches the cue ball within 10 s (WPA 3.14); with ball in hand above the head string, the first ball contacted lies above the head string and the cue ball had not crossed the head string before that contact. Balls potted on a foul stay down; after a foul the other player has ball in hand anywhere"
 eight_ball = "once your group is cleared you are on the 8 and call it into a pocket: you win by pocketing it in the called pocket on a legal shot; you lose if you pocket it before your group is cleared, in a pocket you did not call (or on a safety), on a foul, or drive it off the table"
 shot_limit = "60 shots each; a player who has used all 60 passes (ball in hand stays); when both have, the player with fewer balls left in its group wins (an open table counts as 7), then the player with more chess-clock time left"
-eightball_format = "one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-3 (`game spec` match.opponent_level). At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.15 degrees) plays no position (it takes the plain stroke of its best pot, never minding where the cue ball stops); level 2 (0.2 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot); level 3 (0.1 degrees) plays position and searches its safeties more widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
+eightball_format = "one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-4 (`game spec` match.opponent_level). Levels 1-3 are peers: they see what you see (the same top camera image, read by the reference player's perception) and the same robot strokes for them at the table they perceive. Level 4 is the BOSS, privileged: it reads the true positions, the platform's stroke plans on the true table, and it aims finer (0.05 degrees) and searches widely. Every level plays only strokes the robot can play. At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.15 degrees) plays no position (it takes the plain stroke of its best pot, never minding where the cue ball stops); level 2 (0.2 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot); level 3 (0.1 degrees) plays position and searches its safeties more widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
 duel_format = "seat A (player 0) against seat B (player 1); a coin toss drawn from the seed decides who breaks (FIRST_PLAYER if it falls 0, else the other player; `game spec` match.breaker and match.you_break say who)"
 observation = "the state: your group and the opponent's (open, solids, stripes; `(on the 8)` once cleared), the balls left in each group, the shots taken, the balls on the table by number, who broke (the coin toss in the duel), the shots since your last one (who, the call and whether it was made, the first ball hit, the balls potted and their pockets, fouls, the groups assigned, whether the cue ball was placed; no coordinates) and, on your turn, break_shot, ball_in_hand (none, above the head string, anywhere), on_the_8, call_required. One PNG of two camera tiles (observation.tiles): top (1120 x 640, fixed overhead 2.6 m above the table centre looking straight down; image right = +y, image down = +x) and sight (960 x 540, set up at the sight anchor, the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m), so that its pose gives only the cue ball's cell: an eye 0.75 m behind the anchor and 0.32 m above the cloth looking at the cloth 1.0 m ahead of it along the sighting direction; game observe '{\"aim\": DEG}' chooses it, default from the anchor towards the table centre; the cue stick is drawn along it through the cue ball in both views, and the cue ball appears within about 3.5 cm of the view's axis; with the cue ball off the table it looks from the head spot's cell). Both are ideal pinhole cameras with OpenCV axes; their poses and intrinsics are in the observation's `cameras`: p_cam = R_world_to_camera @ (p_world - position_world), u = fx x / z + cx, v = fy y / z + cy; a ball's image centre is the projection of its centre at z = R. Solids are coloured all over, the 8 black, stripes white with a coloured band; each object ball shows its number on a white disc; the cue ball is plain white"
 
@@ -279,6 +284,10 @@ test = "test_exploit_shot_clock"
 id = "E11"
 text = "a high-level stroke the robot cannot play (no legal stance reaches it, the bridge does not reach, a speed the backswing does not allow) is refused with the reason (HTTP 400) and changes nothing: the platform's skill cannot be asked for the impossible"
 test = "test_exploit_unplayable_stroke_refused"
+[[exploits]]
+id = "E12"
+text = "open robot control (the Engineer track, [modes.low] official = \"open\"): the low level is the whole stroke, one command per turn, checked before it is logged; a malformed stroke (an unknown field, a row of the wrong length, plan updates out of order or after the plan's end), an illegal stance (the carry posture within 1 cm of the table) and rows over the robot's limits (a joint outside its range, a joint faster than its limit from the carry posture, gains above the caps, more than 1000 rows) and a command over 1 MB of JSON (/spec robot.control) are refused (HTTP 400) and change nothing; the low /spec offers the stroke and no skill in the loop"
+test = "test_exploit_open_robot_control"
 
 [players]
 reference = "reference"
@@ -299,7 +308,7 @@ mirror = "exact"                      # swapping seats and the first order gives
 seeds = [1, 2, 3, 4, 7, 8, 9, 11]     # duel: 1, 3, 4 (both first orders); eightball: every level, the seed's coin toss
                                       # breaks: the player for 1, 2, 3, 4, the scripted opponent for 7, 8, 9, 11 (4 + 4;
                                       # the toss stream is keyed on the sport name, so billiards_g1 has other tosses than billiards)
-levels = [1, 2, 3]                    # all three pass the step-4 gates (docs/screening/billiards.md §6); the default
+levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (eightball.LEVELS); billiards: the three passed the step-4 gates; the default
                                       # (RCB_LEVEL unset) is level 1, the lowest official level
 first_any = true
 
@@ -325,19 +334,13 @@ stage_timeout_s = 7200                # stage 5's 200 truth racks per level take
 [golden]
 episodes = "golden"
 
-[[tasks]]
-format = "eightball"
-action_level = "high"
-track = "athlete"
-[[tasks]]
+[[tasks]]                             # Engineer only (the release plan; as tabletennis_g1); the ids the engineer tasks had
+id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one level would derive them without -lowlevel)
 format = "eightball"
 action_level = "low"
 track = "engineer"
 [[tasks]]
-format = "duel"
-action_level = "high"
-track = "athlete"
-[[tasks]]
+id = "billiards_g1-duel-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 track = "engineer"

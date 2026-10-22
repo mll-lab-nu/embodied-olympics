@@ -1,13 +1,13 @@
-"""billiards_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `shoot`, the same in both
-modes.
+"""billiards_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `shoot`.
 
-  high  Agent as Athlete: the act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge[, cue_x, cue_y][, call]} IS the
-        skill; the platform plays it with its stroke skill (skill.plan and its closed loop; plugin.ShootLayer)
-  low   Agent as Robotics Engineer: the player implements it from the toolkit (seat/toolkit.toml) at
-        /app/output/skill/stroke.py: shoot(aim_deg, speed, spin_x, spin_y, bridge, cue_x, cue_y, call, *, state, spec)
-        gives the stance and the first plan (a low-level stroke command), step(*, state, spec) is called every 30 ms
-        during the stroke with the robot's own sensors and gives plan updates (the closed loop); in a match the same
-        shoot act is played through the player's own file (the skill in the loop, plugin.SkillLayer)
+  high  the act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge[, cue_x, cue_y][, call]} IS the skill; the platform
+        plays it with its stroke skill (skill.plan and its closed loop; plugin.ShootLayer). No task uses it: it serves
+        the platform's own players (the scripted opponent, the reference) and checks
+  low   the official engineer task is open robot control (sport.toml [modes.low] official = "open": the player's
+        program sends whole strokes, plugin.StrokeLayer); this contract is its OPTIONAL post-match diagnostic, not
+        scored: a stroke.py at /app/output/skill with shoot(aim_deg, speed, spin_x, spin_y, bridge, cue_x, cue_y, call,
+        *, state, spec) -> a low-level stroke command, and step(*, state, spec) every 30 ms during the stroke with the
+        robot's own sensors -> plan updates (lowlevel/evaluator.py)
 
 This file is the contract's single source: the shot's fields (the high level's act schema is FIELDS: plugin.SCHEMA),
 what is measured, the tolerances and what counts as success (framework/skilleval/contract.py). The ranges come from the sport's
@@ -52,8 +52,8 @@ SHOOT = SkillContract(
     "grip_m, ext_m]} (game spec: the low level; the platform keeps the request's bridge, call and cue placement) or "
     f"None (nothing happens: the shot is not played); the optional step(*, state, spec) is called every {STEP_EVERY} "
     "control steps (30 ms) from the stroke's first row until it ends and returns None or a plan update {rows[, qd, "
-    "tau, kp, kd]}: the plan from that step on (it replaces the rest of the plan; a column left out holds its value "
-    "at that step), as the platform's own closed loop does",
+    "tau, kp, kd]}: the plan from that step on (it replaces the rest of the plan; a column left out keeps the plan in "
+    "force's own values), as the platform's own closed loop does",
     measured="the cue's state where its tip meets the cue ball (the stroke stage's measurement: pooltool's V0, phi, "
     "a, b, before the execution scatter), the request played as a ball-in-hand shot (the cue ball at cue_x, cue_y, "
     "the other balls as the case's table; the skill sees them only in the cameras' tiles) with the robot standing "

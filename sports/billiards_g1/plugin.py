@@ -3,11 +3,11 @@
 Everything below is billiards' except the stroke. Each shot the robot, teleported to a legal stance outside the table,
 bends and strokes in MuJoCo (stage.py); where its cue tip meets the cue ball the cue's state is measured (pooltool's
 V0, phi, theta, a, b) and pooltool plays the table from it (eightball.Game.shoot, through BilliardsMatch.execute).
-Two action levels (the skill API shoot: skill_api.py): high, the shot as in billiards plus the bridge, played by the
-platform's stroke skill (skill.py; ShootLayer); low, the stroke itself: the stance, the bridge and the robot's joint
-targets (the robot library's arbiter; StrokeLayer), or, with the skill in the loop (sport.toml [modes.low.inloop]), the
-shot as at the high level made by the seat's own stroke.py (SkillLayer: its shoot(), then its step() every 30 ms on the
-robot's own sensors; the command is logged with the closed loop's updates, so the match replays without the skill).
+The official task is the Engineer track's, open robot control (sport.toml [modes.low] official = "open"): the low
+level, the stroke itself as one command per turn (StrokeLayer: the stance, the bridge, the robot's joint targets
+through the robot library's arbiter and plan updates at given control steps; stroke_command). The high level (the shot
+as in billiards plus the bridge, played by the platform's stroke skill: skill.py; ShootLayer) has no task; it serves
+the platform's own players and checks.
 The scripted opponent strokes with the platform's skill too and plans only strokes the robot can play
 (eightball.REACH = skill.reachable). Both logs keep the command as sent: the skill is deterministic, so a replay
 plans the same stroke again.
@@ -40,8 +40,7 @@ for the break (breaker(): core.rng stream "coin_toss"; both formats since billia
 """
 from __future__ import annotations
 
-import base64
-import hashlib
+import json
 import math
 import os
 import sys
@@ -73,14 +72,14 @@ import eightball as E8  # noqa: E402
 import render  # noqa: E402
 import skill  # noqa: E402
 import stage  # noqa: E402
-from core.observe import filter_fields  # noqa: E402
 from core.rng import stream  # noqa: E402
-from core.spec import load, whitelist  # noqa: E402
+from core.spec import load  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.REACH = skill.reachable                          # the scripted opponent plans only strokes the robot can play
+E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.V_RANGE = (E8.V_RANGE[0], max(skill.speed_cap(b) for b in skill.BRIDGES))   # the robot's fastest stroke
 REVISION = "billiards_g1-1"             # copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
@@ -95,6 +94,7 @@ BRIDGE = SCHEMA["shoot"]["bridge"]
 PLACE_AND_CALL = {k: SCHEMA["shoot"][k] for k in ("cue_x", "cue_y", "call")}
 STROKE_S = 10.0                                 # the stroke's time (stage.run's cap_s): no contact by then is a foul
 MAX_STROKE_ROWS = int(STROKE_S * 100)           # a plan's rows (10 ms each) are at most the stroke's time
+MAX_STROKE_BYTES = 1_000_000                    # a stroke command's JSON (compact) at most: an action, and the logs
 GRIP_RANGE = (0.1, round(stage.CUE_LEN - stage.TIP_R - 0.02, 4))   # m behind the dome centre: the hand on the cue
 LOW_SCHEMA = {"stroke": {
     "stance": {"type": "vector", "len": 3, "unit": "m, m, deg",
@@ -106,7 +106,8 @@ LOW_SCHEMA = {"stroke": {
              "doc": f"the robot's joint targets, one row of {stage.NJ} (/spec robot.joints order) per 10 ms control "
                     f"step from the carry posture, at most {MAX_STROKE_ROWS} rows (sent to the robot library's joint "
                     f"arbiter as plans of at most {stage.MAX_ROWS}; its range, speed and continuity checks: a refused "
-                    "plan ends the stroke)"},
+                    "plan ends the stroke); a plan that ends holds its last row. The whole command is at most "
+                    f"{MAX_STROKE_BYTES} bytes of JSON"},
     "qd": {"type": "matrix", "default": None, "unit": "rad/s", "doc": "optional joint speed targets, the rows' shape"},
     "tau": {"type": "matrix", "default": None, "unit": "N m",
             "doc": "optional joint torque feed-forward, the rows' shape (within the peak torques)"},
@@ -120,15 +121,34 @@ LOW_SCHEMA = {"stroke": {
     "ext_m": {"type": "number", "default": 0.0, "unit": "m",
               "doc": f"the cue's add-on extender, one of {list(stage.EXTENDERS)}"},
     "updates": {"type": "list", "default": None,
-                "doc": "the closed loop as recorded (the skill in the loop writes it): [{k, rows[, qd, tau, kp, kd]}], "
-                       "each a plan update applied at control step k of the stroke (k a multiple of "
-                       f"{skill_api.STEP_EVERY}): the plan from that step on (step()'s answer)"},
+                "doc": "optional plan updates [{k, rows[, qd, tau, kp, kd]}] at rising control steps k (1 <= k, at "
+                       "or before the end of the plan in force): from step k the plan is the update's rows (the plan "
+                       "in force then ends with them and holds its last row, until the next update); a column the "
+                       "update leaves out keeps the plan in force's own values; k + its rows <= "
+                       f"{MAX_STROKE_ROWS}. An update supersedes the plan from its k on, so each part needs its rows "
+                       "only up to the next update's k. Decided before the stroke (one command per turn: no "
+                       "callback during it); the robot's own rehearsal in the toolkit's stage (stage.run's controller) "
+                       "gives the same stroke"},
     **PLACE_AND_CALL}}
 TILES = [{"camera": "top", "x": 0, "y": 0, "width": render.TOP["size"][0], "height": render.TOP["size"][1]},
          {"camera": "sight", "x": render.TOP["size"][0], "y": 0, "width": render.SIGHT["size"][0],
           "height": render.SIGHT["size"][1]}]
 BALL_IN_HAND = {None: None, "kitchen": "above the head string (y < L/4)", "anywhere": "anywhere"}
 _VIEWS: OrderedDict = OrderedDict()     # rendered observations (state, aim) -> PNG, a small cache
+
+
+def perceived(pos: dict) -> dict:
+    """The table a peer opponent sees: the player's own top camera image of it (render.py), read by the reference
+    player's perception (builtin_players.perceive): the cue ball and the numbered balls it finds, where it finds them."""
+    import builtin_players as bp
+    bp.set_table({"pockets": {k: {"centre_xy": [float(c[0]), float(c[1])], "radius": float(E8.TABLE.pockets[k].radius)}
+                              for k, c in E8.POCKETS.items()}})
+    cam = render.top_camera()
+    seen = bp.perceive(render.render(cam, pos), render.camera_info(cam, "top"), [k for k in pos if k != "cue"])
+    out = {k: (float(v[0]), float(v[1])) for k, v in seen["balls"].items()}
+    if seen["cue"] is not None:
+        out["cue"] = (float(seen["cue"][0]), float(seen["cue"][1]))
+    return out
 
 
 def breaker(cfg) -> str:
@@ -196,8 +216,6 @@ class BilliardsMatch(MatchBase):
             self.player = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
         self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
-        self._rehearsed = None                               # (stroke_key, stage result): the skill in the loop's
-                                                             # run of the command apply() plays next (never state)
         if self.single:
             self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
 
@@ -240,24 +258,20 @@ class BilliardsMatch(MatchBase):
 
     def execute(self, p: int, pos: dict, dec: dict) -> dict:
         """eightball.Game.execute: the robot's stroke in MuJoCo (stage.run) -> the cue at contact. Low level: the
-        player's stance and joint targets, with the closed loop's updates as recorded (run_stroke; the skill in the
-        loop has just run this stroke: its result is taken as it is); high level and the scripted opponent: the
+        player's stance and joint targets with its plan updates (run_stroke); high level and the scripted opponent: the
         platform's skill (the opponent takes the hand bridge where it reaches, else the rest; a stroke neither can
         play fouls on the shot clock)."""
-        if dec.get("no_stroke"):
-            return {"contact": False, "no_stroke": dec["no_stroke"]}
         if dec["type"] == "stroke":
             bridge, plan = dec["bridge"], dec["plan"]
-            done, self._rehearsed = self._rehearsed, None
-            st = done[1] if done is not None and done[0] == stroke_key(pos, bridge, plan) else \
-                run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
+            st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
             return dict(st, bridge=bridge, stance=plan["stance"])
         bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
+        seen = dec.get("view") or pos                        # a peer opponent strokes at the table it perceives
         plan, bridge, why = None, bridges[0], None
         for b in bridges:
-            d = dec if dec.get("bridge") else dict(dec, speed=min(dec["speed"], skill.max_speed(pos, dec["aim_deg"], b)))
+            d = dec if dec.get("bridge") else dict(dec, speed=min(dec["speed"], skill.max_speed(seen, dec["aim_deg"], b)))
             try:                                         # (the opponent's speed within what this stroke allows)
-                plan, bridge = self.planned(pos, d, b), b
+                plan, bridge = self.planned(seen, d, b), b
                 break
             except skill.Infeasible as exc:
                 why = why or str(exc)
@@ -272,12 +286,7 @@ class BilliardsMatch(MatchBase):
         g = self.g
         if g.done or self.to_move() != seat:
             raise Refused("it is not your turn", 409)
-        if cmd["type"] == "noop" and "shot" not in cmd:      # a bare noop (the framework's): nothing happens
-            return {"rejected": cmd.get("why") or "no stroke"}
-        if cmd["type"] == "noop":                            # the skill in the loop gave no stroke: the shot is played
-            dec = dict(self.decision(cmd["shot"]), no_stroke=cmd.get("why") or "no stroke")   # as a shot-clock foul
-        else:
-            dec = self.decision(cmd)
+        dec = self.decision(cmd)
         err = g.check(self.player[seat], dec)
         if err:
             raise Refused(err, 409 if err == "it is not your turn" else 400)
@@ -459,16 +468,6 @@ def view_job(pos: dict, phi: float, key) -> tuple[dict, dict]:
             {"sight_aim_deg": round(phi, 3), "cameras": cams, "tiles": TILES})
 
 
-def shot_view(pos: dict, aim_deg: float) -> dict:
-    """What a skill sees of the table at its shot: the observation's images of the table as the stroke finds it (the
-    cue ball placed first with ball in hand), the sight camera along the shot's aim, with the cameras and the tiles
-    ({image_png_b64, sight_aim_deg, cameras, tiles}, as /observe gives them); no coordinates."""
-    phi = aim_deg % 360.0
-    key = hashlib.sha256(repr(sorted((k, tuple(v)) for k, v in pos.items())).encode()).hexdigest()
-    job, meta = view_job(dict(pos), phi, key)
-    return {"image_png_b64": base64.b64encode(SPORT.worker_call(None, "render", job)["png"]).decode(), **meta}
-
-
 def rules_check(match, seat, cmd) -> None:
     """The rules of the moment (eightball.Game.check) for the seat on turn (a request out of turn is refused by
     apply, 409)."""
@@ -538,8 +537,9 @@ class StrokeLayer(ShootLayer):
     """The low level: the stroke itself (stroke_command: LOW_SCHEMA). The stance (checked: on the floor outside the
     table, the carry posture touching nothing), the bridge, the joint targets from the carry posture (the robot
     library's arbiter checks: the joint ranges, the speed limits, the first row from the carry posture, the gain caps;
-    stage.check_plan), the grip and the extender, the closed loop's recorded updates, and the shot's placement and
-    call as at the high level (the rules of the moment). Whatever the rows do is played: where the cue tip meets the
+    stage.check_plan), the grip and the extender, the plan updates, and the shot's placement and call as at the high
+    level (the rules of the moment). The open robot control of the Engineer track: one command per turn is the whole
+    stroke, decided before it (no callback during it). Whatever the rows do is played: where the cue tip meets the
     cue ball, the cue's state goes to pooltool; a ball touched first or no contact in time is a foul
     (eightball.stroke_fault)."""
     level = "low"
@@ -548,6 +548,11 @@ class StrokeLayer(ShootLayer):
         return LOW_SCHEMA
 
     def parse(self, seat, body, match, ctx):
+        size = len(json.dumps(body, separators=(",", ":"))) if isinstance(body, dict) else 0
+        if size > MAX_STROKE_BYTES:
+            raise Refused(f"the stroke is {size} bytes of JSON, at most {MAX_STROKE_BYTES}: send each part only as far "
+                          "as it is used (an update supersedes the plan from its k on; a plan that ends holds its "
+                          "last row), a gain that does not change as one row")
         cmd = stroke_command(body)
         cmd["clock_left_s"] = ctx.get("clock_left_s")
         rules_check(match, seat, cmd)
@@ -555,8 +560,7 @@ class StrokeLayer(ShootLayer):
 
 
 PLAN_KEYS = ("rows", "qd", "tau", "kp", "kd", "grip_m", "ext_m", "updates")   # a stroke command's plan (decision)
-UPDATE_KEYS = ("rows", "qd", "tau", "kp", "kd")                               # a plan update's (step()'s answer)
-MAX_UPDATES = MAX_STROKE_ROWS // skill_api.STEP_EVERY
+UPDATE_KEYS = ("rows", "qd", "tau", "kp", "kd")                               # a plan update's
 
 
 def stroke_command(body) -> dict:
@@ -584,7 +588,7 @@ def stroke_command(body) -> dict:
         if cmd["ext_m"] not in stage.EXTENDERS:
             raise Refused(f"ext_m must be one of {list(stage.EXTENDERS)}")
     if body.get("updates") is not None:
-        cmd["updates"] = updates_of(body["updates"])
+        cmd["updates"] = updates_of(body["updates"], len(cmd["rows"]))
     for k in ("cue_x", "cue_y"):
         if k in body:
             cmd[k] = _floats(k, body[k], ())
@@ -616,30 +620,23 @@ def plan_update(body, max_rows: int) -> dict:
     return out
 
 
-def updates_of(raw) -> list:
-    """The recorded closed loop of a stroke command (raises Refused; Loop.record's form): at rising control steps k,
-    each a multiple of the loop's period (skill_api.STEP_EVERY), the plan from k on for n rows, each column given as
-    runs [[count, [29 differences from the plan in force]], ...] (a column left out: the plan in force's own)."""
-    if not isinstance(raw, list) or len(raw) > MAX_UPDATES:
-        raise Refused(f"updates must be a list of at most {MAX_UPDATES} plan updates")
+def updates_of(raw, n: int) -> list:
+    """A stroke command's plan updates (raises Refused): [{k, rows[, qd, tau, kp, kd]}] (plan_update's terms) at rising
+    control steps k >= 1, each at or before the end of the plan in force (n rows: the command's, then k + an update's
+    rows; a plan that ends holds its last row until then), k + its rows <= MAX_STROKE_ROWS."""
+    if not isinstance(raw, list) or len(raw) > MAX_STROKE_ROWS:
+        raise Refused(f"updates must be a list of at most {MAX_STROKE_ROWS} plan updates")
     out, last = [], 0
     for u in raw:
-        k, n = (u.get("k"), u.get("n")) if isinstance(u, dict) else (None, None)
-        if not (_int(k) and _int(n) and k > last and k % skill_api.STEP_EVERY == 0 and 1 <= n <= MAX_STROKE_ROWS - k):
-            raise Refused(f"each update needs a control step k > {last}, a multiple of {skill_api.STEP_EVERY}, and a "
-                          f"length n with k + n <= {MAX_STROKE_ROWS}")
-        if set(u) - {"k", "n", *UPDATE_KEYS}:
-            raise Refused(f"an update holds k, n and runs of {list(UPDATE_KEYS)}")
-        rec = {"k": k, "n": n}
-        for c in UPDATE_KEYS:
-            if c in u:
-                runs = u[c]
-                if not isinstance(runs, list) or not all(isinstance(r, list) and len(r) == 2 and _int(r[0])
-                                                         and r[0] >= 1 for r in runs) or sum(r[0] for r in runs) != n:
-                    raise Refused(f"update at step {k}: {c} must be runs [[count, row], ...] covering its {n} rows")
-                rec[c] = [[r[0], _floats(c, r[1], (stage.NJ,), digits=7)] for r in runs]
-        out.append(rec)
-        last = k
+        k = u.get("k") if isinstance(u, dict) else None
+        if not _int(k) or not last < k <= n:
+            raise Refused(f"each update needs a control step k with {last} < k <= {n} (after the last update, at or "
+                          "before the end of the plan in force)")
+        if set(u) - {"k", *UPDATE_KEYS}:
+            raise Refused(f"an update holds k and {list(UPDATE_KEYS)}")
+        p = plan_update(u, MAX_STROKE_ROWS - k)
+        out.append({"k": k, **p})
+        last, n = k, k + len(p["rows"])
     return out
 
 
@@ -653,17 +650,15 @@ def stance_rad(stance) -> list:
 
 
 class Loop:
-    """stage.run's controller of a low-level stroke: every STEP_EVERY control steps the plan update for that step,
-    either from a skill's step() (live: step(sensors) -> its answer, read by plan_update; an answer that is not one,
-    or one past the plan's end, is kept in `bad` and changes nothing) or from the recorded updates (a stroke command's
-    `updates`: the replay). An update is kept (`updates`) as its differences from the plan in force, run-length coded
-    within RUN_TOL (a column that does not change is left out), and what is applied is that record, decoded: the
-    live run and the replay apply the same plan, bit for bit. stage.run's own rule for a column the answer leaves
-    out: it holds its value at the update's step. The plan in force is tracked as stage.run tracks it."""
-    period = skill_api.STEP_EVERY
-    RUN_TOL = 1e-7                                    # rad (rad/s, N m, gains): a run's rows differ this much at most
+    """stage.run's controller of a low-level stroke: the plan updates at their control steps, either the command's own
+    (`updates`: a stroke as sent, and as a replay plays it) or a skill's step() answers (`step`, every `every` control
+    steps: the post-match diagnostic, lowlevel/evaluator.py; an answer that is no plan update, or one past the plan's
+    end, is kept in `bad` and changes nothing). An update gives the plan from its step on; a column it leaves out keeps
+    the plan in force's own values. The plan in force is tracked as stage.run tracks it, and every column it has is
+    given to stage.run explicitly (so stage.run's own rule for a column left out never applies)."""
+    period = 1
 
-    def __init__(self, plan: dict, step=None, updates=()):
+    def __init__(self, plan: dict, updates=(), step=None, every: int = skill_api.STEP_EVERY):
         n = len(plan["rows"])
 
         def full(v, default=None):
@@ -672,69 +667,40 @@ class Loop:
         kp, kd = stage.READY_GAINS                    # stage.run's gains of a plan without its own
         self.force = {"rows": full(plan["rows"]), "qd": full(plan.get("qd")), "tau": full(plan.get("tau")),
                       "kp": full(plan.get("kp"), kp), "kd": full(plan.get("kd"), kd)}
-        self.live, self.at = step, {int(u["k"]): u for u in updates}
-        self.updates, self.bad = [], []
+        self.at = {int(u["k"]): u for u in updates}
+        self.live, self.every, self.bad = step, int(every), []
 
     def step(self, sensors):
         k = int(sensors["step"])
         if self.live is None:
-            rec = self.at.get(k)
+            u = self.at.get(k)
         else:
+            if k % self.every:
+                return None
             ret = self.live(sensors)
             if ret is None:
                 return None
             try:
-                if k >= len(self.force["rows"]):
-                    raise Refused("the plan has ended: an update comes before its last row")
-                rec = self.record(k, plan_update(ret, MAX_STROKE_ROWS - k))
+                if k > len(self.force["rows"]):
+                    raise Refused("the plan has ended: an update comes at or before its end")
+                u = plan_update(ret, MAX_STROKE_ROWS - k)
             except Refused as exc:
                 self.bad.append(f"step {k}: {exc}")
                 return None
-            self.updates.append(rec)
-        return None if rec is None else self.apply(rec)
+        return None if u is None else self.apply(k, u)
 
-    def _ref(self, c: str, k: int, n: int):
-        f = self.force[c]
-        return None if f is None else f[np.minimum(np.arange(k, k + n), len(f) - 1)]
-
-    def record(self, k: int, new: dict) -> dict:
-        """An update (plan_update's) as its differences from the plan in force, run-length coded."""
-        n = len(new["rows"])
-        rec = {"k": k, "n": n}
+    def apply(self, k: int, u: dict) -> dict:
+        """The plan from step k on (every column in force, explicit), now the plan in force."""
+        n, out = len(u["rows"]), {}
         for c in UPDATE_KEYS:
-            ref = self._ref(c, k, n)
-            if new.get(c) is not None:
-                val = np.broadcast_to(np.asarray(new[c], float), (n, stage.NJ))
-            elif ref is None:
+            f = self.force[c]
+            if u.get(c) is not None:
+                val = np.broadcast_to(np.asarray(u[c], float), (n, stage.NJ))
+            elif f is None:
                 continue
             else:
-                val = np.broadcast_to(self.force[c][min(k, len(self.force[c]) - 1)], (n, stage.NJ))
-            d = val - (0.0 if ref is None else ref)
-            if ref is not None and not d.any():
-                continue
-            runs = []
-            for row in d:
-                if runs and np.abs(row - runs[-1][1]).max() <= self.RUN_TOL:
-                    runs[-1][0] += 1
-                else:
-                    runs.append([1, row])
-            rec[c] = [[m, np.round(row, 7).tolist()] for m, row in runs]
-        return rec
-
-    def apply(self, rec: dict) -> dict:
-        """The plan from the record's step on (every column in force, explicit), now the plan in force."""
-        k, n, out = rec["k"], rec["n"], {}
-        for c in UPDATE_KEYS:
-            ref = self._ref(c, k, n)
-            if c in rec:
-                d = np.concatenate([np.tile(np.asarray(row, float), (m, 1)) for m, row in rec[c]])
-                val = d if ref is None else ref + d
-            elif ref is None:
-                continue
-            else:
-                val = ref
-            head = self.force[c][:k] if self.force[c] is not None else np.zeros((k, stage.NJ))
-            self.force[c] = np.vstack([head, val])
+                val = f[np.minimum(np.arange(k, k + n), len(f) - 1)]
+            self.force[c] = np.vstack([f[:k] if f is not None else np.zeros((k, stage.NJ)), val])
             out[c] = val
         return out
 
@@ -744,100 +710,6 @@ def run_stroke(pos: dict, bridge: str, plan: dict, loop: Loop) -> dict:
     return stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
                      kd=plan.get("kd"), cap_s=STROKE_S, tau=plan.get("tau"), grip_m=plan.get("grip_m"),
                      ext_m=plan.get("ext_m", 0.0), controller=loop)
-
-
-def stroke_key(pos: dict, bridge: str, plan: dict) -> str:
-    """The identity of a low-level stroke on a table (execute takes the skill in the loop's run of the same one)."""
-    raw = repr((sorted((k, tuple(v)) for k, v in pos.items()), bridge, sorted(plan.items())))
-    return hashlib.sha256(raw.encode()).hexdigest()
-
-
-def skill_stroke(call, req: dict, pos: dict, state: dict, closed: bool):
-    """The low-level stroke a skill makes of the shot `req` (the contract's fields) on the table `pos`: shoot(...)
-    with `state` (what the player sees: never the table's coordinates), its command read by the low level
-    (stroke_command; the request's bridge, placement and call), then the stroke run on the true table with the
-    skill's step() as its closed loop (closed: the skill has one; it gets the robot's own sensors), its updates kept
-    in the command. call(fn, *args, state=...) -> the skill's answer, None on an error. Returns (command, the stage's
-    result, the Loop); raises Refused if the skill gives no command the low level takes."""
-    ret = call("shoot", *[req.get(k) for k in skill_api.SHOOT.args], state=state)
-    if ret is None:
-        raise Refused("the skill gave no stroke")
-    if not isinstance(ret, dict) or ret.get("type", "stroke") != "stroke":
-        raise Refused("the skill's answer is not a stroke command (game spec: the low level)")
-    if ret.get("bridge", "hand") != req["bridge"]:
-        raise Refused(f"the skill's stroke uses the {ret.get('bridge', 'hand')} bridge, the shot the {req['bridge']}")
-    body = {k: v for k, v in ret.items() if k not in ("cue_x", "cue_y", "call", "updates", "clock_left_s")}
-    body.update({k: req[k] for k in ("cue_x", "cue_y", "call") if req.get(k) is not None})
-    cmd = stroke_command(body)
-    plan = {k: cmd[k] for k in PLAN_KEYS if cmd.get(k) is not None}
-    loop = Loop(plan, step=(lambda s: call("step", state=s)) if closed else None)
-    st = run_stroke(pos, cmd["bridge"], dict(plan, stance=stance_rad(cmd["stance"])), loop)
-    if loop.updates:
-        cmd["updates"] = loop.updates
-    return cmd, st, loop
-
-
-class SkillLayer(ShootLayer):
-    """The low level with the skill in the loop (sport.toml [modes.low.inloop], framework/skilleval/inloop.py): the program
-    sends the shot as at the high level (shoot; a raw stroke is refused, 409) and the seat's own stroke.py makes the
-    stroke (skill_stroke: shoot(...) with the seat's observation and the cameras' tiles of the table as the stroke
-    finds it, never its coordinates, then step() every 30 ms with the robot's own sensors); the low-level command is
-    logged with its closed loop's updates, so the match replays without the skill (execute takes this run's result).
-    The skill is reloaded at a shot if its files changed. A failed call, no command or one the low level refuses
-    lowers to noop: the shot is a shot-clock foul (WPA 3.14, D16: the robot did not stroke; the reply says why), so a
-    broken skill cannot stall the match. The turn protocol: the world waits for every call."""
-    level = "low"
-
-    def __init__(self, loops: dict):
-        super().__init__()
-        self.loops = loops                             # seat -> skilleval.inloop.InLoop
-        self.allowed = whitelist(DECL)
-
-    def parse(self, seat, body, match, ctx):
-        if isinstance(body, dict) and body.get("type", "shoot") != "shoot":
-            raise Refused("skill in the loop: the stroke is played through your own stroke.py; send shoot with the "
-                          "fields of game spec skill_contract", 409)
-        return super().parse(seat, body, match, ctx)
-
-    def check_stroke(self, cmd, match) -> None:
-        """No platform skill here: the seat's own skill decides what it plays."""
-
-    def lower(self, seat, cmd, prepared, match):
-        loop, info = self.loops.get(seat), {"skill": "shoot", "ok": False}
-        if loop is None:
-            return {"type": "noop", "why": "no skill in the loop for this seat", "shot": shot_fields(cmd)}, info
-        loop.refresh(match.g.k)
-        k = match.k
-        dec = match.decision(cmd)
-        pos = match.g.table_for(dec)
-        state = {**filter_fields(match.observe(seat), self.allowed)[0], "step": k,
-                 "observation": shot_view(pos, cmd["aim_deg"])}
-        call = lambda fn, *args, state: loop.call(fn, *args, state=state, k=k)    # noqa: E731
-        info["sha256"] = loop.sha
-        try:
-            low, st, run = skill_stroke(call, cmd, pos, state, loop.has("step"))
-        except Refused as exc:
-            failed = loop.last if loop.last.get("fn") == "shoot" and not loop.last.get("ok") else {}
-            why = str(failed.get("error") or exc)[:400]
-            return {"type": "noop", "why": why, "shot": shot_fields(cmd)}, {**info, "skill_failed": True, "error": why}
-        low["clock_left_s"] = cmd.get("clock_left_s")
-        match._rehearsed = (stroke_key(pos, low["bridge"], match.decision(low)["plan"]), st)
-        return low, {**info, "ok": True, "replans": len(run.updates), "bad_updates": run.bad[:3] or None}
-
-    def reply(self, seat, cmd, info, match):
-        loop = self.loops.get(seat)
-        sk = {k: info[k] for k in ("skill", "ok", "skill_failed", "error", "sha256", "replans", "bad_updates")
-              if info.get(k) is not None}
-        if loop is not None:
-            st = loop.status()
-            sk["status"] = {"sha256": st.get("sha256"), "loaded": st.get("loaded"), "load_error": st.get("load_error"),
-                            "step_errors": loop.errors.get("step", 0)}
-        if "rec" not in info:
-            return {"rejected": info.get("rejected") or info.get("error"), "skill": sk}
-        return {**super().reply(seat, cmd, info, match), "skill": sk}
-
-    def summary(self) -> dict:
-        return {seat: loop.summary() for seat, loop in self.loops.items()}
 
 
 def _floats(name, v, shape, max_rows=None, digits=6):
@@ -880,19 +752,12 @@ def robot_spec() -> dict:
         "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in skill.BRIDGES},
         "control": {"rate_hz": 100, "max_rows": stage.MAX_ROWS, "arbiter": "bodies/control/arbiter.py (ranges, "
                     "speed limits, continuity from the target in force, gain caps)", "stroke_time_limit_s": STROKE_S,
-                    "stroke_rows_max": MAX_STROKE_ROWS, "step_every": skill_api.STEP_EVERY},
+                    "stroke_rows_max": MAX_STROKE_ROWS, "stroke_json_max_bytes": MAX_STROKE_BYTES},
     }
-
-
-def shot_fields(cmd: dict) -> dict:
-    """The shot of a command without its stroke: what a noop is played as (its placement and call)."""
-    return {k: v for k, v in cmd.items() if k in ("type", "aim_deg", "speed", "spin_x", "spin_y", "bridge", "cue_x",
-                                                   "cue_y", "call", "clock_left_s")}
 
 
 class Billiards:
     name, protocol, revision, source_dirs, workers = "billiards_g1", "turn", REVISION, [HERE], ()
-    _inloop = None                                  # the skill in the loop's layer (None: not built; False: none)
 
     def build(self, cfg):
         return BilliardsMatch(cfg)
@@ -901,29 +766,9 @@ class Billiards:
         if level == "high":
             return ShootLayer()
         if level == "low":
-            return self.inloop_layer() or StrokeLayer()
-        raise ValueError("billiards_g1 has two action levels: high (the shot) and low (the stroke)")
-
-    def inloop_layer(self):
-        """The skill in the loop (sport.toml [modes.low.inloop], framework/skilleval/inloop.py) when the task names a seat's skill
-        (RCB_SKILL_INLOOP_<seat>), else None: SkillLayer, each seat's shots made by its own stroke.py."""
-        if self._inloop is None:
-            from skilleval.inloop import layer_from_env
-            self._inloop = False                    # while it is built, the spec it takes sees the plain low level
-            env = dict(os.environ, RCB_SKILL_INLOOP_TIMING="free")     # turns: the world waits for every call
-            il = layer_from_env(StrokeLayer(), skill_api.CONTRACTS, DECL, spec=self.skill_spec,
-                                control_dt=stage.BODY.dt, environ=env)
-            self._inloop = SkillLayer(il.loops) if il is not None else False
-        return self._inloop or None
-
-    def skill_spec(self) -> dict:
-        """What a skill call gets as `spec`, in a match and in the API test (lowlevel/evaluator.py): the game spec at
-        the low level (its actions: the stroke command the skill returns)."""
-        from core import local
-        from core.sport import MatchConfig
-        cfg = MatchConfig(sport=self.name, format="eightball", seats=("A",), seed=1, first="A", action_level="low",
-                          level=1)
-        return local.seat_spec(self, cfg, "A", plugin=os.path.join(HERE, "plugin.py"))
+            return StrokeLayer()
+        raise ValueError("billiards_g1 has two action levels: low (the stroke: the Engineer track) and high (the shot: "
+                         "the platform's own players)")
 
     def worker_call(self, obj, kind, job):
         """Draw a camera job (BilliardsMatch.camera_job): the top and sighting views of render.py, one PNG of two
@@ -952,7 +797,11 @@ class Billiards:
         match = {"type": "8-ball, one rack", "format": cfg.format, "solids": list(E8.SOLIDS),
                  "stripes": list(E8.STRIPES), "max_shots_each": E8.MAX_SHOTS, "you_break": m.g.breaker == p}
         if m.single:
+            boss = E8.LEVELS[m.mt.level].get("boss", False)
             match.update(opponent="scripted computer opponent", opponent_level=m.mt.level,
+                         opponent_kind=("BOSS: privileged (the true positions, the platform's stroke on the true "
+                                        "table, a finer aim, the wide search)" if boss else
+                                        "peer: it sees your top camera image and strokes at the table it perceives"),
                          breaker="you" if m.g.breaker == 0 else "opponent",
                          first_player_rule="a coin toss drawn from the seed decides who breaks (it replaces the lag of "
                                            "WPA 1.2): you if it falls 0, else the scripted opponent")
@@ -963,9 +812,11 @@ class Billiards:
                                            "WPA 1.2): FIRST_PLAYER if it falls 0, else the other player")
         lo = DECL["modes"]["low"]
         low = cfg.action_level == "low"
-        contract = skill_api.SHOOT.describe(lo["deliverable"] if low else None)   # the skill API (both levels)
+        contract = skill_api.SHOOT.describe(lo["deliverable"] if low else None)   # low: the optional diagnostic
         if low:
             contract["practice_requests"] = lo["cases"]["practice_path"]
+            contract["optional"] = ("not scored: a post-match diagnostic of a stroke.py you may leave in "
+                                    "/app/output/skill (open robot control: your program strokes through /act)")
         return {
             "simulator": "the stroke: MuJoCo 3.3.7 (the robot library's Unitree G1); the table: pooltool 0.6.0 "
                          "(event-based billiards physics) from the cue's measured state at contact",
@@ -974,13 +825,16 @@ class Billiards:
             **({"toolkit": lo["toolkit_path"]} if low else {}),
             "rules": "WPA Rules of Play, effective 2025-09-15, 8-Ball (with the deviations listed in the instructions)",
             "match": match,
-            "action": {"shoot": {"aim_deg": "cue direction in the table plane, degrees counter-clockwise from +x",
-                                 "speed": f"cue stick speed at impact, m/s, in [{E8.V_RANGE[0]}, {E8.V_RANGE[1]}]",
-                                 "spin_x, spin_y": f"tip offset in ball radii, sqrt(x^2+y^2) <= {E8.SPIN_MAX}",
-                                 "cue_x, cue_y": "ball in hand only: where to place the cue ball first (optional)",
-                                 "call": ("every shot after the break (not the break): BALL:POCKET with a ball you may "
-                                          f"hit first and a pocket of {list(E8.POCKET_IDS)}, e.g. 3:rc or 8:lt; or "
-                                          "safety")},
+            "action": {**({"stroke": "one command per turn is the whole stroke (actions.stroke: the stance, the "
+                                     "bridge, the joint rows, optional plan updates), decided before it: no callback "
+                                     "during the stroke; the cue's state where its tip meets the cue ball is the "
+                                     "shot (D18)"} if low else
+                          {"shoot": {"aim_deg": "cue direction in the table plane, degrees counter-clockwise from +x",
+                                     "speed": f"cue stick speed at impact, m/s, in [{E8.V_RANGE[0]}, {E8.V_RANGE[1]}]",
+                                     "spin_x, spin_y": f"tip offset in ball radii, sqrt(x^2+y^2) <= {E8.SPIN_MAX}"}}),
+                       "cue_x, cue_y": "ball in hand only: where to place the cue ball first (optional)",
+                       "call": ("every shot after the break (not the break): BALL:POCKET with a ball you may hit first "
+                                f"and a pocket of {list(E8.POCKET_IDS)}, e.g. 3:rc or 8:lt; or safety"),
                        "execution_scatter_sigma": E8.EXEC_SIGMA,
                        "execution_scatter_on": "the cue's measured state where its tip meets the cue ball (D18)"},
             "table": {"playing_surface": {"x": [0.0, round(E8.W, 4)], "y": [0.0, round(E8.L, 4)]},

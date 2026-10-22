@@ -37,6 +37,7 @@ as BALL:POCKET; with no pot, a firm full hit on the nearest such ball (a cushion
 import base64
 import io
 import math
+import os
 
 import numpy as np
 from PIL import Image
@@ -79,7 +80,9 @@ def set_robot(spec: dict) -> None:
 
 
 def _stroke_bin(cue, phi: float) -> tuple:
-    r = ROBOT["reach"]
+    r = ROBOT.get("reach")
+    if not r:                                     # no reach table: 5 cm cells and 5 degree directions
+        return round(cue[0] / 0.05), round(cue[1] / 0.05), int(round((phi % 360.0) / 5.0)) % 72
     i = min(range(len(r["x_m"])), key=lambda k: abs(r["x_m"][k] - cue[0]))
     j = min(range(len(r["y_m"])), key=lambda k: abs(r["y_m"][k] - cue[1]))
     return i, j, int(round((phi % 360.0) / r["dir_deg"])) % len(r["dirs_deg"])
@@ -90,14 +93,14 @@ def bridge_for(cue, phi: float, balls: dict) -> str | None:
     nearly every stroke), else the rest; None if neither, if another ball lies in that bridge's boxes (the shot's frame:
     the cue ball at the origin, x along the shot, y to its left) or if the service refused that stroke at this shot.
     Without a reach table: the rest."""
+    if cue is None:
+        return None
+    if _stroke_bin(cue, phi) in REFUSED:
+        return None
     r = ROBOT.get("reach")
     if not r:
         return "rest"
-    if cue is None:
-        return None
     i, j, d = _stroke_bin(cue, phi)
-    if (i, j, d) in REFUSED:
-        return None
     c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
     local = [((q[0] - cue[0]) * c + (q[1] - cue[1]) * s, -(q[0] - cue[0]) * s + (q[1] - cue[1]) * c)
              for q in balls.values()]
@@ -956,7 +959,7 @@ class Greedy:
         """The decision as the robot can play it (robot_shot), remembering the stroke for a refusal."""
         cue = (dec["cue_x"], dec["cue_y"]) if "cue_x" in dec else table["cue"]
         out = robot_shot(dec, cue, table["balls"])
-        self.tried = _stroke_bin(cue, out["aim_deg"]) if ROBOT.get("reach") and cue is not None else None
+        self.tried = _stroke_bin(cue, out["aim_deg"]) if cue is not None else None
         return out
 
     def review(self, reply):
@@ -972,6 +975,59 @@ class Reference(Greedy):
 
     def review(self, reply):
         return "reference player: " + (self.plan or "shot recorded"), "reference player: planned pot or safety next"
+
+
+class OpenReference(Reference):
+    """Open robot control (the engineer task: sport.toml [modes.low] official = "open", oracle_class): the camera
+    Reference's decisions, each lowered to one whole stroke command by our reference library from the toolkit only
+    (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table perceived in
+    the top camera image; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
+    the recorded plan updates). A decision the library finds no stroke for counts as refused (the Reference decides
+    again, as after a refusal); after TRIES of them the shot is the carry posture held at a legal stance (a shot-clock
+    foul), so the match never stalls."""
+    TRIES = 12
+
+    def __init__(self, spec, seat, seed=0, skill_dir=None):
+        super().__init__(spec, seat, seed)
+        self.spec, self.seen = spec, None
+        self.eng = engineer_library(skill_dir)
+        self.SK = self.eng.library(spec, os.path.dirname(self.eng.__file__))
+
+    def table(self, view) -> dict:
+        self.seen = super().table(view)
+        return self.seen
+
+    def act(self, view):
+        body = None
+        for _ in range(self.TRIES):
+            body = super().act(view)                 # the same shot asked again counts the last one as refused
+            shot = {k: body[k] for k in ("cue_x", "cue_y", "call") if k in body}
+            cue = (body["cue_x"], body["cue_y"]) if "cue_x" in body else self.seen["cue"]
+            if cue is None:
+                continue
+            pos = {**self.seen["balls"], "cue": (float(cue[0]), float(cue[1]))}
+            cmd, _ = self.eng.stroke(self.SK, pos, body["aim_deg"], body["speed"], body.get("spin_x", 0.0),
+                                     body.get("spin_y", 0.0), body["bridge"])
+            if cmd is not None:
+                return {**cmd, **shot}
+            REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the Reference decides again without it
+        return {**self.eng.hold(self.spec, body["bridge"]), **{k: body[k] for k in ("cue_x", "cue_y", "call")
+                                                                 if k in body}}
+
+
+def engineer_library(skill_dir=None):
+    """Our reference library for open robot control (sport.toml [modes.low] reference: a task's solution/skill, the
+    simulator's lowlevel/reference): its engineer.py."""
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = [skill_dir] if skill_dir else [os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")]
+    d = next((c for c in cands if os.path.isfile(os.path.join(c, "engineer.py"))), None)
+    if d is None:
+        raise FileNotFoundError(f"no engineer.py in {cands}")
+    spec = importlib.util.spec_from_file_location("billiards_g1_engineer", os.path.join(d, "engineer.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class NoSafety(Reference):
@@ -1033,7 +1089,7 @@ class BlindRobot:
         cam = next(c for c in obs["cameras"] if c["name"] == "top")
         cue = perceive(top_image(obs), cam, st.get("balls_on_table")).get("cue") or HEAD_SPOT
         out = robot_shot(body, cue, {})
-        self.tried = _stroke_bin(cue, out["aim_deg"]) if ROBOT.get("reach") else None
+        self.tried = _stroke_bin(cue, out["aim_deg"])
         return {k: (_r6(v) if isinstance(v, float) else v) for k, v in out.items()}
 
 
