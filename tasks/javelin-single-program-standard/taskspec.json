@@ -43,10 +43,13 @@
    "truth": false
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_npc",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "npc"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",

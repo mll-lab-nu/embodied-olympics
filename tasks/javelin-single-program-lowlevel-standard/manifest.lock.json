@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:785097cc0ed9de8e501308302afa4699d9a6c0f98ae7412f0756e92c887fa7cf",
+   "digest": "sha256:fa7476b0d5ffc4aa6421320e78ab9c7cb095bba4548723dbd6ad4201cb3cbb07",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:1df350d2534840c2b36dfcbcbef138a5796adf747ee01a7d4901e8702206d5f7",
+   "digest": "sha256:17ca0362bc6931fd92843d73ed7f2377c100c493ce1fd23b81f5040e6a6c285d",
    "ref": "javelin-judge@javelin-13"
   },
   "official_runtime": {
@@ -14,9 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "digest": "sha256:e5bdc421809cd7f02009e17f4976182868023dca499b6443db10ea0446fe7449",
    "in": "seat_runtime",
-   "ref": "none"
+   "ref": "javelin-practice@javelin-13"
+  },
+  "practice_npc": {
+   "digest": "sha256:9c9abe164567d43376a26bf236b024c3f5d93083b29e41083c0516c587ea5c91",
+   "in": "official_runtime",
+   "ref": "javelin-practice-npc@javelin-13"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -29,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d67bc27b9528474c2595da7fe60b275fb5c3cc2164111e210dd7618dd07679b1",
+   "digest": "sha256:266a89c8282f9468887907d8e27669f40eaff8649d609ad8ec17868546627f02",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0121a896447c07130eb5a1ce1a281ec0f6ae948b0ad3aa0afd31e3ec9d85944f",
+   "digest": "sha256:861c23cd9f7450ef7ceb02b5acc42f7f2a3b50955a2062892c6aec03021fa2b0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +48,12 @@
    "ref": "javelin-toolkit@javelin-13"
   },
   "world_decl": {
-   "digest": "sha256:bc12b4ce14db344b4d97733e64e4447401d23e324964014b58d25797d43dd412",
+   "digest": "sha256:fc3d121ffc92764b96f8f880fe1425d6ccbe12664e9534d9ccafe81b739039dc",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-13"
   },
   "world_plugin": {
-   "digest": "sha256:2412ee123aa97af61ac09bf97243218f63ea095c10be45f621acd8e87612aa6b",
+   "digest": "sha256:d1dcdec7b31414bd519057965ccf68965bcd59c5092d799fed8b60235e310d8b",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-13"
   }
@@ -59,12 +64,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e29ff1ac50d1f5bb2f7f8da530402ce4cbd56083864d008463c61b4a617a02fa",
+  "digest": "sha256:e3153afc2f27f251929d4aed98836fa94ac4b880be94aa6479d70f0bed42c2d5",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:ce24bcfde95febd0a4758d5b81961a759ea2c07f0683127c2ca05824df6a5adc",
+   "digest": "sha256:11c37c747fe84d285b30f188b350ff76ff26868ebdef258128ae40312d1a8860",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
@@ -106,8 +111,8 @@
     "why": "no seat pool ([pool]): the player container's own limits"
    },
    {
-    "path": "practice",
-    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+    "path": "practice.package",
+    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -122,7 +127,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:1bf7688f747f4122aedb18b65447ecd99e8d31d919647da114de09ba313fb007",
+   "source": "sha256:44314b121083ad8b14bda434c7993b33c6e7312aadbb2ca2f8a1b8d3aeca8d27",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -131,7 +136,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:de117e634d38499612f8f9ba2b983efe2649a9da1f4ea43c40a886694e2c1511",
+  "digest": "sha256:0f26cf756080a03490a4042af18372544f96a27dde563e1e7aebfc62333821d8",
   "path": "taskspec.json"
  }
 }

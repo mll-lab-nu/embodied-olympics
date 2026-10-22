@@ -80,12 +80,18 @@
    "core/",
    "renderers/",
    "sports/javelin/lowlevel/cases/public.jsonl",
+   "sports/javelin/plugin.py",
    "sports/javelin/seat/robot_only.xml",
    "sports/javelin/seat/thrower.xml",
-   "sports/javelin/seat/toolkit.toml"
+   "sports/javelin/seat/toolkit.toml",
+   "sports/javelin/skill_api.py",
+   "sports/javelin/sport.toml",
+   "sports/javelin/techniques.json",
+   "sports/javelin/throws.json"
   ],
   "deny": [
    "sports/javelin/builtin_players.py",
+   "sports/javelin/grade.py",
    "sports/javelin/lowlevel/boundary/throw.py",
    "sports/javelin/lowlevel/cases/hidden.jsonl",
    "sports/javelin/lowlevel/evaluator.py",
