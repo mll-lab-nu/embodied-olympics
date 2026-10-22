@@ -64,7 +64,7 @@ _service_defaults()
 S = DECL["spec"]
 REVISION = DECL["sport"]["revision"]
 WIND_POLES = [[-4.0, 5.5, 3.6], [4.0, 5.5, 3.6]]         # in the far free zone, the socks above the net
-SIDELINE = {"name": "sideline", "pos": [0.0, -6.5, 3.4], "lookat": [0.0, 0.0, 0.9], "fovy_deg": 64.0,
+SIDELINE = {"name": "sideline", "pos": [0.0, -10.0, 7.5], "lookat": [0.0, 1.0, 1.6], "fovy_deg": 56.0,
             "width": 480, "height": 270}
 AREA = (9.5, 6.0)                                            # m: |x|, |y| within the boards (the free zone: 3.5 m
                                                              # beyond the end lines, 3 m beyond the sidelines)

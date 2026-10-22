@@ -77,11 +77,11 @@ NAME = "BEACH VOLLEYBALL"                        # the only text in the venue
 
 
 def variant() -> str:
-    """The scene variant: RO_SCENE_VARIANT, else sport.toml [scene] variant, else arena."""
+    """The scene variant: RO_SCENE_VARIANT, else sport.toml [scene] variant, else outdoor."""
     v = os.environ.get("RO_SCENE_VARIANT")
     if not v:
         with open(os.path.join(HERE, "sport.toml"), "rb") as f:
-            v = (tomllib.load(f).get("scene") or {}).get("variant", "arena")
+            v = (tomllib.load(f).get("scene") or {}).get("variant", "outdoor")
     if v not in VARIANTS:
         raise ValueError(f"scene variant {v!r}: one of {VARIANTS}")
     return v

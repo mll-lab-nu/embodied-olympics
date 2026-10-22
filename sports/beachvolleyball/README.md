@@ -2,16 +2,19 @@
 
 A real-time sport on the v0.2 framework. Two Unitree G1s a side of the robot library (`bodies/unitree_g1`: Unitree's
 motor curves and limits), each driven only through the library's joint-group arbiter with FALCON's released policy
-walking its legs, on a children's-size 2 v 2 court, 6 x 3.05 m with a 1.60 m net (the G1 is the size of a 9-year-old;
-the net just above its stretch height; the court as short as a walking G1 can defend, D7). The ball (0.21 kg, with
-drag, in the match's wind) meets palms and bodies (of their effective mass at the contact; the robot gets the opposite
-impulse) and the net by an impulse law outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves
-it (`world.py` carry: the toss).
+walking its legs, on a 12 x 6 m court with a 2.24 m net (the women's beach net) and the official ball (0.27 kg). The
+official court is 16 x 8 m (net 2.43 m for men, 2.24 m for women, ball 260-280 g); receiving sets our size (D7): a G1
+serves legally on courts up to 16 x 8 m and attacks over 2.43 m, but two G1s reach 96 % of the legal services only on
+12 x 6 m (with our simulated running policy's 3 m/s2 and 0.75 m/s sideways; 86 % with Unitree's figures). The ball
+(with drag, in the match's wind) meets palms and bodies (of their effective mass at the contact: 0.34-0.66 kg for a
+palm in a stroke, 5-12 kg with a wrist on its stop; the robot gets the opposite impulse) and the net by an impulse law
+outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves it (`world.py` carry: the toss). The
+scene is an outdoor centre court by the sea (`scenery.py`; an indoor arena for robustness tests).
 
 **Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
 crossing space, in and out, the 5 s service from the service zone (a second service after a fault, D10), the service
-order; a service rises at least 4 m and comes down past the service line, 1.5 m from the net (D12). One set to 15 (2
+order; a service rises at least 4 m and comes down past the service line, 3 m from the net (D12). One set to 15 (2
 ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11): no fault; a robot not up within
 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
 1-3). Duel: two coaches. Team: one seat per robot with a team channel.
