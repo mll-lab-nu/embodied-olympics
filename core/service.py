@@ -270,7 +270,7 @@ class Service(Views, PhaseRules):
         salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
         self.hidden = ({"seed": int(cfg.seed), "salt": salt,
                         "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
-        self.ep = Episode(self.data / "episode.jsonl")
+        self.ep = Episode(self.data / "episode.jsonl", background=True)   # the world thread never waits for the disk
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
@@ -485,6 +485,8 @@ class Service(Views, PhaseRules):
 
     def finalize(self):
         try:
+            if not self.ep.flush(timeout=float(self.setting("RO_REPLAY_TIMEOUT_S"))):   # every row in the file first
+                raise RuntimeError("the episode writer did not flush in time")
             subprocess.run([sys.executable, "-m", "core.episode", self.plugin, str(self.data)], check=True,
                            timeout=float(self.setting("RO_REPLAY_TIMEOUT_S")), cwd=ROOT.parent,
                            stdout=subprocess.DEVNULL)
@@ -503,6 +505,7 @@ class Service(Views, PhaseRules):
                 w.lock.release()
         if self.setting("RCB_RENDER_VIDEO") == "1":      # after graded-ready: spectators only, never an error
             try:
+                self.ep.flush(timeout=60)
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
                                timeout=float(self.setting("RCB_VIDEO_TIMEOUT_S")), cwd=ROOT.parent,
                                stdout=subprocess.DEVNULL)
