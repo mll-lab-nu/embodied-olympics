@@ -148,6 +148,9 @@ open_note = "Timing: a batch of joints acts (one per robot) takes effect at the 
 slowdown = 10                         # the legacy default (RCB_SLOWDOWN; official: match 1, 2, 5, 10; duel and team 10)
 start_timeout_s = 1800
 ready_timeout_s = 600                 # every review, every format (300 up to soccer-2v2-4: the screening's first model duel ended incomplete when neither seat answered a goal review within 300 s)
+replay_timeout_s = 3600               # the fresh-process replay of a whole match (64 700 control steps; at the Engineer level
+                                      # ~165 000 joint acts): the 600 s default timed out in the Engineer smoke of 2026-10-21
+                                      # (host-3 at load 25-50), voiding the match
 
 [seat.low]                            # the low action level's toolkit (seat/toolkit.toml): the robot-only model, the robot-only simulator and its motor model, the released walking policy
 files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/t1_robot_only.xml" = "seat/t1_robot_only.xml", "/opt/robot/lib/t1_sim.py" = "seat/lib/t1_sim.py", "/opt/robot/lib/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/lib/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/lib/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/lib/bodies/booster_t1/body.toml" = "../../bodies/booster_t1/body.toml", "/opt/robot/lib/t1_walk.py" = "seat/lib/t1_walk.py", "/opt/robot/lib/t1_walk_policy.npz" = "seat/lib/t1_walk_policy.npz" }
