@@ -41,8 +41,14 @@ VMAX, VLAT, WMAX = 0.7, 0.35, 0.9          # slower than the reference player (0
 SHOOT_M = 9.0                               # the in-walk kick within this distance of the goal, else the push (4.5 m and 0.55 m/s: 0 goals in 4 matches against L1)
 PUSH_AHEAD, PUSH_SIDE = 0.97, 0.15          # the push: ball this far ahead and this far to the right of the trunk
 STEP_AHEAD, STEP_SIDE = 0.62, 0.16          # the in-walk kick: line up this far behind, on the kicking foot's line
+CORNER_M, CORNER_Y = 6.5, 0.8              # within this of the goal it aims at a corner (y = +-0.8) away from the keeper
 KICK_TOL = (0.25, 0.3)                      # how close to its kick spot (m, rad) it starts the in-walk kick (the kick
                                             # itself waits for a step that reaches the ball: a loose line-up kicks more)
+ATT_KEEP_M = 0.5                            # the attacker keeps its role until a teammate is this much nearer the ball
+APPROACH_V = 0.5                            # the speed of the last 0.4 m to the kick spot
+_TUNE = __import__("os").environ.get("RO_NPC_TUNE")   # screening only (screen/npc_strength.py variants): JSON constants
+if _TUNE:
+    globals().update({k: (tuple(v) if isinstance(v, list) else v) for k, v in __import__("json").loads(_TUNE).items()})
 COLOURS = {"A": "blue", "B": "red"}
 
 
@@ -191,6 +197,8 @@ class Practice:
         self.rr = 0
         self.last = {}
         self.stats = {"views": 0, "ball_seen": 0, "acts": 0, "kicks": 0, "push": 0, "step": 0}
+        self.still = None                                     # (ball estimate, since t): the game-stuck guard
+        self.att = None
 
     # ------------------------------------------------------------------ perception
     def perceive(self, obs, now):
@@ -223,7 +231,8 @@ class Practice:
     def walk_to(self, st, tgt, face=None, vmax=VMAX):
         p = np.array([st["pose"]["x"], st["pose"]["y"]])
         yaw = st["pose"]["yaw"]
-        tgt = np.array([np.clip(tgt[0], -self.L - 0.5, self.L + 0.5), np.clip(tgt[1], -self.Wd + 0.2, self.Wd - 0.2)])
+        # in front of both goal lines (a robot against the posts or the net for 5 s is removed: leaving the field)
+        tgt = np.array([np.clip(tgt[0], -self.L + 0.3, self.L - 0.4), np.clip(tgt[1], -self.Wd + 0.2, self.Wd - 0.2)])
         e = tgt - p
         dist = float(np.hypot(*e))
         heading = math.atan2(e[1], e[0]) if dist > 0.4 or face is None else face
@@ -249,6 +258,12 @@ class Practice:
         p = np.array([st["pose"]["x"], st["pose"]["y"]])
         yaw = st["pose"]["yaw"]
         goal = np.array([self.L, 0.0])
+        if float(np.hypot(*(goal - ball))) < CORNER_M:          # near the goal: a corner, away from its keeper
+            keepers = [o for o in self.opps if o[0] > self.L - 1.5 and abs(o[1]) < 1.6]
+            side = -1.0 if ball[1] > 0 else 1.0                    # the far post by default
+            if keepers:
+                side = -1.0 if keepers[0][1] > 0 else 1.0
+            goal = np.array([self.L, side * CORNER_Y])
         u = goal - ball
         dist_goal = float(np.hypot(*u))
         u = u / max(dist_goal, 1e-6)
@@ -262,7 +277,7 @@ class Practice:
             spot = ball - STEP_AHEAD * u + STEP_SIDE * left    # the right foot's line
             if np.hypot(*(spot - p)) < KICK_TOL[0] and abs(_wrap(face - yaw)) < KICK_TOL[1]:
                 return {"type": "kick", "style": "step", "power": 1.0, "v": [0.45, 0.0, 0.0]}
-            return self.walk_to(st, spot, face, vmax=0.5 if np.hypot(*(spot - p)) < 0.4 else VMAX)
+            return self.walk_to(st, spot, face, vmax=APPROACH_V if np.hypot(*(spot - p)) < 0.4 else VMAX)
         spot = ball - PUSH_AHEAD * u + PUSH_SIDE * left
         if np.hypot(*(spot - p)) < 0.12 and abs(_wrap(face - yaw)) < 0.15:
             return {"type": "kick", "style": "push", "power": 1.0}
@@ -290,10 +305,20 @@ class Practice:
                     out[r] = self.walk_to(rs[r], self.ready_spot(r, gc.get("kicking_team") == "us"), face=0.0)
             return out
         ball = self.ball[0] if self.ball is not None and t - self.ball[1] < MEMORY_S else None
+        if ball is not None:                                 # the local game stuck (a still ball for 10 s with a
+            if self.still is None or float(np.hypot(*(ball - self.still[0]))) > 0.4:   # robot within 1 m): step off
+                self.still = (np.array(ball, float), t)
+        else:
+            self.still = None
+        stuck = self.still is not None and t - self.still[1] > 7.0
         field = [r for r in self.robots if r != self.keeper and not rs[r].get("penalized") and not rs[r].get("fallen")]
         att = None
         if ball is not None and field:
-            att = min(field, key=lambda r: (float(np.hypot(rs[r]["pose"]["x"] - ball[0], rs[r]["pose"]["y"] - ball[1])), r))
+            dist = {r: float(np.hypot(rs[r]["pose"]["x"] - ball[0], rs[r]["pose"]["y"] - ball[1])) for r in field}
+            att = min(field, key=lambda r: (dist[r], r))
+            if self.att in dist and dist[self.att] <= dist[att] + ATT_KEEP_M:
+                att = self.att                               # hysteresis: no swapping of roles near a tie
+            self.att = att
         for r in self.robots:
             st = rs[r]
             if r == self.keeper:
@@ -310,6 +335,10 @@ class Practice:
                 continue
             if ball is None:
                 out[r] = {"type": "walk", "v": [0.0, 0.0, 0.5]}
+            elif stuck and float(np.hypot(st["pose"]["x"] - ball[0], st["pose"]["y"] - ball[1])) < 1.2:
+                p = np.array([st["pose"]["x"], st["pose"]["y"]])
+                away = (p - ball) / max(float(np.hypot(*(p - ball))), 1e-6)
+                out[r] = self.walk_to(st, ball + 1.5 * away)
             elif r == att:
                 out[r] = self.attack(st, ball)
             else:
