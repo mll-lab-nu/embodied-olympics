@@ -13,10 +13,14 @@
                        (/spec geometry scoop_reach), facing it, and scoops it crouching, the fielder nearest first
                        covers the bag, and the holder (stood up) runs the ball there when it is close, else turns to
                        the coverer and throws it, the coverer's glove waiting on the throw's path
-  SkillReference  the low level's in-loop oracle: the Reference's pitches and swings sent as skill calls, lowered by
-             the seat's own pitch.py in the simulator (the skill in the loop, framework/skilleval/inloop.py).
+  OpenReference  the low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the
+             Reference's decisions as raw commands from its own program, its pitches and swings made in its own
+             process by our toolkit-only reference skills (lowlevel/reference/pitch.py; in a task solution/skill)
+  SkillReference  the skill in the loop's oracle (a diagnostic): the Reference's pitches and swings sent as skill
+             calls, lowered by the seat's own pitch.py in the simulator (framework/skilleval/inloop.py).
   Random     random moves, swings and pitches (a check policy).
-No simulator import: this file runs in the player's container (numpy + Pillow only).
+No simulator import: this file runs in the player's container (numpy + Pillow; the open reference's skills: numpy,
+mujoco and the toolkit).
 """
 from __future__ import annotations
 
@@ -325,6 +329,7 @@ class Reference:
         self.stage = None
         self.fresh()
         self.view_s = VIEW_S
+        self.swing_s = SWING_S          # its swing's time from start to contact (the open reference's: its own)
         self.t_prev = None
 
     def fresh(self):
@@ -404,11 +409,11 @@ class Reference:
             hit = hit if meet is not None else None
             if hit is not None:
                 t_c = meet[0]
-                if t_c - t - SWING_S[1] > 1.5 * self.view_s and len(self.pitch_fl.pts) < 4:
+                if t_c - t - self.swing_s[1] > 1.5 * self.view_s and len(self.pitch_fl.pts) < 4:
                     return None         # another view still leaves the swing its time
             else:                       # not seen enough yet: the pitch's time to the plate as before
                 t_c = self.t_rel + (float(np.mean(self.flights)) if self.flights else (RUBBER_X - ZONE_X) / 7.25)
-                if t_c - t > SWING_S[0]:
+                if t_c - t > self.swing_s[0]:
                     return None
             self.swung = True
             if hit is None:
@@ -582,6 +587,81 @@ class SkillReference:
         a = self.ref.act(view)
         if a is None or a["type"] in ("pitch", "swing"):
             return a
+        if a["type"] == "move":
+            return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],
+                    **({"face": a["face"]} if "face" in a else {})}
+        return None
+
+
+class LocalSkill:
+    """Our reference skills (the toolkit-only pitch and swing: lowlevel/reference/pitch.py; in a task solution/skill/
+    pitch.py) called in the player's own process: a library of the open reference's program, not a skill of the
+    platform's."""
+
+    def __init__(self, spec, tag="ref"):
+        import os
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+            f = os.path.join(d, "pitch.py")
+            if os.path.isfile(f):
+                break
+        else:
+            raise FileNotFoundError("pitch.py: neither solution/skill nor lowlevel/reference")
+        self.mod = type(sys)(f"bb_open_pitch_{tag}")      # a fresh module per player (its memory is its own)
+        self.mod.__file__ = f
+        with open(f) as fh:
+            exec(compile(fh.read(), f, "exec"), self.mod.__dict__)
+        self.spec = spec
+
+    def call(self, fn, *args, state):
+        f = getattr(self.mod, fn, None)
+        return None if f is None else f(*args, state=state, spec=self.spec)
+
+
+def entity_of(body, role):
+    """A skill's command (or batch) for robot `role`."""
+    if body is None:
+        return None
+    if body.get("type") == "batch":
+        return {**body, "cmds": [{**c, "entity": role} for c in body["cmds"]]}
+    return {**body, "entity": role}
+
+
+OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before its table's contact time: its rows joining
+                                        # from the arms' targets, and its command's way to the world
+
+
+class OpenReference:
+    """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's decisions
+    as raw commands from its own program: its pitches and swings made in its own process by our reference skills
+    (LocalSkill: joint plans from the toolkit, at the platform's gains, the hand's opening) and sent as plan commands
+    from their control step (k0), its moves as walk_plan goals (the walker, an optional service: the world's
+    navigation walks it); its scoops, gloves, stands and throws dropped, as the skill in the loop's oracle did (its
+    fielders go to the ball and cover first)."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
+        self.skill = LocalSkill(spec, f"{seat}_{id(self)}")
+        ts = [s["contact"]["t"] for row in self.skill.mod.T["swing"] for s in row]
+        self.ref.swing_s = (min(ts) + OPEN_SWING_LEAD, max(ts) + OPEN_SWING_LEAD)   # our swings' own times
+
+    def review(self, reply):
+        return self.ref.review(reply)
+
+    def act(self, view):
+        a = self.ref.act(view)
+        if a is None:
+            return None
+        if a["type"] in ("pitch", "swing"):
+            role = "pitcher" if a["type"] == "pitch" else "batter"
+            st = view.get("state") or {}
+            me = (st.get("robots") or {}).get(role)
+            if me is None or "step" not in st:
+                return None
+            state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3), "k": int(st["step"])}
+            args = (a["speed"], a["elevation"], a["azimuth"]) if role == "pitcher" else (a["t"], a["height"], a["y"])
+            return entity_of(self.skill.call(a["type"], *args, state=state), role)
         if a["type"] == "move":
             return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],
                     **({"face": a["face"]} if "face" in a else {})}

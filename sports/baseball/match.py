@@ -6,11 +6,19 @@ for the result) -> the next pitch, or (3 outs or the run limit) a review between
 roles. Robot 0 bats (the batting side's), robots 1-4 field (the fielding side's: pitcher, fielder1-3, their entities).
 The fielding side sets its fielders' stations (align): from the next pitch on every fielder is placed there (D8), the
 default stations otherwise. Fallen robots are stood up GETUP_S later where they are (world.py).
+Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
+commands at a pitch are on the library's OpenArbiter (set at each placement: the batting side's robot 0 and the
+fielding side's 1-4 change hands every half-inning), the scripted team's on the plain arbiter; whether the players
+used the walking policy is recorded per side and role (final.json walker_usage, not scored).
 """
 from __future__ import annotations
 
 import math
 import os
+from types import SimpleNamespace
+
+from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import walker_usage
 
 import field as F
 import robots as R
@@ -25,8 +33,11 @@ DEAD_S = 1.0                                    # s: a pitch's result shown befo
 ROLES = {R.BATTER: "batter", R.PITCHER: "pitcher", 2: "fielder1", 3: "fielder2", 4: "fielder3"}
 ROBOT = {v: k for k, v in ROLES.items()}
 BATTING, FIELDING = ("batter",), ("pitcher", "fielder1", "fielder2", "fielder3")
-BROADCAST = {"name": "broadcast", **{k: v for k, v in load(os.path.dirname(os.path.abspath(__file__)))["broadcast"]
-                                        ["camera"].items() if k != "name"}}
+DECL = load(os.path.dirname(os.path.abspath(__file__)))
+BROADCAST = {"name": "broadcast", **{k: v for k, v in DECL["broadcast"]["camera"].items() if k != "name"}}
+LOW = DECL["modes"]["low"]
+OPEN = LOW.get("official", "skill") == "open"   # the low level is open robot control (the user's decision, 2026-10-18)
+OPEN_WALKER = LOW.get("walker") if OPEN else None   # its players' robots' walker ([modes.low] walker)
 CENTREFIELD = {"name": "centrefield", "pos": [9.0, -1.3, 3.0], "lookat": [0.2, 0.3, 0.6], "fovy_deg": 24.0,
                "width": 640, "height": 360}       # the pitch from behind the pitcher (a G1 has no neck: the batter's
                                                   # head camera faces the plate, not the pitcher)
@@ -60,7 +71,11 @@ class Baseball(MatchBase):
         first = cfg.first if cfg.first in self.sides else self.sides[0]
         self.name = {"A": self.sides[0], "B": self.sides[1]}             # innings' sides -> the match's
         self.inn = Innings("A" if first == self.sides[0] else "B", lot="AB"[int(stream(cfg, "lot").integers(2))])
-        self.W = World()
+        self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
+        self.seat_sides = set(sides)                         # the sides a seat plays (single: not the scripted team)
+        self.W = World(open_walker=OPEN_WALKER)
+        self.commander: list = [None] * R.N                  # open control: (side, role) commanding each robot now
+        self.usage: dict = {}                                # (side, role) -> its robots' owner log (walker_usage)
         self.scatter = {s: stream(cfg, f"scatter/{s}") for s in self.sides}   # rule 11: one stream per side
         self.stations = {s: [list(x) for x in F.default_stations()] for s in self.sides}
         self.stage, self.play, self.dead_until = "ready", None, None
@@ -96,6 +111,7 @@ class Baseball(MatchBase):
     def reset(self):
         """The next pitch: the robots placed (module docstring), standing ready in frozen time (World.stand_ready)."""
         W = self.W
+        self.hand_over()
         W.place(R.BATTER, *F.BATTER_SPOT)
         W.place(R.PITCHER, *F.MOUND)
         for (x, y), i in zip(self.stations[self.fielding()], R.FIELDERS):
@@ -107,6 +123,34 @@ class Baseball(MatchBase):
         self.stage, self.play, self.dead_until, self.drop_at = "ready", Play(self.k, DT), None, None
         W.reacher.jobs.clear()
         self.n_unit += 1
+
+    def hand_over(self):
+        """Open control, before a pitch's placing: each robot's owner log since the last pitch to the side and role
+        that commanded it; the robots a player's side commands now under open control, the others not."""
+        for i in range(R.N):
+            log = self.W.team.take_log(i)
+            if self.commander[i] is not None:
+                self.usage.setdefault(self.commander[i], []).extend(log)
+            side = self.batting() if i == R.BATTER else self.fielding()
+            self.commander[i] = (side, ROLES[i]) if self.open and side in self.seat_sides else None
+            self.W.set_open(i, self.commander[i] is not None)
+
+    def walker_usage(self) -> dict:
+        """Open robot control (S3, recorded only, not scored): per side and role, whether the player used the walking
+        policy for that robot's legs (bodies/control/opencontrol.py walker_usage over the control steps it commanded
+        it: steps, the legs' steps per owner, walker_share, used, switches)."""
+        logs = {k: list(v) for k, v in self.usage.items()}
+        for i, who in enumerate(self.commander):
+            if who is not None:
+                logs.setdefault(who, []).extend(self.W.team.peek_log(i))
+        out: dict = {}
+        for side in [s for s in self.sides if s in self.seat_sides]:
+            for role in ROLES.values():
+                if (side, role) in logs:
+                    log = SimpleNamespace(owner_log=logs[(side, role)])
+                    log.switches = lambda log=log: Arbiter.switches(log)
+                    out.setdefault(side, {})[role] = walker_usage(log)
+        return out
 
     def align(self, side, stations) -> str | None:
         """The fielding side's stations for its fielders from the next pitch on (each where a fielder may stand at
@@ -230,12 +274,13 @@ class Baseball(MatchBase):
     def final_fields(self):
         return {"runs": self.scores(), "innings": self.inn.state(), "log": self.log,
                 **({"level": int(self.cfg.level or 1)} if self.single else {}),
-                "self_collision": {ROLES[i]: self.W.team.self_collisions(i) for i in range(R.N)}}
+                "self_collision": {ROLES[i]: self.W.team.self_collisions(i) for i in range(R.N)},
+                **({"walker_usage": self.walker_usage()} if self.open else {})}
 
     # ------------------------------------------------------------------ actions
     def schema(self, seat):
         import lowcmd
-        return lowcmd.schema(self.entities(seat))
+        return lowcmd.schema(self.entities(seat), self.open)
 
     def apply(self, seat, cmd):
         return self.do(self.side_of_seat(seat), cmd)

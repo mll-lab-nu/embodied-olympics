@@ -1,9 +1,9 @@
 """baseball's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): the high level's acts, one contract each.
 The high level's acts ARE these skills (the platform implements them: skills.py; plugin.HighLayer); their act schema
-is built from this file (skills.schema). The low level's players implement pitch and swing themselves
-(/app/output/skill/pitch.py, swing.py) from the toolkit (seat/toolkit.toml); the others are the low level's own
-commands there (walk_plan's goal, reach, plans), not evaluated. pitch and swing are evaluated after the match (the API
-test on hidden requests: lowlevel/evaluator.py).
+is built from this file (skills.schema). The low level is open robot control (sport.toml [modes.low] official =
+"open"): its players drive their robots' joints themselves from the toolkit (seat/toolkit.toml), no skill given (no
+reach either); pitch and swing of these contracts (/app/output/skill/pitch.py) are an optional diagnostic, evaluated
+after the match on hidden requests if delivered (the API test: lowlevel/evaluator.py), not scored.
 
     pitch(speed, elevation, azimuth, *, state, spec) -> a list of low-level commands
     swing(t, height, y, *, state, spec) -> a list of low-level commands

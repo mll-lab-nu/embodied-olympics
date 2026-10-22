@@ -5,8 +5,10 @@ field hockey's g1team.py but for the implements (here the bat and the gloves) an
 
 A player follows its low-level commands: walk, plan, release (to its arbiter as they are) and walk_plan
 (walkplan.py: walking by the walking policy towards a goal or at a command, and a plan of the waist and arms; this
-file runs it each control step). The high level and the scripted team lower each intent to one walk_plan
-(Players.lower: the rows joined from where the targets are, their speeds and the upper body's gravity and velocity
+file runs it each control step); under open robot control (set_open: a low-level player's robot) its arbiter is the
+library's OpenArbiter (bodies/control/opencontrol.py: the platform's fixed gains, no feed-forward, the walker an
+optional service) and it also takes joints (OpenArbiter.command, passed unchanged). The high level and the scripted
+team lower each intent to one walk_plan (Players.lower: the rows joined from where the targets are, their speeds and the upper body's gravity and velocity
 torques with the implement fed forward). Placing a robot stands it in the walking policy's stance with its upper body at its role's
 ready pose (the library's rig.place) and clears its plans: the walking policy stands it.
 """
@@ -19,6 +21,7 @@ import mujoco
 import numpy as np
 from bodies import selfcollision as SC
 from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import OpenArbiter
 from bodies.unitree_g1.body import STAND_Z, quat_z
 
 import avoid
@@ -97,13 +100,19 @@ class Gravity:
 
 
 class Players:
-    def __init__(self, model, data, n, walking, low=None, prefixes=None):
+    def __init__(self, model, data, n, walking, low=None, prefixes=None, open_walker=None):
         """n players named robots.prefix(i) (or `prefixes`); walking: [spec] walking; low: per player, whether a
-        low-level seat drives it."""
+        low-level seat drives it; open_walker: the walking policy of a robot under open robot control (set_open;
+        default robots.WALKER)."""
         self.m, self.data, self.walking, self.n = model, data, walking, n
-        pre = list(prefixes) if prefixes is not None else [R.prefix(i) for i in range(n)]
+        self.pre = pre = list(prefixes) if prefixes is not None else [R.prefix(i) for i in range(n)]
         self.rigs = [R.B.rig(model, p, hand=None, walker=R.WALKER) for p in pre]
         self.arbs = [Arbiter(r) for r in self.rigs]
+        self.open_walker = open_walker or R.WALKER
+        self.open: set = set()                           # the robots under open robot control (set_open)
+        self.owner_logs: list = [[] for _ in range(n)]   # an open robot's owner log before its placements (the
+        self.log_from = [0] * n                          # arbiter's restarts at each), and where its arbiter's
+                                                         # own log is still to be taken from (take_log)
         warn = R.B.decl["self_collision"].get("warn_force_n")
         self.tool_col = [SC.Monitor(model, p + R.tool_tag(i), warn) for i, p in enumerate(pre)]   # the implements'
         self.pelvis = [r.base_body for r in self.rigs]
@@ -118,6 +127,52 @@ class Players:
         self.route: list = [None] * n                    # per player walking to a goal: [the goal, a detour point,
                                                          # the step of the next check]
         self.k = 0                                        # the control step (the world advances it)
+
+    # ------------------------------------------------------------------ open robot control
+    def set_open(self, i, on: bool):
+        """Robot i under open robot control (on: an OpenArbiter at the platform's fixed gains, no feed-forward, the
+        walker open_walker; a low-level player's robot) or on the plain arbiter (the high level's, the scripted
+        team's), from its next placement (place) on; its owner log so far is kept (take_log)."""
+        if bool(on) == (i in self.open):
+            return
+        walker = self.open_walker if on else R.WALKER
+        self.owner_logs[i] += self._new_log(i)
+        rig = self.rigs[i] if self.rigs[i].walker == walker else R.B.rig(self.m, self.pre[i], hand=None, walker=walker)
+        self.rigs[i] = rig
+        self.arbs[i] = OpenArbiter(rig, gains="fixed", feedforward=False) if on else Arbiter(rig)
+        (self.open.add if on else self.open.discard)(i)
+        self.log_from[i] = 0
+
+    def _new_log(self, i) -> list:
+        """Robot i's arbiter's owner log not yet taken (open robots only)."""
+        return self.arbs[i].owner_log[self.log_from[i]:] if i in self.open else []
+
+    def take_log(self, i) -> list:
+        """Robot i's owner log (per control step: the legs', waist's and arms' owner codes) since it was last taken,
+        across its placements (open robots only: [] for the others); taken."""
+        out = self.owner_logs[i] + self._new_log(i)
+        self.owner_logs[i], self.log_from[i] = [], len(self.arbs[i].owner_log)
+        return out
+
+    def peek_log(self, i) -> list:
+        """take_log without taking it."""
+        return self.owner_logs[i] + self._new_log(i)
+
+    def skip_log(self):
+        """The control steps so far are none of the match's (frozen time: World.stand_still): left out of the logs."""
+        self.log_from = [len(a.owner_log) for a in self.arbs]
+
+    def open_state(self, i) -> dict:
+        """Open robot control's own control state (OpenArbiter.observe; nothing for the other robots): who has each
+        joint group, the walker (whether it has the legs, its latest 12 leg targets, computed in the shadow while the
+        player has them) and the joints whose targets were saturated this step."""
+        if i not in self.open:
+            return {}
+        a = self.arbs[i]
+        return {"owners": dict(a.owner),
+                "walker": {"name": self.open_walker, "active": a.owner["legs"] == "walk",
+                           "targets": [round(float(x), 4) for x in a.walker_q]},
+                "saturated": sorted({j for j, _ in a.saturated})}
 
     # ------------------------------------------------------------------ placement (frozen time)
     def place(self, i, x, y, yaw, upper=None, stand=True):
@@ -136,7 +191,9 @@ class Players:
             d.qpos[rig.lqadr], d.qpos[rig.fqadr + 2], d.qpos[rig.fqadr + 3:rig.fqadr + 7] = s["legs"], s["z"], q
             rig.leg_targets = np.array(s["legs"], float)
         d.qpos[arb.qadr[UPPER]] = R.placed_pose(i) if upper is None else upper
+        self.owner_logs[i] += self._new_log(i)
         arb.reset(d)
+        self.log_from[i] = 0
         self.plans[i] = self.pending[i] = self.refused[i] = None
         self.waiting[i] = Waiting()
         mujoco.mj_kinematics(self.m, d)
@@ -204,7 +261,7 @@ class Players:
                 "targets": [pos(x) for x in tgt], "arm_targets": [pos(x) for x in tgt[ARMS]],
                 "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i),
                 "refused": None if self.refused[i] is None else {"steps_ago": self.k - self.refused[i][0],
-                                                                 "why": self.refused[i][1]}}
+                                                                 "why": self.refused[i][1]}, **self.open_state(i)}
 
     def fallen(self, i) -> bool:
         return bool(self.data.xpos[self.pelvis[i]][2] < R.FALL_Z)
@@ -246,11 +303,29 @@ class Players:
     def take(self, i, cmd) -> str | None:
         """Player i's command taking over now (command; its k0 now or past: rows of steps past skipped)."""
         kind, k0 = cmd["type"], cmd.get("k0")
+        if kind == "joints":
+            return self._joints(i, cmd)
         if kind == "walk_plan":
             return self._walk_plan(i, cmd, k0)
         why = self._plan_at(i, cmd, k0) if kind == "plan" and k0 is not None else self._send(i, cmd)
         if why is None and self.plans[i] is not None:
             self.plans[i].drop(["legs"] if kind == "walk" else cmd["groups"] if kind == "plan" else [cmd["group"]])
+        return why
+
+    def _joints(self, i, cmd) -> str | None:
+        """Open robot control's command to player i's OpenArbiter as it is (its checks: None or why refused); the
+        groups it takes end the robot's walk_plan's parts of them and a plan waiting for its turn."""
+        if i not in self.open:
+            return "joints is open robot control's command (a low-level player's robot)"
+        arb = self.arbs[i]
+        why = arb.command(self.data, **{k: cmd.get(k) for k in ("q", "walk", "qd", "tau", "kp", "kd")})
+        if why is None:
+            legs = "walk" in cmd or np.shape(cmd.get("q"))[-1:] == (arb.n,)
+            groups = (["legs"] if legs else []) + (["waist", "arms"] if "q" in cmd else [])
+            if self.plans[i] is not None:
+                self.plans[i].drop(groups)
+            if "q" in cmd:
+                self.pending[i] = None
         return why
 
     def _plan_at(self, i, cmd, k0) -> str | None:
@@ -389,7 +464,11 @@ class Players:
         return Q[:arb.max_rows]
 
     def hold_legs(self, i):
-        """Robot i's legs held at their angles, its upper body where its targets are, until its next command."""
+        """Robot i's legs held at their angles, its upper body where its targets are, until its next command (open
+        robot control: not held, the legs stay on the walker: held at the platform's fixed gains, with no gravity
+        compensation, a placed stance sinks to the ground within the 3 s a placed robot stands)."""
+        if i in self.open:
+            return
         self.command(i, self.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"}))
 
     def release_legs(self, cmd, k0: int | None = None) -> dict:

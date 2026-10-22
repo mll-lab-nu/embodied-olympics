@@ -297,3 +297,44 @@ def arm_model_xml(r: int) -> str:
     pelvis = root.find("worldbody").find("body")
     pelvis.set("pos", f"0 0 {PELVIS_Z}")
     return ET.tostring(root, encoding="unicode")
+
+
+SEAT_MODELS = {BATTER: "g1_batter.xml", PITCHER: "g1_fielder.xml"}   # the low level's toolkit models (seat/)
+
+
+def robot_only_xml(r: int) -> str:
+    """A robot of role r alone, floating base, standing at the origin, as this sport mounts it (dressed: the batter's
+    bat rigid in its left hand, a fielder's glove and throwing hand; the palm and pocket sites; the head camera
+    tilted as in the match), without meshes: the low level's toolkit model (seat/, SEAT_MODELS) for the kinematics
+    library (bodies/control/kinematics.py): the joints, the bodies' masses and inertias (the implements' included),
+    no mesh file needed (the mesh geoms, looks and collision hulls, and the self-collision pairs naming them, left
+    out)."""
+    root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=False))
+    for b in root.iter("body"):
+        if b.get("name") == "head_cam":
+            b.set("quat", fmt((math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    dress(root, "", r)
+    if r == BATTER:
+        hand = next(b for b in root.iter("body") if b.get("name") == "left_wrist_yaw_link")
+        hand.append(bat_body("", PALM, GRIP, free=False))
+    for parent in list(root.iter()):
+        for g in [c for c in parent if c.tag == "geom" and (c.get("mesh") or c.get("type") == "mesh")]:
+            parent.remove(g)
+    for asset in root.iter("asset"):
+        for mesh in asset.findall("mesh"):
+            asset.remove(mesh)
+    for d in root.iter("default"):                       # the classes' mesh geoms
+        for g in d.findall("geom"):
+            if g.get("type") == "mesh":
+                del g.attrib["type"]
+    root.set("model", f"baseball_g1_{'batter' if r == BATTER else 'fielder'}")
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="unicode") + "\n"
+
+
+if __name__ == "__main__":                                   # the low level's toolkit models (seat/g1_*.xml)
+    from pathlib import Path
+    for r, name in SEAT_MODELS.items():
+        out = Path(__file__).resolve().parent / "seat" / name
+        out.write_text(robot_only_xml(r))
+        print(out)

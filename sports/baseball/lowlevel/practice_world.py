@@ -1,13 +1,15 @@
-"""The low level's practice simulator (toolkit: /opt/ro/lib/practice.py): your G1 in the match's own world, built by
-the match's own code (world.py and its modules under /opt/ro/sim, the robot library under /opt/robot/bodies: the same
-robots, arbiters, walker, servo, bat, ball, hands and pocket laws). The batter stands in its box with its bat and the
-pitcher just behind the rubber with a new ball in its right hand, placed as a pitch places them (their legs held where
-they stand: World.stand_ready); no fielders, no referee, no clock, no execution scatter (D9). A robot moves the same
-here as in a match, bit for bit, from the same state.
+"""The post-match skill test's world (simulator side only since baseball-g1-2, open robot control: the seat gets no
+world, lowlevel/evaluator.py api_case): your G1 in the match's own world, built by the match's own code (world.py and
+its modules: the same robots, arbiters, walker, servo, bat, ball, hands and pocket laws). The batter stands in its
+box with its bat and the pitcher just behind the rubber with a new ball in its right hand, placed as a pitch places
+them (their legs held where they stand: World.stand_ready); no fielders, no referee, no clock, no execution scatter
+(D9). Under open robot control (open=True, the low level's: sport.toml [modes.low] official = "open") both robots are
+on the match's OpenArbiter and walker, as a low-level player's. A robot moves the same here as in a match, bit for
+bit, from the same state.
 
-    from practice import Practice
-    sim = Practice("pitcher")       # or "batter": your robot is that one
-    sim.act(cmd)                     # a low-level command of your robot (walk, plan, release, walk_plan, reach; a
+    from practice_world import Practice
+    sim = Practice("pitcher", open=True)   # or "batter": your robot is that one
+    sim.act(cmd)                     # a low-level command of your robot (walk, plan, release, walk_plan, joints; a
                                      # plan's `open`): None, or why it was refused (nothing changes then)
     events = sim.step(n)             # n control steps of 10 ms: the world's events (release, bat, touch, fall, ...)
     sim.state()                      # your robot as the match observes it (observation robots entry), with t (s) and
@@ -25,9 +27,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SEAT = (HERE.parent / "sim").is_dir()                # the seat (/opt/ro/sim; the robot library: /opt/robot/bodies) or
-for d in (HERE.parent / "sim", Path("/opt/robot")) if SEAT else (HERE.parents[1], HERE.parents[3]):   # the
-    if str(d) not in sys.path:                                                  # repository (the sport, its root)
+for d in (HERE.parent, HERE.parents[2]):             # the sport, the repository's root
+    if str(d) not in sys.path:
         sys.path.insert(0, str(d))
 
 import mujoco  # noqa: E402
@@ -41,9 +42,11 @@ ROLE = {"batter": R.BATTER, "pitcher": R.PITCHER}
 
 
 class Practice:
-    def __init__(self, role: str):
+    def __init__(self, role: str, open: bool = False, walker: str | None = None):
         self.you = ROLE[role]
-        self.w = W.World(2, looks=False)              # the field's looks are visual only
+        self.w = W.World(2, looks=False, open_walker=walker)    # the field's looks are visual only
+        for i in ROLE.values():
+            self.w.set_open(i, open)
         self.place()
 
     def place(self) -> None:

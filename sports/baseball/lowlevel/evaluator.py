@@ -5,9 +5,11 @@ a case's `skill` says which.
 skill_spec()                  what every call of the skill receives as `spec` (plugin.skill_spec, as in the match)
 platform()                    our implementation, in process: the high level's lowering (skills.lower, the calibrated
                               pitches and swings: throwing.py, batting.py) in the world api_case hands it
-api_case(case, skill)         one hidden request on the toolkit's practice simulator (seat/lib/practice.py: the match's
-                              own world, the batter and the pitcher placed as for a pitch), the skill's command through
-                              the low level's checks (lowcmd.PlanLayer.parse) and the world:
+api_case(case, skill)         one hidden request on the match's own world (lowlevel/practice_world.py, simulator side:
+                              the batter and the pitcher placed as for a pitch; under open robot control, as the low
+                              level's, on the match's OpenArbiter and walker, our implementation on the plain arbiter
+                              as the high level's), the skill's command through the low level's checks
+                              (lowcmd.PlanLayer.parse) and the world:
                               pitch  the ball's velocity when the hand opens (no scatter) against the request: speed,
                                      elevation and heading errors; counted: refused, fell, slipped, no release within
                                      WATCH_S
@@ -30,7 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SPORT_DIR = HERE.parent
-for p in (SPORT_DIR, SPORT_DIR / "seat" / "lib", *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1])
+for p in (SPORT_DIR, HERE, *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1])
                                                    if (q / "core").is_dir())):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
@@ -42,7 +44,8 @@ import plugin as PL  # noqa: E402
 import robots as R  # noqa: E402
 import skills  # noqa: E402
 from core.sport import MatchConfig, Refused  # noqa: E402
-from practice import Practice  # noqa: E402
+from match import OPEN  # noqa: E402
+from practice_world import Practice  # noqa: E402
 from skill_api import CONTRACTS, SWING_MIN_MPS  # noqa: E402, F401  (CONTRACTS: a hook)
 from world import DT  # noqa: E402
 
@@ -105,7 +108,15 @@ def hand(skill, world):
         skill.impl.world = world
 
 
+def world_for(role: str, skill) -> Practice:
+    """The practice world of a case: under open robot control for a player's skill, on the plain arbiter for ours
+    (the high level's lowering)."""
+    return Practice(role, open=OPEN and not isinstance(getattr(skill, "impl", None), Platform))
+
+
 class _Seat:
+    open = OPEN
+
     def entities(self, seat):
         return ("batter", "pitcher")
 
@@ -129,7 +140,7 @@ def api_case(case: dict, skill) -> dict:
 
 def api_pitch(case: dict, skill) -> dict:
     r = case["request"]
-    sim = Practice("pitcher")
+    sim = world_for("pitcher", skill)
     sim.step(STILL)
     hand(skill, sim.w)
     refused = send(sim, skill.call("pitch", r["speed"], r["elevation"], r["azimuth"], state=sim.state()), "pitcher")
@@ -155,7 +166,7 @@ def api_pitch(case: dict, skill) -> dict:
 
 def api_swing(case: dict, skill) -> dict:
     r = case["request"]
-    sim = Practice("batter")
+    sim = world_for("batter", skill)
     sim.step(STILL)
     hand(skill, sim.w)
     t = sim.state()["t"] + r["t"]

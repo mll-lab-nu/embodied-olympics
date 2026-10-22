@@ -1,8 +1,11 @@
 """The low level's commands (the robot library's arbiter, bodies/control/arbiter.py, and walk_plan, walkplan.py: as in
 every G1 sport of ours, field hockey's plugin), their schema and their form; the arbiter checks their values when they
-are applied. Baseball's own: a plan's or walk_plan's `open` (the robot lets the ball go that many seconds after its
-row 0: its throwing hand opens, or its glove turns the ball out; a throw, 1 ms resolution), `drop_bat` and `reach`
-(the platform's IK: the glove's pocket to a point, closed on the pelvis as it moves: fielding.Reacher).
+are applied. Under open robot control (sport.toml [modes.low] official = "open": a low-level player's robots on the
+library's OpenArbiter, bodies/control/opencontrol.py) also `joints` (OpenArbiter.command, passed unchanged: every
+joint's target, or the walker). Baseball's own: a plan's, walk_plan's or joints' `open` (the robot lets the ball go
+that many seconds after its row 0: its throwing hand opens, or its glove turns the ball out; the hand's own actuator,
+1 ms resolution) and `drop_bat` (the batter's hands let the bat go). No skill: the platform's reach (the glove's
+pocket by IK, fielding.Reacher) is the high level's and the scripted team's, not a low-level command.
 """
 from __future__ import annotations
 
@@ -16,8 +19,19 @@ PLAN_FIELDS = ("groups", "q", "qd", "tau", "kp", "kd", "k0", "open")
 MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]
 
 
-def schema(entities) -> dict:
-    """The low level's command types for a seat commanding `entities` (its robots' roles now)."""
+JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.command, passed unchanged): q = joint "
+              "targets in /spec open_control joints order, all 29 (the legs become yours) or the 17 of the waist and "
+              "arms (the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; "
+              "the last row stays the target); walk = the walking service's command [vx, vy, wz] (the legs to the "
+              "walker from the next step; with 29 targets their leg values are ignored); qd = optional velocity "
+              "targets (q's shape or one row); open = optional: the robot lets the ball go this long after the next "
+              "step starts (as a plan's). Targets are saturated at the joint ranges and speed limits, not refused; "
+              "the PD gains are the platform's (/spec open_control); no feed-forward torques")
+
+
+def schema(entities, open_control: bool = False) -> dict:
+    """The low level's command types for a seat commanding `entities` (its robots' roles now); with open_control also
+    joints (open robot control: OpenArbiter.command)."""
     ents = list(entities) or ["batter"]
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots (its role)"}
     rows = {"type": "rows", "max_rows": MAX_ROWS}
@@ -35,7 +49,15 @@ def schema(entities) -> dict:
                             "scattered, D9): a throw"}}
     v = {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
          "doc": "the walking policy's velocity command [vx forward, vy left, wz] in the robot's frame"}
-    return {"walk": {"entity": ent, "v": {**v, "doc": v["doc"] + ", held until replaced; the legs go (back) to "
+    joints = {"joints": {"entity": ent, "q": {"type": "vector or rows", "unit": "rad", "doc": JOINTS_DOC},
+                         "walk": {**v, "doc": "the walking service's command (the legs to the walker)"},
+                         "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets"},
+                         "open": {**plan["open"], "doc": "optional: the robot lets the ball go this long after the "
+                                                         "next control step starts (its throwing hand opens, or its "
+                                                         "glove turns it out; 1 ms resolution; the direction "
+                                                         "scattered, D9)"}}}
+    return (joints if open_control else {}) | {
+            "walk": {"entity": ent, "v": {**v, "doc": v["doc"] + ", held until replaced; the legs go (back) to "
                                                                  "the walking policy"}},
             "plan": {"entity": ent, "groups": {"type": "list", "doc": "some of legs, waist, arms, in that order"},
                      **plan},
@@ -55,23 +77,12 @@ def schema(entities) -> dict:
                                                           "after it has been there facing face"},
                           "groups": {"type": "list", "doc": "the arm part (optional): some of waist, arms"},
                           **plan},
-            "reach": {"entity": ent, "x": _m(-5, 25, "the pocket's point"), "y": _m(-25, 25, "the pocket's point"),
-                      "z": _m(0.03, 1.6, "the pocket's point"),
-                      "s": {"type": "number", "min": 0.1, "max": 2.0, "unit": "s", "doc": "the time to get there"},
-                      "k0": {"type": "integer", "default": None,
-                             "doc": "optional: the control step it starts (now if past)"},
-                      "face": {"type": "vector", "len": 3, "default": None,
-                               "doc": "optional: the way the glove's opening faces (default forwards, 45 deg up)"}},
             "drop_bat": {"entity": ent, "k0": {"type": "integer", "default": None,
                                                "doc": "optional: the control step the hands let go (now if past)"}},
             "align": {"stations": {"type": "rows", "max_rows": 3, "unit": "m",
                                    "doc": "[[x, y], ...]: fielder1-3's stations from the next pitch on (fair, at least "
                                           "the pitching distance from home)"}},
             "batch": {"cmds": {"type": "list", "doc": "up to 4 of these commands, applied in order at one step"}}}
-
-
-def _m(lo, hi, doc) -> dict:
-    return {"type": "number", "min": lo, "max": hi, "unit": "m", "doc": doc}
 
 
 def numbers(v, what, rows=False):
@@ -83,6 +94,14 @@ def numbers(v, what, rows=False):
     if (rows and a.ndim != 2) or not np.isfinite(a).all():
         raise Refused(f"{what} must be {'rows of ' if rows else ''}finite numbers")
     return a.tolist()
+
+
+def open_part(body) -> float:
+    """A command's `open` (s after its row 0), or Refused."""
+    t = numbers(body["open"], "open")
+    if np.ndim(t) != 0 or not 0.0 <= t <= MAX_ROWS * 0.01:
+        raise Refused(f"open must be a time within the rows: 0 to {MAX_ROWS * 0.01:g} s")
+    return t
 
 
 def plan_part(body, groups) -> dict:
@@ -102,10 +121,7 @@ def plan_part(body, groups) -> dict:
             raise Refused("k0 must be an integer (a control step)")
         out["k0"] = int(body["k0"])
     if "open" in body:
-        t = numbers(body["open"], "open")
-        if np.ndim(t) != 0 or not 0.0 <= t <= MAX_ROWS * 0.01:
-            raise Refused(f"open must be a time within the rows: 0 to {MAX_ROWS * 0.01:g} s")
-        out["open"] = t
+        out["open"] = open_part(body)
     return out
 
 
@@ -149,7 +165,7 @@ class PlanLayer(LowLayer):
         super().__init__(None)
 
     def schema(self, match, seat):
-        return schema(match.entities(seat))
+        return schema(match.entities(seat), getattr(match, "open", False))
 
     def parse(self, seat, body, match, ctx):
         if not isinstance(body, dict):
@@ -157,6 +173,17 @@ class PlanLayer(LowLayer):
         kinds = self.schema(match, seat)
         kind = body.get("type")
         ent = {"entity": kinds["walk"]["entity"]}
+        if kind == "joints" and "joints" in kinds:       # open control: to the arbiter as it is (its checks)
+            fields = ("q", "walk", "qd", "tau", "kp", "kd", "open")
+            out = check_command({"joints": ent}, {k: v for k, v in body.items() if k not in fields})
+            for k in fields[:-1]:
+                if k in body:
+                    out[k] = numbers(body[k], k)
+            if "q" not in out and "walk" not in out:
+                raise Refused("joints needs q, walk or both")
+            if "open" in body:
+                out["open"] = open_part(body)
+            return out
         if kind == "walk":
             out = check_command({"walk": ent}, {k: v for k, v in body.items() if k != "v"})
             v = numbers(body.get("v"), "v")
@@ -171,7 +198,7 @@ class PlanLayer(LowLayer):
             out = check_command({"walk_plan": ent}, {k: v for k, v in body.items() if k not in fields})
             arm = plan_part(body, GROUPS[1:]) if any(k in body for k in PLAN_FIELDS) else {}
             return {**out, **walk_part(body), **arm}
-        if kind in ("drop_bat", "reach"):
+        if kind == "drop_bat":
             return check_command({kind: kinds[kind]}, body)
         if kind == "align":
             st = numbers(body.get("stations"), "stations", rows=True)

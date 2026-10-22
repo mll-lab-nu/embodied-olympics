@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:96fcb7e287da99b419194091e217bf9535bcc377e36091111e968b30a34c45e5",
+ "source": "sha256:079e44e0e1aa0f80179ddc80e86d304a338719504007012508ad4d9b68120b1a",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -11,15 +11,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-1+core-0.2",
+   "revision": "baseball-g1-2+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "align",
       "batch",
       "drop_bat",
+      "joints",
       "plan",
-      "reach",
       "release",
       "walk",
       "walk_plan"
@@ -59,6 +59,7 @@
       "format",
       "match",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -67,6 +68,7 @@
       "side",
       "skill_contract",
       "tiebreaks",
+      "toolkit",
       "zone"
      ]
     },
@@ -75,8 +77,8 @@
       "align",
       "batch",
       "drop_bat",
+      "joints",
       "plan",
-      "reach",
       "release",
       "walk",
       "walk_plan"
@@ -140,6 +142,7 @@
       "format",
       "match",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -148,6 +151,7 @@
       "side",
       "skill_contract",
       "tiebreaks",
+      "toolkit",
       "zone"
      ]
     }
@@ -160,7 +164,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-1+core-0.2",
+   "revision": "baseball-g1-2+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -311,15 +315,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-1+core-0.2",
+   "revision": "baseball-g1-2+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "align",
       "batch",
       "drop_bat",
+      "joints",
       "plan",
-      "reach",
       "release",
       "walk",
       "walk_plan"
@@ -359,6 +363,7 @@
       "format",
       "match",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -367,6 +372,7 @@
       "side",
       "skill_contract",
       "tiebreaks",
+      "toolkit",
       "zone"
      ]
     }
@@ -379,7 +385,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-1+core-0.2",
+   "revision": "baseball-g1-2+core-0.4",
    "seats": {
     "A": {
      "actions": [

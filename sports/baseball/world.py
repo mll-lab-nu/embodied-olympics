@@ -2,6 +2,7 @@
 (10 physics steps of 1 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
 air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the fielders' holds (hands.Hands), the
 ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
+A low-level player's robots are under open robot control (set_open: the library's OpenArbiter, g1team.py).
 """
 from __future__ import annotations
 
@@ -38,13 +39,15 @@ def bat_radius(s: float) -> float:
 
 
 class World:
-    def __init__(self, n: int = R.N, looks: bool = True):
+    def __init__(self, n: int = R.N, looks: bool = True, open_walker: str | None = None):
+        """n robots (the first n: robots.N in a match); looks: the field's looks (visual only); open_walker: the
+        walking policy of the robots set under open robot control (set_open; default robots.WALKER)."""
         self.n = n
         self.xml = S.scene_xml(n, looks)                          # the looks: visual only (the same physics)
         m = self.model = mujoco.MjModel.from_xml_string(self.xml)
         S.contact_bits(m, n)
         d = self.data = mujoco.MjData(m)
-        self.team = Players(m, d, n, WALKING)
+        self.team = Players(m, d, n, WALKING, open_walker=open_walker)
         self.hands = Hands(m, d, n, S.H)
         self.reacher = Reacher()                 # the platform's reaches of the gloves' pockets (fielding.py)
         self.ball = m.body("ball").id
@@ -95,6 +98,14 @@ class World:
     def k(self) -> int:
         return self.team.k
 
+    def set_open(self, i: int, on: bool):
+        """Robot i under open robot control (a low-level player's robot) or not, from its next placement on
+        (g1team.Players.set_open)."""
+        self.team.set_open(i, on)
+
+    def is_open(self, i: int) -> bool:
+        return i in self.team.open
+
     def place(self, i: int, x: float, y: float, yaw: float, upper=None, stand: bool = True):
         """Robot i standing at (x, y) facing yaw in its role's stance (stand False: the walking policy's; g1team.place),
         its upper body at its ready pose (or `upper`); the batter's bat back in its hands."""
@@ -144,12 +155,14 @@ class World:
         for _ in range(n):
             self.step()
         self.team.k, self.events = k, []
+        self.team.skip_log()                     # none of the match's control steps (walker_usage)
 
     def stand_ready(self):
         """After placing (each robot in its role's stance: robots.STANDS): the batter's and the pitcher's legs held
         there until their next command, the stance their swings and pitches were calibrated in (the walking policy,
-        standing on, sinks and spreads the feet for seconds, and a swing's or a pitch's turn changes with them); the
-        robots stand HOLD steps in frozen time."""
+        standing on, sinks and spreads the feet for seconds, and a swing's or a pitch's turn changes with them; under
+        open robot control not held: their legs stay on the walker, g1team.Players.hold_legs); the robots stand HOLD
+        steps in frozen time."""
         for i in (R.BATTER, R.PITCHER)[:self.n]:
             self.team.hold_legs(i)
         self.stand_still(HOLD)
@@ -250,10 +263,13 @@ class World:
         return st
 
     def command(self, i: int, cmd: dict, k: int, error=lambda: (0.0, 0.0)) -> str | None:
-        """Robot i's low-level command at control step k (lowcmd.py's reach, or the arbiter's walk, plan, release,
-        walk_plan; a plan's `open`: its release that long after row 0, its scatter error() drawn then, D9): None, or
-        why it was refused."""
+        """Robot i's low-level command at control step k (the platform's reach: the high level's and the scripted
+        team's, never a robot under open robot control; the arbiter's walk, plan, release, walk_plan; open control's
+        joints; a plan's, walk_plan's or joints' `open`: its release that long after row 0, its scatter error() drawn
+        then, D9): None, or why it was refused."""
         if cmd["type"] == "reach":
+            if self.is_open(i):
+                return "reach is the platform's IK (fielding.Reacher): no skill under open robot control"
             self.reacher.start(i, (cmd["x"], cmd["y"], cmd["z"]), cmd["s"], max(k, cmd.get("k0") or k),
                                cmd.get("face"))
             return None

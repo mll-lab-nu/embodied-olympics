@@ -1,9 +1,11 @@
 """baseball: robot baseball by Unitree G1 humanoids, real time. The four groups of contract ② (core/sport.py):
   world        world.py: five G1s (robots.py; their control g1team.py), the bat, the gloves (hands.py), the ball
                (ball.py) in MuJoCo on a field scaled to the G1 (field.py, scene.py)
-  actions      low: the arbiter's commands and walk_plan (lowcmd.py), the pitches and swings by the player's own
-               pitch.py when the task puts the skill in the loop (inloop_layer); high: the skills (skills.py), lowered
-               to them
+  actions      low: open robot control (sport.toml [modes.low] official = "open", the user's decision of 2026-10-18):
+               the arbiter's commands, walk_plan and joints (lowcmd.py) for robots on the library's OpenArbiter (the
+               platform's fixed gains, no feed-forward, AGILE an optional walking service), no skill; the skill in the
+               loop (inloop_layer: the pitches and swings by the player's own pitch.py) only as a diagnostic, not
+               wired; high: the skills (skills.py), lowered to the arbiter's commands
   referee      referee.py rules each pitch and its play; innings.py keeps the count, the outs, the runners, the score;
                match.py runs the stages (placing, the pitch, the result, the reviews between half-innings)
   observation  the referee's information and the seat's own robots (match.observe); each own robot's head camera
@@ -56,7 +58,7 @@ class BaseballSport:
         return Baseball(cfg)
 
     def action_layer(self, level):
-        return HighLayer() if level == "high" else inloop_layer() or lowcmd.PlanLayer()
+        return HighLayer() if level == "high" else lowcmd.PlanLayer()    # fw-v1: the skill in the loop not wired
 
     def worker_init(self, kind, seat, cfg):
         return None
@@ -71,22 +73,30 @@ class BaseballSport:
         if cfg.action_level == "high":
             return {"skill_contract": {k: CONTRACTS[k].describe() for k in DECL["modes"]["high"]["skills"]}}
         out = {"skill_contract": skill_spec()["skill_contract"]}
-        layer = inloop_layer()
-        if layer is not None and seat in layer.loops:     # the skill in the loop (sport.toml [modes.low.inloop])
-            lo = DECL["modes"]["low"]
-            out["skill_in_loop"] = {
-                "skills": list(lo["inloop"]["skills"]), "deliverable": lo["deliverable"]["path"],
-                "low_level_commands": lo["inloop"]["raw_rule"],
-                "timing": "your skill's compute counts: the world runs on while it computes; its command takes effect "
-                          "at the first control step after it returns (swing's t is the match time of the contact, "
-                          "as state['t'], not counted from state['step']); the reply's skill field has the call's "
-                          "sha256, wall_s, k_call, ok / error and status (loaded version, load error)",
-                "reload": "at the start of every pitch, if the skill's files changed"}
+        lo = DECL["modes"]["low"]
+        out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
+                          "tools": lo["tools"], "forbidden": lo["forbidden"]}
+        arb = match.W.team.arbs[ROBOT[match.entities(seat)[0]]] if getattr(match, "open", False) else None
+        if hasattr(arb, "spec"):                        # open robot control (OpenArbiter): the interface's numbers
+            out["open_control"] = {
+                **arb.spec(), "action": "joints: " + lowcmd.JOINTS_DOC,
+                "observation": "observation robots[R] also has targets (the 29 in force), owners (legs / waist / arms: "
+                               "walk = the walker, plan = yours, hold = the body holds them), walker (name, active: it "
+                               "has the legs, targets: its latest 12 leg targets, computed in the shadow while you "
+                               "have the legs) and saturated (the joints whose targets were saturated this step)",
+                "placing": "at every pitch your robots are placed in their role's stance with the legs on the walker "
+                           "(AGILE standing) and the waist and arms held by the body at the role's ready pose (the "
+                           "pitcher's set position) until you command them",
+                "walker_usage": "whether you used the walking policy for the legs is recorded per side and role (the "
+                                "match record, final.json walker_usage); it is not scored",
+                "skills": "none: no pitch, swing, throw or reach (the platform's IK); the walker is an optional "
+                          "service; the hand's own actuators: open (the hand lets the ball go) and drop_bat"}
         return out
 
     def players(self):
         import builtin_players as BP
-        return {"reference": BP.Reference, "random": BP.Random, "skill_reference": BP.SkillReference}
+        return {"reference": BP.Reference, "random": BP.Random, "skill_reference": BP.SkillReference,
+                "open_reference": BP.OpenReference}
 
 
 SPORT = BaseballSport()
@@ -123,10 +133,11 @@ _INLOOP: dict = {}
 
 
 def inloop_layer():
-    """The low level with pitch and swing lowered by the player's own /app/output/skill/pitch.py (framework/skilleval/inloop.py,
-    sport.toml [modes.low.inloop]) when the environment names a seat's skill (RCB_SKILL_INLOOP_<seat>: the seat's
-    skill container's socket in a generated task, or a directory; RCB_SKILL_INLOOP_LOG, RCB_SKILL_INLOOP_TIMING), else
-    None. One layer per process."""
+    """The skill in the loop, a diagnostic (not wired into action_layer since open robot control, fw-v1): the low level
+    with pitch and swing lowered by the player's own /app/output/skill/pitch.py (framework/skilleval/inloop.py,
+    sport.toml [modes.low.inloop]) when the environment names a seat's skill (RCB_SKILL_INLOOP_<seat>: a skill
+    container's socket, or a directory; RCB_SKILL_INLOOP_LOG, RCB_SKILL_INLOOP_TIMING), else None. One layer per
+    process."""
     if "layer" not in _INLOOP:
         from skilleval.inloop import layer_from_env
         _INLOOP["layer"] = layer_from_env(lowcmd.PlanLayer(), CONTRACTS, DECL, spec=skill_spec, control_dt=DT,

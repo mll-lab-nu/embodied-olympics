@@ -101,7 +101,32 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 240,
+    "history": 1,
+    "id": "batter",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 320
+   },
+   {
+    "height": 540,
+    "history": 1,
+    "id": "broadcast",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 960
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "centrefield",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 640
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -127,6 +152,18 @@
    {
     "body": "unitree_g1",
     "id": "r2"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r3"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r4"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r5"
    }
   ],
   "sides": [
@@ -150,13 +187,19 @@
     "id": "B",
     "kind": "entrant",
     "robots": [
-     "r2"
+     "r2",
+     "r3",
+     "r4",
+     "r5"
     ],
     "seats": [
      {
       "id": "B",
       "robots": [
-       "r2"
+       "r2",
+       "r3",
+       "r4",
+       "r5"
       ]
      }
     ],
@@ -171,19 +214,19 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-1+core-0.2",
+   "ref": "baseball/duel@baseball-g1-2+core-0.4",
    "text": "The winner: more runs; level after the extra innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
   "wall_bound_s": null
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.01,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.1,
   "prepare_s": 1800.0,
   "slowdown": 10.0,
   "start_barrier": {

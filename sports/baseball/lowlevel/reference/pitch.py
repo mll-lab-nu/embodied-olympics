@@ -1,59 +1,127 @@
 """baseball's low-level reference skills (robot and mode rule 4): pitch(speed, elevation, azimuth) and swing(t, height,
-y) from the toolkit only, the way a low-level player would.
+y) from the toolkit only, the way a low-level player would, under open robot control (the platform's fixed PD gains, no
+feed-forward torques, no platform skill).
 
 The tables (tables.json.gz, beside this file): the pitcher's hand throws and the batter's swings calibrated offline on
-the world the practice simulator runs (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched,
-pitched and turned over a grid, every physics step's release recorded; nine swings, three heights by three places
-across the plate, each optimised for its contact), trimmed to the releases that keep the ball in the hand. A player
-computes its own tables the same way on the practice simulator. At run time the joint interface only: a pitch is the
-cell and release nearest the request; a swing blends the stored swings around its contact; the rows are joined to
-where the arms are and lowered with the legs held where they stand and the gravity fed forward by the practice
-simulator's own team code (g1team: lead_in, Players.lower, release_legs) on a robot placed as this one is (a pitch
-places both: World.stand_ready). One batch: the plan (a pitch's with `open`, the hand's opening) and the legs'
-release after its rows (a pitch's LEGS_BACK after the opening: the walking policy takes the recoil). numpy + the
-toolkit."""
+the match's world (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched, pitched and turned
+over a grid, every physics step's release recorded; nine swings, three heights by three places across the plate, each
+optimised for its contact), trimmed to the releases that keep the ball in the hand. At run time the joint interface
+only: a pitch is the cell and release nearest the request; a swing blends the stored swings around its contact. The
+rows are joined to where the arms' targets are, with their speeds, and the upper body's gravity and velocity torques
+(the toolkit's kinematics library on this robot's model: /opt/ro/g1_batter.xml, g1_fielder.xml) asked for as target
+offsets at the platform's gains (no gravity compensation on the joints the player commands: a target off the posture
+is how a player asks for torque). The legs stay on the walker (AGILE standing: placed so at every pitch), which takes
+the motion's recoil; legs the player holds are held at their targets by a plan of every group and handed to the
+walker after its rows (a pitch's LEGS_BACK after the opening). A pitch's plan carries `open` (the hand's opening).
+The tables were measured on the match's world under open robot control (calibrate.py reference). numpy + mujoco +
+the toolkit."""
 from __future__ import annotations
 
 import gzip
 import json
 import math
 import sys
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for d in ("/opt/ro/lib", str(HERE.parents[1] / "seat" / "lib")):                # the seat, or the repository
-    if (Path(d) / "practice.py").is_file():
-        sys.path.insert(0, d)
-        break
+SEAT = Path("/opt/ro/toolkit.toml").is_file()             # the seat (/opt/ro, the robot library /opt/robot) or the
+ROOT = Path("/opt/robot") if SEAT else HERE.parents[3]     # repository (its root; the models in sports/baseball/seat)
+MODELS = Path("/opt/ro") if SEAT else HERE.parents[1] / "seat"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
-from practice import Practice  # noqa: E402  (it puts the world's modules on the path)
-
-import g1team  # noqa: E402  (the practice simulator's team code)
+from bodies.control.kinematics import Kinematics  # noqa: E402  (the toolkit's kinematics library)
 
 T = json.load(gzip.open(HERE / "tables.json.gz", "rt"))
+BODY = tomllib.loads((ROOT / "bodies" / "unitree_g1" / "body.toml").read_text())
 DT, SUB = 0.01, T["sub"]
 LEGS_BACK = 20                                  # control steps after a pitch's release its legs go back to the walker
-_SIM: dict = {}
+SLACK = 30                                      # rows holding the arms before a swing's (its command's lateness)
+JOIN = 0.8                                      # rows joining a motion to the targets: this share of the speed limit
+UPPER = slice(12, 29)                           # the waist and the arms (the joint order of /spec robot joints)
+L = BODY["limits"]
+SPEED = np.r_[L["waist"]["speed_rad_s"], L["arm"]["speed_rad_s"], L["arm"]["speed_rad_s"]].astype(float)
+C = BODY["controller"]
+KP = np.r_[C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]].astype(float)   # the platform's gains (/spec open_control)
+MAX_ROWS = int(BODY["lowlevel"]["max_rows"])
+KIN = {"pitcher": Kinematics(MODELS / "g1_fielder.xml"), "batter": Kinematics(MODELS / "g1_batter.xml")}
+LO, HI = KIN["batter"].lo[UPPER], KIN["batter"].hi[UPPER]
 
 
-def _robot(role: str):
-    """The practice simulator's team and robot of `role`, placed as for a pitch (its targets and legs: this one's)."""
-    if role not in _SIM:
-        _SIM[role] = Practice(role)
-    s = _SIM[role]
-    return s.w.team, s.you
+def _rounded(Q, now) -> np.ndarray:
+    """Rows to 0.1 mrad as a command sends them, within the joints' ranges and one step's move of the speed limits
+    from `now` and row to row."""
+    lim = np.floor(SPEED * DT * 1e4) / 1e4 - 1e-4
+    lo, hi = np.ceil(LO * 1e4) / 1e4, np.floor(HI * 1e4) / 1e4
+    out, prev = np.empty_like(Q), now
+    for r, q in enumerate(Q):
+        prev = out[r] = np.clip(np.round(prev + np.clip(q - prev, -lim, lim), 4), lo, hi)
+    return out
 
 
-for _role in ("pitcher", "batter"):             # built at load: each takes ~2 s (a call then 6-60 ms), which a match's
-    _robot(_role)                               # first swing, its compute counted in the loop, cannot spare
+def _joined(now, rows) -> np.ndarray:
+    """Rows of the 17 waist and arm targets joined from `now` (rows at JOIN of the speed limits first)."""
+    Q = np.asarray(rows, float)
+    n = int(math.ceil(np.max(np.abs(Q[0] - now) / (JOIN * SPEED * DT))))
+    if n > 0:
+        Q = np.vstack([now + (Q[0] - now) * np.arange(1, n + 1)[:, None] / n, Q])
+    return Q
 
 
-def _batch(team, i, plan: dict, open_s: float | None = None, back: int | None = None) -> dict:
-    low = team.lower(i, {"goal": None, "face": None, "wait": False, **plan, "legs": "hold"})
-    first = low if open_s is None else {**low, "open": round(open_s, 3)}
-    return {"type": "batch", "cmds": [first, team.release_legs(low, back)]}
+def lead_in(now, rows, seconds: float | None = None) -> tuple[np.ndarray, int]:
+    """Rows starting exactly where the targets are (`now`) and joining `rows` from there (as fast as JOIN allows; or
+    a minimum-jerk move over `seconds`, which a held ball survives): all the rows and how many come before `rows`."""
+    rows, now = np.asarray(rows, float), np.asarray(now, float)
+    if seconds is None:
+        Q = np.vstack([now, _joined(now, rows)])
+    else:
+        n = max(1, int(round(seconds / DT)))
+        s = np.arange(1, n + 1) / n
+        s = 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+        Q = np.vstack([now, now + (rows[0] - now) * s[:, None], rows[1:]])
+    return Q, len(Q) - len(rows)
+
+
+def _torques(role, state, Q, QD) -> np.ndarray:
+    """The waist's and arms' gravity and velocity torques along the rows (the kinematics library's bias on this
+    robot's model, the implement included; the pelvis as it stands now)."""
+    K = KIN[role]
+    q = np.asarray(state["joints"], float)
+    out = np.empty_like(Q)
+    for r, (qu, qdu) in enumerate(zip(Q, QD)):
+        q[UPPER] = qu
+        dq = np.zeros(29)
+        dq[UPPER] = qdu
+        K.set_state((0.0, 0.0, 0.8), state["pelvis_quat"], q, dq=dq)
+        out[r] = K.bias()[UPPER]
+    return out
+
+
+def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None) -> dict:
+    """The rows (17 waist and arm targets from where they are now) as a plan from step k0 (with `open`), the torques
+    as target offsets at the platform's gains: of the waist and arms (the legs on the walker), or of every group with
+    the legs held at their targets and their release to the walker at step `back` (default: after the rows)."""
+    now = np.asarray(state["targets"], float)[UPPER]
+    Q = _rounded(np.asarray(rows, float)[:MAX_ROWS], now)
+    QD = np.clip(np.round(np.diff(np.vstack([now, Q]), axis=0) / DT, 3), -SPEED, SPEED)
+    Qc = _rounded(Q + _torques(role, state, Q, QD) / KP, now)
+    n = len(Qc)
+    if (state.get("owners") or {}).get("legs") != "plan":              # the legs on the walker: it stands them
+        plan = {"type": "plan", "groups": ["waist", "arms"], "k0": int(k0), "q": Qc.tolist(), "qd": QD.tolist()}
+        if open_s is not None:
+            plan["open"] = round(open_s, 3)
+        return plan
+    legs = np.asarray(state["targets"], float)[:12]
+    plan = {"type": "plan", "groups": ["legs", "waist", "arms"], "k0": int(k0),
+            "q": np.round(np.c_[np.repeat(legs[None], n, axis=0), Qc], 4).tolist(),
+            "qd": np.c_[np.zeros((n, 12)), QD].tolist()}
+    if open_s is not None:
+        plan["open"] = round(open_s, 3)
+    return {"type": "batch", "cmds": [plan, {"type": "release", "group": "legs",
+                                             "k0": int(k0) + n if back is None else int(back)}]}
 
 
 # ------------------------------------------------------------------ pitch
@@ -86,13 +154,11 @@ def _motion(c) -> np.ndarray:
 
 
 def pitch(speed, elevation, azimuth, *, state, spec):
-    team, i = _robot("pitcher")
     rel = (azimuth - math.degrees(state["yaw"]) + 180.0) % 360.0 - 180.0
     c, n = _choose(speed, elevation, rel)
-    arb = team.arbs[i]
-    Q, lead = g1team.lead_in(arb, arb.target()[12:29], _motion(c), T["pitch"]["lead_s"])
+    Q, lead = lead_in(np.asarray(state["targets"], float)[UPPER], _motion(c), T["pitch"]["lead_s"])
     m, k0 = lead * SUB + n, state["k"] + T["still"]              # the release: m physics steps after the rows' start
-    return _batch(team, i, {"rows": Q, "k0": k0}, m * DT / SUB, k0 - (-m // SUB) + LEGS_BACK)
+    return _batch("pitcher", state, Q, k0, m * DT / SUB, k0 - (-m // SUB) + LEGS_BACK)
 
 
 # ------------------------------------------------------------------ swing
@@ -136,8 +202,12 @@ def _blend(height, y):
 
 
 def swing(t, height, y, *, state, spec):
-    team, i = _robot("batter")
+    """The blended swing timed for its contact at match time t (started at the next step at the latest: a swing asked
+    too late meets the pitch late), its rows led by SLACK rows holding the arms where they are: a command that arrives
+    up to SLACK steps after its row 0 (the world runs on while the request travels) skips only those, and the swing
+    keeps its timing."""
     rows, t_contact = _blend(height, y)
-    arb = team.arbs[i]
-    Q, lead = g1team.lead_in(arb, arb.target()[12:29], rows)
-    return _batch(team, i, {"rows": Q, "k0": int(round((t - t_contact) / DT)) - lead})
+    now = np.asarray(state["targets"], float)[UPPER]
+    Q, lead = lead_in(now, rows)
+    k0 = max(int(round((t - t_contact) / DT)) - lead, int(state["k"]) + 1)
+    return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK)

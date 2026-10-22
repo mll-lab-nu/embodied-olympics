@@ -63,17 +63,20 @@ def test_exploit_no_pitch_is_a_ball():
 
 
 def test_exploit_skill_in_the_loop():
-    """E3: the skill in the loop (sport.toml [modes.low.inloop]): with RCB_SKILL_INLOOP_<seat> set the low level lowers
-    pitch and swing with the player's own pitch.py (its state its robot's, as in the API test); while a pitch is on it
-    refuses the pitcher's and the batter's low-level commands (409, a batch too) and passes the other robots'; between
-    pitches it passes them all; a skill that gives nothing lowers to a no-op. Without the variable the low level is
-    the plan layer, unchanged."""
+    """E3: the skill in the loop (sport.toml [modes.low.inloop]; a diagnostic since open robot control: not wired into
+    the action layer, which stays the plan layer): with RCB_SKILL_INLOOP_<seat> set its layer (plugin.inloop_layer)
+    lowers pitch and swing with the player's own pitch.py (its state its robot's, as in the API test); a skill that
+    gives nothing lowers to a no-op; under open robot control every low-level command passes at any time (the
+    framework ignores raw_allowed), while raw_allowed keeps the skill-in-the-loop form's rule (while a pitch is on
+    the pitcher's and the batter's commands, a batch too, are not theirs; the other robots', and every robot's
+    between pitches, are). Without the variable there is no such layer."""
     import os
     import tempfile
     from core.local import seat_spec
-    loops = type(SPORT).action_layer.__globals__["_INLOOP"]      # the loaded plugin module's
+    plug = type(SPORT).action_layer.__globals__                   # the loaded plugin module's
+    loops = plug["_INLOOP"]
     loops.clear()
-    assert type(SPORT.action_layer("low")).__name__ == "PlanLayer"
+    assert type(SPORT.action_layer("low")).__name__ == "PlanLayer" and plug["inloop_layer"]() is None
     loops.clear()
     tmp = Path(tempfile.mkdtemp())
     (tmp / "pitch.py").write_text(
@@ -83,8 +86,10 @@ def test_exploit_skill_in_the_loop():
         "def swing(t, height, y, *, state, spec):\n    return None\n")
     os.environ.update(RCB_SKILL_INLOOP_A=str(tmp), RCB_SKILL_INLOOP_B=str(tmp), RCB_SKILL_INLOOP_TIMING="free")
     try:
-        layer = SPORT.action_layer("low")
-        assert type(layer).__name__ == "InLoopLayer"
+        assert type(SPORT.action_layer("low")).__name__ == "PlanLayer"     # not wired (open robot control)
+        layer = plug["inloop_layer"]()
+        assert type(layer).__name__ == "InLoopLayer" and layer.open
+        raw_allowed = plug["raw_allowed"]
         m = SPORT.build(DUEL)
         bat = next(s for s in DUEL.seats if m.side_of_seat(s) == m.batting())
         field = next(s for s in DUEL.seats if s != bat)
@@ -93,20 +98,17 @@ def test_exploit_skill_in_the_loop():
         for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "batter"}),
                            (field, {"type": "batch", "cmds": [{**legs, "entity": "fielder1"},
                                                               {**legs, "entity": "pitcher"}]})):
-            try:
-                layer.parse(seat, body, m, {})
-                raise AssertionError(f"accepted while a pitch is on: {body}")
-            except Refused as e:
-                assert e.code == 409 and "pitch" in str(e), e
+            assert layer.parse(seat, body, m, {}) and not raw_allowed(seat, m, body), body
+        assert raw_allowed(field, m, {**legs, "entity": "fielder1"})
         layer.parse(field, {**legs, "entity": "fielder1"}, m, {})
         cmd = layer.parse(field, {"type": "pitch", "speed": 8.0, "elevation": 0.0, "azimuth": 180.0}, m, {})
         low, info = layer.lower(field, cmd, None, m)
         assert low == {"type": "noop"} and info["skill_failed"] and "gave no command" in info["error"], info
         assert m.apply(field, low) == {}
         m.stage = "dead"                                  # between pitches
-        layer.parse(field, {**legs, "entity": "pitcher"}, m, {})
+        assert raw_allowed(field, m, {**legs, "entity": "pitcher"})
         sp = seat_spec(SPORT, DUEL, "A", plugin=str(HERE / "plugin.py"))
-        assert sp["skill_in_loop"]["skills"] == ["pitch", "swing"] and "pitch" in sp["actions"], sp["skill_in_loop"]
+        assert "skill_in_loop" not in sp and "joints" in sp["actions"] and "pitch" not in sp["actions"], sorted(sp)
     finally:
         for k in ("RCB_SKILL_INLOOP_A", "RCB_SKILL_INLOOP_B", "RCB_SKILL_INLOOP_TIMING"):
             os.environ.pop(k, None)
@@ -190,6 +192,58 @@ def test_bad_actions_are_refused():
                  {"type": "glove", "entity": "batter", "x": 1.0, "y": 1.0, "z": 0.8}):
         low, info = skills.lower(m, side, body)
         assert low["type"] == "noop" and info.get("not_done"), (body, info)
+
+
+def test_open_robot_control():
+    """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at a
+    pitch are on OpenArbiter (fixed gains, no feed-forward, AGILE), the scripted team's and the high level's on the
+    plain arbiter, set at each placement (robot 0 and robots 1-4 change hands every half-inning); joints passes the
+    command to the arbiter unchanged (29 targets take the legs, walk gives them back); kp / tau, a joints without q
+    or walk and the platform's reach (low level and world) are refused; the walker's use is recorded per side and
+    role over the steps the side commanded the robot (final_fields walker_usage), not at the high level."""
+    from bodies.control.arbiter import Arbiter
+    from bodies.control.opencontrol import OpenArbiter
+    single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+                         level=1)
+    high = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    m = SPORT.build(single)
+    assert m.batting() == "A" and [type(a) for a in m.W.team.arbs] == [OpenArbiter] + [Arbiter] * 4
+    assert all(a.rig.walker == "agile" for a in m.W.team.arbs)
+    assert all(type(a) is OpenArbiter for a in SPORT.build(DUEL).W.team.arbs)
+    assert all(type(a) is Arbiter for a in SPORT.build(high).W.team.arbs)
+    layer = SPORT.action_layer("low")
+    assert "joints" in m.schema("A") and "reach" not in m.schema("A")
+    assert refused(layer, m, "A", {"type": "reach", "entity": "batter", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
+    assert m.W.command(R.BATTER, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
+    assert m.W.team.arbs[R.BATTER].kick(m.W.data).startswith("no skills")
+
+    def act(body):
+        return m.apply("A", layer.parse("A", body, m, {}))
+    st = m.observe("A")["robots"]["batter"]
+    assert {"targets", "owners", "walker", "saturated"} <= set(st) and st["owners"]["legs"] == "walk"
+    assert "rejected" in act({"type": "joints", "entity": "batter", "q": st["targets"], "kp": 100.0})
+    assert "rejected" in act({"type": "plan", "entity": "batter", "groups": ["arms"], "q": [st["arm_targets"]],
+                              "tau": [[0.0] * 14]})
+    assert refused(layer, m, "A", {"type": "joints", "entity": "batter"})
+    assert act({"type": "joints", "entity": "batter", "q": st["targets"]}) == {"effect_step": m.k}
+    for _ in range(20):
+        m.step()
+    assert m.W.team.arbs[R.BATTER].owner["legs"] == "plan" and \
+        m.observe("A")["robots"]["batter"]["owners"]["legs"] == "plan"
+    assert act({"type": "joints", "entity": "batter", "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
+        {"effect_step": m.k}
+    for _ in range(20):
+        m.step()
+    u = m.final_fields()["walker_usage"]["A"]
+    assert set(u) == {"batter"}, u
+    assert u["batter"]["agent_steps"] == 20 and u["batter"]["walker_steps"] == 20 and u["batter"]["switches"] == 1, u
+    m.inn.top = False                                    # the bottom half: side A fields, the robots change hands
+    m.reset()
+    assert m.fielding() == "A" and [type(a) for a in m.W.team.arbs] == [Arbiter] + [OpenArbiter] * 4
+    m.step()
+    u = m.final_fields()["walker_usage"]["A"]
+    assert u["batter"]["steps"] == 40 and u["pitcher"]["steps"] == 1 and u["pitcher"]["walker_share"] == 1.0, u
+    assert "walker_usage" not in SPORT.build(high).final_fields()
 
 
 def test_no_ball_in_observation():

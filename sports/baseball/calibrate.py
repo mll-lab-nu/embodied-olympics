@@ -4,6 +4,7 @@
     python3 calibrate.py throw-base hand [GENERATIONS] [WORKERS]   # the throw's base motion (throws.json)
     python3 calibrate.py throws hand|fielder [WORKERS]             # its grid (the pitcher's, a fielder's)
     python3 calibrate.py stands                                    # the placed robots' stances (robots.STANDS)
+    python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
 
 A swing: the batter alone in the world (World(1)) in the box, at its load (robots.READY), then rows of the waist and
 the arms lowered exactly as the high level lowers them (Players.lower) and run by the arbiter. For the waist's yaw and
@@ -655,9 +656,183 @@ def calibrate_throws(side: str, workers: int):
     print(len(table["cells"]), "cells kept,", len(table["rejected"]), "rejected")
 
 
+# ------------------------------------------------------------------ the open reference's tables
+# lowlevel/reference/tables.json.gz: the low level's reference skills (lowlevel/reference/pitch.py, toolkit-only, open
+# robot control) measured the way a low-level player would, on the match's world with its robot as a low-level
+# player's is (lowlevel/practice_world.py open=True: the OpenArbiter at the platform's gains, the legs on AGILE), each
+# motion lowered by the reference's own code: the pitches' grid (the cells of the hand's table that keep the ball,
+# throws.json; every SAMPLE_EVERY-th physics step's release kept as calibrate_throws keeps one) and the nine swings
+# (batting's, swings.json: their contacts measured as Swing.run measures one, a swing slowed until the batter stays up)
+REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowlevel", "reference")
+REF_STILL = {"pitcher": 150, "batter": 350}     # control steps a placed robot stands before the reference's call:
+                                                # the match's (its pitch at the pitch clock's 13.5 s; the batter's
+                                                # swing about when a pitch comes); AGILE's stance sinks for seconds
+REF_POST = 300                                  # control steps watched after the rows (a fall counts)
+_RB = None
+
+
+class RefBase:
+    """A role's robot in the match's world under open robot control, placed as for a pitch, standing REF_STILL steps:
+    the world each measurement copies; and the reference's module."""
+
+    def __init__(self, role: str):
+        import importlib.util
+        sys.path.insert(0, os.path.dirname(REF))
+        from practice_world import Practice
+        self.sim = Practice(role, open=True)
+        self.sim.step(REF_STILL[role])
+        spec = importlib.util.spec_from_file_location("ref_pitch", os.path.join(REF, "pitch.py"))
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+
+    def world(self):
+        w, i = self.sim.w.copy(), self.sim.you
+        return w, i, w.robot_state(i) | {"t": round(w.team.k * DT, 3), "k": w.team.k}
+
+    @staticmethod
+    def send(w, i, cmd) -> str | None:
+        for c in cmd["cmds"] if cmd["type"] == "batch" else [cmd]:
+            why = w.command(i, c, w.team.k)
+            if why:
+                return why
+        return None
+
+
+def _ref_init(role):
+    global _RB
+    _RB = RefBase(role)
+
+
+def _ref_pitch_cell(cell) -> dict:
+    """One cell of the pitch grid: the reference's lowering of its motion (the hand holding the ball), every physics
+    step's release from the motion's swing row on while the hand holds it (n: physics steps after the motion's first
+    row), kept as calibrate_throws and throwing.safe keep one."""
+    B, out = _RB, {k: cell[k] for k in ("scale", "tilt", "yaw")}
+    w, i, st = B.world()
+    T = B.mod.T
+    Q, lead = B.mod.lead_in(np.asarray(st["targets"], float)[12:29], B.mod._motion(cell), T["pitch"]["lead_s"])
+    k0 = st["k"] + T["still"]
+    why = B.send(w, i, B.mod._batch("pitcher", st, Q, k0))
+    if why:
+        return {**out, "ok": False, "why": why}
+    n0 = w.step_n + (k0 - w.team.k + lead) * SUB
+    n_from = n0 + T["pitch"]["swing_row"] * SUB
+    team, d = w.team, w.data
+    yaw0, pelvis = team.heading(i), team.rigs[i].base_body
+    samples, lost, zmin = [], [], 9.0
+
+    def probe(n):
+        if w.hands.holder is None and not lost:
+            lost.append(n - n0)
+        if n > n_from and w.hands.holder is not None:
+            v = w.ball_vel()
+            sp = float(np.linalg.norm(v))
+            if sp > 2.0:
+                el = math.degrees(math.asin(np.clip(v[2] / sp, -1, 1)))
+                az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
+                turn = math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi)
+                samples.append((n - n0, round(sp, 3), round(el, 2), round(az, 2), w.hands.finger_load(i), turn))
+    fell = False
+    for _ in range(k0 - w.team.k + len(Q) + REF_POST):
+        w.step(probe)
+        zmin = min(zmin, float(d.xpos[pelvis][2]))
+        fell |= w.fallen(i)
+    col = [team.rigs[i].self_collisions(), team.tool_col[i].summary()]
+    force, depth = max(x["peak_force_10ms_n"] for x in col), max(x["max_depth_m"] for x in col)
+    end = (lost[0] if lost else 10 ** 9) - throwing.HOLD_MARGIN
+    keep = [list(x[:4]) for x in samples[::SAMPLE_EVERY] if x[4] <= throwing.SAFE_LOAD["hand"] and x[0] <= end and
+            x[1] >= KEEP_SPEED and KEEP_EL[0] <= x[2] <= KEEP_EL[1] and abs(x[5]) <= SIDES["hand"]["turn"]]
+    ok = not fell and zmin >= STAND_MIN and force <= FORCE_N and depth <= DEPTH_M and bool(keep)
+    return {**out, "ok": ok, "releases": keep, "zmin": round(zmin, 3), "force_n": round(force, 1)}
+
+
+def _ref_swing(args) -> dict:
+    """One of the nine swings through the reference's lowering, slowed in steps of 5 % until the batter stays up (its
+    pelvis above SWING_STAND) and keeps the bat in both hands: its rows and its contact, measured as Swing.run
+    measures one about its own target (height, y)."""
+    s, (height, y) = args
+    B = _RB
+    base = np.asarray(s["rows"], float)
+    for k in range(0, 31, 5):
+        rows = stretch(base, 1.0 + 0.01 * k) if k else base
+        w, i, st = B.world()
+        Q, lead = B.mod.lead_in(np.asarray(st["targets"], float)[12:29], rows)
+        k0 = st["k"] + 2 + lead                          # the swing's first row
+        why = B.send(w, i, B.mod._batch("batter", st, Q, st["k"] + 2))
+        if why:
+            return {"ok": False, "why": why}
+        team, d, m = w.team, w.data, w.model
+        sweet, knob, tip = (m.site(R.prefix(i) + n).id for n in ("bat_sweet", "bat_knob", "bat_tip"))
+        palm, grip = m.site(R.prefix(i) + "right_palm").id, m.site(R.prefix(i) + "bat_rgrip").id
+        pelvis = team.rigs[i].base_body
+        vel, best, zmin, gap, fell = np.zeros(6), (-1e9, None), 9.0, 0.0, False
+        for _ in range(len(Q) + REF_POST + 2):
+            w.step()
+            zmin = min(zmin, float(d.xpos[pelvis][2]))
+            fell |= w.fallen(i)
+            gap = max(gap, float(np.linalg.norm(d.site_xpos[palm] - d.site_xpos[grip])))
+            a = d.site_xpos[tip] - d.site_xpos[knob]
+            a /= np.linalg.norm(a)
+            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_SITE, sweet, vel, 0)
+            v, p = vel[3:].copy(), d.site_xpos[sweet].copy()
+            vn = float(np.linalg.norm(v - (v @ a) * a))
+            c = {"t": round((team.k - k0) * DT, 3), "x": round(float(p[0]), 4), "y": round(float(p[1]), 4),
+                 "z": round(float(p[2]), 4)}
+            sq = math.degrees(math.atan2(a[1], a[0])) + 90.0
+            bat = math.degrees(math.asin(np.clip(a[2], -1, 1)))
+            climb = math.degrees(math.asin(np.clip(v[2] / max(float(np.linalg.norm(v)), 1e-9), -1, 1)))
+            viol = max(0.0, abs(c["z"] - height) - 0.02) / 0.02 + max(0.0, abs(sq) - SQUARE) / 5 + \
+                max(0.0, -bat - 45) / 10 + max(0.0, bat - 25) / 10 + max(0.0, -c["x"]) / 0.05 + \
+                max(0.0, abs(c["y"] - y) - 0.03) / 0.02 + max(0.0, c["t"] - CONTACT_MAX) / 0.02 + \
+                max(0.0, CLIMB[0] - climb) / 5 + max(0.0, climb - CLIMB[1]) / 5
+            if team.k - k0 > 0 and vn - 10.0 * viol > best[0]:
+                best = (vn - 10.0 * viol, {**c, "speed": round(vn, 3)})
+        ok = not fell and gap <= GRIP_M and best[1] is not None
+        if ok or k == 30:
+            return {"ok": ok, "slowed": round(1.0 + 0.01 * k, 2), "rows": np.round(rows, 4).tolist(),
+                    "contact": {key: best[1][key] for key in ("t", "y", "z")} if best[1] else None,
+                    "speed": best[1]["speed"] if best[1] else None, "zmin": round(zmin, 3), "grip_m": round(gap, 4)}
+
+
+def reference_tables(workers: int):
+    """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
+    grid's cells kept where the pitcher stays up within the limits with releases kept; the nine swings slowed as
+    needed (a swing keeping no limit within 30 % keeps its slowest run, its contact as measured)."""
+    import gzip
+    import multiprocessing as mp
+    path = os.path.join(REF, "tables.json.gz")
+    with gzip.open(path, "rt") as f:
+        T = json.load(f)
+    t0 = time.time()
+    with mp.get_context("fork").Pool(workers, initializer=_ref_init, initargs=("pitcher",)) as pool:
+        cells = pool.map(_ref_pitch_cell, T["pitch"]["cells"], chunksize=4)
+    kept = [{k: c[k] for k in ("scale", "tilt", "yaw", "releases")} for c in cells if c.get("ok")]
+    print(f"pitch: {len(kept)} of {len(cells)} cells kept ({sum(len(c['releases']) for c in kept)} releases), "
+          f"{time.time() - t0:.0f} s", flush=True)
+    jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in T["swing"] for s in row]
+    with mp.get_context("fork").Pool(min(workers, len(jobs)), initializer=_ref_init, initargs=("batter",)) as pool:
+        swings = pool.map(_ref_swing, jobs)
+    for (s, target), r in zip(jobs, swings):
+        print("swing", target, {k: r.get(k) for k in ("ok", "slowed", "contact", "speed", "zmin", "grip_m", "why")})
+    if any(r.get("contact") is None for r in swings):
+        raise RuntimeError("a swing has no contact: tables not written")
+    n = len(T["swing"][0])
+    T["swing"] = [[{"rows": r["rows"], "contact": r["contact"]} for r in swings[k:k + n]]
+                  for k in range(0, len(swings), n)]
+    T["pitch"]["cells"] = kept
+    T["control"] = ("open robot control (OpenArbiter at the platform's fixed gains, AGILE on the legs): calibrate.py "
+                    "reference")
+    with gzip.open(path, "wt") as f:
+        json.dump(T, f, separators=(",", ":"))
+    print("written", path, f"{time.time() - t0:.0f} s")
+
+
 if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kind = sys.argv[1]
+    if kind == "reference":
+        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        sys.exit()
     if kind == "stands":
         print(stands())
         sys.exit()
