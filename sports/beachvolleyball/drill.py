@@ -120,6 +120,7 @@ def feasible(sport, p0, v0, seed: int) -> tuple[bool, str]:
     m = sport.build(cfg)
     m.W.wind = np.zeros(3)
     T = m.scripted
+    T.lead = 0                                                   # (the robots' bound: every play at once)
     for i, y in zip((0, 1), (3.5, -3.5)):                       # the other pair out of the ball's way
         m.W.place(i, -b9.court.HALF_L - 2.0, y, 0.0)
     h = m.side_of_robot(T.robots[0])                             # +1: the ball set mirrored (x, y -> -x, -y)

@@ -71,6 +71,9 @@ POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the w
                 "runner": ("action", "hist", "targets")}
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
                                                  # the world gives only to the platform's own robots (give)
+GIVE = (RUNNER, "falcon_legs", "falcon")         # the walkers give() puts on a platform robot's legs: the runner,
+                                                 # FALCON on the legs only (the players' walker), FALCON with its wrist
+                                                 # residual (the [body] walker, every platform robot's by default)
 KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
               "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
               "dof": ("cdof", "cdof_dot")}       # the last step's poses, read by the navigator, the arbiter and the
@@ -176,15 +179,23 @@ class World:
 
     # ------------------------------------------------------------------ robots
     def give(self, i, walker):
-        """Robot i's legs to the platform's running policy (walker RUNNER: runner/runner.py install, at its cap and
-        rate limit; the navigator then walks it by the runner's table and lags) instead of FALCON. Only a robot of the
-        platform's (the scripted pair, the upper-bound receivers): runner/ is private, imported only here, never a
-        player's walker. Place the robot afterwards (its policy starts fresh at the placement)."""
-        if walker != RUNNER or i in self.open:
-            raise ValueError(f"robot {i}: the world gives only the running policy, and only to the platform's robots")
-        from runner import runner as RN
-        RN.install(self.arbs[i], RN.Runner(), cap=RN.CAP, accel=RN.ACCEL)
-        self.walkers[i], self.walking[i], self.lags[i] = walker, RN.WALKING, RN.LAG
+        """Robot i's legs to `walker` (GIVE): the platform's running policy (RUNNER: runner/runner.py install, at its
+        cap and rate limit; the navigator then walks it by the runner's table and lags), or FALCON ("falcon_legs": on
+        the legs only, as the players' robots; "falcon": with its wrist residual, the [body] walker) on a new rig and
+        arbiter. Only a robot of the platform's (the scripted pair, the upper-bound receivers): runner/ is private,
+        imported only here, never a player's walker. Place the robot afterwards (its policy starts fresh at the
+        placement)."""
+        if walker not in GIVE or i in self.open:
+            raise ValueError(f"robot {i}: the world gives only {GIVE}, and only to the platform's robots")
+        walking, lags = self.spec["walking"], None
+        if walker == RUNNER:
+            from runner import runner as RN
+            RN.install(self.arbs[i], RN.Runner(), cap=RN.CAP, accel=RN.ACCEL)
+            walking, lags = RN.WALKING, RN.LAG
+        else:
+            self.rigs[i] = RB.B.rig(self.model, RB.prefix(i), hand=None, walker=walker)
+            self.arbs[i] = Arbiter(self.rigs[i])
+        self.walkers[i], self.walking[i], self.lags[i] = walker, walking, lags
 
     def place(self, i, x, y, yaw, arms=None):
         """Put robot i standing at (x, y) facing yaw, its legs in the walking stance, arms at rest (or `arms`), FALCON
@@ -382,8 +393,8 @@ class World:
             _SOLO.w = {}
         if key not in _SOLO.w:
             _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else ())
-            if self.walkers[i] == RUNNER:
-                _SOLO.w[key].give(0, RUNNER)
+            if self.walkers[i] != _SOLO.w[key].walkers[0]:
+                _SOLO.w[key].give(0, self.walkers[i])
         w, d = _SOLO.w[key], self.data
         sd = w.data
         r, a, sr, sa = self.rigs[i], self.arbs[i], w.rigs[0], w.arbs[0]

@@ -107,7 +107,7 @@ def command(w, control: str, Q, QD) -> None:
 def rows(w, control: str, p, k_toss: int, v_toss):
     """The service's rows (plan.serve_rows) from the robot of world w now."""
     st = w.robot_state(0)
-    return plan.serve_rows(planner_body(), st, st["arm_targets"], p, N_WINDUP, N_HOLD, k_toss, v_toss,
+    return plan.serve_rows(S, planner_body(), st, st["arm_targets"], p, N_WINDUP, N_HOLD, k_toss, v_toss,
                            w.arbs[0].speed[W.ARM])
 
 

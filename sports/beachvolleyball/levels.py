@@ -33,9 +33,12 @@ def match(mine: int, theirs: int, seed: int) -> dict:
     def with_ours(c):                                    # the match, its scripted pair also playing side A's robots
         m = build(c)
         ours = scripted.Team(m, [i for i in range(4) if m.team[i] == "A"], mine)
-        act, new = m.scripted.act, m.scripted.new_rally
+        act, new, plat, apply = m.scripted.act, m.scripted.new_rally, m.platform_commands, m.apply
         m.scripted.act = lambda: (act(), ours.act())
         m.scripted.new_rally = lambda: (new(), ours.new_rally())
+        m.platform_commands = lambda k, wait=True: plat(k, wait) + [("A", r) for r in ours.due(k, wait)]
+        m.apply = lambda seat, cmd: ours.install(cmd) if seat == "A" and cmd.get("type") == "scripted" else \
+            apply(seat, cmd)
         built.append(m)
         return m
     sport.build = with_ours

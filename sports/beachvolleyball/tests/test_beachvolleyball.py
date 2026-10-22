@@ -2,6 +2,7 @@
 them through core/testkit.py, after the generic suite). Run alone: python3 -m core.testkit tests
 sports/beachvolleyball/plugin.py."""
 import inspect
+import json
 import math
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ import mujoco
 import numpy as np
 
 from core.episode import load_plugin
-from core.sport import MatchConfig, Refused
+from core.sport import UNIT_OVER, MatchConfig, Refused
 
 PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
@@ -27,6 +28,7 @@ import court  # noqa: E402
 import impact  # noqa: E402
 import plan as P  # noqa: E402
 import referee as R  # noqa: E402
+import scripted  # noqa: E402
 import robot as RB  # noqa: E402
 import tactics  # noqa: E402
 import wind  # noqa: E402
@@ -409,7 +411,7 @@ def test_open_robot_control():
                          level=2)
     m = SPORT.build(single)
     assert [type(a) for a in m.W.arbs] == [OpenArbiter, OpenArbiter, Arbiter, Arbiter]
-    assert m.W.walkers == ["falcon_legs", "falcon_legs", "falcon", "falcon"]
+    assert m.W.walkers == ["falcon_legs", "falcon_legs"] + [scripted.LEVELS[2]["legs"]] * 2     # (the level's legs)
     assert all(type(a) is Arbiter for a in SPORT.build(DUEL_HIGH).W.arbs)
     layer = SPORT.action_layer("low")
     assert refused(layer, m, "A", {"type": "kick", "entity": "1"})
@@ -693,6 +695,41 @@ def test_digest_same_for_numpy_and_json_commands():
     walk = {"type": "walk_plan", "entity": "1", "v": [0.3, -0.1, 0.2], "k0": 500}
     mixed = dict(walk, type=np.str_("walk_plan"), v=[np.float64(x) for x in walk["v"]])
     assert digest(mixed) == digest(walk)
+
+
+def test_scripted_pair_plans_off_the_world_thread():
+    """Core 0.4.1 (Match.platform_commands): the scripted pair sends nothing from inside Match.step; a play that plans
+    (here its service) is made in its own thread from a snapshot and takes effect `lead` steps later as a command row
+    (Volley.apply("scripted", row)); without a wall clock the match is a function of its inputs: two runs give one
+    digest, and so do their rows applied to a fresh match that never plans (the replay)."""
+    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=3, first="A", action_level="low",
+                      level=3)
+
+    def run(rows=None):
+        m, log, inside, sent = SPORT.build(cfg), [], [False], []
+        m.serving, m.server = "scripted", 2                          # (the pair serves first)
+        m.setup()
+        command = m.W.command
+        m.W.command = lambda i, c: (sent.append(i) if inside[0] else None, command(i, c))[1]
+        while m.k < 500:
+            if m.phase().state == UNIT_OVER:
+                m.resume()
+            for side, row in (m.platform_commands(m.k) if rows is None else rows.get(m.k, [])):
+                log.append((m.k, side, row))
+                assert "rejected" not in m.apply(side, row)
+            inside[0] = True
+            m.step()
+            inside[0] = False
+        assert not sent                                              # (nothing sent from inside the world's step)
+        return m, log
+    m, log = run()
+    jobs = [(k, r) for k, _, r in log if r.get("job")]
+    assert jobs and any(c[1]["type"] == "walk_plan" and "q" in c[1] for _, r in jobs for c in r["cmds"])   # its service
+    assert m.scripted.timing["jobs"] == len(jobs) and not m.scripted.timing["late"]
+    rows: dict = {}
+    for k, side, r in log:
+        rows.setdefault(k, []).append((side, json.loads(json.dumps(r))))
+    assert run()[0].state_digest() == m.state_digest() == run(rows)[0].state_digest()
 
 
 def test_b9_receives_legal_services():

@@ -131,9 +131,9 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
-    if legs == "runner":                                         # (before their placement: the policy starts fresh)
-        for i in T.robots:
-            m.W.give(i, "runner")
+    T.lead = 0                                                   # (the robots' bound: every play at once)
+    for i in T.robots:                                           # (before their placement: the policy starts fresh)
+        m.W.give(i, legs)
     for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way (the
         m.W.place(i, -court.HALF_L - 2.0, y, 0.0, SERVER_ARMS if i == m.server else None)   # server holding it)
     h = m.side_of_robot(T.robots[0])

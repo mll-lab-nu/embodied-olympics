@@ -14,8 +14,11 @@ flown by the world's own law (court.Ball, 1 ms steps).
 
     cd sports/beachvolleyball
     MUJOCO_GL=egl PYTHONPATH=../..:../../framework python screen/settle.py N SHARD NSHARDS OUT.jsonl [cams=new|old]
-        [every=5] [palm=1.0] [latency=0] [seed=11]
+        [every=5] [palm=1.0] [latency=0] [seed=11] [log=1]
     python screen/settle.py summary OUT.jsonl ...      median and p90 of the settle times per cams
+log=1 also records every look's estimate (`est`: s after the hit, the true ball's position and velocity then, the
+reference's fit's position and velocity at its last sighting or None, the ball's distance to the end camera, the
+sideline camera and the nearer head camera): the data of the peer levels' perception model (scripted.py EYES).
 """
 from __future__ import annotations
 
@@ -104,7 +107,8 @@ def main(argv):
             R.start_play(r, {"robot": r.server, "t": float(m.W.data.time), "part": "palm", "side": -h})
             t_hit = float(m.W.data.time)
             ref.track = type(ref.track)(ref.flight)                     # the service is a new flight
-            looks = []
+            looks, est = [], []
+            cam_at = {c["name"]: np.array(c["pos"], float) for c in m.cameras("A")}
             for k in range(int((t_down + 0.2) / 0.01)):
                 m.W.step()
                 if k % every != every - 1:
@@ -118,6 +122,13 @@ def main(argv):
                     if got is not None:
                         err = float(np.linalg.norm(got[1][:2] - truth[:2]))
                 looks.append((round(t - t_hit + lat * 0.01, 3), None if err is None else round(err, 3)))
+                if opt.get("log") == "1":
+                    bp_, rnd = m.W.ball.p, lambda x: [round(float(y), 4) for y in x]
+                    d = {n: float(np.linalg.norm(bp_ - c)) for n, c in cam_at.items()}
+                    est.append([round(t - t_hit, 3), rnd(bp_), rnd(m.W.ball.v), None if fit is None else rnd(fit[1]),
+                                None if fit is None else rnd(fit[2]), round(d.get("end", 0.0), 3),
+                                round(d.get("sideline", 0.0), 3), round(min(d.get("head1", 99.0), d.get("head2", 99.0)), 3),
+                                None if fit is None else round(float(fit[0] - t), 3)])
                 if t - t_hit > t_down:
                     break
             rec = {"j": j, "cams": cams, "every": every, "palm": palm, "latency": lat, "t_down": round(t_down, 3),
@@ -125,7 +136,7 @@ def main(argv):
                    "wind_read": [round(float(x), 2) for x in ref.flight.wind[:2]],
                    "first_fit": next((t for t, e in looks if e is not None), None),
                    "t_03": settle(looks, t_down + lat * 0.01, 0.3), "t_05": settle(looks, t_down + lat * 0.01, 0.5),
-                   "looks": looks}
+                   "looks": looks, **({"est": est} if est else {})}
             f.write(json.dumps(rec) + "\n")
             f.flush()
 

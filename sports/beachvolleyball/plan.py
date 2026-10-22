@@ -375,13 +375,12 @@ def toss(body: Body, state, arms_now, height: float, v_cmd=None):
 
 
 
-def serve_rows(body: Body, state, arms_now, params, n_w: int, n_h: int, k_toss: int, v_toss, vmax, shift=0.0):
-    """A two-hand service's arm rows from the next control step (strokes.rows' Q, QD: 14 targets and rates each): the
-    right arm's stroke (params, a windup of n_w steps, held n_h, its ramps `shift` s later) and meanwhile, from step
-    k_toss, the left arm's toss along v_toss (toss: the world's frame, then down and out to TOSS_CLEAR), its rates its
-    rows' slopes; the left arm held until then. (Q, QD, None) or (None, None, why)."""
-    import strokes as S
-    Q, QD = S.rows(params, arms_now, "right", n_w, n_h, shift, vmax)
+def serve_rows(lib, body: Body, state, arms_now, params, n_w: int, n_h: int, k_toss: int, v_toss, vmax, shift=0.0):
+    """A two-hand service's arm rows from the next control step (lib.rows' Q, QD, lib the stroke library strokes.py:
+    14 targets and rates each): the right arm's stroke (params, a windup of n_w steps, held n_h, its ramps `shift` s
+    later) and meanwhile, from step k_toss, the left arm's toss along v_toss (toss: the world's frame, then down and out
+    to TOSS_CLEAR), its rates its rows' slopes; the left arm held until then. (Q, QD, None) or (None, None, why)."""
+    Q, QD = lib.rows(params, arms_now, "right", n_w, n_h, shift, vmax)
     got, why = toss(body, state, arms_now, 0.0, v_toss)
     if why:
         return None, None, why

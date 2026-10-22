@@ -15,17 +15,31 @@ the pass, aimed into the other
 half, and once it stands picks of the strokes whose contact the ball's path meets in time the one the model sends
 nearest the aim; a stroke is made only once its preview with the ball (the world's copy) sends it in. Every level aims
 its next service by half its last one's landing error. The partner keeps GIVE out of the hitter's way. The levels are set so that simple
-players lose to each and L2, L3 beat L1 (docs/screening/beachvolleyball.md)."""
+players lose to each and L2, L3 beat L1 (docs/screening/beachvolleyball.md).
+
+Planning off the world thread (core 0.4.1, Match.platform_commands): in a match the pair's plays that plan (a block,
+an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
+only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
+in the pair's own thread from a snapshot (Ahead: the world copied at step k and stepped on PLAN_LEAD steps, SERVE_LEAD
+for a service, with the commands in force), as the play of step k + lead, and its commands take effect at that step,
+handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
+plays nothing more. Without a wall clock (core/local.py, the screening, golden) due() waits for the plan: the match is
+a function of its inputs; in real time a plan that comes late takes effect at a later boundary (late_steps: a plan
+miss). lead 0 (b9.py, drill.py: the upper bound) plays every step at once on the world itself, as before."""
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 import plan as P
+import referee as REF
 import strokes as S
 import tactics as T
 from core.rng import stream
@@ -34,17 +48,22 @@ from referee import in_service_flight
 from tactics import COLS, Flight
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
-RUNNER = False                 # the pair runs with the platform's running policy (world.py World.give: runner/) in place
-                               # of FALCON; off until the levels are set again with it (Team(..., runner=True) for one)
+LEGS = "runner"                # every level's legs (world.py World.give: the platform's running policy, runner/; or
+                               # "falcon_legs", FALCON on the legs only, the players' walker): one setting for all
+SERVE_LEGS = "falcon"          # the server's legs in the rallies it serves (prepare): FALCON, which stands still (the
+                               # runner keeps stepping and swaying, 5-14 deg: its tosses scatter); its recipes' walker
+PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
+                               # of wall time at x20 for its plans, measured: Team.timing)
+SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
 
 # L1, a beginner: slow (1.0 s), misjudges the ball (3 cm) and the wind, aims loose, serves high, short and in the
 # middle, plays every ball straight back. target: serves at the receiver that returns them worse.
 LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "read_m": 0.03, "wind_m_s": 1.0, "serve_x": (3.6, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6},
+              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": LEGS},
           2: {"react": 15, "aim_m": 1.2, "touches": 2, "read_m": 0.02, "wind_m_s": 0.5, "serve_x": (3.6, 5.6),
-              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True},
+              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": LEGS},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "read_m": 0.0, "wind_m_s": 0.2, "serve_x": (3.6, 5.6),
-              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True}}
+              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": LEGS}}
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 SET = (1.8, 0.0)                                       # where the pass goes (x from the net, y): the attack is made there
@@ -54,6 +73,8 @@ GIVE = 0.8                                             # m: the partner keeps at
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
 SERVE_TURN = 0.7                                       # rad: the server turns at most this far off facing the net
 SERVE_TRIES = 4                                        # recipes (their tosses aimed) tried at one heading
+SERVE_PREVIEWS = 16                                    # previews one service's search makes at most (its cost bounded:
+                                                       # SERVE_LEAD); none legal: the best of them is served
 SERVE_TURN_TOL = 0.1                                   # rad: a recipe tried at the heading turned to if aimed within
 SERVE_AFTER = 10                                       # control steps a service's preview watches after its contact
 GAP = 0.04                                             # m: a stroke meets the ball whose centre passes this close
@@ -80,12 +101,26 @@ BEST_TILT, BEST_WAIST = math.radians(5.0), 0.35        # rad: a trunk leaning mo
                                                        # and pitch at most this far)
 
 
+class Defer(Exception):
+    """A play that plans, met on the world thread: it is made off it (Team.act); its argument: the gate it passed
+    (Team.gate), which the play made off the thread passes too."""
+
+
+VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "timing", "outbox", "defer", "passed")
+                                                       # (the pair's own bookkeeping: not part of a play's memory)
+
+
 class Team:
-    def __init__(self, match, robots, level, runner=None):
+    def __init__(self, match, robots, level, lead=PLAN_LEAD):
         self.m, self.robots, self.tech = match, robots, LEVELS[level]
-        if RUNNER if runner is None else runner:         # (before the robots' placement: their policy starts fresh)
-            for i in robots:
-                match.W.give(i, "runner")
+        self.lead = lead                                # 0: every play at once on the world itself
+        self.planning = False                           # the Host asks for the pair's commands (due): it plans. A
+        self.job, self.ready, self.done = None, [], -1  # replay never does (the rows carry the commands): the play
+        self.n_jobs, self.pool, self.outbox, self.defer = 0, None, None, False   # being planned; rows due; the step
+        self.passed = None                              # the gate a play off the thread passed at its snapshot
+        self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
+                       "inline": 0}                     # (adopted)
+        self.ch = {}                                    # robot -> (placement, channels): plan.channels
         self.g = stream(match.cfg, f"scripted/{level}")
         wind = match.W.wind[:2] + self.g.normal(0, self.tech["wind_m_s"], 2)   # its reading of the wind
         self.flight = Flight(match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}, wind)
@@ -94,19 +129,148 @@ class Team:
         self.serve_err, self.aimed = {}, None    # half -> our services' landing (x, y) past their aim (half the
         self.new_rally()                         # error more after each)
 
+    def prepare(self):
+        """Before a rally's placement (Volley.setup; a robot's policy starts fresh there): each robot's legs, the level's
+        (World.give), the server's SERVE_LEGS."""
+        W = self.m.W
+        for i in self.robots:
+            want = SERVE_LEGS if i == self.m.server else self.tech.get("legs")
+            if want and W.walkers[i] != want:
+                W.give(i, want)
+
     def new_rally(self):
         self.watch(over=True)
         p = self.m.points[-1] if self.m.points else None         # our service won the last point: its receiver
         if p and self.served_to is not None and p["server"] in self.robots and p["winner"] == self.m.team[p["server"]]:
             self.misses[self.served_to] = self.misses.get(self.served_to, 0) + 1   # did not return it
         self.served_to = None
-        self.ch = self.m.channels                                # robot -> (placement, channels): plan.channels
+        if self.job is not None:                                 # a play of the last rally: dropped (its thread
+            self.job["fut"].cancel()                             # finishes unused)
+        self.job, self.ready = None, []
         self.planned, self.wait, self.block = None, int(self.tech["react"]), None
         self.serving, self.attack = None, None                   # the service's plan and step; the attack's plan
         self.aimed, self.seen = None, None                       # (half, aim) of our service in flight, its flight
                                                                  # seen (last state)
 
+    # ------------------------------------------------------------------ the world thread and the pair's own
     def act(self):
+        """The pair's part of control step k (Volley.control, before the world steps): lead 0, its play at once; else,
+        while no play is being planned, its play if it plans nothing (its commands into rows due at k + 1), or the
+        play of step k + lead planned in the pair's thread from a snapshot now (think)."""
+        if not self.lead:
+            return self.play()
+        m = self.m
+        if not self.planning or self.job is not None or m.k <= self.done:
+            return
+        saved, self.outbox, self.defer = self.memory(), [], True
+        try:
+            self.play()
+        except Defer as gate:                                    # (nothing was sent before a plan: play() sends only
+            self.__dict__.update(saved)                          # after its plans, or plans nothing)
+            self.submit(self.memory(), gate.args[0] if gate.args else None)
+        else:
+            self.timing["inline"] += 1
+            if self.outbox:
+                self.ready.append((m.k + 1, {"type": "scripted", "cmds": self.outbox}))
+        finally:
+            self.outbox, self.defer = None, False
+
+    def memory(self) -> dict:
+        """A copy of what the pair's plays read and change (not its bookkeeping, VOLATILE)."""
+        return copy.deepcopy({k: v for k, v in self.__dict__.items() if k not in VOLATILE})
+
+    def submit(self, saved, gate=None):
+        """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,
+        under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
+        m = self.m
+        lead = self.lead if m.rally.served else SERVE_LEAD
+        self.n_jobs += 1
+        if self.pool is None:
+            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
+        self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": not m.rally.served}
+        self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m), lead, gate)
+
+    def think(self, saved, ahead, lead, gate=None):
+        """(In the pair's thread.) The match `lead` steps on (ahead.run), the play of that step by a pair of memory
+        `saved`: (its memory after it, the commands it sent, the seconds it took)."""
+        t0 = time.perf_counter()
+        ahead.run(lead)
+        other = object.__new__(type(self))
+        other.__dict__.update(saved)
+        other.m, other.lead, other.outbox, other.defer, other.passed = ahead, self.lead, [], False, gate
+        other.play()
+        return ({k: v for k, v in other.__dict__.items() if k not in VOLATILE}, other.outbox,
+                time.perf_counter() - t0)
+
+    def due(self, k: int, wait: bool = True) -> list:
+        """The pair's command rows that take effect at the boundary before step k (Volley.platform_commands): the rows
+        of plays made on the world thread, then the play planned in its thread once its step has come and the plan is
+        done (wait: no wall clock, waited for; else a plan not done comes at a later boundary, with its late_steps). A
+        late service starts its rows then (the server stands still: its toss and stroke only move on)."""
+        self.planning = True
+        out = [r for kk, r in self.ready if kk <= k]
+        self.ready = [x for x in self.ready if x[0] > k]
+        j = self.job
+        if j is None or j["k_eff"] > k or "row" in j or not (wait or j["fut"].done()):
+            return out
+        t0 = time.perf_counter()
+        state, cmds, plan_s = j["fut"].result()                 # (the planner's error raised here)
+        self.timing["waited_s"].append(time.perf_counter() - t0)
+        self.timing["serve_s" if j["serve"] else "plan_s"].append(plan_s)
+        late = k - j["k_eff"]
+        if late and j["serve"]:
+            cmds = [[i, dict(c, k0=c["k0"] + late) if "k0" in c else c] for i, c in cmds]
+        j["state"], j["row"] = state, {"type": "scripted", "job": j["id"], "cmds": cmds,
+                                       **({"late_steps": late} if late > 0 else {})}
+        return out + [j["row"]]
+
+    def install(self, row) -> dict:
+        """A row takes effect (the Host's apply at its boundary; a replay's recorded row): its commands sent in turn;
+        live, a planned play's memory becomes the pair's (its step's play done)."""
+        why = [w for i, c in row.get("cmds", []) if (w := self.m.W.command(int(i), c))]
+        j = self.job
+        if j is not None and j.get("row") is not None and row.get("job") == j["id"]:
+            self.__dict__.update(j["state"])
+            self.job, self.done = None, self.m.k
+            self.timing["jobs"] += 1
+            if row.get("late_steps"):
+                self.timing["late"] += 1
+                self.timing["late_steps"].append(row["late_steps"])
+        return {"effect_step": self.m.k, **({"refused": why} if why else {})}
+
+    def timing_report(self) -> dict:
+        """Its planning against its budgets (measurement only): plays planned off the world thread and made on it, the
+        late ones (control steps), the plans' seconds (p50, p99, max; in a rally, of a service) and, without a wall
+        clock, the waits."""
+        t = self.timing
+        q = lambda v, p: round(float(np.percentile(v, p)), 3) if v else None    # noqa: E731
+        return {"lead": self.lead, "serve_lead": SERVE_LEAD, "planned": t["jobs"], "inline": t["inline"],
+                "late": t["late"], "late_steps_max": max(t["late_steps"], default=0),
+                **{k: {"n": len(t[k]), "p50": q(t[k], 50), "p99": q(t[k], 99), "max": q(t[k], 100)}
+                   for k in ("plan_s", "serve_s")},
+                "waited_s_max": round(max(t["waited_s"], default=0.0), 3)}
+
+    def plans(self, gate=None):
+        """At the start of a play that plans (after `gate`, if it passed one): on the world thread (act), made off it
+        instead."""
+        if self.defer:
+            raise Defer(gate)
+
+    def gate(self, name, ok) -> bool:
+        """A play's gate (when it may start to plan: the server turned, the hitter standing at its stance): ok; off the
+        thread, the gate its snapshot passed passes (its snapshot is `lead` steps older than its world)."""
+        return ok or self.passed == name
+
+    def send(self, i, low):
+        """A low-level command for robot i: at once (lead 0), else into the play's rows (and on the snapshot's world,
+        so that the play's later previews see it)."""
+        if self.outbox is None:
+            return self.m.W.command(i, low)
+        self.outbox.append([int(i), plain(low)])
+        return self.m.W.command(i, low) if isinstance(self.m, Ahead) else None
+
+    # ------------------------------------------------------------------ a play
+    def play(self):
         m = self.m
         r, b = m.rally, m.W.ball
         if not r.served:                                 # the service is the server's own timing, not a reaction
@@ -144,6 +308,7 @@ class Team:
         """Our block of this touch (a pass to SET, or back over for a level of one touch): the robot whose stance is
         nearer makes it (move and hit, all or none); none can be made: the nearer walks there and looks again. The
         upper bound (tech "late") blocks its own way (block_best)."""
+        self.plans()
         if self.tech.get("late") is not None:
             return self.block_best(path, h, nxt, last)
         chase = None
@@ -231,9 +396,9 @@ class Team:
         st, cmd, off, why = W.robot_state(who), None, None, "the arm cannot meet the ball (a block)"
         if aim is not None:
             (cmd, t, n, off), why = aim, None
-        W.command(who, walk(who, goal, yaw))
+        self.send(who, walk(who, goal, yaw))
         if cmd is not None:
-            W.command(who, cmd)
+            self.send(who, cmd)
         self.planned = (who, nxt)
         self.block = {"who": who, "arm": arm, "k_c": m.k + int(round(t * P.RATE)), "stand": stand, "yaw": yaw,
                       "p": centre, "n": n, "nxt": nxt, "fixed": set(), "why": why, "az": round(math.degrees(az)),
@@ -265,7 +430,7 @@ class Team:
         if got is not None:                                   # the contact where the arm meets the ball
             cmd, t, b["n"], b["off"] = got
             b["k_c"] = m.k + int(round(t * P.RATE))
-            W.command(b["who"], cmd)
+            self.send(b["who"], cmd)
         b.setdefault("fixes", []).append((left, why))
 
     def aimed_block(self, who, arm, n, trunk, path, before, rows_of, now, v=(0.0, 0.0)):
@@ -325,6 +490,7 @@ class Team:
         """Our attack: where the hitter (not the robot of the last touch) stands for a stroke that meets the pass and
         sends it at our aim in the other half (aim_stroke), the walk there; the stroke itself once it stands
         (strike)."""
+        self.plans()
         who = next(i for i in self.robots if i != last) if last in self.robots else self.robots[0]
         if self.attack and self.attack["who"] == who:
             return
@@ -359,9 +525,10 @@ class Team:
         ball past)."""
         a, b = self.attack, self.m.W.ball
         st = self.m.W.robot_state(a["who"])
-        if math.hypot(st["x"] - a["stand"][0], st["y"] - a["stand"][1]) > 0.08 or math.hypot(st["vx"], st["vy"]) > 0.1 \
-                or self.m.k % 3:                                  # (a look every 30 ms)
+        if not self.gate("strike", math.hypot(st["x"] - a["stand"][0], st["y"] - a["stand"][1]) <= 0.08 and
+                         math.hypot(st["vx"], st["vy"]) <= 0.1 and not self.m.k % 3):      # (a look every 30 ms)
             return False
+        self.plans("strike")
         got = self.stroke(a["who"], self.flight.path(b.p, b.v), a["target"], self.over(a["h"]), P.LEAD,
                           (b.p.copy(), b.v.copy()))
         if got is None:
@@ -456,16 +623,25 @@ class Team:
             self.intent(i, {"type": "move", "x": st["x"], "y": st["y"], "yaw": s["yaw"]})
             return
         if s["step"] == "turn":                                   # turned: the service
-            if abs((st["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) > 0.03 or abs(st["wz"]) > 0.1:
+            if not self.gate("serve", abs((st["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) <= 0.03 and
+                             abs(st["wz"]) <= 0.1):
                 return
+            self.plans("serve")
             todo = [x[0] for x in self.serve_recipes(i, s["target"], s["h"], s["apex"], st["yaw"])
                     if x[0] not in s["tried"]]
+            budget, best = [SERVE_PREVIEWS], None
             for j in todo[:SERVE_TRIES]:
+                if budget[0] <= 1:
+                    break
                 s["tried"].add(j)
-                got = self.serve_stroke(i, recipes()[j], s)
-                if got and self.together(i, got):
-                    s["step"], self.aimed = "served", (s["h"], s["aim"])
-                    return
+                got = self.serve_stroke(i, recipes()[j], s, budget)
+                if got is not None and (best is None or got[0] < best[0]):
+                    best = got
+                if best is not None and best[0] == 0:
+                    break
+            if best is not None and self.together(i, best[1]):
+                s["step"], self.aimed = "served", (s["h"], s["aim"])
+                return
             self.serving = {"step": "settle", "until": m.k, "tried": s["tried"]}
 
     def serve_plan(self, i, tried=()):
@@ -497,51 +673,98 @@ class Team:
         return T.recipe_aim(self.flight, recipes(), (st["x"], st["y"]), target, self.legal(h, apex),
                             0.0 if h < 0 else math.pi, SERVE_TURN, yaw, SERVE_TURN_TOL)
 
-    def serve_stroke(self, i, rec, s):
+    def serve_stroke(self, i, rec, s, budget):
         """Our two-hand service by a recipe (serves.json), the robot as it stands: its rows (plan.serve_rows), the toss
         aimed by the world's copy at the recipe's ball at its contact step (its velocity corrected TOSS_TRIES times by
-        the preview's released ball: plan.toss_step on where the pair's flight model has it then), previewed with the
-        ball; while that ball is not a service the model takes for legal, the toss aimed again at a point scattered
-        about it (BALL_SCATTER: the contact a little earlier or later, elsewhere on the palm), SEARCH times. The stroke
-        intent of the rows whose preview's ball is legal, else None."""
+        the preview's released ball: plan.toss_step on where the pair's flight model has it then; at first by the
+        wind's drift in the pair's model, as the reference's toss; the best of them kept); then timed as an
+        attack is (timed): the right palm's track previewed without the ball, the tossed ball's path in the pair's
+        model from its release, their contact for each delay of DELAYS (strokes.along: the impulse law); the delay
+        whose ball the model sends in as a legal service nearest the target previewed with the ball, the model made
+        up by the preview's ball, while budget[0] previews are left (each one counted off). (rank, the stroke intent)
+        of the best previewed: rank 0 a ball the model takes for a legal service (made at once), 1 one legal without
+        the pair's margins, else 2 + its landing's distance from the target; or None."""
         W, body = self.m.W, self.m.body
         st = W.robot_state(i)
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
-        B0, k_c, v = o + R @ np.array(rec["ball_at"]), rec["k_c"], R @ np.array(rec["v_toss"])
+        B, k_c, v = o + R @ np.array(rec["ball_at"]), rec["k_c"], R @ np.array(rec["v_toss"])
         kp, kd = (x.tolist() for x in P.serve_gains(W.arbs[i]))
-        judge = self.legal(s["h"], s["apex"])
-        for n in range(SEARCH):
-            B = B0 + (self.g.normal(0, BALL_SCATTER, 3) if n else 0.0)
-            tries = []
-            for _ in range(TOSS_TRIES):
-                Q, QD, why = P.serve_rows(body, st, st["arm_targets"], np.array(rec["params"]), rec["n_windup"],
-                                          rec["n_hold"], rec["k_toss"], v, body.vmax)
-                c = None if why else dict(P.stroke_cmd(Q, QD), kp=kp, kd=kd)
-                rel = None if c is None else next((x for x in W.preview(i, c, rec["k_toss"] + 25, ball="held")["ball"]
-                                                   if x[1]["kind"] == "toss"), None)
-                if rel is None or k_c - rel[0] < 5:
-                    return None
-                t = (k_c - rel[0]) / P.RATE
-                path = self.flight.path(rel[2], rel[3], t_max=t + 0.02, dt=0.002)
-                tries.append((v, B - next((q for q in path if q[0] >= t), path[-1])[1]))
-                if np.linalg.norm(tries[-1][1]) < 0.002:
-                    break
-                v = P.toss_step(tries, t)
-            v = tries[-1][0]                                      # (the rows previewed last)
-            seen = W.preview(i, c, k_c + SERVE_AFTER, ball="held")
+        judge, close = self.legal(s["h"], s["apex"]), self.legal(s["h"], s["apex"], (0.0, 0.0))
+        T_ = (k_c - rec["k_toss"]) / P.RATE - 0.1                # (about: from the release to the contact)
+        p0, calm = W.ball.p + [0.0, 0.0, 0.1], copy.copy(self.flight)
+        calm.wind = np.zeros(3)
+        v = v - (self.flight.path(p0, v, t_max=T_)[-1][1] - calm.path(p0, v, t_max=T_)[-1][1]) / (T_ * P.TOSS_GAIN)
+
+        def rows(v, d=0.0):                                      # the rows, the right arm's ramps d s later
+            steps = int(math.floor(d * P.RATE + 1e-9))
+            Q, QD, why = P.serve_rows(S, body, st, st["arm_targets"], np.array(rec["params"]), rec["n_windup"],
+                                      rec["n_hold"] + steps, rec["k_toss"], v, body.vmax, d - steps / P.RATE)
+            return None if why else dict(P.stroke_cmd(Q, QD), kp=kp, kd=kd)
+
+        def rank(land, top, cross):
+            far = np.hypot(*(land[:, :2] - s["target"]).T)
+            return np.where(judge(land, top, cross), 0.0, np.where(close(land, top, cross), 1.0, 2.0 + far))
+        tries = []
+        for _ in range(TOSS_TRIES):
+            if budget[0] <= 2:                                   # (two left: the palm's track and one service)
+                break
+            c = rows(v)
+            if c is None:
+                return None
+            budget[0] -= 1
+            rel = next((x for x in W.preview(i, c, rec["k_toss"] + 25, ball="held")["ball"] if x[1]["kind"] == "toss"),
+                       None)
+            if rel is None or k_c - rel[0] < 5:
+                return None
+            t = (k_c - rel[0]) / P.RATE
+            path = self.flight.path(rel[2], rel[3], t_max=t + 0.02, dt=0.002)
+            tries.append((v, rel, B - next((q for q in path if q[0] >= t), path[-1])[1]))
+            err = [float(np.linalg.norm(x[2])) for x in tries]
+            if err[-1] < 0.002 or err[-1] > 2.0 * min(err):      # (aimed; or going astray)
+                break
+            v = P.toss_step([(a, b) for a, _, b in tries], t)
+        if not tries:
+            return None
+        v, rel, _ = min(tries, key=lambda x: float(np.linalg.norm(x[2])))     # (the best toss)
+        budget[0] -= 1
+        seen = W.preview(i, rows(v), k_c + 8, track=(1, k_c - 8, k_c + 8))     # (no ball: no impulse)
+        if not P.fits(seen) or not seen["track"]:
+            return None
+        fine = [(rel[0] / P.RATE + q, p, u) for q, p, u in self.flight.path(rel[2], rel[3], dt=0.001,
+                                                                           t_max=(k_c + 8 - rel[0]) / P.RATE)]
+        tc, pc, vc = S.along(seen["track"], fine, self.flight.r, self.flight.e, self.flight.m, DELAYS)
+        met, bias, tried, best = np.flatnonzero(np.isfinite(tc)), np.zeros(3), set(), None
+        while budget[0] > 0:
+            left = np.array([x for x in met if x not in tried], int)
+            if not len(left):
+                break
+            score = rank(*self.flight.fly(pc[left], vc[left] + bias)) + 10.0 * np.abs(DELAYS[left])
+            j = int(left[np.argmin(score)])
+            tried.add(j)
+            c = rows(v, DELAYS[j])
+            if c is None:
+                continue
+            budget[0] -= 1
+            seen = W.preview(i, c, k_c + int(math.ceil(DELAYS[j] * P.RATE)) + SERVE_AFTER, ball="held")
             touch = [x for x in seen["ball"] if x[1]["kind"] == "touch"]
-            if touch and P.fits(seen) and all(x[1]["part"] == "palm" for x in touch) and \
-                    judge(*self.flight.fly(touch[-1][2], touch[-1][3][None]))[0]:
-                return [{"type": "stroke", "q": c["q"], "qd": c["qd"], "kp": kp, "kd": kd, "k0": W.k}]
-        return None
+            if not (touch and seen["self_force"] <= P.SELF_FORCE and all(x[1]["part"] == "palm" for x in touch)):
+                continue                                         # (the speeds: the track's preview, its rows'; the
+                                                                 # ball's impulse may then push a joint faster)
+            got = float(rank(*self.flight.fly(touch[-1][2], touch[-1][3][None]))[0])
+            if best is None or got < best[0]:
+                best = (got, [{"type": "stroke", "q": c["q"], "qd": c["qd"], "kp": kp, "kd": kd, "k0": W.k}])
+            if got == 0.0:
+                break
+            bias = touch[-1][3] - vc[j]
+        return best
 
     def over(self, h):
         """The flights from half h that the pair takes for in (tactics.over, MARGIN, its reading of the wind)."""
         return lambda land, top, cross: T.over(land, top, cross, h, COURT, self.flight.r, MARGIN)
 
-    def legal(self, h, apex):
+    def legal(self, h, apex, margin=MARGIN):
         """The flights from half h the pair takes for legal services rising to apex (tactics.legal_service)."""
-        return lambda land, top, cross: T.legal_service(land, top, cross, h, COURT, self.flight.r, MARGIN, apex)
+        return lambda land, top, cross: T.legal_service(land, top, cross, h, COURT, self.flight.r, margin, apex)
 
     # ------------------------------------------------------------------ the rest of the play
     def target(self, h) -> np.ndarray:
@@ -603,7 +826,7 @@ class Team:
     def intent(self, i, cmd) -> None:
         low, _ = P.lower_intent(P.channels(self.ch, self.m.W, i), self.m, i, cmd)
         if low:
-            self.m.W.command(i, low)
+            self.send(i, low)
 
     def together(self, i, cmds) -> bool:
         """Apply intents of robot i: all checked first (a hit that fails would leave the robot moved to the wrong spot),
@@ -618,15 +841,54 @@ class Team:
             if why:
                 return False
             if low:
-                self.m.W.command(i, low)
+                self.send(i, low)
         return True
+
+
+class Ahead:
+    """What the pair reads of the match `steps` control steps on (think: a play planned off the world thread): the
+    world copied at the snapshot (World.copy, under the world's lock) and stepped on with the commands in force (the
+    other side's too: it does not know their next ones), the rally fed the world's events by the referee, the time.
+    The play's commands go to this world (send: its later previews see them)."""
+
+    def __init__(self, m):
+        self.W, self.rally, self.points = m.W.copy(), copy.deepcopy(m.rally), list(m.points)
+        self.k, self.server, self.team, self.half = m.k, m.server, m.team, dict(m.half)
+        self.body, self.robot_spec, self.cfg = m.body, m.robot_spec, m.cfg
+
+    def side_of_robot(self, i) -> int:
+        return self.half[self.team[i]]
+
+    def run(self, steps: int):
+        over = None
+        for _ in range(steps):
+            for ev in self.W.step():
+                if over is None:
+                    ev = dict(ev, **({"side": self.side_of_robot(ev["robot"])} if ev["kind"] in ("touch", "net") else {}))
+                    over = REF.decide(self.rally, ev)
+            self.k += 1
+
+
+def plain(x):
+    """A command as JSON gives it back (lists, floats, ints, str): the row the Host records and the replay applies."""
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple, np.ndarray)):
+        return [plain(v) for v in x]
+    if isinstance(x, (bool, np.bool_)):
+        return bool(x)
+    if isinstance(x, (int, np.integer)):
+        return int(x)
+    if isinstance(x, (float, np.floating)):
+        return float(x)
+    return str(x) if isinstance(x, np.str_) else x
 
 
 @functools.cache
 def recipes() -> list:
-    """The scripted server's two-hand services (servefit.py table: rehearsed on the arbiter): the right arm's stroke
-    (strokes.rows params, windup, hold), the left palm's toss (its start, its velocity in the robot's frame), the
-    contact step and the ball's centre then (ball_at: the robot's frame), the ball sent out (point, v_out: its mean
-    state just after)."""
+    """The scripted server's two-hand services (servefit.py table: rehearsed on the arbiter, FALCON standing: its
+    SERVE_LEGS): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
+    velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
+    sent out (point, v_out: its mean state just after)."""
     return [r for r in json.loads((Path(__file__).resolve().parent / "serves.json").read_text())
             if r["control"] == "arbiter"]

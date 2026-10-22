@@ -165,6 +165,8 @@ class Volley(MatchBase):
         srv_side, rcv_side = self.serving, [s for s in self.order[:2] if s != self.serving][0]
         self.last_server[srv_side] = self.server
         h = self.half[srv_side]
+        if self.scripted:                                    # its robots' legs for this rally (before they are placed)
+            self.scripted.prepare()
         for i in range(4):
             hi = self.half[self.team[i]]
             yaw = 0.0 if hi < 0 else math.pi
@@ -210,9 +212,15 @@ class Volley(MatchBase):
         return events
 
     def control(self):
-        """The platform's part of a control step: the scripted pair's play."""
+        """The platform's part of a control step: the scripted pair's play (scripted.py: what plans, off this thread)."""
         if self.scripted:
             self.scripted.act()
+
+    def platform_commands(self, k, wait=True):
+        """The scripted pair's command rows due at step k (core 0.4.1, Match.platform_commands; scripted.Team.due):
+        planned in its own thread from a snapshot, installed through apply("scripted", row) and recorded, so the
+        replay installs them without planning."""
+        return [("scripted", row) for row in self.scripted.due(k, wait)] if self.scripted else []
 
     def falls(self, t):
         """D11 (referee.Falls): a fall is no fault; a robot not back in a standing or walking posture within FALL_UP_S
@@ -369,7 +377,8 @@ class Volley(MatchBase):
                 "wind": [round(float(x), 3) for x in self.W.wind[:2]],
                 "self_collision": {RB.prefix(i).rstrip("_"): a.rig.selfcol.summary() for i, a in enumerate(self.W.arbs)},
                 **({"walker_usage": self.walker_usage()} if self.W.open else {}),
-                **({"level": int(self.cfg.level or 1)} if self.single else {})}
+                **({"level": int(self.cfg.level or 1)} if self.single else {}),
+                **({"scripted_timing": self.scripted.timing_report()} if self.scripted else {})}
 
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player used
@@ -393,6 +402,8 @@ class Volley(MatchBase):
         return low_schema(self.entities(seat), open_control=self.open)
 
     def apply(self, seat, cmd):
+        if seat == "scripted":                               # a platform row: the scripted pair's commands
+            return self.scripted.install(cmd)
         i = self.robot(seat, cmd["entity"])
         why = self.W.command(i, cmd)
         return {"refused": why} if why else {"effect_step": self.k}
