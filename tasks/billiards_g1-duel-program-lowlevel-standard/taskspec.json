@@ -36,16 +36,18 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
    "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
+   "max_worlds": 2,
+   "opponents": [
+    "self"
+   ],
    "realtime_rehearsal": false
   }
  },
@@ -79,16 +81,16 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 2,
+  "cpus": 4,
   "disk": "40GiB",
   "gpu_class": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "16GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 512,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -103,28 +105,20 @@
  "sensors": {
   "cameras": [
    {
-    "height": null,
+    "height": 640,
     "history": 1,
     "id": "top",
     "latency_steps": 0,
     "rate_hz": null,
-    "width": null
+    "width": 1120
    },
    {
-    "height": null,
+    "height": 540,
     "history": 1,
     "id": "sight",
     "latency_steps": 0,
     "rate_hz": null,
-    "width": null
-   },
-   {
-    "height": null,
-    "history": 1,
-    "id": "image",
-    "latency_steps": 0,
-    "rate_hz": null,
-    "width": null
+    "width": 960
    }
   ],
   "renderer": "mujoco",

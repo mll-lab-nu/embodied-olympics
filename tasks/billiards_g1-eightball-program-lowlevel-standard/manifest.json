@@ -73,12 +73,22 @@
    "renderers/",
    "sports/_kit/__init__.py",
    "sports/_kit/grip.py",
+   "sports/billiards_g1/duel_core.py",
+   "sports/billiards_g1/eightball.py",
    "sports/billiards_g1/lowlevel/cases/public.jsonl",
+   "sports/billiards_g1/plugin.py",
+   "sports/billiards_g1/render.py",
+   "sports/billiards_g1/robot_facts.json",
    "sports/billiards_g1/seat/toolkit.toml",
-   "sports/billiards_g1/stage.py"
+   "sports/billiards_g1/skill_api.py",
+   "sports/billiards_g1/sport.toml",
+   "sports/billiards_g1/stage.py",
+   "sports/billiards_g1/stroke_codec.py"
   ],
   "deny": [
+   "sports/billiards_g1/HANDOFF.md",
    "sports/billiards_g1/builtin_players.py",
+   "sports/billiards_g1/grade.py",
    "sports/billiards_g1/lowlevel/boundary/stroke.py",
    "sports/billiards_g1/lowlevel/cases/hidden.jsonl",
    "sports/billiards_g1/lowlevel/evaluator.py",
@@ -89,7 +99,13 @@
    "sports/billiards_g1/lowlevel/reference/skill.py",
    "sports/billiards_g1/lowlevel/reference/stroke.py",
    "sports/billiards_g1/lowlevel/reference/stroke_calibration.json",
-   "sports/billiards_g1/lowlevel/reference_results.json"
+   "sports/billiards_g1/lowlevel/reference_results.json",
+   "sports/billiards_g1/reach_hand.npz",
+   "sports/billiards_g1/reach_rest.npz",
+   "sports/billiards_g1/reach_table.npz",
+   "sports/billiards_g1/refcheck.py",
+   "sports/billiards_g1/skill.py",
+   "sports/billiards_g1/stroke_calibration.json"
   ]
  },
  "schema": "eo-task-manifest/1",

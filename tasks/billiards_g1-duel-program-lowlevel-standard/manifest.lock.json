@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:207ea937c71cc7a9461e9616378cbaf01b99dede210d6f8c3b8bbae72c590302",
+   "digest": "sha256:92640d434a7e25be72c9547b5a84397fedafdc58036f913d3d79347ced044be9",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:e65b1946e60c5627c0e8dcbdf1e9accdae79855c2f403ad6ef9c4f1e9be80a23",
+   "digest": "sha256:69fe47e1f4755e3e1cf118857524a8a9237ae95e083377780707b14f20a4784c",
    "ref": "billiards_g1-judge@billiards_g1-2"
   },
   "official_runtime": {
@@ -14,9 +14,9 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "digest": "sha256:3c58a2c04ddddbc017836b43c28c7145f020a82470196ed1b8dbaaba091e2abe",
    "in": "seat_runtime",
-   "ref": "none"
+   "ref": "billiards_g1-practice@billiards_g1-2"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -29,26 +29,26 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:8aeeeebf7cbdd054ed815e4d7cddad15c96d8a327165ad5d15746c7539628efe",
+   "digest": "sha256:c8662bcc3b260934bf91fa5ec3d3cf1f351e01381fc7390d39555b2caef99a55",
    "in": "seat_runtime",
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:33d98710b4ce8f48e8afbaeeeec83252410ed9e3205e50f1e926644652dea201",
+   "digest": "sha256:b61c0787cc77aeb4e8a65218075d8a0ce345de60cfe0d1b051f1dec610b94c60",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:25420b7007cb1014a95a751106e62acd60953b9307e624dbcaa3b16b0acc4357",
+   "digest": "sha256:a07e0ef69df0944e20802e84aaf116bfa35636fcafd0de82d7e33284a417c51b",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-2"
   },
   "world_decl": {
-   "digest": "sha256:4d6e3a3329e6918106c1479ed4f1e7ddb8918c443524f232cc15a4bd94ee2a6f",
+   "digest": "sha256:1a65816c993fb1ecb88ab8497efee090e7de1eca9a234501b429ccc6c7beaf7e",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-2"
   },
   "world_plugin": {
-   "digest": "sha256:bad4c4e996e574afe51c023b9fa7498db27536f77e97873954cce87e0fb7dcc5",
+   "digest": "sha256:4bab254a3ae5be7c072944c8042d7e5ab71d4dd5a4048bcb36e5207544efc762",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0d873501d5c45db61a4bf9b787da9827104fae3872d041506d7ebee4f4d97534",
+  "digest": "sha256:d32c24bc605fec300622ca4958f5f04a74223ebfda6edf8d2e16d6c42da7d1ec",
   "path": "instruction.md"
  },
  "private": {},
@@ -75,39 +75,11 @@
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
    },
    {
-    "path": "sensors.cameras[top].width",
-    "why": "not declared, not visible to the probe"
-   },
-   {
-    "path": "sensors.cameras[top].height",
-    "why": "not declared, not visible to the probe"
-   },
-   {
     "path": "sensors.cameras[top].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
    },
    {
-    "path": "sensors.cameras[sight].width",
-    "why": "not declared, not visible to the probe"
-   },
-   {
-    "path": "sensors.cameras[sight].height",
-    "why": "not declared, not visible to the probe"
-   },
-   {
     "path": "sensors.cameras[sight].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "sensors.cameras[image].width",
-    "why": "not declared, not visible to the probe"
-   },
-   {
-    "path": "sensors.cameras[image].height",
-    "why": "not declared, not visible to the probe"
-   },
-   {
-    "path": "sensors.cameras[image].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
    },
    {
@@ -119,12 +91,8 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
-    "path": "practice",
-    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+    "path": "seat_resources.memory",
+    "why": "split per container today (player + practice), not one pool per seat"
    },
    {
     "path": "private.seed_pool",
@@ -140,8 +108,8 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:27f83ffb19e84a877c5f6350acb424dd7c2ed8cac1664aa25704dcb82389f129",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ad6b50457d306d387581283c49b86bf21730ecc17fb9e1cde0e861333f75c99a",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-2"
@@ -149,7 +117,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:043baa26512e49ef0154f2fb141168d7b20cefb10b91943e3a1ce925d6a3110c",
+  "digest": "sha256:eef731b7e8508a3b69964d6aecc5236f260f7245f9bf784023c10a98edcca0ce",
   "path": "taskspec.json"
  }
 }

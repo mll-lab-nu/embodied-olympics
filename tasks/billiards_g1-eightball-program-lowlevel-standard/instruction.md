@@ -13,13 +13,13 @@ The winner: the rack is won by potting the 8 legally in the called pocket after 
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`stroke`). Provided toolkit: the joint interface, stroke stage, grip, kit package, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`stroke`). Provided toolkit: the joint interface, stroke stage, stroke codec, grip, kit package, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
 - Control: one action at a time, on your turn. Exact command formats: `game spec`.
-- What you see: three cameras (`top`, `sight`, `image`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: two cameras (`top`, `sight`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
-- Your seat has 2 CPU cores and 4 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.
+- Your seat has 4 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
@@ -31,8 +31,8 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Every shot after the break is called explicitly (a ball and a pocket, or safety): no obvious shots.
 - A foul on the break gives the other player ball in hand above the head string (no option to accept the table)
 - The 8 pocketed on the break is always spotted and the breaker continues if the break was legal (no re-break option)
-- After an illegal break the other player always re-racks the same rack and breaks (option (2); the other options do not exist)
 - A miscue is not simulated: a contact farther than 0.5 ball radii from the centre is played with the tip offset clipped to 0.5.
+- The stroke has a time limit (the shot clock): a stroke that has not reached the cue ball 10 s after the robot starts from its stance, or a robot that falls, is a foul.
 - Full rules and every deviation from the WPA Rules of Play, section 4 (8-Ball) with the general rules (section 1) and fouls (section 3): `game rules`.
 
 ## Not allowed
@@ -40,4 +40,4 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Interfering with the match service, other seats or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md`
