@@ -55,9 +55,8 @@ def gas_numbers():
     for m in (250.0, 330.0):
         t = S.Tanks(m, 293.0)
         out[f"fill_{int(m)}kg"] = {c: dict(kg=round(tk.m, 1), bar=round(tk.p / 1e5, 1)) for c, tk in t.by.items()}
-    full = S.Tanks(1e3, 293.0)                      # the rated 690 bar: solve the mass for each tank
-    for c, tk in full.by.items():
-        lo, hi = 1.0, 600.0
+    full = S.Tanks.at_pressure(S.P_RATED / 1e5, 293.0)    # the rated 690 bar (a fill above it is refused since 10-18)
+    out["fill_690bar"] = {c: dict(kg=round(tk.m, 1), bar=round(tk.p / 1e5, 1)) for c, tk in full.by.items()}
         for _ in range(60):
             mid = 0.5 * (lo + hi)
             tk.m = tk.m0 = mid

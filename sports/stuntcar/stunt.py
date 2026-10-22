@@ -17,7 +17,15 @@ landing hill (level 3). Design and every parameter's source or estimate: review-
            vehicles with a 4.0 m semi-trailer), a flat landing deck (1, 2) or a landing hill (3), an 8 m wide landing
            corridor
   Run      starts at rest on the run-up (seeded small lateral offset and heading error); ends when the car has stood
-           still for 1.5 s after landing, 1 s after a crash, when it leaves the corridor after landing, or at 30 s
+           still for 1.5 s after landing, 1 s after a crash or a tip-over, when it leaves the corridor after landing,
+           or at the format's time limit (30 s)
+  Brakes   (gen-2) four friction brakes (<= 3,000 N m per wheel, est.) with an anti-lock system, on top of the motors; a command that runs out
+           leaves the car in its safe state: every valve closed, the motors off, the brakes full on
+
+gen-2 flat-ground formats (trick, longjump; provisional decisions 10-21): every run filled to the rated 690 bar; a jump
+counts once the car has been off the floor for 5 control steps; landing roll beyond 30 deg fails (5-30 deg costs
+execution), pitch beyond 15 deg fails; an air 180 (yaw) adds 0.6 to the degree of difficulty like one roll; the long
+jump measures from the take-off line to the first touchdown (a take-off past the line is a foul).
 
 10-18 replica stunts (the reference video, no rules yet): features.py (one big vehicle, the curling wave wall, built
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
@@ -45,7 +53,7 @@ G = 9.81
 CAR = dict(
     m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.75,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
-    travel_droop=0.10, mu_tyre=1.0, T_wheel_max=2500.0, CdA=0.60)
+    travel_droop=0.10, mu_tyre=1.0, T_wheel_max=2500.0, CdA=0.60, T_brake_max=3000.0)
 TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.55, 0.0, 0.05)}   # COPV centres (body frame, est.): 200 L ahead of the
                                                                     # rear axle, 400 L behind the seats
 
@@ -323,6 +331,13 @@ def _vehicle(v):
             for s in (-1, 1):
                 g.append(f'<geom name="{name}_w{i}{s}" type="cylinder" pos="{cx + s * (w / 2 - 0.25):.3f} {yy:.3f} 0.52" '
                          f'size="0.52 0.14" zaxis="1 0 0" rgba="0.06 0.06 0.06 1" {col}/>')
+    elif kind == "truck":                       # a semi tractor parked crosswise: one tall cab-and-hood block
+        g.append(_box(f"{name}_cab", (cx, 0.0, 0.5 * (0.9 + h)), (w / 2, ln / 2, 0.5 * (h - 0.9)), rgba, extra=col))
+        g.append(_box(f"{name}_chassis", (cx, 0.0, 0.6), (w / 2 * 0.8, ln / 2 - 0.2, 0.3), (0.15, 0.15, 0.16, 1), extra=col))
+        for i, yy in enumerate((-ln / 2 + 1.0, ln / 2 - 1.0)):
+            for s_ in (-1, 1):
+                g.append(f'<geom name="{name}_w{i}{s_}" type="cylinder" pos="{cx + s_ * (w / 2 - 0.25):.3f} {yy:.3f} 0.52" '
+                         f'size="0.52 0.14" zaxis="1 0 0" rgba="0.06 0.06 0.06 1" {col}/>')
     else:
         hb = 0.45 * h
         g.append(_box(f"{name}_body", (cx, 0.0, 0.25 + hb / 2 + 0.05), (w / 2, ln / 2, hb / 2), rgba, extra=col))
@@ -411,10 +426,15 @@ def scene_xml(c, physics=True):
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
         k = j["kicker"]
-        world += _slabs(f"kick{i}", k["pts"], k["w"], (0.42, 0.43, 0.46, 1))
-        xl, zl = k["lip"]
-        world.append(_box(f"kick{i}_back", (xl - 0.15, 0, zl / 2 - 0.05), (0.15, k["w"] / 2, zl / 2), (0.22, 0.22, 0.24, 1),
-                          extra='class="deck"'))
+        if k.get("flat"):                       # gen-2 flat formats: no kicker; the long jump's take-off line is painted
+            if k.get("takeoff_line") is not None:
+                world.append(_box(f"takeoff{i}", (k["takeoff_line"] - 0.1, 0, 0.004), (0.1, hw, 0.004), (0.95, 0.20, 0.15, 1),
+                                  contact=False))
+        else:
+            world += _slabs(f"kick{i}", k["pts"], k["w"], (0.42, 0.43, 0.46, 1))
+            xl, zl = k["lip"]
+            world.append(_box(f"kick{i}_back", (xl - 0.15, 0, zl / 2 - 0.05), (0.15, k["w"] / 2, zl / 2), (0.22, 0.22, 0.24, 1),
+                              extra='class="deck"'))
         world += [_vehicle(v) for v in j["row"]]
         if j["hill"]:
             world += _slabs(f"hill{i}", j["hill"], 2 * hw, (0.42, 0.43, 0.46, 1))
@@ -425,6 +445,8 @@ def scene_xml(c, physics=True):
             world.append(_box(f"zone{i}", ((z["x0"] + z["x1"]) / 2, 0, 0.002), ((z["x1"] - z["x0"]) / 2, hw, 0.002), (0.20, 0.36, 0.30, 1),
                               contact=False))
             world.append(_box(f"zone{i}_line", (z["x0"], 0, 0.004), (0.15, hw, 0.004), (0.95, 0.95, 0.95, 1), contact=False))
+            if c.get("takeoff_line") is not None:   # the long jump's stop line
+                world.append(_box(f"zone{i}_stop", (z["x1"], 0, 0.004), (0.15, hw, 0.004), (0.95, 0.20, 0.15, 1), contact=False))
     if c["pad"]:
         p = c["pad"]
         world.append(_box("pad", (p["xc"], p["yc"], 0.005), (p["lx"] / 2, p["ly"] / 2, 0.005), (0.85, 0.45, 0.05, 1), contact=False))
@@ -484,6 +506,8 @@ def scene_xml(c, physics=True):
 
 
 WHEELS = ("fl", "fr", "rl", "rr")
+ABS_SLIP = 0.15                         # the anti-lock system releases a wheel slipping more than this (est., a production ABS)
+BRAKE_LOCK = 0.5 * 1.6 / (DT / SUB)     # N m per rad/s: half the torque that stops a wheel (spin inertia 1.6 kg m^2) in a substep
 STEER_MAX = 0.35                   # rad front road-wheel angle (est., a sports car's ~20 deg lock)
 
 
@@ -576,18 +600,77 @@ def quat_mat(q):
 
 # ------------------------------------------------------------------------------------------------ scoring (est.)
 SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sink_ok=1.5, att_ok_deg=5.0,
-             four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=10.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5)
+             four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
+             dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
+             # gen-2 trick show (provisional 10-22): the open, measured degree of difficulty (trick_difficulty)
+             rot_unit=0.6, rot_full_units=2, rot_tail=0.5, rot_max_units=6, rot_tol_deg=30.0,
+             air_per_s=0.1, air_from_s=2.0, air_max=0.4, height_per_m=0.05, height_from_m=3.0, height_max=0.4)
+# The trick show's degree of difficulty (gen-2, provisional 10-22; published in /spec scoring and RULES):
+#   D = 1.0 + row + sum over the body axes of V(n_axis) + A(airtime) + H(peak height)
+#   n_axis = completed units of rotation about that body axis, measured as the integral of the body rate from lift-off
+#            to touchdown: full turns (360 deg) for roll and pitch, half turns (180 deg) for yaw; a unit counts when the
+#            total is within rot_tol_deg of the unit's multiple (else the completed units below it)
+#   V(n) = rot_unit x (min(n, 2) + rot_tail x (min(n, 6) - 2 if n > 2)): the first two units of an axis count fully,
+#          the next four at half value, nothing beyond six (diminishing returns: one element cannot be farmed)
+#   A(T) = air_per_s x clip(T - 2 s, 0, 4 s); H(h) = height_per_m x clip(h - 3 m, 0, 8 m) (h = the CG's rise)
+#   row = 0.1 per vehicle beyond two + 0.3 over a truck (every vehicle of the row must be cleared)
+# The trick's signature (for the best-two-different rule) = its rotation units with their directions, e.g.
+# (("roll", -1, 1),) for one roll to the right; a jump without a completed unit is ("straight",).
+AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
-RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0}
+RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "longjump": 30.0}
 
 
-def conditions(rng, level):
+def conditions(rng, level, fmt=None):
     """A run's conditions (not published): the air fill and its temperature, head and cross wind, friction, the
-    start offset and heading error. Ranges per level (course.LEVEL)."""
+    start offset and heading error. Ranges per level (course.LEVEL; the flat formats: course.FLAT_LEVEL, and the fill
+    is the rated 690 bar at the drawn temperature)."""
+    if fmt in C.FLAT_FORMATS:
+        p = C.FLAT_LEVEL[level]
+        cond = dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
+                    gust=float(p["gust"]), mu=float(rng.uniform(0.7, 1.0)), m_air=None, fill_bar=C.FILL_BAR,
+                    T_fill=float(rng.uniform(273.0, 303.0)), y0=float(rng.uniform(-0.5, 0.5)),
+                    yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
+        cond["m_air"] = float(Tanks.from_cond(cond).m0)
+        return cond
     p = C.LEVEL[level]
     return dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))), gust=float(p["gust"]),
                 mu=float(rng.uniform(0.7, 1.0)), m_air=float(rng.uniform(*p["air"])), T_fill=float(rng.uniform(273.0, 303.0)),
                 y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
+
+
+def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
+    """The gen-2 trick show's measured degree of difficulty (see SCORE): -> (D, terms, units, signature)."""
+    sc = SCORE
+    units, sig, terms = {}, [], {}
+    for k, ax in enumerate(AXES):
+        a = abs(float(rot_deg[k]))
+        unit = 180.0 if ax == "yaw" else 360.0
+        n = round(a / unit)
+        if abs(a - n * unit) > sc["rot_tol_deg"]:
+            n = int(a // unit)
+        if ax == "roll" or ax == "pitch":
+            n = int(n)
+        units[ax] = int(n)
+        if n > 0:
+            sig.append((ax, 1 if rot_deg[k] > 0 else -1, int(n)))
+        full = min(n, sc["rot_full_units"])
+        tail = max(0, min(n, sc["rot_max_units"]) - sc["rot_full_units"])
+        terms[ax] = round(sc["rot_unit"] * (full + sc["rot_tail"] * tail), 4)
+    row = j["row"]
+    terms["row"] = round(0.1 * max(0, len(row) - 2) + (sc["dd_truck"] if any(v["kind"] == "truck" for v in row) else 0.0), 4)
+    terms["airtime"] = round(sc["air_per_s"] * float(np.clip(airtime_s - sc["air_from_s"], 0.0, sc["air_max"] / sc["air_per_s"])), 4)
+    terms["height"] = round(sc["height_per_m"] * float(np.clip(rise_m - sc["height_from_m"], 0.0, sc["height_max"] / sc["height_per_m"])), 4)
+    D = 1.0 + sum(terms.values())
+    return round(D, 4), terms, units, (tuple(sig) if sig else ("straight",))
+
+
+def trick_name(sig):
+    if sig == ("straight",):
+        return "straight"
+    side = {("roll", 1): "left", ("roll", -1): "right", ("pitch", 1): "back", ("pitch", -1): "front",
+            ("yaw", 1): "left", ("yaw", -1): "right"}
+    return "+".join(f"{ax}_{side[(ax, d)]}_{n * 180 if ax == 'yaw' else n}" for ax, d, n in sig)
 
 
 def dd_of(c, j, turns):
@@ -604,8 +687,10 @@ class Jump:
         self.index, self.airborne_t = index, t
         self.mt = dict(touchdown_t=None, touchdown_x=None, touchdown_y=None, touchdown_vn=None, touchdown_pitch_deg=None,
                        touchdown_roll_deg=None, touchdown_slope_deg=0.0, four_wheels_t=None, wheel_lift=False,
-                       min_clearance=1e9, peak_g=0.0, roll_deg=0.0, max_height=0.0)
+                       min_clearance=1e9, peak_g=0.0, roll_deg=0.0, max_height=0.0, liftoff_x=None, liftoff_heading_deg=None,
+                       touchdown_heading_deg=None, rot_deg=None)
         self.roll_acc = 0.0
+        self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.lift = 0
 
 
@@ -660,6 +745,9 @@ class Run:
         self.max_abs_y = 0.0
         self._acc_hist = []
         self._still = 0.0
+        self._braked = False
+        self._free, self._free_x, self._free_t, self._free_psi = 0, None, None, None
+        self._tipped = 0.0
         self.ins_hist = [self._ins_sample()]
         self.result = None
 
@@ -685,9 +773,11 @@ class Run:
 
     def step(self):
         m, d = self.m, self.d
-        if self.k >= self.cmd["until"]:
-            self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "steer": self.cmd.get("steer", 0.0), "until": self.k}
+        if self.k >= self.cmd["until"]:     # the safe state: valves closed, motors off, brakes full on (gen-2)
+            self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "brake": 1.0, "steer": self.cmd.get("steer", 0.0),
+                        "until": self.k}
         u, wheels = self.cmd["u"], self.cmd["wheels"]
+        brake = float(self.cmd.get("brake", 0.0)) * CAR["T_brake_max"]
         self.thr.new_noise(self.rng_noise)
         fan_fb = self.fan.update(m, d, DT) if self.fan is not None else None
         if self.gust_sd > 0:                         # Ornstein-Uhlenbeck gust, exact discretisation per control step
@@ -719,6 +809,18 @@ class Run:
             d.xfrc_applied[self.bid, 3:6] = R @ t_b
             d.ctrl[0:4] = wheels
             d.ctrl[4:6] = self.cmd.get("steer", 0.0)
+            if brake > 0.0:                              # friction brakes with ABS: oppose the wheel's spin (never more
+                vbx_ = float((quat_mat(d.qpos[3:7]).T @ d.qvel[0:3])[0])   # than stops it within a substep); released
+                for a_ in self.dadr_spin:                # while the wheel slips more than ABS_SLIP at speed
+                    w_ = float(d.qvel[a_])
+                    if abs(vbx_) > 1.0 and abs(w_) * CAR["r_wheel"] < (1.0 - ABS_SLIP) * abs(vbx_):
+                        d.qfrc_applied[a_] = 0.0
+                    else:
+                        d.qfrc_applied[a_] = -math.copysign(min(brake, BRAKE_LOCK * abs(w_)), w_)
+            elif self._braked:
+                for a_ in self.dadr_spin:
+                    d.qfrc_applied[a_] = 0.0
+            self._braked = brake > 0.0
             mujoco.mj_step(m, d)
             self._measure_sub()
         self.k += 1
@@ -740,6 +842,7 @@ class Run:
             j.mt["max_height"] = max(j.mt["max_height"], float(d.qpos[2]))
             if j.mt["touchdown_t"] is None:
                 j.roll_acc += float(d.qvel[3]) * self.m.opt.timestep
+                j.rot += d.qvel[3:6] * self.m.opt.timestep
 
     def contacts(self):
         d = self.d
@@ -780,9 +883,18 @@ class Run:
         ji = C.jump_of(c, x)
         lip_x = c["jumps"][ji]["kicker"]["lip"][0]
         cur = self.jumps[-1] if self.jumps else None
-        if not any(tyre) and x > lip_x - 2.5 and (cur is None or (cur.index < ji and cur.mt["touchdown_t"] is not None)):
-            self.jumps.append(Jump(ji, t))
+        psi = math.degrees(math.atan2(R[1, 0], R[0, 0]))
+        if any(tyre):                                   # a jump counts after airborne_steps steps off the floor (a wheel
+            self._free = 0                              # bounce is no jump); it starts at the first free step
+        else:
+            if self._free == 0:
+                self._free_x, self._free_t, self._free_psi = x, t, psi
+            self._free += 1
+        if (self._free >= SCORE["airborne_steps"] and self._free_x > lip_x - 2.5
+                and (cur is None or (cur.index < ji and cur.mt["touchdown_t"] is not None))):
+            self.jumps.append(Jump(ji, self._free_t))
             cur = self.jumps[-1]
+            cur.mt.update(liftoff_x=round(self._free_x, 3), liftoff_heading_deg=round(self._free_psi, 2))
         if cur is not None and cur.mt["touchdown_t"] is None:
             cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
             if any(tyre) and t > cur.airborne_t + 0.2:
@@ -791,7 +903,8 @@ class Run:
                               touchdown_vn=float(d.qvel[0]) * math.sin(b) + float(d.qvel[2]) * math.cos(b),
                               touchdown_pitch_deg=math.degrees(math.asin(max(-1, min(1, R[2, 0])))),
                               touchdown_roll_deg=math.degrees(math.atan2(R[2, 1], R[2, 2])), touchdown_slope_deg=math.degrees(b),
-                              roll_deg=math.degrees(cur.roll_acc))
+                              roll_deg=math.degrees(cur.roll_acc), touchdown_heading_deg=round(psi, 2),
+                              rot_deg=[round(math.degrees(float(v)), 2) for v in cur.rot])
         if cur is not None and cur.mt["touchdown_t"] is not None:
             m_ = cur.mt
             if m_["four_wheels_t"] is None and all(tyre):
@@ -806,6 +919,9 @@ class Run:
         self._still = self._still + DT if sp < 0.2 else 0.0
         if hit and self.crash is None:
             self.crash = dict(t=t, with_=hit)
+        self._tipped = self._tipped + DT if R[2, 2] < SCORE["tip_up"] and any(tyre) else 0.0
+        if self._tipped >= SCORE["tip_s"] and self.crash is None:     # on its side or roof on the floor: a tip-over
+            self.crash = dict(t=t, with_="tipped over")
         last_down = bool(self.jumps) and self.jumps[-1].index == len(c["jumps"]) - 1 and self.jumps[-1].mt["touchdown_t"] is not None
         end = None
         if self.crash is not None and t >= self.crash["t"] + 1.0:
@@ -834,12 +950,26 @@ class Run:
         turns = round(mt["roll_deg"] / 360.0)
         res["turns"] = int(abs(turns)) if abs(mt["roll_deg"] - 360.0 * turns) <= sc["turn_tol_deg"] else 0
         res["trick"] = "straight" if res["turns"] == 0 else f"roll_{res['turns']}"
+        meas = None
+        if c.get("flat"):                               # gen-2: the measured trick (trick_difficulty)
+            rot = mt["rot_deg"] if mt["rot_deg"] is not None else [math.degrees(float(v)) for v in j.rot]
+            air_s = (mt["touchdown_t"] - j.airborne_t) if mt["touchdown_t"] is not None else 0.0
+            rise = max(mt["max_height"] - CAR["h_cg"], 0.0)
+            meas = trick_difficulty(c, spec_j, rot, air_s, rise)
+            res.update(rot_deg=[round(float(v), 1) for v in rot], airtime_s=round(air_s, 3), rise_m=round(rise, 3),
+                       units=meas[2], dd_terms=meas[1], signature=[list(x) if isinstance(x, tuple) else x for x in meas[3]],
+                       liftoff_x=mt["liftoff_x"])
+            res["trick"] = trick_name(meas[3])
+            res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]
         res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end
         fail = None
+        line = c.get("takeoff_line")
         if td is None:
             fail = "no landing"
+        elif line is not None and mt["liftoff_x"] is not None and mt["liftoff_x"] > line:
+            fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:
             fail = "did not clear the row"
         elif mt["peak_g"] > sc["peak_fail_g"]:
@@ -849,7 +979,8 @@ class Run:
         else:
             rel_pitch = mt["touchdown_pitch_deg"] + mt["touchdown_slope_deg"]
             if abs(rel_pitch) > sc["pitch_land_max_deg"] or abs(mt["touchdown_roll_deg"]) > sc["roll_land_max_deg"]:
-                fail = "landed tilted (beyond 15 deg pitch or 10 deg roll to the surface)"
+                fail = (f"landed tilted (beyond {sc['pitch_land_max_deg']:.0f} deg pitch or {sc['roll_land_max_deg']:.0f} deg "
+                        "roll to the surface)")
         pad = c["pad"]
         miss = None
         if pad is not None and td is not None:
@@ -858,9 +989,13 @@ class Run:
             res["pad_miss_m"] = round(miss, 3)
             if fail is None and (abs(dx) > pad["lx"] / 2 or abs(dy) > pad["ly"] / 2):
                 fail = "landed off the pad"
+        if fail is None and line is not None and abs(mt["touchdown_vn"]) > sc["longjump_sink_max"]:
+            fail = f"hard landing (sink {abs(mt['touchdown_vn']):.2f} m/s > {sc['longjump_sink_max']} m/s)"
         res["fail"] = fail
         if fail:
             res.update(dd=0.0, execution=0.0, points=0.0, deductions={})
+            if line is not None:
+                res["distance_m"] = 0.0
             return res
         ded = {}
         if mt["peak_g"] > sc["peak_ok_g"]:
@@ -880,8 +1015,11 @@ class Run:
         elif abs(mt["touchdown_y"]) > sc["lat_ok"]:
             ded["lateral"] = round(abs(mt["touchdown_y"]) - sc["lat_ok"], 3)
         ex = max(0.0, 10.0 - sum(ded.values()))
-        dd = dd_of(c, spec_j, res["turns"])
+        dd = meas[0] if meas is not None else dd_of(c, spec_j, res["turns"])
         res.update(dd=round(dd, 3), execution=round(ex, 3), points=round(dd * ex, 3), deductions=ded)
+        if line is not None:                            # the long jump: the distance is the score (clean landings only)
+            res["distance_m"] = round(td - line, 3)
+            res["points"] = res["distance_m"]
         return res
 
     def judge(self):
@@ -898,6 +1036,8 @@ class Run:
             fail = "left the 8 m corridor"
         elif self.reason not in ("stopped",):
             fail = f"run ended: {self.reason}"
+        elif self.c.get("takeoff_line") is not None and float(self.d.qpos[0]) > self.c["jumps"][-1]["zone"]["x1"]:
+            fail = "did not stop before the stop line"
         res["fail"] = fail
         pts = [jj["points"] for jj in jumps]
         if fail and self.kind != "slopestyle":
@@ -944,13 +1084,14 @@ class Run:
         """The estimate the car's computer has now: INS latency_steps control steps old."""
         return self.ins_hist[max(0, len(self.ins_hist) - 1 - INS["latency_steps"])]
 
-    def set_command(self, u, wheels, duration_s, steer=0.0, fan_kg=None):
-        """The command in force: valve openings, wheel torques until the duration ends (then closed / 0); the steering
-        angle holds until the next command; fan_kg (with a fan fitted): the suction set point (kgf), holds."""
+    def set_command(self, u, wheels, duration_s, steer=0.0, fan_kg=None, brake=0.0):
+        """The command in force: valve openings, wheel torques and the brakes (0-1 of T_brake_max) until the duration
+        ends (then the safe state: valves closed, motors off, brakes full on); the steering angle holds until the next
+        command; fan_kg (with a fan fitted): the suction set point (kgf), holds."""
         if fan_kg is not None and self.fan is not None:
             self.fan.command(fan_kg)
         self.cmd = {"u": np.clip(np.asarray(u, float), 0, 1), "wheels": np.clip(np.asarray(wheels, float), -CAR["T_wheel_max"],
-                    CAR["T_wheel_max"]), "steer": float(np.clip(steer, -STEER_MAX, STEER_MAX)),
+                    CAR["T_wheel_max"]), "brake": float(np.clip(brake, 0.0, 1.0)), "steer": float(np.clip(steer, -STEER_MAX, STEER_MAX)),
                     "until": self.k + max(1, int(round(duration_s / DT)))}
 
     def render_pose(self):
@@ -977,7 +1118,8 @@ def _r(v, n=3):
 
 # ------------------------------------------------------------------------------------------------ the event
 FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
-           "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2)}
+           "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
+           "trick": dict(practice=2, scored=3), "longjump": dict(practice=1, scored=3)}
 
 
 class Event:
@@ -1001,7 +1143,7 @@ class Event:
 
     def start_run(self):
         n = len(self.results) + 1
-        self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level), self._rng("nozzle_errors"),
+        self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level, self.fmt), self._rng("nozzle_errors"),
                        self._rng(f"noise{n}"), self._rng(f"ins{n}"))
 
     def is_practice(self, n):
@@ -1020,11 +1162,12 @@ class Event:
 
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
-        best two scored runs; slopestyle: the best scored run; standard: the run's points."""
+        best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
+        longjump (gen-2): the longest clean scored jump (m)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
             return 0.0
-        if self.fmt in ("standard", "slopestyle"):
+        if self.fmt in ("standard", "slopestyle", "longjump"):
             return round(s[0]["points"], 3)
         if self.fmt == "precision":
             return round(sum(r["points"] for r in s[:2]), 3)
@@ -1040,7 +1183,9 @@ class Event:
         return int(self.total() >= SUCCESS[self.fmt])
 
 
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0}
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 30.0, "longjump": 55.0}   # trick, longjump
+# (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 23/24 events
+# >= 30 (medians 39.6 / 40.7 / 42.8), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml [formats.*] success
 
 
 def public_spec(course):
@@ -1061,7 +1206,7 @@ def public_spec(course):
                                  "and each circuit's regulator set point (uniform 88-108 bar: its nozzles' thrust scales with it) "
                                  "are fixed for the event and not published; thrust noise 5 % per 10 ms",
                  gust_time_constant_s=GUST_TAU),
-        conditions=dict(level=C.LEVEL[course["level"]], note="air fill, head/cross wind, friction, start offset and "
+        conditions=dict(level=(C.FLAT_LEVEL if course.get("flat") else C.LEVEL)[course["level"]], note="air fill, head/cross wind, friction, start offset and "
                         "heading error are drawn per run from these ranges and not published; gusts (1-sigma `gust` m/s per "
                         "axis, time constant 1.5 s) blow on top of the run's mean wind"),
         ins=INS, scoring=SCORE, success=SUCCESS, formats=FORMATS,

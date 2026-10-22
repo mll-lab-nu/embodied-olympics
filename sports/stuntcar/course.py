@@ -7,6 +7,11 @@ Formats (sport.toml [formats]):
               recovery: land on the pad)
   slopestyle  two jumps in a line (kicker + row + deck, then kicker + row + deck or hill) on ONE tank of air
   standard    = bigair, one scored run (the First Exam form)
+  trick       (gen-2, flat ground) the trick show: a flat-ground take-off (no kicker) over a seeded row of parked
+              vehicles (levels 1-2: 2-5 cars crosswise; level 3: a 3.5-4.5 m truck with 0-2 sedans in front), a flat
+              landing deck; every run one fill at the rated 690 bar
+  longjump    (gen-2, flat ground) the long jump: a take-off line on the flat floor, a seeded row beyond it, a long
+              landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
 
 What the seed draws (per level ranges in LEVEL): kicker angle and radius, the row (vehicle types, number, gaps, gap
 before it), the landing (deck, or a hill shaped round a nominal path), the pad (distance, lateral offset, size), the
@@ -20,7 +25,7 @@ import math
 import numpy as np
 
 G = 9.81
-VEHICLES = {"sedan": (1.85, 1.45, 4.7, "car"), "hatch": (1.80, 1.50, 4.2, "car"), "suv": (1.95, 1.75, 4.8, "car"),
+VEHICLES = {"truck": (2.60, 4.00, 7.0, "truck"), "sedan": (1.85, 1.45, 4.7, "car"), "hatch": (1.80, 1.50, 4.2, "car"), "suv": (1.95, 1.75, 4.8, "car"),
             "van": (2.00, 2.30, 5.2, "car"), "pickup": (2.00, 1.90, 5.6, "car"), "semi": (2.60, 4.00, 16.0, "semi")}
 PAINTS = [(0.20, 0.32, 0.55, 1), (0.55, 0.55, 0.58, 1), (0.75, 0.40, 0.18, 1), (0.12, 0.12, 0.13, 1), (0.85, 0.85, 0.82, 1),
           (0.45, 0.10, 0.12, 1), (0.18, 0.40, 0.25, 1)]
@@ -34,6 +39,21 @@ LEVEL = {
     4: dict(n=(5, 6), pool=["suv", "van", "pickup"], semi=True, gap=(1.2, 2.0), hill=True, theta=(16.0, 20.0),
             air=(150.0, 190.0), cross=5.0, head=5.0, gust=2.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
 }
+# gen-2 flat-ground formats (trick, longjump): the row by level and the run conditions (the fill is the rated 690 bar
+# for every run; the conditions draw wind, gusts, friction and the start pose as for the ramp formats)
+FLAT_LEVEL = {
+    1: dict(n=(2, 3), pool=["sedan", "hatch", "suv"], truck=False, n_sedans=(0, 0), gap=(0.8, 1.2), cross=1.5, head=3.0,
+            gust=0.6, row_gap=(6.0, 8.0)),
+    2: dict(n=(4, 5), pool=["sedan", "hatch", "suv", "van", "pickup"], truck=False, n_sedans=(0, 0), gap=(0.8, 1.5),
+            cross=3.0, head=4.0, gust=1.0, row_gap=(6.0, 8.0)),
+    3: dict(n=(0, 0), pool=[], truck=True, n_sedans=(0, 2), gap=(0.25, 0.25), cross=4.0, head=5.0, gust=1.5,
+            row_gap=(6.0, 8.0)),
+}
+FLAT_FORMATS = ("trick", "longjump")
+FILL_BAR = 690.0                     # gen-2 flat formats: every run is filled to the rated 10,000 psi (provisional, 10-21)
+FLAT_START = {"trick": -18.0, "longjump": -40.0}
+LONGJUMP_ROW_X = (24.0, 30.0)        # the long jump's row: its near face this far beyond the take-off line
+LONGJUMP_ZONE_END = 170.0            # the stop line: the car must have stopped before it (a run-off for ~25 m/s landings)
 RUNUP = 110.0
 CORRIDOR = 4.0                       # landing corridor half width (m)
 KICK_W = 5.0
@@ -134,9 +154,54 @@ def _jump(rng, lv, x0, with_row=True, landing="auto", prefix=""):
                 row=row, hill=hill, zone=zone)
 
 
+def _flat_row(rng, lv, x):
+    """The flat formats' row: cars crosswise (levels 1-2) or a truck (3.5-4.5 m) with 0-2 sedans parked in front (3)."""
+    p = FLAT_LEVEL[lv]
+    out = []
+    if p["truck"]:
+        ns = int(rng.integers(p["n_sedans"][0], p["n_sedans"][1] + 1))
+        names = ["sedan"] * ns + ["truck"]
+    else:
+        n = int(rng.integers(p["n"][0], p["n"][1] + 1))
+        names = [str(rng.choice(p["pool"])) for _ in range(n)]
+    for nm in names:
+        w, h, ln, kind = VEHICLES[nm]
+        if nm == "truck":
+            h = round(float(rng.uniform(3.5, 4.5)), 3)
+        out.append(dict(name=f"{nm}_{len(out) + 1}", type=nm, x_min=round(x, 3), x_max=round(x + w, 3), height=h, length_y=ln,
+                        kind=kind, rgba=PAINTS[int(rng.integers(0, len(PAINTS)))], y_extent=[-ln / 2, ln / 2]))
+        x += w + float(rng.uniform(*p["gap"]))
+    return out
+
+
+def generate_flat(seed, lv, fmt):
+    """trick / longjump (gen-2): a flat floor, no kicker. The jump's `kicker` is a flat marker: `lip` = where a jump may
+    start counting (just past the start), `takeoff_line` (longjump) = the line the car must leave the floor before."""
+    if lv not in FLAT_LEVEL:
+        raise ValueError("level must be 1, 2 or 3")
+    rng = rng_for(seed, f"course/{fmt}/{lv}")
+    start = FLAT_START[fmt]
+    if fmt == "trick":
+        row = _flat_row(rng, lv, float(rng.uniform(*FLAT_LEVEL[lv]["row_gap"])))
+        zone = dict(x0=round(row[-1]["x_max"] + 2.5, 3), x1=round(row[-1]["x_max"] + 90.0, 3))
+        line = None
+    else:
+        row = _flat_row(rng, lv, float(rng.uniform(*LONGJUMP_ROW_X)))
+        zone = dict(x0=round(row[-1]["x_max"] + 2.5, 3), x1=LONGJUMP_ZONE_END)
+        line = 0.0
+    kick = dict(x0=start + 1.0, R=0.0, theta_deg=0.0, pts=[], lip=[start + 1.0, 0.0], w=0.0, flat=True, takeoff_line=line)
+    jumps = [dict(kicker=kick, row=row, hill=None, zone=zone)]
+    end = zone["x1"]
+    return dict(format=fmt, level=lv, start_x=start, runup=-start, jumps=jumps, pad=None, x_end=round(end + 25.0, 3),
+                corridor_half_w=CORRIDOR, flat=True, takeoff_line=line, fill_bar=FILL_BAR,
+                arena=dict(x0=round(start - 40.0, 1), x1=round(end + 45.0, 1), half_w=45.0, height=38.0))
+
+
 def generate(seed, level, fmt):
     """The course of (seed, level, format): {format, level, start_x, jumps: [...], pad, x_end, arena, corridor}."""
     lv = int(level)
+    if fmt in FLAT_FORMATS:
+        return generate_flat(seed, lv, fmt)
     if lv not in LEVEL:
         raise ValueError("level must be 1, 2, 3 or 4")
     rng = rng_for(seed, f"course/{fmt}/{lv}")
@@ -178,7 +243,7 @@ def ground_height(c, x):
     """The riding surface at x (kickers, landing hills; the floor elsewhere), parked vehicles excluded."""
     for j in c["jumps"]:
         kp = j["kicker"]["pts"]
-        if kp[0][0] < x < kp[-1][0]:
+        if kp and kp[0][0] < x < kp[-1][0]:
             return float(np.interp(x, [p[0] for p in kp], [p[1] for p in kp]))
         hp = j["hill"]
         if hp and hp[0][0] <= x <= hp[-1][0]:

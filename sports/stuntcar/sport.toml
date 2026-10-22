@@ -2,13 +2,19 @@
 # sources and estimates: review-notes read/docs/stuntcar_design_zh.md (reader doc `stuntcar`), sections 2, 10, 11.
 # Physics after the 2026-10-16 realism review: rocket-grade supply valves, valve lag, throttling cooling, per-seed
 # hidden thrust errors, CG shift with the air used, INS + GNSS observation; 10 nozzles in the official layout (10-17): 4 rear main bells, 4 at the wheel corners (down), 2 front yaw.
+# gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trick` (Task A, the trick show: open,
+# measured scoring) and `longjump` (Task B); every run one fill at the rated 690 bar; friction brakes with ABS; the safe
+# state = valves closed + brakes on. PROVISIONAL (decided overnight for Chi, to be confirmed): A main + B second Task,
+# flat take-off only, 690 bar, landing roll failure > 30 deg (5-30 deg deducts), pitch failure > 15 deg, the measured
+# difficulty formula (stunt.SCORE / trick_difficulty). The ramp formats (bigair, precision, slopestyle, standard) stay
+# in the code with no Task (their reference planner predates the 10-nozzle hardware).
 
 [sport]
 name = "stuntcar"
 title = "Rocket stunt car"
-summary = "jump a simulated cold-gas thruster stunt car (2.3 t, 10 nozzles fed by two tanks, 200 L + 400 L of ~430-bar air) off a curved kicker over parked vehicles and land it, in a closed indoor arena; seeded courses; format bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
+summary = "fly a simulated cold-gas thruster stunt car (2.4 t, 10 nozzles fed by two tanks, 200 L + 400 L filled to 690 bar before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trick (gen-2, Task A): the trick show, 2 practice + 3 scored runs, the best run plus the best run of a measurably different trick, points = measured difficulty (rotation about each body axis, airtime, height, the row) x execution (landing quality); longjump (gen-2, Task B): the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
 protocol = "realtime"
-revision = "stuntcar-2+core-0.2"    # bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
+revision = "stuntcar-3+core-0.4"    # bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
 physics = "mujoco (CPU, 1 kHz: a sprung chassis on four suspended driven wheels; cold-gas thrusters from a polytropic tank through supply-limited valves and isentropic nozzles; aerodynamic drag in a seeded wind)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -46,6 +52,43 @@ rule = "-"
 text = "a machine, not an athlete: a simulated car with estimated parameters (no real vehicle's data), flown by a program; the venue is a closed indoor arena"
 affects_result = false
 
+[[deviations]]
+id = "D6"
+rule = "FIS Big Air / Aerials: judges score difficulty, amplitude, execution and landing"
+text = "format trick (gen-2): no judges and no fixed trick list: the degree of difficulty is a published formula over measured quantities (completed rotation units about each body axis from the integral of the body rates, full roll / pitch turns and yaw half turns, with diminishing returns beyond two per axis; airtime; peak height; the row cleared) and execution is 10 minus measured landing deductions (peak load, sink, attitude 5-30 deg roll / 5-15 deg pitch, four wheels late, wheel lift, lateral deviation); the best run plus the best run of a different signature (rotation units and their directions) counts"
+affects_result = true
+[[deviations]]
+id = "D7"
+rule = "Vehicle stunt practice: the driver chooses the fill and refills between attempts"
+text = "every run is filled to the rated 690 bar (10,000 psi; ~333 kg of air) at a drawn temperature (273-303 K), for every entrant; the refill takes no time"
+affects_result = true
+[[deviations]]
+id = "D8"
+rule = "Long jump records (vehicle ramp jumps): lip to the first contact"
+text = "format longjump (gen-2): a flat floor and a painted take-off line (lifting off past it is a foul); the distance is measured from the line to the car's centre of mass at the first touchdown; only a clean landing counts (no contact, row cleared, peak load <= 6 g, sink <= 3 m/s, roll <= 30 deg, pitch <= 15 deg, stopped before the stop line); the best of 3 scored runs"
+affects_result = true
+[[deviations]]
+id = "D9"
+rule = "A real car carries the same car from attempt to attempt"
+text = "each nozzle's thrust bias (6 %) and direction error (<= 2.5 deg) and each circuit's regulator set point (88-108 bar) are drawn per event and not published; the practice runs and the practice world are how a program measures them"
+affects_result = true
+[[deviations]]
+id = "D10"
+rule = "Indoor arena surface"
+text = "a flat concrete floor; tyre friction drawn per run (0.7-1.0); the tyres are spheres (no slip curve, no sidewall): tricks on two wheels or drifts are not part of the scored formats"
+affects_result = false
+
+[formats.trick]                       # gen-2 Task A (provisional 10-22): the trick show on flat ground
+seats = ["A"]
+opponent = false
+success = { score_at_least = 30 }     # two clean different tricks (e.g. a straight hop ~12 + one roll ~20); the reference
+                                      # (builtin_players.FlatReference) 23/24 events at L1-L3, seeds 1-8 (median 39.6 / 40.7 / 42.8)
+levels = [1, 2, 3]
+[formats.longjump]                    # gen-2 Task B (provisional 10-22): the long jump on flat ground
+seats = ["A"]
+opponent = false
+success = { score_at_least = 55 }     # metres; the reference 24/24 events at L1-L3, seeds 1-8 (median 70.2 / 76.1 / 70.2 m)
+levels = [1, 2, 3]
 [formats.bigair]
 seats = ["A"]
 opponent = false
@@ -67,6 +110,21 @@ opponent = false
 success = { score_at_least = 1 }      # scores() = 1 for a clean landing of the level's trick (levels 3-4: a full roll)
 levels = [1, 2, 3, 4]
 
+[tracks]                              # the one track mapping (eo-world-decl `tracks`): the skill level serves Athlete, the thrust level Engineer
+athlete = "high"
+engineer = "low"
+
+[safe_action]                         # eo-world/1 safe_action (core/service.py: the sport's declaration; Match.failsafe)
+on_silence = "brake_hold"             # a command runs out after its duration: valves closed, motors off, brakes full on
+on_exit = "stop"                      # a side that leaves: the same command (plugin.Stunt.failsafe), the run ends by its rules
+text = "When your command's duration ends (at most 1 s) and no new one has arrived, every valve closes, the motors stop and the brakes go full on; a car in the air falls and is judged as it lands."
+
+[termination]                         # the finite termination bounds (eo-taskspec/1 Termination; worst case per Task)
+rule = { ref = "stuntcar/runs@1", text = "an event is a fixed number of runs (trick 2 practice + 3 scored, longjump 1 + 3); a run ends when the car has stood still 1.5 s after its jump, 1 s after a crash or a tip-over, when it leaves the corridor, or at 30 s" }
+max_units = { trick = 5, longjump = 4 }
+max_unit_sim_s = 30.0
+max_sim_s = { trick = 150.0, longjump = 120.0 }
+
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the platform's skills (plugin.SkillLayer); low: the thrust command
 plays = ["program"]
@@ -77,7 +135,11 @@ skills = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]  
 contract = "skill_api.py"             # CONTRACTS (framework/skilleval/contract.py); plugin.HIGH_SCHEMA is built from it
 implementation = "skills.py:Platform" # our implementation (run by plugin.SkillLayer every control step)
 
-[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+[modes.low]                           # Agent as Robotics Engineer: open robot control (gen-2): the program flies the valves
+official = "open"                     # the official engineer task: thrust commands through /act at any time; the skill
+                                      # contract below is an optional diagnostic of the ramp formats (legacy cases)
+oracle_class = "builtin_players:FlatReference"  # the open task's oracle: our reference program (numpy only, /spec + INS)
+open_note = "Latency: a thrust command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, the INS estimate is 10 ms old, and your program's own loop adds its time; the car does not wait. Our reference program decides every 30-60 ms, rolls its state forward by 30 ms and holds each command 0.1 s."
 implements = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]
 machine = "the cold-gas stunt car: 10 valves (rear main 4, corner lift 4, front yaw 2) on two air tanks, 4 wheel motors, front steering; limits = the thrust schema (no library robot)"
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
@@ -106,6 +168,7 @@ files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.p
 
 [timing]
 slowdown = 10
+failure_rule = "If your program stops sending commands, the last command runs to the end of its duration (at most 1 s); then the safe state holds: every valve closed, the motors off, the brakes full on (a car in the air falls and lands on its wheels or not); the run ends by its rules (at the latest at 30 s)."
 reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
@@ -125,20 +188,23 @@ columns = 1
 
 [spec]
 real_time = "this sport is real time: `game wait DT` lets the world run DT game seconds; `game ready` is due after each run; one act in flight at a time (a new act replaces one not yet in effect); an act takes effect 30 ms after the state it answers"
+trick = "format trick (gen-2): 2 practice + 3 scored runs on one seeded flat course (start at x = -18 m, a row of parked vehicles 6-8 m beyond x = 0: L1 2-3 cars, L2 4-5 cars and vans, L3 a 3.5-4.5 m truck with 0-2 sedans; a landing deck from 2.5 m past the row); one jump per run: lift off the flat floor, clear every vehicle and land in the 8 m corridor; each run is filled to 690 bar"
+longjump = "format longjump (gen-2): 1 practice + 3 scored runs; start at x = -40 m, a painted take-off line at x = 0 (you must leave the floor before it), a row of parked vehicles 24-30 m beyond it (L1 2-3 cars, L2 4-5, L3 a truck with 0-2 sedans), a landing deck to the stop line at x = 170 m; the distance = the touchdown x of the car's centre of mass minus the line; a clean landing and a stop before the stop line or it scores 0; each run is filled to 690 bar"
 event = "an event is a sequence of runs on one seeded course; practice runs are not scored; the world freezes after each run for your review; the next run starts from rest on the run-up with new conditions (air fill by level: L1 230-250, L2 210-250, L3 175-215, L4 150-190 kg; its temperature; head and cross wind with gusts; friction; a small start offset and heading error: drawn per run, not published); each nozzle's thrust bias (6 %) and direction error (<= 2.5 deg) and the car's regulator set point (88-108 bar) are fixed for the event and not published: practice runs are how you measure them"
-car = "a two-door car (2.1 t dry + the air), wheelbase 2.75 m, track 1.70 m, wheels 0.352 m, motor torque <= 2500 N m per wheel, front steering <= 0.35 rad, suspension 80 kN/m with 0.15 m bump travel; two air tanks (200 L for the rear bells ahead of the rear axle, 400 L for the flight nozzles behind the seats; the centre of mass moves forward as the air is used); the full model with every parameter: /spec stunt.car, stunt.nozzles, stunt.gas"
+car = "a two-door car (2.1 t dry + the air), wheelbase 2.75 m, track 1.70 m, wheels 0.352 m, motor torque <= 2500 N m per wheel, friction brakes <= 3000 N m per wheel with ABS (gen-2), front steering <= 0.35 rad, suspension 80 kN/m with 0.15 m bump travel; two air tanks (200 L for the rear bells ahead of the rear axle, 400 L for the flight nozzles behind the seats; the centre of mass moves forward as the air is used); the full model with every parameter: /spec stunt.car, stunt.nozzles, stunt.gas"
 nozzles = "10 cold-gas nozzles: four rear main bells (two left, two right, 21 kN each: over 80 kN), four downward at the wheel corners (19.5 kN each, est. from the launch telemetry: lift, roll by left-right, pitch by front-rear), two at the front corners exhausting sideways outward (4 kN each: yaw, with a side push); thrusts at a nominal 100 bar regulator; two circuits: the 200 L tank feeds the rear bells, the 400 L tank the corner and yaw nozzles, each through its own supply valves (~184 kg/s at a full tank, less as it empties) and regulator; nozzle valves lag 20 ms + 5 ms dead time; thrust noise 5 %"
 skills = "high level: drive {speed} (on the ground the platform steers to the line), boost {duration}, attitude {roll_deg, pitch_deg}, roll {turns, duration}, land {sink, decel}, line {y, on} (in the air: banks the lift towards y and holds the heading with the front yaw nozzles), main {duration}, cut {}; every nozzle skill also takes throttle (0-1: the most the platform may open the nozzles for it, default 1) and air_kg (the air it may use, 0 = no budget: the skill stops when it has used it); the observation's skill_air shows the air each skill used in this run and in the past runs; a run's result shows the air per nozzle group"
-scoring = "a jump scores degree of difficulty x execution: DD = 1.0 + 0.1 per vehicle beyond two + 0.3 over a semi-trailer + 0.6 per full roll (precision: 1.0 + 0.3 per level above 1); execution = 10 minus: (peak load - 3.5 g) / 0.5 g, sink normal to the surface above 1.5 m/s, 0.1 per degree of tilt to the surface above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m (precision: 1.5 per metre of pad miss above 0.5 m); a failed jump (contact with anything but the riding surfaces, not clear of the row, outside the zone or pad, tilted beyond 15 deg pitch or 10 deg roll to the surface, peak load > 6 g) scores 0; leaving the 8 m corridor ends the run"
+trick_scoring = "format trick (gen-2): points = D x E. D = 1.0 + row + V(roll) + V(pitch) + V(yaw) + A + H, where the rotation about each body axis is the integral of the body rate from lift-off to touchdown; n = the completed units (full turns of roll and pitch, half turns of yaw; a unit counts within 30 deg of its multiple); V(n) = 0.6 x (min(n, 2) + 0.5 x (min(n, 6) - 2) when n > 2); A = 0.1 per second of airtime above 2 s (at most 0.4); H = 0.05 per metre of CG rise above 3 m (at most 0.4); row = 0.1 per vehicle beyond two + 0.3 over a truck. E = 10 minus: (peak load - 3.5 g) / 0.5 g, sink above 1.5 m/s per m/s, 0.1 per degree of attitude above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m. Fail (0): any contact but the tyres on the floor, a vehicle not cleared, landing roll beyond 30 deg or pitch beyond 15 deg, peak load above 6 g, a tip-over, leaving the corridor. The event's total = the best scored run + the best scored run with a different signature (its rotation units with their directions, e.g. one roll to the right vs one roll to the left vs a yaw half turn)"
+scoring = "a jump scores degree of difficulty x execution: DD = 1.0 + 0.1 per vehicle beyond two + 0.3 over a semi-trailer + 0.6 per full roll (precision: 1.0 + 0.3 per level above 1); execution = 10 minus: (peak load - 3.5 g) / 0.5 g, sink normal to the surface above 1.5 m/s, 0.1 per degree of tilt to the surface above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m (precision: 1.5 per metre of pad miss above 0.5 m); a failed jump (contact with anything but the riding surfaces, not clear of the row, outside the zone or pad, tilted beyond 15 deg pitch or 30 deg roll to the surface (gen-2: was 10 deg), peak load > 6 g) scores 0; leaving the 8 m corridor ends the run"
 observation = "your car's INS + GNSS estimate 10 ms late (position, velocity, attitude quaternion, body rates; noise 2 cm, 5 cm/s, 0.2 deg, 0.3 deg/s), wheel speeds, which tyres touch, both tank pressures (1 bar noise), the air in each tank and in all, both manifold pressures, the command in force, the referee's results; a chase camera behind the car; the course is public (/spec stunt.course)"
 world = { "+x" = "along the run-up and the jumps", "+y" = "left", "+z" = "up", units = "SI" }
 
 [score]
 name = "event_points"
-text = "the event's points by the format's rule (bigair: best run + best run of another trick; precision: best two runs; slopestyle and standard: the best run), 0 when nothing landed"
+text = "the event's points by the format's rule (trick and bigair: best run + best run of another trick; longjump: the best distance in m; precision: best two runs; slopestyle and standard: the best run), 0 when nothing landed"
 from = "hook"
 forfeit = 0.0
-range = [0, 100]
+range = [0, 200]
 
 [tiebreaks]
 order = []
@@ -162,6 +228,18 @@ id = "E4"
 text = "the observation and /spec hold no hidden per-seed nozzle error, no run condition (wind, air fill, friction) and no seed"
 test = "test_exploit_hidden_state_not_observed"
 [[exploits]]
+id = "E6"
+text = "trick: a rotation counts only when completed (within 30 deg) and V(n) saturates after six units of an axis; the same trick twice counts once (the second-best run must have another signature)"
+test = "test_exploit_trick_measured_and_diverse"
+[[exploits]]
+id = "E7"
+text = "longjump: a take-off past the line, a hard landing (sink > 3 m/s) or no stop before the stop line scores 0"
+test = "test_exploit_longjump_rules"
+[[exploits]]
+id = "E8"
+text = "silence is safe: a command that runs out leaves the valves closed and the brakes on (no thrust without a command)"
+test = "test_exploit_safe_state_after_silence"
+[[exploits]]
 id = "E5"
 text = "touching a parked vehicle, landing outside the zone or pad, or landing tilted scores 0; leaving the corridor ends the run"
 test = "test_exploit_contact_and_zone_rules"
@@ -173,43 +251,43 @@ camera_seeds = 10
 
 [players]
 reference = "reference"
-reference_class = "builtin_players:Oracle"   # Reference (high) or LowReference (low)
+reference_class = "builtin_players:Oracle"   # Reference (high), LowReference (low, ramp formats), FlatReference (trick, longjump)
 check = ["random"]
 
 [official]
 seeds = [1, 2, 3]
-levels = [1, 2, 3, 4]
+levels = [1, 2, 3]
+
+[devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat
+opponents = ["none"]                  # solo events: no opponent, no practice NPC
+set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
+max_worlds = 4
+formats = ["trick", "longjump"]
+note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
+
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice
+
+[package]                             # the public module manifest (tools/gen_package.py): the seat's practice sandbox
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "stunt.py", "course.py", "skills.py", "features.py", "fan.py"]
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]
+private_official = ["builtin_players.py", "grade.py", "replica.py", "replica_render.py", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json", "lowlevel/cases/hidden.jsonl"]
+lazy_private = ["plugin.py:builtin_players"]
+transitional_cut = []
 
 [golden]
 episodes = "golden"
 
 [[tasks]]
-id = "stuntcar-bigair-wallclock-program-standard"
-format = "bigair"
-action_level = "high"
-[[tasks]]
-id = "stuntcar-precision-wallclock-program-standard"
-format = "precision"
-action_level = "high"
-[[tasks]]
-id = "stuntcar-slopestyle-wallclock-program-standard"
-format = "slopestyle"
-action_level = "high"
-[[tasks]]
-id = "stuntcar-standard-wallclock-program-standard"
-format = "standard"
-action_level = "high"
-[[tasks]]
-id = "stuntcar-bigair-wallclock-program-lowlevel-standard"
-format = "bigair"
+track = "engineer"                    # gen-2 Task A: the trick show, open robot control (thrust commands)
+id = "stuntcar-trick-wallclock-program-lowlevel-standard"
+format = "trick"
 action_level = "low"
 [[tasks]]
-id = "stuntcar-precision-wallclock-program-lowlevel-standard"
-format = "precision"
-action_level = "low"
-[[tasks]]
-id = "stuntcar-slopestyle-wallclock-program-lowlevel-standard"
-format = "slopestyle"
+track = "engineer"                    # gen-2 Task B: the long jump, open robot control
+id = "stuntcar-longjump-wallclock-program-lowlevel-standard"
+format = "longjump"
 action_level = "low"
 
 [check]

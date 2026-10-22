@@ -34,11 +34,14 @@ NUM = {"type": "number"}
 LOW_SCHEMA = {
     "thrust": {
         "nozzles": {"type": "vector", "len": S.NN, "min": 0.0, "max": 1.0,
-                    "doc": "valve openings 0-1 of the 10 nozzles in /spec nozzles order (main_c, lift_fl, lift_fr, lift_rc, "
-                           "att_l, att_r, lat_lf, lat_lr, lat_rf, lat_rr); the valves follow with 20 ms lag + 5 ms dead time"},
+                    "doc": "valve openings 0-1 of the 10 nozzles in /spec nozzles order (" + ", ".join(n[0] for n in S.NOZZLES)
+                           + "); the valves follow with 20 ms lag + 5 ms dead time"},
         "wheels": {"type": "vector", "len": 4, "min": -S.CAR["T_wheel_max"], "max": S.CAR["T_wheel_max"], "unit": "N m",
                    "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward)"},
-        "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s", "doc": "game seconds; then every valve closes and the motors stop"},
+        "brake": {**NUM, "min": 0.0, "max": 1.0, "default": 0.0,
+                  "doc": f"friction brakes on all four wheels, 0-1 of {S.CAR['T_brake_max']:.0f} N m per wheel (on top of the motors)"},
+        "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s",
+                     "doc": "game seconds; then the safe state: every valve closes, the motors stop and the brakes go full on"},
         "steer": {**NUM, "min": -S.STEER_MAX, "max": S.STEER_MAX, "default": 0.0, "unit": "rad",
                   "doc": "front road-wheel angle (+ = left); holds until the next command"}},
     "noop": {},
@@ -57,8 +60,9 @@ CHASE = dict(back=11.0, up=3.5, ahead=4.0, fovy_deg=50, width=320, height=240)
 
 def level_of(cfg) -> int:
     lv = int(cfg.level or 1)
-    if lv not in C.LEVEL:
-        raise ValueError("level must be 1, 2, 3 or 4")
+    flat = (cfg.format if cfg.format in S.FORMATS else (cfg.params or {}).get("stunt_format")) in C.FLAT_FORMATS
+    if lv not in (C.FLAT_LEVEL if flat else C.LEVEL):
+        raise ValueError("level must be 1, 2 or 3" if flat else "level must be 1, 2, 3 or 4")
     return lv
 
 
@@ -122,7 +126,7 @@ class Stunt(MatchBase):
             return {"rejected": "the world is frozen"} if (self.review or self.ev.over) else {"ignored": "the run is over"}
         if cmd.get("type") == "noop":
             return {"noop": True}
-        self.ev.run.set_command(cmd["nozzles"], cmd["wheels"], cmd["duration"], cmd.get("steer", 0.0))
+        self.ev.run.set_command(cmd["nozzles"], cmd["wheels"], cmd["duration"], cmd.get("steer", 0.0), brake=cmd.get("brake", 0.0))
         return {"applied_step": self.ev.run.k, "run": self.ev.run.number}
 
     # ------------------------------------------------------------------ referee
@@ -153,6 +157,10 @@ class Stunt(MatchBase):
 
     def tiebreaks(self):
         return []
+
+    def failsafe(self, seat, mode: str = "hold"):
+        """sport.toml [safe_action]: valves closed, motors off, brakes full on (the run then ends as the rules say)."""
+        return {"type": "thrust", "nozzles": [0.0] * S.NN, "wheels": [0.0] * 4, "brake": 1.0, "duration": 1.0, "steer": 0.0}
 
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
@@ -316,7 +324,14 @@ class StuntSport:
                                 "rule": {"bigair": "the best scored run plus the best scored run of a different trick",
                                          "precision": "the best two scored runs", "slopestyle": "the best scored run (every jump of it scores)",
                                          "standard": "one run: success = a clean landing (execution >= 6) of the level's trick "
-                                                     "(levels 3-4: a full roll)"}[match.fmt],
+                                                     "(levels 3-4: a full roll)",
+                                         "trick": "the best scored run plus the best scored run of a measurably different trick "
+                                                  "(a different signature: rotation units per body axis and their directions); "
+                                                  "points = the measured degree of difficulty (stunt.scoring, trick_difficulty) "
+                                                  "x execution (10 minus the landing deductions)",
+                                         "longjump": "the longest clean scored jump: the distance in metres from the take-off line "
+                                                     "to the first touchdown (the car's centre of mass); a take-off past the line, a "
+                                                     "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],
                                 "success": S.SUCCESS.get(match.fmt)},
                "skills": {k: list(v) for k, v in HIGH_SCHEMA.items()}}
         lo = _modes_low()
@@ -334,7 +349,54 @@ class StuntSport:
 
     def players(self):
         import builtin_players as bp
-        return {"reference": bp.Oracle, "random": bp.Random}       # Oracle: Reference or LowReference by level
+        return {"reference": bp.Oracle, "random": bp.Random}       # Oracle: Reference / LowReference / FlatReference
+
+    # ------------------------------------------------------------------ the practice world (core/practice.py hooks)
+    def practice_set(self, match, seat, body):
+        """sport.toml [devworld] set: put the car at a chosen state in the practice world's current run (pos, vel,
+        quat, omega = body rates; fill_bar refills both tanks to that pressure)."""
+        run = match.ev.run
+        if not match.running():
+            return {"ok": False, "error": "the run is over: step on to the next run first"}
+        d = run.d
+        if "pos" in body:
+            pos = [float(v) for v in body["pos"]]
+            if len(pos) != 3 or not (0.3 <= pos[2] <= 40.0) or abs(pos[1]) > 30.0:
+                return {"ok": False, "error": "pos: [x, y, z] with 0.3 <= z <= 40 m and |y| <= 30 m"}
+            d.qpos[0:3] = pos
+        if "quat" in body:
+            q = np.array([float(v) for v in body["quat"]])
+            if len(q) != 4 or np.linalg.norm(q) < 1e-6:
+                return {"ok": False, "error": "quat: [w, x, y, z]"}
+            d.qpos[3:7] = q / np.linalg.norm(q)
+        if "vel" in body:
+            d.qvel[0:3] = [float(v) for v in body["vel"]]
+        if "omega" in body:
+            d.qvel[3:6] = [float(v) for v in body["omega"]]
+        if "fill_bar" in body:
+            fb = float(body["fill_bar"])
+            if not 0.0 <= fb <= S.P_RATED / 1e5:
+                return {"ok": False, "error": f"fill_bar: 0-{S.P_RATED / 1e5:.0f}"}
+            fresh = S.Tanks.at_pressure(fb, run.cond["T_fill"])
+            for c, t in fresh.by.items():
+                run.tank.by[c].m0 = run.tank.by[c].m = t.m
+            run.tank.m0 = fresh.m0
+        import mujoco
+        mujoco.mj_forward(run.m, d)
+        run.ins_hist = [run._ins_sample()]
+        return {"ok": True}
+
+    def practice_truth(self, match, seat):
+        """The open practice package: the practice world's true car state and this world's hidden nozzle errors."""
+        run = match.ev.run
+        d, t = run.d, run.thr
+        return {"pos": np.round(d.qpos[0:3], 5).tolist(), "quat": np.round(d.qpos[3:7], 6).tolist(),
+                "vel": np.round(d.qvel[0:3], 5).tolist(), "omega_body": np.round(d.qvel[3:6], 5).tolist(),
+                "air_kg": {c: round(tk.m, 3) for c, tk in run.tank.by.items()},
+                "nozzle_thrust_bias": [round(float(b), 5) for b in t.bias],
+                "nozzle_direction": [[round(float(v), 5) for v in r] for r in t.dir_true],
+                "regulator_scale": {c: round(v, 5) for c, v in t.reg_scale.items()},
+                "conditions": {k: (list(v) if isinstance(v, tuple) else v) for k, v in run.cond.items()}}
 
 
 SPORT = StuntSport()
