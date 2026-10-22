@@ -58,6 +58,7 @@ BREAK_CUE_Y = 0.25                   # billiards_g1: the scripted opponent break
 SPIN_MAX = 0.5
 MAX_SHOTS = 60                       # per player; then the game is decided on the balls left (see _check_cap)
 RACK_JITTER = 0.002                  # rack: each ball displaced by N(0, RACK_JITTER R), gaps of 1e-3 R
+# >>> sandbox-cut: the scripted opponent (private: sport.toml [package]; the practice sandbox has no opponent)
 REACH = None   # billiards_g1: f(cue_xy, phi_deg, balls) -> whether the robot can play that stroke (plugin.py sets
                # skill.reachable: either bridge); the scripted opponent plans only such strokes. None: every stroke
 
@@ -93,6 +94,9 @@ def view_of(g, level: int):
     v = copy.copy(g)
     v.pos = PERCEIVE(g.pos)
     return v
+
+
+# <<< sandbox-cut
 
 
 # ----------------------------------------------------------------------------- rack and physics
@@ -592,6 +596,7 @@ def stroke_record(st: dict, miscue: bool) -> dict:
     return out
 
 
+# >>> sandbox-cut: the scripted opponent (private: sport.toml [package]; the practice sandbox has no opponent)
 def _seg_dist(p, a, b) -> float:
     ab = b - a
     t = float(np.clip(np.dot(p - a, ab) / max(np.dot(ab, ab), 1e-12), 0.0, 1.0))
@@ -1177,3 +1182,4 @@ class Match:
 
     def state_sha(self) -> str:
         return self.g.state_sha()
+# <<< sandbox-cut

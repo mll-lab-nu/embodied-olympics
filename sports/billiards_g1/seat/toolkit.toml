@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "billiards-g1-low"
-version = "1.0.3"
+version = "1.0.4"
 sport = "billiards_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue welded in the right hand, the bridge (the hand's V-guide or the rest) in the left"
@@ -20,8 +20,8 @@ optional = true                              # every tool but the joint interfac
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act stroke {stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m, updates][, cue_x, cue_y][, call]} (game spec actions), one per turn: the whole stroke, open robot control: where the robot stands (teleported there in its carry posture, /spec robot.carry) and its joint targets from there, one row of 29 per 10 ms control step, through the robot library's joint arbiter (bodies/control/arbiter.py); updates [{k, rows[, qd, tau, kp, kd]}]: the plan from control step k on (a column left out keeps the plan in force's), decided before the stroke (nothing calls you during it)",
-       "rehearse: the stroke stage's run() moves the robot exactly as the match does, with its controller hook (controller.step(sensors) every controller.period steps: the robot's own sensors) and the measurement at the tip-ball contact; what your controller did there can be sent as updates"]
+api = ["act stroke {stance: [x, y, facing_deg], bridge, rows | rows_z[, qd | qd_z, tau | tau_z, kp | kp_z, kd | kd_z, grip_m, ext_m, updates][, cue_x, cue_y][, call]} (game spec actions), one per turn: the whole stroke, open robot control: where the robot stands (teleported there in its carry posture, /spec robot.carry) and its joint targets from there, one row of 29 per 10 ms control step, through the robot library's joint arbiter (bodies/control/arbiter.py); the command at most 60 KiB of JSON (a request: 64 KiB), so a long stroke's columns go in the compact form (stroke_codec: c_z); updates [{k, rows[, qd, tau, kp, kd]}]: the plan from control step k on (a column left out keeps the plan in force's), decided before the stroke (nothing calls you during it)",
+       "rehearse: the stroke stage's run() moves the robot exactly as the match does, with its controller hook (controller.step(sensors) every controller.period steps: the robot's own sensors) and the measurement at the tip-ball contact; send what the arbiter received there, step by step, as the stroke's rows (open loop), compactly"]
 rate = "100 Hz: one row per 10 ms control step; the stroke at most 10 s (1000 rows)"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, the first row from the carry posture's target",
           "qd within the speed limits, tau within the peak torques, kp and kd within the caps (body.toml [lowlevel])", "the stance: the carry posture there 1 cm clear of the table"]
@@ -38,6 +38,17 @@ module = "stage"
 api = ["the match's stroke stage (MuJoCo, 1 ms steps): world_xml(bridge) the stroke scene's MJCF (the 7-ft table, the 16 balls as mocap bodies, the cue welded in the right hand, the bridge in the left, the G1); the cue's, the bridges' and the table's geometry and holds (cue_xml, bridge_xml, cue_hold(bridge, grip_m), bridge_hold, GRIP, CARRY_ARMS, carry(bridge))",
        "world(bridge).place(stance, pos, grip_m): the robot standing ready in CARRY at a stance (x, y, yaw rad), the balls at pos; legal_stance(stance, bridge, grip_m), check_plan(...): the low level's checks",
        "run(pos, bridge, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, ext_m, controller): a stroke as the match runs it (the rows to the arbiter as plans, the hand's finger closing over the seated cue, controller.step(sensors) every controller.period steps) and its measurement at the tip-ball contact (V0, phi, theta, a, b, touched, fell): the same commands give the same stroke, bit for bit"]
+license = "the repository's"
+
+[[tools]]
+name = "stroke_codec"
+kind = "library"
+file = "/opt/robot/stroke_codec.py"
+source = "stroke_codec.py"
+sha256 = "08ce06d1663b9db9fe8a725e3d09dd6f72b15b738ce0229c08cab91d909a7e00"
+version = "billiards_g1-2"
+module = "stroke_codec"
+api = ["encode(a, scale) -> a list of base64 strings, decode(chunks, scale) -> the n x m array: the compact form of a stroke command's columns (rows_z, qd_z, tau_z, kp_z, kd_z; SCALES: the grid of each, quantize(a, scale): a on it); a whole stroke must fit a request of at most 64 KiB (the command at most 60 KiB of JSON)"]
 license = "the repository's"
 
 [[tools]]

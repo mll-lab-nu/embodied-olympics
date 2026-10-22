@@ -148,11 +148,11 @@ official = "open"                     # the official engineer task (the release 
                                       # in this tree; drop it once declare accepts bare open control, g1tt2 b6ddcd5f2)
 oracle_class = "builtin_players:OpenReference"   # the camera Reference's decisions, each lowered by our reference library
                                       # (lowlevel/reference/engineer.py: the toolkit only) to one rehearsed stroke
-open_note = "One action per turn is the whole stroke (`game spec` actions.stroke): where the robot stands, the bridge, its joint rows from the carry posture (10 ms each, at most 1000) with optional qd, tau, kp, kd, grip_m and plan updates at chosen control steps. Nothing calls you during the stroke: decide the corrections before it, e.g. by rehearsing it in the toolkit's stroke stage (/opt/robot/stage.py: run() moves the robot exactly as the match does, with a controller hook and the measurement at the tip-ball contact) and sending what your controller did there as `updates`. You see the table only in the camera images."
+open_note = "One action per turn is the whole stroke (`game spec` actions.stroke): where the robot stands, the bridge, its joint rows from the carry posture (10 ms each, at most 1000) with optional qd, tau, kp, kd, grip_m and plan updates at chosen control steps. Nothing calls you during the stroke: decide the corrections before it, e.g. by rehearsing it in the toolkit's stroke stage (/opt/robot/stage.py: run() moves the robot exactly as the match does, with a controller hook and the measurement at the tip-ball contact) and sending what the arbiter received there step by step as the stroke's rows (open loop). The command is at most 60 KiB of JSON (a request is at most 64 KiB): send a long stroke's columns in the compact form (rows_z, qd_z, tau_z, kp_z, kd_z: /opt/robot/stroke_codec.py). You see the table only in the camera images."
 implements = ["shoot"]                # (diagnostic) skill_api.py CONTRACTS
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
-tools = ["joint_interface", "stroke_stage", "grip", "kit_package", "g1_model", "g1_body", "g1_declaration",
+tools = ["joint_interface", "stroke_stage", "stroke_codec", "grip", "kit_package", "g1_model", "g1_body", "g1_declaration",
          "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz", "g1_policy_license_unitree_rl_gym",
          "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
          "arbiter", "ik_library"]
@@ -177,7 +177,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (the request, t
 practice_path = "/opt/robot/shoot_cases_public.jsonl"
 
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the stroke stage, the robot library, the IK library
-files = { "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../_kit/grip.py", "/opt/robot/kit/__init__.py" = "../_kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/robot/stroke_codec.py" = "stroke_codec.py", "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../_kit/grip.py", "/opt/robot/kit/__init__.py" = "../_kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot'); import stage; assert stage.legal_stance((-0.8, 1.0, 0.0), 'rest') is None\""]
@@ -288,6 +288,46 @@ test = "test_exploit_unplayable_stroke_refused"
 id = "E12"
 text = "open robot control (the Engineer track, [modes.low] official = \"open\"): the low level is the whole stroke, one command per turn, checked before it is logged; a malformed stroke (an unknown field, a row of the wrong length, plan updates out of order or after the plan's end), an illegal stance (the carry posture within 1 cm of the table) and rows over the robot's limits (a joint outside its range, a joint faster than its limit from the carry posture, gains above the caps, more than 1000 rows) and a command over 1 MB of JSON (/spec robot.control) are refused (HTTP 400) and change nothing; the low /spec offers the stroke and no skill in the loop"
 test = "test_exploit_open_robot_control"
+[[exploits]]
+id = "E13"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level and never the BOSS: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
+test = "test_exploit_practice_world_public_only"
+
+[pool]                                # one pool per seat for the seat and its practice service (as sports/curling)
+cpus = 4
+memory = "16g"
+
+[devworld]                            # the practice service (core/practice.py; sports/curling_g1's practice world)
+opponents = ["none", "self"]          # public content only (decided 10-21): none = your shots only (the opponent's turns
+                                      # pass), self = a duel world, both seats yours. Never a scripted level (each is an
+                                      # official opponent) and never the BOSS. No [devworld.npc]: the black-box practice
+                                      # NPC plays real-time sports only (core/practice.py), and this is a turn sport
+opponents_by_format = { eightball = ["none"], duel = ["self"] }   # each task's practice world has its match's shape
+                                      # (tools/practice_check.py): the eightball tasks' one-seat world (none), the duel
+                                      # tasks' two-seat world (self)
+set = "opponent none: set the table: {\"balls\": {\"cue\"?: [x, y], \"1\".. \"15\": [x, y]} (with the 8; each on the cloth, clear of the pockets and of the others), \"groups\"?: {\"you\": \"solids\" | \"stripes\"}}; the table becomes exactly these balls, the break is over and it is your shot (no cue ball: ball in hand anywhere; with groups the table is closed). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you (opponent none: you always break) | opponent | A | B (opponent self: who breaks; default you)"
+max_worlds = 2
+note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted opponent (any level, the BOSS included) is not available in practice, and there is no practice NPC (a turn sport). Rehearse a stroke itself, without the table's rules, in your toolkit's stroke stage (/opt/robot/stage.py)"
+
+[options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice: the import boundary holds with skill.py lazy in
+                                      # plugin.py and eightball.py's scripted opponent cut (transitional_cut below)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "eightball.py", "duel_core.py", "stage.py", "stroke_codec.py", "render.py",
+                  "skill_api.py", "robot_facts.json"]  # the world: rules, table, the G1's stroke stage, cameras, the shot's fields and
+                                      # the platform skill's public facts (the bridges, their speed caps and reach)
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
+private_official = ["skill.py", "reach_hand.npz", "reach_rest.npz", "reach_table.npz", "stroke_calibration.json",
+                    "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl"]   # the platform's stroke skill (its reach models and calibration),
+                                      # the reference and the other built-in players, the grader and the checks, the
+                                      # diagnostic's evaluator, references and hidden requests
+lazy_private = ["plugin.py:skill", "plugin.py:builtin_players"]   # the platform's strokes (the high level, the scripted
+                                      # opponent), the peers' perception and Sport.players()
+transitional_cut = ["eightball.py"]   # the scripted opponent (its planner and levels) cut from the sandbox's copy; split
+                                      # it out of eightball.py (as curling_g1's curling_opponent.py), then empty this
 
 [players]
 reference = "reference"

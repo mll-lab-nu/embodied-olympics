@@ -70,17 +70,16 @@ import duel_core as D  # noqa: E402
 import numpy as np  # noqa: E402
 import eightball as E8  # noqa: E402
 import render  # noqa: E402
-import skill  # noqa: E402
 import stage  # noqa: E402
+import stroke_codec as Z  # noqa: E402  (the compact form of a stroke's columns: public, the seat's toolkit has it)
 from core.rng import stream  # noqa: E402
 from core.spec import load  # noqa: E402
-from core.sport import FINISHED, PLAYING, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
+from core.sport import FINISHED, PLAYING, MatchBase, MatchConfig, Phase, Refused, SchemaLayer  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
-E8.REACH = skill.reachable                          # the scripted opponent plans only strokes the robot can play
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
-E8.V_RANGE = (E8.V_RANGE[0], max(skill.speed_cap(b) for b in skill.BRIDGES))   # the robot's fastest stroke
+E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
 REVISION = "billiards_g1-2"             # -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
@@ -88,13 +87,16 @@ REVISION = "billiards_g1-2"             # -2: Engineer only (joints), peers + BO
                                         # sight camera at the cue ball's 5 cm cell, placements reported without where
 OPP = "opponent"                        # the scripted opponent's side in the `eightball` format
 import skill_api  # noqa: E402  (the skill API's contract: the shot's fields, the low level's skill)
+FACTS = skill_api.FACTS                         # the platform's stroke skill's public facts (robot_facts.json: skill.py,
+BRIDGES = skill_api.BRIDGES                     # its reach models and calibration are private, [package]; it is
+E8.V_RANGE = skill_api.V_RANGE                  # imported only where the platform strokes: the high level, the opponent)
 CALLS = skill_api.CALLS
 SCHEMA = {"shoot": dict(skill_api.FIELDS)}      # the high level's act = the skill API's request (skill_api.py)
 BRIDGE = SCHEMA["shoot"]["bridge"]
 PLACE_AND_CALL = {k: SCHEMA["shoot"][k] for k in ("cue_x", "cue_y", "call")}
 STROKE_S = 10.0                                 # the stroke's time (stage.run's cap_s): no contact by then is a foul
 MAX_STROKE_ROWS = int(STROKE_S * 100)           # a plan's rows (10 ms each) are at most the stroke's time
-MAX_STROKE_BYTES = 1_000_000                    # a stroke command's JSON (compact) at most: an action, and the logs
+MAX_STROKE_BYTES = 60 * 1024                    # a stroke command's JSON (compact) at most: a request is at most 64 KiB
 GRIP_RANGE = (0.1, round(stage.CUE_LEN - stage.TIP_R - 0.02, 4))   # m behind the dome centre: the hand on the cue
 LOW_SCHEMA = {"stroke": {
     "stance": {"type": "vector", "len": 3, "unit": "m, m, deg",
@@ -107,7 +109,8 @@ LOW_SCHEMA = {"stroke": {
                     f"step from the carry posture, at most {MAX_STROKE_ROWS} rows (sent to the robot library's joint "
                     f"arbiter as plans of at most {stage.MAX_ROWS}; its range, speed and continuity checks: a refused "
                     "plan ends the stroke); a plan that ends holds its last row. The whole command is at most "
-                    f"{MAX_STROKE_BYTES} bytes of JSON"},
+                    f"{MAX_STROKE_BYTES} bytes of JSON (a request is at most 64 KiB): send a long stroke's columns in "
+                    "the compact form (rows_z, qd_z, tau_z, kp_z, kd_z)"},
     "qd": {"type": "matrix", "default": None, "unit": "rad/s", "doc": "optional joint speed targets, the rows' shape"},
     "tau": {"type": "matrix", "default": None, "unit": "N m",
             "doc": "optional joint torque feed-forward, the rows' shape (within the peak torques)"},
@@ -115,6 +118,10 @@ LOW_SCHEMA = {"stroke": {
            "doc": f"optional joint stiffness: {stage.NJ} values, or one row of them per row (capped, /spec)"},
     "kd": {"type": "matrix", "default": None,
            "doc": f"optional joint damping: {stage.NJ} values, or one row of them per row (capped, /spec)"},
+    **{f"{c}_z": {"type": "list", "default": None,
+                  "doc": f"{c} in the compact form instead (/opt/robot/stroke_codec.py encode({c}, SCALES['{c}']): a "
+                         f"list of base64 strings; the values on a grid of {Z.SCALES[c]:g}, integers coded along time): "
+                         "what a whole stroke needs to fit a request"} for c in ("rows", "qd", "tau", "kp", "kd")},
     "grip_m": {"type": "number", "min": GRIP_RANGE[0], "max": GRIP_RANGE[1], "default": None, "unit": "m",
                "doc": "where the right hand holds the cue, behind the tip's dome centre (default /spec robot.cue "
                       "grip_m of the bridge); the carry posture is the same, the cue slides in the hand"},
@@ -134,7 +141,15 @@ TILES = [{"camera": "top", "x": 0, "y": 0, "width": render.TOP["size"][0], "heig
          {"camera": "sight", "x": render.TOP["size"][0], "y": 0, "width": render.SIGHT["size"][0],
           "height": render.SIGHT["size"][1]}]
 BALL_IN_HAND = {None: None, "kitchen": "above the head string (y < L/4)", "anywhere": "anywhere"}
+PRACTICE_SEED0 = 1_000_000                      # a practice world's seed: 1 000 000 + S (core/practice.py)
+PRACTICE_OPPONENTS = ("none", "self")           # public content only (decided 10-21): never a scripted level
 _VIEWS: OrderedDict = OrderedDict()     # rendered observations (state, aim) -> PNG, a small cache
+
+
+def reachable(cue, phi: float, balls: dict) -> bool:
+    """skill.reachable: a stroke either bridge plays (the platform's skill, private: imported only here)."""
+    import skill
+    return skill.reachable(cue, phi, balls)
 
 
 def perceived(pos: dict) -> dict:
@@ -197,7 +212,13 @@ class BilliardsMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
         self.single = len(cfg.side_list()) == 1
-        if self.single:
+        self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
+        if self.single and self.practice.get("opponent") == "none":     # practice: no opponent, its turns pass
+            self.g = E8.Game(int(cfg.seed), 0)
+            self.g.execute = self.execute
+            self.mt, self.player = None, {cfg.seats[0]: 0}
+            self.sides = [cfg.side_of(cfg.seats[0]), OPP]
+        elif self.single:
             level = int(cfg.level or 1)
             if level not in E8.LEVELS:
                 raise ValueError(f"opponent level must be one of {sorted(E8.LEVELS)}")
@@ -210,13 +231,13 @@ class BilliardsMatch(MatchBase):
             self.player = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         else:
-            self.d = D.Duel(int(cfg.seed), breaker(cfg))
+            self.d = D.Duel(int(cfg.seed), self.practice.get("breaks") or breaker(cfg))
             self.g = self.d.g
             self.g.execute = self.execute
             self.player = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
         self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
-        if self.single:
+        if self.single and self.mt is not None:
             self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
 
     # ---------------------------------------------------------------- world
@@ -230,7 +251,7 @@ class BilliardsMatch(MatchBase):
         """The decision dict of eightball.Game.shoot: a shot (high level: the skill strokes) or a stroke (low level:
         the player's own joint targets, under "plan")."""
         if cmd["type"] == "stroke":
-            plan = {k: cmd[k] for k in PLAN_KEYS if cmd.get(k) is not None}
+            plan = plan_of(cmd)
             x, y, facing = cmd["stance"]
             plan["stance"] = [x, y, math.radians(facing)]          # the stage's yaw (rad)
             dec = {"type": "stroke", "bridge": cmd["bridge"], "plan": plan}
@@ -250,6 +271,7 @@ class BilliardsMatch(MatchBase):
                round(dec["aim_deg"], 9), round(dec["speed"], 9), round(dec.get("spin_x", 0.0), 9),
                round(dec.get("spin_y", 0.0), 9))
         if key not in self._plans:
+            import skill                                     # the platform's stroke skill (private: [package])
             self._plans[key] = skill.plan(pos, dec["aim_deg"], dec["speed"], dec.get("spin_x", 0.0),
                                           dec.get("spin_y", 0.0), bridge)
             while len(self._plans) > 8:
@@ -265,6 +287,7 @@ class BilliardsMatch(MatchBase):
             bridge, plan = dec["bridge"], dec["plan"]
             st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
             return dict(st, bridge=bridge, stance=plan["stance"])
+        import skill                                         # the platform's stroke skill (private: [package])
         bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
         seen = dec.get("view") or pos                        # a peer opponent strokes at the table it perceives
         plan, bridge, why = None, bridges[0], None
@@ -290,7 +313,12 @@ class BilliardsMatch(MatchBase):
         err = g.check(self.player[seat], dec)
         if err:
             raise Refused(err, 409 if err == "it is not your turn" else 400)
-        if self.single:
+        if self.single and self.mt is None:                  # practice, no opponent: its turns pass
+            rec, opp = g.shoot(0, dec), []
+            if not g.done and g.turn == 1:
+                g.turn = 0                                   # (with ball in hand after your foul, as it would have)
+                opp = [{"pass": "no opponent in this practice world: its turn passes"}]
+        elif self.single:
             rec = self.mt.shot(dec)
             self.settle_tie(cmd.get("clock_left_s"))
             opp = self.mt.follow()                           # the scripted opponent, up to the player's next shot
@@ -442,7 +470,7 @@ class BilliardsMatch(MatchBase):
                "breaker": self.sides[g.breaker]}
         if self.single:
             ours = [s for s in g.shots if s["player"] == 0]
-            out.update(level=self.mt.level, ball_share=self.ball_share(0), your_group=g.group[0], opponent_group=g.group[1],
+            out.update(level=self.mt.level if self.mt is not None else None, ball_share=self.ball_share(0), your_group=g.group[0], opponent_group=g.group[1],
                        your_balls_left=self.balls_left(0), opponent_balls_left=self.balls_left(1),
                        our_shots=sum(1 for s in ours if not s.get("void")),
                        opponent_shots=sum(1 for s in g.shots if s["player"] != 0 and not s.get("void")),
@@ -516,6 +544,7 @@ class ShootLayer(SchemaLayer):
 
     def check_stroke(self, cmd, match) -> None:
         """The platform's stroke skill can play the shot with its bridge (else Refused)."""
+        import skill                                         # the platform's stroke skill (private: [package])
         dec = match.decision(cmd)
         try:
             match.planned(match.g.table_for(dec), dec, cmd["bridge"])
@@ -524,7 +553,8 @@ class ShootLayer(SchemaLayer):
 
     def reply(self, seat, cmd, info, match):
         out = {"accepted": {k: (f"{len(v)} rows" if isinstance(v, list) and v and isinstance(v[0], (list, dict))
-                                else v) for k, v in cmd.items() if k != "clock_left_s"},
+                                else "compact" if k.endswith("_z") else v) for k, v in cmd.items()
+                            if k != "clock_left_s"},
                "your_shot": match.shot_text(info["rec"], seat)}
         if match.single:
             out["opponent_shots"] = [match.shot_text(r, seat) for r in info["opp"]]
@@ -548,9 +578,10 @@ class StrokeLayer(ShootLayer):
     def parse(self, seat, body, match, ctx):
         size = len(json.dumps(body, separators=(",", ":"))) if isinstance(body, dict) else 0
         if size > MAX_STROKE_BYTES:
-            raise Refused(f"the stroke is {size} bytes of JSON, at most {MAX_STROKE_BYTES}: send each part only as far "
-                          "as it is used (an update supersedes the plan from its k on; a plan that ends holds its "
-                          "last row), a gain that does not change as one row")
+            raise Refused(f"the stroke is {size} bytes of JSON, at most {MAX_STROKE_BYTES} (a request is at most 64 KiB): "
+                          "send its columns in the compact form (rows_z, qd_z, tau_z, kp_z, kd_z: "
+                          "/opt/robot/stroke_codec.py encode), a gain that does not change as one row, and rows only "
+                          "up to the tip's contact (a plan that ends holds its last row)")
         cmd = stroke_command(body)
         cmd["clock_left_s"] = ctx.get("clock_left_s")
         rules_check(match, seat, cmd)
@@ -573,10 +604,10 @@ def stroke_command(body) -> dict:
     if extra:
         raise Refused(f"unknown fields: {extra}")
     cmd = {"type": "stroke", "bridge": body.get("bridge", "hand")}
-    if cmd["bridge"] not in skill.BRIDGES:
-        raise Refused(f"bridge must be one of {list(skill.BRIDGES)}")
+    if cmd["bridge"] not in BRIDGES:
+        raise Refused(f"bridge must be one of {list(BRIDGES)}")
     cmd["stance"] = _floats("stance", body.get("stance"), (3,))
-    cmd.update(plan_update(body, MAX_STROKE_ROWS))
+    arr = columns(body, cmd)
     if body.get("grip_m") is not None:
         cmd["grip_m"] = _floats("grip_m", body["grip_m"], ())
         if not GRIP_RANGE[0] <= cmd["grip_m"] <= GRIP_RANGE[1]:
@@ -586,7 +617,7 @@ def stroke_command(body) -> dict:
         if cmd["ext_m"] not in stage.EXTENDERS:
             raise Refused(f"ext_m must be one of {list(stage.EXTENDERS)}")
     if body.get("updates") is not None:
-        cmd["updates"] = updates_of(body["updates"], len(cmd["rows"]))
+        cmd["updates"] = updates_of(body["updates"], len(arr["rows"]))
     for k in ("cue_x", "cue_y"):
         if k in body:
             cmd[k] = _floats(k, body[k], ())
@@ -596,11 +627,51 @@ def stroke_command(body) -> dict:
         if body["call"] not in CALLS:
             raise Refused("call must be BALL:POCKET (e.g. 3:rc) or safety")
         cmd["call"] = body["call"]
-    err = stage.check_plan(cmd["bridge"], stance_rad(cmd["stance"]), cmd["rows"], cmd.get("qd"), cmd.get("kp"),
-                           cmd.get("kd"), tau=cmd.get("tau"), grip_m=cmd.get("grip_m"), ext_m=cmd.get("ext_m", 0.0))
+    err = stage.check_plan(cmd["bridge"], stance_rad(cmd["stance"]), arr["rows"], arr.get("qd"), arr.get("kp"),
+                           arr.get("kd"), tau=arr.get("tau"), grip_m=cmd.get("grip_m"), ext_m=cmd.get("ext_m", 0.0))
     if err:
         raise Refused(err)
     return cmd
+
+
+def columns(body: dict, cmd: dict) -> dict:
+    """A stroke command's columns into cmd (raises Refused): each plain (plan_update: rounded to 6 digits) or compact
+    (c_z: stroke_codec, kept as sent); rows or rows_z, the others optional. Returns them as the stage takes them (the
+    compact ones decoded)."""
+    both = sorted(c for c in UPDATE_KEYS if body.get(c) is not None and body.get(c + "_z") is not None)
+    if both:
+        raise Refused(f"give each column once: {both[0]} or {both[0]}_z")
+    arr = {}
+    for c in UPDATE_KEYS:
+        if body.get(c + "_z") is not None:
+            try:
+                arr[c] = Z.decode(body[c + "_z"], Z.SCALES[c], m=stage.NJ)
+            except ValueError as e:
+                raise Refused(f"{c}_z: {e} (the compact form: /opt/robot/stroke_codec.py encode)") from None
+            cmd[c + "_z"] = list(body[c + "_z"])
+    plain = {c: body.get(c) for c in UPDATE_KEYS if c not in arr}
+    if "rows" not in arr:
+        arr["rows"] = cmd["rows"] = _floats("rows", plain.get("rows"), (None, stage.NJ), max_rows=MAX_STROKE_ROWS)
+    n = len(arr["rows"])
+    for c in ("qd", "tau", "kp", "kd"):
+        v = plain.get(c)
+        if c in arr:
+            if len(arr[c]) != n:
+                raise Refused(f"{c}_z has {len(arr[c])} rows, rows {n}")
+        elif v is not None:
+            flat = c in ("kp", "kd") and isinstance(v, list) and bool(v) and not isinstance(v[0], list)
+            arr[c] = cmd[c] = _floats(c, v, (stage.NJ,) if flat else (n, stage.NJ))
+    return arr
+
+
+def plan_of(cmd: dict) -> dict:
+    """A stroke command's plan as the stage takes it: the columns (the compact ones decoded), the grip, the extender,
+    the updates."""
+    plan = {k: cmd[k] for k in PLAN_KEYS if cmd.get(k) is not None}
+    for c in UPDATE_KEYS:
+        if cmd.get(c + "_z") is not None:
+            plan[c] = Z.decode(cmd[c + "_z"], Z.SCALES[c]).tolist()
+    return plan
 
 
 def plan_update(body, max_rows: int) -> dict:
@@ -742,15 +813,17 @@ def robot_spec() -> dict:
                             "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot",
                     "speed_note": "a stroke's speed is at most its bridge's cap and lower when the cue ball is near the "
                                   "cushion behind the shot (a short backswing); a faster request is refused",
-                    "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
-                    "reach": skill.reach_table()},
+                    "speed_cap_m_s": dict(FACTS["speed_cap_m_s"]),
+                    "reach": FACTS["reach"]},
         "stance": "on the floor outside the table's body, both feet down; teleported there in the carry posture "
                   "before the stroke (high level: the platform's skill chooses it)",
         "joints": list(stage.JOINTS),
-        "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in skill.BRIDGES},
+        "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in BRIDGES},
         "control": {"rate_hz": 100, "max_rows": stage.MAX_ROWS, "arbiter": "bodies/control/arbiter.py (ranges, "
                     "speed limits, continuity from the target in force, gain caps)", "stroke_time_limit_s": STROKE_S,
-                    "stroke_rows_max": MAX_STROKE_ROWS, "stroke_json_max_bytes": MAX_STROKE_BYTES},
+                    "stroke_rows_max": MAX_STROKE_ROWS, "stroke_json_max_bytes": MAX_STROKE_BYTES,
+                    "compact_columns": {"codec": "/opt/robot/stroke_codec.py (encode / decode)",
+                                        "grid": dict(Z.SCALES)}},
     }
 
 
@@ -794,7 +867,10 @@ class Billiards:
         p = m.player[seat]
         match = {"type": "8-ball, one rack", "format": cfg.format, "solids": list(E8.SOLIDS),
                  "stripes": list(E8.STRIPES), "max_shots_each": E8.MAX_SHOTS, "you_break": m.g.breaker == p}
-        if m.single:
+        if m.single and m.mt is None:
+            match.update(opponent="none (a practice world: the opponent's turns pass)",
+                         breaker="you", first_player_rule="you break (a practice world)")
+        elif m.single:
             boss = E8.LEVELS[m.mt.level].get("boss", False)
             match.update(opponent="scripted computer opponent", opponent_level=m.mt.level,
                          opponent_kind=("BOSS: privileged (the true positions, the platform's stroke on the true "
@@ -843,20 +919,101 @@ class Billiards:
                       "head_spot": [round(E8.HEAD_SPOT[0], 4), round(E8.HEAD_SPOT[1], 4)],
                       "foot_spot": [round(E8.FOOT_SPOT[0], 4), round(E8.FOOT_SPOT[1], 4)],
                       "head_string_y": round(E8.HEAD_STRING_Y, 4)},
-            "cameras": {"top": render.camera_info(render.top_camera(), "top"),
-                        "sight": {"anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples "
-                                            "of 0.05 m): the camera is set up at its cell, not at the ball, so its "
-                                            "pose does not give the cue ball's position",
-                                  "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
-                                  "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
-                                  "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); "
-                                         "default: from the anchor towards the table centre; the cue stick is drawn "
-                                         "along the aim through the cue ball itself",
-                                  "image_px": list(render.SIGHT["size"]), "fx": render.SIGHT["f"],
-                                  "fy": render.SIGHT["f"],
-                                  "note": "its exact pose for each image is in the observation's `cameras`"},
-                        "image": "one PNG of two tiles, left to right: top, sight (observation.tiles)"},
+            "cameras": [{**render.camera_info(render.top_camera(), "top"), "width": render.TOP["size"][0],
+                         "height": render.TOP["size"][1]},
+                        {"name": "sight", "width": render.SIGHT["size"][0], "height": render.SIGHT["size"][1],
+                         "anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m): "
+                                   "the camera is set up at its cell, not at the ball, so its pose does not give the "
+                                   "cue ball's position",
+                         "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
+                         "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
+                         "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); default: "
+                                "from the anchor towards the table centre; the cue stick is drawn along the aim "
+                                "through the cue ball itself",
+                         "image_px": list(render.SIGHT["size"]), "fx": render.SIGHT["f"], "fy": render.SIGHT["f"],
+                         "note": "its exact pose for each image is in the observation's `cameras`"}],
+            "camera_image": "one PNG of two tiles, left to right: top, sight (observation.tiles)",
         }
+
+    # ---------------------------------------------------------------- the practice world (core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene=None, first=None):
+        """The practice world of `seat` on seed 1 000 000 + S (its own rack and coin toss, never the match's), at the
+        task's action level, every stroke the G1's in MuJoCo as in the match. Opponents (public content only, decided
+        10-21; no scripted level, the BOSS never): "none", a one-seat eightball world whose opponent never shoots (its
+        turns pass: you break and shoot every shot, a foul of yours leaves you ball in hand); "self", a duel world of
+        seats A and B, both yours; who breaks there: `first` (or scene.first) "you" / your seat (the default) or
+        "opponent" / the other seat."""
+        if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
+            raise Refused(f"seed must be an integer 0-{PRACTICE_SEED0 - 1}")
+        if opponent not in PRACTICE_OPPONENTS:
+            raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)} (the official scripted opponent, any of "
+                          "its levels, is not available in practice)")
+        first = first if first is not None else (scene or {}).get("first")
+        if first is not None and not isinstance(first, str):
+            raise Refused("first must be you, opponent or a seat")
+        base = dict(sport=cfg.sport or self.name, seed=PRACTICE_SEED0 + seed, action_level=cfg.action_level,
+                    play=cfg.play, renderer=cfg.renderer, track=cfg.track)
+        if opponent == "self":
+            me = seat if seat in D.SIDES else "A"
+            breaks = {"you": me, "opponent": D.OTHER[me], **{x: x for x in D.SIDES}}.get(first or "you")
+            if breaks is None:
+                raise Refused("first must be you, opponent, A or B")
+            practice = {"opponent": "self", "breaks": breaks}
+            return MatchConfig(format="duel", seats=D.SIDES, first=me, level=None, params={"practice": practice},
+                               **base)
+        if first not in (None, "you", seat):
+            raise Refused("a world without an opponent: you break (first: you)")
+        return MatchConfig(format="eightball", seats=(seat,), first=seat, level=None,
+                           params={"practice": {"opponent": "none"}}, **base)
+
+    def practice_seats(self, cfg_practice, seat):
+        """The seats you drive: yours ("none"), both ("self")."""
+        return tuple(cfg_practice.seats) if cfg_practice.format == "duel" else (seat,)
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: {"first"?} (practice_config) plus the /set fields; with "balls" the table is set."""
+        rest = {k: v for k, v in (scene or {}).items() if k != "first"}
+        if rest:
+            self.practice_set(match, seat, rest)
+
+    def practice_set(self, match, seat, body):
+        """/set (a world without an opponent): {"balls": {"cue"?: [x, y], "1".."15": [x, y], ...}, "groups"?: {"you":
+        "solids" | "stripes"}}: the table becomes exactly these balls (the 8 among them; each on the cloth, clear of the
+        pockets and of the others), the break is over and it is your shot (no cue ball: ball in hand anywhere); with
+        groups the table is closed. The reply is {ok}: no coordinates (look with /observe, as in the match)."""
+        if not match.single or match.mt is not None:
+            raise Refused("/set places balls in a world without an opponent (opponent none) only")
+        balls = body.get("balls") if isinstance(body, dict) else None
+        extra = sorted(set(body or {}) - {"balls", "groups"}) if isinstance(body, dict) else []
+        if extra or not isinstance(balls, dict) or "8" not in balls:
+            raise Refused('/set takes {"balls": {"cue"?: [x, y], "1".."15": [x, y]} (with the 8), "groups"?}')
+        pos = {}
+        for k, v in sorted(balls.items()):
+            if k not in ("cue", *E8.OBJ_IDS):
+                raise Refused(f"no ball {k!r}: cue, 1-15")
+            if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                                                                and math.isfinite(x) for x in v)):
+                raise Refused(f"ball {k}: [x, y] in metres")
+            why = E8.placement_error(pos, (float(v[0]), float(v[1])), False)
+            if why:
+                raise Refused(f"ball {k}: {why}")
+            pos[k] = (float(v[0]), float(v[1]))
+        groups = (body or {}).get("groups")
+        if groups is not None and (not isinstance(groups, dict) or set(groups) != {"you"}
+                                   or groups["you"] not in E8.GROUPS):
+            raise Refused('groups: {"you": "solids" | "stripes"}')
+        g = match.g
+        g.pos, g.break_done, g.turn = pos, True, 0
+        g.ball_in_hand = None if "cue" in pos else "anywhere"
+        g.group = {0: None, 1: None} if groups is None else {0: groups["you"], 1: E8.OTHER_GROUP[groups["you"]]}
+        return {"ok": True}
+
+    def practice_truth(self, match, seat):
+        """The fully open practice (package 1): a practice world's ground truth, never in a match: every ball's
+        position, whose shot it is, ball in hand, the groups and the shot count."""
+        g = match.g
+        return {"balls": {k: [float(v[0]), float(v[1])] for k, v in sorted(g.pos.items())}, "turn": g.turn,
+                "ball_in_hand": g.ball_in_hand, "groups": dict(g.group), "break_done": g.break_done, "shot": g.k}
 
     def players(self):
         import builtin_players as bp

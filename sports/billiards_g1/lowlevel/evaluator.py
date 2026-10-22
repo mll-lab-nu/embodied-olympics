@@ -16,6 +16,8 @@ api_case(case, skill)         one hidden request: the shot played as a ball-in-h
                                                                      lowlevel/reference/ (after the skill changed)
   python3 sports/billiards_g1/lowlevel/evaluator.py make-cases [OUT] (the sport's image, repo root) rebuild the
                                                                      API-test requests (lowlevel/cases/ or OUT/)
+  python3 sports/billiards_g1/lowlevel/evaluator.py make-facts       rewrite robot_facts.json: the platform's stroke
+                                                                     skill's public facts (after the skill changed)
   python3 sports/billiards_g1/lowlevel/evaluator.py toolkit DIR      the seat's toolkit ([seat.low] files) under DIR,
                                                                      for a local run (RO_TOOLKIT=DIR/toolkit.toml)
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import math
 import os
 import shutil
@@ -137,7 +140,7 @@ def skill_stroke(call, req: dict, pos: dict, state: dict, closed: bool):
     body = {k: v for k, v in ret.items() if k not in ("cue_x", "cue_y", "call", "updates", "clock_left_s")}
     body.update({k: req[k] for k in ("cue_x", "cue_y", "call") if req.get(k) is not None})
     cmd = P["stroke_command"](body)
-    plan = {k: cmd[k] for k in P["PLAN_KEYS"] if cmd.get(k) is not None}
+    plan = P["plan_of"](cmd)
     loop = P["Loop"](plan, step=(lambda s: call("step", state=s)) if closed else None)
     st = P["run_stroke"](pos, cmd["bridge"], dict(plan, stance=P["stance_rad"](cmd["stance"])), loop)
     return cmd, st, loop
@@ -265,6 +268,20 @@ def practice(case: dict) -> dict:
                             "reference": {**case["reference"], "table": case["table"]}})
 
 
+def facts() -> dict:
+    """The platform's stroke skill's public facts (skill.py, its reach models and calibration are private: [package]):
+    the bridges, each one's speed cap and where each reaches on the empty table (/spec robot.bridges); the plugin and
+    skill_api.py read them from robot_facts.json."""
+    return {"bridges": list(SK.BRIDGES), "speed_cap_m_s": {b: SK.speed_cap(b) for b in SK.BRIDGES},
+            "reach": SK.reach_table()}
+
+
+def make_facts() -> Path:
+    p = SPORT_DIR / "robot_facts.json"
+    p.write_text(json.dumps(facts(), sort_keys=True, separators=(",", ":")) + "\n")
+    return p
+
+
 def make_reference() -> list[str]:
     """lowlevel/reference/: the platform's skill (skill.py) and its data, copied as they are (the reference runs them
     on the toolkit alone: stroke.py)."""
@@ -291,6 +308,8 @@ def toolkit(out: Path) -> Path:
 def main(argv) -> None:
     if argv[:1] == ["make-reference"]:
         print("copied:", make_reference())
+    elif argv[:1] == ["make-facts"]:
+        print("wrote", make_facts())
     elif argv[:1] == ["make-cases"]:
         print("hidden, public:", make_cases(Path(argv[1]) if len(argv) > 1 else None))
     elif argv[:1] == ["toolkit"] and len(argv) > 1:

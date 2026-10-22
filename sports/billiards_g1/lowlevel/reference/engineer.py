@@ -1,27 +1,27 @@
-"""Our reference program's strokes under open robot control (the engineer task; builtin_players.OpenReference): a shot
--> one low-level stroke command, from the toolkit only. skill.py beside this file (the platform's planning, copied by
+"""Our reference program's strokes under open robot control (the engineer task; builtin_players.Lowered): a shot -> one
+low-level stroke command, from the toolkit only. skill.py beside this file (the platform's planning, copied by
 `lowlevel/evaluator.py make-reference`) plans the stroke on the table as perceived; the toolkit's stroke stage
 (/opt/robot/stage.py: the match's physics, bit for bit) rehearses it with the plan's closed loop (skill.StrokeController
-on the robot's own sensors), and the corrections it makes become the command's plan updates. Sent as one open-loop
-command, the match plays the same stroke: the rehearsal applies exactly what is sent (every number rounded to 6 digits
-as the low level reads it), and each part is sent only as far as it is used: an update supersedes the plan from its
-step on, so the first plan and every update keep their rows up to the next update's step (the last keeps the rest),
-and gains that do not change within a part go as one row. Where the cue ball really is (perception) decides where the
-tip meets it."""
+on the robot's own sensors). What the arbiter received at every 10 ms control step of that rehearsal (the plan in force
+after the loop's updates: q targets, qd, tau, kp, kd), up to the tip's contact, is the stroke sent: open loop, in the
+compact form (/opt/robot/stroke_codec.py: rows_z, qd_z, tau_z, kd_z, kp_z; a gain that never changes as one row). The
+grid moves it a little, so the stroke is rehearsed once more open loop exactly as sent (the decoded commands): the match
+plays that rehearsal bit for bit. Where the cue ball really is (perception) decides where the tip meets it."""
 import math
 import os
 import sys
 
 import numpy as np
 
-UPDATE_KEYS = ("rows", "qd", "tau", "kp", "kd")
+COLUMNS = ("rows", "qd", "tau", "kp", "kd")
 STROKE_S = 10.0                                   # the stroke's time (the low level's shot clock)
+AFTER = 3                                         # rows sent past the rehearsal's contact step
 HOLD_STANCE = [-0.8, 1.0, 0.0]                    # a legal stance for either bridge, clear of the table (the fallback)
 
 
 def library(spec, here=None):
     """skill.py beside this file, with the toolkit (spec["toolkit"]: its manifest; /opt/robot in the seat) on the path
-    for its stroke stage, the robot library and kit.grip."""
+    for its stroke stage, its stroke codec, the robot library and kit.grip."""
     here = here or os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -33,61 +33,64 @@ def library(spec, here=None):
 
 
 def r6(v):
-    """Rounded as the low level reads a command (Python's round to 6 digits, element by element)."""
-    if np.ndim(v) == 0:
-        return round(float(v), 6)
-    return np.array([r6(x) for x in v], float)
+    """Rounded as the low level reads a plain number (Python's round to 6 digits)."""
+    return round(float(v), 6)
 
 
 class Rehearsal:
-    """stage.run's controller in the rehearsal: the plan's closed loop (its period), each correction rounded as the low
-    level reads it and applied whole (`updates`: {k, every column})."""
+    """stage.run's controller in the closed-loop rehearsal: the plan's closed loop (its period); the plan in force
+    tracked as stage.run tracks it (`force`: every column, one row per control step)."""
 
-    def __init__(self, ctl):
-        self.ctl, self.period, self.updates = ctl, ctl.period, []
+    def __init__(self, ctl, plan: dict):
+        self.ctl, self.period = ctl, ctl.period
+        n, nj = np.shape(plan["rows"])
+        self.force = {c: np.array(np.broadcast_to(np.asarray(plan[c], float), (n, nj))) for c in COLUMNS}
 
     def step(self, sensors):
         new = self.ctl.step(sensors)
         if new is None:
             return None
-        n, nj = np.shape(new["rows"])
-        u = {c: np.array(np.broadcast_to(r6(new[c]), (n, nj))) for c in UPDATE_KEYS}
-        self.updates.append({"k": int(sensors["step"]), **u})
-        return u
-
-
-def part(plan: dict, n: int) -> dict:
-    """The first n rows of a plan's columns (all of them: None), as sent: a gain that does not change in them as one
-    row."""
-    out = {}
-    for c in UPDATE_KEYS:
-        v = plan[c][:n]
-        out[c] = v[0].tolist() if c in ("kp", "kd") and (v == v[0]).all() else v.tolist()
-    return out
+        k, n = int(sensors["step"]), len(new["rows"])
+        out = {c: np.array(np.broadcast_to(np.asarray(new[c], float), (n, self.force[c].shape[1]))) for c in COLUMNS}
+        for c in COLUMNS:
+            self.force[c] = np.vstack([self.force[c][:k], out[c]])
+        return out
 
 
 def stroke(SK, pos: dict, aim_deg, speed, spin_x, spin_y, bridge):
-    """(the stroke command, the rehearsal's result) for a shot on the table `pos` as seen ({ball: (x, y)} with the cue
-    ball), or (None, None) if the planning finds no stroke (skill.Infeasible)."""
+    """(the stroke command, the rehearsal of exactly that command) for a shot on the table `pos` as seen ({ball: (x, y)}
+    with the cue ball), or (None, None) if the planning finds no stroke (skill.Infeasible) or the arbiter refuses it."""
+    import stroke_codec as Z
     try:
         p = SK.plan(pos, aim_deg % 360.0, speed, spin_x, spin_y, bridge)
     except SK.Infeasible:
         return None, None
     x, y, yaw = p["stance"]
     stance = [r6(x), r6(y), r6(math.degrees(yaw))]
-    plan = {c: r6(p[c]) for c in UPDATE_KEYS}
-    rehearsal = Rehearsal(p["controller"])
-    st = SK.ST.run(pos, bridge, [stance[0], stance[1], math.radians(stance[2])], plan["rows"], qd=plan["qd"],
-                   kp=plan["kp"], kd=plan["kd"], cap_s=STROKE_S, tau=plan["tau"], grip_m=r6(p["grip_m"]),
-                   ext_m=r6(p["ext_m"]) if p.get("ext_m") else 0.0, controller=rehearsal)
-    ups = rehearsal.updates
-    ends = [u["k"] for u in ups[1:]] + [None]          # each part runs up to the next update's step
-    cmd = {"type": "stroke", "stance": stance, "bridge": bridge, "grip_m": r6(p["grip_m"]),
-           **part(plan, ups[0]["k"] if ups else None)}
-    if p.get("ext_m"):
-        cmd["ext_m"] = r6(p["ext_m"])
-    if ups:
-        cmd["updates"] = [{"k": u["k"], **part(u, None if end is None else end - u["k"])} for u, end in zip(ups, ends)]
+    run = dict(pos=pos, bridge=bridge, stance=[stance[0], stance[1], math.radians(stance[2])], cap_s=STROKE_S,
+               grip_m=r6(p["grip_m"]), ext_m=r6(p["ext_m"]) if p.get("ext_m") else 0.0)
+    loop = Rehearsal(p["controller"], {c: p[c] for c in COLUMNS})
+    st = SK.ST.run(run["pos"], bridge, run["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], cap_s=STROKE_S,
+                   tau=p["tau"], grip_m=run["grip_m"], ext_m=run["ext_m"], controller=loop)
+    n = len(loop.force["rows"])
+    if st["contact"]:
+        n = min(n, int(math.ceil(st["t_contact_s"] / SK.ST.BODY.dt)) + AFTER)
+    cmd = {"type": "stroke", "stance": stance, "bridge": bridge, "grip_m": run["grip_m"]}
+    if run["ext_m"]:
+        cmd["ext_m"] = run["ext_m"]
+    sent = {}
+    for c in COLUMNS:
+        v = loop.force[c][:n]
+        if c in ("kp", "kd") and (v == v[0]).all():
+            cmd[c] = [r6(x) for x in v[0]]                  # one row for every row (a plain list: 6 digits)
+            sent[c] = np.array(cmd[c], float)
+        else:
+            cmd[c + "_z"] = Z.encode(v, Z.SCALES[c])
+            sent[c] = Z.decode(cmd[c + "_z"], Z.SCALES[c])
+    st = SK.ST.run(run["pos"], bridge, run["stance"], sent["rows"], qd=sent["qd"], kp=sent["kp"], kd=sent["kd"],
+                   cap_s=STROKE_S, tau=sent["tau"], grip_m=run["grip_m"], ext_m=run["ext_m"])
+    if st["refused"]:
+        return None, None
     return cmd, st
 
 

@@ -11,17 +11,23 @@
 
 This file is the contract's single source: the shot's fields (the high level's act schema is FIELDS: plugin.SCHEMA),
 what is measured, the tolerances and what counts as success (framework/skilleval/contract.py). The ranges come from the sport's
-own modules (the speed's top is the robot's fastest stroke, skill.speed_cap)."""
+own modules and the platform skill's public facts (robot_facts.json: the bridges and their speed caps; skill.py is
+private, lowlevel/evaluator.py make-facts writes them)."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import eightball as E8
-import skill as SK
 from skilleval.contract import SkillContract, Tolerance
+
+FACTS = json.loads((Path(__file__).resolve().parent / "robot_facts.json").read_text())   # the platform skill's public facts
+BRIDGES = tuple(FACTS["bridges"])
 
 NUM = {"type": "number"}
 CALLS = sorted(f"{b}:{p}" for b in E8.OBJ_IDS for p in E8.POCKET_IDS) + ["safety"]
-V_RANGE = (E8.V_RANGE[0], max(SK.speed_cap(b) for b in SK.BRIDGES))     # plugin.py sets E8.V_RANGE to it
+V_RANGE = (E8.V_RANGE[0], max(FACTS["speed_cap_m_s"][b] for b in BRIDGES))   # plugin.py sets E8.V_RANGE to it
 STEP_EVERY = 3                                   # control steps (30 ms) between step() calls in the stroke
 FIELDS = {                                       # the high level's act schema (plugin.SCHEMA["shoot"]), in its order
     "aim_deg": {**NUM, "min": -360.0, "max": 360.0, "unit": "deg",
@@ -38,7 +44,7 @@ FIELDS = {                                       # the high level's act schema (
     "call": {"type": "enum", "values": CALLS, "default": None,
              "doc": "every shot after the break (not the break): BALL:POCKET (a ball you may hit first, a pocket of "
                     f"{list(E8.POCKET_IDS)}), e.g. 3:rc or 8:lt; or safety"},
-    "bridge": {"type": "enum", "values": list(SK.BRIDGES), "default": "hand",
+    "bridge": {"type": "enum", "values": list(BRIDGES), "default": "hand",
                "doc": "the bridge that guides the cue: hand (the robot's left hand) or rest (a mechanical bridge, WPA "
                       "1.4(c)); /spec robot.bridges says where each reaches"},
 }
