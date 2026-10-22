@@ -52,9 +52,6 @@ TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the 
 AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
                                                  # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
-SERVE_TURN = -0.15                               # rad: the server first turns this much (right) from facing the net:
-                                                 # its service drifts about 1.5 m to its left over 10 m; then by half
-                                                 # of each service's own miss aside (the wind), within +-0.5
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
 
@@ -119,17 +116,12 @@ class Partner:
         self.rally = None
         self.last_walker = None
         self.log: list = []
-        self.serve_turn = SERVE_TURN              # its aim (rad off the net), corrected by its services' misses
-        self.serve_miss = None                    # this service's landing aside (m, to the server's left), as seen
         self.serve_seen = None                    # the opponents' last service's path (x, y times our half's sign)
         self.serve_now = None                     # this one's (its estimate from the most frames)
         self._new_rally(None)
 
     # ------------------------------------------------------------------ bookkeeping
     def _new_rally(self, key):
-        if getattr(self, "serve_miss", None) is not None:                 # half of its last service's miss
-            self.serve_turn = float(np.clip(self.serve_turn - 0.5 * math.atan2(self.serve_miss, 10.5), -0.5, 0.5))
-            self.serve_miss = None
         if getattr(self, "serve_now", None) is not None:
             self.serve_seen, self.serve_now = self.serve_now[1:], None
         self.rally = key
@@ -188,13 +180,14 @@ class Partner:
         cmds = [c for c in cmds if c is not None]
         if len(cmds) > 1 and cmds[0].get("type") == "walk":      # walks take turns (the robot that walked last waits),
             hitter = self.plan["robot"] if self.plan is not None else self.chasing      # but the hitter's go first
-            cmds.sort(key=lambda c: (c.get("entity") != hitter,
+            cmds.sort(key=lambda c: (c.get("entity") != hitter, c.get("entity") != hitter and
                                      c.get("type") == "walk" and c.get("entity") == self.last_walker))
         if not cmds:
             return None
         c = cmds[0]
-        if c.get("type") == "walk":
+        if c.get("type") == "walk":                # (the walks it has sent: a robot's next one when it changes)
             self.last_walker = c.get("entity")
+            self.walks[c["entity"]] = (k, c["v"])
         self.log = self.log[-200:] + [{"k": k, "cmd": c.get("type"), "e": c.get("entity")}]
         return c
 
@@ -231,9 +224,7 @@ class Partner:
             return []
         whistle = int(round((float(st["time_s"]) - (5.0 - float(clock))) / DT))
         n_wait = whistle + int(round(SETTLE_S / DT)) - k_eff
-        if n_wait > 60:                           # turned to aim, then still for 0.6 s
-            return [self._walk(e, rob, (rob["x"], rob["y"]), self._yaw0(h) + self.serve_turn, k_eff, stop=True)]
-        if n_wait > 12:                           # the next observation is still in time
+        if n_wait > 12:                           # it stands still (no stepping) until its toss
             return [self._walk(e, rob, (rob["x"], rob["y"]), rob["yaw"], k_eff, stop=True)]
         self.served = True
         rec = self.serve_rec
@@ -263,9 +254,6 @@ class Partner:
         t, P, V = path
         land = P[-1]
         ours = land[0] * h > -0.3                 # it comes down on our half (or at the net)
-        if st.get("serving") and not ours and self.hits == 0 and self.track.est[5] >= 6 and \
-                self.serve_miss is None and land[2] < self.r + 0.05:
-            self.serve_miss = float(-h * land[1])  # our service, well seen: where it comes down, to the server's left
         if ours and not st.get("serving") and self.hits == 0 and self.last_hitter is None and \
                 self.serve_now is None and self.track.est[5] >= 6:
             flip = np.array([h, h, 1.0])          # the service's path once well seen (still high), in our half's frame
@@ -412,7 +400,9 @@ class Partner:
             Q[:, sl], V[:, sl] = Q7, V7
             pl["sent"] = k_eff
             out.append(self._joints(e, Q, V))
-        stand = (pl["k_start"] - k_eff) * DT < STILL
+        here = np.array([rob["x"], rob["y"]]) + np.array([rob.get("vx", 0.0), rob.get("vy", 0.0)]) * LAG
+        stand = (pl["k_start"] - k_eff) * DT < STILL or (np.linalg.norm(here - pl["stance"]) < 0.06 and
+                                                          abs(wrap(rob["yaw"] - pl["yaw"])) < 0.08)   # early
         out.append(self._walk(e, rob, pl["stance"], pl["yaw"], k, stop=stand))
         return out
 
@@ -465,29 +455,25 @@ class Partner:
 
     # ------------------------------------------------------------------ commands
     def _walk(self, e, rob, goal, yaw, k, stop=False):
-        """Its walking law: towards goal (pelvis x, y) ahead of FALCON's lag, slower near it, turning to yaw; a new
-        command only when it changes (or every 0.5 s)."""
-        p = np.array([rob["x"], rob["y"]])
-        v = np.array([rob.get("vx", 0.0), rob.get("vy", 0.0)])
-        err = np.asarray(goal, float) - (p + v * LAG)
-        d = float(np.linalg.norm(err))
-        R = rotz(rob["yaw"])[:2, :2]
-        if stop or d < 0.04:
-            vw = np.zeros(2)
-        else:
-            vw = err / d * min(max(3.0 * d, 0.3), 0.8)
-        vr = R.T @ vw
-        vr[0] = float(np.clip(vr[0], -SPEED[0], SPEED[0]))
-        vr[1] = float(np.clip(vr[1], -SPEED[1], SPEED[1]))
-        dy = wrap(yaw - rob["yaw"] - float(rob.get("wz", 0.0)) * LAG)       # ahead of the turn's lag too
-        wz = 0.0 if abs(dy) < 0.05 else float(np.clip(2.5 * dy, -SPEED[2], SPEED[2]))
-        if abs(wz) < 0.3 and abs(dy) > 0.1:      # (the walker ignores a slower turn while it stands)
-            wz = math.copysign(0.3, wz)
-        cmd = [round(float(vr[0]), 3), round(float(vr[1]), 3), round(wz, 3)]
+        """Its walking law: towards goal (pelvis x, y) ahead of FALCON's lag, slower near it, turning to yaw; stop:
+        standing still (no stepping, no turning); a new command only when it changes (or every 0.5 s)."""
+        cmd = [0.0, 0.0, 0.0]
+        if not stop:
+            p = np.array([rob["x"], rob["y"]])
+            v = np.array([rob.get("vx", 0.0), rob.get("vy", 0.0)])
+            err = np.asarray(goal, float) - (p + v * LAG)
+            d = float(np.linalg.norm(err))
+            vw = np.zeros(2) if d < 0.04 else err / d * min(max(3.0 * d, 0.3), 0.8)
+            vr = rotz(rob["yaw"])[:2, :2].T @ vw
+            dy = wrap(yaw - rob["yaw"] - float(rob.get("wz", 0.0)) * LAG)       # ahead of the turn's lag too
+            wz = 0.0 if abs(dy) < 0.05 else float(np.clip(2.5 * dy, -SPEED[2], SPEED[2]))
+            if abs(wz) < 0.3 and abs(dy) > 0.1:      # (the walker ignores a slower turn while it stands)
+                wz = math.copysign(0.3, wz)
+            cmd = [round(float(np.clip(vr[0], -SPEED[0], SPEED[0])), 3),
+                   round(float(np.clip(vr[1], -SPEED[1], SPEED[1])), 3), round(wz, 3)]
         last = self.walks.get(e)
         if last is not None and np.max(np.abs(np.subtract(last[1], cmd))) < 0.06 and k - last[0] < 30:
             return None
-        self.walks[e] = (k, cmd)
         return {"type": "walk", "entity": e, "v": cmd}
 
     def _joints(self, e, Q, V):
