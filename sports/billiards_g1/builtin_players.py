@@ -113,6 +113,14 @@ def bridge_for(cue, phi: float, balls: dict) -> str | None:
     return None
 
 
+def speed_cap(cue, phi: float, balls: dict) -> float:
+    """The fastest stroke the robot plays from `cue` along `phi`: its bridge's cap (/spec robot.bridges.speed_cap_m_s;
+    the slowest bridge's where none reaches). The planner plans with it, so its predictions match the stroke."""
+    caps = ROBOT.get("speed_cap_m_s") or {}
+    br = bridge_for(cue, phi, balls)
+    return float(caps.get(br, min(caps.values(), default=7.0)))
+
+
 def robot_shot(dec: dict, cue, balls: dict) -> dict:
     """A decision the robot can play: its bridge, and the speed within that bridge's cap. A direction no bridge reaches
     is turned to the nearest one that is reachable (a worse shot, but a stroke); a degenerate aim (not a number: the
@@ -326,6 +334,7 @@ def pot_options(cue, balls: dict, targets, margin: float = 0.006, avoid_scratch:
             V = float(np.clip(0.9 + 0.55 * d1 + 0.9 * d2 / max(cosc, 0.35), 1.0, 4.5))
             if bridge_for(cue, math.degrees(math.atan2(d1v[1], d1v[0])), balls) is None:
                 continue
+            V = min(V, speed_cap(cue, math.degrees(math.atan2(d1v[1], d1v[0])), balls))
             opts.append({"ball": bid, "pocket": pk, "phi": math.degrees(math.atan2(d1v[1], d1v[0])) % 360.0, "V": V,
                          "cut_deg": math.degrees(math.acos(min(1.0, cosc))), "difficulty": diff, "d1": d1, "d2": d2})
     opts.sort(key=lambda o: o["difficulty"])
@@ -781,7 +790,7 @@ class Planner:
             for vm, b in strokes:
                 if best is not None and p0 * (1.0 + self.gamma) <= best[0]:
                     break
-                V = float(np.clip(o["V"] * vm, 0.5, 5.5))
+                V = min(float(np.clip(o["V"] * vm, 0.5, 5.5)), speed_cap(cue, o["phi"], self.balls))
                 oc = dict(o, phi=self.throw_aim(cue, o, V, b))
                 u = self.judge_robust(cue, oc, V, b, p0) if self.position else p0
                 if best is None or u > best[0]:
@@ -840,7 +849,8 @@ class Planner:
                 phi = math.degrees(math.atan2(aim[1], aim[0])) % 360.0
                 if bridge_for(cue, phi, self.balls) is None:
                     continue
-                for V in PLAN["safety_speeds"]:
+                cap = speed_cap(cue, phi, self.balls)
+                for V in sorted({min(V, cap) for V in PLAN["safety_speeds"]}):
                     v = self.safety_value(cue, t, phi, V)
                     if v is not None:
                         cands.append((v, t, phi, V))

@@ -75,7 +75,10 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
     # longer levels (the code paths stay, unused). A larger aiming error lets the greedy player win (about 0.3 degrees).
     # After the step-5 fixes (every stroke judged by the rules and its own scatter) level 1 at 0.2 degrees lost about
     # half its racks to the greedy player reading the true positions (52 %, 200 racks); at 0.15 degrees 38.5 %.
-    1: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "base", "position": False},
+    # billiards_g1 (calibration 10-22, 40 racks a level against the reference player): the robot's own error weighs on
+    # both sides, and billiards' level 1 (0.15 degrees) beat the reference (58 %), level 2 (0.2) less than level 1, so
+    # level 1 aims coarser (0.35) and the levels order by their aim.
+    1: {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base", "position": False},
     2: {"aim_sigma_deg": 0.2, "speed_err": 0.03, "select": "plan", "search": "base"},
     3: {"aim_sigma_deg": 0.1, "speed_err": 0.03, "select": "plan", "search": "wide"},
     # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in the player's own top camera image
