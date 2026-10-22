@@ -74,7 +74,7 @@
    "sports/drone/lowlevel/reference/fly.py",
    "sports/drone/lowlevel/reference_results.json",
    "sports/drone/npc.py",
-   "sports/drone/rl/l4_v1.npz",
+   "sports/drone/rl/rl_pilot_v1.npz",
    "sports/drone/rl_pilot.py"
   ]
  },

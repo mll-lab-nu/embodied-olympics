@@ -1,7 +1,7 @@
-"""The match's level-4 opponent: a racing policy trained with reinforcement learning (Swift's method: PPO on progress
+"""The match's L3 opponent (revision 10): a racing policy trained with reinforcement learning (Swift's method: PPO on progress
 toward the next gate, thrust and body-rate actions) in a vectorised copy of this world (race.py's physics, open-loop
 equal within 3e-11 m over 60 s in float64; docs/screening/drone.md section 13). Private (sport.toml [package]
-private_official): the weights `rl/l4_v1.npz` are an official opponent resource the task lock commits to.
+private_official): the weights `rl/rl_pilot_v1.npz` are an official opponent resource the task lock commits to.
 
 It flies through the player's interface and timing: the low level's acro command (throttle 0-1, body rates within the
 flight controller's max rates, 0.05 s), one decision every D = 3 control steps, taking effect D steps after the state
@@ -127,7 +127,7 @@ def command_of(a):
 
 
 class RLBrain:
-    """The level-4 pilot where it plans (npc.PeerPilot's own process): one decision per job, from the job's state
+    """The RL pilot (L3) where it plans (npc.PeerPilot's own process): one decision per job, from the job's state
     (its observation fields, time and crossings) and the privileged world facts the platform adds (`truth`: the other
     drone's true position and velocity)."""
 

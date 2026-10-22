@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:b2d5d51636dc9a7948a0e4e826a3e71d1893335ce6874ffed675323549ae08f8",
+   "digest": "sha256:e35f416f315d6a8695f506b2f99b04454df7bbecb065365d9297951602bc68ca",
    "ref": "drone-judge@drone-race-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:dce60ebf48de4e7ce088defd8cd61129b3e69a3e118fa747feb718db80fb2ec0",
+   "digest": "sha256:bf84b6e90ede2693785a8239bcad4d096045703a001ad6c4b0e73be581a1abef",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-10+core-0.2"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:2684f3fa7a8d904e436ef2594146da41b17f2b4d49c11a6b821d7ef6639fdae1",
+   "digest": "sha256:5acda3713c88eb9ae708e8888fd3033648ec31369ca9e39641546c9c1e47bd1e",
    "in": "seat_runtime",
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:169aad2e9cf6f4ff768bbddf83f02f6e4b69144e5ca26fea54fedbd8f6135658",
+   "digest": "sha256:abe832a3f365775724c600918ca7313adc786d86321c2f4523c596b5acad9650",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:bd67771f4fe56f06a7276c157f44fab6bcd1e1b810ffeb520d4095e76b98f51a",
+   "digest": "sha256:afda873c8c1b1e508126b5a1f574048a05f36410b45fd796cca6ac6ae09413c5",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:db000f5bdb19a84b8e40fbb1fe4b9e25b5d610391ad25c5ec24c4e75233c5c41",
+   "digest": "sha256:3995a3334279e9dbafe33f4eb006dab8d83bd369835edd74f5cb4f6186cfb6ac",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-10+core-0.2"
   }
@@ -67,10 +67,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:034fde1e62475ea9127a3fcd09cbacdc0cadc3c09dba790927859c5471170539",
+    "published": "sha256:6a2d8f292ac2788380b70c32429df6f4d3c98870e172141ecfbe4d852bfb7267",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:6ffec0ea4e89ca11df375264f7573e5dfa72752603bcead9840bf0f0aeb6dd46",
+   "digest": "sha256:1603401558529d0098b3b6920eb6b4439e44683a0aaee9777881e2b6e8cac08d",
    "ref": "private://drone/hidden-seeds"
   }
  },
@@ -106,7 +106,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:4e7a4f91a42c3ebafb54341f94d59aee7c84c12de7a0bfbf8ead7d8d09b93d9d",
+   "source": "sha256:1284e48fa877dde1500461fa81f6ebe62e8f8970aa3f63e399b147d1b890bbb5",
    "stale": null
   },
   "resolver": "framework.task.lock",

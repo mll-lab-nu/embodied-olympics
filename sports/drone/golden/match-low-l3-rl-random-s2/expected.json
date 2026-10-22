@@ -8,5 +8,5 @@
   "winner": "opponent",
   "k": 722
  },
- "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'drone', 'format': 'match', 'seats': ['A'], 'seed': 2, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 4}"
+ "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'drone', 'format': 'match', 'seats': ['A'], 'seed': 2, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 3}"
 }

@@ -783,8 +783,8 @@ def test_peer_pilot_sees_what_a_player_sees():
     assert {k for k, _ in applied} <= {s + m.D for s in steps}
 
 
-def test_level4_rl_pilot_acts_through_the_engineer_interface():
-    """Format match level 4 (revision 10): the RL pilot (npc.PEER[4], rl_pilot.py) flies the level-3 circuit, gets
+def test_rl_pilot_l3_acts_through_the_engineer_interface():
+    """Format match L3 (revision 10): the RL pilot (npc.PEER[3], rl_pilot.py) flies the level-3 circuit, gets
     its own observation fields plus the declared privileged facts (the other drone's true state; no image), decides
     at most every D steps with nothing in flight, and every command is a valid acro command (the flight controller's
     limits) taking effect D steps after the state it answers; at either action level. Its inference is deterministic
@@ -793,17 +793,19 @@ def test_level4_rl_pilot_acts_through_the_engineer_interface():
     import rl_pilot
     from core.sport import MatchConfig as MC
     toml = _toml()
-    assert 4 in toml["formats"]["match"]["levels"]
+    assert toml["formats"]["match"]["levels"] == [1, 2, 3]
     priv = toml["package"]["private_official"]
     assert "rl_pilot.py" in priv and "rl" in priv
-    assert (HERE / npc.PEER[4]["weights"]).is_file()
+    assert (HERE / npc.PEER[3]["weights"]).is_file()
+    import plugin
+    assert plugin.MATCH_COURSE == {1: 1, 2: 3, 3: 3} and npc.PEER[2].get("true_course") and npc.PEER[2]["course_level"] == 3
     old = npc.PEER_PROCESS
     npc.PEER_PROCESS = False
     try:
         for alevel in ("low", "high"):
-            cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level=alevel, level=4)
+            cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level=alevel, level=3)
             m = SPORT.build(cfg)
-            assert m.level == 3 and m.opponent_level == 4
+            assert m.level == 3 and m.opponent_level == 3
             peer = m.ev.npc
             assert isinstance(peer, npc.PeerPilot) and peer.rl and peer.ctl is None
             seen, applied = [], []
@@ -834,13 +836,13 @@ def test_level4_rl_pilot_acts_through_the_engineer_interface():
             for _, cmd in applied:
                 race.validate_action({x: cmd[x] for x in ("throttle", "rates", "duration")})
             sp = SPORT.spec(cfg, "A", m)["event_format"]
-            assert sp["opponent_level"]["level"] == 4 and sp["opponent_level"]["circuit_level"] == 3
+            assert sp["opponent_level"]["level"] == 3 and sp["opponent_level"]["circuit_level"] == 3
             assert "reinforcement learning" in sp["opponent"]
     finally:
         npc.PEER_PROCESS = old
     # deterministic inference: the same job twice in fresh brains gives the same command
     job = seen[5]
-    init = {"peer": dict(npc.PEER[4]), "seed": 2}
+    init = {"peer": dict(npc.PEER[3]), "seed": 2}
     a, b = rl_pilot.RLBrain(init), rl_pilot.RLBrain(init)
     for j in seen[:6]:
         ca, cb = a.decide(j), b.decide(j)
@@ -848,7 +850,7 @@ def test_level4_rl_pilot_acts_through_the_engineer_interface():
     assert job["state"]["robot"]
 
 
-def test_level4_observation_has_no_unseen_parts():
+def test_rl_pilot_observation_has_no_unseen_parts():
     """rl_pilot.observe: the declared inputs only (own telemetry, true course, the other drone) and the training
     observation's size; a finite vector for a drone at the start."""
     import rl_pilot

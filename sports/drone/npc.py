@@ -132,13 +132,16 @@ def _skill_spec():
 # Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
 # only its pace and start: PEER[level].
 
+# Revision 10 (the sport owner's decision of 2026-10-22, the re-ladder): L1 = the revision-9 L1; L2 = the revision-9
+# L3 (the reference's own pace with the true course) on the level-3 circuit; L3 = the RL racing policy (rl_pilot.py)
+# on the level-3 circuit. course_level: the circuit the level flies (plugin.MATCH_COURSE says the same).
 PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's cornering speed, 5 m/s, 10 s late
-        2: dict(pace=0.9, vmax=15.0, give_s=0.0),      # 0.9 x, 15 m/s, at once
-        3: dict(pace=1.0, vmax=25.0, give_s=0.5, true_course=True),   # the reference's own pace, 0.5 s late, and
-                                                       # the true course (declared asymmetry, sport.toml D11)
-        4: dict(rl=True, weights="rl/l4_v1.npz", course_level=3)}   # the RL racing policy (rl_pilot.py) on the
-                                                       # level-3 circuit: acro commands at either action level; it
-                                                       # reads the true world state (declared asymmetry, D11)
+        2: dict(pace=1.0, vmax=25.0, give_s=0.5, true_course=True, course_level=3),   # the reference's own pace,
+                                                       # 0.5 s late, the true course (declared asymmetry, sport.toml D11)
+        3: dict(rl=True, weights="rl/rl_pilot_v1.npz", course_level=3)}   # the RL racing policy: acro commands at
+                                                       # either action level, the true world state (declared, D11)
+RETIRED_PEERS = {"rev9_L2": dict(pace=0.9, vmax=15.0, give_s=0.0)}   # the revision-9 L2 (0.9 x, 15 m/s, at once):
+                                                       # retired from the ladder, kept for screening only
 PEER_EVERY = 3                                         # control steps between its decision points (= D)
 PEER_PROCESS = True                                    # its own process (False: a thread; the same results)
 
@@ -193,7 +196,7 @@ class Courteous(bp.Persistent):
 
 
 def course_truth(seed, level):
-    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): level 3's
+    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): L2's
     map (its declared asymmetry; it still sees the other drones only through its camera)."""
     gates = R.course(seed, level)
     panels = R.panels_for(gates, seed, level)
@@ -212,7 +215,7 @@ def _peer_player(spec, level, action_level, seed, lv=None):
     the true course."""
     lv = dict(lv or PEER[int(level)])
     base = bp.OpenReference if action_level == "low" else bp.Reference
-    truth = course_truth(int(seed), int(level)) if lv.get("true_course") else None
+    truth = course_truth(int(seed), int(lv.get("course_level", level))) if lv.get("true_course") else None
 
     class PeerReference(base):
         def act(self, view):
@@ -246,7 +249,7 @@ class _PeerBrain:
 
     def __init__(self, init):
         self.rl = None
-        if (init.get("peer") or {}).get("rl"):           # level 4: the RL policy reads the true state, no camera
+        if (init.get("peer") or {}).get("rl"):           # the RL level (L3): the true state, no camera
             import rl_pilot
             self.rl = rl_pilot.RLBrain(init)
             return
@@ -393,7 +396,7 @@ class PeerPilot:
         self.timing["dropped"] += len(self.jobs)
         self.jobs = []                                   # (a job still running finishes unused)
         self.ctl = (flyskill.FlyController(_skill_spec()) if self.action_level == "high" and not self.rl
-                    else None)                         # level 4 sends acro commands at either action level
+                    else None)                         # the RL level sends acro commands at either action level
 
     def control(self, world):
         """The high level: the platform's fly controller's next acro command every 2 control steps (as FlyLayer.tick
@@ -461,7 +464,7 @@ class PeerPilot:
                 self.brain = self._start(match)
             st = match.observe(R.NPC)
             st.update(step=int(k), world="running", seat=R.NPC)
-            if self.rl:                                  # level 4: the true world state, no image
+            if self.rl:                                  # the RL level: the true world state, no image
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
             else:
                 render = {"state": match.render_state(), "cams": match.cameras(R.NPC)}
@@ -474,7 +477,7 @@ class PeerPilot:
 
     @staticmethod
     def _truth(world):
-        """Level 4's privileged facts at this step: the other drone's true position and velocity while it flies."""
+        """The RL level's privileged facts at this step: the other drone's true position and velocity while it flies."""
         others = [c for s, c in world.crafts.items() if s != R.NPC and not c.done]
         if not others:
             return {"other": None}

@@ -80,11 +80,12 @@ def kind_of(cfg) -> str:
     return k
 
 
-MATCH_COURSE = {4: 3}      # format match: level 4 (the RL pilot, npc.PEER[4]) on the level-3 circuit
+MATCH_COURSE = {1: 1, 2: 3, 3: 3}   # format match (revision 10): the circuit each opponent level flies (L2, L3: level 3)
 
 
 def level_of(cfg) -> int:
-    """The course level: duel and race always fly level 2 (race.DUEL_LEVEL); racing and match the task's (1-3)."""
+    """The course (circuit) level: duel and race always fly level 2 (race.DUEL_LEVEL); racing the task's (1-3);
+    match the opponent level's circuit (MATCH_COURSE: L1 the level-1 circuit, L2 and L3 the level-3 circuit)."""
     if kind_of(cfg) in ("duel", "race"):
         pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
         return int(pr["level"]) if pr.get("level") in R.LEVELS else R.DUEL_LEVEL   # a practice world: its scene level
@@ -92,12 +93,12 @@ def level_of(cfg) -> int:
     if kind_of(cfg) == "match" and lv in MATCH_COURSE:
         return MATCH_COURSE[lv]
     if lv not in R.LEVELS:
-        raise ValueError("level must be 1, 2 or 3 (format match: 1-4)")
+        raise ValueError("level must be 1, 2 or 3")
     return lv
 
 
 def opponent_level_of(cfg) -> int:
-    """Format match: the opponent's level (1-4; level 4 flies the level-3 circuit, MATCH_COURSE)."""
+    """Format match: the opponent's level (1-3; its circuit: MATCH_COURSE)."""
     return int(cfg.level or 1)
 
 
@@ -581,16 +582,17 @@ def sides_of(cfg):
 
 
 OPPONENT_TEXT = {
-    **{lv: "the peer pilot (seat 'opponent', yellow LEDs) of this level: the platform's camera reference program with "
-           "your observation (its own telemetry and FPV image), your action level and your reaction delay, no course "
-           "or drone position; it maps the circuit on lap 1 and flies a racing line at a level-set pace (levels 1-3: "
-           "0.3 / 0.9 / 1.0 x the reference's cornering pace, at most 5 / 15 / 25 m/s, leaving the start line 10 / 0 / "
-           "0.5 s late); it keeps clear of the drones it sees ahead; L3 flies with knowledge of the true course "
-           "(gates, panels, each heat's shutter timing) instead of mapping it; L1 and L2 see only what a player "
-           "sees (sport.toml D11)" for lv in (1, 2, 3)},
-    4: "level 4 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement "
-       "learning in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies "
-       "the engineer interface at either action level: acro commands (throttle and body rates within the flight "
+    1: "L1 (seat 'opponent', yellow LEDs) on the level-1 circuit: the platform's camera reference program with your "
+       "observation (its own telemetry and FPV image), your action level and your reaction delay, no course or drone "
+       "position; it maps the circuit on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most "
+       "5 m/s, leaving the start line 10 s late; it keeps clear of the drones it sees ahead (sport.toml D11)",
+    2: "L2 (seat 'opponent', yellow LEDs) on the level-3 circuit: the platform's camera reference program with your "
+       "observation, action level and reaction delay at the reference's own pace (at most 25 m/s, 0.5 s late); one "
+       "declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping "
+       "it; it sees your drone only through its camera and keeps clear of the drones it sees ahead (sport.toml D11)",
+    3: "L3 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement learning "
+       "in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies the "
+       "engineer interface at either action level: acro commands (throttle and body rates within the flight "
        "controller's limits, 0.05 s each), one decision every 3 control steps taking effect 3 steps after the state "
        "it answers, from a process of its own. Declared asymmetries (sport.toml D11): it reads the true world state "
        "instead of a camera: its own drone's state, the true course (gates, panels, each heat's shutter timing) and "
