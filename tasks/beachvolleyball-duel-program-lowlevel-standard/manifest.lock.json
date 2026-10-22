@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:c8efedae9d2e08fbb36298b41da818712dc8f9f59e9ad8629bf06ef2624b1862",
+   "digest": "sha256:c0da730dcc56900fc36b1793d23a9190373368a9710159d2053ed34df5ea8cac",
    "ref": "beachvolleyball-judge@beachvolleyball-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5ff5938c74bbacd703c80dc3e37b61b6ab8f055ebf4ec8d15fc2c49d5d154cdd",
+   "digest": "sha256:1c773b3f38ed99838a9cf20ac0028b03df39b1307615ba3b4f25860433ab7c8d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-11"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6dd851144e57ba3c1ae274ef400544ff2913e7d7d9c7de31706becd648d68270",
+   "digest": "sha256:9fab8e7412cf350fcd7d68dd43477dea34748c682fa237d92c17ff46335101d0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-11"
   },
   "world_decl": {
-   "digest": "sha256:87ee3a990c1f27fce34becaba1a7554bcb602ae57981e857245dd32b3d5f4119",
+   "digest": "sha256:82e8e5411a6c2e01a50c72a1d88e90a377850fc49862fae30b985bd3448056e6",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-11"
   },
   "world_plugin": {
-   "digest": "sha256:8f01150394bedb49547fc467c38c75d3e5f9cd587414ff34990bc01d75854879",
+   "digest": "sha256:0423f09f423cab11f25d415ff3b85a391592e1257da56adaa1da24a8eef64201",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-11"
   }
@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:19184b3a3e2b0fe2d3ae77a3ba6fad79a91a2e5d35478702594e8347fe350009",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e84956502539573ef94947e2c8909f6545b67e5669af2185ccd34907a0f748e7",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-11"
