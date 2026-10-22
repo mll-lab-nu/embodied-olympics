@@ -47,8 +47,9 @@ BASE = (3.8, 0.75)                               # m: the spots it waits on (off
 SPEED = (0.8, 0.5, 1.0)                          # its walking commands at most (vx, vy, wz; /spec walker command_max)
 LAG = 0.35                                       # s: FALCON's lag it walks ahead of (its stopping distance)
 STILL = 0.15                                     # s: it stands still this long before a swing (as measured)
-TURNS = tuple(np.round(np.arange(-0.3, 0.31, 0.1), 2))   # rad: its facings off the net when it plays a ball
-AIM = (3.5, 0.0)                                 # m: where its returns should land (from the net, across)
+TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the net when it plays a ball
+AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
+                                                 # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as searched)
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
@@ -113,17 +114,24 @@ class Partner:
         self.rest = {"left": stand[15:22], "right": stand[22:29]}
         self.rally = None
         self.log: list = []
+        self.serves_seen: list = []               # where the opponents' services came down through 1 m (our half's
+        self.serve_point = None                   # frame: x off the net, y times the half's sign); this one's
         self._new_rally(None)
 
     # ------------------------------------------------------------------ bookkeeping
     def _new_rally(self, key):
+        if getattr(self, "serve_point", None) is not None:
+            self.serves_seen = (self.serves_seen + [self.serve_point])[-6:]
+            self.serve_point = None
         self.rally = key
         self.track.reset()
         self.plan = None                          # the return under way: {robot, stroke, i, k_c, stance, yaw, sent}
         self.served = False
         self.hits = 0
+        self.aim = (float(self.rng.uniform(*AIM[0])), float(self.rng.uniform(*AIM[1])))
         self.last_hitter = None                   # our robot that touched the ball last (9.3.4)
         self.chasing = None                       # our robot walking towards the ball with no swing planned yet
+        self.late = None                          # the stance it heads for then (diagnostics)
         self.walks: dict = {}                     # robot -> (step, last walk command)
 
     def _yaw0(self, h):
@@ -134,12 +142,12 @@ class Partner:
         try:
             return self._act(view)
         except (ArithmeticError, ValueError, np.linalg.LinAlgError) as exc:   # a bad estimate: no act this time
-            self.log.append({"error": repr(exc)})
+            self.log = self.log[-200:] + [{"error": repr(exc)}]
             self.track.reset()
             return None
 
     def _act(self, view):
-        st, ob = view.get("state") or {}, view.get("observation") or {}
+        st = view.get("state") or {}
         robots = st.get("robots") or {}
         if st.get("world") not in (None, "running") or not robots:
             return None
@@ -170,7 +178,7 @@ class Partner:
         cmds += self._spots(st, robots, k, h)
         for c in cmds:
             if c is not None:
-                self.log.append({"k": k, "cmd": c.get("type"), "e": c.get("entity")})
+                self.log = self.log[-200:] + [{"k": k, "cmd": c.get("type"), "e": c.get("entity")}]
                 return c
         return None
 
@@ -199,10 +207,15 @@ class Partner:
 
     # ------------------------------------------------------------------ the service
     def _serve(self, st, robots, e, k_eff, h):
-        if self.served or float(st.get("service_clock_s") or 0.0) > 5.0 - SETTLE_S:
-            return []
+        """Its serve, from exactly SETTLE_S after the whistle (the toss is then the one searched): the toss, the windup,
+        the swing and the arm back to rest in one command, held until that step."""
+        clock = st.get("service_clock_s")
         rob = robots[e]
-        if not rob.get("holding_ball"):
+        if self.served or clock is None or not rob.get("holding_ball"):
+            return []
+        whistle = int(round((float(st["time_s"]) - (5.0 - float(clock))) / DT))
+        n_wait = whistle + int(round(SETTLE_S / DT)) - k_eff
+        if n_wait > 12:                           # the next observation is still in time
             return []
         self.served = True
         rec = self.serve_rec
@@ -216,8 +229,9 @@ class Partner:
         Qs, Vs = body.swing_rows(rec["q_w"], rec["q_e"], rec["T"], rec["d"], 35)
         Qb, Vb = body.hermite(Qs[-1], Vs[-1], Qs[-1] + Vs[-1] * 0.06, np.zeros(7), 0.12, 12)
         Qr, Vr = body.hermite(Qb[-1], np.zeros(7), np.asarray(self.rest["right"], float), np.zeros(7), 0.6, 60)
-        Q7 = np.vstack([Qt, Qw, np.tile(rec["q_w"], (nh, 1)), Qs, Qb, Qr])
-        V7 = np.vstack([Vt, Vw, np.zeros((nh, 7)), Vs, Vb, Vr])
+        n_wait = max(n_wait, 0)
+        Q7 = np.vstack([np.tile(q17[10:], (n_wait, 1)), Qt, Qw, np.tile(rec["q_w"], (nh, 1)), Qs, Qb, Qr])
+        V7 = np.vstack([np.zeros((n_wait, 7)), Vt, Vw, np.zeros((nh, 7)), Vs, Vb, Vr])
         Q = np.tile(q17, (len(Q7), 1))
         V = np.zeros_like(Q)
         Q[:, 10:], V[:, 10:] = Q7, V7
@@ -231,6 +245,10 @@ class Partner:
         t, P, V = path
         land = P[-1]
         ours = land[0] * h > -0.3                 # it comes down on our half (or at the net)
+        if ours and not st.get("serving") and int(st.get("your_hits") or 0) == 0 and self.track.est[5] >= 6:
+            down = np.flatnonzero((P[:, 2] < 1.0) & (np.arange(len(P)) > np.argmax(P[:, 2])))
+            if len(down) and self.hits == 0 and self.last_hitter is None:
+                self.serve_point = (float(P[down[0], 0] * h), float(P[down[0], 1] * h))
         if not ours or int(st.get("your_hits") or 0) >= 3:
             self.plan = None
             return []
@@ -244,11 +262,20 @@ class Partner:
         if plan is None:
             if self.plan is not None:
                 return self._follow(robots, k, k_eff, h)
-            late = self._choose(robots, path, k, k_eff, h, late=True)
+            late = self.late = self._choose(robots, path, k, k_eff, h, late=True)
             if late is None:
                 return self._chase(robots, path, k, h)
-            self.chasing = late["robot"]          # heading for a stance it may still reach
-            return [self._walk(late["robot"], robots[late["robot"]], late["stance"], late["yaw"], k)]
+            e, s = late["robot"], late["stroke"]
+            rob = robots[e]
+            if late["k_start"] - k_eff <= s.windup + s.hold + 3:    # time to swing: from where it will stand
+                here = np.array([rob["x"], rob["y"]]) + np.array([rob.get("vx", 0.0), rob.get("vy", 0.0)]) * LAG
+                now = self._choose({e: rob}, path, k, k_eff, h,
+                                   at=(e, here, wrap(rob["yaw"] + float(rob.get("wz", 0.0)) * LAG)))
+                if now is not None:
+                    self.plan = now
+                    return self._follow(robots, k, k_eff, h)
+            self.chasing = e                      # heading for a stance it may still reach
+            return [self._walk(e, rob, late["stance"], late["yaw"], k)]
         self.plan = plan
         return self._follow(robots, k, k_eff, h)
 
@@ -303,7 +330,7 @@ class Partner:
                     if not good.any():
                         continue
                     land, net = self._flights(Bc[good], vout[good])
-                    tx, ty = -h * AIM[0], AIM[1]
+                    tx, ty = -h * self.aim[0], self.aim[1]
                     inside = (land[:, 0] * h < -1.0) & (np.abs(land[:, 0]) < HALF_L - 0.5) & \
                              (np.abs(land[:, 1]) < HALF_W - 0.4) & (net > NET_TOP + self.r + 0.25)
                     if not inside.any():
@@ -343,12 +370,17 @@ class Partner:
         need = s.windup + s.hold
         if not pl.get("sent") and n_pre <= need + 3:
             here = np.array([rob["x"], rob["y"]]) + np.array([rob.get("vx", 0.0), rob.get("vy", 0.0)]) * LAG
-            if np.linalg.norm(here - pl["stance"]) < 0.25:   # matched again to where it will stand
-                again = self._choose({e: rob}, self._path(k), k, k_eff, h, at=(e, here, rob["yaw"])) \
+            yaw = wrap(rob["yaw"] + float(rob.get("wz", 0.0)) * LAG)
+            off = (np.linalg.norm(here - pl["stance"]), abs(wrap(yaw - pl["yaw"])))
+            if off[0] < 0.25:                     # matched again to where it will stand and how it faces
+                again = self._choose({e: rob}, self._path(k), k, k_eff, h, at=(e, here, yaw)) \
                     if self._path(k) is not None else None
                 if again is not None and again["stroke"].windup + again["stroke"].hold <= again["k_start"] - k_eff + 3:
                     self.plan = pl = again
                     s, n_pre = pl["stroke"], pl["k_start"] - k_eff
+                    off = (0.0, 0.0)
+            if off[0] > 0.12 or off[1] > 0.15:    # not where the swing meets the ball: no swing (yet)
+                return [self._walk(e, rob, pl["stance"], pl["yaw"], k)]
             q17 = np.asarray(rob.get("targets", rob["joints"])[12:29], float)
             sl = slice(3, 10) if s.side == "left" else slice(10, 17)
             n_wind = min(s.windup, max(n_pre - 4, 8))
@@ -387,6 +419,18 @@ class Partner:
         if st.get("situation") == "service" and st.get("serving"):
             return out
         ents = sorted(robots)
+        if st.get("situation") == "service" and self.serves_seen and len(ents) == 2:   # receiving: one robot where
+            sx, sy = np.mean(self.serves_seen, axis=0)                                  # their services come down
+            pt = np.array([sx * h, sy * h])
+            near = min(ents, key=lambda e: math.hypot(robots[e]["x"] - pt[0], robots[e]["y"] - pt[1]))
+            for e in ents:
+                if e == near:                     # the ball at its right palm's reach: 0.35 m ahead, 0.25 m aside
+                    goal = pt + np.array([h * 0.35, -h * 0.25])
+                else:
+                    goal = np.array([h * BASE[0], -np.sign(pt[1] or 1.0) * BASE[1]])
+                goal = np.clip(goal, [-HALF_L + 0.3, -HALF_W + 0.3], [HALF_L - 0.3, HALF_W - 0.3])
+                out.append(self._walk(e, robots[e], goal, self._yaw0(h), k))
+            return out
         for e in ents:
             if e in busy or robots[e].get("fallen"):
                 continue
@@ -414,13 +458,13 @@ class Partner:
         vr = R.T @ vw
         vr[0] = float(np.clip(vr[0], -SPEED[0], SPEED[0]))
         vr[1] = float(np.clip(vr[1], -SPEED[1], SPEED[1]))
-        dy = wrap(yaw - rob["yaw"])
-        wz = 0.0 if abs(dy) < 0.04 else float(np.clip(2.0 * dy, -SPEED[2], SPEED[2]))
-        if abs(wz) < 0.25 and wz != 0.0:
-            wz = math.copysign(0.25, wz)
+        dy = wrap(yaw - rob["yaw"] - float(rob.get("wz", 0.0)) * LAG)       # ahead of the turn's lag too
+        wz = 0.0 if abs(dy) < 0.03 else float(np.clip(2.5 * dy, -SPEED[2], SPEED[2]))
+        if abs(wz) < 0.3 and wz != 0.0:
+            wz = math.copysign(0.3, wz)
         cmd = [round(float(vr[0]), 3), round(float(vr[1]), 3), round(wz, 3)]
         last = self.walks.get(e)
-        if last is not None and np.max(np.abs(np.subtract(last[1], cmd))) < 0.06 and k - last[0] < 50:
+        if last is not None and np.max(np.abs(np.subtract(last[1], cmd))) < 0.06 and k - last[0] < 30:
             return None
         self.walks[e] = (k, cmd)
         return {"type": "walk", "entity": e, "v": cmd}
@@ -431,7 +475,7 @@ class Partner:
         return {"type": "joints", "entity": e, "q": Q[:300].round(4).tolist(), "qd": V[:300].round(3).tolist()}
 
     def on_reply(self, reply):
-        self.log.append({"reply": reply})
+        self.log = self.log[-200:] + [{"reply": reply}]
 
     def review(self, reply):
         return "practice partner", "practice partner: same policy"

@@ -28,6 +28,8 @@ from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 RECIPES = HERE / "npc_recipes.json"
+SLOW = (1.0, 1.6)                                # each swing as found and slowed (its curves' durations and delays x 1.6:
+                                                 # a softer ball for the fast ones that would fly long)
 OUT = HERE.parent / "npc" / "partner_strokes.json"
 FAST = 4.0                                       # m/s along the face's normal
 
@@ -91,9 +93,13 @@ def main():
     spec = W0.arbs[j].spec()
     out = {"serve": rec["serve"], "returns": []}
     for s in rec["returns"]:
-        c = measure(W0, j, s["rec"], spec)
-        out["returns"].append({"name": s["name"], "rec": s["rec"], "contacts": c})
-        print(s["name"], len(c), "moments, fastest", max(r[7:10] and abs(np.dot(r[4:7], r[7:10])) for r in c))
+        for f in SLOW:
+            r = dict(s["rec"], T=[round(t * f, 3) for t in s["rec"]["T"]], d=[round(d * f, 3) for d in s["rec"]["d"]])
+            c = measure(W0, j, r, spec)
+            name = s["name"] + ("" if f == 1.0 else f"_x{f:g}")
+            if c:
+                out["returns"].append({"name": name, "rec": r, "contacts": c})
+            print(name, len(c), "moments, fastest", max((abs(np.dot(x[4:7], x[7:10])) for x in c), default=0.0))
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
     print("wrote", OUT)
 
