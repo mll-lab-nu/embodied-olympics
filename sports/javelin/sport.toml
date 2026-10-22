@@ -344,10 +344,8 @@ episodes = "golden"
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
-[[tasks]]
-track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
-action_level = "high"
+# no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
+# with a [[tasks]] track = "athlete", action_level = "high")
 
 [broadcast]
 camera = { name = "broadcast", pos = [-30.0, -14.0, 9.0], lookat = [30.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
