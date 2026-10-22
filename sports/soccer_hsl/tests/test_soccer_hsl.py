@@ -133,7 +133,9 @@ def test_exploit_ball_holding_is_penalized():
     assert w.penalty["A1"] and w.penalty["A1"]["why"] == "ball holding"
 
 
-HOLD_AHEAD = 0.16                                # the ball at the robot's shins, under its convex hull
+HOLD_AHEAD = 0.15                                # the ball at the robot's shins, under its convex hull (world soccer-rc-2:
+                                                 # 0.16 re-placed every control step pushes the robot over with the
+                                                 # softer ball contact; 0.13-0.155 and 0.165-0.18 all hold)
 
 
 def _ram(v):
