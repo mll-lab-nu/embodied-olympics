@@ -23,6 +23,10 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                coordinate of a landing. /spec: the robot (joints, limits, MJCF).
 Formats: single = the player + 7 scripted athletes (field.py, levels 1-3; success = winning the final), duel and
 multi = players only (multi ranks every side).
+Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
+Opponent none = the player's final alone (cfg.params alone = true: one seat, no scripted athlete; its marks, no
+winner); the sport's practice NPC ([devworld.npc]) = a final of two seats, the player's and the NPC's (the players-only
+path). Without `alone` a single format is the official final, unchanged.
 """
 from __future__ import annotations
 
@@ -46,6 +50,7 @@ TIEBREAKS = ("best", "next_best", "lot")
 READY = {"circle": {"x": 0.0, "y": 0.0, "facing": 0.0},          # where the robot stands until the athlete says
          "arc": {"x": -12.0, "y": 0.0, "facing": 0.0}}
 STANCE_M = 0.6                    # in a circle the robot stands ready within this of the centre (its feet inside)
+ALONE = "alone"                   # cfg.params key: a practice final of the player alone (opponent none), no field
 
 
 class Throws(MatchBase):
@@ -55,7 +60,7 @@ class Throws(MatchBase):
         self.ev, self.cfg, self.k = ev, cfg, 0
         self.W = World(ev, scene.dressing(ev.venue))
         sides = cfg.side_list()
-        self.single = len(sides) == 1
+        self.single = len(sides) == 1 and not (cfg.params or {}).get(ALONE)    # alone: practice, no field
         if self.single:
             me = int(stream(cfg, "draw").integers(1, fieldmod.SIZE + 1))
             self.who = {b: sides[0] if b == me else FIELD for b in range(1, fieldmod.SIZE + 1)}
@@ -236,6 +241,9 @@ class Throws(MatchBase):
         return next(b for s, b in self.bib.items() if s != side)
 
     def tiebreaks(self):
+        if len(self.who) == 1:                        # a final alone (practice): its marks, no winner (core/outcome.py)
+            return []
+
         def by(depth):
             def rule(m):
                 side = m.cfg.side_list()[0]
@@ -607,6 +615,30 @@ class ThrowSport:
     def players(self):
         import builtin_players as bp
         return {"reference": bp.Reference, "random": bp.Random}
+
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """A practice world's cfg (core/practice.py hook; sport.toml [devworld]); no scripted athlete in either, so an
+        official opponent never enters practice. none: the player's final alone (cfg.params alone); the sport's practice
+        NPC ([devworld.npc] name): a final of two seats, yours and the NPC's ("B", or "A" if yours is B), you bib 1
+        unless first = "opponent". No scene. core/practice.py sets the seed (1 000 000 + S)."""
+        import dataclasses
+        npc = (self.decl.get("devworld") or {}).get("npc")
+        npc = npc.get("name", "npc") if isinstance(npc, dict) else None
+        if scene:
+            raise Refused("scene: this sport takes none (first: you | opponent, with the practice partner)")
+        params = {k: v for k, v in (cfg.params or {}).items() if k != ALONE}
+        base = dict(sides=None, level=None, platform=None)            # no platform side (the field) in practice
+        if opponent == "none":
+            if first not in (None, "you"):
+                raise Refused("first: with opponent none you throw alone")
+            return dataclasses.replace(cfg, seats=(seat,), first=seat, params={**params, ALONE: True}, **base)
+        if npc is not None and opponent == npc:
+            if first not in (None, "you", "opponent"):
+                raise Refused("first must be you or opponent (who throws first in rounds 1-3)")
+            other = "A" if seat == "B" else "B"
+            return dataclasses.replace(cfg, format="duel", seats=(seat, other), first=other if first == "opponent"
+                                       else seat, params=params, **base)
+        raise Refused(f"opponent must be none{' or ' + npc if npc else ''}: an official opponent never enters practice")
 
 
 PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); every 1 ms a planned joint's motor torque "
