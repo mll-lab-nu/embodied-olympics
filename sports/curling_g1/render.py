@@ -2,10 +2,12 @@
 delivery's own MuJoCo model, delivery.py).
 
 Stones are mocap bodies placed at the simulated positions; the sheet (its houses and lines) is static geometry on the
-rink's ice, in a World Curling hall (scenery.py: five sheets, dividers and end boards, the rink's boards, stands with
-spectators, the roof's lamp rows, a scoreboard; the only text is "CURLING").
-The robot: the delivery's Unitree G1 (bodies/unitree_g1 via G1Body.mount, the players' level of detail "25k"; its
-torso in the event's blue, pearl-white shells, graphite joints), drawn only (no physics here). Between throws it
+rink's ice, in a championship venue (scenery.py: five sheets A-E with dividers and lettered end boards, the rink's
+boards, scoreboards over every sheet's ends, broadcast camera positions, the officials' table, stands with spectators,
+a lit truss ceiling; the only words are "CURLING").
+The robot: the delivery's Unitree G1 (bodies/unitree_g1 via G1Body.mount, the players' level of detail "25k"; a team
+top: the torso navy with chest stripes in both teams' colours, titanium shells, graphite joints), drawn only (no
+physics here). Between throws it
 stands ready on the ice at the left side of the sheet, level with the near house (READY_QPOS), outside both cameras'
 fields of view (tests). The replay videos also draw every delivery (Recorder: the robot's and the stone's poses from
 delivery.Delivery.run's frames), the robot in its slide pose with the stone in its hand.
@@ -156,16 +158,20 @@ def scene_xml(spectators: bool = False) -> str:
     return _robot(xml)
 
 
-ROBOT_LOOK = {"g1_m_metal": ("0.86 0.87 0.89 1", "0.55", "0.6"),          # pearl white shells
-              "g1_m_black": ("0.09 0.09 0.1 1", "0.4", "0.5")}           # graphite joints
-ROBOT_ACCENT = (0.05, 0.2, 0.55, 1.0)                                   # the torso: the event's blue (both teams'
-                                                                        # stones are thrown by the same robot)
+ROBOT_LOOK = {"g1_m_metal": ("0.6 0.615 0.64 1", "0.6", "0.7"),          # satin titanium shells
+              "g1_m_black": ("0.085 0.09 0.1 1", "0.4", "0.5")}         # graphite joints
+NAVY = "0.045 0.075 0.18 1"
+ROBOT_ACCENT = tuple(float(v) for v in NAVY.split())                    # the torso: a navy team top
+STRIPES = (("0.93 0.74 0.1 1", 0.262), ("0.8 0.07 0.09 1", 0.244))     # its chest stripes (colour, height on the
+                                                                        # torso): both teams' colours, the same robot
+                                                                        # throws both teams' stones
 
 
 def _robot(xml: str) -> str:
-    """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount), its torso in the
-    event's blue, the shells pearl white and the joints graphite with a satin sheen; its pelvis free (render states
-    pose it: READY_QPOS, or a delivery's frame); no motors, no self-collision pairs."""
+    """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount), a team top (the torso
+    navy with two thin chest stripes in the teams' colours, the maker's mark covered in navy), the shells satin
+    titanium and the joints graphite; its pelvis free (render states pose it: READY_QPOS, or a delivery's frame); no
+    motors, no self-collision pairs."""
     root = ET.fromstring(xml)
     DV.BODY.mount(root, "", (READY_XY[0], READY_XY[1], 0.0), READY_YAW, hand=None, arm="right", lod=ROBOT_LOD,
                   self_collision=False, accent=ROBOT_ACCENT)
@@ -176,6 +182,13 @@ def _robot(xml: str) -> str:
             mt.set("rgba", rgba)
             mt.set("specular", spec)
             mt.set("shininess", shine)
+    torso = next(b for b in root.iter("body") if b.get("name") == "torso_link")
+    for g in torso.findall("geom"):
+        if g.get("mesh") == "g1_logo_link":
+            g.set("rgba", NAVY)
+    for rgba, z in STRIPES:
+        ET.SubElement(torso, "geom", type="box", pos=f"0.083 0 {z}", size="0.014 0.093 0.006", rgba=rgba,
+                      contype="0", conaffinity="0", group="2", mass="0")
     return ET.tostring(root, encoding="unicode")
 
 
