@@ -56,7 +56,8 @@ def _adapter_env() -> dict:
 
 def install_key(entry, base_id: str) -> str:
     h = entry.record.get("harness") or {}
-    key = {"base": base_id, "adapter": ms.import_path(entry), "adapter_digest": (h.get("adapter") or {}).get("digest"),
+    key = {"format": 2,                                  # 2: the agent's home readable by any user (apptainer)
+           "base": base_id, "adapter": ms.import_path(entry), "adapter_digest": (h.get("adapter") or {}).get("digest"),
            "harness": h.get("name"), "version": h.get("version"), "model": entry.player.get("model"),
            "agent_kwargs": entry.player.get("agent_kwargs") or {}}
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
@@ -97,6 +98,11 @@ def installed_image(task, entry, seat: str, base_tag: str, run_dir: Path, log=pr
             st = ms.await_setup({seat: drv}, spec["setup_timeout_s"] + 120)[seat]
         finally:
             ms.stop(drv)
+        # the agent user's home (the harness lives there) readable by every user: on the node the seat runs as the
+        # job's user, not as the image's (a setuid runtime shows the image's owners as they are)
+        home = f"/home/{user}" if user and user != "root" else "/root"
+        dk.sh(["docker", "exec", "-u", "root", cid, "sh", "-c", f"chmod -R a+rX {home} /installed-agent 2>/dev/null; "
+               "true"], timeout=600)
         agent = st.get("agent") or {}
         from .harbor import pin  # noqa: PLC0415
         rec = {"base": base["id"], "base_ref": base_tag, "adapter": ms.import_path(entry),
