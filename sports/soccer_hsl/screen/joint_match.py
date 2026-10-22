@@ -131,7 +131,9 @@ def main(argv=None):
            "pso": w.pso_score() if w.pso else None, "refused": refused, "wall_s": round(time.time() - t0, 1),
            "falls": {t: sum(int(v.get("falls", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "penalties": {t: sum(int(v.get("penalties", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
-           "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"}}
+           "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
+           "offenses": {r: list(v.get("offenses", [])) for r, v in st.items()},
+           "kicks_A": dict(getattr(players.get("A"), "stats", {}) or {})}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:

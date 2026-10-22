@@ -1280,15 +1280,22 @@ class JointReference(Reference):
         return {"acts": [{"type": "joints", "q": [round(x, 5) for x in q], "entity": r} for r, q in rows.items()]}
 
     def play(self, c):
-        """The HTTP loop (core/client.py main calls it after start): control every step, perception apart."""
+        """The HTTP loop (core/client.py main calls it after start): `status` (GET, no images) every control step and
+        the batch of rows for the step after it; the cameras through a second client of the seat in a second thread
+        (one observation in flight; each client keeps its own request pacing)."""
         import threading
         import time as _time
+        seat_cls = type(c)
+        eye = seat_cls(c.base, c.seat)
         stop = threading.Event()
-        latest = {}
 
         def see():
             while not stop.is_set():
-                v = c.call("observe", {})
+                try:
+                    v = eye.call("observe", {})
+                except Exception:                    # a dropped connection: try again
+                    _time.sleep(0.5)
+                    continue
                 now = v.get("now") or {}
                 if now.get("done"):
                     break
@@ -1297,7 +1304,6 @@ class JointReference(Reference):
                     with self.lock:
                         if now.get("stoppages") == self.unit:
                             self.perceive(ob, now)
-                    latest["k"] = now.get("step")
                 else:
                     _time.sleep(0.2)
 
@@ -1306,17 +1312,20 @@ class JointReference(Reference):
         last_k = None
         try:
             while True:
-                now = c.call("status", {})
+                now = c.call("status")               # GET: the state without images
                 if now.get("done"):
                     return now
+                if now.get("http_status") or now.get("world") is None:
+                    _time.sleep(0.05)
+                    continue
                 if now.get("world") == "frozen":
                     if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
                         why, plan = self.review(now)
                         c.call("ready", {"why": why, "plan": plan})
-                    c.call("wait", {"dt": 0.02})
+                    _time.sleep(0.1)
                     continue
                 if now.get("step") == last_k:
-                    c.call("wait", {"dt": 0.02})
+                    _time.sleep(0.01)
                     continue
                 last_k = now.get("step")
                 view = {"state": now, "observation": {}}
@@ -1326,7 +1335,6 @@ class JointReference(Reference):
                 text = self.message(view)              # the team formats: pose and ball sighting every 0.2 s
                 if text:
                     c.call("say", {"text": text})
-                c.call("wait", {"dt": 0.02})
         finally:
             stop.set()
 
