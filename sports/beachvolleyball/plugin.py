@@ -44,7 +44,8 @@ OPEN = LOW.get("official", "skill") == "open"                # the low level is 
 if OPEN:                                                     # of 2026-10-18): its players' robots on an OpenArbiter
     DECL["spec"]["open_walker"] = LOW.get("walker", "falcon_legs")   # with this walker (FALCON on the legs only)
 PRACTICE_SEED0 = 1_000_000                                   # D1: practice seed S runs world seed 1 000 000 + S
-PRACTICE_OPPONENTS = {"none": None, "L1": 1}                 # sport.toml [devworld] opponents -> the scripted level
+PRACTICE_OPPONENTS = ("none", "npc", "self")                # sport.toml [devworld] opponents: never an official level
+                                                             # (decided 10-21: practice shows public content only)
 
 
 def _service_defaults():
@@ -729,10 +730,14 @@ class VolleySport:
         return {"reference": bp.Reference, "random": bp.Random, "open_reference": bp.OpenReference}
 
     # ------------------------------------------------------------------ the development world (D1, core/practice.py)
-    def practice_config(self, cfg, seat, opponent, seed, scene=None):
-        """The practice world's config: the single format (your side A against nothing but the launcher, or the
-        public scripted L1 as a black box), world seed PRACTICE_SEED0 + seed, the task's action level (the same
-        robots, arbiters and walker as your match's); a duel seat practises as side A of a single world."""
+    def practice_config(self, cfg, seat, opponent, seed, scene=None, first=None):
+        """The practice world's config: world seed PRACTICE_SEED0 + seed, the task's action level (the same robots,
+        arbiters and walker as your match's), never an official opponent (decided 10-21):
+          none  the single format: your side A alone with the ball launcher (the other pair parked)
+          npc   the duel's world: you on your side (a single seat: A), the practice partner (sport.toml [devworld.npc],
+                core/npc.py: a player program of its own in its own container) on the other, at the low level as a
+                duel's other seat (open robot control on both sides); `first`: you | opponent
+          self  format duel only: the duel's world, both sides yours; `first`: A | B"""
         from core.sport import MatchConfig
         if opponent not in PRACTICE_OPPONENTS:
             raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)}")
@@ -740,13 +745,33 @@ class VolleySport:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEED0})")
         if cfg.format not in ("single", "duel"):
             raise Refused("practice worlds are for the single and duel formats")
-        return MatchConfig(sport=cfg.sport, format="single", seats=("A",), seed=PRACTICE_SEED0 + seed, first="A",
-                           slowdown=cfg.slowdown, level=PRACTICE_OPPONENTS[opponent], action_level=cfg.action_level,
-                           play=cfg.play, params={**(cfg.params or {}), "practice": {"opponent": opponent}},
+        params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
+        me = seat if cfg.format == "duel" and seat in ("A", "B") else "A"
+        other = "B" if me == "A" else "A"
+        if opponent == "none":
+            if first not in (None, "you"):
+                raise Refused("first: the ball launcher always plays to you (opponent none)")
+            seats, side0, prac = ("A",), "A", {"opponent": "none"}
+        elif opponent == "npc":
+            side0 = {None: me, "you": me, "opponent": other}.get(first)
+            if side0 is None:
+                raise Refused("first must be you or opponent (opponent npc)")
+            seats, prac = ("A", "B"), {"opponent": "npc", "seat": me, "npc": other}
+        else:
+            if cfg.format != "duel":
+                raise Refused("opponent self: format duel only (both sides yours)")
+            side0 = first or "A"
+            if side0 not in ("A", "B"):
+                raise Refused("first must be A or B (opponent self)")
+            seats, prac = ("A", "B"), {"opponent": "self"}
+        return MatchConfig(sport=cfg.sport, format="single" if len(seats) == 1 else "duel", seats=seats,
+                           seed=PRACTICE_SEED0 + seed, first=side0, slowdown=cfg.slowdown, level=None,
+                           action_level=cfg.action_level, play=cfg.play, params={**params, "practice": prac},
                            renderer=cfg.renderer)
 
     def practice_seats(self, cfg_practice, seat):
-        return ("A",)
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        return {"npc": (pr.get("seat"),), "self": ("A", "B")}.get(pr.get("opponent"), ("A",))
 
     def practice_set(self, match, seat, body):
         """/set (opponent "none" only): the launcher. {"launch": {"p": [x, y, z], "v": [vx, vy, vz]}}: a ball in flight
@@ -784,9 +809,9 @@ class VolleySport:
             return
         if set(scene) - {"robots"} or not isinstance(scene.get("robots"), dict):
             raise Refused('scene is {"robots": {"1": [x, y, yaw], ...}}')
-        mine, h = match.robots_of("A"), match.half[match.order[0]]
+        mine, h = match.robots_of(seat), match.half[match.cfg.side_of(seat)]
         for e, xyz in scene["robots"].items():
-            if e not in match.entities("A"):
+            if e not in match.entities(seat):
                 raise Refused(f"no robot {e!r} of yours")
             x, y, yaw = numbers(xyz, f"robot {e}")
             if x * h < 0.3 or abs(x) > AREA[0] or abs(y) > AREA[1]:

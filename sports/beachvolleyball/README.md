@@ -34,10 +34,11 @@ robot control since 2026-10-18: `[modes.low] official = "open"`): the players' r
 the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
 `plan`, `walk_plan` (walking rows `v`; a goal is refused) and `release`; no skill is given (no `hit`, no kick, no
 walking to a goal, no toss: the server's arm tosses the ball off its palm). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded
-(`final.json` `walker_usage`), not scored. Toolkit (`seat/toolkit.toml` 3.0.0): the robot model, the robot library's
+(`final.json` `walker_usage`), not scored. Toolkit (`seat/toolkit.toml`): the robot model, the robot library's
 code, FALCON (of the walking policies only its files), the IK library, robot-only physics (`seat/lib/robot_sim.py`)
-and the practice service's client (`seat/lib/practice.py`; the practice worlds, D1: a ball launcher, launch only, run
-next to the simulator, not in the seat). The practice sandbox and the practice service hold the public files only:
+and the practice service's client (`seat/lib/practice.py`; the practice worlds, D1, run next to the simulator, not in
+the seat: a ball launcher (opponent `none`), the practice partner (`npc`, below) or, in format duel, both sides
+(`self`); never the scripted pairs). The practice sandbox and the practice service hold the public files only:
 `plan.py`, `navigate.py`, `tactics.py` and `b9.py` are private (`[package]`). A `hit` of the player's own is an
 optional diagnostic, evaluated after the match on hidden requests and with our reference strategy (`lowlevel/`, not
 scored). The oracle is `OpenReference` (it walks by its own navigation copy and hits by our reference skill). B9
@@ -62,6 +63,8 @@ scored). The oracle is `OpenReference` (it walks by its own navigation copy and 
 | `seat/` | modes | the toolkit manifest, the robot model, robot-only physics, the practice service's client |
 | `lowlevel/` | modes | the evaluator hooks, the reference and boundary skills, the API test's cases |
 | `builtin_players.py` | built-in players | `Reference` (camera-only; carries copies of plan.py, navigate.py and tactics.py; at the low level the same play through the arbiter's commands, walking by its own navigation copy, or an evaluated hit), `OpenReference` (the low level's oracle: its hits by our reference skill in its own process), `Random` |
+| `npc/` | practice | the practice partner (`[devworld.npc]`, the black-box practice NPC): a low-level player of its own in its own container (`partner.py` tactics, `partner_eyes.py` the ball in its tiles and its flight fit, `partner_body.py` its arm kinematics, toss and swings, `partner_strokes.json` its swings measured in the physics); imports none of the private files; never in the sim, the seat or the practice tree |
+| `screen/` | screening | `hooks.py` (step 4's variants), `npc_hooks.py` (the practice partner's strength check), `npc_tables.py` + `npc_recipes.json` (the partner's swings measured offline into `npc/partner_strokes.json`) |
 | `b9.py`, `grade.py`, `tests/`, `golden/` | | B9; reward fields; one test per exploit and B9; golden replays |
 
 Run everything: `PYTHON=python3.12 tools/check beachvolleyball` (MuJoCo 3.3.7, as the simulator image).

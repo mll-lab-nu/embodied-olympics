@@ -62,9 +62,9 @@ name = "practice_client"
 kind = "library"
 file = "/opt/ro/lib/practice.py"
 source = "seat/lib/practice.py"
-sha256 = "4591a88edb08fa8d8214426b56def3c6deb222381c6532537c1086c2550a2028"
-version = "3.0.0"
-api = ["Practice(seed, opponent='none' | 'L1', scene): a practice world in the practice service (http://practice:8100/: the match's own world and physics, world seed 1 000 000 + seed)", "launch(p, v): the ball launcher (opponent 'none')", "act(cmd): your match's low-level actions, sent with the next step", "step(n) -> now, results, stoppages, done", "state(entity), observe(): what a match observes (no ball or palm coordinates)", "close()"]
+sha256 = "4adbe809b872c233eb1ea139221d46dad49ebb23ec30cb6445e426737661024f"
+version = "3.1.0"
+api = ["Practice(seed, opponent='none' | 'npc' | 'self', scene, first): a practice world in the practice service (http://practice:8100/: the match's own world and physics, world seed 1 000 000 + seed)", "launch(p, v): the ball launcher (opponent 'none')", "act(cmd, seat=None): your match's low-level actions, sent with the next step (seat: opponent self)", "step(n) -> now, results, stoppages, done", "state(entity), observe(): what a match observes (no ball or palm coordinates)", "close()"]
 [[tools]]
 name = "robot_sim"
 kind = "library"
