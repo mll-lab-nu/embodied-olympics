@@ -300,10 +300,30 @@ class BilliardsMatch(MatchBase):
                 why = why or str(exc)
         if plan is None:
             return {"contact": False, "bridge": bridge, "infeasible": why}
-        st = stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
-                       kd=plan.get("kd"), tau=plan.get("tau"), grip_m=plan.get("grip_m"),
-                       ext_m=plan.get("ext_m", 0.0), controller=plan.get("controller"))
-        return dict(st, bridge=bridge, stance=plan["stance"])
+        if dec.get("rehearse"):                              # the BOSS: its stroke rehearsed on the true table first,
+            plan = self.corrected(pos, d, bridge, plan)      # the measured miss taken off the request
+        return dict(platform_stroke(pos, bridge, plan), bridge=bridge, stance=plan["stance"])
+
+    def corrected(self, pos: dict, d: dict, bridge: str, plan: dict) -> dict:
+        """The BOSS's privilege: a dry run of the platform's stroke (a fresh plan, so the real one's controller is
+        untouched) measures the cue at contact; the request is moved by the miss (aim, speed, tip offset) and planned
+        again; the original plan when the dry run makes no contact or the corrected one is infeasible."""
+        import skill
+        a, b = d.get("spin_x", 0.0), d.get("spin_y", 0.0)
+        st = platform_stroke(pos, bridge, skill.plan(pos, d["aim_deg"], d["speed"], a, b, bridge))
+        if not st.get("contact"):
+            return plan
+        miss = (st["phi"] - d["aim_deg"] + 180.0) % 360.0 - 180.0
+        a2, b2 = 2 * a - st["a"], 2 * b - st["b"]
+        r = math.hypot(a2, b2)
+        if r > 0.45:
+            a2, b2 = a2 * 0.45 / r, b2 * 0.45 / r
+        d2 = dict(d, aim_deg=(d["aim_deg"] - miss) % 360.0, spin_x=a2, spin_y=b2,
+                  speed=min(d["speed"] ** 2 / max(st["V0"], 1e-3), skill.max_speed(pos, d["aim_deg"], bridge)))
+        try:
+            return self.planned(pos, d2, bridge)
+        except skill.Infeasible:
+            return plan
 
     def apply(self, seat, cmd):
         g = self.g
@@ -825,6 +845,13 @@ def robot_spec() -> dict:
                     "compact_columns": {"codec": "/opt/robot/stroke_codec.py (encode / decode)",
                                         "grid": dict(Z.SCALES)}},
     }
+
+
+def platform_stroke(pos: dict, bridge: str, plan: dict) -> dict:
+    """stage.run of one of the platform skill's plans (skill.plan)."""
+    return stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"), kd=plan.get("kd"),
+                     tau=plan.get("tau"), grip_m=plan.get("grip_m"), ext_m=plan.get("ext_m", 0.0),
+                     controller=plan.get("controller"))
 
 
 class Billiards:

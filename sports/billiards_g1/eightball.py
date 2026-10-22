@@ -75,15 +75,18 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
     # longer levels (the code paths stay, unused). A larger aiming error lets the greedy player win (about 0.3 degrees).
     # After the step-5 fixes (every stroke judged by the rules and its own scatter) level 1 at 0.2 degrees lost about
     # half its racks to the greedy player reading the true positions (52 %, 200 racks); at 0.15 degrees 38.5 %.
-    # billiards_g1 (calibration 10-22, 40 racks a level against the reference player): the robot's own error weighs on
-    # both sides, and billiards' level 1 (0.15 degrees) beat the reference (58 %), level 2 (0.2) less than level 1, so
-    # level 1 aims coarser (0.35) and the levels order by their aim.
-    1: {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base", "position": False},
-    2: {"aim_sigma_deg": 0.2, "speed_err": 0.03, "select": "plan", "search": "base"},
-    3: {"aim_sigma_deg": 0.1, "speed_err": 0.03, "select": "plan", "search": "wide"},
+    # billiards_g1 (calibration 10-22, ~40 racks a level against the reference player): the robot's own error weighs on
+    # both sides and flattens billiards' levels (round 1: the reference won 38-42 % at level 1 (0.15 degrees); round 2
+    # at 0.35 degrees 50-54 %), so the levels are spread: level 1 aims coarsely and plays no safety planning (a firm hit
+    # on its nearest ball when it has no pot), level 2 plays position, level 3 aims finely and searches widely.
+    1: {"aim_sigma_deg": 0.6, "speed_err": 0.05, "select": "plan", "search": "base", "position": False,
+        "safety": "simple"},
+    2: {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base"},
+    3: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "wide"},
     # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in the player's own top camera image
     # (PERCEIVE) and the robot strokes at the table they perceive; level 4 is the BOSS, privileged: the true positions,
-    # the platform's stroke on the true table, the wide search and a finer aim.
+    # the platform's stroke on the true table, the wide search, a finer aim, and its stroke rehearsed first (the
+    # platform's skill on the true table: the measured miss is taken off the request before the real stroke).
     4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True},
 }
 PERCEIVE = None   # billiards_g1: f(true positions) -> the positions a peer perceives in its top camera image (plugin.py)
@@ -205,7 +208,8 @@ def still(pos: dict) -> dict:
 
 def logged(dec: dict) -> dict:
     """A decision as the logs keep it: a low-level stroke's rows by their count and digest, not in full."""
-    out = {kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in dec.items() if kk not in ("plan", "view")}
+    out = {kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in dec.items()
+           if kk not in ("plan", "view", "rehearse")}
     if "plan" in dec:
         raw = repr(dec["plan"]).encode()
         out["plan"] = {"rows": len(dec["plan"].get("rows") or []), "sha256": hashlib.sha256(raw).hexdigest()[:16]}
@@ -1165,6 +1169,8 @@ class Match:
             d = opponent_decision(view, 1, self.level, np.random.default_rng([self.seed, 104729, self.g.k]))
             if view is not self.g:                           # a peer: its stroke is planned on the table it sees,
                 d = self.legal(dict(d, view=dict(view.pos)))   # and a placement or call its eyes got wrong falls back
+            elif LEVELS[self.level].get("boss"):
+                d = dict(d, rehearse=True)                   # the BOSS rehearses its stroke (plugin.execute)
             recs.append(self.g.shoot(1, d))
             voids = voids + 1 if recs[-1].get("void") else 0       # a void shot: a new draw next time (k advanced)
             if voids > self.MAX_VOIDS:
