@@ -16,13 +16,19 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import scripted  # noqa: E402
-from baselines import Fixed  # noqa: E402
 from reference_check import rallies, services, tallied  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
+
+
+class Idle:
+    """Side A's seat: nothing (its robots are the second pair's)."""
+
+    def act(self, view):
+        return None
 
 
 def match(mine: int, theirs: int, seed: int) -> dict:
@@ -46,7 +52,7 @@ def match(mine: int, theirs: int, seed: int) -> dict:
         return m
     sport.build = with_ours
     with tempfile.TemporaryDirectory() as tmp:
-        r = local.play(sport, cfg, {"A": Fixed(None, "A")}, data=tmp, plugin=PLUGIN, render=False)
+        r = local.play(sport, cfg, {"A": Idle()}, data=tmp, plugin=PLUGIN, render=False)
     m = built[-1]
     return {"mine": mine, "theirs": theirs, "seed": seed, "score": {s: sum(p["winner"] == s for p in m.points)
                                                                     for s in ("A", "scripted")},

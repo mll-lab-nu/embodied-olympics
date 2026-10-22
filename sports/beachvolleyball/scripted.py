@@ -1,9 +1,13 @@
-"""The scripted pair of the single format (levels 1-3): two robots that read the ball's true state (they are part of
-the world) and play it through the same planner as the players' high level (plan.py). A level is how late they react,
-how well they judge the ball (read_m: their reading of its position, 4 x that of its velocity per second) and the wind
-(wind_m_s: off by about that for the match), how far off they aim, how many touches they play (touches: a beginner
-plays every ball straight back over; L2 and L3 pass to the partner, who attacks) and whether they serve at the
-receiver that has returned their services worse (target: L2, L3).
+"""The scripted pair of the single format (levels 1-3, peers: information-equivalent to a player): two robots that
+see the ball as a player's cameras do (peer.py Eyes: its true position plus noise fitted to the camera reference's
+perception, 50 Hz, the camera latency, filtered by their own least-squares fit of its flight; the wind read off the
+windsocks and measured by the ball's flights; never the other side's robots: the receivers where the rules put them),
+command their robots through the same arbiter as a player's (rows of joint targets) and plan through the platform's
+planner (plan.py, previews on their own robots). A level is how noisy their sight is (eyes: a scale of the fitted
+noise, 1 the camera reference's), how late they react, how far off they aim, how many touches they play (touches: a
+beginner plays every ball straight back over; L2 and L3 pass to the partner, who attacks) and whether they serve at
+the receiver that has returned their services worse (target: L2, L3). The upper bound (b9.py) and the BOSS (boss.py)
+read the true state instead (no eyes: read_m, wind_m_s).
 
 They receive with a block (a still straight arm, its wrist on its stop: plan.py), its normal for a pass to the
 partner's spot SET or, a level of one touch, back over the net (tactics.Flight.block_aim), standing where the arm meets
@@ -38,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+import peer
 import plan as P
 import referee as REF
 import strokes as S
@@ -48,6 +53,7 @@ from referee import in_service_flight
 from tactics import COLS, Flight
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
+RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
 LEGS = "runner"                # every level's legs (world.py World.give: the platform's running policy, runner/; or
                                # "falcon_legs", FALCON on the legs only, the players' walker): one setting for all
 SERVE_LEGS = "falcon"          # the server's legs in the rallies it serves (prepare): FALCON, which stands still (the
@@ -56,14 +62,16 @@ PLAN_LEAD = 20                 # control steps from a play's snapshot to its eff
                                # of wall time at x20 for its plans, measured: Team.timing)
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
 
-# L1, a beginner: slow (1.0 s), misjudges the ball (3 cm) and the wind, aims loose, serves high, short and in the
-# middle, plays every ball straight back. target: serves at the receiver that returns them worse.
-LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "read_m": 0.03, "wind_m_s": 1.0, "serve_x": (3.6, 4.6),
+# L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
+# and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse.
+LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.6, 4.6),
               "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": LEGS},
-          2: {"react": 15, "aim_m": 1.2, "touches": 2, "read_m": 0.02, "wind_m_s": 0.5, "serve_x": (3.6, 5.6),
+          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (3.6, 5.6),
               "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": LEGS},
-          3: {"react": 15, "aim_m": 0.6, "touches": 2, "read_m": 0.0, "wind_m_s": 0.2, "serve_x": (3.6, 5.6),
+          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (3.6, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": LEGS}}
+LATENCY = 6                                            # control steps: a look usable this late (sport.toml
+                                                       # [observation] latency_steps: a player's frames)
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
 BOSS = 4                                               # the BOSS's level (boss.py: non-peer, the strongest; team())
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
@@ -123,8 +131,14 @@ class Team:
                        "inline": 0}                     # (adopted)
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
         self.g = stream(match.cfg, f"scripted/{level}")
-        wind = match.W.wind[:2] + self.g.normal(0, self.tech["wind_m_s"], 2)   # its reading of the wind
-        self.flight = Flight(match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}, wind)
+        ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
+        if self.tech.get("eyes"):                       # a peer: its sight and its wind (peer.Eyes)
+            self.flight = Flight(ball)
+            self.eyes = peer.Eyes(self.flight, self.tech["eyes"], stream(match.cfg, f"eyes/{level}"), match.W.wind,
+                                  LATENCY)
+        else:                                           # the truth (read_m, wind_m_s off it)
+            self.flight = Flight(ball, match.W.wind[:2] + self.g.normal(0, self.tech["wind_m_s"], 2))
+            self.eyes = None
         self.stand = match.robot_spec["walking"]["stand_trunk_m"]
         self.misses, self.served_to = {}, None   # the receivers' services not returned (the serves won), whose
         self.serve_err, self.aimed = {}, None    # half -> our services' landing (x, y) past their aim (half the
@@ -158,9 +172,11 @@ class Team:
         """The pair's part of control step k (Volley.control, before the world steps): lead 0, its play at once; else,
         while no play is being planned, its play if it plans nothing (its commands into rows due at k + 1), or the
         play of step k + lead planned in the pair's thread from a snapshot now (think)."""
+        m = self.m
+        if self.eyes is not None and not m.k % peer.EVERY and (self.planning or not self.lead):
+            self.look()
         if not self.lead:
             return self.play()
-        m = self.m
         if not self.planning or self.job is not None or m.k <= self.done:
             return
         saved, self.outbox, self.defer = self.memory(), [], True
@@ -199,6 +215,8 @@ class Team:
         other = object.__new__(type(self))
         other.__dict__.update(saved)
         other.m, other.lead, other.outbox, other.defer, other.passed = ahead, self.lead, [], False, gate
+        if other.eyes is not None:                      # (its previews fly a ball in its own reading of the wind)
+            ahead.W.wind = other.flight.wind.copy()
         other.play()
         return ({k: v for k, v in other.__dict__.items() if k not in VOLATILE}, other.outbox,
                 time.perf_counter() - t0)
@@ -231,7 +249,7 @@ class Team:
         why = [w for i, c in row.get("cmds", []) if (w := self.m.W.command(int(i), c))]
         j = self.job
         if j is not None and j.get("row") is not None and row.get("job") == j["id"]:
-            self.__dict__.update(j["state"])
+            self.__dict__.update({k: v for k, v in j["state"].items() if k != "eyes"})   # (its looks: the world's)
             self.job, self.done = None, self.m.k
             self.timing["jobs"] += 1
             if row.get("late_steps"):
@@ -290,6 +308,8 @@ class Team:
         if hits >= 3:
             return
         ball = self.see()
+        if ball is None:                                         # (nothing seen of this flight yet)
+            return
         path = self.flight.path(*ball)
         nxt = hits + 1 if r.owner == h else 1
         if not self.coming(path, h):                     # going (or gone) to the other half: not ours to play
@@ -301,9 +321,29 @@ class Team:
             self.plan_block(path, h, nxt, last)
 
     def see(self):
-        """The ball as the pair judges it now: (position, velocity), its reading off by read_m (per look)."""
+        """The ball as the pair judges it now: (position, velocity) by its sight (a peer), or the truth off by read_m
+        (per look); None if it has not seen this flight yet."""
+        if self.eyes is not None:
+            return self.eyes.state(float(self.m.W.data.time))
         b, e = self.m.W.ball, self.tech["read_m"]
         return b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3)
+
+    def look(self):
+        """(The world's thread, every peer.EVERY steps.) A peer's look at the ball in flight (peer.Eyes.look)."""
+        m, b = self.m, self.m.W.ball
+        if b.held is not None:
+            return
+        r, t = m.rally, float(m.W.data.time)
+        self.eyes.look(t, b.p, m.side_of_robot(self.robots[0]), t - (r.last["t"] if r.last else r.whistle_t))
+
+    def receivers(self, i) -> list:
+        """The other side's robots and where they stand: a peer's, where the rules put them at the service (plugin
+        RECEIVERS_X, RECEIVERS_Y); else their true places."""
+        them = [k for k in range(4) if self.m.team[k] != self.m.team[i]]
+        if self.eyes is None:
+            return [(k, self.pos(k)) for k in them]
+        h = -self.m.side_of_robot(i)
+        return [(k, (h * RECEIVERS[0], y)) for k, y in zip(them, (-RECEIVERS[1], RECEIVERS[1]))]
 
     def away(self, h):
         """The ball going (or gone) to the other half: not ours to play; after our touch both go back to defend."""
@@ -531,14 +571,16 @@ class Team:
     def strike(self) -> bool:
         """The attack's stroke (stroke), once its robot stands at its stance; whether the attack is over (made, or the
         ball past)."""
-        a, b = self.attack, self.m.W.ball
+        a = self.attack
         st = self.m.W.robot_state(a["who"])
         if not self.gate("strike", math.hypot(st["x"] - a["stand"][0], st["y"] - a["stand"][1]) <= 0.08 and
                          math.hypot(st["vx"], st["vy"]) <= 0.1 and not self.m.k % 3):      # (a look every 30 ms)
             return False
         self.plans("strike")
-        got = self.stroke(a["who"], self.flight.path(b.p, b.v), a["target"], self.over(a["h"]), P.LEAD,
-                          (b.p.copy(), b.v.copy()))
+        ball = self.see()
+        if ball is None:
+            return False
+        got = self.stroke(a["who"], self.flight.path(*ball), a["target"], self.over(a["h"]), P.LEAD, ball)
         if got is None:
             return False
         self.attack = None
@@ -667,14 +709,13 @@ class Team:
     def serve_aim(self, i, h) -> np.ndarray:
         """Where our service from half h should come down (the level's spread, at the worse receiver: target), and
         which receiver it is served to (served_to)."""
-        m = self.m
         tx = -h * float(self.g.uniform(*self.tech["serve_x"])) + float(self.g.normal(0, self.tech["serve_aim_m"]))
         y0 = float(self.g.uniform(-self.tech["serve_y"], self.tech["serve_y"]))
-        them = [k for k in range(4) if m.team[k] != m.team[i]]
-        if self.tech.get("target") and len(set(self.misses.get(k, 0) for k in them)) > 1:   # at the worse receiver
-            y0 = float(np.clip(self.pos(max(them, key=lambda k: self.misses.get(k, 0)))[1], -self.tech["serve_y"],
+        them = self.receivers(i)
+        if self.tech.get("target") and len(set(self.misses.get(k, 0) for k, _ in them)) > 1:   # at the worse receiver
+            y0 = float(np.clip(max(them, key=lambda x: self.misses.get(x[0], 0))[1][1], -self.tech["serve_y"],
                                self.tech["serve_y"]))
-        self.served_to = min(them, key=lambda k: math.hypot(self.pos(k)[0] - tx, self.pos(k)[1] - y0))
+        self.served_to = min(them, key=lambda x: math.hypot(x[1][0] - tx, x[1][1] - y0))[0]
         ty = float(np.clip(y0 + self.g.normal(0, self.tech["serve_aim_m"]), -HALF_W + 0.2, HALF_W - 0.2))
         return np.array([tx, ty])
 
@@ -800,11 +841,11 @@ class Team:
     def watch(self, over=False):
         """Our service in flight: its last state; once it is played or down, half its landing's error past the aim
         more into serve_err."""
-        r, b = self.m.rally, self.m.W.ball
+        r = self.m.rally
         if not self.aimed:
             return
         if not over and in_service_flight(r) and r.last["robot"] in self.robots:
-            self.seen = (b.p.copy(), b.v.copy())
+            self.seen = self.see() or self.seen
             return
         if self.seen:
             h, aim = self.aimed
