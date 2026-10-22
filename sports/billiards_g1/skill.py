@@ -578,11 +578,12 @@ def elevation(xi_g: float, support_z: float, preload: float = 0.001, bridge: str
 
 
 def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_nom: float = 0.003, iters: int = 150,
-                ext_m: float = 0.0):
+                ext_m: float = 0.0, lean=None):
     """The address posture for the cue line (c, u) with the stance free: the right foot flat on the floor, the left
     foot where CARRY has it relative to the right, the centre of mass 4.5 cm ahead of their midpoint, the dome xi_a
-    and the groove xi_g behind c on the line (the groove's V opening upwards), every pair CLEAR apart; from q_seed.
-    Returns (q, info: task residual, closest pair, the worst target error (m), the stance)."""
+    and the groove xi_g behind c on the line (the groove's V opening upwards), every pair CLEAR apart; lean: (waist
+    pitch, weight) to lean the torso forward, or None; from q_seed. Returns (q, info: task residual, closest pair, the
+    worst target error (m), the stance)."""
     K = kin(bridge, grip_m, ext_m)
     _, o_lr, R_lr, z0 = carry_feet(bridge, grip_m, ext_m)
     Ru = ST._rot_from_x(u)
@@ -592,6 +593,8 @@ def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_n
     tasks = [("foot_flat", z0, None, (), 10.0), ("feet_rel", o_lr, R_lr, (), 10.0), ("com_feet", 0.045, None, (), 3.0),
              ("cue_dome", c - xi_a * u, Ru, (0,), 3.0), ("groove", c - xi_g * u, Ru, (0, 2), 3.0),
              ("imu_in_pelvis", None, np.eye(3), (2,), 0.5)]              # the pelvis about level
+    if lean:                                          # a player's stance: the torso leaning forward
+        tasks.append(("joints", {14: lean[0]}, None, (), lean[1]))
     q, info = K.fit(q_seed, tasks, q_nom=np.asarray(q_seed)[K.qadr], w_nom=w_nom, lo=lo, hi=hi, iters=iters)
     K.set(q)
     info["error"] = max(float(np.linalg.norm(K.pose("cue_dome")[0] - (c - xi_a * u))),
@@ -1519,6 +1522,10 @@ REACH = {   # families: (extender m, grip m, support, groove distances in fittin
 }
 RAIL_V_Y = -0.025                                  # m: the hand's V on the rail top, from the cushion's nose (design)
 REACH_FILE = HERE / "reach_{}.npz"
+TEMPLATE_KEYS = ("grip", "xi_g", "theta", "v_bound", "ext", "xi_b", "lean")   # a template's numbers (the npz's meta)
+STANCE_LEAN = (0.25, 0.3)                          # (rad, weight): the address leans the torso forward (waist pitch;
+                                                   # a template that cannot is fitted upright); the head lower still,
+                                                   # over the cue line, puts the torso in the stroking arm's way
 REF_BALL = (3.0, 3.0)
 XI_A, XI_F = 0.04, -0.15
 SUPPORT_Z = {"cloth": ST.CLOTH_Z, "rail": ST.RAIL_TOP}
@@ -1585,7 +1592,14 @@ def design_shot(xi_g: float, theta: float, design):
 
 def _template(bridge, grip_m, xi_g, support, seeds, ext_m=0.0, design=None):
     """Fit one template from the seeds (kin qpos), at the design shot (REACH); the best by the stroke's speed bound
-    among the clean ones that pass template_ok there."""
+    among the clean ones that pass template_ok there: leaning (STANCE_LEAN) if any does, else upright."""
+    for lean in (STANCE_LEAN, None):
+        t = _template_at(bridge, grip_m, xi_g, support, seeds, ext_m, design, lean)
+        if isinstance(t, dict) or lean is None:
+            return t
+
+
+def _template_at(bridge, grip_m, xi_g, support, seeds, ext_m, design, lean):
     th = elevation(xi_g, SUPPORT_Z[support], bridge=bridge)
     c, u, _, _ = shot_frame(REF_BALL, 0.0, th)
     xi = (XI_A, xi_g, min(max(xi_g - 0.05, XI_A + 0.05), xi_g - 0.02), XI_F)    # the tip 2 cm ahead of the groove
@@ -1596,7 +1610,7 @@ def _template(bridge, grip_m, xi_g, support, seeds, ext_m=0.0, design=None):
     try:
         K.place_table(*(shot or (None,)))
         for q0 in seeds:
-            q, info = fit_address(bridge, grip_m, c, u, XI_A, xi_g, q0, iters=400, ext_m=ext_m)
+            q, info = fit_address(bridge, grip_m, c, u, XI_A, xi_g, q0, iters=400, ext_m=ext_m, lean=lean)
             if info["error"] > 0.002 or info["clear"] < 0.004 or info["clear_world"] < 0.004:
                 continue
             pq = path_quality(bridge, grip_m, c, u, q, xi, ext_m=ext_m)
@@ -1619,6 +1633,7 @@ def _template(bridge, grip_m, xi_g, support, seeds, ext_m=0.0, design=None):
         clouds.append(_cloud_of(K, qq, kd, c, xi[2]))
     pts, rad, kind, front = (np.concatenate(z) for z in zip(*clouds))
     t = {"grip": grip_m, "ext": ext_m, "xi_g": xi_g, "xi_b": xi[2], "support": support, "theta": th,
+         "lean": lean[0] if lean else 0.0,
          "v_bound": pq["v_bound"], "rates": pq["rates"], "q": q - np.r_[c, np.zeros(K.m.nq - 3)],
          "stance": np.array(st) - np.r_[c[:2], 0.0], "pts": pts - c, "rad": rad, "kind": kind, "front": front}
     why = None if shot is None else template_ok(t, {"cue": shot[0]}, shot[1])
@@ -1677,7 +1692,7 @@ def build_reach(bridge: str, log=print) -> list:
 
 def save_reach(bridge: str, out: list) -> None:
     """Store templates as the reach model of a bridge (REACH_FILE)."""
-    keys = ("grip", "xi_g", "theta", "v_bound", "ext", "xi_b")
+    keys = TEMPLATE_KEYS
     np.savez_compressed(str(REACH_FILE).format(bridge), meta=np.array([[t[k] for k in keys] for t in out]),
                         support=np.array([t["support"] for t in out]),
                         **{f"{k}_{i}": (t[k].astype(np.float32) if k in ("pts", "rad") else
@@ -1695,7 +1710,7 @@ def reach(bridge: str) -> list:
         return []
     out = []
     for i, (row, sup) in enumerate(zip(z["meta"], z["support"])):
-        t = dict(zip(("grip", "xi_g", "theta", "v_bound", "ext", "xi_b"), (float(v) for v in row)), support=str(sup))
+        t = dict(zip(TEMPLATE_KEYS, (float(v) for v in row)), support=str(sup))
         t.update({k: z[f"{k}_{i}"] for k in ("q", "stance", "pts", "rad", "kind", "front")})
         out.append(t)
     return out
@@ -1794,7 +1809,8 @@ def plan_reach(pos: dict, phi: float, V: float, a: float, b: float, bridge: str,
         c, u, _, _ = shot_frame(pos["cue"], phi_aim, theta, a, b_aim)
         K = kin(bridge, g, ext)
         K.place_balls(pos)
-        q, info = fit_address(bridge, g, c, u, XI_A, xg, placed(t, c, phi_aim, K.m.nq), ext_m=ext)
+        q, info = fit_address(bridge, g, c, u, XI_A, xg, placed(t, c, phi_aim, K.m.nq), ext_m=ext,
+                              lean=(t["lean"], STANCE_LEAN[1]) if t.get("lean") else None)
         if info["error"] > 0.002 or info["feet"] > 0.003 or info["clear"] < 0.004 or info["clear_world"] < 0.003:
             why = (f"refit: error {info['error'] * 1000:.1f} mm, feet {info['feet'] * 1000:.1f} mm, clearance "
                    f"{info['clear_world'] * 1000:.1f} mm")
