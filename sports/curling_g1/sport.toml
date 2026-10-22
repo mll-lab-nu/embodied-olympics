@@ -7,6 +7,8 @@
 # open robot control ([modes.low] official = "open": the program sends its own deliver commands; no skill in the loop).
 # curling_g1-6 (2026-10-21, scripted opponents and rules review): levels 2 and 3 play centre guards without the hammer (the takeout-only program won
 # ~46% of level 2), level 4 is the BOSS (boss.py, deviation D11); official levels 2-4.
+# curling_g1-7 (2026-10-22): Engineer-only release (the platform skill private, no high tasks); the duel clock 2400 s
+# (D13); the reference check on 120 seeds per level.
 # 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
 # Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 # Design: progress/reports/14-curling-g1-impl/design.md.
@@ -22,7 +24,7 @@ name = "curling_g1"
 title = "Curling (G1)"
 summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and a Unitree G1 robot delivers every one of its stones, sliding from the hack and letting go at the release line: at the high level you choose each release (speed, direction, spin) and the platform's skill makes the robot deliver it, at the low level you program the robot's delivery (push-off and upper-body joint targets); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
 protocol = "turn"
-revision = "curling_g1-6"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
+revision = "curling_g1-7"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
 physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release line, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -421,7 +423,8 @@ range = [0, 1]
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "refcheck:reference_match"    # the built-in reference against the scripted team, truth or camera perception
-seeds = 40                            # per official level (truth)
+seeds = 120                           # per official level (truth): 40 seeds put L2 below L3 by chance (29 vs 31 at
+                                      # curling_g1-6) though 400 seeds give 85 % vs 74 % (40 matches: SE ~2.7 wins)
 camera_seeds = 40                     # the camera reference at the lowest official level
 
 [[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-program-lowlevel-standard)
