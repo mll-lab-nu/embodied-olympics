@@ -74,7 +74,8 @@ def kind_of(cfg) -> str:
 def level_of(cfg) -> int:
     """The course level: duel and race always fly level 2 (race.DUEL_LEVEL); racing and match the task's (1-3)."""
     if kind_of(cfg) in ("duel", "race"):
-        return R.DUEL_LEVEL
+        pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
+        return int(pr["level"]) if pr.get("level") in R.LEVELS else R.DUEL_LEVEL   # a practice world: its scene level
     lv = int(cfg.level or 1)
     if lv not in R.LEVELS:
         raise ValueError("level must be 1, 2 or 3")
@@ -591,34 +592,67 @@ class DroneSport:
 
     # ------------------------------------------------------------------ development world (D1, core/practice.py)
     def practice_config(self, cfg, seat, opponent, seed, scene):
-        """The practice world of any drone task: a solo time trial (format racing, seat A; no opponent: "none") on a
-        circuit of the public generator (race.course) with the world seed PRACTICE_SEED0 + S, S in [0, 1 000 000):
-        disjoint from the hidden official seeds (six digits, core/seeds.py SEED_RANGE), the public ones (1-3) and the
-        training ground's fixed circuits. The circuit level is the task's (racing / match: RCB_LEVEL; duel / race: 2)
-        unless scene {"level": 1 | 2 | 3} picks another level of the same generator (gates, wind and gusts, shutters,
-        panels). Rounds as in the match: 3 qualifying rounds (each a new round: wind, gusts and shutter phases change),
-        then the world is over (/new)."""
-        if opponent not in (None, "none"):
-            raise Refused("drone practice is a solo time trial: opponent \"none\" only")
+        """The practice world of a drone task, on a circuit of the public generator (race.course) with the world seed
+        PRACTICE_SEED0 + S, S in [0, 1 000 000): disjoint from the hidden official seeds (six digits, core/seeds.py
+        SEED_RANGE), the public ones (1-3) and the training ground's fixed circuits. The circuit level is the task's
+        (racing / match: RCB_LEVEL; duel / race: 2) unless scene {"level": 1 | 2 | 3} picks another level of the same
+        generator (gates, wind and gusts, shutters, panels). Opponents (sport.toml [devworld] opponents_by_format):
+
+          none   a solo time trial (format racing, seat A): 3 qualifying rounds, then the world is over (/new)
+          npc    the duel's shared world (seats A and B; heats until two wins, at most 5, mid-air collisions and the
+                 referee's fault calls as in the duel): you fly your seat (format duel: your duel seat; format match:
+                 A), the practice partner (sport.toml [devworld.npc], its own container) the other drone; scene
+                 {"first": "you" | "opponent"}: who starts from the left slot in heat 1 (default you)
+          self   format duel only: the duel's world with both drones yours (acts {"A": [...], "B": [...]})
+
+        No official opponent (the match's scripted pilot at any level) is ever a practice opponent (decided 10-21)."""
+        if opponent in (None, "none"):
+            kind = "none"
+        elif opponent in (NPC_NAME, "self"):
+            kind = opponent
+        else:
+            raise Refused(f"drone practice opponents: none, {NPC_NAME} (format duel and match) and self (format duel)")
+        own = kind_of(cfg)
+        if kind == "self" and own != "duel":
+            raise Refused("opponent self: format duel only (both drones yours)")
+        if kind == NPC_NAME and own not in ("duel", "match"):
+            raise Refused(f"opponent {NPC_NAME}: the duel's world, for formats duel and match")
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
-        bad = sorted(set(scene) - {"level"})
+        allowed = {"level"} | ({"first"} if kind != "none" else set())
+        bad = sorted(set(scene) - allowed)
         if bad:
-            raise Refused(f"scene: unknown keys {bad} (only \"level\": 1, 2 or 3)")
+            raise Refused(f"scene: unknown keys {bad} (only {', '.join(sorted(allowed))})")
         level = scene.get("level", level_of(cfg))
         if type(level) is not int or level not in R.LEVELS:
             raise Refused("scene level must be 1, 2 or 3")
         from dataclasses import replace
-        return replace(cfg, format="racing", seats=("A",), sides=None, first="A", level=level,
-                       seed=PRACTICE_SEED0 + seed)
+        if kind == "none":
+            return replace(cfg, format="racing", seats=("A",), sides=None, first="A", level=level,
+                           seed=PRACTICE_SEED0 + seed)
+        me = seat if own == "duel" and seat in ("A", "B") else "A"
+        other = "B" if me == "A" else "A"
+        first = scene.get("first", "you" if kind == NPC_NAME else "A")
+        pick = {"you": me, "opponent": other} if kind == NPC_NAME else {"A": "A", "B": "B"}
+        if first not in pick:
+            raise Refused("scene first must be " + (" or ".join(pick)))
+        return replace(cfg, format="duel", seats=("A", "B"), sides=None, first=pick[first], level=level,
+                       seed=PRACTICE_SEED0 + seed,
+                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level}})
 
     def practice_scene(self, match, seat, scene):
         """/new scene: already applied by practice_config (the circuit level is part of the world's config)."""
         return None
 
     def practice_seats(self, cfg_practice, seat):
-        """The practising seat flies the practice world's only drone (seat A), whatever its seat in the task."""
+        """The seats the practising seat flies: the solo trial's only drone (A); against the practice partner its own
+        drone of the duel's world; opponent self both."""
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        if pr.get("opponent") == "self":
+            return ("A", "B")
+        if pr.get("opponent") == NPC_NAME:
+            return (pr["seat"],)
         return ("A",)
 
     def practice_set(self, match, seat, body):
@@ -705,6 +739,7 @@ class DroneSport:
 
 
 PRACTICE_SEED0 = 1_000_000        # the practice world's seed = PRACTICE_SEED0 + S (D1 spec §0.2)
+NPC_NAME = "npc"                  # sport.toml [devworld.npc] name: the black-box practice partner (npc/partner.py)
 PRACTICE_SEEDS = 1_000_000
 
 
