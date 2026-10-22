@@ -239,7 +239,12 @@ class Track:
         return np.stack(out, 1).reshape(len(th), -1)
 
     def _fit(self, frames, th, wind: bool):
-        """Gauss-Newton on the state (and the wind, held near the estimate: 2 m/s per 0.004 rad of residual)."""
+        """Gauss-Newton on the state (and the wind, held near the estimate: 2 m/s per 0.004 rad of residual); a
+        diverging step is no fit (its overflow is not an error)."""
+        with np.errstate(all="ignore"):
+            return self._gauss_newton(frames, th, wind)
+
+    def _gauss_newton(self, frames, th, wind: bool):
         k = 8 if wind else 6
         prior = self.fl.wind[:2]
         for _ in range(4):
