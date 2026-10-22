@@ -9,7 +9,12 @@ serves legally on courts up to 16 x 8 m and attacks over 2.43 m, but two G1s rea
 (with drag, in the match's wind) meets palms and bodies (of their effective mass at the contact: 0.34-0.66 kg for a
 palm in a stroke, 5-12 kg with a wrist on its stop; the robot gets the opposite impulse) and the net by an impulse law
 outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves it (`world.py` carry: the toss). The
-scene is an outdoor centre court by the sea (`scenery.py`; an indoor arena for robustness tests).
+scene is an outdoor centre court by the sea (`scenery.py`; an indoor arena for robustness tests). A seat sees its
+robots' head cameras, the sideline camera (10 m off the court, 7.5 m up) and the end camera behind its half's end line
+(5.5 m back, 7 m up, looking down the court: the ball's sideways position and the wind's drift), all fixed cameras'
+poses and intrinsics in `/spec` (`cameras`, `end_cameras`); nothing of the venue hides the court from it (a sampled
+line-of-sight test: only the net, seen through, in front of the far half). The images reach the seat 6 control steps
+after they are taken (`[observation] latency_steps`, measured in live duels).
 
 **Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
@@ -51,6 +56,7 @@ scored). The oracle is `OpenReference` (it walks by its own navigation copy and 
 | `strokes.py`, `strokes.npz`, `strokefit.py`, `strokes_opt.json`, `serves.json` | actions (high) | the stroke library (rows, contacts measured on the arbiter and under open control), its regeneration (optimisation, map) and the scripted server's recipes (private) |
 | `skill_api.py` | modes | the hit contract (request, measurement, tolerances) |
 | `plugin.py` | all four | the match (rallies, score, service order, falls, the high level's snapshot / prepare / lower), observation, cameras, action layers |
+| `runner/` | world (platform) | the platform's running policy for the G1's legs (`runner.py`, numpy; `README.md`: its training and numbers): a walker the world gives only to the platform's robots (`world.py` `World.give`; `scripted.py` `RUNNER`, off), with the navigator's calibrated model of it (`navcal.py`); private |
 | `tactics.py`, `scripted.py` | world (single) | the players' helpers (flight, launch, palm, stance, block, stroke choice); the scripted pairs L1-L3 (both private) |
 | `scenery.py`, `scene/` | world (looks) | the venue's looks (nothing collides) |
 | `seat/` | modes | the toolkit manifest, the robot model, robot-only physics, the practice service's client |

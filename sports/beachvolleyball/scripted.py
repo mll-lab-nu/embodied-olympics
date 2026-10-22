@@ -34,6 +34,8 @@ from referee import in_service_flight
 from tactics import COLS, Flight
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
+RUNNER = False                 # the pair runs with the platform's running policy (world.py World.give: runner/) in place
+                               # of FALCON; off until the levels are set again with it (Team(..., runner=True) for one)
 
 # L1, a beginner: slow (1.0 s), misjudges the ball (3 cm) and the wind, aims loose, serves high, short and in the
 # middle, plays every ball straight back. target: serves at the receiver that returns them worse.
@@ -68,8 +70,11 @@ NET_CLEAR = 0.45                                       # m: no stroke from a pel
 
 
 class Team:
-    def __init__(self, match, robots, level):
+    def __init__(self, match, robots, level, runner=None):
         self.m, self.robots, self.tech = match, robots, LEVELS[level]
+        if RUNNER if runner is None else runner:         # (before the robots' placement: their policy starts fresh)
+            for i in robots:
+                match.W.give(i, "runner")
         self.g = stream(match.cfg, f"scripted/{level}")
         wind = match.W.wind[:2] + self.g.normal(0, self.tech["wind_m_s"], 2)   # its reading of the wind
         self.flight = Flight(match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}, wind)

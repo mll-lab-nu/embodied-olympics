@@ -108,7 +108,7 @@
     "height": 270,
     "history": 1,
     "id": "head1",
-    "latency_steps": 0,
+    "latency_steps": 6,
     "rate_hz": 100.0,
     "width": 360
    },
@@ -116,7 +116,7 @@
     "height": 270,
     "history": 1,
     "id": "head2",
-    "latency_steps": 0,
+    "latency_steps": 6,
     "rate_hz": 100.0,
     "width": 360
    },
@@ -124,7 +124,15 @@
     "height": 270,
     "history": 1,
     "id": "sideline",
-    "latency_steps": 0,
+    "latency_steps": 6,
+    "rate_hz": 100.0,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "end",
+    "latency_steps": 6,
     "rate_hz": 100.0,
     "width": 480
    }
