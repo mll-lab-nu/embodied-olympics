@@ -54,7 +54,9 @@ HERE = Path(__file__).resolve().parent
 BODY_TOML = HERE.parents[3] / "bodies" / "unitree_g1" / "body.toml"
 DECL = tomllib.loads(BODY_TOML.read_text())
 TASK_ID = "BV-Runner-G1"                     # phase 2 (fine-tuning: runner_g1.npz came from it)
-TASK_ID_PHASE1 = "BV-Runner-G1-Phase1"       # phase 1 (from scratch, iterations 0-3500)
+TASK_ID_PHASE1 = "BV-Runner-G1-Phase1"       # phase 1 (from scratch, iterations 0-3800)
+TASK_ID_PHASE3 = "BV-Runner-G1-Phase3"       # phase 3 (fine-tuning with the legs' self-collision)
+TASK_ID_PHASE4 = "BV-Runner-G1-Phase4"       # phase 4 (phase 3 with more turning)
 
 SIDES = ("left", "right")
 LEG = ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
@@ -137,13 +139,24 @@ def motor_groups() -> tuple:
     return tuple(out)
 
 
-def robot_cfg() -> EntityCfg:
+FEET = r"^(left|right)_foot[1-4]_collision$"
+LEG_CAPS = r"^(left|right)_.*_leg_collision$"
+
+
+def robot_cfg(leg_collision: bool = False) -> EntityCfg:
+    """leg_collision (phase 3): the left leg's capsules and feet touch the right leg's (bits 2 / 4; the feet also the
+    ground, bit 1), as the match's self-collision pairs do; the capsules do not touch the ground."""
     init = {f".*_{k}_joint": v for k, v in STANCE.items()}
     init.update({k: v for k, v in REST.items()})
+    col = CollisionCfg(geom_names_expr=(FEET,), contype=1, conaffinity=1, condim=3, priority=1, friction=(0.6,))
+    if leg_collision:
+        lf, rf, lc, rc = r"^left_foot.*", r"^right_foot.*", r"^left_.*_leg_collision$", r"^right_.*_leg_collision$"
+        col = CollisionCfg(geom_names_expr=(FEET, LEG_CAPS), contype={lf: 3, rf: 5, lc: 2, rc: 4},
+                           conaffinity={lf: 5, rf: 3, lc: 4, rc: 2}, condim={lf: 3, rf: 3, lc: 1, rc: 1},
+                           priority={lf: 1, rf: 1, lc: 0, rc: 0}, friction={lf: (0.6,), rf: (0.6,)})
     return EntityCfg(
         init_state=EntityCfg.InitialStateCfg(pos=(0.0, 0.0, 0.793), joint_pos=init, joint_vel={".*": 0.0}),
-        collisions=(CollisionCfg(geom_names_expr=(r"^(left|right)_foot[1-4]_collision$",), contype=1,
-                                 conaffinity=1, condim=3, priority=1, friction=(0.6,)),),
+        collisions=(col,),
         spec_fn=lambda: mujoco.MjSpec.from_file(str(HERE / "g1_runner_train.xml")),
         articulation=EntityArticulationInfoCfg(actuators=motor_groups(), soft_joint_pos_limit_factor=0.95),
     )
@@ -381,6 +394,14 @@ def leg_crossing(env, min_dist: float = 0.12):
     return torch.relu(min_dist - dfoot) + torch.relu(min_dist - dknee)
 
 
+def leg_contact(env, sensor_name: str):
+    """Contacts between the legs over the last policy step: the peak force / 100 N (capped at 20) plus half the
+    number of physics steps in contact."""
+    data = env.scene[sensor_name].data
+    f = torch.norm(data.force_history, dim=-1).amax(dim=1)          # [B, H]
+    return torch.clamp(f.amax(dim=1) / 100.0, max=20.0) + 0.5 * (f > 1.0).float().sum(dim=1)
+
+
 def pelvis_upright(env, std: float):
     robot = env.scene["robot"]
     g = robot.data.projected_gravity_b
@@ -400,7 +421,7 @@ def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
     mild stand-still term, tighter yaw tracking. (A first phase 2 with a strong stand-still term, -2, and tight speed
     tracking, std 0.3, unlearnt forward starts from standing within 1000 iterations: it stood still.)"""
     cfg = make_velocity_env_cfg()
-    cfg.scene.entities = {"robot": robot_cfg()}
+    cfg.scene.entities = {"robot": robot_cfg(leg_collision=phase >= 3)}
     cfg.scene.terrain.terrain_type = "plane"
     cfg.scene.terrain.terrain_generator = None
     cfg.scene.sensors = tuple(s for s in (cfg.scene.sensors or ()) if s.name != "terrain_scan")
@@ -414,6 +435,11 @@ def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
         secondary=ContactMatch(mode="body", pattern="terrain"), fields=("found", "force"), reduce="netforce",
         num_slots=1, track_air_time=True)
     cfg.scene.sensors = tuple(cfg.scene.sensors) + (feet,)
+    if phase >= 3:                                       # contacts between the legs, every physics step
+        cfg.scene.sensors += (ContactSensorCfg(
+            name="leg_leg", primary=ContactMatch(mode="subtree", pattern=r"^left_hip_yaw_link$", entity="robot"),
+            secondary=ContactMatch(mode="subtree", pattern="right_hip_yaw_link", entity="robot"),
+            fields=("found", "force"), reduce="netforce", num_slots=1, history_length=10),)
 
     cfg.sim.mujoco.timestep = 0.002
     cfg.decimation = 10                                  # 50 Hz policy
@@ -503,7 +529,13 @@ def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
         "terminated": RewardTermCfg(func=mdp.is_terminated, weight=-50.0),
     }
 
-    if phase == 2:                                       # turning: the hips may yaw more
+    if phase >= 3:                                       # the legs must not hit each other
+        cfg.rewards["leg_contact"] = RewardTermCfg(func=leg_contact, weight=-1.0, params={"sensor_name": "leg_leg"})
+    if phase >= 4:                                       # more turning (on the spot too)
+        cfg.commands["twist"].probs = (0.10, 0.25, 0.10, 0.12, 0.25, 0.06, 0.12)
+        cfg.commands["twist"].turn_in_place = 0.6
+        cfg.rewards["track_yaw_rate"].weight = 4.0
+    if phase >= 2:                                       # turning: the hips may yaw more
         cfg.rewards["pose"].params["std_walking"][r".*hip_yaw.*"] = 0.3
         cfg.rewards["pose"].params["std_running"][r".*hip_yaw.*"] = 0.35
     if phase == 1:
@@ -644,4 +676,8 @@ def runner_ppo_cfg() -> RslRlOnPolicyRunnerCfg:
 register_mjlab_task(task_id=TASK_ID, env_cfg=runner_env_cfg(), play_env_cfg=runner_env_cfg(play=True),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)
 register_mjlab_task(task_id=TASK_ID_PHASE1, env_cfg=runner_env_cfg(phase=1), play_env_cfg=runner_env_cfg(play=True, phase=1),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE3, env_cfg=runner_env_cfg(phase=3), play_env_cfg=runner_env_cfg(play=True, phase=3),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE4, env_cfg=runner_env_cfg(phase=4), play_env_cfg=runner_env_cfg(play=True, phase=4),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)

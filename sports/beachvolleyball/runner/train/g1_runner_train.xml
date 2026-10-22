@@ -47,8 +47,11 @@
                   <geom class="g1_foot" pos="0.12 -0.03 -0.03" name="left_foot4_collision" />
                   <site name="left_foot" />
                 </body>
+                <geom name="left_ankle_pitch_leg_collision" type="capsule" fromto="-0.00651 0.00012 -0.00780 -0.00529 0.00016 -0.00652" size="0.02146" contype="0" conaffinity="0" density="0" group="3" />
               </body>
+              <geom name="left_knee_leg_collision" type="capsule" fromto="0.02563 0.00412 -0.03630 0.00225 -0.00306 -0.24057" size="0.07415" contype="0" conaffinity="0" density="0" group="3" />
             </body>
+            <geom name="left_hip_yaw_leg_collision" type="capsule" fromto="-0.01349 -0.00015 -0.05841 -0.04967 0.00377 -0.15820" size="0.07723" contype="0" conaffinity="0" density="0" group="3" />
           </body>
         </body>
       </body>
@@ -76,8 +79,11 @@
                   <geom class="g1_foot" pos="0.12 -0.03 -0.03" name="right_foot4_collision" />
                   <site name="right_foot" />
                 </body>
+                <geom name="right_ankle_pitch_leg_collision" type="capsule" fromto="-0.00716 -0.00020 -0.00874 -0.00527 -0.00024 -0.00675" size="0.02166" contype="0" conaffinity="0" density="0" group="3" />
               </body>
+              <geom name="right_knee_leg_collision" type="capsule" fromto="0.02606 -0.00328 -0.03412 0.00426 0.00265 -0.23992" size="0.07456" contype="0" conaffinity="0" density="0" group="3" />
             </body>
+            <geom name="right_hip_yaw_leg_collision" type="capsule" fromto="-0.01279 0.00140 -0.05614 -0.05078 -0.00248 -0.16158" size="0.07496" contype="0" conaffinity="0" density="0" group="3" />
           </body>
         </body>
       </body>

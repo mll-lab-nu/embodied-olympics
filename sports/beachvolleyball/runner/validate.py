@@ -4,7 +4,8 @@ by the robot library's Arbiter (bodies/control/arbiter.py: the legs' PD at 1 kHz
 torque-speed curve and the URDF effort; the waist and arms on the body's servo and the arbiter's plans).
 
     /data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
-    (options: --weights runner_g1.npz, --walker falcon_legs for the FALCON baseline, --quick)
+    (options: --weights runner_g1.npz, --walker falcon_legs for the FALCON baseline, --quick;
+     --legs 60: only the leg-leg contact study, 60 min of each command mix)
 
 Measures (per run: a command profile, the arms at rest or moved at random with 5 N s palm impulses):
   track    steady speed per command (mean over the last 3 s of 8 s, heading frame) and falls
@@ -120,6 +121,7 @@ class Sim:
         self.ub_plan_until = math.inf
         self.t = 0.0
         self.log = []
+        self.on_ms = None                                    # a callback after every 1 ms step (run_legs)
 
     # --- disturbances
     def arms_random(self, on=True):
@@ -181,6 +183,8 @@ class Sim:
             mujoco.mj_step(m, d)
             self.rig.selfcol.update(d)
             self._motor_stats()
+            if self.on_ms is not None:
+                self.on_ms()
         self.t += DT
         p = d.xpos[self.pelvis]
         R = d.xmat[self.pelvis].reshape(3, 3)
@@ -342,24 +346,20 @@ def run_dash(args):
     return out
 
 
-def run_robust(args):
-    env, seed, walker, weights, seconds = args
-    E = SAFE if env == "safe" else CONTROL
-    s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
-    s.arms_random()
-    s.impulses()
-    rng = np.random.default_rng(1000 + seed)
-    state = {"next": 0.0}
+MODES = ("stand", "forward", "back", "side", "mixed")
+
+
+def command_mix(E, rng):
+    """A random command every 0.5-3 s inside the envelope E (the robust and leg-contact runs): (cmd_fn, state)."""
+    state = {"next": 0.0, "mode": "stand", "cmd": np.zeros(3)}
 
     def cmd_fn(t):
         if t < state["next"]:
             return None
         state["next"] = t + rng.uniform(0.5, 3.0)
-        mode = rng.integers(5)
+        mode = int(rng.integers(5))
         c = np.zeros(3)
-        if mode == 0:
-            pass
-        elif mode == 1:
+        if mode == 1:
             c[0] = rng.uniform(0.0, E["fwd"])
             c[2] = rng.uniform(-0.5, 0.5) * E["turn"]
         elif mode == 2:
@@ -367,13 +367,123 @@ def run_robust(args):
         elif mode == 3:
             c[1] = rng.uniform(-E["side"], E["side"])
             c[0] = rng.uniform(-0.3, 0.5)
-        else:
+        elif mode == 4:
             c[0] = rng.uniform(-E["back"], E["fwd"])
             c[1] = rng.uniform(-E["side"], E["side"])
             c[2] = rng.uniform(-E["turn"], E["turn"])
+        state["mode"], state["cmd"] = MODES[mode], c
         return c
+    return cmd_fn, state
+
+
+def run_robust(args):
+    env, seed, walker, weights, seconds = args
+    E = SAFE if env == "safe" else CONTROL
+    s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
+    s.arms_random()
+    s.impulses()
+    cmd_fn, _ = command_mix(E, np.random.default_rng(1000 + seed))
     fell = s.run(seconds, cmd_fn)
     return {"kind": "robust", "env": env, "seed": seed, "fell": fell, "stats": s.stats()}
+
+
+def run_legs(args):
+    """Leg-leg contacts in an episode of the robust mix (arms random, palm impulses): every contact between two leg
+    geoms (the robot's self-collision pairs: left x right leg, shin x foot), merged into events (gaps < 5 ms), with
+    the peak normal force (1 ms), the peak 10 ms mean, the command in force; after a fall the episode runs 1 s more."""
+    env, seed, walker, weights, seconds = args
+    E = SAFE if env == "safe" else CONTROL
+    s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
+    s.arms_random()
+    s.impulses()
+    cmd_fn, state = command_mix(E, np.random.default_rng(5000 + seed))
+    m, d = s.m, s.d
+    pre = RB.prefix(0)
+    side = {}
+    for g in range(m.ngeom):
+        b = m.body(int(m.geom_bodyid[g])).name.replace(pre, "")
+        if (m.geom_contype[g] or m.geom_conaffinity[g]) and any(k in b for k in ("hip", "knee", "ankle")):
+            side[g] = b.split("_")[0]
+    events, cur, f6 = [], None, np.zeros(6)
+
+    def on_ms():
+        nonlocal cur
+        F, cross = 0.0, False
+        for i in range(d.ncon):
+            c = d.contact[i]
+            if c.geom1 in side and c.geom2 in side:
+                mujoco.mj_contactForce(m, d, i, f6)
+                F += abs(f6[0])
+                cross = cross or side[c.geom1] != side[c.geom2]
+        if F > 0.0:
+            if cur is None or cur["gap"] >= 5:
+                if cur is not None:
+                    events.append(cur)
+                cur = {"t": float(s.t), "F": [], "gap": 0, "mode": state["mode"], "cmd": state["cmd"].tolist(),
+                       "cross": False}
+            cur["F"] += [0.0] * cur["gap"] + [F]
+            cur["gap"] = 0
+            cur["cross"] = cur["cross"] or cross
+        elif cur is not None:
+            cur["gap"] += 1
+    s.on_ms = on_ms
+    fall = None
+    for _ in range(int(round(seconds / DT))):
+        c = cmd_fn(s.t)
+        if c is not None:
+            s.walk(c)
+        if s.step() and fall is None:
+            fall = s.t
+        if fall is not None and s.t >= fall + 1.0:
+            break
+    if cur is not None:
+        events.append(cur)
+    out = []
+    for e in events:
+        F = np.array(e["F"])
+        k = min(10, len(F))
+        m10 = float(np.convolve(F, np.ones(k) / 10.0, mode="valid").max())
+        near_fall = fall is not None and e["t"] >= fall - 1.0
+        out.append({"t": e["t"], "ms": len(F), "peak_n": float(F.max()), "peak10_n": m10, "mode": e["mode"],
+                    "cmd": e["cmd"], "cross": e["cross"], "fall": bool(near_fall)})
+    normal_s = (fall - 1.0) if fall is not None else s.t
+    st = s.stats()
+    return {"kind": "legs", "env": env, "seed": seed, "fell": fall, "sim_s": float(s.t), "normal_s": float(normal_s),
+            "events": out, "monitor_legs": st["selfcol_legs"], "monitor_legs_peak_n": st["selfcol_legs_peak_n"]}
+
+
+def legs_report(results):
+    lines = ["leg-leg contacts (robust mix, arms random + 5 N s palm impulses; fall: within 1 s of a fall):",
+             "| mix | normal min | events normal | per min | peak 1 ms N (max / p95) | peak 10 ms N (max) | "
+             "> 500 N (1 ms / 10 ms) | falls | events in falls | fall peak 1 ms N |", "|---|" + "---|" * 9]
+    for env in ("safe", "control"):
+        R = [r for r in results if r["kind"] == "legs" and r["env"] == env]
+        if not R:
+            continue
+        ev = [e for r in R for e in r["events"]]
+        nm = [e for e in ev if not e["fall"]]
+        fl = [e for e in ev if e["fall"]]
+        mins = sum(r["normal_s"] for r in R) / 60.0
+        pk = np.array([e["peak_n"] for e in nm]) if nm else np.zeros(1)
+        p10 = np.array([e["peak10_n"] for e in nm]) if nm else np.zeros(1)
+        lines.append(f"| {env} | {mins:.1f} | {len(nm)} | {len(nm) / max(mins, 1e-9):.2f} | {pk.max():.0f} / "
+                     f"{np.percentile(pk, 95):.0f} | {p10.max():.0f} | {int((pk > 500).sum())} / {int((p10 > 500).sum())} "
+                     f"| {sum(r['fell'] is not None for r in R)} | {len(fl)} | "
+                     f"{max([e['peak_n'] for e in fl] or [0]):.0f} |")
+        by = {}
+        for e in nm:
+            b = by.setdefault(e["mode"], [0, 0.0])
+            b[0] += 1
+            b[1] = max(b[1], e["peak_n"])
+        lines.append(f"  {env} cross-check: selfcollision.Monitor leg-pair events {sum(r['monitor_legs'] for r in R)}, "
+                     f"peak {max(r['monitor_legs_peak_n'] for r in R):.0f} N; ours {len(ev)}")
+        lines.append(f"  {env} normal events by command mode (count, max N): " +
+                     ", ".join(f"{k} {v[0]} / {v[1]:.0f}" for k, v in sorted(by.items())))
+        top = sorted(nm, key=lambda e: -e["peak_n"])[:5]
+        lines.append(f"  {env} worst normal events: " + "; ".join(
+            f"{e['mode']} cmd ({e['cmd'][0]:.2f}, {e['cmd'][1]:.2f}, {e['cmd'][2]:.2f}) {e['peak_n']:.0f} N "
+            f"(10 ms {e['peak10_n']:.0f}, {e['ms']} ms, {'L-R' if e['cross'] else 'same leg'})" for e in top))
+    return "\n".join(lines)
 
 
 RUNNER_WALKING = {"vx_max_m_s": 3.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 2.3, "accel_m_s2": 4.0, "vy_gain": 0.95,
@@ -508,7 +618,17 @@ def main():
     p.add_argument("--jobs", type=int, default=8)
     p.add_argument("--quick", action="store_true")
     p.add_argument("--out", default=None)
+    p.add_argument("--legs", type=float, default=0.0, help="only the leg-leg contact study: minutes per mix")
     a = p.parse_args()
+    if a.legs > 0:
+        n = int(math.ceil(a.legs * 60 / 20.0))
+        jobs = [(run_legs, (env, k, a.walker, a.weights, 20.0)) for env in ("safe", "control") for k in range(n)]
+        with Pool(a.jobs) as pool:
+            res = pool.map(_call, jobs, chunksize=1)
+        print(legs_report(res))
+        if a.out:
+            Path(a.out).write_text(json.dumps({"weights": a.weights, "results": res}, indent=1))
+        return
     runs = plan_runs(a.walker, a.weights, a.quick)
     t0 = time.time()
     with Pool(a.jobs) as pool:

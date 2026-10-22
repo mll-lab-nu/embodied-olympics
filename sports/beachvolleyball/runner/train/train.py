@@ -29,10 +29,12 @@ def main():
     p.add_argument("--resume", default=None, help="run directory name under <log-root>/bv_runner_g1")
     p.add_argument("--ckpt", default="model_.*.pt")
     p.add_argument("--final-stage", action="store_true", help="the curricula at their last stage (fine-tuning)")
-    p.add_argument("--phase", type=int, default=2, choices=(1, 2), help="1: from scratch; 2: fine-tuning (README)")
+    p.add_argument("--phase", type=int, default=2, choices=(1, 2, 3, 4),
+                   help="1: from scratch; 2: fine-tuning; 3: + the legs' self-collision; 4: + more turning (README)")
     p.add_argument("--symmetry", action="store_true", help="left-right mirrored samples in every mini-batch")
     a = p.parse_args()
-    task = runner_task.TASK_ID if a.phase == 2 else runner_task.TASK_ID_PHASE1
+    task = {1: runner_task.TASK_ID_PHASE1, 2: runner_task.TASK_ID, 3: runner_task.TASK_ID_PHASE3,
+            4: runner_task.TASK_ID_PHASE4}[a.phase]
     cfg = TrainConfig.from_task(task)
     cfg.env.scene.num_envs = a.num_envs
     cfg.agent.max_iterations = a.iters

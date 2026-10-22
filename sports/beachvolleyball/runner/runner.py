@@ -9,7 +9,8 @@ the walker API of bodies/unitree_g1/falcon.py and agile.py, so a rig or an arbit
 Trained in mjlab (MuJoCo Warp, PPO; the recipe and the numbers: README.md) on the match's robot model (train/prep_model.py):
 the legs on PD at Unitree's deployment walking gains (body.toml [walk] kp / kd), every torque through Unitree's
 torque-speed curves ([motors]) and the URDF effort, the waist and arms moved at random by a stand-in player
-(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes.
+(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes; at the end with the
+legs' self-collision on (capsules around the thighs, shins and ankles) and penalised, so the legs do not hit each other.
 
 The observation is what the robot measures, the last 5 frames of each term (oldest first), terms in this order:
     pelvis angular velocity (rad/s, pelvis frame: the IMU gyro)      3
