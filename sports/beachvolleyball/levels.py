@@ -41,11 +41,14 @@ def match(mine: int, theirs: int, seed: int) -> dict:
         m = build(c)
         ours = scripted.team(m, [i for i in range(4) if m.team[i] == "A"], mine)
         act, new, plat, apply = m.scripted.act, m.scripted.new_rally, m.platform_commands, m.apply
+        prep = m.scripted.prepare
         m.scripted.act = lambda: (act(), ours.act())
         m.scripted.new_rally = lambda: (new(), ours.new_rally())
+        m.scripted.prepare = lambda: (prep(), ours.prepare())     # (both pairs' legs before each placement)
         m.platform_commands = lambda k, wait=True: plat(k, wait) + [("A", r) for r in ours.due(k, wait)]
         m.apply = lambda seat, cmd: ours.install(cmd) if seat == "A" and cmd.get("type") == "scripted" else \
             apply(seat, cmd)
+        m.setup()                                        # (placed again: side A's legs now its pair's)
         tallied(m)
         m.ours = ours
         built.append(m)
