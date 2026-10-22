@@ -32,7 +32,17 @@ NEAR_TEE, FAR_TEE = 3.658, C.TEE_Y
 NEAR_HOG, FAR_HOG = C.NEAR_HOG_Y, C.HOG_Y
 NEAR_BACK, FAR_BACK = 1.829, C.BACK_Y
 FAR_HACK = FAR_TEE + NEAR_TEE                    # the far end's hack line (the near one: y = 0)
-NEAR_END, FAR_END = -1.829, 44.0                 # the end boards' centre lines
+HOG_W, LINE_W = 0.102, 0.0128                    # m: the hog lines' width, every other line's (R1(b): 13 mm at most)
+# the lines across the sheet (name, centre y, half width), each laid from its WCF edge (R1(b)): the hog lines' inside
+# edges (the house side) at NEAR_HOG / FAR_HOG, the back lines' outside edges at NEAR_BACK / FAR_BACK, the tee lines
+# centred; the courtesy lines (R1(b) VI: 0.152 m long at each side line) 1.219 m outside the hog lines
+LINES = (("near_hog", NEAR_HOG + HOG_W / 2, HOG_W / 2), ("far_hog", FAR_HOG - HOG_W / 2, HOG_W / 2),
+         ("near_tee", NEAR_TEE, LINE_W / 2), ("far_tee", FAR_TEE, LINE_W / 2),
+         ("near_back", NEAR_BACK + LINE_W / 2, LINE_W / 2), ("far_back", FAR_BACK - LINE_W / 2, LINE_W / 2))
+COURTESY_Y, COURTESY_L = (NEAR_HOG + HOG_W + 1.219, FAR_HOG - HOG_W - 1.219), 0.152
+HACK_IN, HACK_W = 0.076, 0.08                    # m: a hack's inside edge from the centre line (R1(e)), its width
+NEAR_END, FAR_END = (NEAR_TEE + FAR_TEE) / 2 - 22.91, (NEAR_TEE + FAR_TEE) / 2 + 22.91   # the end boards' centre
+                                                 # lines: their inside edges (0.05 m nearer) 45.720 m apart (R1(a))
 DIV = 0.10                                       # m: the dividers' width
 PITCH = 2 * C.HALF_W + DIV                       # m: sheet to sheet
 NEIGHBOURS = (-2, -1, 1, 2)                      # the other sheets, x = k * PITCH
@@ -147,21 +157,24 @@ def sheet_marks(b: Batch, x: float):
     for ty in (NEAR_TEE, FAR_TEE):
         for r0, r1, colour in ((1.219, C.HOUSE_R, BLUE), (0.610, 1.219, WHITE), (0.152, 0.610, RED), (0, 0.152, WHITE)):
             b.annulus(colour, x, ty, r0, r1, 0.0008)
-    z, w = 0.0016, C.HALF_W
-    for y, half, colour in ((NEAR_HOG, 0.051, RED), (FAR_HOG, 0.051, RED), (NEAR_TEE, 0.0064, LINE),
-                            (FAR_TEE, 0.0064, LINE), (NEAR_BACK, 0.0064, LINE), (FAR_BACK, 0.0064, LINE)):
-        b.rect(colour, x - w, x + w, y - half, y + half, z)
-    b.rect(LINE, x - 0.0064, x + 0.0064, NEAR_BACK - 1.829, FAR_HACK, z)
+    z, w, h = 0.0016, C.HALF_W, LINE_W / 2
+    for name, y, half in LINES:
+        b.rect(RED if "hog" in name else LINE, x - w, x + w, y - half, y + half, z)
+    for y in COURTESY_Y:
+        for s in (-1, 1):
+            b.rect(LINE, *sorted((x + s * w, x + s * (w - COURTESY_L))), y - h, y + h, z)
+    b.rect(LINE, x - h, x + h, 0.0, FAR_HACK, z)
     for y in (0.0, FAR_HACK):
-        b.rect(LINE, x - 0.229, x + 0.229, y - 0.0064, y + 0.0064, z)
+        b.rect(LINE, x - 0.229, x + 0.229, y - h, y + h, z)
 
 
 def hacks(b: Batch, x: float, ends=(0.0, FAR_HACK)):
-    """The hacks: two rubber footholds astride the centre line, behind the hack line."""
+    """The hacks: two rubber footholds astride the centre line, behind the hack line, their inside edges HACK_IN from
+    it (R1(e))."""
     for y in ends:
         back = -1 if y < MID else 1
         for s in (-1, 1):
-            b.box(RUBBER, (x + s * 0.0762, y + back * 0.1, 0.012), (0.04, 0.1, 0.012))
+            b.box(RUBBER, (x + s * (HACK_IN + HACK_W / 2), y + back * 0.1, 0.012), (HACK_W / 2, 0.1, 0.012))
 
 
 def dividers(b: Batch) -> str:

@@ -39,7 +39,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |
 | `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
-| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill (b9 test); the low level (toolkit, cases, open robot control) |
+| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.

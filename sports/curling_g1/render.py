@@ -121,13 +121,14 @@ def scene_xml(spectators: bool = False) -> str:
         for i, (r, rgba) in enumerate(((C.HOUSE_R, S.BLUE), (1.219, S.WHITE), (0.610, S.RED), (0.152, S.WHITE))):
             g.append(f'<geom name="{tag}_ring{i}" type="cylinder" pos="0 {ty} {0.0004 + 0.0004 * i}" size="{r} 0.0004" '
                      f'rgba="{rgba}" contype="0" conaffinity="0"/>')
-    top = 0.0025
-    for tag, y, w, rgba in (("far_hog", C.HOG_Y, 0.051, S.RED), ("near_hog", 10.058, 0.051, S.RED),
-                            ("far_tee", C.TEE_Y, 0.010, S.LINE), ("far_back", C.BACK_Y, 0.010, S.LINE),
-                            ("near_tee", S.NEAR_TEE, 0.010, S.LINE), ("near_back", S.NEAR_BACK, 0.010, S.LINE),
-                            ("near_hack", 0.0, 0.010, S.LINE), ("far_hack", S.FAR_HACK, 0.010, S.LINE)):
-        g.append(_box(tag, 0, y, C.HALF_W if "hack" not in tag else 0.229, w, top, rgba))
-    g.append(_box("centre", 0, (S.NEAR_BACK + S.FAR_HACK) / 2, 0.010, (S.FAR_HACK - S.NEAR_BACK) / 2, top, S.LINE))
+    top, h = 0.0025, S.LINE_W / 2
+    for tag, y, w in S.LINES:                                     # the WCF lines (scenery.LINES: R1(b))
+        g.append(_box(tag, 0, y, C.HALF_W, w, top, S.RED if "hog" in tag else S.LINE))
+    for tag, y in (("near_hack", 0.0), ("far_hack", S.FAR_HACK)):
+        g.append(_box(tag, 0, y, 0.229, h, top, S.LINE))
+    for i, (y, s) in enumerate((y, s) for y in S.COURTESY_Y for s in (-1, 1)):
+        g.append(_box(f"courtesy{i}", s * (C.HALF_W - S.COURTESY_L / 2), y, S.COURTESY_L / 2, h, top, S.LINE))
+    g.append(_box("centre", 0, S.FAR_HACK / 2, h, S.FAR_HACK / 2, top, S.LINE))
     cams = "".join(f'<camera name="{c["name"]}" pos="{" ".join(map(str, c["pos"]))}" xyaxes="{c["_xyaxes"]}" '
                    f'fovy="{c["fovy_deg"]}"/>' for c in CAMERAS)
     xml = f"""<mujoco model="curling_sheet">
