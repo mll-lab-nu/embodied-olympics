@@ -17,16 +17,10 @@ impact.py). From the fit study (screen/fit of 2026-10-21; docs/screening/beachvo
                a variant breaking a limit is dropped (from the high level's at rest: from the library); every control
                step of a stroke whose palm face moves at least V_MIN along its normal is a contact -> strokes.npz (and
                the open control's tables -> lowlevel/reference/strokes.npz: the low level's oracle's own).
-
-  serves       the scripted server's services (scripted.py): placed as for a service (a single match, the scripted pair
-               serving, no wind), for each right-arm contact of the library in its SERVE_COLUMN its toss aimed there
-               (Team.toss) and its stroke after the toss's rows timed to the ball (Team.serve_cmds); the delay along its
-               palm's track (strokes.along) whose ball, turned to aim at the middle of the other half, would be a legal
-               service, then previewed with the ball; a recipe of each that is -> serves.json.
+The services (two hands: the left palm's toss, the right arm's stroke): servefit.py.
 
     python3 strokefit.py opt FAMILY [ITERS] [POP] [JOBS] [SEED] [--fresh]
     python3 strokefit.py map [JOBS]
-    python3 strokefit.py serves [JOBS]
 (in the sport's directory, the repository and its framework on the path)
 """
 from __future__ import annotations
@@ -273,98 +267,9 @@ def build(jobs=8):
     print(S.FILE.name, len(keep), "variants,", {c: len(t) for c, t in out.items()}, "contacts")
 
 
-# ------------------------------------------------------------------------------------------------ serves
-def _match():
-    """A single match whose scripted pair serves (robot 2), settled, no wind; the pair's Team."""
-    import scripted
-    from core.episode import load_plugin
-    from core.sport import MatchConfig
-    sport = load_plugin(str(HERE / "plugin.py"))
-    m = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
-                                action_level="high", level=3))
-    m.W.wind[:] = 0.0
-    m.scripted.flight.wind[:] = 0.0
-    m.serving, m.server = "scripted", 2
-    m.setup()
-    m.scripted.serving = {"step": "off"}                      # (it serves nothing of its own)
-    for _ in range(scripted.SETTLE):
-        m.step()
-    return m
-
-
-def _serve(row):
-    """The recipe of the right-arm contact `row`, or None (serves)."""
-    import scripted as SC
-    if "m" not in _W:
-        _W["m"] = _match()
-    m = _W["m"]
-    T_, w, lib, i, r = m.scripted, m.W, plan.library(), 2, m.scripted.flight.r
-    st, tab = w.robot_state(i), lib.table("arbiter", "right")
-    v, k = int(tab[row, tactics.COLS["variant"]]), int(tab[row, tactics.COLS["k"]])
-    R, o = plan.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
-    point = tab[row, tactics.COLS["pt"]] + tab[row, tactics.COLS["n"]] * r
-    toss, path = T_.toss(i, (o + R @ point)[:2], point[2])
-    if path is None:
-        return None
-    t_b = float(T_.flight.at_height(path, np.array([point[2]]))[0][0])
-    arms, after = np.asarray(toss["rows"][-1], float), len(toss["rows"])
-    n_w = S.windup_steps(lib.params[v], arms, "right", w.arbs[i].speed[W.ARM], plan.STROKE_SHARE)
-    hold = int(math.floor(t_b * plan.RATE)) - after - n_w - k if math.isfinite(t_b) else -1
-    if hold < plan.HOLD_MIN - SC.DELAYS[0] * plan.RATE:
-        return None
-    K = after + n_w + hold + k
-    Q, QD = S.rows(lib.params[v], arms, "right", n_w, hold, 0.0, w.arbs[i].speed[W.ARM])
-    seen = w.preview(i, T_.serve_cmds(i, toss["rows"], Q, QD), K + 8, track=(1, K - 8, K + 8))
-    if not plan.fits(seen):
-        return None
-    fine = [(q + path[0][0], p, u) for q, p, u in T_.flight.path(path[0][1], path[0][2], dt=0.001,
-                                                                 t_max=K / plan.RATE + 0.1 - path[0][0])]
-    tc, pc, vc = S.along(seen["track"], fine, r, T_.flight.e, T_.flight.m, SC.DELAYS)
-    h, aim = 1, np.array([-4.5, 0.0])
-
-    def legal(p, u):                                      # turned to aim at the middle of the other half
-        u = np.atleast_2d(u)
-        turn = np.arctan2(aim[1] - p[..., 1], aim[0] - p[..., 0]) - np.arctan2(u[:, 1], u[:, 0])
-        u = np.einsum("nij,nj->ni", tactics.rotations(np.atleast_1d(turn)), u)
-        return T_.legal(h, SC.SERVICE_APEX + SC.MARGIN[1])(*T_.flight.fly(p, u))
-    good = np.isfinite(tc)
-    good[good] = legal(pc[good], vc[good])
-    if not good.any():
-        return None
-    runs = np.split(np.flatnonzero(good), np.flatnonzero(np.diff(np.flatnonzero(good)) > 1) + 1)
-    d = SC.DELAYS[max(runs, key=len)][len(max(runs, key=len)) // 2]
-    steps = int(math.floor(d * plan.RATE + 1e-9))
-    Q, QD = S.rows(lib.params[v], arms, "right", n_w, hold + steps, d - steps / plan.RATE,
-                   w.arbs[i].speed[W.ARM])
-    touch = next((x for x in w.preview(i, T_.serve_cmds(i, toss["rows"], Q, QD), K + steps + 6,
-                                       ball="held")["ball"] if x[1]["kind"] == "touch"), None)
-    if touch is None or touch[1]["part"] != "palm" or not legal(touch[2], touch[3])[0]:
-        return None
-    return {"row": int(row), "variant": v, "point": point.round(4).tolist(), "toss": [toss["dx"], toss["dy"]],
-            "t_ball": round(t_b, 4), "steps": int(after + n_w + hold + steps + k), "windup": int(n_w),
-            "delay": round(float(d - steps / plan.RATE), 4), "hold": int(hold + steps),
-            "v_out": (R.T @ touch[3]).round(3).tolist()}
-
-
-def serves(jobs=8):
-    import scripted as SC
-    lib = plan.library()
-    tab = lib.table("arbiter", "right")
-    b = tab[:, tactics.COLS["pt"]] + tab[:, tactics.COLS["n"]] * 0.1065
-    box = np.array(SC.SERVE_COLUMN)
-    fast = np.einsum("ij,ij->i", tab[:, tactics.COLS["vs"]], tab[:, tactics.COLS["n"]]) > 8.0
-    rows = np.flatnonzero(((b >= box[:, 0]) & (b <= box[:, 1])).all(axis=1) & fast)
-    with Pool(jobs) as pool:
-        got = [x for x in pool.map(_serve, rows.tolist(), chunksize=1) if x]
-    (HERE / "serves.json").write_text("[\n" + ",\n".join(json.dumps(x) for x in got) + "\n]\n")
-    print("serves.json", len(got), "recipes of", len(rows), "contacts")
-
-
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a[0] == "serves":
-        serves(*(int(x) for x in a[1:]))
-    elif a[0] == "opt":
+    if a[0] == "opt":
         nums = [x for x in a[2:] if not x.startswith("--")]
         opt(a[1], *(int(x) for x in nums), fresh="--fresh" in a)
     else:

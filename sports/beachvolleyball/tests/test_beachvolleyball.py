@@ -329,9 +329,9 @@ def test_exploit_reference_carries_the_planner():
             else:
                 assert repr(mine) == repr(theirs), (mod.__name__, name)
     plug = type(SPORT).spec.__globals__                                 # the server's arms: the planner's IK
-    q = P.Body(plug["ROBOT"]).ik(np.zeros(3), np.eye(3), "right", np.array(plug["SERVE_PALM"]),
-                                 np.array([0.0, 0.0, 1.0]), np.array(RB.ARM_REST[7:]))
-    assert plug["SERVER_ARMS"] == RB.ARM_REST[:7] + [round(float(x), 4) for x in q]
+    q = P.Body(plug["ROBOT"]).ik(np.zeros(3), np.eye(3), "left", np.array(plug["SERVE_PALM"]),
+                                 np.array([0.0, 0.0, 1.0]), np.array(RB.ARM_REST[:7]))
+    assert plug["SERVER_ARMS"] == [round(float(x), 4) for x in q] + RB.ARM_REST[7:]
 
 
 def test_exploit_toolkit_is_the_manifest():
@@ -525,7 +525,7 @@ def test_robots_touch_each_other_their_bodies_and_the_ball():
 
 
 def test_ball_rests_on_the_palm_until_it_leaves():
-    """Before the service the ball rests on the server's right palm: it stays there while the robot stands (the
+    """Before the service the ball rests on the server's left palm: it stays there while the robot stands (the
     robots settling at their placement only make it hop), it rolls off a palm turned over, and the high level's toss
     (the platform's arm plan, previewed and corrected) lifts it off physically as high as asked: the toss event,
     observation tossed_s."""
@@ -536,7 +536,7 @@ def test_ball_rests_on_the_palm_until_it_leaves():
     assert m.observe("A")["robots"][e]["holding_ball"] and m.W.ball.held == m.server
     st = m.W.robot_state(m.server)
     q = np.array(st["arm_targets"])
-    rows = [q + (k + 1) / 50 * 2.0 * np.eye(14)[11] for k in range(50)]          # the right wrist rolled over
+    rows = [q - (k + 1) / 50 * 2.0 * np.eye(14)[4] for k in range(50)]           # the left wrist rolled over
     assert act(m, "A", {"type": "plan", "entity": e, "groups": ["arms"], "q": [list(r) for r in rows]}) == {
         "effect_step": m.k}
     events = [ev for _ in range(100) for ev in m.step()]

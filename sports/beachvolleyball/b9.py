@@ -23,7 +23,7 @@ from plugin import SERVER_ARMS
 from tactics import Flight
 
 BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6), "serve_y": 2.3,
-        "serve_aim_m": 0.0, "serve_apex": 4.2}
+        "serve_aim_m": 0.0, "serve_high": 0.2}
 DEPTH = (court.SERVICE_LINE, court.HALF_L - 0.2)  # m off the net: where a service comes down (D12: past the line)
 APEX = (court.SERVICE_APEX, 4.6)                 # m: its arc's highest point (D12: at least SERVICE_APEX)
 CONTACT = ((0.25, 0.7), 2.4, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height

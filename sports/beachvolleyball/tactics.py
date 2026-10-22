@@ -229,6 +229,27 @@ def serve_aim(flight, tab, at, target, toss, box, face: float, turn: float, judg
             for j in good[np.argsort(np.hypot(*(land[good, :2] - target).T))]]
 
 
+def recipe_aim(flight, recs, at, target, judge, face: float, turn: float, yaw=None, tol: float = 0.1):
+    """Two-hand services (recipes: the ball's state just after the contact in the robot's frame, point and v_out) of a
+    robot standing at `at` (x, y) turned to aim each at target (within turn of `face`; or facing yaw, within tol of the
+    recipe's own aim): those whose ball judge (Flight.fly's arrays -> the good ones) passes, nearest target first:
+    [(the recipe's index, the heading)]."""
+    P, V = np.array([r["point"] for r in recs], float), np.array([r["v_out"] for r in recs], float)
+    at = np.asarray(at, float)
+    psi = np.full(len(recs), math.atan2(target[1] - at[1], target[0] - at[0]))
+    for _ in range(3):                                   # aimed from where the ball is met
+        C = at + np.einsum("nij,nj->ni", rotations(psi)[:, :2, :2], P[:, :2])
+        psi = np.arctan2(target[1] - C[:, 1], target[0] - C[:, 0]) - np.arctan2(V[:, 1], V[:, 0])
+    near = np.ones(len(recs), bool) if yaw is None else np.abs((psi - yaw + math.pi) % (2 * math.pi) - math.pi) < tol
+    heading = psi if yaw is None else np.full(len(recs), yaw)
+    C = at + np.einsum("nij,nj->ni", rotations(heading)[:, :2, :2], P[:, :2])
+    land, top, cross = flight.fly(np.c_[C, P[:, 2]], np.einsum("nij,nj->ni", rotations(heading), V))
+    good = np.flatnonzero(near & judge(land, top, cross) &
+                          (np.abs((heading - face + math.pi) % (2 * math.pi) - math.pi) < turn))
+    return [(int(j), float((heading[j] + math.pi) % (2 * math.pi) - math.pi))
+            for j in good[np.argsort(np.hypot(*(land[good, :2] - target).T))]]
+
+
 def toss_aim(flight, p, at, z: float, yaw: float, height: float, rise: float) -> tuple:
     """A toss's dx, dy (the robot's frame, heading yaw: where the ball comes back down to the height it rests at, drag
     and wind aside) of the ball resting at p that bring it down through height z at `at` (x, y) in flight's wind: a

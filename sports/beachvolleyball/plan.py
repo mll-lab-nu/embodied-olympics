@@ -67,8 +67,12 @@ COMFORT = 0.2                                    # the IK's drift towards READY 
 LOOSE = (0.03, 0.03)                             # the IK's loose tolerance (m, 0.3 x normal): about 3 cm, 6 deg
 TOSS_ACCEL, TOSS_BRAKE = 5.0 * 9.81, 8.0 * 9.81  # m/s2: a toss's palm speeds up straight up at TOSS_ACCEL, then brakes
                                                  # at TOSS_BRAKE (faster than gravity: the ball leaves it)
-TOSS_BACK = 0.15                                 # s: then the palm goes back down to where it started (out of the
-                                                 # ball's way down, ready for the service's swing)
+TOSS_SIDE = "left"                               # the server holds and tosses the ball with its left palm (world.py
+                                                 # SERVE_PALM) while its right arm winds up to strike, as players do
+TOSS_BACK = 0.2                                  # s: then the arm goes down and out to TOSS_CLEAR (out of the ball's
+TOSS_CLEAR = [0.2, 0.5, 0.0, 1.28, 0.0, 0.0, 0.0]   # way and of the right arm's stroke): the left arm's angles
+TOSS_GAIN = np.array([1.0, 1.0, 1.0])            # about how much further the released ball is at the contact per m/s
+                                                 # more of a service's toss command per s (serve_rows; toss_step)
 TOSS_TRIES = 4                                   # previews of a toss (the ball on the palm): the palm's velocity at the
                                                  # release corrected by the ball's (the servos lag, the palm turns)
 SWING_MAX = 5.0                                  # m/s: a faster hit is a stroke of the library (strokes.py)
@@ -83,6 +87,9 @@ BLOCK_YAW = (20.0, 0.5, 2.5)                     # the blocking wrist's yaw: kp,
                                                  # onto its stop (FALCON's wrist residual, at most 0.05 rad x kp, cannot
                                                  # lift it off)
 AZ_REL = math.radians(30.0)                      # rad: a block's arm this far outwards of the robot's heading
+BLOCK_HEEL = 0.04                                # m: a block meets the ball this far from its palm's centre towards
+                                                 # the wrist (the heel: an effective mass of 3.6-11 kg over +-2.5 cm
+                                                 # about it, the centre's 3-8, the corners' 1.6-2.5)
 BLOCK_REACH = 5.0                                # the weight of the palm's distance (m) from where it is wanted in a
                                                  # block's posture, against its arm's direction (1 cm ~ 3 deg)
 BLOCK_SEEDS = ([-0.3, 0.2, 0.0, 1.4, 0.0, 0.0, 0.0], [-1.5, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0],   # the left arm forward
@@ -333,15 +340,16 @@ def follow(body: Body, torso_p, torso_R, side: str, q, p, n):
 
 
 def toss(body: Body, state, arms_now, height: float, v_cmd=None):
-    """A toss's arm rows (14 targets each): the right palm, facing up with the ball resting on it, from where it is
-    along v_cmd (default: straight up at sqrt(2 g height), the speed that would lift the ball `height` m without
+    """A toss's arm rows (14 targets each): the left palm (TOSS_SIDE), facing up with the ball resting on it, from where
+    it is along v_cmd (default: straight up at sqrt(2 g height), the speed that would lift the ball `height` m without
     drag), speeding up at TOSS_ACCEL to |v_cmd|, then braking at TOSS_BRAKE to a stop (the ball leaves it there:
-    toss_release), then the arm back to the angles it started from in TOSS_BACK s (a half cosine). (rows, None), or
-    (None, why)."""
+    toss_release), then the arm down and out to TOSS_CLEAR in TOSS_BACK s (a half cosine); the right arm held where it
+    is sent now. (rows, None), or (None, why)."""
     tp, tR = torso_frame(state, [state["x"], state["y"], state["z"], state["yaw"]])
+    s_ = SIDE[TOSS_SIDE]
     q0 = np.asarray(arms_now, float)
     q = q0.copy()
-    c = body.fk(tp, tR, "right", q[SIDE["right"]])[0]
+    c = body.fk(tp, tR, TOSS_SIDE, q[s_])[0]
     v_cmd = np.array([0.0, 0.0, math.sqrt(2 * 9.81 * height)]) if v_cmd is None else np.asarray(v_cmd, float)
     v0 = float(np.linalg.norm(v_cmd))
     u = v_cmd / v0
@@ -351,17 +359,58 @@ def toss(body: Body, state, arms_now, height: float, v_cmd=None):
         t = k / RATE
         s = min(max(0.0, t - t_a), t_b)
         z = 0.5 * TOSS_ACCEL * min(t, t_a) ** 2 + v0 * s - 0.5 * TOSS_BRAKE * s * s
-        r = follow(body, tp, tR, "right", q[SIDE["right"]], c + u * z, [0.0, 0.0, 1.0])
+        r = follow(body, tp, tR, TOSS_SIDE, q[s_], c + u * z, [0.0, 0.0, 1.0])
         if r is None:
             return None, "the palm cannot rise that far facing up"
-        q[SIDE["right"]] = r
+        q[s_] = r
         rows.append(q.copy())
-    top, n = q.copy(), int(math.ceil(TOSS_BACK * RATE))
-    rows += [q0 + (top - q0) * 0.5 * (1.0 + math.cos(math.pi * k / n)) for k in range(1, n + 1)]
+    top, end, n = q.copy(), q0.copy(), int(math.ceil(TOSS_BACK * RATE))
+    end[s_] = TOSS_CLEAR
+    rows += [end + (top - end) * 0.5 * (1.0 + math.cos(math.pi * k / n)) for k in range(1, n + 1)]
     if any((np.abs(b - a) * RATE > body.vmax).any() for a, b in zip([np.asarray(arms_now, float)] + rows, rows)):
         return None, "the toss would exceed a joint's speed"
     return rows, None
 
+
+
+def serve_rows(body: Body, state, arms_now, params, n_w: int, n_h: int, k_toss: int, v_toss, vmax, shift=0.0):
+    """A two-hand service's arm rows from the next control step (strokes.rows' Q, QD: 14 targets and rates each): the
+    right arm's stroke (params, a windup of n_w steps, held n_h, its ramps `shift` s later) and meanwhile, from step
+    k_toss, the left arm's toss along v_toss (toss: the world's frame, then down and out to TOSS_CLEAR), its rates its
+    rows' slopes; the left arm held until then. (Q, QD, None) or (None, None, why)."""
+    import strokes as S
+    Q, QD = S.rows(params, arms_now, "right", n_w, n_h, shift, vmax)
+    got, why = toss(body, state, arms_now, 0.0, v_toss)
+    if why:
+        return None, None, why
+    L = SIDE[TOSS_SIDE]
+    left = np.array([np.asarray(arms_now, float)[L]] * k_toss + [r[L] for r in got])
+    n = max(len(Q), len(left))
+    Q, QD = np.vstack([Q, np.tile(Q[-1], (n - len(Q), 1))]), np.vstack([QD, np.zeros((n - len(QD), ARMS))])
+    Q[:, L] = np.vstack([left, np.tile(left[-1], (n - len(left), 1))])[:n]
+    QD[:, L] = np.diff(np.vstack([np.asarray(arms_now, float)[L], Q[:, L]]), axis=0) * RATE
+    return Q, QD, None
+
+
+def toss_step(tries, t: float):
+    """A service's next toss velocity (serve_rows' v_toss) from its tries [(v_toss, its miss: where the ball should be
+    at the contact less where the released ball's flight has it then)], t s from the release to the contact: per axis
+    the last miss over the secant of the last two tries (how much further the ball is per m/s more: 0.3-3 t), at
+    first over TOSS_GAIN t."""
+    v, miss = (np.asarray(x, float) for x in tries[-1])
+    g = TOSS_GAIN * t
+    if len(tries) > 1:
+        dv, dm = v - np.asarray(tries[-2][0], float), np.asarray(tries[-2][1], float) - miss
+        g = np.where(np.abs(dv) > 1e-4, np.clip(dm / np.where(np.abs(dv) > 1e-4, dv, 1.0), 0.3 * t, 3.0 * t), g)
+    return v + miss / g
+
+
+def serve_gains(arb):
+    """(kp, kd) of a service's arm rows (serve_rows) on the arbiter: the left arm's toss at the arm plan's gains (as
+    toss_of previews it), the right arm's stroke at the body's servo gains (as the library measured it)."""
+    kp, kd = arb.servo_kp[world.ARM].copy(), arb.servo_kd[world.ARM].copy()
+    kp[SIDE[TOSS_SIDE]], kd[SIDE[TOSS_SIDE]] = world.ARM_KP, world.ARM_KD
+    return kp, kd
 
 def style(world, i, cmd) -> str:
     """How the platform makes a hit: a block (a still palm of one arm, |speed| <= BLOCK_SPEED, by a robot not holding
@@ -433,18 +482,23 @@ def block_posture(body: Body, side: str, n_trunk, arms_now, p=None):
 
 def block_stance(body: Body, arm: str, n, stand_trunk: float):
     """For a block along unit n by `arm`, its arm AZ_REL outwards of the robot's heading: (the heading, the palm's
-    centre from where the robot stands: its pelvis on the ground, the trunk upright stand_trunk above it), or None."""
+    centre from where the robot stands: its pelvis on the ground, the trunk upright stand_trunk above it, the unit
+    vector along the palm's face towards its heel), or None."""
     yaw = math.atan2(n[1], n[0]) + (AZ_REL if arm == "right" else -AZ_REL)
     R = rot_z(yaw)
     q = block_posture(body, arm, R.T @ np.asarray(n, float), np.r_[READY, np.array(READY) * body.mirror("right")])
-    return None if q is None else (yaw, body.fk(np.array([0.0, 0.0, stand_trunk]), R, arm, q)[0])
+    if q is None:
+        return None
+    c, nn, o, _ = body.fk(np.array([0.0, 0.0, stand_trunk]), R, arm, q)
+    heel = (o[6] - c) - ((o[6] - c) @ nn) * nn
+    return yaw, c, heel / np.linalg.norm(heel)
 
 
 def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
     the net first; Flight.block_aim), the contact height where the block's straight arm meets the ball (block_stance)
-    found in a few rounds: (the time, the palm's centre (its centre r + 1 cm from the ball's), the normal, where to
-    stand, the heading), or None."""
+    found in a few rounds: (the time, the palm's centre (its heel, BLOCK_HEEL from it towards the wrist, r + 1 cm from
+    the ball's centre), the normal, where to stand, the heading), or None."""
     z = 1.0
     for _ in range(6):
         got = flight.down_through(path, z)
@@ -455,11 +509,12 @@ def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_
         pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk)
         if pose is None:
             return None
-        n, (yaw, c) = aim[0], pose
-        z_new = c[2] + n[2] * (flight.r + 0.01)
+        n, (yaw, c, heel) = aim[0], pose
+        z_new = c[2] + BLOCK_HEEL * heel[2] + n[2] * (flight.r + 0.01)
         if abs(z_new - z) < 0.005:
-            centre = p - n * (flight.r + 0.01)
-            return t, centre, n, centre[:2] - c[:2], (yaw + math.pi) % (2 * math.pi) - math.pi
+            at = p - n * (flight.r + 0.01)                     # where the ball meets the face: the palm's heel
+            return t, at - BLOCK_HEEL * heel, n, at[:2] - c[:2] - BLOCK_HEEL * heel[:2], \
+                (yaw + math.pi) % (2 * math.pi) - math.pi
         z = min(2.0, max(0.5, z_new))
     return None
 

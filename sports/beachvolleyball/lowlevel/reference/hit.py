@@ -13,7 +13,8 @@ from the body then (the trunk sways and turns while the arms swing). As the plat
 still palm of one arm (|speed| <= BLOCK_SPEED, not holding the ball) is a block: the arm straight along n, the wrist's
 yaw on its stop (the IK library), there BLOCK_EARLY s before the contact; a hit faster than STROKE_SPEED a stroke of
 our library (strokes.py, strokes.npz: the platform's strokes measured under open robot control), the contact nearest
-the hit. strokes_spec(): a few of their contacts (the oracle's table, as /spec strokes).
+the hit. strokes_spec(): a few of their contacts (the oracle's table, as /spec strokes); serves_spec(): our two-hand
+services (serves.json).
 Deterministic, numpy + mujoco."""
 
 import itertools
@@ -370,6 +371,15 @@ def strokes_spec() -> dict:
     """A few contacts of our library (as /spec strokes at the high level: strokes.spec), for our oracle's play."""
     lib = _lib()
     return {"windup_s": lib.n_windup * DT, "hold_s": HOLD_MIN * DT, **S.spec(lib, SPEC, STROKE_SPEED, 0.27, 0.6)}
+
+
+def serves_spec() -> list:
+    """Our two-hand services (serves.json: the platform's servefit.py rehearsed under open robot control), for our
+    oracle's play: the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
+    velocity in the robot's frame), the contact step, the ball's state just after (point, v_out: the robot's frame)."""
+    import json
+    f = Path(__file__).resolve().with_name("serves.json")
+    return json.loads(f.read_text()) if f.is_file() else []
 
 
 def hit(in_s, arm, p, n, speed, *, state, spec):

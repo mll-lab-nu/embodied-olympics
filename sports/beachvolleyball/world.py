@@ -23,8 +23,8 @@ of steps past skipped).
 The ball flies (drag, wind) and meets palms, robot bodies and the net by the impulse law (impact.py: a robot's part
 of its effective mass at the contact point, the robot getting the opposite impulse; the net fixed); contacts (with the
 highest point the ball reached since its last contact), net touches, crossings and the landing are reported as events.
-Before the service the ball rests on the server's right palm (carry) until the palm cannot hold it: then it leaves
-with the palm's velocity there, the toss event.
+Before the service the ball rests on the server's left palm (carry) until the palm cannot hold it: then it leaves
+with the palm's velocity there, the toss event (the left arm tosses, the right arm strikes, as a player serves).
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ COS_GRIP = 1.0 / math.sqrt(1.0 + GRIP ** 2)      # 0.7: it stays while the palm 
 LIFT = 0.05                                      # m: a ball this far off the palm carrying it has left it (the toss);
                                                  # nearer, it lands back on it (a palm that shakes makes it hop: the
                                                  # robots settling on their feet at a placement lift it about 3 cm)
-SERVE_PALM = 1                                   # the server holds and tosses the ball with its right palm
+SERVE_PALM = 0                                   # the server holds and tosses the ball with its left palm
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
                                                  # its pelvis
 VIS = 'contype="0" conaffinity="0"'               # looks only
@@ -295,7 +295,7 @@ class World:
         steps from now, the event, its position and velocity at the end of that step), track: a palm's (centre, face
         normal: the y axis turned to the way it moves, linear and angular velocity, the effective mass at the face's
         middle along the normal) at each step from k_a to k_b steps from now}. ball: the ball resting on the robot's
-        right palm ("held") or in flight from now ((position, velocity)); else none. track: (palm 0 left / 1 right, k_a,
+        left palm ("held") or in flight from now ((position, velocity)); else none. track: (palm 0 left / 1 right, k_a,
         k_b). cmd: a command, or several sent in turn (one waiting for its k0)."""
         w = self.solo(i)
         if ball == "held":
@@ -466,7 +466,7 @@ class World:
 
     # ------------------------------------------------------------------ the ball
     def held_pose(self, i):
-        """(where a ball resting on robot i's right palm is: its centre r above the middle of the face, the palm's upward
+        """(where a ball resting on robot i's left palm is: its centre r above the middle of the face, the palm's upward
         face normal)."""
         d, g = self.data, self.palms[i][SERVE_PALM]
         n = d.geom_xmat[g].reshape(3, 3)[:, 1]
@@ -474,11 +474,11 @@ class World:
         return d.geom_xpos[g] + n * (self.ball.r + self.model.geom_size[g][1]), n
 
     def hold(self, i) -> None:
-        """The ball rests on robot i's right palm (a server before the toss)."""
+        """The ball rests on robot i's left palm (a server before the toss)."""
         self.ball.held, self.palm_v, self.lifted = i, None, None
 
     def carry(self, t) -> list[dict]:
-        """The ball carried on its robot's right palm: resting, it follows the face while the palm can hold it (facing
+        """The ball carried on its robot's left palm: resting, it follows the face while the palm can hold it (facing
         up within atan(GRIP), else it rolls off; the face's acceleration along its normal not below gravity's: the palm
         pushes the ball, never pulls it); lifted off, it flies (with the face's velocity then), and lands back on the
         face, or has left the palm once LIFT above it: the toss (the events; at the moment it lifted off)."""

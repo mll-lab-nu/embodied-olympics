@@ -34,7 +34,7 @@ api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row 
        "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd}: the library's arbiter's plan (its refusal checks; the platform's gains)",
        "act walk_plan {entity, v: a walking command (held) or rows of them (one per 10 ms control step, then standing); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is; a goal is refused (no navigation at the low level)",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
-       "act toss {entity, height}: the server lets the ball go straight up from its right palm",
+       "act toss {entity, height}: the server lets the ball go straight up from its left palm",
        "observe: your robots (pose, velocity, joints, IMU, arm targets and their rates, the walking command, the 29 targets in force, the groups' owners, the walker's state and its shadow leg targets, saturations, fallen, holding_ball), the referee's information (+ the cameras)"]
 rate = "commands take effect at the next 10 ms control step; rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",

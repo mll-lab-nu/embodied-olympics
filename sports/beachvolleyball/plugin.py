@@ -70,19 +70,24 @@ AREA = (9.5, 6.0)                                            # m: |x|, |y| withi
                                                              # beyond the end lines, 3 m beyond the sidelines)
 HEAD = {"width": 360, "height": 270}                         # the head camera's image (its optics: /spec robot)
 ROBOT = RB.spec(S["walking"], S["walker"])
-SERVE_PALM = (0.30, -0.12, 0.08)                             # the server's right palm (trunk frame), facing up, the
-                                                             # ball resting on it: tossed, it falls clear of the trunk
-SERVER_ARMS = RB.ARM_REST[:7] + [-0.1908, -0.7469, 0.4466, -0.0227, -0.835, -0.2315, -0.1129]   # its right arm:
-                                                             # plan.Body.ik of SERVE_PALM, rounded (a test checks)
+SERVE_PALM = (0.28, 0.05, 0.10)                              # the server's left palm (trunk frame), facing up, the
+                                                             # ball resting on it in front of the chest (/spec server)
+SERVER_ARMS = [-0.3523, 0.6679, -0.5621, -0.063, 0.8149, -0.4026, -0.0088] + RB.ARM_REST[7:]   # its left arm:
+                                                             # plan.Body.ik of SERVE_PALM, rounded (a test checks);
+                                                             # the right arm at rest, free to wind up
 MAX_ROWS = RB.B.decl["lowlevel"]["max_rows"]                 # a walk_plan's walking rows (3 s)
 NUM = {"type": "number", "digits": 4}
 TOSS_H = (0.2, 1.6)                                          # m: the high level's toss (plan.py toss: higher, the palm
                                                              # would leave its reach or a joint its speed)
 TOSS_D = 0.8                                                 # m: how far aside a toss may go (dx, dy)
-TOSS_DOC = ("the server's right palm, the ball resting on it, rises and brakes: the ball leaves it fast enough to "
+TOSS_DOC = ("the server's left palm, the ball resting on it, rises and brakes: the ball leaves it fast enough to "
             "rise this high above where it leaves (plan.py toss: previewed, the palm's velocity at the release "
             "corrected by the ball's)")
 TOSS_DXY = "how far {} of where it rested (the robot's frame) the ball comes back down to that height (no drag, no wind)"
+SERVER_DOC = {"palm": "left", "palm_centre_trunk_m": list(SERVE_PALM), "arms": SERVER_ARMS,
+              "text": "the server's start pose (service): its left palm's centre at palm_centre_trunk_m (x forward, y "
+                      "left, z up from the trunk, torso_link), facing up, the ball resting on it; arms: its 14 arm "
+                      "angles (/spec robot joints order, left arm first), the right arm at rest"}
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
 RECEIVERS_X, RECEIVERS_Y = 3.6, 1.5                          # D4: the receivers' spots (off the net, either side)
@@ -158,7 +163,7 @@ class Volley(MatchBase):
             yaw = 0.0 if hi < 0 else math.pi
             if self.no_opponent and self.team[i] == "scripted":     # practice without an opponent: parked away
                 self.W.place(i, hi * PARK[0], PARK[1] * (1 if i == 2 else -1), yaw)
-            elif i == self.server:                             # holding the ball forward on its right palm
+            elif i == self.server:                             # holding the ball forward on its left palm
                 self.W.place(i, hi * (HALF_L + 0.6), 0.0, yaw, SERVER_ARMS)
             elif self.team[i] == srv_side:
                 self.W.place(i, hi * MATE[0], MATE[1], yaw)
@@ -589,8 +594,8 @@ STROKES_DOC = ("the platform's strokes (plan.py, strokes.py): a hit of one palm 
                "pelvis, z up from the ground, the robot's frame at the stroke's start), the face's normal, its velocity "
                "(m/s), the effective mass there (kg)] (the palm's centre: the point less 0.026 m along the normal), "
                "from the arm at rest: its windup about windup_s, its hold at least hold_s, then the stroke (in_s at least "
-               "0.2 s + windup_s + hold_s + its step / 100 s). A server tosses with its right palm (dx, dy as needed), then "
-               "strokes with it")
+               "0.2 s + windup_s + hold_s + its step / 100 s). A server tosses with its left palm (dx, dy as needed) and "
+               "strokes with its right")
 
 
 @functools.cache
@@ -696,7 +701,8 @@ class VolleySport:
                                 "looks": "the G1's head camera (head_left, the D435i stand-in) on the trunk: pos, "
                                          "forward and up in the trunk's frame (torso_link: x forward, z up), so it "
                                          "rolls and pitches with the trunk"},
-                "windsocks": WIND_POLES, "robot": match.robot_spec, "walker": S["walker"], "walking": S["walking"]}
+                "windsocks": WIND_POLES, "robot": match.robot_spec, "walker": S["walker"], "walking": S["walking"],
+                "server": SERVER_DOC}
 
     def players(self):
         import builtin_players as bp
