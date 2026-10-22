@@ -154,6 +154,8 @@ def test_exploit_trick_measured_and_diverse():
     assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-6
     big = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=20.0, rise=30.0))
     assert big["dd_terms"]["airtime"] == 0.6 and big["dd_terms"]["height"] == 1.5     # A and H flatten at their caps
+    hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
+    assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0             # no hard g line (Chi 10-22): it deducts
     mid = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=3.5, rise=7.0))
     assert abs(mid["dd_terms"]["airtime"] - 0.4) < 1e-9 and abs(mid["dd_terms"]["height"] - 1.2) < 1e-9   # the knees
     base = dict(run=0, practice=False, end="stopped", fail=None, execution=10.0, turns=0)

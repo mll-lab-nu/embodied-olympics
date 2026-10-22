@@ -25,7 +25,9 @@ landing hill (level 3). Design and every parameter's source or estimate: review-
 gen-2 flat-ground formats (trick, longjump; provisional decisions 10-21): every run filled to the rated 690 bar; a jump
 counts once the car has been off the floor for 5 control steps; landing roll beyond 30 deg fails (5-30 deg costs
 execution), pitch beyond 15 deg fails; an air 180 (yaw) adds 0.6 to the degree of difficulty like one roll; the long
-jump measures from the take-off line to the first touchdown (a take-off past the line is a foul).
+jump measures from the take-off line to the first touchdown (a take-off past the line is a foul). No hard g line in the
+flat formats (Chi 10-22, option c): the peak load deducts (peak - 3.5 g) / 0.5 g from the execution without limit; only
+the damage the model has scores 0: the body touching anything (suspension bottomed out) or a tip-over.
 
 10-18 replica stunts (the reference video, no rules yet): features.py (one big vehicle, the curling wave wall, built
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
@@ -982,8 +984,8 @@ class Run:
             fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:
             fail = "did not clear the row"
-        elif mt["peak_g"] > sc["peak_fail_g"]:
-            fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"
+        elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (Chi 10-22, option c): no hard
+            fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"   # g line; the load only deducts
         elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
             fail = "landed outside the landing zone"
         else:
