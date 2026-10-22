@@ -604,6 +604,7 @@ def quat_mat(q):
 SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sink_ok=1.5, att_ok_deg=5.0,
              four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
              dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
+             jump_min_air_s=0.3, jump_min_rise_m=0.5,      # gen-2 flat formats (10-22): shorter / lower hops are no jump
              # gen-2 trick show (provisional 10-22): the open, measured degree of difficulty (trick_difficulty)
              rot_unit=0.6, rot_full_units=2, rot_tail=0.5, rot_max_units=6, rot_tol_deg=30.0,
              air_from_s=1.5, air_per_s=0.2, air_knee_s=2.0, air_cap_s=4.0,              # A: max 0.6 (airtime >= 5.5 s)
@@ -702,6 +703,7 @@ class Jump:
                        min_clearance=1e9, peak_g=0.0, roll_deg=0.0, max_height=0.0, liftoff_x=None, liftoff_heading_deg=None,
                        touchdown_heading_deg=None, rot_deg=None)
         self.roll_acc = 0.0
+        self.z0 = 0.0                           # the CG height at lift-off
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.lift = 0
 
@@ -900,16 +902,21 @@ class Run:
             self._free = 0                              # bounce is no jump); it starts at the first free step
         else:
             if self._free == 0:
-                self._free_x, self._free_t, self._free_psi = x, t, psi
+                self._free_x, self._free_t, self._free_psi, self._free_z = x, t, psi, float(d.qpos[2])
             self._free += 1
         if (self._free >= SCORE["airborne_steps"] and self._free_x > lip_x - 2.5
                 and (cur is None or (cur.index < ji and cur.mt["touchdown_t"] is not None))):
             self.jumps.append(Jump(ji, self._free_t))
             cur = self.jumps[-1]
             cur.mt.update(liftoff_x=round(self._free_x, 3), liftoff_heading_deg=round(self._free_psi, 2))
+            cur.z0 = self._free_z
         if cur is not None and cur.mt["touchdown_t"] is None:
             cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
-            if any(tyre) and t > cur.airborne_t + 0.2:
+            if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
+                                                 or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
+                self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
+                cur = None                               # 0.5 m (a wheelie / bounce at the start) is not the jump
+            elif any(tyre) and t > cur.airborne_t + 0.2:
                 b = C.slope(c, x)
                 cur.mt.update(touchdown_t=t, touchdown_x=x, touchdown_y=y,
                               touchdown_vn=float(d.qvel[0]) * math.sin(b) + float(d.qvel[2]) * math.cos(b),

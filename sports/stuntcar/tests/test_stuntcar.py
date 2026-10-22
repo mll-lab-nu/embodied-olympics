@@ -253,3 +253,31 @@ def test_b9_reference_flies_flat_cases():
                     pending = [(k + 3, low.parse("A", a, m, {}))]       # raises Refused on any bad command
             m.step()
         assert m.ev.success() == 1, (fmt, level, seed, m.ev.total())
+
+
+def test_exploit_start_bounce_is_no_jump():
+    """E9: a wheelie / bounce at the start (full rear bells and full wheel torque from standing: the car leaves the
+    floor for ~0.5 s but its CG rises < 0.1 m) is no jump: it neither ends the run's jump nor scores; a real hop after
+    it still counts (trick, trickopen, longjump)."""
+    for fmt in ("trick", "trickopen", "longjump"):
+        ev = S.Event(1, 2, fmt)
+        run = ev.run
+        u = np.zeros(S.NN)
+        u[S.GROUPS["main"]] = 1.0
+        free = longest = 0
+        for _ in range(250):
+            run.set_command(u, np.full(4, 2500.0), 0.02)
+            run.step()
+            free = free + 1 if not any(run.contacts()[0]) else 0
+            longest = max(longest, free)
+        run.set_command(np.zeros(S.NN), np.zeros(4), 0.01)                  # then the safe state: it settles
+        for _ in range(150):
+            run.step()
+        assert longest >= S.SCORE["airborne_steps"], (fmt, longest)          # the bounce did leave the floor
+        assert run.jumps == [], (fmt, [(j.airborne_t, j.mt["touchdown_t"]) for j in run.jumps])
+        lift = np.zeros(S.NN)
+        lift[S.GROUPS["lift"]] = 1.0
+        run.set_command(lift, np.zeros(4), 0.5)                             # then a real hop: it is the jump
+        for _ in range(150):
+            run.step()
+        assert len(run.jumps) == 1 and run.jumps[0].mt["max_height"] - run.jumps[0].z0 > 1.0, fmt
