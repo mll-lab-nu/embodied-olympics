@@ -8,6 +8,7 @@ summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (Wo
 protocol = "realtime"
 revision = "javelin-14"               # bump on any change that alters play (14: the venue's new look in the images: a
                                       # stadium bowl, boards with the event's name, the javelin's and the robot's finish;
+                                      # the open-air stadium by default ([observation] scene);
                                       # 13: the Engineer track is open robot control:
                                       # no skill in the loop, the walking policy on the legs only and its use recorded;
                                       # 12: skill_contract in the spec, the indoor hall the players see, the deadlines in the instruction)
@@ -158,6 +159,9 @@ low = { stance = ["x", "y", "facing"] }
 [observation]
 fields = ["round", "rounds", "you", "to_throw", "order", "attempts_left", "standings", "last", "trial", "body"]
 renderer = "mujoco"
+scene = "stadium"                     # the venue the images show (sports/_kit/throwing/scene.py VARIANTS; $RO_THROWS_SCENE
+                                      # overrides): the open-air stadium, as real javelin is thrown outdoors, in the wind;
+                                      # the throws' indoor hall (Chi, 10-16) changed for the javelin by the user 10-22
 frame_budget_ms = 4000                # two 640 x 360 tiles on the CPU (osmesa), while the robot stands ready or on request
 columns = 2
 render_threads = 2                    # llvmpipe threads of the seat's render process (LP_NUM_THREADS); one seat renders

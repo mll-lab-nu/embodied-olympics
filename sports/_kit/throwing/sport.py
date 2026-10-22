@@ -27,6 +27,7 @@ multi = players only (multi ranks every side).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import os
 import threading
 
@@ -53,7 +54,7 @@ class Throws(MatchBase):
 
     def __init__(self, ev, cfg):
         self.ev, self.cfg, self.k = ev, cfg, 0
-        self.W = World(ev, scene.dressing(ev.venue, event=ev.name))
+        self.W = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene))
         sides = cfg.side_list()
         self.single = len(sides) == 1
         if self.single:
@@ -73,7 +74,7 @@ class Throws(MatchBase):
         self.jitters = {b: [float(np.clip(stream(cfg, f"jitter/{b}/round{n}").normal(0.0, ev.jitter_s),
                                           -3 * ev.jitter_s, 3 * ev.jitter_s)) for n in r] for b in self.who}
         self.trials: list[dict] = []
-        self.F = World(ev, scene.dressing(ev.venue, event=ev.name)) if self.scripted else None     # the scripted athletes' world
+        self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) if self.scripted else None     # the scripted athletes' world
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
@@ -549,6 +550,7 @@ class ThrowSport:
     protocol, workers = "realtime", ()
 
     def __init__(self, here: str, ev, decl: dict):
+        ev = dataclasses.replace(ev, scene=(decl.get("observation") or {}).get("scene", ev.scene))   # its venue's look
         self.ev, self.here, self.decl = ev, here, decl
         self.name, self.revision = decl["sport"]["name"], decl["sport"]["revision"]
         self.source_dirs = [here, KIT]
@@ -583,7 +585,7 @@ class ThrowSport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue, event=self.ev.name)
+        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
 
     def spec(self, cfg, seat, match):

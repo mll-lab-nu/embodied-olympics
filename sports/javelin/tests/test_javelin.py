@@ -467,9 +467,9 @@ def test_spec_has_the_skill_contract():
 
 
 def test_scene_variants_draw_differently_and_play_alike():
-    """The scene variants (sports/_kit/throwing/scene.py VARIANTS: the default indoor hall, the open stadium for robustness
-    tests, $RO_THROWS_SCENE) change only what is drawn: the same trial leaves the same state in both, both render, and
-    their pictures differ."""
+    """The scene variants (sports/_kit/throwing/scene.py VARIANTS: the indoor hall, the open stadium (the javelin's
+    default, sport.toml [observation] scene), $RO_THROWS_SCENE) change only what is drawn: the same trial leaves the same
+    state in both, both render, and their pictures differ."""
     import os
     import renderers
     from kit.throwing import scene

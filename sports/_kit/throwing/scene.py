@@ -102,8 +102,9 @@ def poles(venue) -> list[list[float]]:
 
 
 VARIANTS = ("arena", "stadium")         # the scene: an indoor hall or the open stadium
-DEFAULT = "arena"                       # every task's scene (Chi, 10-16); "stadium" is the open-air one
-VARIANT_ENV = "RO_THROWS_SCENE"         # selects a variant (visual only: robustness tests); unset: DEFAULT
+DEFAULT = "arena"                       # the throws' scene (Chi, 10-16) unless the sport declares its own (sport.toml
+                                        # [observation] scene: the javelin's is the open stadium, the user 10-22)
+VARIANT_ENV = "RO_THROWS_SCENE"         # selects a variant (visual only: robustness tests); unset: the sport's
 TITLES = {"shot": "SHOT PUT", "shotput": "SHOT PUT", "shot_put": "SHOT PUT"}   # else "<EVENT> THROW"
 # the stands: tiers (the concourse's rise before it, rows, tread, rise per row), the roof ring (from, to beyond the
 # front wall; its underside's height), the hall's roof
@@ -125,8 +126,9 @@ LIGHTS = {   # sun (or the hall's key light, nearly from above: the walls cast n
 HEADLIGHT = {"stadium": ("0.3 0.31 0.34", "0.14 0.14 0.14"), "arena": ("0.25 0.25 0.27", "0.15 0.15 0.15")}
 
 
-def variant_of(variant: str | None = None) -> str:
-    v = variant or os.environ.get(VARIANT_ENV) or DEFAULT
+def variant_of(variant: str | None = None, default: str | None = None) -> str:
+    """An argument, else $RO_THROWS_SCENE, else the sport's `default`, else DEFAULT."""
+    v = variant or os.environ.get(VARIANT_ENV) or default or DEFAULT
     if v not in VARIANTS:
         raise ValueError(f"scene variant {v!r}: one of {VARIANTS}")
     return v
@@ -137,10 +139,11 @@ def title(event: str) -> str:
     return TITLES.get(event, f"{event} throw".upper()) if event else ""
 
 
-def dressing(venue, variant: str | None = None, event: str = "") -> tuple:
+def dressing(venue, variant: str | None = None, event: str = "", default: str | None = None) -> tuple:
     """(asset XML, worldbody XML, texture files, touch-up) of everything the venue looks like, in the scene `variant`
-    (variant_of: an argument, else $RO_THROWS_SCENE, else DEFAULT), the boards showing `event`'s name (title())."""
-    v = variant_of(variant)
+    (variant_of: an argument, else $RO_THROWS_SCENE, else the sport's `default`, else DEFAULT), the boards showing
+    `event`'s name (title())."""
+    v = variant_of(variant, default)
     body = LIGHTS[v] + [_track(), _bowl(v), _boards(v), _scoreboards(v), _hall() if v == "arena" else _skyline()]
     body += [_infield(venue), _cage(venue), _sector(venue), _markers(venue), _windsocks(venue), _peg()]
     files = {**textures.files(v, title(event)), **textures.distances(_distances(venue))}
