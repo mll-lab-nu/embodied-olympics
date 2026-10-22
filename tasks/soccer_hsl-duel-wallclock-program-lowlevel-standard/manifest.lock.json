@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:6b884a3b808278a181ea037d1e95d57966a02379242b6f1dab16400147d916db",
+   "digest": "sha256:235c6566c55d557035d42ea9123f9c94c4fbe476585eef81f3e4a0d5c258099f",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-1+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d4343a792e3fde3c0a62cc90791a3ad39aae70214bab6f3060934b67712f1c6d",
+   "digest": "sha256:8808f5cf3280b3e64aa5e3ec70b070ccb10b3f7c639086314ef5fda65ea7bbff",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:60b69d3f6a194fa3728791c113ea99fb1ba5d72cd97a4506135a9bf585e44c54",
+   "digest": "sha256:9191ce6e1349378cdedc141a8067cbfd03e33c8cc8f319c9e39c7bab98cc1217",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1b908d837f3de1611a1d7d16d63d0734eba14e801d5c269f9d2b4489290e7d69",
+   "digest": "sha256:074499f3aa565a1e86df7f2a422b87baa7ab7043b97f4513a7dd38887c1b730e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1a111b8a811a135b0680b87be9991ef895b9f2d06f05e887c59e3b75ea8b71c6",
+  "digest": "sha256:bff4e17e020e6b33eee733b70f6399351f713031acf50f3d8dfaea44bf7770d5",
   "path": "instruction.md"
  },
  "private": {
@@ -85,18 +85,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -131,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-engineer",
  "taskspec": {
-  "digest": "sha256:ac2c42a66632a3de0422511e7f7d8acd818cb2d7832572eb5d51cc0d8f657164",
+  "digest": "sha256:845f244dd734fa4a81b101cd758ec6c134f3c7d470d9b111b995a9dfcd2bb5bf",
   "path": "taskspec.json"
  }
 }

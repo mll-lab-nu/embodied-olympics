@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:408b6b2fa9e8538fb376a6ec761834ccb1acb1863efd28c37a4d01eff01b4957",
+   "digest": "sha256:ace03e816446823942ec0f0e8e56b56b118a3c0168e67af3b718a498c6c5ffee",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1b908d837f3de1611a1d7d16d63d0734eba14e801d5c269f9d2b4489290e7d69",
+   "digest": "sha256:074499f3aa565a1e86df7f2a422b87baa7ab7043b97f4513a7dd38887c1b730e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fcb8c1761cae39564ca89dacf08cdeb17c662a7eecfe34f1fe5b79eb561fcf84",
+  "digest": "sha256:03167e1dcd1df43836b857cad53a4c34dc7e0c38db7d271cea7b4fdd4d233abe",
   "path": "instruction.md"
  },
  "private": {
@@ -79,10 +79,6 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -121,7 +117,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:4973a48c4a83be16be1ac5ed3712f621b0605428ae905f4e22393873205b3567",
+  "digest": "sha256:53738a99ac9800c798e0720513a6fb98055e140700be2b8354465167038cb986",
   "path": "taskspec.json"
  }
 }

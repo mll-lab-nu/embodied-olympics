@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:d6f15cc54fd4a4201bd6586bb9240617553182dcadde77613d85b5f8b32c9ca6",
+   "digest": "sha256:e307c0b577e1896794c19282f75da6c88fe79a7fbc0bcddc2cb16030046c0817",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-1+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8d751bbe4b2adaa79710fa295818f52658effc9aadd5b3d1bf00c1650a9b1d6c",
+   "digest": "sha256:bb9b1a76942f5f4d426b6dbda5d8f71907a7d542b2f04c32c8719e99a6bf4e57",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:2b8004b5ca9ad8971515f3a601f8fba11eefcf45f749f4aaad6873df5825f790",
+   "digest": "sha256:81d6d3db8ff6de3aa61aef81be0e173ffdc5271378cf1bec19bd3f038dafa992",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1b908d837f3de1611a1d7d16d63d0734eba14e801d5c269f9d2b4489290e7d69",
+   "digest": "sha256:074499f3aa565a1e86df7f2a422b87baa7ab7043b97f4513a7dd38887c1b730e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -64,12 +64,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6929d6ae1e7b32dbe98cf0e53f6fd8015033f0051e2a5778682cfe53b4f820e8",
+  "digest": "sha256:9fff978b174d0b12d1b63d9708726494b931e3b5b1fc39416089a1f49bc236a7",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:0318845ff6b07a16171b87b320bf44c6e6a64b5de06dcb00f82963c41db8ebf2",
+   "digest": "sha256:38d1c6c931586359faa9a6b048d8a95a3bad6781d7706c7fca3e1d2f5f4fbd9c",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -93,18 +93,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -139,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:31c60926b42228e0adcf429cc2a3c333938daa2516c307289e346d90a10ffac9",
+  "digest": "sha256:9e5c5f3dcbbe9db8f91fe3871bce233d8376ee96fad7a6cc5507115c69cdc2e9",
   "path": "taskspec.json"
  }
 }
