@@ -71,22 +71,51 @@ Motors and contacts, over all validation runs (28 min of simulated time, 1 ms st
 
 ## Use
 
+In the match the world gives the runner to a robot of the platform's (`world.py` `World.give(i, "runner")`: the
+scripted pair with `scripted.py` `RUNNER` or `Team(..., runner=True)`, off until the levels are set again with it; the
+upper-bound receivers of `b9.py` are that pair). Never to a player's robot (refused): this directory is private
+(`sport.toml [package] private_official`, imported only by `World.give`). `World.give` calls `install()` with
+`runner.py`'s `CAP` and `ACCEL`, and the navigator (`navigate.py`) then walks that robot by `WALKING` and `LAG`.
+
 ```python
-from runner import Runner, install          # sports/beachvolleyball/runner on sys.path
+from runner.runner import Runner, install   # the sport's directory on sys.path (runner/ is a package)
 rig = RB.B.rig(m, RB.prefix(i), hand=None, walker="falcon_legs")
 arb = Arbiter(rig)                           # or OpenArbiter
-install(arb, Runner(), cap=(2.0, 0.8, 0.5, 1.57), accel=(3.0, 3.0, 6.0))   # cap: fwd, back, side m/s, turn rad/s
+install(arb, Runner(), cap=(1.5, 1.5, 1.0, 1.57), accel=(5.0, 5.0, 10.0))   # cap: fwd, back, side m/s, turn rad/s
 arb.walk(d, (vx, vy, wz))                    # as with FALCON
 ```
 
+The platform's settings (`runner.py`; calibrated 2026-10-22 by `navcal.py` in the match's world: one robot walking to
+a goal 1, 2 or 4 m away, facing +x all the way, in six directions, from standing):
+
+| Item | Value | Why |
+|---|---|---|
+| `CAP` (fwd, back, side, turn) | 1.5, 1.5, 1.0 m/s, 1.57 rad/s | the navigator has one `vx_max` for both ways; 2.0 or 2.5 forward reached no goal sooner; no fall in 80 x 20 s of random commands inside it (arms random, 5 N s palm impulses; with turn 2.3: 1 fall in 120) |
+| `ACCEL` | 5, 5, 10 per s | 4-6 m/s^2 tried: 5 the best with overshoot <= 6 cm |
+| `LAG` (up, down or back, side) | 0.2, 0.3, 0.25 s | the lags that predict the robot best 1 s ahead (`navcal.py fit`): 0.2, 0.45, 0.25 (RMS 0.13 m forwards, 0.07 m sideways); a down lag of 0.45 brakes 0.4 s early, so 0.3 (RMS 0.14 m; 0.25 overshoots 9 cm) |
+| `WALKING` | vx_max 1.5, vy_max 1.0, wz_max 1.57, accel 5.0, vy_gain 0.93, min_speed 0.3, min_turn 0.9, heading_gain 3.0 | the cap; vy_gain fitted; the dead zones (no walk below 0.25 m/s, no turn below 0.8 rad/s) |
+
+Time to a goal (s; median over six directions, worst in brackets; within 20 cm / there: within 5 cm and stopped):
+
+| Distance | Runner, within 20 cm | Runner, there | FALCON, within 20 cm | FALCON, there |
+|---|---|---|---|---|
+| 1 m | 1.19 (1.47) | 1.61 (1.89) | 2.40 (2.73) | 3.15 (3.30) |
+| 2 m | 2.02 (2.40) | 2.54 (2.80) | 4.42 (6.89) | 5.29 (7.65) |
+| 4 m | 3.52 (4.58) | 4.07 (5.00) | 8.88 (10.81) | 9.68 (11.86) |
+
+Forwards is fastest (4 m: 2.99 s to 20 cm), sideways to the left slowest (4.58 s; to the right 3.92 s); overshoot at
+most 6 cm, no fall. FALCON: the scripted pair's walker (its table `[walking.falcon]`, `navigate.LAG`).
+
+```bash
+cd sports/beachvolleyball; export PYTHONPATH=../..:../../framework
+python3 runner/navcal.py dash --jobs 8 --out /tmp/nav.json        # the settings in runner.py (--lag, --accel, --cap)
+python3 runner/navcal.py dash --walker falcon --jobs 8             # FALCON
+python3 runner/navcal.py fit /tmp/nav.json                         # the lags that predict the dashes best
+```
+
 - `cap` is a parameter. The training range is forward 3.5, back 1.5, side 1.2 m/s, turn 2.5 rad/s.
-- `install()` is a stand-in. The library does not know the runner yet. These files would need changes (not done
-  here): `bodies/unitree_g1/body.py` (`G1Body.walkers`, the rig's policy choice), `world.py` (`POLICY_STATE`:
-  `("action", "hist", "targets")`), `sport.toml` (a `[walking.runner]` table for `navigate.py`) and `body.toml`
-  (`[limits.walk]` caps and rate).
-- Suggested `[walking.runner]` start values for `navigate.py`: vx_max = the cap (2.5-3.0), vy_max 1.0, vy_gain 0.93,
-  wz_max 2.5 (it turns about 0.2 rad/s slower than commanded), accel 4.0, min_speed 0.3, min_turn 0.9, heading_gain 3.0, lag (0.3, 0.3, 0.2). The lags are a first
-  estimate (the dash test uses them); calibrate them like FALCON's before sizing the court on them.
+- `install()` puts the runner on an arbiter's legs (a stand-in: the library's walker list, `bodies/unitree_g1/body.py`
+  `G1Body.walkers`, does not know the runner).
 
 ## Validation (validate.py)
 

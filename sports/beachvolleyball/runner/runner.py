@@ -39,13 +39,14 @@ WEIGHTS = HERE / "runner_g1.npz"
 N_LEG, N_JOINT = 12, 29
 TERMS = (3, 3, 3, N_JOINT, N_JOINT, N_LEG)          # one frame of each term (see the module docstring)
 # The platform's use (world.py World.give: the scripted pair, the upper-bound receivers; never a player's robot): the
-# command cap (forward, backward, sideways m/s, turn rad/s) and its rate limit (vx, vy, wz per s), and the navigator's
-# model of the runner (navigate.py: its walking table and lags; calibrated in the match's world by navcal.py, README)
-CAP = (1.5, 1.5, 1.0, 2.3)
-ACCEL = (4.0, 4.0, 8.0)
-WALKING = {"vx_max_m_s": 1.5, "vy_max_m_s": 1.0, "wz_max_rad_s": 2.3, "accel_m_s2": 4.0, "stand_trunk_m": 0.78,
+# command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
+# arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
+# of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
+CAP = (1.5, 1.5, 1.0, 1.57)                         # forward = backward: the navigator has one vx_max for both
+ACCEL = (5.0, 5.0, 10.0)
+WALKING = {"vx_max_m_s": 1.5, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0, "stand_trunk_m": 0.78,
            "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9, "heading_gain_1_s": 3.0}
-LAG = (0.3, 0.3, 0.2)                               # s: speeding up forwards, slowing down (or backwards), sideways
+LAG = (0.2, 0.3, 0.25)                              # s: speeding up forwards, slowing down (or backwards), sideways
 
 
 def mlp(layers, x):
