@@ -282,6 +282,25 @@ def test_reference_sends_its_technique_in_parts():
     assert throw(parts, STANCE, *plans) == throw(whole, STANCE, one)
 
 
+def test_a_plan_sent_ahead_waits_at_the_stand():
+    """A plan sent ahead (k0 later than the next step, as the reference's first part is) holds the stand's targets
+    until its first row, and the robot does not sink while it waits. Before 2026-10-22 the waiting rows held the
+    measured joint angles, sagged under gravity, which take the servo's support away: over a 1 s wait the targets were
+    up to 0.023 rad off the stand and the pelvis sank 1.0 mm, and a throw sent ahead differed from the same throw sent
+    at once (42 finals of the reference on the javelin's 2026-10-22 technique set: 88.9 % of its trials valid with
+    this fix, 60.7 % and 57 falls in 252 trials without it)."""
+    w = world.World(SPORT.ev)
+    w.begin(throwing_sport.start(STANCE), np.zeros(3))
+    z0, wait = float(w.data.xpos[w.pelvis][2]), 100
+    assert w.set_plan([w.home], None, delay=wait) is None
+    off, sank = 0.0, 0.0
+    for _ in range(wait):
+        w.step()
+        off = max(off, float(np.abs(w.arb.q_b - w.home).max()))
+        sank = max(sank, z0 - float(w.data.xpos[w.pelvis][2]))
+    assert off < 1e-9 and sank < 2e-4, (off, sank)
+
+
 def test_reference_throws_back_to_back_trials():
     """Its trials can follow one another with nobody's in between (the scripted athletes throw while the world is
     frozen): each round's trial starts with its stance again."""
