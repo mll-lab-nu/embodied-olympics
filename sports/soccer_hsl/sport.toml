@@ -177,7 +177,7 @@ player = "team:Practice"              # module:class with core/local.py's player
 level = "high"                        # its action level: team B on the walking policy and the kicks (walk / stand / kick), whatever the task's level (a mixed-level world)
 every = 5                             # it observes every 5 control steps (100 ms of game time) when it has no act in flight; one act per call (round robin over its robots)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>]); perception ~0.05 s per observation
-strength = "PENDING"
+strength = "screen/npc_strength.py (cluster A, 2 x 300 s): weaker than level 1, a first sparring partner. v1 (push from 4.5 m out, 0.55 m/s): vs L1 0/6 (goals 0:21), lost 0:7 to the camera reference and 0:7 (4 matches 19:0) to JointReference; v2 (in-walk kick within 9 m, 0.6 m/s): vs L1 0/6 (2:20); v3 (this file: 0.7 m/s, looser line-up for the in-walk kick): vs L1 0/8 (4:25). Stronger: VMAX / KICK_TOL / SHOOT_M in npc/team.py"
 
 [options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); the keys not named here follow the global defaults
 practice_package = "open"             # package 1, the fully open practice (the world/coach split of 2026-10-21: soccer.py builds the world without coach.py, the import boundary holds): the in-seat sandbox (/opt/practice, ro_practice) runs the match's world with ground truth for practice; only for the tasks with a practice world ([devworld] levels)

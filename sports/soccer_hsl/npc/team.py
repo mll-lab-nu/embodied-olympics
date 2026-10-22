@@ -37,10 +37,12 @@ import numpy as np
 
 BALL_R = 0.11
 MEMORY_S = 3.0
-VMAX, VLAT, WMAX = 0.6, 0.3, 0.8           # slower than the reference player and the upper scripted levels
+VMAX, VLAT, WMAX = 0.7, 0.35, 0.9          # slower than the reference player (0.8) and the top scripted level
 SHOOT_M = 9.0                               # the in-walk kick within this distance of the goal, else the push (4.5 m and 0.55 m/s: 0 goals in 4 matches against L1)
 PUSH_AHEAD, PUSH_SIDE = 0.97, 0.15          # the push: ball this far ahead and this far to the right of the trunk
 STEP_AHEAD, STEP_SIDE = 0.62, 0.16          # the in-walk kick: line up this far behind, on the kicking foot's line
+KICK_TOL = (0.25, 0.3)                      # how close to its kick spot (m, rad) it starts the in-walk kick (the kick
+                                            # itself waits for a step that reaches the ball: a loose line-up kicks more)
 COLOURS = {"A": "blue", "B": "red"}
 
 
@@ -258,9 +260,9 @@ class Practice:
             return self.walk_to(st, ball - 0.8 * u + 0.8 * side * left)
         if dist_goal < SHOOT_M:
             spot = ball - STEP_AHEAD * u + STEP_SIDE * left    # the right foot's line
-            if np.hypot(*(spot - p)) < 0.15 and abs(_wrap(face - yaw)) < 0.2:
-                return {"type": "kick", "style": "step", "power": 1.0, "v": [0.35, 0.0, 0.0]}
-            return self.walk_to(st, spot, face, vmax=0.4 if np.hypot(*(spot - p)) < 0.6 else VMAX)
+            if np.hypot(*(spot - p)) < KICK_TOL[0] and abs(_wrap(face - yaw)) < KICK_TOL[1]:
+                return {"type": "kick", "style": "step", "power": 1.0, "v": [0.45, 0.0, 0.0]}
+            return self.walk_to(st, spot, face, vmax=0.5 if np.hypot(*(spot - p)) < 0.4 else VMAX)
         spot = ball - PUSH_AHEAD * u + PUSH_SIDE * left
         if np.hypot(*(spot - p)) < 0.12 and abs(_wrap(face - yaw)) < 0.15:
             return {"type": "kick", "style": "push", "power": 1.0}
