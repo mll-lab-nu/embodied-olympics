@@ -127,6 +127,14 @@
     "latency_steps": 0,
     "rate_hz": 100.0,
     "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "end",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 480
    }
   ],
   "renderer": "mujoco",

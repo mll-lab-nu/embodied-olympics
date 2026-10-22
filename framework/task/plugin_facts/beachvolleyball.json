@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:756bc818eb3d30b9335f6277aa856b6adca137bbc5d19559a968fd281fb9bac6",
+ "source": "sha256:f56a6d2af6322c914ad8eb1f79bc1596732475fe053eb69234aa59657e9d0b14",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -42,6 +42,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -59,6 +66,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -127,6 +135,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -144,6 +159,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -223,6 +239,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -240,6 +263,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",

@@ -15,7 +15,7 @@ The winner: rally scoring: the side that wins a rally scores; the set goes to 15
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`joints`, `plan`, `release`, `walk`, `walk_plan`). Provided toolkit: the joint interface, your robot's model, an inverse-kinematics library, practice client, robot sim, sim waiting, sim robot, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
 - Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
-- What you see: three cameras (`head1`, `head2`, `sideline`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: four cameras (`head1`, `head2`, `sideline`, `end`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.

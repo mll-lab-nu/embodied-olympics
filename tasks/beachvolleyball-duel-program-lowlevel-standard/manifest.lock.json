@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:599e69ace5b803aa31ea15b9be976a241c646ba0f0aa6013837bba61909350e8",
+   "digest": "sha256:9785cd177b3178c16e29a8fc67839ec815ee9991b201dde495b46b08faba23d0",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-9"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:24bc8b513cb011142c33419713feeafe1f67f9e28845b1a5ab634b5b629a377e",
+   "digest": "sha256:f6503b7858954e198e96513a375866e9a05f07df1788f1524774c5fee70be1ec",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f0137139e7afa26a12068d95de2f7cfd536096b2ef9c844020401a3845f43bf1",
+   "digest": "sha256:4c9e2eee2f3237c41f52e454ae1dbcf77ea0311dc032f68de66d0cf90627572d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-9"
   },
   "world_decl": {
-   "digest": "sha256:1298350f67a31dec53cac6d79d04156ccf0dbd5e590646c6b834c5668da48fee",
+   "digest": "sha256:2243330c995ce76b1297317f2bc7c0cdad468436ad16c1fe4457f9509938ecbd",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-9"
   },
   "world_plugin": {
-   "digest": "sha256:470cac8146c51f35efaab651093181f28124f6ffa1448207f3dae5b092c078f1",
+   "digest": "sha256:494a72b65b64bc4ae2597ad1f7885732a6360248e2683f0a46450a2375c1e52b",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-9"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:22a68b1097fbba5208bab6e8a2f0bd552ba240a299c5ae182f965c3d91c1cc01",
+  "digest": "sha256:f7671dbbc180cd55ef04c94c756fd094d9b9f5561adfff2b97491aa9b21c4f81",
   "path": "instruction.md"
  },
  "private": {
@@ -106,6 +106,10 @@
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
+    "path": "sensors.cameras[end].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -130,7 +134,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:756bc818eb3d30b9335f6277aa856b6adca137bbc5d19559a968fd281fb9bac6",
+   "source": "sha256:f56a6d2af6322c914ad8eb1f79bc1596732475fe053eb69234aa59657e9d0b14",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -139,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:325e8f5ee03a98693637353c63e4fbc33c42f5cbb36fee74152cc8c84d34dbcf",
+  "digest": "sha256:faa12c1c5477e86a6821d222eec10a5ad01ec7c0213d9f695f93ceb1efccaa1e",
   "path": "taskspec.json"
  }
 }
