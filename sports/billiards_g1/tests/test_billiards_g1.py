@@ -46,9 +46,9 @@ def refused(m, seat, body, code=400):
 
 
 def playable(m, seat, aims, speed, **kw):
-    """The first of these strokes the robot can play from where the cue ball lies (the high level refuses the rest):
-    a safety at `speed` with the bridge that reaches."""
-    for aim in aims:
+    """The first of these strokes, then of a 10-degree sweep from the first, the robot can play from where the cue ball
+    lies (the high level refuses the rest): a safety at `speed` with the bridge that reaches."""
+    for aim in [*aims, *(aims[0] + 10.0 * k for k in range(1, 36))]:
         for bridge in ("hand", "rest"):
             body = {"type": "shoot", "aim_deg": float(aim) % 360.0, "speed": speed, "bridge": bridge, **kw}
             try:
@@ -401,13 +401,16 @@ def test_exploit_opponent_plays_legal():
         E8.EXEC_SIGMA.update(phi_deg=0.0, speed_rel=0.0, spin=0.0)
         rng = np.random.default_rng(3)
         seen = set()
-        for i in range(24):
-            phi, V = float(rng.uniform(0, 360)), float(rng.uniform(0.6, 4.0))
+        strokes = [(float(rng.uniform(0, 360)), float(rng.uniform(0.6, E8.V_RANGE[1])), 0.0)   # the robot's speeds
+                   for _ in range(24)]
+        kick = E8.plan_decision(copy.deepcopy(g0), 1, dict(E8.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0),
+                                np.random.default_rng(0))     # snookered, the random strokes all foul: a legal kick
+        for i, (phi, V, b) in enumerate(strokes + [(kick["aim_deg"], kick["speed"], kick["spin_y"])]):
             call = None if i % 3 else ("9", "lt")
             g = copy.deepcopy(g0)
-            out = E8.simulate(dict(g.pos), phi, V, 0.0, 0.0)[1]
+            out = E8.simulate(dict(g.pos), phi, V, 0.0, b)[1]
             v = E8.verdict(g, 1, out, call)
-            rec = g.shoot(1, {"type": "shoot", "aim_deg": phi, "speed": V, "spin_x": 0.0, "spin_y": 0.0,
+            rec = g.shoot(1, {"type": "shoot", "aim_deg": phi, "speed": V, "spin_x": 0.0, "spin_y": b,
                               "call": "safety" if call is None else f"{call[0]}:{call[1]}"})
             want = ("win" if g.winner == 1 else "lose") if rec["game_over"] else "foul" if rec["foul"] else "ok"
             assert v == want, (phi, V, call, v, rec)
@@ -418,7 +421,7 @@ def test_exploit_opponent_plays_legal():
     g = copy.deepcopy(g0)
     balls = {k: v for k, v in g.pos.items() if k != "cue"}
     assert E8._plan_safety(g, 1, g.pos["cue"], balls, g.targets(1), 0.2) is None    # no safety on a clear path
-    lv = dict(E8.LEVELS[1], aim_sigma_deg=0.0, speed_err=0.0)
+    lv = dict(E8.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0)       # (level 1 plays no kicks: "simple" safety)
     dec = E8.plan_decision(g, 1, lv, np.random.default_rng(0))
     out = E8.simulate(dict(g.pos), dec["aim_deg"], dec["speed"], 0.0, dec["spin_y"])[1]
     assert dec["call"] == "safety" and E8.verdict(g, 1, out, None) == "ok", (dec, out["first_hit"])
@@ -451,7 +454,7 @@ def test_exploit_touched_ball_is_a_foul():
     pos = dict(g.pos, cue=(BREAK["cue_x"], BREAK["cue_y"]))
     plan = break_plan(g.pos)
     st = run_plan(dict(pos, **{"15": (BREAK["cue_x"], BREAK["cue_y"] - 0.08)}), plan)   # ball 15 moved there
-    assert not st["contact"] and st["touched"], st
+    assert st["touched"] and (not st["contact"] or st["touched"][0]["t"] < st["t_contact_s"]), st   # before the tip
     g.execute = lambda p, table, dec: st
     rec = g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "spin_x": 0.0, "spin_y": 0.0, "bridge": "hand",
                       "cue_xy": (BREAK["cue_x"], BREAK["cue_y"])})
