@@ -74,6 +74,19 @@ def facing_next(b: int) -> float:
     return math.atan2(y1 - y0, x1 - x0)
 
 
+def compact(events: list) -> list:
+    """A control step's events for the record (the episode's event rows): a ball's touch of the same thing once per
+    step (rolling, it touches the ground every physics step); every other event as it is."""
+    seen, out = set(), []
+    for e in events:
+        if e["ev"] == "touch":
+            if e["what"] in seen:
+                continue
+            seen.add(e["what"])
+        out.append(e)
+    return out
+
+
 class Baseball(MatchBase):
     dt = DT
 
@@ -303,7 +316,7 @@ class Baseball(MatchBase):
                 else:                                                     # the play's end made the third out
                     self.dead_until = self.k + round(DEAD_S / DT)
         self.k += 1
-        return events
+        return compact(events)
 
     def end_pitch(self):
         """The pitch's record (the umpire's info) once its play is over."""
