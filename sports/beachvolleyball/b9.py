@@ -1,14 +1,18 @@
 """B9 (robot and mode rule 2, CONTRIBUTING.md): can the real robots receive a legal service? The upper-bound
 receiver is the scripted pair at its best (BEST: the ball's and the wind's true state, a look every 50 ms, no aiming
-error; a block of either arm, scripted.py) on the sport's own robots, limits and planner, waiting where it chooses (WAIT); the
+error; a block of either arm, scripted.py) on the sport's own robots, limits and planner, its legs the platform's
+running policy (LEGS: world.py World.give; or FALCON's, for comparison), waiting where it chooses (WAIT); the
 services are drawn over every legal service a server could make (behind its end line, any depth past the service
 line and any side of the receiving half, any arc that rises at least 4 m (D12), any wind of the match), put in flight
 as a service just hit. A receive is good when the receivers touch the ball first (a palm, or any part of the body:
 9.2.1) and the ball then rises at least RISE m above the contact and comes down inside the court (on the receiving
 half: a pass; or across the net inside the crossing space: a return).
 
-    python3 b9.py [N] [SEED] [WAIT_X] [DEPTH_LO,HI] [APEX_LO,HI]   one line per service and the rate (in the sport's
-                                                                    directory, the repository on the path)
+    python3 b9.py [N] [SEED] [WAIT_X] [DEPTH_LO,HI] [APEX_LO,HI] [LEGS]   one line per service and the rate (in the
+                                                                    sport's directory, the repository on the path)
+Each line also says how the receive went: the block planned last (who, arm), at its contact step how far the robot
+stood from its stance (arrive_m), how fast it still moved (sway_m_s), how far its trunk leant (tilt_deg), and what
+the ball met (part, the geom, its effective mass m_eff, the contact point on the palm's face from its heel: heel_m).
 """
 from __future__ import annotations
 
@@ -18,18 +22,23 @@ import sys
 import numpy as np
 
 import court
+import impact
 import referee as R
+from plan import BLOCK_HEEL
 from plugin import SERVER_ARMS
 from tactics import Flight
 
 BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6), "serve_y": 2.3,
-        "serve_aim_m": 0.0, "serve_high": 0.2}
+        "serve_aim_m": 0.0, "serve_high": 0.2, "late": 0.15}   # late: its block's arm planned again until 0.15 s
+                                                                # before the contact (scripted.py block_best)
 DEPTH = (court.SERVICE_LINE, court.HALF_L - 0.2)  # m off the net: where a service comes down (D12: past the line)
 APEX = (court.SERVICE_APEX, 4.6)                 # m: its arc's highest point (D12: at least SERVICE_APEX)
 CONTACT = ((0.25, 0.7), 2.4, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height
 RISE = 0.5                                       # m: a good receive rises at least this far above the contact
-WAIT = (3.6, 1.5)                                # m: where the receivers wait (off the net, either side of the middle)
+WAIT = (4.0, 1.3)                                # m: where the receivers wait (off the net, either side of the middle;
+                                                 # D4's 3.6, 1.5: 93 of 100 received, 95 here, the runner stiller)
 STEPS = 450                                      # control steps a service is followed (4.5 s)
+LEGS = "runner"                                  # the receivers' legs: the platform's running policy, or "falcon"
 
 
 def services(n: int, seed: int, ball_spec, wind_max: float, depth=DEPTH, apex=APEX):
@@ -82,12 +91,47 @@ def judge(fl: Flight, p, v, h: int) -> tuple[bool, str]:
     return True, "pass" if end[0] * h > 0 else "return"
 
 
-def receive(sport, cfg, service, wait=WAIT) -> dict:
-    """One service at the upper-bound receivers (the scripted pair of a single match at BEST, waiting at `wait`)."""
+def contacts(W) -> list:
+    """The ball's contacts with the robots from now on, as they happen: (robot, geom, effective mass, the point in the
+    geom's frame) of each that pushed (World.contact wrapped)."""
+    seen, contact = [], W.contact
+
+    def wrapped(g, hit, e):
+        i, point = W.owner[g], hit[2]
+        m_eff = impact.effective_mass(W.model, W.data, W.model.geom_bodyid[g], point, hit[1], W.dofs[i], W.stops[i])[0]
+        local = W.data.geom_xmat[g].reshape(3, 3).T @ (point - W.data.geom_xpos[g])
+        pushed = contact(g, hit, e)
+        if pushed:
+            seen.append((i, g, m_eff, local))
+        return pushed
+    W.contact = wrapped
+    return seen
+
+
+def standing(m, T, out) -> None:
+    """The block under way (scripted Team.block): who, which arm, and how far its robot stands from its stance and
+    how fast it moves now (at the contact)."""
+    b = T.block
+    if b is None:
+        return
+    st = m.W.robot_state(b["who"])
+    out.update(who=b["who"], arm=b["arm"], az=b.get("az"), miss=b.get("miss"), off=b.get("off"), plan_why=b.get("why"),
+               fixes=[w or "ok" for _, w in b.get("fixes", [])], late_s=round((b["k_c"] - m.k) / 100, 2),
+               arrive_m=round(math.hypot(st["x"] - b["stand"][0], st["y"] - b["stand"][1]), 3),
+               sway_m_s=round(math.hypot(st["vx"], st["vy"]), 3),
+               tilt_deg=round(math.degrees(math.acos(math.cos(st["roll"]) * math.cos(st["pitch"]))), 1))
+
+
+def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
+    """One service at the upper-bound receivers (the scripted pair of a single match at BEST, waiting at `wait`, on
+    `legs`)."""
     p0, v0, wind, depth, apex = service
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
+    if legs == "runner":                                         # (before their placement: the policy starts fresh)
+        for i in T.robots:
+            m.W.give(i, "runner")
     for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way (the
         m.W.place(i, -court.HALF_L - 2.0, y, 0.0, SERVER_ARMS if i == m.server else None)   # server holding it)
     h = m.side_of_robot(T.robots[0])
@@ -104,15 +148,23 @@ def receive(sport, cfg, service, wait=WAIT) -> dict:
     R.start_play(r, {"robot": r.server, "t": float(m.W.data.time), "part": "palm", "side": r.serving_side})
     out = {"depth": round(float(depth), 2), "apex": round(float(apex), 2),
            "wind": round(float(np.linalg.norm(wind)), 2), "good": False}
+    seen = contacts(m.W)
     for k in range(STEPS):
         events = m.step()
         touch = next((e for e in events if e["kind"] == "touch"), None)
         land = next((e for e in events if e["kind"] == "land"), None)
+        if T.block is not None and m.k == T.block["k_c"]:
+            standing(m, T, out)
         if touch is not None:
             if touch["robot"] not in T.robots:
                 out["why"] = f"first touch: robot {touch['robot']}"
                 return out
             out["part"] = touch["part"]
+            standing(m, T, out)
+            i, g, m_eff, local = seen[0]
+            out.update(geom=m.W.model.geom(g).name[3:], m_eff=round(float(m_eff), 2))
+            if g in m.W.palms[i]:                                # the palm's heel: BLOCK_HEEL towards the wrist (-x)
+                out["heel_m"] = [round(float(local[0] + BLOCK_HEEL), 3), round(float(local[2]), 3)]
             for _ in range(5):                                       # both palms of one action
                 m.step()
             good, why = judge(T.flight, m.W.ball.p, m.W.ball.v, h)
@@ -125,7 +177,8 @@ def receive(sport, cfg, service, wait=WAIT) -> dict:
     return out
 
 
-def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX) -> float:
+def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX, legs=LEGS, only=None) -> float:
+    """The share of n services received (only: the services' indices played, the rest skipped)."""
     from pathlib import Path
 
     from core.episode import load_plugin
@@ -137,9 +190,11 @@ def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX
     good = 0
     for j, sv in enumerate(services(n, seed, S["ball"] | {"air_density_kg_m3": S["air_density_kg_m3"]},
                                     S["wind_max_m_s"], depth, apex)):
+        if only is not None and j not in only:
+            continue
         cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
                           action_level="high", level=3)
-        res = receive(sport, cfg, sv, wait)
+        res = receive(sport, cfg, sv, wait, legs)
         good += res["good"]
         if log:
             log(j, res)
@@ -151,6 +206,7 @@ if __name__ == "__main__":
     wait = (float(sys.argv[3]), WAIT[1]) if len(sys.argv) > 3 else WAIT
     depth = tuple(map(float, sys.argv[4].split(","))) if len(sys.argv) > 4 else DEPTH      # what-ifs: a shorter court,
     apex = tuple(map(float, sys.argv[5].split(","))) if len(sys.argv) > 5 else APEX       # higher services only
+    legs = sys.argv[6] if len(sys.argv) > 6 else LEGS
     rate = run(n, int(sys.argv[2]) if len(sys.argv) > 2 else 9, log=lambda j, r: print(j, r, flush=True), wait=wait,
-               depth=depth, apex=apex)
+               depth=depth, apex=apex, legs=legs)
     print(f"B9: {rate:.2f} of {n} legal services received")

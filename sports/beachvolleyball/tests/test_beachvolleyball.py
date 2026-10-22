@@ -498,7 +498,7 @@ def test_practice_partner_plays_the_practice_world():
         cfg = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=2, first="A", action_level="low")
         w = practice.PracticeWorld(PLUGIN, cfg, "A", "npc", 3, first="opponent")
         assert w.mine == ("A",) and w.npc_seats == ("B",) and w.npc_level == "low"
-        for _ in range(4):
+        for _ in range(6):                          # (its toss 2.3 s after the whistle: the palm first moves to its start)
             r = w.step({"acts": [], "n": 50})
         assert r["npc"]["acts"] > 0 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
         assert w.m.rally.tossed or w.m.serve_faults or w.m.points, "the partner did not toss"

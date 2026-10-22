@@ -42,7 +42,9 @@ the seat: a ball launcher (opponent `none`), the practice partner (`npc`, below)
 `plan.py`, `navigate.py`, `tactics.py` and `b9.py` are private (`[package]`). A `hit` of the player's own is an
 optional diagnostic, evaluated after the match on hidden requests and with our reference strategy (`lowlevel/`, not
 scored). The oracle is `OpenReference` (it walks by its own navigation copy and hits by our reference skill). B9
-(`b9.py`): the upper-bound receivers against legal services.
+(`b9.py`): the upper-bound receivers against legal services (the scripted pair at its best on the platform's runner:
+each block chosen, aimed and corrected until 0.15 s before the contact by previews of the robot's own solo world, the
+waist turning the leaning trunk upright; 95 of 100 received on 12 x 6, with FALCON's legs see `b9.py`).
 
 | File | Part of contract ② | What it is |
 |---|---|---|

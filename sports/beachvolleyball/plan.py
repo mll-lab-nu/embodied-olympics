@@ -433,13 +433,14 @@ def contact_frame(body: Body, state, t_rel: float, walk, trunk):
     return (*torso_frame(state, root), v)
 
 
-def block_arm(body: Body, side: str, n, seed, p=None):
+def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
     """The arm angles of a block along unit n (the trunk's frame): the forearm along n, the palm's normal along n, the
     elbow straight, the wrist's yaw on its stop (the right arm's lower one, the left arm's upper one: the ball's
     impulse presses it in; impact.py then locks it: the palm's heel of 5-12 kg); with p (the palm's centre wanted, the
     trunk's frame) also its centre near p (BLOCK_REACH: the forearm a few degrees off n); Levenberg-Marquardt on the
-    shoulder and the wrist's roll and pitch from seed, pulled a little towards it; None if it does not get there
-    (0.02 on each unit vector, 0.1 off n)."""
+    shoulder and the wrist's roll and pitch from seed, pulled a little towards it, at most `iters` rounds (more than
+    60: the upper bound's, which also goes on through 10^4 times more damping); None if it does not get there (0.02 on
+    each unit vector, 0.1 off n)."""
     j = 0 if side == "left" else 7
     lo, hi = body.lo[j:j + 7], body.hi[j:j + 7]
     q = np.clip(np.asarray(seed, float), lo + MARGIN, hi - MARGIN)
@@ -452,7 +453,7 @@ def block_arm(body: Body, side: str, n, seed, p=None):
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
     r, lam = res(q), 1e-2
-    for _ in range(60):
+    for _ in range(iters):
         J = np.empty((len(r), len(free)))
         for c, k in enumerate(free):
             dq = q.copy()
@@ -466,30 +467,31 @@ def block_arm(body: Body, side: str, n, seed, p=None):
             q, r, lam = q1, r1, lam * 0.5
         else:
             lam *= 4
-        if np.linalg.norm(step) < 1e-7 or lam > 1e4:
+        if np.linalg.norm(step) < 1e-7 or lam > (1e4 if iters <= 60 else 1e8):
             break
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
 
-def block_posture(body: Body, side: str, n_trunk, arms_now, p=None):
+def block_posture(body: Body, side: str, n_trunk, arms_now, p=None, iters: int = 60):
     """block_arm from the arm now, else from BLOCK_SEEDS (the first that gets there); with p, else the posture without
     it (the palm where the straight arm puts it); or None."""
     mirror = body.mirror(side)
     for seed in [np.asarray(arms_now, float)[SIDE[side]]] + [np.array(s) * mirror for s in BLOCK_SEEDS]:
-        q = block_arm(body, side, n_trunk, seed, p)
+        q = block_arm(body, side, n_trunk, seed, p, iters)
         if q is not None and body.clear(side, q):
             return q
-    return None if p is None else block_posture(body, side, n_trunk, arms_now)
+    return None if p is None else block_posture(body, side, n_trunk, arms_now, iters=iters)
 
 
-def block_stance(body: Body, arm: str, n, stand_trunk: float):
-    """For a block along unit n by `arm`, its arm AZ_REL outwards of the robot's heading: (the heading, the palm's
+def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60):
+    """For a block along unit n by `arm`, its arm az_rel outwards of the robot's heading: (the heading, the palm's
     centre from where the robot stands: its pelvis on the ground, the trunk upright stand_trunk above it, the unit
     vector along the palm's face towards its heel), or None."""
-    yaw = math.atan2(n[1], n[0]) + (AZ_REL if arm == "right" else -AZ_REL)
+    yaw = math.atan2(n[1], n[0]) + (az_rel if arm == "right" else -az_rel)
     R = rot_z(yaw)
-    q = block_posture(body, arm, R.T @ np.asarray(n, float), np.r_[READY, np.array(READY) * body.mirror("right")])
+    q = block_posture(body, arm, R.T @ np.asarray(n, float), np.r_[READY, np.array(READY) * body.mirror("right")],
+                      iters=iters)
     if q is None:
         return None
     c, nn, o, _ = body.fk(np.array([0.0, 0.0, stand_trunk]), R, arm, q)
@@ -497,11 +499,12 @@ def block_stance(body: Body, arm: str, n, stand_trunk: float):
     return yaw, c, heel / np.linalg.norm(heel)
 
 
-def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float):
+def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float,
+               az_rel: float = AZ_REL, iters: int = 60):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
-    the net first; Flight.block_aim), the contact height where the block's straight arm meets the ball (block_stance)
-    found in a few rounds: (the time, the palm's centre (its heel, BLOCK_HEEL from it towards the wrist, r + 1 cm from
-    the ball's centre), the normal, where to stand, the heading), or None."""
+    the net first; Flight.block_aim), the contact height where the block's straight arm (az_rel outwards of the
+    heading) meets the ball (block_stance) found in a few rounds: (the time, the palm's centre (its heel, BLOCK_HEEL
+    from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading), or None."""
     z = 1.0
     for _ in range(6):
         got = flight.down_through(path, z)
@@ -509,7 +512,7 @@ def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_
             return None
         t, p, v = got
         aim = flight.block_aim(p, v, h, target, court, rise, over=back)
-        pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk)
+        pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
         if pose is None:
             return None
         n, (yaw, c, heel) = aim[0], pose
@@ -522,7 +525,7 @@ def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_
     return None
 
 
-def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, trunk=None):
+def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, trunk=None, iters: int = 60):
     """A block's arm rows (14 targets each) and the trunk's position it needs: the arm `arm` straight along n with its
     wrist's yaw on its stop (block_posture, on the trunk at the contact) moves there from where the arms are sent now
     (a minimum-jerk move within BLOCK_SHARE of the joints' speeds), BLOCK_EARLY s before the contact, and holds it 0.3 s
@@ -530,12 +533,19 @@ def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, 
     centre there more than the hit contract's 5 cm off p, or the arm cannot point along n."""
     tp, tR, _ = contact_frame(body, state, t_rel, walk, trunk)
     p, n = np.asarray(p, float), np.asarray(n, float) / np.linalg.norm(n)
-    q = block_posture(body, arm, tR.T @ n, arms_now, tR.T @ (p - tp))
+    q = block_posture(body, arm, tR.T @ n, arms_now, tR.T @ (p - tp), iters)
     if q is None:
         return None, "the arm cannot point straight along that normal (a block)", None
     c = body.fk(tp, tR, arm, q)[0]
     if np.linalg.norm(c - p) > TOL["pos_err_m"].limit:
         return None, "the palm cannot be there with that normal (a block)", tp + (p - c)
+    rows = block_rows(body, arms_now, t_rel, arm, q)
+    return (rows, None, tp) if rows is not None else (None, "too soon", None)
+
+
+def block_rows(body: Body, arms_now, t_rel: float, arm: str, q):
+    """A block's arm rows from the arms sent now to `arm`'s angles q: a minimum-jerk move within BLOCK_SHARE of the
+    joints' speeds, done BLOCK_EARLY s before the contact (t_rel s on), held 0.3 s past it; None if too soon."""
     q0 = np.asarray(arms_now, float)
     goal = q0.copy()
     goal[SIDE[arm]] = q
@@ -543,11 +553,69 @@ def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, 
     t_move = max(0.2, float(np.max(1.875 * span / (BLOCK_SHARE * body.vmax))))
     k_a = int(round((t_rel - BLOCK_EARLY - t_move) * RATE))
     if k_a < 0:
-        return None, "too soon", None
+        return None
     k_b = k_a + int(math.ceil(t_move * RATE))
-    rows = [q0 + minjerk(min(1.0, max(0.0, (k - k_a) / (k_b - k_a)))) * (goal - q0)
+    return [q0 + minjerk(min(1.0, max(0.0, (k - k_a) / (k_b - k_a)))) * (goal - q0)
             for k in range(1, int(round((t_rel + 0.3) * RATE)) + 1)]
-    return rows, None, tp
+
+
+BLOCK_TURN = np.radians(np.arange(-12.0, 12.1, 3.0))   # rad: a late block's normal turned this far (elevation,
+                                                       # azimuth) off the planned one to meet the ball (block_meet)
+
+
+def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, target, court, rise: float,
+               iters: int = 200, v_s=None):
+    """A block on `trunk` (the trunk at the contact) by `arm`: of the normals BLOCK_TURN off n (nearest n first), the
+    first whose straight arm (block_posture), or that arm reaching across to it (the palm's centre moved by the miss:
+    the forearm a few degrees off the normal), puts its palm's heel on the ball's path (tactics.Flight.path rows: the
+    time from now, its centre, its velocity; within 1.5 cm) and whose ball is still a pass there (Flight.block_aim with
+    that normal: rise, target, court; v_s: the palm's velocity then): (the time, the arm's angles, the normal) or
+    None."""
+    tp, tR = (np.asarray(x, float) for x in trunk[:2])
+    n = np.asarray(n, float) / np.linalg.norm(n)
+    el0, az0 = math.asin(max(-1.0, min(1.0, n[2]))), math.atan2(n[1], n[0])
+    P_ = np.array([x[1] for x in path])
+    d = P_[1:] - P_[:-1]
+
+    def meet(q, m):                                       # the ball's centre on the heel: the nearest path point
+        c, nn, o, _ = body.fk(tp, tR, arm, q)
+        heel = (o[6] - c) - ((o[6] - c) @ nn) * nn
+        ball = c + BLOCK_HEEL * heel / np.linalg.norm(heel) + m * (flight.r + 0.01)
+        s = np.clip(np.einsum("ij,ij->i", ball - P_[:-1], d) / np.einsum("ij,ij->i", d, d), 0.0, 1.0)
+        near = P_[:-1] + s[:, None] * d
+        k = int(np.argmin(np.linalg.norm(near - ball, axis=1)))
+        return k, s[k], near[k], near[k] - ball, c
+    for de, da in sorted(((de, da) for de in BLOCK_TURN for da in BLOCK_TURN), key=lambda x: x[0] ** 2 + x[1] ** 2):
+        el, az = el0 + de, az0 + da
+        m = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+        q = block_posture(body, arm, tR.T @ m, arms_now, iters=iters)
+        if q is None:
+            continue
+        k, s, B, miss, c = meet(q, m)
+        for _ in range(2):                                # reaching across: the palm's centre moved by the miss
+            if np.linalg.norm(miss) <= 0.015 or np.linalg.norm(miss) > 0.08:
+                break
+            q2 = block_arm(body, arm, tR.T @ m, q, tR.T @ (c + miss - tp), iters)
+            if q2 is None or not body.clear(arm, q2):
+                break
+            q = q2
+            k, s, B, miss, c = meet(q, m)
+        if np.linalg.norm(miss) > 0.015:
+            continue
+        aim = flight.block_aim(B, path[k][2], h, target, court, rise, normals=[m], v_s=v_s)
+        if aim is not None and aim[2] == "pass":
+            return path[k][0] + s * (path[k + 1][0] - path[k][0]), q, m
+    return None
+
+
+def block_fix(body: Body, arms_now, t_rel: float, arm: str, q, ready: float = 0.05):
+    """A block's arm moved late to angles q (block_meet): a minimum-jerk move from the arms sent now, done `ready` s
+    before the contact, held 0.3 s past it: the rows (14 targets each)."""
+    q0 = np.asarray(arms_now, float)
+    goal = q0.copy()
+    goal[SIDE[arm]] = q
+    k_b = max(1, int(round((t_rel - ready) * RATE)))
+    return [q0 + minjerk(min(1.0, k / k_b)) * (goal - q0) for k in range(1, int(round((t_rel + 0.3) * RATE)) + 1)]
 
 
 def minjerk(s: float) -> float:
@@ -724,8 +792,8 @@ def lower_intent(ch: dict, match, i, cmd, prepared=None):
     body, k = match.body, match.k
     if cmd["type"] == "move":
         ch["walk"] = (k, walk_rows(match, i, cmd))
-        return {"type": "walk_plan", "goal": [cmd["x"], cmd["y"], body.v_fwd], "face": cmd["yaw"],
-                "hold_face": True}, None
+        return {"type": "walk_plan", "goal": [cmd["x"], cmd["y"], match.W.walking[i]["vx_max_m_s"]],
+                "face": cmd["yaw"], "hold_face": True}, None     # (its walker's top speed: FALCON's, or the runner's)
     if cmd["type"] == "toss":
         rows, why = (cmd["rows"], None) if "rows" in cmd else toss_of(match, i, cmd)[:2]
         if why:
@@ -800,8 +868,10 @@ def toss_of(match, i, cmd, preview=True):
 
 
 def walk_rows(match, i, cmd) -> list:
-    """The walking commands a move's goal will give robot i (navigate.rows: the navigator's prediction)."""
-    nav = NV.Navigator(match.W.spec["walking"], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True)
+    """The walking commands a move's goal will give robot i (navigate.rows: the navigator's prediction, by its
+    walker's table and lags)."""
+    nav = NV.Navigator(match.W.walking[i], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True,
+                       lag=match.W.lags[i] or NV.LAG)
     return NV.rows(nav, match.W.robot_state(i), HORIZON)
 
 
