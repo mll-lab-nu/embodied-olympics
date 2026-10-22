@@ -16,7 +16,7 @@ This match is part of a series; your seat carries over between matches (see Seri
 Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface and your robot's model; nothing else.
 - Control: control step 10 ms; up to 3 actions in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
-- What you see: four cameras (`ssl_cam0`, `ssl_cam1`, `ssl_cam2`, `ssl_cam3`), 800×600; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.
@@ -28,7 +28,6 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 
 ## Rules
 - Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.
-- Each robot's own state (pose and velocity in your frame, dribbler speed, capacitor, armed kick, break beam, its target) comes from its own sensors without delay and exactly (real robots fuse onboard sensors with the delayed vision: millimetres of error); the ball and the other robots only through the camera images.
 - Division A: 11 v 11, the rulebook's number (its group-phase option of 8 robots is not used); Division B formats (previews): 5 v 5 (Division B allows up to 6 per team); a team's allowed robots are counted from 5 there, so every yellow or red card takes a robot off (with 6 allowed, the first card of a 5-robot team would take nothing off)
 - Match and duel formats: one program (a coach) commands the whole team, as in real SSL; the team_b format (Division B, preview: one player per robot; teammates talk only through the team channel: at most 512 bytes per message, one message per robot every 0.2 game seconds, 3000 per robot and match, as in the humanoid soccer) is an experimental condition SSL does not have.
 - The world runs at 1/5 of real speed (game time is real SSL time; the players' wall clock is 5 x slower; soccer_ssl-1: 1/10) and freezes after each of the first 8 goals, at half time and before the shoot-out for the players' reviews (at most 300 s each; soccer_ssl-1 also reviewed every goal and every shoot-out kick for up to 600 s): the cost of an 11 v 11 match (report: review-notes/handoff/ssl_a_1021.md)

@@ -65,6 +65,7 @@
    "sports/soccer_ssl/sim/onboard.py",
    "sports/soccer_ssl/sim/referee.py",
    "sports/soccer_ssl/sim/stub_robot.py",
+   "sports/soccer_ssl/sim/vision.py",
    "sports/soccer_ssl/sim/world.py",
    "sports/soccer_ssl/skill_api.py",
    "sports/soccer_ssl/sport.toml"

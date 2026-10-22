@@ -205,8 +205,30 @@ def test_exploit_no_world_state_in_observation():
 
 
 def test_exploit_images_are_delayed():
-    """E4: render_state is the world 4 control steps ago (40 ms), right after a command too; both teams the same."""
-    m, layer = build("duel")
+    """E4: the perception shows the world late: SSL-Vision's packets (Division A's main formats) are delivered 40 ms
+    after their capture and are the same for both teams; the camera images (previews) show render_state, the world 4
+    control steps ago, right after a command too; both teams the same."""
+    if DIVISION == "A":
+        m, layer = build("duel")
+        hist = {}
+        for i in range(30):
+            if i == 15:
+                act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 2.0, "theta": 1.0})
+            m.step()
+            hist[m.k] = m.w.robot_pose(("blue", 2))[0]
+        oa, ob = m.observe("A"), m.observe("B")
+        assert oa["vision"] == ob["vision"] and oa["tracked"] == ob["tracked"] and m.cameras("A") == []
+        caps = [p["detection"]["t_capture"] for p in oa["vision"]["packets"]]
+        assert caps and max(caps) <= (m.k - 4) * 0.01 + 1e-9, (max(caps), m.k)
+        newest = max(caps)
+        r = [x for p in oa["vision"]["packets"] if p["detection"]["t_capture"] == newest
+             for x in p["detection"]["robots_blue"] if x["robot_id"] == 2][0]
+        k_cap = int(round(newest / 0.01))
+        x, y, _ = hist[k_cap]
+        assert math.hypot(r["x"] / 1000 - x, r["y"] / 1000 - y) < 0.01  # where it was at the capture, 40 ms ago
+        m, layer = build("match_cam")
+    else:
+        m, layer = build("duel")
     qs = []
     for i in range(12):
         if i == 6:

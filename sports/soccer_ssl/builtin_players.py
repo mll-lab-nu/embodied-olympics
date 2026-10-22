@@ -2829,6 +2829,39 @@ def detect_tiles(img, tiles, cams):
     return robots, balls
 
 
+def vision_frames(packets, after_t):
+    """SSL-Vision SSL_WrapperPackets (the observation's vision.packets) -> [(t_capture, robots, balls)] for every
+    capture newer than after_t, oldest first: the cameras' detections of one capture merged (a robot seen by several
+    cameras averaged; balls within 5 cm of each other merged), in metres in the vision (world) frame, the shape
+    detect_tiles gives (robots {team, id, x, y, yaw}, balls {x, y})."""
+    by_t = {}
+    for p in packets or []:
+        d = (p or {}).get("detection")
+        if not d or float(d.get("t_capture", -1.0)) <= after_t:
+            continue
+        by_t.setdefault(round(float(d["t_capture"]), 4), []).append(d)
+    out = []
+    for t in sorted(by_t):
+        rob, balls = {}, []
+        for d in by_t[t]:
+            for team, key in (("blue", "robots_blue"), ("yellow", "robots_yellow")):
+                for r in d.get(key) or []:
+                    rob.setdefault((team, int(r["robot_id"])), []).append(
+                        (r["x"] / 1000.0, r["y"] / 1000.0, float(r.get("orientation", 0.0))))
+            for b in d.get("balls") or []:
+                q = (b["x"] / 1000.0, b["y"] / 1000.0)
+                for m in balls:
+                    if math.hypot(m[0] - q[0], m[1] - q[1]) < 0.05:
+                        break
+                else:
+                    balls.append(q)
+        robots = [{"team": tm, "id": i, "x": sum(v[0] for v in vs) / len(vs), "y": sum(v[1] for v in vs) / len(vs),
+                   "yaw": math.atan2(sum(math.sin(v[2]) for v in vs), sum(math.cos(v[2]) for v in vs))}
+                  for (tm, i), vs in sorted(rob.items())]
+        out.append((t, robots, [{"x": q[0], "y": q[1]} for q in balls]))
+    return out
+
+
 class CameraTracker:
     """the ball and the opponents from successive camera frames (team frame): positions from the detector, the
     ball's velocity from a least-squares line over the last ~0.12 s of detections (reset when the ball jumps: a
@@ -2965,6 +2998,28 @@ class TeamPlayer:
                     o = r.get("odom")
                     if o is not None and int(k) in own and own[int(k)].on:
                         self.odom[int(k)] = (own[int(k)].p, own[int(k)].yaw, (o[0], o[1]), o[2])
+        elif isinstance(st.get("vision"), dict) and "packets" in st["vision"]:
+            # SSL-Vision's detections (the main perception of Division A): every new frame (all cameras of one
+            # capture merged) into the same tracker the camera path feeds
+            color = self.color or st.get("team_color") or (st.get("team") or {}).get("colour")
+            res = None
+            for t_frame, robots, balls in vision_frames(st["vision"]["packets"], getattr(self, "vis_last_t", -1.0)):
+                res = self.track.update(t_frame, sign, robots, balls, own, color)
+                self.vis_last_t = t_frame
+            if res is None:
+                if self.last_view is None:
+                    return None
+                ball, bv, opp = self.last_view.ball, self.last_view.ball_v, self.last_view.opp
+            else:
+                ball, bv, opp = res
+                if ball is None:
+                    ball = self.last_view.ball if self.last_view is not None else (0.0, 0.0)
+                age = t - self.vis_last_t
+                if age > 0 and math.hypot(*bv) > 0.3:  # the frame is `age` old: carry a rolling ball to now
+                    P = BallPath(ball, bv)
+                    sp = P.v_at(age)
+                    ball, bv = P.at(age), (P.d[0] * sp, P.d[1] * sp)
+                    opp = {k: replace(o, p=(o.p[0] + o.v[0] * age, o.p[1] + o.v[1] * age)) for k, o in opp.items()}
         else:
             img = _image(obs) if img is None else img
             if img is None or not self.cams:

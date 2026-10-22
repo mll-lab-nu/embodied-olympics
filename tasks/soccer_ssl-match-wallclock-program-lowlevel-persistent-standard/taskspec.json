@@ -103,40 +103,7 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam0",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam1",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam2",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam3",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   }
-  ],
+  "cameras": [],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -317,7 +284,7 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/match@soccer_ssl-2",
+   "ref": "soccer_ssl/match@soccer_ssl-3",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
   "wall_bound_s": 22800.2

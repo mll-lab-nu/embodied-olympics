@@ -1,22 +1,22 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6f135a4141a6d94a4e5f60fda168384bfd5d6026890a217730ec38faeae0ac39",
+   "digest": "sha256:bd1814105f12c38bfeac1d9fb4b7475f78441862ea0135c9c65f5d699d562218",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:9685fac313abc7afa969cedc4e0d5ff400fee9adfb4708a3b419a61c4469f17a",
-   "ref": "soccer_ssl-judge@soccer_ssl-2"
+   "digest": "sha256:d6a5cdf73003c4888f79adb70764cb3f61784d315342f164e645f2733f4a9373",
+   "ref": "soccer_ssl-judge@soccer_ssl-3"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:64ca5dc9c3a3a7921dba7a773e47d229f6d9289e4cb893e1eb6d07ef8502bdc2",
+   "digest": "sha256:a94bae0e3e06fab7788cff2b6686f80b72876834b6d1ac931f3e9d5f9e56329f",
    "in": "seat_runtime",
-   "ref": "soccer_ssl-practice@soccer_ssl-2"
+   "ref": "soccer_ssl-practice@soccer_ssl-3"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -29,23 +29,23 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:a7170acd595f88e9375a9576fd87fc190b96ea59dd213a10f66a2a21734bc07d",
+   "digest": "sha256:ba66251b6af85c00c0c1c7fba1010b36465681fc48c576dcf3c679ba74b4d811",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2a6065bdba508a1cb1522f0d2e78a9d2478f03cd89add90996678a81c0a2f273",
+   "digest": "sha256:97a7f7d4b9372f3b5051673e0553ae77ecb995f9fa7610780adf78b955895dc0",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:42d74ee719779c9cbbfd40d3737ef90978ab800b750e6a2a0cb1d13166cab4bb",
+   "digest": "sha256:d142a3341b2b4546785a125c2e0844eb9c6e975c45ce1f097c803c62a702ad3d",
    "in": "official_runtime",
-   "ref": "soccer_ssl-world-decl@soccer_ssl-2"
+   "ref": "soccer_ssl-world-decl@soccer_ssl-3"
   },
   "world_plugin": {
-   "digest": "sha256:ad2f57dda0b7c96a221a8af038a8b16f1f68052d479c8aeb6e8ebcf6f94c84c8",
+   "digest": "sha256:fa350d6ec5bf315046c969481e6455758ce9fda53133fb666596d2662537c9d7",
    "in": "official_runtime",
-   "ref": "soccer_ssl-world@soccer_ssl-2"
+   "ref": "soccer_ssl-world@soccer_ssl-3"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0937e8ccc989ea55228a588f8e251319b6ffc5cb6125ed317f488d054942609d",
+  "digest": "sha256:314b642e523bc0d177c23eaf117649ae54cf4e8847c9df1b626c4f563d8c2557",
   "path": "instruction.md"
  },
  "private": {
@@ -85,20 +85,8 @@
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
-    "path": "sensors.cameras[ssl_cam0].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[ssl_cam1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[ssl_cam2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[ssl_cam3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+    "path": "sensors.cameras",
+    "why": "the probe found no camera of the seat"
    },
    {
     "path": "integrity.tolerance",
@@ -125,16 +113,16 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:14c2de942c581e3ce10d4fd9a8b9702d4b124b21260a3a2542f37f09d4f2cf3d",
+   "source": "sha256:cd6a47cf61c043308682e89c405b6277d676a69e87d5ee9519d24387db314b50",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer_ssl-2"
+  "sport_revision": "soccer_ssl-3"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:4739d314592b513f220d929b5ddc65e389a8fc3021028c528bd58d82a3b374c8",
+  "digest": "sha256:c4e4577e169b993bf49fd199c8365bcb09078e87e26b036a8116295640a708fc",
   "path": "taskspec.json"
  }
 }
