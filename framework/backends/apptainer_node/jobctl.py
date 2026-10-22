@@ -106,6 +106,8 @@ class Step(object):
                 a.append("--cpu-bind=" + PLAN["cpu_bind"])
             if self.spec.get("gres"):
                 a.append("--gres=" + self.spec["gres"])
+            elif PLAN.get("job_gpus"):
+                a.append("--gres=none")           # a step without GPUs sees none of the job's
             return a + list(PLAN.get("srun_extra") or []) + ["bash", script]
         a = []
         if PLAN.get("local_limits") == "systemd":
@@ -123,6 +125,10 @@ class Step(object):
 
     def start(self):
         env = dict(os.environ, EO_R=R, EO_NT=NT, EO_STEP=self.name)
+        if PLAN["scheduler"] != "slurm":         # locally: the GPU the pool ledger reserved for the step, or none
+            env["CUDA_VISIBLE_DEVICES"] = self.spec.get("gpu_devices") or ""
+            if not self.spec.get("gpus"):
+                env.pop("CUDA_VISIBLE_DEVICES")
         out = open(self.log, "ab")
         self.proc = subprocess.Popen(self.argv(), stdout=out, stderr=subprocess.STDOUT, env=env, cwd=R,
                                      start_new_session=True)

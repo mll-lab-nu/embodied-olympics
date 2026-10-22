@@ -60,6 +60,7 @@ class Site:
     slurm: dict = field(default_factory=dict)
     local: dict = field(default_factory=dict)
     egress: dict = field(default_factory=dict)
+    gpu: dict = field(default_factory=dict)    # [gpu]: per_node, model, gres, min_driver
     path: str | None = None
 
     # ---------------------------------------------------------------- reading
@@ -86,7 +87,8 @@ class Site:
                    build=str(s.get("build") or "remote"), ssh_multiplex=bool(s.get("ssh_multiplex")),
                    local_apptainer=str(s.get("local_apptainer") or os.environ.get("EO_LOCAL_APPTAINER") or ""),
                    slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
-                   egress=dict(raw.get("egress") or {}), path=str(path) if path else None)
+                   egress=dict(raw.get("egress") or {}), gpu=dict(raw.get("gpu") or {}),
+                   path=str(path) if path else None)
         if site.scheduler not in ("slurm", "local"):
             raise SiteError(f"scheduler {site.scheduler!r}: slurm or local")
         if site.scheduler == "slurm" and not site.workdir:
@@ -109,6 +111,19 @@ class Site:
         if self.scheduler == "slurm":
             return bool(self.slurm.get("cgroup", True))
         return self.local_limits() == "systemd"
+
+    def gres(self, n: int) -> str:
+        """The scheduler's request for n GPUs ([gpu] gres, "{n}" replaced; default "gpu:{n}", e.g. a typed
+        "gpu:a100:{n}" on a cluster with several GPU models in one partition)."""
+        return str(self.gpu.get("gres") or "gpu:{n}").replace("{n}", str(int(n)))
+
+    def gpus_per_node(self) -> int:
+        return int(self.gpu.get("per_node") or 0)
+
+    def min_driver(self) -> int:
+        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 525: the
+        CUDA 12 runtimes)."""
+        return int(self.gpu.get("min_driver") or 525)
 
     def slurm_memory(self) -> bool:
         """Whether jobs and steps ask Slurm for memory (--mem): false on a cluster whose nodes declare none."""
@@ -297,12 +312,14 @@ class Scheduler:
         self.site, self.tr = site, tr
         self.kind = site.scheduler
 
-    def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+    def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         sl = self.site.slurm
         head = ["#!/bin/bash", f"#SBATCH -J {name}", "#SBATCH -N 1", "#SBATCH -n 1", f"#SBATCH -c {cpus}",
                 f"#SBATCH -t {fmt_time(time_s)}", f"#SBATCH -o {rdir}/status/job.out", f"#SBATCH -D {rdir}"]
         if self.site.slurm_memory():
             head.append(f"#SBATCH --mem={mem_mb}M")
+        if gpus:
+            head.append(f"#SBATCH --gres={self.site.gres(gpus)}")
         for k, flag in (("account", "-A"), ("partition", "-p"), ("qos", "-q")):
             if sl.get(k):
                 head.append(f"#SBATCH {flag} {sl[k]}")
@@ -310,9 +327,9 @@ class Scheduler:
         return "\n".join(head + ["set -u", self.site.prelude(),
                                  f"exec {self.site.python} {rdir}/ctl/jobctl.py {rdir}", ""])
 
-    def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+    def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         if self.kind == "slurm":
-            script = self.batch_script(rdir, name, cpus, mem_mb, time_s)
+            script = self.batch_script(rdir, name, cpus, mem_mb, time_s, gpus)
             self.tr.write(f"{rdir}/job.sbatch", script, mode="700")
             out = self.tr.text(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180).strip()
             jid = out.splitlines()[-1].split(";")[0].strip() if out else ""

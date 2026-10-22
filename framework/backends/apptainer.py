@@ -124,7 +124,8 @@ class ApptainerBackend(Backend):
         return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "apptainer",
                 "version": self.version,
                 "hosts": [{"name": self.site.name, "physical_cores": int(sh.get("cpus") or 0), "reserved_cores": 0,
-                           "memory": size_text((sh.get("mem_mb") or 0) << 20) or "0GiB", "gpus": [],
+                           "memory": size_text((sh.get("mem_mb") or 0) << 20) or "0GiB",
+                           "gpus": list(range(self.gpus_per_node())),
                            "cpu_model": None}],
                 "certification": {"id": self.certification, "suites": [], "passed_at": None},
                 "capabilities": {
@@ -133,7 +134,9 @@ class ApptainerBackend(Backend):
                     "isolation": {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"},
                     "cpu": {"whole_cores": cg, "cpuset": True, "smt_share": False},
                     "memory": {"pool": "per_step" if cg else "not_enforced"},
-                    "gpu": {"exclusive_per_seat": False, "max_per_match": 0},
+                    "gpu": {"exclusive_per_seat": self.site.scheduler == "slurm" and cg,
+                            "max_per_match": self.gpus_per_node(), "models": self.gpu_models(),
+                            "min_driver": self.site.min_driver()},
                     "network": {"networks_per_match": "none: loopback-only namespaces and unix-socket relays",
                                 "address_pool_free": 0},
                     "snapshot": {"supported": False, "method": "not yet (persistent lines run on the docker backends)",
@@ -144,6 +147,20 @@ class ApptainerBackend(Backend):
                                "seat_reclaimed", "fault_injected", "cleanup"],
                     "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
                     "service_guarantees": base.declared_service_guarantees("apptainer")}}
+
+    def gpus_per_node(self) -> int:
+        """GPUs one node of the site offers: [gpu] per_node (Slurm), this machine's (local)."""
+        if self.site.scheduler == "local":
+            return len(alloc.PA.gpus())
+        return self.site.gpus_per_node()
+
+    def gpu_models(self) -> list[str]:
+        """The site's GPU model ([gpu] model, the name nvidia-smi gives) for the pre-start check's gpu_model row;
+        locally this machine's. The model a seat really got is read on the node (delivered, gpu probe)."""
+        if self.site.scheduler == "local":
+            return super().gpu_models()
+        m = self.site.gpu.get("model")
+        return [str(m)] * max(1, self.gpus_per_node()) if m else []
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and _builtin_kind(entry) in ("oracle", "nop"):
@@ -192,6 +209,10 @@ class ApptainerBackend(Backend):
         if not local:
             row("whole_cores", need["cpus"], int(sh.get("cpus") or 0), need["cpus"] <= int(sh.get("cpus") or 0))
         cg = self.site.cgroup()
+        if request["per_seat"]["gpus"]:
+            drv = self.site.gpu.get("driver")
+            row("gpu_driver", f"NVIDIA driver >= {self.site.min_driver()}", f"{drv} (declared)" if drv else
+                "checked on the node at provisioning (gpu probe)", not drv or _major(drv) >= self.site.min_driver())
         row("seat_cpuset", "each seat's pool in its own cgroup (cpuset, memory)",
             "cgroup per step" if cg else "CPU affinity only, memory not enforced per step (the site's scheduler has "
             "no per-step cgroup)", cg)
@@ -289,10 +310,14 @@ class ApptainerBackend(Backend):
             self._stage(h)
             self._credentials(h)
             need_cpus = sum(st["cpus"] for st in b.steps) + CONTROLLER["cpus"]
+            need_gpus = sum(int(st.get("gpus") or 0) for st in b.steps)
+            b.job["job_gpus"] = need_gpus
             need_mem = sum(st["mem_mb"] for st in b.steps) + CONTROLLER["mem_mb"]
             from framework.run.runner import outer_bound_s  # noqa: PLC0415
             tlim = self._job_time(task, plan.wall_cap_s)
-            h.jid = self.sched.submit(h.rdir, f"eo-{slug[:40]}", need_cpus, need_mem, tlim)
+            if need_gpus:                                # job.json again: the steps without GPUs ask for none
+                self.tr.write(f"{h.rdir}/job.json", json.dumps(b.job, indent=1, sort_keys=True), mode="644")
+            h.jid = self.sched.submit(h.rdir, f"eo-{slug[:40]}", need_cpus, need_mem, tlim, gpus=need_gpus)
             events.add("job_submitted", job=h.jid, scheduler=self.site.scheduler, cpus=need_cpus,
                        memory=size_text(need_mem << 20), time_limit=fmt_time(tlim),
                        outer_bound=fmt_time(outer_bound_s(task, plan.wall_cap_s)))
@@ -303,6 +328,7 @@ class ApptainerBackend(Backend):
             if getattr(h, "node_creds", None):
                 self._credentials_check(h)
             self._probe(h)
+            self._gpu_check(h)
             h.numeric = self._world_probe(h)
             return h
         except BaseException:
@@ -319,11 +345,9 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
-        ctx = Path(task.path) / "environment" / "seat"
-        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"
-        if not ctx.is_dir():
-            raise BackendError("the task has no seat build context (environment/seat)")
-        dk.build_image(ctx, tag, log=self.log)
+        ctx, dockerfile = _seat_context(task)
+        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
+        dk.build_image(ctx, tag, dockerfile, log=self.log)
         s = self.store.ensure(tag)
         sifs["seat"] = s["sif"]
         seat_ident = {"id": s["docker_id"], "repo_digests": s["repo_digests"], "ref": tag, "sif": s["sif"],
@@ -539,6 +563,44 @@ class ApptainerBackend(Backend):
         if not all(v.get("ok") for v in res.values()):
             raise BackendError(f"isolation probe failed: {json.dumps(res)[:600]}")
         return res
+
+    def _gpu_check(self, h: ApptainerHandle) -> dict:
+        """Each GPU seat's probe (gpu_probe.py, run by its entry before anything of the entrant): nvidia-smi works
+        inside its image and shows its GPU(s), the driver is new enough for the seat images' CUDA stacks, the GPU
+        stack's caches are writable, and PyTorch (when the image has it) runs a CUDA operation. Any of these failing
+        is the platform's: the Run's provisioning failed (BackendError)."""
+        out, bad = {}, []
+        for st in h.bundle.steps:
+            if st["kind"] != "seat" or not st.get("gpus"):
+                continue
+            s, svc = st["seat"], h.plan.task.services[st["seat"]]
+            r = self.tr.read_json(f"{h.rdir}/logs/{svc}/gpu_probe.json") or {"error": "no gpu probe result"}
+            why = []
+            if not (r.get("nvidia_smi") or {}).get("ok"):
+                why.append("nvidia-smi does not work inside the seat image")
+            if len(r.get("devices") or []) < st["gpus"]:
+                why.append(f"{len(r.get('devices') or [])} GPU(s) visible, {st['gpus']} reserved")
+            if r.get("driver") and _major(r["driver"]) < self.site.min_driver():
+                why.append(f"driver {r['driver']} < {self.site.min_driver()}")
+            if (r.get("writable") or {}).get("WARP_CACHE_PATH") is False:
+                why.append("WARP_CACHE_PATH not writable")
+            tq = r.get("torch") or {}
+            if tq.get("python") and not tq.get("ok"):
+                why.append(f"PyTorch ({tq.get('python')}) cannot run a CUDA operation: "
+                           f"{tq.get('error') or tq.get('available')}")
+            r["ok"] = not why
+            r["problems"] = why
+            out[s] = r
+            if why:
+                bad.append(f"seat {s}: " + "; ".join(why))
+        if out:
+            canon.write_json(h.plan.run_dir / "platform" / "gpu.json", out)
+            h.events.add("gpu_probe", ok=not bad, seats={s: {"driver": v.get("driver"), "devices": [
+                d.get("name") for d in v.get("devices") or []], "torch": (v.get("torch") or {}).get("ok")}
+                for s, v in out.items()})
+        if bad:
+            raise BackendError("GPU check failed: " + " | ".join(bad))
+        return out
 
     def _world_probe(self, h: ApptainerHandle) -> dict:
         from framework.run import fingerprint  # noqa: PLC0415
@@ -837,7 +899,8 @@ class ApptainerBackend(Backend):
                     "memory": size_text(mem or 0) if mem else "0MiB", "pids": r.get("pids_max") or 0,
                     "cgroup_cpuset": r.get("cpuset"), "requested": {"cpus": st["cpus"], "mem_mb": st["mem_mb"]},
                     "memory_limited": bool(lim), "cpuset_by": "cgroup" if (r.get("cpuset") or "") == cpus
-                    else "affinity", "host": r.get("host")}
+                    else "affinity", "host": r.get("host"),
+                    "gpu": _gpu_text(r.get("gpu")) if st.get("gpus") else None}
         steps = {st["name"]: st for st in h.bundle.steps}
         w = view(res("world"), steps["world"])
         out = {"world": {**w, "host": node.get("host")}, "seats": {}, "node": {k: node.get(k) for k in (
@@ -848,13 +911,30 @@ class ApptainerBackend(Backend):
             mem = (pool.get("memory_bytes") or 0) + sum(v.get("memory_bytes") or 0 for n, v in others.items()
                                                        if steps[n]["kind"] == "sidecar")
             out["seats"][s] = {"cpuset": pool["cpuset"], "whole_cores": pool["whole_cores"],
-                               "memory": size_text(mem) if mem else "0MiB", "gpu": None, "pids": pool["pids"],
+                               "memory": size_text(mem) if mem else "0MiB", "gpu": pool.get("gpu"),
+                               "pids": pool["pids"],
                                "network": "isolated: own network namespace (loopback only), unix-socket relays to "
                                           "the world, its gateway and its practice",
                                "memory_layout": "parent_cgroup",      # one step (cgroup) holds the seat's pool
                                "containers": {**{m: pool for m in steps[f"seat_{s}"]["members"]},
                                               **{n: v for n, v in others.items()}}}
         return out
+
+
+def _major(version) -> int:
+    try:
+        return int(str(version).strip().split(".")[0])
+    except ValueError:
+        return 0
+
+
+def _gpu_text(g) -> str | None:
+    """A step's GPU(s) as delivered: "<name> <uuid>[, ...]" from its own nvidia-smi reading."""
+    devs = (g or {}).get("devices") or []
+    if not devs:
+        vis = ((g or {}).get("env") or {}).get("CUDA_VISIBLE_DEVICES")
+        return f"CUDA_VISIBLE_DEVICES={vis}" if vis else None
+    return ", ".join(f"{d.get('name')} {d.get('uuid')}" for d in devs)
 
 
 def base_poll(fn, timeout_s: float, every: float = 2.0):
@@ -874,6 +954,19 @@ def _whole_cores(cpuset: str, siblings: dict) -> int:
         return len(cpus)
     cores = {tuple(sorted(alloc.parse(v))) for v in siblings.values()}
     return sum(1 for c in cores if c and set(c) <= cpus)
+
+
+def _seat_context(task) -> tuple[Path, str]:
+    """(build context, Dockerfile) of the seat image: the seat service's `build` in the task's compose file."""
+    from . import apptainer_plan as ap  # noqa: PLC0415
+    comp = Path(task.path) / "environment" / "docker-compose.yaml"
+    svcs = (ap.load_compose(comp).get("services") or {})
+    for seat in task.seats:
+        b = (svcs.get(task.services.get(seat)) or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            return (comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile")
+    raise BackendError("the task's compose builds no seat image")
 
 
 def _builtin_kind(ev) -> str:

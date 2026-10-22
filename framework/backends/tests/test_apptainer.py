@@ -176,6 +176,126 @@ class JobPlan(unittest.TestCase):
         self.assertEqual(ap.subst("${N}", env), "")
 
 
+GPU_COMPOSE = """
+services:
+  main:
+    depends_on: [sim]
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    cpus: 4
+    mem_limit: 8g
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+      RO_SEED: "${DUEL_SEED:-1}"
+  player:
+    build:
+      context: .
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 12g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+    environment:
+      SEAT: A
+  practice:
+    image: sha256:aaaa
+    command: ["python3", "-m", "core.practice"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 4g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    networks:
+      play:
+        aliases: [practice]
+      npc: {}
+  practice_npc:
+    image: sha256:aaaa
+    command: ["python3", "/srv/npc_server.py", "serve"]
+    cpus: 1
+    mem_limit: 1g
+    networks:
+      npc:
+        aliases: [npc]
+networks:
+  play: {internal: true}
+  npc: {internal: true}
+  egress: {}
+volumes:
+  agent_output: {}
+"""
+
+
+class GpuPlan(unittest.TestCase):
+    """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
+    for one GPU, the seat and its practice run with --nv, the world and the NPC get none."""
+
+    def build(self, scheduler="slurm", reservation=None, gres=None):
+        d = Path(tempfile.mkdtemp(prefix="eo-gpu-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "environment" / "docker-compose.yaml").write_text(GPU_COMPOSE)
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        task = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "7"}, seat_env={"A": entries.seat_env(ent, "A")},
+                               entries={"A": ent}, reservation=reservation or {}, run_dir=Path("/tmp/x/run-1"),
+                               run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler=scheduler, workdir="/shared", gpu={"gres": gres} if gres else {})
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"}
+        return ap.build(task, plan, sifs=sifs, entry_kinds={"A": "oracle"}, egress={}, site=site)
+
+    def test_gpu_steps(self):
+        b = self.build(gres="gpu:a100:{n}")
+        steps = {st["name"]: st for st in b.steps}
+        self.assertEqual((steps["seat_A"]["gpus"], steps["seat_A"]["gres"]), (1, "gpu:a100:1"))
+        self.assertEqual(sorted(steps["seat_A"]["members"]), ["player", "practice"])
+        self.assertEqual((steps["world"]["gpus"], steps["world"]["gres"]), (0, ""))
+        self.assertEqual(steps["practice_npc"]["gpus"], 0)
+        seat = b.files["steps/seat_A.sh"]
+        self.assertEqual(seat.count("--nv"), 2)                      # the seat and its practice
+        self.assertIn("APPTAINERENV_CUDA_VISIBLE_DEVICES", seat)
+        self.assertIn("seat_entry.sh player oracle gpu", seat)
+        self.assertNotIn("--nv", b.files["steps/world.sh"])
+        self.assertNotIn("--nv", b.files["steps/practice_npc.sh"])
+        self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
+
+    def test_local_gpu_device(self):
+        b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "1", "RCB_POOL_CPUS_A": "4-9"}})
+        st = next(x for x in b.steps if x["name"] == "seat_A")
+        self.assertEqual((st["gpu_devices"], st["gres"]), ("1", "gpu:1"))
+
+    def test_site_gpu(self):
+        s = site_mod.Site(gpu={"per_node": 4, "model": "NVIDIA A100-SXM4-40GB", "gres": "gpu:{n}"})
+        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 525))
+        sched = site_mod.Scheduler(s, site_mod.Transport(s))
+        self.assertIn("#SBATCH --gres=gpu:1", sched.batch_script("/r", "x", 12, 1000, 3600, gpus=1))
+        self.assertNotIn("--gres", sched.batch_script("/r", "x", 12, 1000, 3600))
+        self.assertEqual(ab._major("535.104.05"), 535)
+        self.assertEqual(ab._gpu_text({"devices": [{"name": "A100", "uuid": "GPU-1"}]}), "A100 GPU-1")
+        self.assertEqual(base.category_of("gpu_driver"), "resource_shape")
+
+
 class Relays(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="eo-relay-")
@@ -317,7 +437,7 @@ exec "$@"
 class Controller(unittest.TestCase):
     """jobctl.py with stand-in steps (shell scripts, no containers)."""
 
-    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = ""):
+    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False):
         self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
         r = self.d / "R"
         (r / "ctl").mkdir(parents=True)
@@ -346,7 +466,9 @@ class Controller(unittest.TestCase):
                           "needs": ["k/w.sock"]}],
                "harness": {"A": {"kind": "builtin", "exit_file": "seats/A/harness_exit.code"}},
                "seat_ready": {"A": "logs/seat/ready"}, "world_final": "world_data/final.json",
-               "world_step": "world", "srun_extra": [], "ready_timeout_s": 30}
+               "world_step": "world", "srun_extra": [], "ready_timeout_s": 30, "job_gpus": 1 if gpu else 0}
+        if gpu:
+            job["steps"][1].update(gpus=1, gres="gpu:1", gpu_devices="0")
         (r / "job.json").write_text(json.dumps(job))
         bin_ = self.d / "bin"
         bin_.mkdir()
@@ -396,6 +518,15 @@ class Controller(unittest.TestCase):
         self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
         self.assertFalse((self.d / "nt" / "eo-t").exists())              # the node's scratch removed
         self.assertTrue(wait_for(lambda: self.p.poll() is not None, 30))
+
+    def test_slurm_gpu_step(self):
+        self.setup_run("slurm", gpu=True)
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        log = (self.d / "srun.log").read_text()
+        self.assertIn("-J eo-world --kill-on-bad-exit=0 --mem=1024M --cpu-bind=cores --gres=none", log)
+        self.assertIn("-J eo-seat_A --kill-on-bad-exit=0 --mem=2048M --cpu-bind=cores --gres=gpu:1", log)
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
 
     def test_slurm_without_memory(self):
         self.setup_run("slurm", srun_mem=False)
