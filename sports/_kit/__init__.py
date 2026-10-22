@@ -14,4 +14,4 @@ only what the throws use.
             Plan, one robot's rows and the straight line between them
   throwing  the throwing events (shot put, discus, hammer, javelin) as one configurable sport
 """
-VERSION = "0.2.0"
+VERSION = "0.3.0"

@@ -13,12 +13,13 @@ lands tail first. A search in a given wind (--wind WX WY: every trial and varian
 for an athlete that knows its wind and timing error) writes only its way (--way): the specialists of a throwing event's
 BOSS (sports/_kit/throwing/boss.py).
 
-  python3 -m kit.throwing.optimize sports/discus/plugin.py [--gens 1500] [--workers 30] [--levels 0.6 0.75 0.9]
+  python3 -m kit_offline.throwing.optimize sports/discus/plugin.py [--gens 1500] [--workers 30] [--levels 0.6 0.75 0.9]
 writes the sport's techniques.json: "standing", the best found, and "level1", "level2", ... the first technique on the
 way whose distance reached each fraction of the best (the scripted athletes' levels); then (select; --select alone)
 "standing" becomes the farthest of them sure of a valid mark in a final (FINAL_SURE; the reference's technique),
 copied into the TECHNIQUE of the sport's builtin_players.py (a sport test checks the two agree); and
-writes the high level's throws.json from them (kit.throwing.library; --library rebuilds only that).
+writes the high level's throws.json from them (kit.throwing.library; --library rebuilds only that). Offline tooling:
+never in a simulator, a seat or a practice sandbox (sports/_kit_offline/__init__.py has the run line).
 """
 from __future__ import annotations
 
@@ -396,7 +397,6 @@ def _score(x) -> tuple[float, bool]:
     return score, why is None
 
 
-B9_VALID = 0.9                                            # robot and mode rule 2: the safest technique valid this often
 FINAL_SURE = 0.95                                         # the reference: a valid mark in a final this sure
 BOLD_VALID = 0.5                                          # a level's bold technique: valid in this share of rounds
 BOLD_TOP = 0.99                                           # the last level's bold technique: below this of the reference
@@ -436,7 +436,7 @@ def bold(plugin: str, here: str, way_path: str) -> dict:
     4 on while they do not lead): of the search's way (way_path, --way), the farthest technique in still air beyond
     the level's own and short of the next level's (the last level: of BOLD_TOP of the reference's) that is valid in at least
     BOLD_VALID of a match's rounds (library.match_validity); a level without one keeps throwing its own. The levels'
-    order holds for the bold ones too. If no technique is valid in B9_VALID of the rounds, also "safe": the farthest on
+    order holds for the bold ones too. If no technique is valid in library.B9_VALID of the rounds, also "safe": the farthest on
     the way that is (B9: the platform has one reliable throw). Returns {name: (mark, valid share)}."""
     from core.episode import load_plugin
     ev = load_plugin(plugin).ev
@@ -461,10 +461,10 @@ def bold(plugin: str, here: str, way_path: str) -> dict:
                 out[n + "_bold"] = (far[x], share, way[x])
                 break
     shares = [library.match_validity(ev, t, world=w) for t in techs.values()] + [v for _, v, _ in out.values()]
-    if max(shares) < B9_VALID:                            # B9 needs one technique this safe: the farthest on the way
+    if max(shares) < library.B9_VALID:                    # B9 needs one technique this safe: the farthest on the way
         for x in sorted(way, key=far.get, reverse=True):
             share = library.match_validity(ev, way[x], world=w)
-            if share >= B9_VALID:
+            if share >= library.B9_VALID:
                 out["safe"] = (far[x], share, way[x])
                 break
     technique.dump(path, {**techs, **{k: t for k, (_, _, t) in out.items()}})
