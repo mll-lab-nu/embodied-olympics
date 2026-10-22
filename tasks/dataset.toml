@@ -299,11 +299,11 @@ digest = "sha256:c949af68435f887314636625fce5db778e2b24ae45086df3ef8c99cd372f767
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:accdb6251194b61d8409299082f8cabeb664a2689da2136127707b890c67e398"
+digest = "sha256:7df0d78bc9b3eff98741841e428700ff856f93179f2356b8cee91ad241d4c757"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-match-wallclock-program-lowlevel-standard"
-digest = "sha256:d57a975c920513d72938faab0932cd6a9382da24ce30595b4999d8b8ddf13019"
+digest = "sha256:0af4ef207e0febcf4c166ddd1486d82961dca9d4395d376acc415a3afec674e7"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-wallclock-program-lowlevel-standard"

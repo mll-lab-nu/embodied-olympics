@@ -19,7 +19,7 @@
    "ref": "soccer_hsl-practice@soccer-rc-1+core-0.2"
   },
   "practice_npc": {
-   "digest": "sha256:e0d8c01f95006b7a1b3a061f98a74743b9718d1972a1147f64494af44359665a",
+   "digest": "sha256:ab7e006be2ae2153c5391e84a7d86d9042814695eefd3bf5f6b6ff997fe07564",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-npc@soccer-rc-1+core-0.2"
   },
