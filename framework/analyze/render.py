@@ -13,6 +13,10 @@ def _cell(t, n=70) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
+def _g(v) -> str:
+    return _s(v) if abs(v) >= 0.1 else f"{v:.3g}"
+
+
 def _k(n) -> str:
     if n is None:
         return "—"
@@ -149,9 +153,11 @@ def _platform_lines(a) -> list:
             + (f"（{', '.join(x['faults'])}）" if x["faults"] else "") for x in p["attempts"]))
     if p["integrity"]:
         L.append("- 完整性：" + "，".join(
-            f"{r['reading']} {_s(r['value']) if r['value'] >= 0.1 else r['value']}"
+            f"{r['reading']} {_g(r['value'])}"
             + (f" / {r['tolerance']}" if r["tolerance"] is not None else "") + (" **超出**" if r["over"] else "")
-            for r in p["integrity"]) + f"；迟到动作 {p.get('late_acts')}，迟到观测 {p.get('late_observations')}。")
+            for r in p["integrity"])
+                 + (f"；迟到动作 {p['late_acts']}，迟到观测 {p['late_observations']}" if p.get("late_acts") is not None
+                    else "") + "。")
     for s, m in (p["model_api"] or {}).items():
         L.append(f"- 模型服务 {s}：调用 {m['calls']}，错误 {m['errors']}（可恢复 {m['transient']}，未恢复 {m['unrecovered']}），"
                  f"等待 {_s(m['wait_s'])} s" + (f" / 门槛 {_s(m['threshold_s'])} s" if m.get("threshold_s") else "")
