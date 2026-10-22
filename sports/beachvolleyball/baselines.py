@@ -30,7 +30,7 @@ from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
-MIDDLE = (1.5, 0.6)                               # m: the middle of a half (off the net, either side of the axis)
+MIDDLE = (3.0, 1.2)                               # m: the middle of a half (off the net, either side of the axis)
 
 
 class Fixed(bp.Reference):

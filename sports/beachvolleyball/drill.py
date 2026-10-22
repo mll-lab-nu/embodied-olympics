@@ -55,28 +55,29 @@ FEEDS_FILE = HERE / "drill_feeds.json"
 DRILLS = ("receive", "serve")
 LAUNCH_S = 2.0                 # the machine launches this long after the whistle (a match's server takes 1-3 s)
 SERVES = 10                    # units of drill `serve`
-PARK = (1.5, 2.5)              # the opponents' robots: this far behind their end line, y = +-this (out of the way)
+PARK = (2.0, 4.5)              # the opponents' robots: this far behind their end line, y = +-this (out of the way)
 SCATTER = (0.01, 0.005)        # the machine's scatter: speed (relative sd), direction (rad sd, about z)
 BUILD_SEED = 20261018
 RISE = 0.5                     # m: a first touch that lifts the ball at least this far is a reception (b9.RISE)
 NET_ROOM = 0.15                # m: every ball's bottom passes this far over the net's top (and inside the antennae)
 LINE_ROOM = 0.15               # m: every ball lands this far inside the lines
-WAIT = (1.8, 0.75)             # where the receivers stand (plugin.setup: RECEIVERS_X, y -+0.75)
+WAIT = (3.6, 1.5)              # where the receivers stand (plugin.setup: RECEIVERS_X, RECEIVERS_Y)
 
 # The ball set, for the receiving side on the half x < 0 (the launch from x > 0; mirrored for the other half). A tier
 # draws its balls from its kinds: (share, launch point ranges x0 (m from the net), y0, z0, apex range, landing: depth
 # (m from the net) and |y| range). serve: from behind the far end line, rising past 4 m as a match's services (the
-# scripted pair's 4.3-4.8 m); free: the L1 scripted pair's ball over (from its contact 0.8 m off the net at 1.3 m,
-# apex 3.2 m); drive: the L2 / L3 pair's (apex 2.6 m), faster and flatter.
+# scripted pair's 4.3-4.8 m); free: the L1 scripted pair's ball over (from its contact 1.6 m off the net at 1.3 m,
+# apex 3.2 m); drive: the L2 / L3 pair's (apex 2.9 m: the net is 2.24 m), faster and flatter. (Lengths: 2 x those of
+# the 6 x 3.05 m court the tiers were set on.)
 TIERS = {
-    "easy":   [dict(kind="serve", n=10, x0=(3.3, 3.7), y0=(-1.0, 1.0), z0=(0.7, 1.0), apex=(4.3, 4.8),
-                    depth=(1.6, 2.1), y=(0.45, 1.05))],
-    "medium": [dict(kind="serve", n=5, x0=(3.3, 3.7), y0=(-1.2, 1.2), z0=(0.7, 1.0), apex=(4.0, 4.6),
-                    depth=(1.5, 2.85), y=(0.0, 1.38)),
-               dict(kind="free", n=5, x0=(0.6, 1.2), y0=(-0.8, 0.8), z0=(1.2, 1.4), apex=(3.0, 3.4),
-                    depth=(1.5, 2.85), y=(0.0, 1.38))],
-    "hard":   [dict(kind="drive", n=10, x0=(0.6, 1.2), y0=(-0.8, 0.8), z0=(1.2, 1.4), apex=(2.45, 2.8),
-                    depth=(1.3, 2.85), y=(0.0, 1.38))],
+    "easy":   [dict(kind="serve", n=10, x0=(6.3, 6.7), y0=(-2.0, 2.0), z0=(0.7, 1.0), apex=(4.3, 4.8),
+                    depth=(3.2, 4.2), y=(0.9, 2.1))],
+    "medium": [dict(kind="serve", n=5, x0=(6.3, 6.7), y0=(-2.4, 2.4), z0=(0.7, 1.0), apex=(4.0, 4.6),
+                    depth=(3.0, 5.7), y=(0.0, 2.76)),
+               dict(kind="free", n=5, x0=(1.2, 2.4), y0=(-1.6, 1.6), z0=(1.2, 1.4), apex=(3.0, 3.4),
+                    depth=(3.0, 5.7), y=(0.0, 2.76))],
+    "hard":   [dict(kind="drive", n=10, x0=(1.2, 2.4), y0=(-1.6, 1.6), z0=(1.2, 1.4), apex=(2.75, 3.1),
+                    depth=(2.6, 5.7), y=(0.0, 2.76))],
 }
 
 
@@ -264,7 +265,7 @@ def make(name: str, cfg, base):
                 server = mine[u % 2]
                 mate = mine[1 - u % 2]
                 W.place(server, h * (P.HALF_L + 0.6), 0.0, yaw, P.SERVER_ARMS)
-                W.place(mate, h * 1.2, 0.6, yaw)
+                W.place(mate, h * P.MATE[0], P.MATE[1], yaw)
                 self.serving, self.server = me, server
                 side = h
             else:                                                 # where the match's receivers stand

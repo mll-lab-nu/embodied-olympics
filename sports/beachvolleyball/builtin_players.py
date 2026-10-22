@@ -625,9 +625,9 @@ def stance(centre, n, facing, arm: str, overhead: bool, stand_trunk: float):
 
 # ------------------------------------------------------------------------------------------------ seeing the ball
 NEAR = 0.9                                       # m: a ball closer to a camera is not used
-RECEIVE_X = 2.1                                  # m off the net: where our receivers wait for a service (the middle of
-                                                 # where one may come down: past the service line, 1.5 m, to the end line)
-DEFEND_X = 2.0                                   # m off the net: where our robots wait for the opponent's attack
+RECEIVE_X = 4.2                                  # m off the net: where our receivers wait for a service (the middle of
+                                                 # where one may come down: past the service line, 3 m, to the end line)
+DEFEND_X = 4.0                                   # m off the net: where our robots wait for the opponent's attack
 HIDE = 0.9                                       # m: a ball this close to one of our trunks is not used (our arms)
 
 
@@ -677,7 +677,7 @@ def yellow(img):
 
 
 SOCK_LENGTH, SOCK_STRIPES, SOCK_R, SOCK_TAPER, POLE_R = 1.8, 5, 0.18, 0.45, 0.05   # /spec windsocks
-NET_HALF, NET_LOW, NET_HIGH = 1.775, 0.58, 1.62                                     # /spec net (and a margin)
+NET_HALF, NET_LOW, NET_HIGH = 4.25, 1.22, 2.26                                      # /spec net (and a margin)
 
 
 def through_net(o, P):
@@ -935,7 +935,8 @@ REFRESH = (0.35, 0.45)                           # s before a contact: the hit i
 CORRECT = (0.4, 0.035)                           # s before a contact: low level: the swing planned again from the body
 CORRECT_EVERY = 0.04                             # now, every this many s (the arbiter takes a plan per 20 ms)
 WIND_READS = 4                                   # head-camera views of the windsocks before the server tosses
-HALF_L, HALF_W = 3.0, 1.525                      # /spec court
+HALF_L, HALF_W = 6.0, 3.0                        # /spec court
+SPOT_Y = 1.5                                     # m: our two robots' spots either side of the middle
 LET_GO = 0.3                                     # m: the opponents' ball coming down out by more: let it
 NET_CLEAR = 0.45                                 # m: no hit from a trunk closer to the net (its arms touch it)
 ARM_KP, ARM_KD = 400.0, 10.0                     # low level: an arm plan's gains (the arbiter's caps)
@@ -1178,7 +1179,7 @@ class Reference:
         commands, made when they go out (low level: low)."""
         cmd = dict(cmd, entity=e)
         if cmd["type"] == "move":
-            cmd["x"], cmd["y"] = round(float(np.clip(cmd["x"], -6.9, 6.9)), 4), round(float(np.clip(cmd["y"], -4.9, 4.9)), 4)
+            cmd["x"], cmd["y"] = round(float(np.clip(cmd["x"], -9.4, 9.4)), 4), round(float(np.clip(cmd["y"], -5.9, 5.9)), 4)
         if cmd["type"] != "toss" or not self.high:              # (the high level's toss: the platform's arms)
             why = self.lower(st, e, cmd, self.ch.setdefault(e, {}))
             if why:
@@ -1256,8 +1257,8 @@ class Reference:
         if path[-1][1][0] * h <= -0.5:                                 # it comes down on the other half
             if self.mode != "defend" and self.last_hitter is not None:
                 self.mode = "defend"
-                for e, y in zip(sorted(robots), (0.75, -0.75)):
-                    self.send(st, e, {"type": "move", "x": h * DEFEND_X, "y": y if len(robots) == 2 else 0.75 * self.zone[e],
+                for e, y in zip(sorted(robots), (SPOT_Y, -SPOT_Y)):
+                    self.send(st, e, {"type": "move", "x": h * DEFEND_X, "y": y if len(robots) == 2 else SPOT_Y * self.zone[e],
                                       "yaw": yaw})
             return
         frames = self.track.frames()
@@ -1267,9 +1268,9 @@ class Reference:
                 abs(land[0]) > HALF_L + LET_GO or abs(land[1]) > HALF_W + LET_GO):
             if self.mode != "let":                                     # the opponents' ball comes down out (8.3):
                 self.mode, self.key = "let", None                      # let it, out of its way (a touch, even of
-                for e, y in zip(sorted(robots), (0.75, -0.75)):        # the body, makes it ours)
+                for e, y in zip(sorted(robots), (SPOT_Y, -SPOT_Y)):    # the body, makes it ours)
                     self.send(st, e, {"type": "move", "x": h * DEFEND_X,
-                                      "y": y if len(robots) == 2 else 0.75 * self.zone[e], "yaw": yaw})
+                                      "y": y if len(robots) == 2 else SPOT_Y * self.zone[e], "yaw": yaw})
             return
         self.mode = None
         nxt = st["your_hits"] + 1
@@ -1336,7 +1337,7 @@ class Reference:
         self.mine = ({1} if nxt == 1 else self.mine | {nxt})
         for e in robots:
             if e != who:
-                spot = (h * DEFEND_X, -math.copysign(1.0, centre[1]))             # after the ball goes over
+                spot = (h * DEFEND_X, -math.copysign(2.0, centre[1]))             # after the ball goes over
                 self.send(st, e, {"type": "move", "x": spot[0], "y": spot[1], "yaw": yaw})
 
     def look(self, st, robots, h):
@@ -1402,7 +1403,7 @@ class Reference:
         """Straight back over the net, short in the middle: every touch of a walking G1 errs (a pass would leave its
         partner a walk to the set point), and the opponents wait deep."""
         g = np.random.default_rng([self.seed, *self.points, 3])
-        aim = np.array([-h * float(g.uniform(1.2, 2.0)), float(g.uniform(-0.4, 0.4))])
+        aim = np.array([-h * float(g.uniform(2.4, 4.0)), float(g.uniform(-0.8, 0.8))])
         self.return_aim = (h, aim)                                     # less how far our returns went past theirs
         tx, ty = aim - self.return_err.get(h, 0.0)
         return self.flight.launch(p, [tx, ty, 0.1], 3.0)
@@ -1439,7 +1440,7 @@ class Reference:
                                     [0.0, 0.0, math.sqrt(2 * 9.81 * TOSS)])
             lag = t - self.tossed
         g = np.random.default_rng([self.seed, *self.points, 0])
-        aim = np.array([-h * float(g.uniform(2.0, 2.4)), float(g.uniform(-0.5, 0.5))])  # high, between the
+        aim = np.array([-h * float(g.uniform(4.0, 4.8)), float(g.uniform(-1.0, 1.0))])  # high, between the
         tx, ty = aim - self.serve_err.get(h, 0.0)                                # service line (D12) and the end
         got = self.flight.down_through(path, self.serve_from[2] - SERVE_DROP)        # line; less how far ours went
         if got is None or got[0] - lag < 0.1:                                    # (below its start: the palm
@@ -1531,7 +1532,7 @@ class Random:
         rob, h = robots[e], st["half"]
         if rob["holding_ball"] and self.high:                        # (low level: no toss of the platform's)
             return {"type": "toss", "entity": e, "height": round(float(self.g.uniform(0.2, 0.6)), 3)}
-        x, y = h * float(self.g.uniform(0.5, 4.0)), float(self.g.uniform(-2.0, 2.0))
+        x, y = h * float(self.g.uniform(1.0, 8.0)), float(self.g.uniform(-4.0, 4.0))
         if self.high:
             return {"type": "move", "entity": e, "x": round(x, 3), "y": round(y, 3), "yaw": 0.0 if h < 0 else math.pi}
         if self.g.random() < 0.5:                                    # low level: a random walking command, or the

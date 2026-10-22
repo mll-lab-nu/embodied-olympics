@@ -37,7 +37,7 @@ from core.sport import MatchConfig  # noqa: E402
 PLUGIN = str(HERE / "plugin.py")
 DELAY = 0.15                                     # s: A4's command latency (about the live service's)
 EVERY = 5                                        # control steps between a player's acts (core/local.py play)
-WAIT = (2.0, 0.75)                               # m: where the scripted pair waits (scripted.DEFEND, its y)
+WAIT = (4.0, 1.5)                                # m: where the scripted pair waits (scripted.DEFEND, its y)
 F = 1.0                                          # the strength (set from the command line)
 
 
@@ -86,7 +86,7 @@ class Aim(bp.Reference):
 
     def outgoing(self, nxt, p, h):
         g = np.random.default_rng([self.seed, *self.points, 3])
-        short = np.array([-h * float(g.uniform(1.2, 2.0)), float(g.uniform(-0.4, 0.4))])
+        short = np.array([-h * float(g.uniform(2.4, 4.0)), float(g.uniform(-0.8, 0.8))])
         deep = np.array([-h * WAIT[0], WAIT[1] if short[1] >= 0 else -WAIT[1]])
         aim = (1 - F) * short + F * deep
         self.return_aim = (h, aim)                                   # (its returns' landing correction, the same)

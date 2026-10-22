@@ -27,15 +27,16 @@ SETTLE = 50                    # control steps from a placement to the toss
 # L1, a beginner: slow (1.0 s: the slowest of 1.2 / 1.0 / 0.8 s at which the simple players lose), misjudges the ball
 # (by 6 cm its one touch went off a G1's palm, about 8 x 10 cm) and the wind, aims loose, serves high, short and in the
 # middle. target: serves at the receiver that returns them worse.
-LEVELS = {1: {"react": 100, "aim_m": 1.5, "attack": "free", "serve_apex": 4.8, "touches": 1, "read_m": 0.03,
-              "wind_m_s": 1.0, "serve_x": (1.8, 2.3), "serve_y": 0.3, "serve_aim_m": 0.15},
-          2: {"react": 15, "aim_m": 0.6, "attack": "drive", "serve_apex": 4.4, "touches": 2, "read_m": 0.02,
-              "wind_m_s": 0.5, "serve_x": (1.8, 2.8), "serve_y": 0.9, "serve_aim_m": 0.4, "target": True},
-          3: {"react": 15, "aim_m": 0.3, "attack": "drive", "serve_apex": 4.3, "touches": 2, "read_m": 0.0,
-              "wind_m_s": 0.2, "serve_x": (1.8, 2.8), "serve_y": 1.15, "serve_aim_m": 0.3, "target": True}}
+LEVELS = {1: {"react": 100, "aim_m": 3.0, "attack": "free", "serve_apex": 4.8, "touches": 1, "read_m": 0.03,
+              "wind_m_s": 1.0, "serve_x": (3.6, 4.6), "serve_y": 0.6, "serve_aim_m": 0.3},
+          2: {"react": 15, "aim_m": 1.2, "attack": "drive", "serve_apex": 4.4, "touches": 2, "read_m": 0.02,
+              "wind_m_s": 0.5, "serve_x": (3.6, 5.6), "serve_y": 1.8, "serve_aim_m": 0.8, "target": True},
+          3: {"react": 15, "aim_m": 0.6, "attack": "drive", "serve_apex": 4.3, "touches": 2, "read_m": 0.0,
+              "wind_m_s": 0.2, "serve_x": (3.6, 5.6), "serve_y": 2.3, "serve_aim_m": 0.6, "target": True}}
+                                                       # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
 CONTACT = {1: 0.85, 2: 1.30, 3: 1.30}                  # contact height of the 1st, 2nd and 3rd hit
-SET, ATTACK = (0.9, 0.0), (0.8, 0.6)                   # where the set and the attack are made (x from the net, y)
-DEFEND = 2.0                                           # m off the net: where the pair waits after its attack
+SET, ATTACK = (1.8, 0.0), (1.6, 1.2)                   # where the set and the attack are made (x from the net, y)
+DEFEND = 4.0                                           # m off the net: where the pair waits after its attack
 GIVE = 0.8                                             # m: the partner keeps at least this far from where the hitter
                                                        # stands (two robots after one ball meet arm to arm)
 
@@ -177,7 +178,7 @@ class Team:
     def defend(self, h):
         """After our attack: both back to defence."""
         yaw = 0.0 if h < 0 else math.pi
-        for i, y in zip(self.robots, (0.75, -0.75)):
+        for i, y in zip(self.robots, (1.5, -1.5)):
             self.intent(i, {"type": "move", "x": h * DEFEND, "y": y, "yaw": yaw})
 
     def coming(self, path, h) -> bool:
@@ -207,7 +208,7 @@ class Team:
             return self.flight.launch(p, [h * self.tech.get("set_x", SET[0]), SET[1], CONTACT[2]], 2.8)
         if role == 2:
             return self.flight.launch(p, [h * ATTACK[0], h * ATTACK[1], CONTACT[3]], CONTACT[3] + 1.0)
-        tx, ty = -h * float(self.g.uniform(1.6, HALF_L - 0.4)), float(self.g.uniform(-HALF_W + 0.4, HALF_W - 0.4))
+        tx, ty = -h * float(self.g.uniform(3.2, HALF_L - 0.8)), float(self.g.uniform(-HALF_W + 0.8, HALF_W - 0.8))
         tx += float(self.g.normal(0, aim))
         ty = float(np.clip(ty + self.g.normal(0, aim), -HALF_W + 0.2, HALF_W - 0.2))
         apex = {"free": 3.2, "drive": 2.6}[self.tech["attack"]]

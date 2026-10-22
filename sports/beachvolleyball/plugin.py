@@ -63,9 +63,11 @@ def _service_defaults():
 _service_defaults()
 S = DECL["spec"]
 REVISION = DECL["sport"]["revision"]
-WIND_POLES = [[-2.0, 3.6, 2.8], [2.0, 3.6, 2.8]]
+WIND_POLES = [[-4.0, 5.5, 3.6], [4.0, 5.5, 3.6]]         # in the far free zone, the socks above the net
 SIDELINE = {"name": "sideline", "pos": [0.0, -6.5, 3.4], "lookat": [0.0, 0.0, 0.9], "fovy_deg": 64.0,
             "width": 480, "height": 270}
+AREA = (9.5, 6.0)                                            # m: |x|, |y| within the boards (the free zone: 3.5 m
+                                                             # beyond the end lines, 3 m beyond the sidelines)
 HEAD = {"width": 360, "height": 270}                         # the head camera's image (its optics: /spec robot)
 ROBOT = RB.spec(S["walking"], S["walker"])
 SERVE_PALM = (0.30, -0.12, 0.08)                             # the server's right palm (trunk frame), facing up, the
@@ -80,7 +82,8 @@ TOSS_DOC = ("the server's right palm, the ball resting on it, rises straight up 
             "enough to rise about this high (plan.py toss: the servos' lag leaves it a little lower)")
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
-RECEIVERS_X = 1.8                                            # D4: the receivers' spot off the net
+RECEIVERS_X, RECEIVERS_Y = 3.6, 1.5                          # D4: the receivers' spots (off the net, either side)
+MATE = (2.4, 1.2)                                            # D4: the server's partner's spot
 
 
 class Volley(MatchBase):
@@ -155,10 +158,10 @@ class Volley(MatchBase):
             elif i == self.server:                             # holding the ball forward on its right palm
                 self.W.place(i, hi * (HALF_L + 0.6), 0.0, yaw, SERVER_ARMS)
             elif self.team[i] == srv_side:
-                self.W.place(i, hi * 1.2, 0.6, yaw)
+                self.W.place(i, hi * MATE[0], MATE[1], yaw)
             else:
                 k = [j for j in range(4) if self.team[j] == rcv_side].index(i)
-                self.W.place(i, hi * RECEIVERS_X, (-0.75, 0.75)[k], yaw)
+                self.W.place(i, hi * RECEIVERS_X, (-RECEIVERS_Y, RECEIVERS_Y)[k], yaw)
         self.fall.reset()
         mujoco.mj_forward(self.W.model, self.W.data)
         self.W.hold(self.server)
@@ -380,7 +383,7 @@ class Volley(MatchBase):
         return {"refused": why} if why else {"effect_step": self.k}
 
 
-PARK = (6.5, 4.0)                                            # practice without an opponent: the other pair stands
+PARK = (8.5, 4.5)                                            # practice without an opponent: the other pair stands
                                                              # here (x times its half's sign, y +-), out of the play
 
 
@@ -535,8 +538,8 @@ class HighLayer(LowLayer):
     def schema(self, match, seat):
         ents = list(match.entities(seat))
         ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots"}
-        return {"move": {"entity": ent, "x": {**NUM, "min": -7.0, "max": 7.0, "unit": "m"},
-                         "y": {**NUM, "min": -5.0, "max": 5.0, "unit": "m"},
+        return {"move": {"entity": ent, "x": {**NUM, "min": -AREA[0], "max": AREA[0], "unit": "m"},
+                         "y": {**NUM, "min": -AREA[1], "max": AREA[1], "unit": "m"},
                          "yaw": {**NUM, "min": -math.pi, "max": math.pi, "unit": "rad", "doc": "the facing at the end"}},
                 "hit": {"entity": ent, **HIT.request_schema()["hit"]},           # the skill (skill_api.py)
                 "toss": {"entity": ent, "height": {**NUM, "min": TOSS_H[0], "max": TOSS_H[1], "unit": "m",
@@ -704,7 +707,7 @@ class VolleySport:
 
     def practice_scene(self, match, seat, scene):
         """/new scene: {"robots": {"1": [x, y, yaw], "2": [...]}}: your robots placed standing there (on your half, at
-        least 0.3 m off the net, within 3 m of the middle line) before play; the next rally places them as a match
+        least 0.3 m off the net, within the boards: AREA) before play; the next rally places them as a match
         does."""
         if not scene:
             return
@@ -715,14 +718,15 @@ class VolleySport:
             if e not in match.entities("A"):
                 raise Refused(f"no robot {e!r} of yours")
             x, y, yaw = numbers(xyz, f"robot {e}")
-            if x * h < 0.3 or abs(x) > 7.0 or abs(y) > 3.0:
-                raise Refused("a robot stands on your half, at least 0.3 m off the net, |x| <= 7, |y| <= 3")
+            if x * h < 0.3 or abs(x) > AREA[0] or abs(y) > AREA[1]:
+                raise Refused(f"a robot stands on your half, at least 0.3 m off the net, |x| <= {AREA[0]}, "
+                              f"|y| <= {AREA[1]}")
             match.W.place(mine[int(e) - 1], x, y, yaw, SERVER_ARMS if mine[int(e) - 1] == match.server else None)
         mujoco.mj_forward(match.W.model, match.W.data)
 
 
-LAUNCH_BOX = ((-7.0, -4.0, 0.1), (7.0, 4.0, 5.0))           # m: where the practice launcher may put a ball
-LAUNCH_SPEED = 20.0                                          # m/s
+LAUNCH_BOX = ((-AREA[0], -AREA[1], 0.1), (AREA[0], AREA[1], 6.0))   # m: where the practice launcher may put a ball
+LAUNCH_SPEED = 25.0                                          # m/s
 
 
 SPORT = VolleySport()

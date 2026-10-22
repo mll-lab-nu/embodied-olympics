@@ -58,7 +58,7 @@ affects_result = true
 [[deviations]]
 id = "D4"
 rule = "-"
-text = "a robot replaces each player; between rallies the robots are placed at fixed starting spots (the server 0.6 m behind its end line, its partner 1.2 m from the net, the receivers 1.8 m from the net), standing"
+text = "a robot replaces each player; between rallies the robots are placed at fixed starting spots (the server 0.6 m behind its end line, its partner 2.4 m from the net, the receivers 3.6 m from the net, 1.5 m either side of the middle), standing"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -219,9 +219,9 @@ columns = 3
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
 world = { origin = "the middle of the court, on the sand, under the net", "+x" = "across the net", "+y" = "left, seen from the half x < 0", "+z" = "up" }
-court = "6 x 3.05 m: x from -3 to 3 (the net at x = 0), y from -1.525 to 1.525; the lines belong to the court; the service lines at x = -1.5 and 1.5 (D12)"
-net = "3.55 m long, its top 1.60 m up, 1 m deep (from 0.60 m); antennae at y = +-1.525 (over the sidelines), up to 0.8 m above the net; posts at y = +-2.275; a robot's body collides with the net"
-ball = { diameter_m = 0.21, mass_kg = 0.21, cd = 0.47, restitution_hand = 0.6, restitution_body = 0.3, restitution_net = 0.1 }
+court = "12 x 6 m: x from -6 to 6 (the net at x = 0), y from -3 to 3; the lines belong to the court; the service lines at x = -3 and 3 (D12); the free zone to the boards 3.5 m beyond the end lines and 3 m beyond the sidelines"
+net = "8.5 m long, its top 2.24 m up, 1 m deep (from 1.24 m); antennae at y = +-3 (over the sidelines), up to 0.8 m above the net; posts at y = +-4.75; a robot's body collides with the net"
+ball = { diameter_m = 0.213, mass_kg = 0.27, cd = 0.47, restitution_hand = 0.6, restitution_body = 0.3, restitution_net = 0.1 }
 air_density_kg_m3 = 1.2
 gravity_m_s2 = 9.81
 flight = "the ball is a point of mass mass_kg and size diameter_m: gravity and drag 0.5 rho cd (pi d^2 / 4) |u| u against its velocity relative to the air u = v - wind; no spin"
@@ -328,7 +328,7 @@ test = "test_exploit_hidden_cases_stay_in_the_simulator"
 
 [devworld]                            # D1 (core/practice.py): the practice service of the low tasks
 opponents = ["none", "L1"]            # none: your side alone with a ball launcher; L1: the public scripted pair (a black box)
-set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side at v, |v| <= 20 m/s; no serve: a legal service is yours to work out from /spec flight); the reply carries no world quantities"
+set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side at v, |v| <= 25 m/s, within the boards; no serve: a legal service is yours to work out from /spec flight); the reply carries no world quantities"
 max_worlds = 4
 formats = ["single", "duel"]
 levels = ["low"]
@@ -336,7 +336,7 @@ note = "a practice world is the single format at your task's level (a duel seat 
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
-calls = [{ op = "set", body = { launch = { p = [3.5, 0.2, 0.85], v = [-3.7, -0.4, 9.3] } } },
+calls = [{ op = "set", body = { launch = { p = [6.5, 0.4, 0.85], v = [-8.0, -0.7, 9.3] } } },
          { op = "step", body = { n = 50 }, repeat = 12 }]   # a ball launched as a service and 600 control steps
 
 [options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); a task entry's options = {...} and generate.py --variant override them; the keys not named here follow the global defaults (devworld_access = throughout, review_source = shell, final_program = optional)

@@ -27,9 +27,9 @@ BEST = {"react": 5, "aim_m": 0.0, "attack": "free", "serve_apex": 3.6, "read_m":
         "ways": [("right", False), ("left", False), ("both", False), ("both", True), ("right", True), ("left", True)]}
 DEPTH = (court.SERVICE_LINE, court.HALF_L - 0.2)  # m off the net: where a service comes down (D12: past the line)
 APEX = (court.SERVICE_APEX, 4.6)                 # m: its arc's highest point (D12: at least SERVICE_APEX)
-CONTACT = ((0.25, 0.7), 1.2, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height
+CONTACT = ((0.25, 0.7), 2.4, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height
 RISE = 0.5                                       # m: a good receive rises at least this far above the contact
-WAIT = (1.8, 0.76)                               # m: where the receivers wait (off the net, either side of the middle)
+WAIT = (3.6, 1.5)                                # m: where the receivers wait (off the net, either side of the middle)
 STEPS = 450                                      # control steps a service is followed (4.5 s)
 
 
@@ -89,7 +89,7 @@ def receive(sport, cfg, service, wait=WAIT) -> dict:
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
-    for i, y in zip((0, 1), (3.5, -3.5)):                       # the serving pair out of the ball's way
+    for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way
         m.W.place(i, -court.HALF_L - 2.0, y, 0.0)
     h = m.side_of_robot(T.robots[0])
     for i, y in zip(T.robots, (-wait[1], wait[1])):             # the receivers where they wait, standing

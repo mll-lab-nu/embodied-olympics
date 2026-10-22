@@ -222,7 +222,7 @@ def touch(robot, side, t, x=-2.0, z=1.2, vx=0.0, part="palm", top=4.5):
 def served(side=1):
     r = R.Rally(2, side, 0.0)
     R.decide(r, {"kind": "toss", "robot": 2, "t": 0.1})
-    assert R.decide(r, dict(touch(2, side, 1.0, x=3.5), part="palm")) is None and r.served   # the service hit
+    assert R.decide(r, dict(touch(2, side, 1.0, x=6.5), part="palm")) is None and r.served   # the service hit
     return r
 
 
@@ -239,12 +239,12 @@ def test_exploit_faults():
     assert R.decide(served(), {"kind": "net", "robot": 1, "side": -1, "t": 2.0})[:2] == (1, "11.3.1")
     r = served()
     R.decide(r, touch(0, -1, 2.0, vx=5.0))
-    assert R.decide(r, {"kind": "land", "t": 3.0, "point": [3.5, 0.0], "top": 3.0})[:2] == (1, "8.4.1")   # out:
-    assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-2.9, 1.5], "top": 4.5})[:2] == (1, "8.3")  # last
-    assert court.in_court([3.0, 1.525]) and not court.in_court([3.01, 0.0]) and not court.in_court([0.0, 1.53])  # in
-    for ev, rule in (({"kind": "land", "t": 3.0, "point": [-1.4, 0.0], "top": 4.5}, "D12"),    # D12: short of the line
-                     ({"kind": "land", "t": 3.0, "point": [-1.6, 0.0], "top": 4.5}, "8.3"),
-                     ({"kind": "land", "t": 3.0, "point": [-2.0, 0.0], "top": 3.9}, "D12"),    # too low
+    assert R.decide(r, {"kind": "land", "t": 3.0, "point": [6.5, 0.0], "top": 3.0})[:2] == (1, "8.4.1")   # out:
+    assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-5.9, 2.9], "top": 4.5})[:2] == (1, "8.3")  # last
+    assert court.in_court([6.0, 3.0]) and not court.in_court([6.01, 0.0]) and not court.in_court([0.0, 3.01])  # in
+    for ev, rule in (({"kind": "land", "t": 3.0, "point": [-2.9, 0.0], "top": 4.5}, "D12"),    # D12: short of the line
+                     ({"kind": "land", "t": 3.0, "point": [-3.1, 0.0], "top": 4.5}, "8.3"),
+                     ({"kind": "land", "t": 3.0, "point": [-4.0, 0.0], "top": 3.9}, "D12"),    # too low
                      (touch(0, -1, 2.0, top=3.9), "D12")):
         got = R.decide(served(), ev)
         assert got and got[:2] == ((-1, rule) if rule == "D12" else (1, rule)), (ev, got)
@@ -276,8 +276,8 @@ def test_exploit_spec_matches_the_simulator():
     assert (b.r * 2, b.m, b.drag.cd) == (S["ball"]["diameter_m"], S["ball"]["mass_kg"], S["ball"]["cd"])
     assert (b.e_hand, b.e_body, b.e_net) == (S["ball"]["restitution_hand"], S["ball"]["restitution_body"],
                                              S["ball"]["restitution_net"])
-    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (1.60, 6.0, 3.05, 3.55)
-    assert (court.SERVICE_LINE, court.SERVICE_APEX) == (1.5, 4.0)
+    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (2.24, 12.0, 6.0, 8.5)
+    assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (3.0, 4.0, court.HALF_W)
     assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 21 and S["switch_every"] == 5
     assert S["air_density_kg_m3"] == aero.RHO
     arb, F = m.W.arbs[0], RB.B.decl["walk"]["falcon"]
@@ -439,7 +439,7 @@ def test_practice_world_observes_as_the_match():
             pm = SPORT.build(pc)
             assert shape(pc, pm, SPORT.practice_seats(pc, seat)[0]) == want
     pm = SPORT.build(SPORT.practice_config(cfg, "A", "none", 7, None))
-    ball = {"launch": {"p": [1.0, 0.0, 2.6], "v": [-3.0, 0.0, 1.0]}}           # over the net into our half
+    ball = {"launch": {"p": [1.0, 0.0, 3.2], "v": [-4.0, 0.0, 1.0]}}           # over the net into our half
     assert SPORT.practice_set(pm, "A", ball) == {"ok": True, "launched": 1}
     for _ in range(400):
         pm.step()
