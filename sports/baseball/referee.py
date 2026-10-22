@@ -32,13 +32,14 @@ rules engine's event (rules.py, its module docstring):
   predicted path, within FIELDING_M, before a fielder touched the ball) interferes (interference); a runner off its
   base touching a fielder that neither holds the ball, fields it nor is the one a throw flies to is obstructed and
   awarded the base after its last (obstruction; the batter-runner and the catcher touching within INCIDENTAL_M of the
-  plate is incidental); the bat touching the catcher, or the batter touching it, before the pitch is judged is
-  catcher's interference (obstruction of the batter).
+  plate is incidental); the bat touching the catcher, or the batter touching it, before the pitch has reached the
+  plate (it hinders the swing) is catcher's interference (obstruction of the batter).
 - the ball out of play: past the fence, behind the backstop or into the stands (field.in_play_area) after a throw or a
   pitch: a thrown ball out of play from its release's time (out_of_play "thrown").
 - time (D8, rules.py D6): a fielder holding the ball in the infield (or round the plate) and no runner moving for
-  TIME_S; or no runner moving and the ball not moving (held or still) for STALL_S; or PLAY_S after the release; with no
-  runner on the field, EMPTY_S after the result of a pitch not put in play (nothing can follow it). A dead ball is the
+  TIME_S; or no runner moving and the ball not moving (held or still) for STALL_S; or PLAY_S after the release; after
+  a pitch not put in play, no runner moving for TIME_S after its result (none on the field: EMPTY_S): the runners did
+  not try to advance (a steal, a wild pitch), the platform returns the ball to the pitcher. A dead ball is the
   match's to end (match.py: DEAD_S, then time).
 """
 from __future__ import annotations
@@ -60,7 +61,7 @@ PITCH_S = 2.0                          # s: a released pitch not judged by then:
 FOUL_TIP_S = 0.3                       # s after the contact: a batted ball held first by the catcher is a foul tip
 CATCH_WAIT_S = 1.5                     # s after the plate: a pitch the catcher has not held by then is not caught
 TIME_S = 1.0                           # s: a fielder holding the ball in the infield, no runner moving: time
-STALL_S = 5.0                          # s: no runner moving and the ball not moving: time
+STALL_S = 3.0                          # s: no runner moving and the ball not moving: time
 EMPTY_S = 0.5                          # s: with no runner on the field, a pitch not put in play: time
 PLAY_S = 60.0                          # s: the longest play from the release
 MOVING = 0.15                          # m/s: a runner faster than this moves
@@ -465,7 +466,8 @@ class Umpire:
         """Bumps between a runner (or the batter) and a fielder: interference, obstruction, catcher's interference."""
         bumps = [tuple(e["robots"]) for e in events if e["ev"] == "bump"]
         batter = self.m.batter_slot()
-        if not self.judged and self.released is not None and batter is not None:
+        if not self.judged and self.released is not None and batter is not None and self.crossed is None and \
+                self.contact is None:
             near = any(set(b) == {batter, R.CATCHER} for b in bumps) or self._bat_on_catcher(w)
             if near:                                              # catcher's interference (6.01(c))
                 rid = self.g.batter
@@ -546,7 +548,8 @@ class Umpire:
         moving = any(math.hypot(*w.team.vel(s)) > MOVING for s in runners.values())
         holder = w.hands.holder
         held_in = holder is not None and (F.infield(*w.team.pos(holder[0])) or F.near_home(*w.team.pos(holder[0])))
-        still = holder is not None or float(np.linalg.norm(w.ball_vel())) < STOPPED
+        held_in = held_in or not self.batted            # a pitch not put in play: the runners' choice alone
+        still = holder is not None or float(np.linalg.norm(w.ball_vel())) < STOPPED or not self.batted
         if moving or not still:
             self.still_since = None
         elif self.still_since is None:

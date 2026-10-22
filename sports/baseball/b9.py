@@ -142,7 +142,7 @@ def _try(w: World, height: float, y: float, t: float, steps: int = 120) -> dict 
     return None
 
 
-def at_bat(w: World, speed: float, target, error=(0.0, 0.0), steps: int = 600) -> dict:
+def at_bat(w: World, speed: float, target, error=(0.0, 0.0), steps: int = 1200) -> dict:
     """A pitch and the upper-bound batter's swing at it, judged by the umpire (referee.Play) until its decision."""
     team, i = w.team, R.PITCHER
     arb = team.arbs[i]
@@ -228,7 +228,7 @@ def _vel(speed, el, az):
     return speed * np.array([math.cos(e) * math.cos(az), math.cos(e) * math.sin(az), math.sin(e)])
 
 
-def machine_at_bat(w: World, speed: float, target, steps: int = 400) -> dict:
+def machine_at_bat(w: World, speed: float, target, steps: int = 1200) -> dict:
     """A machine pitch (the ball put in flight from RELEASE at the zone's point `target`) and the upper-bound batter's
     swing at it, judged by the umpire until its decision: the batter's skill alone."""
     w.hands.reset()
