@@ -29,21 +29,21 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:1ec09d13fec4ac15feb3d6fca57a824edbe4cafa578f5f2cd302e8a7fd6ccd22",
+   "digest": "sha256:4a7da25688d51af9f265e8d54012e48dad46bcad1b233a3399ab2aa558bb822e",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:52d5991fa8e130ba4e15e8cf32424b29d349fbaad865e14217f8560dbe65a677",
+   "digest": "sha256:965b3cb47e83077f6b58f14dfbfb5cd2d5474f6fdfad26a745c141d4501db1af",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4ba6d7f63ae80a554b8241eefb6fd1664793424737b29dd83b94b5835e62c150",
+   "digest": "sha256:901997dc2befaaf67ca5a627c95161e312483c5e2fd65db86d077ce1d65df6f0",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:661b168a05a5c0df5c8239be03cd565556348b2f46e170c114af024cc4de1b5c",
+   "digest": "sha256:8daf05b46d1676be5c1fa84eb54ae418f97c8e830e031526c1da47365ed382e9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:139a08be8b3c62afa1d64ed2be3b87fc6c599668092a09241cf462f24faba6e0",
+   "digest": "sha256:d62f8b61a6e7d89ef10ecb2b2f43c9b923d89b8d36c3d898292ef00b841fc3ed",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -117,7 +117,7 @@
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:d8eb358b49e39dd7e9801d5b591ffea82814f68769e14ef8448790807fb8ced7",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"
