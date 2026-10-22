@@ -977,19 +977,21 @@ class Reference(Greedy):
         return "reference player: " + (self.plan or "shot recorded"), "reference player: planned pot or safety next"
 
 
-class OpenReference(Reference):
-    """Open robot control (the engineer task: sport.toml [modes.low] official = "open", oracle_class): the camera
-    Reference's decisions, each lowered to one whole stroke command by our reference library from the toolkit only
-    (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table perceived in
-    the top camera image; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
-    the recorded plan updates). A decision the library finds no stroke for counts as refused (the Reference decides
-    again, as after a refusal); after TRIES of them the shot is the carry posture held at a legal stance (a shot-clock
-    foul), so the match never stalls."""
+class Lowered:
+    """The low level for a built-in player (open robot control: the engineer-only sport's one action level): its
+    decision (a shot, the high level's act) lowered to one whole stroke command by our reference library from the
+    toolkit only (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table
+    the player sees: perceived in the top camera image, view["truth"] for a TRUTH variant, only its perceived cue ball
+    for Random and Fixed; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
+    the plan updates). A decision the library finds no stroke for counts as refused (the player decides again, as after
+    a refusal); after TRIES of them the shot is the carry posture held at a legal stance (a shot-clock foul), so a
+    match never stalls. lowered(cls) makes the class."""
     TRIES = 12
+    seen = None                                      # the table the player decided on (camera or truth players)
 
     def __init__(self, spec, seat, seed=0, skill_dir=None):
         super().__init__(spec, seat, seed)
-        self.spec, self.seen = spec, None
+        self.spec = spec
         self.eng = engineer_library(skill_dir)
         self.SK = self.eng.library(spec, os.path.dirname(self.eng.__file__))
 
@@ -1001,18 +1003,29 @@ class OpenReference(Reference):
         body = None
         for _ in range(self.TRIES):
             body = super().act(view)                 # the same shot asked again counts the last one as refused
+            seen = self.seen if self.seen is not None else {"cue": self.robot.cue, "balls": {}}
             shot = {k: body[k] for k in ("cue_x", "cue_y", "call") if k in body}
-            cue = (body["cue_x"], body["cue_y"]) if "cue_x" in body else self.seen["cue"]
+            cue = (body["cue_x"], body["cue_y"]) if "cue_x" in body else seen["cue"]
             if cue is None:
                 continue
-            pos = {**self.seen["balls"], "cue": (float(cue[0]), float(cue[1]))}
+            pos = {**seen["balls"], "cue": (float(cue[0]), float(cue[1]))}
             cmd, _ = self.eng.stroke(self.SK, pos, body["aim_deg"], body["speed"], body.get("spin_x", 0.0),
                                      body.get("spin_y", 0.0), body["bridge"])
             if cmd is not None:
                 return {**cmd, **shot}
-            REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the Reference decides again without it
+            REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the player decides again without it
         return {**self.eng.hold(self.spec, body["bridge"]), **{k: body[k] for k in ("cue_x", "cue_y", "call")
                                                                  if k in body}}
+
+
+def lowered(cls, name=None):
+    """A built-in player class at the low level (Lowered)."""
+    return type(name or "Low" + cls.__name__, (Lowered, cls), {"__doc__": f"{cls.__name__} at the low level (Lowered)"})
+
+
+class OpenReference(Lowered, Reference):
+    """The camera Reference at the low level (Lowered): the engineer task's oracle ([modes.low] oracle_class) and the
+    sport's reference player ([players] reference_class)."""
 
 
 def engineer_library(skill_dir=None):
@@ -1049,11 +1062,13 @@ def truth_table(pos: dict) -> dict:
 
 
 def _truth(cls, kw=None, name=None):
-    """A screening variant of a player: true positions (view["truth"]) instead of the image, the planner's options kw."""
+    """A screening variant of a player at the low level: true positions (view["truth"]) instead of the image, the
+    planner's options kw (Lowered: its strokes planned on the true table)."""
     attrs = {"TRUTH": True, "__doc__": f"Screening only: {cls.__name__} on the true positions" + (f", {kw}" if kw else "")}
     if kw is not None:
         attrs["KW"] = kw
-    return type(name or ("Truth" + cls.__name__), (cls,), attrs)
+    name = name or ("Truth" + cls.__name__)
+    return lowered(type(name + "High", (cls,), attrs), name)
 
 
 # The screening variants (sports/billiards_g1/screen/hooks.py, refcheck.reference_match): the reference, the greedy baseline and
@@ -1076,7 +1091,7 @@ class BlindRobot:
     def __init__(self, spec):
         set_table(spec["table"])
         set_robot(spec)
-        self.last, self.tried = None, None
+        self.last, self.tried, self.cue = None, None, None
 
     def shot(self, body: dict, view) -> dict:
         st, obs = view["state"], view["observation"]
@@ -1088,6 +1103,7 @@ class BlindRobot:
         self.last = n
         cam = next(c for c in obs["cameras"] if c["name"] == "top")
         cue = perceive(top_image(obs), cam, st.get("balls_on_table")).get("cue") or HEAD_SPOT
+        self.cue = cue
         out = robot_shot(body, cue, {})
         self.tried = _stroke_bin(cue, out["aim_deg"])
         return {k: (_r6(v) if isinstance(v, float) else v) for k, v in out.items()}
@@ -1123,3 +1139,9 @@ class Fixed:
         if not view["state"].get("break_shot"):
             body["call"] = "safety"
         return body
+
+
+# The players of the engineer-only sport (plugin.Billiards.players: the tools' check, fairness, baselines and golden
+# players): every one at the low level.
+PLAYERS = {"reference": OpenReference, "greedy": lowered(Greedy), "nosafety": lowered(NoSafety),
+           "blindopp": lowered(BlindOpp), "random": lowered(Random), "fixed": lowered(Fixed)}

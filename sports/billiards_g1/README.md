@@ -22,7 +22,7 @@ foul (WPA 3.14, D16).
 | speed | 0.3-1.75 m/s: rest up to 1.3, hand up to 1.75 (the stance leans 0.25 rad), lower with a short backswing (D17); billiards: 0.3-7 |
 | break | the hand from (W/2, 0.25) at 1.75 m/s: 26/40 racks break legally, 1/40 pots a ball (billiards at 6 m/s: 40/40, 26/40) |
 | accuracy | 166/180 strokes land within 0.5 deg, 5 % speed, 0.15 tip offset (the platform's stroke; `docs/screening/billiards_g1/feasibility/lean.json`) |
-| feasibility | 95.1 % of 5446 turns in play have a playable legal first hit (CI 94.5-95.7 %; `screen/b9.py`, `tests/b9_record.json`) |
+| feasibility | 95.2 % of 7135 turns in play have a playable legal first hit (CI 94.7-95.7 %; `screen/b9.py`, `tests/b9_record.json`) |
 
 | File | What |
 |---|---|

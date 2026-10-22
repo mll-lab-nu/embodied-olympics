@@ -291,7 +291,7 @@ test = "test_exploit_open_robot_control"
 
 [players]
 reference = "reference"
-reference_class = "builtin_players:Reference"
+reference_class = "builtin_players:OpenReference"   # the camera Reference at the low level (Lowered)
 check = ["random"]
 baselines = ["greedy", "random", "fixed"]   # the simple baselines of step 4 (greedy: billiards-2's reference)
 ablations = ["nosafety", "blindopp"]        # camera capability-sensitivity players (b2: no safeties; blind to the opponent's

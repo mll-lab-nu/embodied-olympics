@@ -32,7 +32,7 @@ REPLICA_MM = 0.1
 
 def _players():
     import builtin_players as bp
-    table = {"reference": bp.Reference, "greedy": bp.Greedy, "random": bp.Random, "fixed": bp.Fixed}
+    table = {k: bp.PLAYERS[k] for k in ("reference", "greedy", "random", "fixed")}   # all at the low level
     table.update(bp.TRUTH_PLAYERS)
     table["replica"] = bp.TRUTH_PLAYERS["reference_truth"]
     return table
@@ -62,8 +62,8 @@ def augment_view(v, m, seat, player):
 
 
 def wants_images(player, m, seat):
-    """Only the camera players look at the images (the truth variants and random/fixed do not)."""
-    return getattr(player, "variant", "") in ("reference", "greedy")
+    """The camera players look at the images, random and fixed for their cue ball (the truth variants do not)."""
+    return getattr(player, "variant", "") in ("reference", "greedy", "random", "fixed")
 
 
 def wants_reply_images(player, m, seat):

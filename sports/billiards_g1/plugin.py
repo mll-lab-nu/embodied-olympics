@@ -860,8 +860,7 @@ class Billiards:
 
     def players(self):
         import builtin_players as bp
-        return {"reference": bp.Reference, "greedy": bp.Greedy, "nosafety": bp.NoSafety, "blindopp": bp.BlindOpp,
-                "random": bp.Random, "fixed": bp.Fixed}
+        return dict(bp.PLAYERS)                      # every one at the low level (builtin_players.Lowered)
 
 
 SPORT = Billiards()
