@@ -1264,6 +1264,12 @@ class FlatReference:
             return ("straight", "roll")[(run - 1) % 2]
         landed = {r.get("trick") for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         k = run - practice_runs
+        if self.fmt == "trickopen":                 # three different signatures count: two rolls, then an air 180 and
+            plan = ["roll", "roll_left", "yaw180", "straight"]   # a straight hop, then a retry of what did not land
+            if k <= len(plan):
+                return plan[k - 1]
+            name = {"roll": "roll_right_1", "roll_left": "roll_left_1", "yaw180": "yaw_right_180", "straight": "straight"}
+            return next((p for p in plan if name[p] not in landed), "roll")
         if k == 1:
             return "roll"
         if k == 2:

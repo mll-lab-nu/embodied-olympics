@@ -10,6 +10,8 @@ Formats (sport.toml [formats]):
   trick       (gen-2, flat ground) the trick show: a flat-ground take-off (no kicker) over a seeded row of parked
               vehicles (levels 1-2: 2-5 cars crosswise; level 3: a 3.5-4.5 m truck with 0-2 sedans in front), a flat
               landing deck; every run one fill at the rated 690 bar
+  trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 5 scored runs; the total = the best runs
+              of the three best different signatures (the rules and a score to beat are stated in full)
   longjump    (gen-2, flat ground) the long jump: a take-off line on the flat floor, a seeded row beyond it, a long
               landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
 
@@ -49,9 +51,9 @@ FLAT_LEVEL = {
     3: dict(n=(0, 0), pool=[], truck=True, n_sedans=(0, 2), gap=(0.25, 0.25), cross=4.0, head=5.0, gust=1.5,
             row_gap=(6.0, 8.0)),
 }
-FLAT_FORMATS = ("trick", "longjump")
+FLAT_FORMATS = ("trick", "longjump", "trickopen")
 FILL_BAR = 690.0                     # gen-2 flat formats: every run is filled to the rated 10,000 psi (provisional, 10-21)
-FLAT_START = {"trick": -18.0, "longjump": -40.0}
+FLAT_START = {"trick": -18.0, "longjump": -40.0, "trickopen": -18.0}
 LONGJUMP_ROW_X = (24.0, 30.0)        # the long jump's row: its near face this far beyond the take-off line
 LONGJUMP_ZONE_END = 170.0            # the stop line: the car must have stopped before it (a run-off for ~25 m/s landings)
 RUNUP = 110.0
@@ -179,9 +181,9 @@ def generate_flat(seed, lv, fmt):
     start counting (just past the start), `takeoff_line` (longjump) = the line the car must leave the floor before."""
     if lv not in FLAT_LEVEL:
         raise ValueError("level must be 1, 2 or 3")
-    rng = rng_for(seed, f"course/{fmt}/{lv}")
+    rng = rng_for(seed, f"course/{'trick' if fmt == 'trickopen' else fmt}/{lv}")   # trickopen: the trick show's courses
     start = FLAT_START[fmt]
-    if fmt == "trick":
+    if fmt in ("trick", "trickopen"):
         row = _flat_row(rng, lv, float(rng.uniform(*FLAT_LEVEL[lv]["row_gap"])))
         zone = dict(x0=round(row[-1]["x_max"] + 2.5, 3), x1=round(row[-1]["x_max"] + 90.0, 3))
         line = None

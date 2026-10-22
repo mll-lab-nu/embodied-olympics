@@ -82,6 +82,7 @@ class Stunt(MatchBase):
         prm = cfg.params or {}
         self.ev = S.Event(int(cfg.seed), self.level, self.fmt, practice=prm.get("practice_runs"))
         self.reveal = bool(prm.get("reveal_errors"))     # an experiment: the hidden nozzle errors in /spec
+        self.trick_log = prm.get("practice_trick_log")   # practice worlds only (practice_config): every run's trick
         self.k, self.dt = 0, S.DT
         self.review = False
         self.skill_air = {}            # high level: the platform's air per skill in this run (not part of the digest)
@@ -105,6 +106,8 @@ class Stunt(MatchBase):
             events.append({"kind": "crash", "run": run.number, "with": run.crash["with_"]})
         if run.done:
             res = self.ev.close_run()
+            if self.trick_log:
+                _log_trick(self.trick_log, self, res)
             self.skill_air_runs.append({"run": res["run"], **{k: round(v, 2) for k, v in self.skill_air.items()}})
             self.skill_air = {}
             events.append({"kind": "run_over", "run": run.number, "points": res["points"], "end": res["end"]})
@@ -203,6 +206,25 @@ class Stunt(MatchBase):
                 "skill_air_runs": self.skill_air_runs,
                 "success": ev.success(), "event_over": ev.over, "n_jumps": len(ev.course["jumps"]),
                 "final_hash": ev.run.state_hash()}
+
+
+PRACTICE_TRICK_LOG = "/app/output/.practice_tricks.jsonl"   # the seat's output volume (kept in the Run's evidence)
+
+
+def _log_trick(path, match, res):
+    """Practice worlds only: one line per finished run (wall time, the trick's signature, points, failure) for the
+    post-match analysis (screen/trick_analysis.py); best effort, never part of a match or its digest."""
+    import json
+    import time
+    j = (res.get("jumps") or [{}])[0]
+    row = {"t": round(time.time(), 3), "seed": match.ev.seed, "format": match.fmt, "level": match.level, "run": res["run"],
+           "trick": j.get("trick") or res.get("trick"), "points": res.get("points"), "fail": res.get("fail"),
+           "rot_deg": j.get("rot_deg"), "rise_m": j.get("rise_m"), "airtime_s": j.get("airtime_s")}
+    try:
+        with open(path, "a") as f:
+            f.write(json.dumps(row, default=float) + "\n")
+    except OSError:
+        pass
 
 
 def _public_result(r):
@@ -329,6 +351,9 @@ class StuntSport:
                                                   "(a different signature: rotation units per body axis and their directions); "
                                                   "points = the measured degree of difficulty (stunt.scoring, trick_difficulty) "
                                                   "x execution (10 minus the landing deductions)",
+                                         "trickopen": "the sum of the best scored runs of the three best different signatures "
+                                                      "(a signature = the completed rotation units about the body axes with their "
+                                                      "directions; a repeated signature adds nothing); points per run as in trick",
                                          "longjump": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],
@@ -352,6 +377,18 @@ class StuntSport:
         return {"reference": bp.Oracle, "random": bp.Random}       # Oracle: Reference / LowReference / FlatReference
 
     # ------------------------------------------------------------------ the practice world (core/practice.py hooks)
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        """The default practice cfg (core/practice.py default_config) plus the practice trick log: a practice world
+        appends every finished run's trick to PRACTICE_TRICK_LOG (the seat's /app/output) for the analysis."""
+        import dataclasses
+        from core.practice import default_config
+        cfg_p = default_config(cfg, seat, opponent, seed, scene)
+        if scene and isinstance(scene, dict) and scene.get("level"):
+            cfg_p = dataclasses.replace(cfg_p, level=int(scene["level"]))
+        elif cfg_p.level is None:
+            cfg_p = dataclasses.replace(cfg_p, level=cfg.level)
+        return dataclasses.replace(cfg_p, params={**(cfg_p.params or {}), "practice_trick_log": PRACTICE_TRICK_LOG})
+
     def practice_set(self, match, seat, body):
         """sport.toml [devworld] set: put the car at a chosen state in the practice world's current run (pos, vel,
         quat, omega = body rates; fill_bar refills both tanks to that pressure)."""

@@ -165,6 +165,33 @@ def test_exploit_trick_measured_and_diverse():
     ev.results[2]["trick"] = "roll_left_1"
     ev.results[2]["points"] = 18.0
     assert ev.total() == 38.0                                                   # another direction: another trick
+    ev2 = S.Event(3, 1, "trickopen")                                           # trickopen: the three best signatures
+    assert ev2.f == {"practice": 2, "scored": 5}
+    ev2.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=25.0, trick="roll_right_1"),
+                   dict(base, run=5, points=12.0, trick="straight"), dict(base, run=6, points=18.0, trick="yaw_left_180"),
+                   dict(base, run=7, points=30.0, trick="roll_right_1+yaw_left_180")]
+    assert ev2.total() == 25.0 + 30.0 + 18.0                                   # a repeated signature adds nothing
+
+
+def test_practice_worlds_log_their_tricks(tmp_path=None):
+    """The practice world (Sport.practice_config) appends every finished run's trick to the practice trick log."""
+    import tempfile
+    g = type(SPORT).practice_config.__globals__                                # the plugin module's globals
+    path = Path(tempfile.mkdtemp()) / "tricks.jsonl"
+    old = g["PRACTICE_TRICK_LOG"]
+    g["PRACTICE_TRICK_LOG"] = str(path)
+    try:
+        cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=4, first="A", action_level="low", level=2)
+        cfg_p = SPORT.practice_config(cfg, "A", "none", 7, None)
+        assert cfg_p.level == 2 and cfg_p.params["practice_trick_log"] == str(path)
+        m = SPORT.build(cfg_p)
+        while not m.review:
+            m.step()
+        rows = [json.loads(x) for x in path.read_text().splitlines()]
+        assert len(rows) == 1 and rows[0]["format"] == "trickopen" and rows[0]["run"] == 1
+        assert SPORT.build(cfg).trick_log is None                              # a match never logs
+    finally:
+        g["PRACTICE_TRICK_LOG"] = old
 
 
 def test_exploit_longjump_rules():

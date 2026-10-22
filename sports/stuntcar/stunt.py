@@ -624,7 +624,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 # (("roll", -1, 1),) for one roll to the right; a jump without a completed unit is ("straight",).
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
-RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "longjump": 30.0}
+RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "longjump": 30.0, "trickopen": 30.0}
 
 
 def conditions(rng, level, fmt=None):
@@ -1131,7 +1131,8 @@ def _r(v, n=3):
 # ------------------------------------------------------------------------------------------------ the event
 FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
            "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
-           "trick": dict(practice=2, scored=3), "longjump": dict(practice=1, scored=3)}
+           "trick": dict(practice=2, scored=3), "longjump": dict(practice=1, scored=3),
+           "trickopen": dict(practice=2, scored=5)}
 
 
 class Event:
@@ -1175,7 +1176,8 @@ class Event:
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
         best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
-        longjump (gen-2): the longest clean scored jump (m)."""
+        longjump (gen-2): the longest clean scored jump (m); trickopen (gen-2 variant): the sum of the best runs of the
+        three best different signatures (a repeated signature adds nothing)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
             return 0.0
@@ -1183,6 +1185,12 @@ class Event:
             return round(s[0]["points"], 3)
         if self.fmt == "precision":
             return round(sum(r["points"] for r in s[:2]), 3)
+        if self.fmt == "trickopen":                 # the best run of each signature, the three best signatures
+            best = {}
+            for r in s:
+                if r["points"] > 0 and r["trick"] not in best:
+                    best[r["trick"]] = r["points"]
+            return round(sum(sorted(best.values(), reverse=True)[:TRICKOPEN_SIGNATURES]), 3)
         other = next((r for r in s[1:] if r["trick"] != s[0]["trick"] and r["points"] > 0), None)
         return round(s[0]["points"] + (other["points"] if other else 0.0), 3)
 
@@ -1195,7 +1203,8 @@ class Event:
         return int(self.total() >= SUCCESS[self.fmt])
 
 
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 50.0, "longjump": 55.0}   # trick, longjump
+TRICKOPEN_SIGNATURES = 3
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 50.0, "longjump": 55.0, "trickopen": 70.0}   # trick, longjump
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 22/24 events
 # >= 50 (medians 64.1 / 63.7 / 66.4, A/H of 10-22), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
