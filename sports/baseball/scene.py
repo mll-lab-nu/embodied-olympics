@@ -64,7 +64,7 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
   <default/>
   <asset>{scenery.assets() if looks else ""}</asset>
   <worldbody>
-    <light directional="true" pos="0 0 30" dir="0.3 0.25 -1" diffuse="0.6 0.6 0.58" castshadow="false"/>
+    {scenery.lights()}
     <geom name="ground" type="plane" size="40 40 0.1" {ground}/>
     {scenery.xml() if looks else ""}
     {fence()}
@@ -82,6 +82,8 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
         root.find("worldbody").append(R.bat_body(R.prefix(R.BATTER), (0.0, 0.0, -2.0)))
     for i in range(n):
         R.mount(root, i)
+    if looks:
+        scenery.players(root)                               # the players' materials (visual only)
     eq = root.find("equality")
     for i in R.DEFENCE:                                     # the holds of the ball (hands.py), inactive
         if i < n:

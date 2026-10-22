@@ -61,11 +61,12 @@ GRIPPED = {"bodies": ["right_wrist_yaw_link", "bat"],          # names without t
            "reason": "the right (top) hand holds the handle (an equality connect at its palm): its hull wraps it"}
 TAKES = {"bodies": ["right_wrist_yaw_link", "glove"],
          "reason": "the throwing hand reaches into the glove to take the ball (the set position, hands.TRANSFER_R)"}
-BAT_RGBA = "0.78 0.6 0.38 1"
+BAT_RGBA = "0.7 0.53 0.33 1"
 JERSEY = {BATTER: "0.13 0.22 0.5 1", PITCHER: "0.62 0.12 0.14 1"}   # the offence navy, the defence red (by role:
-JERSEY_PARTS = ("pelvis", "torso_link", "hip_roll", "hip_yaw", "knee")   # the model is the same every half-inning)
+JERSEY_PARTS = ("pelvis", "torso_link", "hip_roll", "hip_yaw", "knee",   # the model is the same every half-inning)
+                "shoulder")                                             # the sleeves
 NONE = 'contype="0" conaffinity="0"'
-LEATHER, LACE, POCKET_RGBA = "0.71 0.47 0.25 1", "0.36 0.21 0.10 1", "0.55 0.35 0.18 1"   # saddle tan
+LEATHER, LACE, POCKET_RGBA = "0.64 0.42 0.22 1", "0.36 0.21 0.10 1", "0.55 0.35 0.18 1"   # saddle tan
 GLOVE_LOOKS = (   # the glove as seen (no contact, no mass; its leather parts themselves unseen), in GLOVE's frame: a
     # youth fielder's glove about 26 cm from the heel to the finger tips: the palm's thin shell and the pocket's darker
     # leather, the back over the hand with four finger stalls, the little-finger side and the thumb, the web, the heel's

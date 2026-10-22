@@ -34,11 +34,11 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5767da143f6e3d1f3c59bc1615cceec65236a01b5ac02e64157d8010eea2e999",
+   "digest": "sha256:70cfb6c8c79ce97345a84daaab9f711baae23078aefb544f4829a08a8aa7e348",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:47a3f825b71c3fcf939eaaa685102941e88913bda85c45050ad070108aa74527",
+   "digest": "sha256:ad7e8194e0e793a56df5961b477267ae7e13790b1c6a41dfafa82ce7a79f12f3",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-3+core-0.4"
   },
@@ -48,7 +48,7 @@
    "ref": "baseball-world-decl@baseball-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:315668f37a21c54f625f865c34a8726391cd87d60377bcf371d7a48039738819",
+   "digest": "sha256:6c5b482d8249333006c068d754234cc34cbb5582cc9c8dcbb2ee0f2ad83738b9",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-3+core-0.4"
   }
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c6a711e09255c036f4213c35fe4f11217a92d96664fa00274025ee249448b167",
+   "source": "sha256:9305ad95657e83e16a9b26b1ea1fa31aef32aa3b9752e49d171bed9adb570f95",
    "stale": null
   },
   "resolver": "framework.task.lock",

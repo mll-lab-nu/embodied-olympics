@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "3.0.0"                            # 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
+version = "3.0.1"                            # 3.0.1: the looks (sleeves, bat, glove colours); 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
                                              # slots, the bat for any offence slot; the model only, the platform's
                                              # stances and ready poses no longer in the seat; robot_sim.py: the
                                              # catcher, the new places, placed in the walker's stance or your joints);
@@ -86,7 +86,7 @@ name = "sim_robots"
 kind = "library"
 file = "/opt/ro/sim/robot_model.py"
 source = "robot_model.py"
-sha256 = "45cc3bfc47d93d87f2abb96cfb9031c7f50e1c32d331e595891d95f031639227"
+sha256 = "7d076695229e9d77b2940a1c39df5c9ed1038d6bb0c7cb155bebf9a33bda8b0e"
 version = "2.0.0"
 api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models)"]
 
