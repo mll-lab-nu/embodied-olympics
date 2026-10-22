@@ -47,8 +47,8 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
   other team keeps 0.5 m from the ball, the position and the line between them) and its 11 v 11 manners (a crash
   guard with the braking distance, sliding along a robot in contact instead of pushing it).
 
-A BOSS level (a note, not implemented): TIGERs Mannheim's open-source AI, Sumatra (Java; Division A champions
-2024-2026), could play as a level above L3 in Division A, its natural division. Its licence allows use "free of
+An exhibition opponent (a note, not implemented): TIGERs Mannheim's open-source AI, Sumatra (Java; Division A
+champions 2024-2026), could play exhibition matches in Division A, its natural division. Its licence allows use "free of
 charge ... for any educational, research or non-commercial purpose" and forbids selling it or "any commercial
 purpose": fine for a research benchmark, but it must stay a separate tool that is fetched and built outside the
 repository, never vendored or shipped in a task image. It would run through the SSL bridge
