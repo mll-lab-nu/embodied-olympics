@@ -105,3 +105,5 @@ class ThrowEvent:
                                       # limits and self-collision drive every torque (world.World)
     scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
                                       # set from sport.toml [observation] scene (sport.ThrowSport); visual only
+    boss: object = None               # ev -> the BOSS of a boss level (field.Field; None: the sport has none): the
+                                      # sport's own, e.g. its plugin's lazy import of a private module

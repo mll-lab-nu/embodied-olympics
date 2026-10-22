@@ -456,6 +456,39 @@ def test_scripted_athletes_react_to_the_standings():
     assert switched > 0
 
 
+def test_kit_practice_and_boss_hooks():
+    """The kit's opt-in hooks (javelin declares no [devworld] and no boss level): practice_config's opponent none is the
+    player's final alone (no field, no platform side, no tiebreak), an official level is refused; a level whose data is
+    absent is refused; a boss level ({boss = true}) is ThrowEvent.boss's, whose throw and record entry stand."""
+    def fails(exc, fn, *args):
+        try:
+            fn(*args)
+        except exc:
+            return True
+        return False
+
+    alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
+    assert alone.seats == ("A",) and alone.platform is None and alone.level is None
+    m = SPORT.build(alone)
+    assert m.who == {1: "A"} and m.field is None and m.F is None and not m.scripted and not m.single
+    assert m.tiebreaks() == [] and len(m.observe("A")["standings"]) == 1 and m.on_turn("A")
+    assert all(fails(Refused, SPORT.practice_config, SINGLE, "A", opp, 3, None) for opp in ("L1", "npc", "self"))
+    assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
+    assert fails(RuntimeError, field.Field, dataclasses.replace(SPORT.ev, techniques={}), 1)   # no level's technique
+
+    class Boss:
+        def __init__(self, ev):
+            self.ev = ev
+
+        def throw(self, world, i, n, wind, jitter_s):
+            return {"world": world}, {"boss": [i, n, wind, jitter_s]}
+    ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}})
+    assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
+    f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
+    assert f.boss.ev.boss is Boss
+    assert f.throw("w", 2, True, 0.5, 0.001) == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001]})
+
+
 def test_reference_mark_is_the_score_unit():
     """[spec] reference_m (the continuous score's unit, grade.py: best mark / reference_m) is the reference's technique
     in still air from its own stance, as optimize.py select measured it."""
