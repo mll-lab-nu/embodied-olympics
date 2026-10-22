@@ -65,6 +65,11 @@ id = "D9"
 rule = "TR 32.20, 38"
 text = "tip first: any part of the javelin's 0.25 m metal head touching the ground before the rest of it counts (the rulebook: the tip of the metal head); the lines from the arc's ends are judged as extended across the whole runway; a trial whose javelin has not landed 15 s after the release, or whose simulation becomes unstable, is a failure"
 affects_result = true
+[[deviations]]
+id = "D10"
+rule = "TR 25.5"
+text = "single format, level 4 (the BOSS, sports/_kit/throwing/boss.py): its 7 scripted robots are privileged, unlike levels 1-3 and the player: (1) information: before each throw each knows the round's true wind (the simulator's number, not read from the windsocks) and its own gripper timing error of that trial (a player meets it only as scatter), and moves its release time against that error (its hand lets go when it plans); (2) offline computation: a table of every candidate throw's mark over a grid of winds (boss.json) and wind specialists, techniques searched offline for one known wind without robustness to scatter (boss_techniques.json; kit.throwing.optimize --wind --exact); (3) computation during the final: the seven share out the candidates in the table's order for the true wind (robot i takes the i-th, the (i+7)-th, ...), each rehearses the first 3 of its share (up to 6 if none is valid) in its own world under the true conditions and throws the farthest valid one (the world is deterministic: the rehearsal is its trial), so the field's best of a round is the best of the table's top 21. Its candidates: the event's techniques (techniques.json) and the specialists, each with its release shifted by -10 to +20 ms in 2 ms steps. The specialists release the javelin faster than the techniques of levels 1-3 (about 17-20.5 m/s, D7: up to 16.3 m/s) and most fail 1 ms earlier or with 0.25 m/s more tail wind (the robot falls or the javelin lands tail first): only a thrower that knows the conditions can use them. The same robot, limits, physics and referee as every athlete; it does not read the player's commands"
+affects_result = true
 
 [body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
 name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
@@ -73,7 +78,7 @@ controllers = ["arbiter", "opencontrol", "kinematics"]   # kinematics library; o
 [formats.single]
 seats = ["A"]
 opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
-levels = [1, 2, 3]                    # the scripted robots' level (RCB_LEVEL; default 1)
+levels = [1, 2, 3, 4]                 # the scripted robots' level (RCB_LEVEL; default 1); 4 = the BOSS (privileged, D10)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
@@ -189,8 +194,8 @@ measuring = "a valid trial: the javelin is thrown over the shoulder (D6); no par
 series = "6 rounds; rounds 1-3 in the draw order (bib 1, 2, ...), rounds 4-6 in the reverse ranking after round 3 (athletes without a valid mark first, in draw order) (TR 25.5); each athlete is credited with the best mark; a tie is decided by the second best mark, then the third best and so on (TR 25.22)"
 images = "during your trial: while your robot stands ready, and on request once it moves (game observe '{\"images\": true}'): two camera tiles, behind (from behind the runway down the sector) and side (from beside the landing area), both showing the windsocks; the runway and the arc, the sector lines and an arc every 10 m from the arc (thicker at 50 m); a magenta peg marks where your last valid or invalid trial first landed; the distance boards are drawn only; /spec `cameras` gives every camera's pose and intrinsics"
 body = "observation.body: last_release (the javelin's state as your hand let it go last time, as your robot measured it: t (s from that trial's whistle, the clock of trial.t_s), pos (m, world frame), speed (m/s), angle (deg above horizontal), heading (deg, 0 = +x, + = left), attitude (deg: the javelin's axis above horizontal)), and during your trial its sensors: joints, joint_speeds (joint encoders, /spec robot.joints order), pelvis_quat (pelvis orientation, w x y z), pelvis_gyro (pelvis angular velocity in its own frame, rad/s), fallen (the pelvis below fall_z_m), holding (the implement still in the hand), control (who drives each joint group: plan, walk, handover, hold); observation.trial: yours, t_s (game time since the whistle), moving, released"
-field = "single format: you and 7 scripted robots of the configured level (1-3) contest one final; you succeed by winning it. The scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind"
-field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 } }
+field = "single format: you and 7 scripted robots of the configured level (1-4) contest one final; you succeed by winning it. At levels 1-3 the scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind. Level 4 is the BOSS, privileged (deviation D10): each of its robots knows the round's true wind and its own gripper timing error, rehearses its best candidate throws for them in its own world (the event's techniques and techniques searched for a given wind) and throws the farthest valid one"
+field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 }, "4" = { boss = true } }
 reference_m = 18.88                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
 rounds = 6
 
@@ -259,11 +264,11 @@ camera_seeds = 5
 
 [official]
 seeds = [1, 2, 3]
-levels = [1, 2, 3]
+levels = [1, 2, 3, 4]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec"
-counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20 }
+sha256 = "6dd92b2af8ec6b7c62a723cb247d96424e6f99adb5c09cd5f488640dc06435d4"
+counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20, "single/L4" = 20 }
 
 [check]
 stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fairness matches take hours (3 h ran out under load)

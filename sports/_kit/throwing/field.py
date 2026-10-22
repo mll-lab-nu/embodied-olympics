@@ -3,8 +3,12 @@ wind and release scatter as the player). A level is a technique (sports/<event>/
 best one by sports/_kit/throwing/optimize.py), data in sport.toml [spec] field_levels: the technique and how far apart the seven
 aim (their facings spread evenly over `spread` degrees). A level's bold technique (techniques.json <technique>_bold,
 if there is one: farther, valid less often) is what its athletes throw from round BOLD_FROM on while they do not lead
-the final (they react to the standings, the player's marks included). They do not read the wind."""
+the final (they react to the standings, the player's marks included). They do not read the wind. A boss level
+({boss = true}) is the BOSS (kit.throwing.boss): privileged, it knows the true wind and its own timing error and picks
+each throw by them."""
 from __future__ import annotations
+
+import math
 
 SIZE = 8                                  # a final: the player + 7 scripted athletes
 BOLD_FROM = 4                             # the last three rounds: a scripted athlete behind the leader takes a risk
@@ -13,8 +17,23 @@ BOLD_FROM = 4                             # the last three rounds: a scripted at
 class Field:
     def __init__(self, ev, level: int):
         lv = ev.levels[str(level)]
-        self.ev, self.tech, self.spread = ev, ev.techniques[lv["technique"]], lv["spread"]
-        self.bold = ev.techniques.get(lv["technique"] + "_bold", self.tech)
+        self.ev, self.boss = ev, None
+        if lv.get("boss"):
+            from kit.throwing.boss import Boss    # not at import: `python3 -m kit.throwing.boss` runs it as a script
+            self.boss = Boss(ev)
+        else:
+            self.tech, self.spread = ev.techniques[lv["technique"]], lv["spread"]
+            self.bold = ev.techniques.get(lv["technique"] + "_bold", self.tech)
+
+    def throw(self, world, i: int, behind: bool, wind, jitter_s: float) -> tuple[dict, dict]:
+        """Scripted athlete i's trial in `world` (theirs) under the round's wind and its own timing error: the world's
+        result and what the trial record adds ({"bold": True} when it threw the bold technique; the BOSS's choice)."""
+        if self.boss is not None:
+            return self.boss.throw(world, i, SIZE - 1, wind, jitter_s)
+        stance, plan = self.commands(i, behind)
+        r = world.throw(plan["rows"], plan["release_s"], (stance["x"], stance["y"], math.radians(stance["facing"])),
+                        wind, jitter_s, qd=plan["qd"])
+        return r, {"bold": True} if behind else {}
 
     def commands(self, i: int, bold: bool = False) -> tuple[dict, dict]:
         """The low-level commands (stance, plan) of scripted athlete i (0..6): its level's technique, or the bold one."""

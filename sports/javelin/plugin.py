@@ -16,7 +16,7 @@ from core.spec import load
 from bodies import load_body
 from bodies.control.opencontrol import walker_usage
 from kit import aero, throwing
-from kit.throwing import library, robot, style, technique
+from kit.throwing import boss, library, robot, style, technique
 from skill_api import THROW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +54,8 @@ EVENT = throwing.ThrowEvent(
     style=style.OverShoulder(robot.HAND, robot.SHOULDERS[1]),
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
-    rig=rig)
+    rig=rig,
+    boss=boss.load(HERE))
 
 
 class Final(throwing.sport.Throws):
@@ -62,11 +63,11 @@ class Final(throwing.sport.Throws):
         self.walked = {}                  # seat -> its trials' walker_usage (the match record, not the state digest)
         super().__init__(ev, cfg)
 
-    def record(self, nx, r, bold: bool = False) -> dict:
+    def record(self, nx, r, how: dict | None = None) -> dict:
         seat = self.who[nx[1]]
         if seat in self.bib:              # a player's trial (the scripted athletes throw in their own world)
             self.walked.setdefault(seat, []).append(walker_usage(self.W.arb))
-        return super().record(nx, r, bold)
+        return super().record(nx, r, how)
 
     def final_fields(self):
         """The kit's fields and, per seat, whether its robot used the walking policy (bodies/control/opencontrol.py

@@ -21,7 +21,7 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                cameras: two views for the athlete on turn while its robot stands ready, on request (query
                {"images": true}) once it moves; windsocks in view, a peg at its last landing. No wind number, no
                coordinate of a landing. /spec: the robot (joints, limits, MJCF).
-Formats: single = the player + 7 scripted athletes (field.py, levels 1-3; success = winning the final), duel and
+Formats: single = the player + 7 scripted athletes (field.py, its levels; the BOSS: boss.py; success = winning the final), duel and
 multi = players only (multi ranks every side).
 """
 from __future__ import annotations
@@ -93,8 +93,8 @@ class Throws(MatchBase):
             if "error" in box:
                 raise box["error"]
             done = box["done"]
-        for nx, r, bold in done:
-            self.record(nx, r, bold)
+        for nx, r, how in done:
+            self.record(nx, r, how)
         self.current = self.series.next()
 
     def later(self):
@@ -113,14 +113,13 @@ class Throws(MatchBase):
     def field_throws(self, series) -> list:
         """The scripted athletes throw, in their own world, until a player is on turn (or the series ends), each mark
         recorded on `series` (a copy of the final's) as they go, so a bold technique sees the standings of its
-        moment: [(the turn, the world's result, bold)]."""
+        moment: [(the turn, the world's result, what the record adds: bold, the BOSS's choice)]."""
         out = []
         while (nx := series.next()) is not None and self.who[nx[1]] == FIELD:
-            bold = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1], series)
-            stance, plan = self.field.commands(self.scripted.index(nx[1]), bold)
-            r = self.F.throw(plan["rows"], plan["release_s"], start(stance), *self.conditions(*nx), qd=plan["qd"])
+            behind = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1], series)
+            r, how = self.field.throw(self.F, self.scripted.index(nx[1]), behind, *self.conditions(*nx))
             series.record(nx[1], judge(self.ev, r)[0])
-            out.append((nx, r, bold))
+            out.append((nx, r, how))
         return out
 
     def behind(self, bib: int, series=None) -> bool:
@@ -155,7 +154,7 @@ class Throws(MatchBase):
             self.field_turns()                        # the players are done: the final ends with the field's last trials
         return [{"kind": "trial", **public(rec)}]
 
-    def record(self, nx, r, bold: bool = False) -> dict:
+    def record(self, nx, r, how: dict | None = None) -> dict:
         rnd, bib = nx
         mark, foul = judge(self.ev, r)
         self.series.record(bib, mark)
@@ -164,7 +163,7 @@ class Throws(MatchBase):
                "landing": None if L is None else [round(L["pos"][0], 3), round(L["pos"][1], 3)],
                "part": None if L is None else L["geom"], "flight_s": None if L is None else L["t"],
                "self_collision": {k: {f: v[f] for f in SELF_FIELDS} for k, v in (r.get("self_collision") or {}).items()},
-               **({"bold": True} if bold else {})}
+               **(how or {})}
         self.trials.append(rec)
         return rec
 
