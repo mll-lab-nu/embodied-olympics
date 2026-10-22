@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fc7550395621ad3157f1caf64f1b5097a31582a5f62c0892bd811ce2318f3b0f",
+   "digest": "sha256:04f6e8e74f4dfb8739f867b2dacf1169b899086cd64cea6bd851c74438a891cd",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:251396fc041796a71d43410dad7251bb25fb9d7c7a5774409baa621a447bafb2",
+   "digest": "sha256:867b39009fd61f6d42c078b3c98643a0f72f81df1df1d283b9f8d05fb7434786",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -29,21 +29,21 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:27bdf0093c9de7d17cae9d46e618bedf974397a1b359ff8318120e94fee21dbe",
+   "digest": "sha256:42090eb6ec77daa638a14c8ba910efc820cfe4cf0e5b762c6c9b6385115ab5ec",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:72aa060af952b9f53f5f0d7db9849a6d7532da005ad01f45a5411dafe9d755bc",
+   "digest": "sha256:ebbb9b0328d7c5ff6d98b4a6d7284fac848ed2064b45c130611af02835322bdc",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1410b5621b6749df1a80cdf942d21ea18379902b887b6216432d968ed5cb73e1",
+   "digest": "sha256:6606a9c4dbd302ff702ba880e4e0a1b34eb1480fe930563ec0585c188f5b0d16",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b1b4690c53b939a898a7be27795c0b65e41f51a19cb205653bbdf00b6a7149f",
+   "digest": "sha256:a6c370bcbaa1a7719023eed2041d7d56a3cfbc67f651a7a0d8443c71c6ac2855",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5a9506e21bfffd7eba8da2a6d7ab0551da1a665b548ff4b85eaf7760c7165243",
+  "digest": "sha256:3951004ea71663fd277f83a3c01ad33fa865f711355e81b2f0c2f0557981e8d6",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:2e981b84827e840ea2792671363f278179fb12cb041f454d7cfdb08ab00f7939",
+   "digest": "sha256:1c19f5090ced58edff72f6993704e9a2e018ed1eca1e41ea8a40f1634623dd5d",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -89,18 +89,6 @@
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -128,8 +116,8 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:55b92d116d7e372887d63ab3c7d777b322e9aa984b66622a94cc23f0c846f8b6",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"
@@ -137,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:4d5a4fae5fd440eca411e7c53938917011f51851589977a499c478b82535bb10",
+  "digest": "sha256:87cd47d902ef8667b14fc95e8adfafeca6b18dc91dafee09462b18449f5a4121",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:54c35132b960ad442e06b32bda4396f5c8ad488119d12b5419e738629bfea386",
+   "digest": "sha256:fe62894b32dd2e75df520fca20ee4a094c1079acf5c37e4fa83cbc02457a806f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:3920449bf90e313b9cc4dcb0728792b74c1fd43078554719a657d3ca08b8f7a6",
+   "digest": "sha256:d6555bd8476773af511a7d03a4f48ecd9d836a00099773080264e3d89e2b739e",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -29,21 +29,21 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:7f50b245bd2c554513f0e47440767d21895bcf2beb03110f030650890cf70f1c",
+   "digest": "sha256:125e02fe71235b63f8d9e8ec897ce8abb61b7517ab7ab258723fd77a7623e68d",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2cd134a8c8ff3d57d74de118ffd6af4316df84319c90ce7313c880f0115f123e",
+   "digest": "sha256:1f5fa50c934f798bfd2a76eae12f9ac790d25c42e0382f53c6d65397121fd3b5",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:00ab9dcac98ff78c8b548c3fe096c13e336841511e5334fed86cbf02b64951b9",
+   "digest": "sha256:c784488006674668037b245cab7ca74b6d6ecbc2d0f0691c289515fbf1948ee6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b1b4690c53b939a898a7be27795c0b65e41f51a19cb205653bbdf00b6a7149f",
+   "digest": "sha256:a6c370bcbaa1a7719023eed2041d7d56a3cfbc67f651a7a0d8443c71c6ac2855",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b8c3143cd2e14aea8e5de494fe77ca93045794b742f2d6d1108a243a38f9eee6",
+  "digest": "sha256:84c552774bc5ac456b57a7d0f08f7fb9d52e35f49b7b9ab538f9378397788327",
   "path": "instruction.md"
  },
  "private": {
@@ -79,26 +79,6 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -128,8 +108,8 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:55b92d116d7e372887d63ab3c7d777b322e9aa984b66622a94cc23f0c846f8b6",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"
@@ -137,7 +117,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1c4118ea8f2c291e44020327453d1b52da9a6487d555362ec25acb6a93a764cd",
+  "digest": "sha256:8f92304ae60269ddfeed797de7cb8bd83297d094a5b7789cf421f39d31571f8e",
   "path": "taskspec.json"
  }
 }

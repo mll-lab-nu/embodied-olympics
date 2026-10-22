@@ -972,6 +972,99 @@ def test_b9_joint_level_feasibility():
     assert w.ball_xy()[0] > 4.0 or w.score["A"] >= 1, (w.ball_xy(), w.score)
 
 
+def test_termination_bounds_follow_the_rules():
+    """sport.toml [termination] (fwspec C7: finite bounds, the wall bound from them) is what the rules give: a period
+    = its first ready + set with the clock stopped + HALF_S of clock + the ball-stop extension; every stoppage inside a
+    period is followed by a ready + set on the running clock (so at most 1 + (HALF_S + ext) / (READY_S + SET_S) per
+    period); half time and full time; a shoot-out of at most 2 x (PSO_KICKS + PSO_SD_ROUNDS) kicks of at most
+    PSO_TIME_S + 10 s each, every kick but the last a unit. The world's restarts behave as assumed."""
+    tb = P.DECL["termination"]
+    rs = S.READY_S + S.SET_S
+    per_period = S.HALF_S + S.BALL_STOP_EXT_S
+    stops = int(per_period // rs) + 1
+    kicks = 2 * (S.PSO_KICKS + S.PSO_SD_ROUNDS)
+    assert tb["max_units"] >= 2 * stops + 2 + (kicks - 1), (tb, stops, kicks)
+    assert tb["max_unit_sim_s"] >= rs + per_period
+    assert tb["max_sim_s"] >= 2 * (rs + per_period) + kicks * (S.PSO_TIME_S + 10.0 + S.CONTROL_DT)
+    assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
+    w = world()                                         # a goal's restart: ready for READY_S on the running clock
+    assert w.ready["clock"] is False and w.ready["dur"] == S.READY_S     # the first ready of a period: clock stopped
+    w.state, w.ko, w.ready = "play", None, None
+    w._goal("A")
+    assert w.stopped and w.ready["clock"] is True and w.ready["dur"] == S.READY_S
+    w.resume()
+    c0, k0 = w.clock(), w.k
+    while w.state == "ready":
+        w.advance()
+    assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
+    m = P.SPORT.build(cfg("duel"))                    # reviews (Chi 2026-10-22): every stoppage but a shoot-out kick
+    m.w.stopped = dict(kind="pso_kick")
+    assert m.phase().state == "unit_over" and m.phase().review == ()
+    m.w.stopped = dict(kind="goal")
+    assert m.phase().review == tuple(m.cfg.seats)
+    m.w.stopped = None
+    assert P.DECL["timing"]["ready_timeout_s"] == 120
+
+
+def test_exploit_decentralized_observation_has_no_pose():
+    """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
+    a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
+    the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
+    and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
+    for fmt, level in (("team", "high"), ("team_match", "high"), ("team_match", "low")):   # the Athlete previews too
+        c = MatchConfig(sport="soccer_hsl", format=fmt, seats=P.FORMAT_SEATS[fmt], seed=5, first="A",
+                        action_level=level, level=1 if fmt == "team_match" else None, sides=P.FORMAT_SIDES[fmt])
+        mm = P.SPORT.build(c)
+        for seat in c.seats:
+            r = mm.observe(seat)["robots"][seat[1]]
+            assert not {"pose", "velocity", "trunk_vel"} & set(r) and "yaw" not in r["imu"], (fmt, level, sorted(r))
+            assert set(r["odometry"]) == {"x", "y", "yaw"}
+    m = P.SPORT.build(jcfg("team", seed=5))
+    w = m.w
+    for seat in m.cfg.seats:
+        st = m.observe(seat)
+        assert set(st["robots"]) == {seat[1]} and "truth" not in st
+        r = st["robots"][seat[1]]
+        keys, values = set(), []
+        walk_json(st, keys, values)
+        assert not keys & {"pose", "velocity", "trunk_vel", "truth", "ball", "ball_v", "xy", "qpos", "seed"}, keys
+        assert not {"pose", "velocity", "trunk_vel"} & set(r), sorted(r)
+        assert "yaw" not in r["imu"] and set(r["odometry"]) == {"x", "y", "yaw"}
+        q = r["trunk_quat"]
+        assert abs(math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))) < 1e-4
+    for fmt in ("match", "duel"):                           # coach formats: exact pose, no odometry
+        mc = P.SPORT.build(jcfg(fmt, seed=5))
+        r = mc.observe("A")["robots"]["1"]
+        assert "pose" in r and "odometry" not in r
+    # the odometry follows the robot's own motion (a few per cent) and does not see a teleport
+    _, t1_walk = _seat_lib()
+    walker = t1_walk.T1Walk()
+    w.state, w.ko, w.ready = "play", None, None
+    for x in S.ROBOTS:
+        if x != "A2":
+            w._penalize(x, "test", counts=False)
+    w.place("A2", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o0 = dict(m.observe("A2")["robots"]["2"]["odometry"])
+    p0 = w.rob["A2"].xy(w.d).copy()
+    for i in range(250):
+        if w.stopped:
+            w.resume()
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        w.command("A2", {"type": "joints", "q": walker.step(o, (0.6, 0.0, 0.0) if i > 50 else (0, 0, 0))})
+        m.step()
+    o1 = m.observe("A2")["robots"]["2"]["odometry"]
+    true_d = float(np.hypot(*(w.rob["A2"].xy(w.d) - p0)))
+    odo_d = float(np.hypot(o1["x"] - o0["x"], o1["y"] - o0["y"]))
+    assert true_d > 1.0 and abs(odo_d - true_d) < 0.15 * true_d, (true_d, odo_d)
+    w.place("A2", 2.0, 2.0, 1.0)                            # a referee's placement: not in the odometry
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o2 = m.observe("A2")["robots"]["2"]["odometry"]
+    assert abs(o2["x"] - o1["x"]) < 0.05 and abs(o2["y"] - o1["y"]) < 0.05
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

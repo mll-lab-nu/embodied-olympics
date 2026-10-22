@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized or fallen robot stands until it may act again. When your side resigns the match ends."
   }
  },
  "action_layer": "skill",
@@ -62,7 +62,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 600.0
+  "window_s": 120.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -106,7 +106,7 @@
     "height": 360,
     "history": 1,
     "id": "robot1",
-    "latency_steps": 0,
+    "latency_steps": 10,
     "rate_hz": 50.0,
     "width": 480
    }
@@ -220,14 +220,14 @@
  "sport": "soccer_hsl",
  "task_key": "soccer-hsl-team-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 2141,
+  "max_unit_sim_s": 651,
+  "max_units": 41,
   "rule": {
    "ref": "soccer_hsl/team@soccer-rc-1+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 28130.2
  },
  "timing": {
   "clock_s": null,
@@ -243,7 +243,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 18000.0
+  "wall_cap_s": 29537.0
  },
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Athlete",
  "tools": {

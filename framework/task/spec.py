@@ -224,9 +224,13 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
-                                                      "[safe_action]" + ("; the text is its [timing] failure_rule"
-                                                                         if fr else "")})
+    own = ((d.get("safe_action") or {}).get(track) or {})   # sport.toml [safe_action.<track>] (world-plugin schema)
+    if own.get("on_silence") and own.get("on_exit") and own.get("text"):
+        safe = {"on_silence": str(own["on_silence"]), "on_exit": str(own["on_exit"]), "text": str(own["text"])}
+    else:
+        gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
+                                                          "[safe_action]" + ("; the text is its [timing] failure_rule"
+                                                                             if fr else "")})
     bounds = termination_bounds(d, fmt)
     termination = {"rule": {"ref": f"{d['sport']['name']}/{fmt}@{d['sport']['revision']}",
                             "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
