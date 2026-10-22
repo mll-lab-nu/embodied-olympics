@@ -25,7 +25,8 @@
  {"technique": "level3_bold", "shift_ms": -5, "speed": 14.03, "angle": 43.0949, "heading": 5.337, "valid_share": 1.0},
  {"technique": "level3_bold", "shift_ms": 0, "speed": 13.9985, "angle": 40.3255, "heading": 15.472, "valid_share": 1.0},
  {"technique": "level3_bold", "shift_ms": 5, "speed": 13.6271, "angle": 36.5352, "heading": 24.482, "valid_share": 1.0},
- {"technique": "standing", "shift_ms": 0, "speed": 14.2678, "angle": 41.1898, "heading": 15.202, "valid_share": 0.97},
- {"technique": "standing", "shift_ms": 5, "speed": 14.0764, "angle": 37.3856, "heading": 24.681, "valid_share": 0.97},
- {"technique": "standing", "shift_ms": 10, "speed": 13.6563, "angle": 32.8015, "heading": 32.883, "valid_share": 0.97}
+ {"technique": "standing", "shift_ms": -10, "speed": 13.9493, "angle": 44.8709, "heading": -5.187, "valid_share": 1.0},
+ {"technique": "standing", "shift_ms": -5, "speed": 14.03, "angle": 43.0949, "heading": 5.337, "valid_share": 1.0},
+ {"technique": "standing", "shift_ms": 0, "speed": 13.9985, "angle": 40.3255, "heading": 15.472, "valid_share": 1.0},
+ {"technique": "standing", "shift_ms": 5, "speed": 13.6271, "angle": 36.5352, "heading": 24.482, "valid_share": 1.0}
 ]
