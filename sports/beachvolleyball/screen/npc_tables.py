@@ -1,11 +1,12 @@
-"""Offline (the NPC's author's tool, not the NPC's code): measure the practice partner's swings in the match's physics
-and write npc/partner_strokes.json (npc/partner.py reads it). Each swing of screen/npc_recipes.json (a windup posture, then each joint
-along a minimum-jerk curve of its own duration and delay; partner_body.swing_rows) is played once by a robot standing
-still under open robot control (from rest: the windup, the hold, the swing) and every control step where its right
-palm's face moves faster than 4 m/s along its normal is kept: the step after the swing's start, the face's centre,
-normal and velocity in the robot's frame at the swing's start (x forward, y left from the pelvis, z up from the
-ground) and the robot's effective mass there along the normal (impact.py, the world's own law). The serve's recipe is
-copied as it is (its search: the toss, the windup, the swing and the extra hold that meets the ball).
+"""Offline (the NPC's author's tool, not the NPC's code): measure the practice partner's swings in the match's
+physics and write npc/partner_strokes.json (npc/partner.py reads it). Each swing of screen/npc_recipes.json (a windup
+posture, then each joint along a minimum-jerk curve of its own duration and delay; partner_body.swing_rows), as found
+and slowed (SLOW), is played once by a robot standing still under open robot control (from rest: the windup, the hold,
+the swing), and every control step where its right palm's face moves faster than 4 m/s along its normal is kept: the
+step after the swing's start, the face's centre, normal and velocity in the robot's frame at the swing's start (x
+forward, y left from the pelvis, z up from the ground) and the robot's effective mass there along the normal
+(impact.py, the world's own law). The serve's recipe is copied as it is (its search: the toss, the windup, the swing
+and the extra hold that meets the ball).
 
     python3 sports/beachvolleyball/screen/npc_tables.py        (from the repository root; mujoco and the sim needed)
 """
@@ -28,7 +29,7 @@ from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 RECIPES = HERE / "npc_recipes.json"
-SLOW = (1.0, 1.6)                                # each swing as found and slowed (its curves' durations and delays x 1.6:
+SLOW = (1.0, 1.6)                                # each swing as found and slowed (its curves' durations, delays x 1.6:
                                                  # a softer ball for the fast ones that would fly long)
 OUT = HERE.parent / "npc" / "partner_strokes.json"
 FAST = 4.0                                       # m/s along the face's normal

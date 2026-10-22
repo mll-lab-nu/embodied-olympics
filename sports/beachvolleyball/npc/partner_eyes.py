@@ -97,7 +97,8 @@ class Eyes:
                            [0, 0, 1], side["focal_px"], side["principal_point_px"])
         hc = spec["head_camera"]
         self.head = (np.asarray(hc["pos_in_trunk_m"], float), np.asarray(hc["forward_in_trunk"], float),
-                     np.asarray(hc["up_in_trunk"], float), 0.5 * hc["height"] / math.tan(math.radians(hc["fovy_deg"]) / 2),
+                     np.asarray(hc["up_in_trunk"], float),
+                     0.5 * hc["height"] / math.tan(math.radians(hc["fovy_deg"]) / 2),
                      (hc["width"] / 2, hc["height"] / 2))
         self.lit, self.frames = None, 0          # the sideline tile's yellow counts (scenery)
         self.r = spec["ball"]["diameter_m"] / 2

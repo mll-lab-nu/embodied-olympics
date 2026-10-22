@@ -43,14 +43,15 @@ import partner_eyes as eyes
 DT = 0.01
 HALF_L, HALF_W, NET_TOP = 6.0, 3.0, 2.24
 FACE = 0.026                                     # m: the palm box's half thickness (the face off its centre)
-BASE = (3.8, 0.75)                               # m: the spots it waits on (off the net, either side: where a service of 3-5 m is played)
+BASE = (3.8, 0.75)                               # m: the spots it waits on (off the net, either side): where a
+                                                 # service coming down 3-5 m off the net is played
 SPEED = (0.8, 0.5, 1.0)                          # its walking commands at most (vx, vy, wz; /spec walker command_max)
 LAG = 0.35                                       # s: FALCON's lag it walks ahead of (its stopping distance)
 STILL = 0.15                                     # s: it stands still this long before a swing (as measured)
 TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the net when it plays a ball
 AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
                                                  # a rally, drawn from these ranges
-SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as searched)
+SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
 
@@ -177,8 +178,10 @@ class Partner:
             cmds += self._play(st, robots, k, k_eff, h)
         cmds += self._spots(st, robots, k, h)
         cmds = [c for c in cmds if c is not None]
-        if len(cmds) > 1 and cmds[0].get("type") == "walk":      # walks take turns: the robot that walked last waits
-            cmds.sort(key=lambda c: c.get("type") == "walk" and c.get("entity") == self.last_walker)
+        if len(cmds) > 1 and cmds[0].get("type") == "walk":      # walks take turns (the robot that walked last waits),
+            hitter = self.plan["robot"] if self.plan is not None else self.chasing      # but the hitter's go first
+            cmds.sort(key=lambda c: (c.get("entity") != hitter,
+                                     c.get("type") == "walk" and c.get("entity") == self.last_walker))
         if not cmds:
             return None
         c = cmds[0]
@@ -285,9 +288,9 @@ class Partner:
         return self._follow(robots, k, k_eff, h)
 
     def _choose(self, robots, path, k, k_eff, h, at=None, late=False):
-        """The best measured palm moment (robot, stroke, contact) that meets the ball's path and returns it; at = (robot,
-        where it will stand, its facing): only stances within 10 cm of there (the swing about to be sent); late: also
-        the ones it cannot walk to in time (where to head for)."""
+        """The best measured palm moment (robot, stroke, contact) that meets the ball's path and returns it;
+        at = (robot, where it will stand, its facing): only stances within 10 cm of there (the swing about to be sent);
+        late: also the ones it cannot walk to in time (where to head for)."""
         t, P, V = path
         top = int(np.argmax(P[:, 2]))
         td, Pd, Vd = t[top:], P[top:], V[top:]
