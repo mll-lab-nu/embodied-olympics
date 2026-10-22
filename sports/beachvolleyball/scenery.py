@@ -1,14 +1,16 @@
-"""The venue's looks (MJCF, nothing here collides or touches the physics). Two variants (sport.toml [scene] variant,
-RO_SCENE_VARIANT overrides it for robustness tests; the generated tasks use the default):
-  outdoor  a beach centre court in the sun: sand with its grain, relief and footprints, the court's blue tapes, a black
-           mesh net with its white bands, striped antennae and padded posts, the first referee on his stand, the
-           scorer's table, the teams' parasols, printed boards round the free zone, low grandstands full of
-           spectators behind the near side and both ends (a screen over each end stand), the far long side open to
-           the sea behind its boards (flags, palms), palms and tents in the open corners, the sea with its surf, boats
-           and buoys, the far shore in the haze, a painted sky (clouds and the sun's glow);
-  arena    an indoor beach-volleyball hall: a sand pit on the hall floor with the same court and boards, high stands
-           on the four sides, the event's banner on the far wall, a dark roof with its trusses and lamp banks, lights
-           on the court, no sky.
+"""The venue's looks (MJCF, nothing here collides or touches the physics): an official competition's centre court in
+deep blue, white and the sand's colour. Two variants (sport.toml [scene] variant, RO_SCENE_VARIANT overrides it for
+robustness tests; the generated tasks use the default). Both have the court (sand with its grain, relief and
+footprints, blue tapes, a black mesh net with its white bands, striped antennae, padded posts), its people at FIVB's
+positions (the first referee on his stand, the second referee, the scorer's table with two officials, two line judges
+with flags, four ball retrievers, camera operators), the teams' areas (chairs under umbrellas), printed boards at the
+free zone's edge, a closed bowl of four stands full of spectators, a big screen over one end stand and the broadcast
+camera's tower behind the other:
+  outdoor  in the late afternoon sun: floodlight masts at the bowl's corners (the court's sand glows in their pool),
+           a cable camera over the court, the sea and the far shore in the haze beyond the bowl, a painted sky (clouds
+           and the sun's glow);
+  arena    an indoor hall: the sand pit on the hall floor, higher stands, the event's banner on the far wall, a dark
+           roof with its trusses and lamp banks, lights on the court, no sky.
 Everything is laid out from court.py's constants when the scene is built (the court, the net, the free zone, the
 stands). The shading is static and cheap for a CPU renderer: the sun (or the lamps) and a fill, no shadow maps (they
 would draw the scene twice); the venue's shadows baked on the sand along the light, soft discs under the robots and
@@ -42,37 +44,32 @@ FREE_END, FREE_SIDE = 3.5, 3.0                   # m: the free zone, from the en
 NEAR, END_GAP = 8.0, 1.5                         # m: the near sideline to the near stand (between them: the scorer's
                                                  # table, the teams' parasols, the sideline camera); the end boards to
                                                  # the end stands
-SEA_GAP = 14.0                                   # m: the far boards to the surf (outdoor: that side open to the sea)
+SEA_GAP = 14.0                                   # m: the far boards to the surf (outdoor: beyond the far stand)
+POOL = 0.12                                      # outdoor: the floodlights' pool on the court (the court's sand glows)
 BOARD_H, PANEL_M = 0.9, 2.1                      # m: the boards' height; a printed panel's width (scene/ads.png: 3)
-ROW_RISE, ROW_DEPTH, FRONT_H, WALL = 0.42, 0.8, 1.1, 0.25    # m: a row of the stands; their front wall's height and
+ROW_RISE, ROW_DEPTH, FRONT_H, WALL = 0.48, 0.8, 1.1, 0.25    # m: a row of the stands; their front wall's height and
                                                  # the walls' thickness
 CROWD_M, CROWD_ROWS = 8.0, 4                     # m and rows of the painted crowd (scene/crowd.png), tiled
 ROW_VIEW = 0.62                                  # m: a row's height in that picture (as a camera above the court sees it)
-ROWS = {"outdoor": (0, 6, 7), "arena": (14, 9, 12)}         # the stands' rows: the far side, the near side, each end
+ROWS = {"outdoor": (9, 7, 8), "arena": (14, 9, 12)}         # the stands' rows: the far side, the near side, each end
 HALL_H = 15.0                                    # m: the hall's height
 WHITE, NET, TAPE, RED, STEEL = "0.95 0.95 0.95 1", "0.04 0.04 0.05 1", "0.1 0.32 0.82 1", "0.85 0.12 0.15 1", \
     "0.72 0.74 0.78 1"
 VEIL = "0.04 0.04 0.05 0.2"                      # the net seen from afar: its cords' haze
 NAVY, PAD = "0.06 0.11 0.3 1", "0.1 0.2 0.5 1"
-STAND = "0.8 0.82 0.85 1"                       # the stands' back walls: painted steel
-CANVAS = "0.97 0.97 0.96 1"                      # the tents' and the parasols' white
-LEAF, BARK, LEAF_DARK, BARK_DARK, NUT = "0.18 0.48 0.2 1", "0.42 0.32 0.22 1", "0.12 0.36 0.15 1", \
-    "0.33 0.25 0.17 1", "0.3 0.2 0.12 1"
+STAND = "0.86 0.88 0.9 1"                       # the stands' back walls: painted steel
 SKINS = ("0.85 0.66 0.55 1", "0.55 0.4 0.3 1", "0.72 0.55 0.42 1")
 HAIR = ("0.12 0.1 0.08 1", "0.3 0.2 0.12 1", "0.2 0.2 0.2 1")
 FANS = ("0.93 0.93 0.92 1", "0.93 0.93 0.92 1", "0.8 0.82 0.84 1", "0.58 0.72 0.86 1", "0.16 0.22 0.4 1",
         "0.72 0.28 0.25 1", "0.3 0.42 0.7 1")          # the spectators' shirts: mostly white and light, team colours
-OFFICIAL, SHORTS, TABLE = "0.1 0.18 0.4 1", "0.14 0.14 0.17 1", "0.9 0.91 0.93 1"
+OFFICIAL, SHORTS, TABLE, CAMERA = "0.1 0.18 0.4 1", "0.14 0.14 0.17 1", "0.9 0.91 0.93 1", "0.16 0.16 0.18 1"
 HILLS, CITY = "0.46 0.56 0.58 1", ("0.66 0.7 0.78 1", "0.6 0.65 0.73 1", "0.72 0.76 0.83 1")   # in the haze
-BUOY = ("0.85 0.15 0.15 1", "0.95 0.95 0.95 1")
 COAST_Y = 290.0                                  # m: the far shore across the bay (inside the cameras' 400 m)
 FOOT = "0.5 0.4 0.26"                            # footprints: darker, damper sand
-SAIL, CHAIR = "0.96 0.97 0.98 1", "0.12 0.3 0.62 1"
-FLAGS = ("0.85 0.25 0.2 1", "0.2 0.4 0.85 1", "0.95 0.95 0.95 1")      # the teams' colours, and white
 FLOOR, WALL_C, ROOF, TRUSS = "0.16 0.17 0.2 1", "0.1 0.11 0.14 1", "0.06 0.065 0.08 1", "0.33 0.35 0.38 1"
 LAMP = "1 0.98 0.93 1"
 SHADE = "0.25 0.18 0.1"                          # the shadows' colour (baked and the discs)
-CELL, CELL_FAR = 0.02, 0.06                      # m: the raster of the baked shadows near the court, and far off
+CELL = 0.02                                      # m: the raster of the baked shadows
 SHADOWS = ("r0", "r1", "r2", "r3", "ball")       # mocap shadow discs, in this order after the ball
 FONTS = ("/usr/share/fonts/truetype/noto/NotoSans-CondensedBlackItalic.ttf",
          "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-BoldOblique.ttf")
@@ -96,7 +93,7 @@ def light_dir(v=None):
 
 def headlight(v=None) -> str:
     """The camera's own light: ambient only, nearly (the sky's light from everywhere); dimmer indoors."""
-    return "0.33 0.34 0.37" if (v or variant()) == "outdoor" else "0.26 0.26 0.28"
+    return "0.35 0.35 0.37" if (v or variant()) == "outdoor" else "0.26 0.26 0.28"
 
 
 def sky(v=None) -> str:
@@ -303,26 +300,30 @@ def posts(b: Batch):
         b.rod(STEEL, (0, s * y, top), (0, s * y, top + 0.03), 0.06, 8)
 
 
-def person(b: Batch, x, y, yaw, shirt, skin, hair, seated=False, z=0.0):
-    """A person 1.75 m tall facing yaw, standing on z or seated (a seat 0.45 m up): legs, a shirt, arms at the sides,
-    a head with its hair."""
+def person(b: Batch, x, y, yaw, shirt, skin, hair, seated=False, z=0.0, k=1.0):
+    """A person 1.75 m tall (times k) facing yaw, standing on z or seated (a seat 0.45 m up): legs, a shirt, arms at
+    the sides, a head with its hair. Returns at(forward, left, up) in the person's frame (for what they hold)."""
     c, s = math.cos(yaw), math.sin(yaw)
 
     def at(f, side, h):                                 # forward, to the left, up
-        return (x + f * c - side * s, y + f * s + side * c, z + h)
+        return (x + k * (f * c - side * s), y + k * (f * s + side * c), z + k * h)
+
+    def box(colour, f, side, h, half):
+        b.box(colour, at(f, side, h), [k * v for v in half], yaw)
     hip = 0.5 if seated else 0.9
     for side in (-0.1, 0.1):
         if seated:
-            b.box(SHORTS, at(0.18, side, 0.5), (0.22, 0.075, 0.075), yaw)
-            b.box(SHORTS, at(0.38, side, 0.24), (0.06, 0.06, 0.24), yaw)
+            box(SHORTS, 0.18, side, 0.5, (0.22, 0.075, 0.075))
+            box(SHORTS, 0.38, side, 0.24, (0.06, 0.06, 0.24))
         else:
-            b.box(SHORTS, at(0, side, 0.45), (0.075, 0.075, 0.45), yaw)
-    b.box(shirt, at(0, 0, hip + 0.3), (0.12, 0.2, 0.3), yaw)
+            box(SHORTS, 0, side, 0.45, (0.075, 0.075, 0.45))
+    box(shirt, 0, 0, hip + 0.3, (0.12, 0.2, 0.3))
     for side in (-0.26, 0.26):
-        b.box(shirt, at(0, side, hip + 0.45), (0.06, 0.06, 0.15), yaw)
-        b.box(skin, at(0.02, side, hip + 0.15), (0.05, 0.05, 0.16), yaw)
-    b.blob(skin, at(0, 0, hip + 0.75), (0.1, 0.09, 0.12), 8, 5)
-    b.blob(hair, at(-0.02, 0, hip + 0.79), (0.1, 0.095, 0.09), 8, 4)
+        box(shirt, 0, side, hip + 0.45, (0.06, 0.06, 0.15))
+        box(skin, 0.02, side, hip + 0.15, (0.05, 0.05, 0.16))
+    b.blob(skin, at(0, 0, hip + 0.75), (0.1 * k, 0.09 * k, 0.12 * k), 8, 5)
+    b.blob(hair, at(-0.02, 0, hip + 0.79), (0.1 * k, 0.095 * k, 0.09 * k), 8, 4)
+    return at
 
 
 def referee_stand(b: Batch):
@@ -351,29 +352,45 @@ def boards(b: Batch, q: Quads):
 
 
 def officials(b: Batch, q: Quads):
-    """The scorer's table on the near side behind the boards (its front printed), two officials at it."""
-    _, _, _, by = ring()
+    """The match's people round the court (FIVB's positions): the scorer's table behind the near boards (its front
+    printed) with two officials, the second referee by the near post, two line judges with their flags at opposite
+    corners, a ball retriever in each corner of the free zone, camera operators at the court's side."""
+    L, W, bx, by = ring()
     P, yaw = stand_frame((0, -(by + 1.0)), (0, -1))
     lbox(b, TABLE, P, yaw, -1.0, 1.0, 0, 0.6, 0.72, 0.76)
     lbox(b, NAVY, P, yaw, -1.0, 1.0, 0, 0.04, 0, 0.72)
     print_on(q, "ads", P, -1.0, 1.0, -0.003, 0.05, 0.68, (0.0, 1.0 / 3))
     for k, u in enumerate((-0.45, 0.45)):
         p = P(u, 0.85, 0)
-        b.box(CHAIR, P(u, 0.95, 0.45), (0.22, 0.2, 0.03), yaw)
+        b.box(NAVY, P(u, 0.95, 0.45), (0.22, 0.2, 0.03), yaw)
         person(b, p[0], p[1], math.pi / 2, OFFICIAL, SKINS[k + 1], HAIR[k], seated=True)
+    person(b, 0.6, -(court.NET_HALF + 0.8), math.pi / 2, OFFICIAL, SKINS[2], HAIR[0])
+    for s in (-1, 1):                                  # line judges: on the corners' diagonals, facing the court
+        at = person(b, s * (L + 1.2), s * (W + 1.2), math.atan2(-s, -s), OFFICIAL, SKINS[1 - s // 2], HAIR[2])
+        b.rod(STEEL, at(0.12, -0.3, 0.75), at(0.12, -0.3, 1.25), 0.01, 4)
+        b.box(RED, at(0.12, -0.3 - 0.17, 1.12), (0.01, 0.17, 0.12), math.atan2(-s, -s))
+    for sx in (-1, 1):                                 # ball retrievers, smaller, in white
+        for sy in (-1, 1):
+            person(b, sx * (bx - 0.45), sy * (by - 0.45), math.atan2(-sy, -sx), WHITE, SKINS[(sx + sy + 2) % 3],
+                   HAIR[1], k=0.8)
+    for x, y, face in ((-(L + 2.2), -(by - 0.5), 0.6), (L + 2.2, -(by - 0.5), math.pi - 0.6),
+                       (L + 2.2, by - 0.5, math.pi + 0.6)):                    # camera operators
+        at = person(b, x, y, face, CAMERA, SKINS[0], HAIR[0])
+        b.box(CAMERA, at(0.12, -0.16, 1.62), (0.18, 0.07, 0.09), face)
+        b.rod(CAMERA, at(0.28, -0.16, 1.62), at(0.42, -0.16, 1.62), 0.045, 8)
 
 
-def parasol(b: Batch, x, y):
-    """A team's parasol (red and white segments) over two chairs."""
+def team_area(b: Batch, x, y):
+    """A team's area behind the near boards: two navy chairs under a navy and white umbrella."""
     top = np.array([x, y, 2.3])
-    b.rod(CANVAS, (x, y, 0), top, 0.025, 6)
+    b.rod(WHITE, (x, y, 0), top, 0.025, 6)
     for k in range(8):
         a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
         rim = [top + [1.1 * math.cos(a), 1.1 * math.sin(a), -0.35] for a in (a0, a1)]
-        b.add(RED if k % 2 else CANVAS, [top + [0, 0, 0.12], *rim], ((0, 1, 2), (0, 2, 1)))
+        b.add(NAVY if k % 2 else WHITE, [top + [0, 0, 0.12], *rim], ((0, 1, 2), (0, 2, 1)))
     for dx in (-0.35, 0.35):
-        b.box(CHAIR, (x + dx, y, 0.42), (0.22, 0.2, 0.03))
-        b.box(CHAIR, (x + dx, y - 0.2, 0.7), (0.22, 0.02, 0.28))
+        b.box(NAVY, (x + dx, y, 0.42), (0.22, 0.2, 0.03))
+        b.box(NAVY, (x + dx, y - 0.2, 0.7), (0.22, 0.02, 0.28))
         for ex in (-0.18, 0.18):
             b.rod(STEEL, (x + dx + ex, y + 0.15, 0), (x + dx + ex, y + 0.15, 0.42), 0.012, 4)
             b.rod(STEEL, (x + dx + ex, y - 0.18, 0), (x + dx + ex, y - 0.18, 0.42), 0.012, 4)
@@ -405,97 +422,74 @@ def stand(b: Batch, q: Quads, centre, out, length, rows, seed):
 
 
 def stands(b: Batch, q: Quads, rows) -> dict:
-    """Stands behind the near side's officials (and the sideline camera) and behind both ends, and behind the far
-    boards if it has rows (the arena; outdoors that side is open to the sea); the corners open. Their frames and
-    tops by side."""
-    L, W, bx, by = ring()
+    """A bowl of four stands: the long sides behind the far boards and behind the near side's officials (and the
+    sideline camera) run on past the ends, so the end stands between them close the corners. Their frames and tops by
+    side."""
+    _, W, bx, by = ring()
     far, near, end = rows
-    out = {"near": stand(b, q, (0, -(W + NEAR)), (0, -1), 2 * bx, near, 2)}
-    if far:
-        out["far"] = stand(b, q, (0, by + 0.6), (0, 1), 2 * bx + 1.6, far, 1)
+    lo, hi = -(W + NEAR), by + 0.6                     # the end stands from the near stand's front to the far one's
+    long = 2 * (bx + END_GAP + WALL + end * ROW_DEPTH + WALL)
+    out = {"far": stand(b, q, (0, hi), (0, 1), long, far, 1), "near": stand(b, q, (0, lo), (0, -1), long, near, 2)}
     for s in (-1, 1):
-        out[s] = stand(b, q, (s * (bx + END_GAP), 0), (s, 0), 2 * by + 0.4, end, 3 + s)
+        out[s] = stand(b, q, (s * (bx + END_GAP), (lo + hi) / 2), (s, 0), hi - lo - 0.45, end, 3 + s)
     return out
 
 
 def screen(b: Batch, q: Quads, top):
-    """A screen on the back wall of an end stand, the sport's name on it."""
+    """The big screen on the back wall of an end stand, the sport's name on it."""
     P, yaw, wt, zt = top
-    lbox(b, NAVY, P, yaw, -3.0, 3.0, wt - 0.1, wt + 0.15, zt + 0.9, zt + 3.4)
-    for u in (-2.4, 2.4):
-        lbox(b, STEEL, P, yaw, u - 0.08, u + 0.08, wt + 0.15, wt + 0.3, 0, zt + 3.0)
-    q.add("ads", [P(-2.8, wt - 0.103, zt + 1.05), P(2.8, wt - 0.103, zt + 1.05), P(2.8, wt - 0.103, zt + 3.25),
-                  P(-2.8, wt - 0.103, zt + 3.25)], 0.0, 1.0 / 3)
+    lbox(b, NAVY, P, yaw, -4.3, 4.3, wt - 0.1, wt + 0.15, zt + 0.9, zt + 4.6)
+    for u in (-3.4, 3.4):
+        lbox(b, STEEL, P, yaw, u - 0.1, u + 0.1, wt + 0.15, wt + 0.35, 0, zt + 4.2)
+    q.add("ads", [P(-4.1, wt - 0.103, zt + 1.1), P(4.1, wt - 0.103, zt + 1.1), P(4.1, wt - 0.103, zt + 4.4),
+                  P(-4.1, wt - 0.103, zt + 4.4)], 0.0, 1.0 / 3)
 
 
-def seafront(b: Batch):
-    """outdoor: the far long side open to the sea behind the low boards: feather flags along the boards (none
-    behind the net), palms on the beach either side of the view past the net."""
-    L, _, bx, by = ring()
-    for k, x in enumerate(np.arange(-bx + 1.0, bx - 0.9, 2.6)):
-        if abs(x) < 2.0:
-            continue
-        b.rod(STEEL, (x, by + 0.8, 0), (x, by + 0.8, 3.4), 0.025, 4)
-        b.box(FLAGS[k % 3], (x + 0.28, by + 0.8, 2.3), (0.26, 0.01, 1.0))
-    g = random.Random(19)
-    for sx in (-1, 1):
-        for dx, dy in ((3.5, 4.0), (6.5, 7.5)):
-            palm(b, sx * (L + dx), by + dy, g.uniform(-0.5, 0.5), g.uniform(7.5, 9.5))
+def camera_tower(b: Batch, top):
+    """The main broadcast camera behind an end stand: a scaffold tower, its platform over the stand's back, the
+    camera on its tripod and its operator."""
+    P, yaw, wt, zt = top
+    w0, h = wt + 0.9, zt + 2.2
+    for du in (-0.9, 0.9):
+        for dw in (-0.6, 0.6):
+            b.rod(STEEL, P(du, w0 + dw, 0), P(du, w0 + dw, h), 0.04, 6)
+    for z in np.arange(1.5, h, 1.5):
+        lbox(b, STEEL, P, yaw, -0.95, 0.95, w0 - 0.65, w0 - 0.55, z - 0.03, z + 0.03)
+    lbox(b, NAVY, P, yaw, -1.1, 1.1, w0 - 0.9, w0 + 0.8, h, h + 0.12)
+    lbox(b, WHITE, P, yaw, -1.1, 1.1, w0 - 0.92, w0 - 0.88, h + 0.12, h + 1.0)       # the railing's banner
+    c = P(0.0, w0 - 0.5, h + 1.45)
+    b.box(CAMERA, c, (0.3, 0.16, 0.16), yaw)
+    b.rod(CAMERA, c, P(0.0, w0 - 1.05, h + 1.45), 0.1, 10)
+    b.rod(STEEL, P(0.0, w0 - 0.5, h + 0.12), P(0.0, w0 - 0.5, h + 1.3), 0.03, 4)
+    p = P(0.0, w0 + 0.05, h + 0.12)
+    person(b, p[0], p[1], yaw - math.pi / 2, CAMERA, SKINS[2], HAIR[0], z=p[2])
 
 
-# ------------------------------------------------------------------------------------------------ round the venue
-def palm(b: Batch, x, y, lean, height=7.5):
-    """A palm tree: a leaning trunk of ringed segments, coconuts under a crown of twelve fronds in two tiers."""
-    p, seg = np.array([x, y, 0.0]), height / 12
-    for k in range(12):
-        q = p + [lean * 0.125, 0.0, seg]
-        b.rod(BARK if k % 2 else BARK_DARK, p, q, 0.2 - 0.008 * k, 7)
-        p = q
-    for k in range(4):
-        a = 2 * math.pi * (k + 0.5) / 4
-        b.blob(NUT, p + [0.16 * math.cos(a), 0.16 * math.sin(a), -0.12], (0.09, 0.09, 0.1), 6, 4)
-    for k in range(12):
-        a = 2 * math.pi * k / 12 + (0.2 if k % 2 else 0.0)
-        low = k % 2
-        b.leaf(LEAF_DARK if low else LEAF, p + [1.4 * math.cos(a), 1.4 * math.sin(a), -0.35 - 0.3 * low], 1.5,
-               0.32, a, 0.35 + 0.35 * low)
+def floodlights(b: Batch, glow: Batch, tops) -> list:
+    """Floodlight masts behind the bowl's four corners, their lamp banks (glowing) turned to the court; the mast
+    heads' points (the cable camera hangs from them)."""
+    _, W, bx, by = ring()
+    xs = bx + END_GAP + tops[1][2] + 1.5
+    heads = []
+    for sy, y in ((1, by + 0.6 + tops["far"][2] + 1.5), (-1, -(W + NEAR + tops["near"][2] + 1.5))):
+        for sx in (-1, 1):
+            x, h = sx * xs, 22.0
+            yaw = math.atan2(-y, -sx * xs) + math.pi / 2           # the bank's face towards the court's middle
+            b.rod(STEEL, (x, y, 0), (x, y, h), 0.3, 8)
+            b.box(STEEL, (x, y, h + 1.0), (1.8, 0.2, 1.1), yaw)
+            f = np.array([-sx * xs, -y]) / math.hypot(xs, y) * 0.22
+            glow.box(LAMP, (x + f[0], y + f[1], h + 1.0), (1.7, 0.03, 1.0), yaw)
+            heads.append((x, y, h + 2.1))
+    return heads
 
 
-def tent(b: Batch, x, y, size=3.0):
-    """A white pyramid tent on four legs."""
-    s, h = size / 2, 2.2
-    for dx in (-s, s):
-        for dy in (-s, s):
-            b.rod(STEEL, (x + dx, y + dy, 0), (x + dx, y + dy, h), 0.03, 4)
-    b.add(CANVAS, [(x - s, y - s, h), (x + s, y - s, h), (x + s, y + s, h), (x - s, y + s, h), (x, y, h + 1.0)],
-          ((0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (0, 2, 1), (0, 3, 2)))
-    b.box(CANVAS, (x, y, h - 0.12), (s, s, 0.12))
-
-
-def corners(b: Batch):
-    """outdoor: palms and tents in the four open corners between the stands, flags on poles."""
-    _, _, bx, by = ring()
-    g = random.Random(13)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            palm(b, sx * (bx + 2.2), sy * (by + 2.4), g.uniform(-0.4, 0.4), g.uniform(7.0, 8.5))
-            palm(b, sx * (bx + 4.6), sy * (by + 4.8), g.uniform(-0.5, 0.5), g.uniform(8.0, 9.5))
-            tent(b, sx * (bx + 5.5), sy * (by + 2.0))
-            for k in range(3):
-                x, y = sx * (bx + 1.4 + 0.9 * k), sy * (by + 1.2)
-                b.rod(STEEL, (x, y, 0), (x, y, 4.0), 0.025, 4)
-                b.box(FLAGS[k], (x + sx * 0.35, y, 3.55), (0.35, 0.01, 0.42))
-
-
-def sails(b: Batch, sea):
-    """Small sailing boats out at sea (a white hull, a white sail), and the swimming zone's line of buoys 13 m off
-    the surf at `sea`."""
-    for x in np.arange(-36.0, 37.0, 4.0):
-        b.blob(BUOY[int(x / 4) % 2], (x, sea + 13, 0.15), (0.3, 0.3, 0.25), 6, 4)
-    for x, y, sz in ((-70, 75, 1.0), (25, 95, 1.3), (90, 70, 0.8), (-140, 150, 1.6), (60, 180, 2.0), (170, 130, 1.4),
-                     (-30, 220, 2.4)):
-        b.box(SAIL, (x, y, 0.3 * sz), (2.0 * sz, 0.6 * sz, 0.3 * sz))
-        b.add(SAIL, [(x - 1.2 * sz, y, 0.6 * sz), (x + 1.4 * sz, y, 0.6 * sz), (x, y, 4.5 * sz)], ((0, 1, 2), (0, 2, 1)))
+def cablecam(b: Batch, heads):
+    """The cable camera over the court: four thin cables from the mast heads to its camera, high over one half."""
+    c = np.array([-0.3 * court.HALF_L, 0.2 * court.HALF_W, 10.0])
+    for h in heads:
+        b.rod(CAMERA, h, c, 0.012, 4)
+    b.box(CAMERA, c - [0, 0, 0.25], (0.2, 0.2, 0.2))
+    b.rod(CAMERA, c - [0, 0, 0.35], c - [0, 0, 0.6], 0.08, 8)
 
 
 def coast(b: Batch):
@@ -547,7 +541,7 @@ def hall(b: Batch, lamps: Batch, tops, q: Quads):
 
 def footprints() -> tuple[str, str]:
     """Footprints in the sand where the robots walk: short tracks over both halves of the court and the free zone
-    near it, and between the teams' parasols and the court, a G1's foot (22 x 10 cm) a step; one flat mesh."""
+    near it, and between the teams' areas and the court, a G1's foot (22 x 10 cm) a step; one flat mesh."""
     L, W, _, by = ring()
     g = np.random.default_rng(3)
     v, f = [], []
@@ -565,22 +559,22 @@ def footprints() -> tuple[str, str]:
     for _ in range(int(12 * (L + 0.2) * (W + 0.4))):   # about 3 tracks a square metre
         track(g.choice([-1, 1]) * g.uniform(0.4, L + 0.6), g.uniform(-W - 0.4, W + 0.4), g.uniform(0, 2 * math.pi),
               int(g.integers(2, 6)), 0.3)
-    for sx in (-1, 1):                                 # to and from the team's parasol
+    for sx in (-1, 1):                                 # to and from the team's area
         for _ in range(4):
-            x0, y0 = sx * (L + 2.0) + g.normal(0, 0.3), -(by + 0.8) + g.normal(0, 0.2)
+            x0, y0 = sx * (L - 0.5) + g.normal(0, 0.3), -(by + 0.8) + g.normal(0, 0.2)
             yaw = math.atan2(-W + 0.4 - y0, sx * L * 0.4 - x0) + g.normal(0, 0.1)
             track(x0, y0, yaw, int(math.hypot(sx * L * 0.4 - x0, W - 0.4 - y0) / 0.35), 0.05)
     return flat("footprints", v, f, 0.003, f"{FOOT} 0.12")
 
 
 def contacts() -> tuple[str, str]:
-    """Contact shade on the sand where things stand: round the posts, the referee stand's legs and the parasols'
+    """Contact shade on the sand where things stand: round the posts, the referee stand's legs and the umbrellas'
     poles, along the boards' feet inside the free zone; one flat mesh."""
     L, _, bx, by = ring()
     yr = court.NET_HALF + 1.05
     discs = [(0, s * (court.NET_HALF + 0.35), 0.26) for s in (-1, 1)]
     discs += [(dx, yr + dy, 0.07) for dx in (-0.3, 0.3) for dy in (-0.3, 0.3)]
-    discs += [(sx * (L + 2.0), -(by + 1.3), 0.1) for sx in (-1, 1)]
+    discs += [(sx * (L - 0.5), -(by + 1.3), 0.1) for sx in (-1, 1)]
     v, f = [], []
     for x, y, r in discs:
         n = len(v)
@@ -607,13 +601,14 @@ def textures() -> str:
     tex = lambda n: f'<texture name="{n}" type="2d" file="{os.path.join(TEX, n + ".png")}"/>'   # noqa: E731
     return (tex("sand") + tex("banner") + tex("ads") + tex("crowd") + tex("sea")
             + '<material name="banner" texture="banner" specular="0.05"/>'
-            + '<material name="ads" texture="ads" specular="0.15" shininess="0.5"/>'
+            + '<material name="ads" texture="ads" specular="0.15" shininess="0.5" emission="0.25"/>'   # LED
             + '<material name="crowd" texture="crowd" specular="0"/>')
 
 
 def court_side(v):
-    """What every variant has round the court: (casters of baked shadows, the rest, printed quads, stand tops)."""
-    near, steel, q = Batch(), Batch(specular=0.5), Quads()
+    """What every variant has: the court and its people (casters of baked shadows), the posts, the bowl of stands
+    with the big screen and the camera tower, the printed quads; and the stands' tops."""
+    near, steel, far, q = Batch(), Batch(specular=0.5), Batch(), Quads()
     for part in (tapes, net, antennae, referee_stand):
         part(near)
     posts(steel)
@@ -621,9 +616,10 @@ def court_side(v):
     officials(near, q)
     L, W, _, by = ring()
     for sx in (-1, 1):
-        parasol(near, sx * (L + 2.0), -(by + 1.3))
-    far = Batch()
+        team_area(near, sx * (L - 0.5), -(by + 1.3))
     tops = stands(far, q, ROWS[v])
+    screen(far, q, tops[1])
+    camera_tower(far, tops[-1])
     return near, steel, far, q, tops
 
 
@@ -631,24 +627,23 @@ def court_side(v):
 def build(v: str, dims: tuple):
     """(<asset> body, <worldbody> body) of the venue in variant v for the court of dims (court_dims())."""
     near, steel, far, q, tops = court_side(v)
-    around = Batch()                                   # outdoor: the corners' palms, tents and flags
     foot_mesh, foot_geom = (a + c for a, c in zip(footprints(), contacts()))
+    _, W, bx, by = ring()
     if v == "outdoor":
-        for s in (-1, 1):
-            screen(far, q, tops[s])
-        corners(around)
-        seafront(around)
-        sea = ring()[3] + SEA_GAP                      # the surf's line
-        sails(far, sea)
-        haze = Batch()
+        glow, haze = Batch(), Batch()
+        cablecam(far, floodlights(far, glow, tops))
         coast(haze)
-        light, extra = SUN, haze.xml("haze", 0.15)
+        sea = by + SEA_GAP                             # the surf's line, beyond the far stand
+        light, extra = SUN, tuple(a + c for a, c in zip(haze.xml("haze", 0.15), glow.xml("flood", 1.0)))
         ground = ('<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
+                  f'<material name="court" texture="sand" texrepeat="{2 * bx / 5:.3f} {2 * by / 5:.3f}" specular="0" '
+                  f'shininess="0" emission="{POOL}"/>'
                   '<material name="sea_near" texture="sea" texrepeat="60 6" rgba="0.2 0.62 0.74 1" specular="0.6" '
                   'shininess="0.9"/>'
                   '<material name="sea_far" texture="sea" texrepeat="60 46" rgba="0.14 0.42 0.66 1" specular="0.6" '
                   'shininess="0.9"/>',
                   f'<geom name="ground" type="plane" size="40 40 0.1" material="sand" {VIS}/>'
+                  f'<geom type="plane" size="{bx} {by} 0.1" pos="0 0 0.0005" material="court" {VIS}/>'  # floodlit
                   f'<geom type="box" pos="0 {sea} 0.012" size="300 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'   # the surf
                   f'<geom type="box" pos="0 {sea + 16} 0.01" size="300 15 0.01" material="sea_near" {VIS}/>'
                   f'<geom type="box" pos="0 {(sea + 31 + COAST_Y) / 2} 0.01" size="300 {(COAST_Y - sea - 31) / 2} 0.01" '
@@ -656,7 +651,6 @@ def build(v: str, dims: tuple):
     else:
         room, lamps = Batch(), Batch()
         x1, y0, y1 = hall(room, lamps, tops, q)
-        _, W, bx, by = ring()
         px, p0, p1 = bx + END_GAP, -(W + NEAR), by + 0.6           # the sand pit, inside the stands
         light, extra = LAMPS, tuple(a + c for a, c in zip(room.xml("hall"), lamps.xml("lamp", 1.0)))
         ground = (f'<material name="sand" texture="sand" texrepeat="{2 * px / 5:.2f} {(p1 - p0) / 5:.2f}" specular="0" '
@@ -664,11 +658,9 @@ def build(v: str, dims: tuple):
                   f'<geom name="ground" type="plane" size="{x1} {(y1 - y0) / 2} 0.1" pos="0 {(y0 + y1) / 2} -0.002" '
                   f'material="floor" {VIS}/>'
                   f'<geom type="plane" size="{px} {(p1 - p0) / 2} 0.1" pos="0 {(p0 + p1) / 2} 0" material="sand" {VIS}/>')
-    shades = [baked_shadows(np.concatenate([near.triangles(skip=(NET, VEIL)), steel.triangles()]), light)]
-    if around.parts:
-        shades.append(baked_shadows(around.triangles(), light, CELL_FAR, "shade_far"))
-    parts = [near.xml("near"), steel.xml("steel"), far.xml("far"), around.xml("around"), q.xml("print"), extra]
-    shade_meshes, shade_geoms = ("".join(p[k] for p in shades) for k in (0, 1))
+    shade_meshes, shade_geoms = baked_shadows(np.concatenate([near.triangles(skip=(NET, VEIL)), steel.triangles()]),
+                                              light)
+    parts = [near.xml("near"), steel.xml("steel"), far.xml("far"), q.xml("print"), extra]
     assets = textures() + ground[0] + "".join(p[0] for p in parts) + shade_meshes + foot_mesh
     body = ground[1] + "".join(p[1] for p in parts) + foot_geom + shade_geoms
     return assets, body
@@ -746,7 +738,7 @@ def lights(v=None) -> str:
             ('<light directional="true" pos="0 0 20" dir="0.1 0.3 -1" diffuse="0.2 0.2 0.22" specular="0 0 0" '
              'castshadow="false"/>')
     fill = (-SUN[0], -SUN[1], 0.6 * SUN[2])
-    return (f'<light directional="true" pos="0 0 20" dir="{SUN[0]} {SUN[1]} {SUN[2]}" diffuse="1 0.93 0.78" '
+    return (f'<light directional="true" pos="0 0 20" dir="{SUN[0]} {SUN[1]} {SUN[2]}" diffuse="1 0.88 0.7" '
             f'specular="0.45 0.44 0.42" castshadow="false"/>'
             f'<light directional="true" pos="0 0 20" dir="{fill[0]} {fill[1]} {fill[2]}" diffuse="0.14 0.17 0.22" '
             f'specular="0 0 0" castshadow="false"/>')
@@ -915,23 +907,23 @@ def fitted(draw, text, width, size):
 
 
 def banner_png():
-    """The event's name on navy, a light blue stripe at the top and the bottom (1600 x 160: 12 x 1.2 m)."""
+    """The event's name on navy, a sand-coloured stripe at the top and the bottom (1600 x 160: 12 x 1.2 m)."""
     from PIL import Image, ImageDraw
     img = Image.new("RGB", (1600, 160), (16, 28, 76))
     d = ImageDraw.Draw(img)
     f, w = fitted(d, NAME, 1480, 120)
     d.text(((1600 - w) / 2, 80), NAME, font=f, fill=(244, 246, 250), anchor="lm")
-    d.rectangle([0, 0, 1599, 9], fill=(40, 130, 210))
-    d.rectangle([0, 150, 1599, 159], fill=(40, 130, 210))
+    d.rectangle([0, 0, 1599, 9], fill=(214, 188, 140))
+    d.rectangle([0, 150, 1599, 159], fill=(214, 188, 140))
     return img
 
 
 def ads_png():
     """Three panels (640 x 256 each, a board's PANEL_M wide), each only the sport's name: white on navy, navy on
-    white, white on the sea's blue; a stripe at the top, a wave under the name."""
+    white, white on deep blue; a stripe at the top, a wave under the name."""
     from PIL import Image, ImageDraw
-    panels = (((16, 28, 76), (244, 246, 250), (40, 130, 210)), ((240, 243, 247), (16, 28, 76), (200, 30, 40)),
-              ((14, 104, 150), (244, 246, 250), (16, 28, 76)))
+    panels = (((16, 28, 76), (244, 246, 250), (214, 188, 140)), ((240, 243, 247), (16, 28, 76), (16, 28, 76)),
+              ((28, 58, 130), (244, 246, 250), (214, 188, 140)))     # deep blue, white and the sand's colour
     img = Image.new("RGB", (640 * len(panels), 256))
     d = ImageDraw.Draw(img)
     for k, (bg, fg, stripe) in enumerate(panels):
