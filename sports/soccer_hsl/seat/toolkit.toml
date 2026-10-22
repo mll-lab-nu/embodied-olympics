@@ -1,0 +1,145 @@
+# Toolkit manifest: soccer_hsl (RoboCup HSL 3 v 3) x Booster T1 lower body, LOW level ("Agent as Robotics Engineer",
+# open robot control; schema: framework/skilleval/toolkit.py). Everything an Engineer seat is given for its robots is
+# listed here, the same for every player; anything else (the Athlete track's walking controller and kick skills inside
+# the simulator, the simulator itself, the ball's and the opponents' state) is not available. The seat has this file
+# as /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
+# [toolkit] version and sport.toml [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check
+# sports/soccer_hsl/seat/toolkit.toml --fix). tests/test_soccer_hsl.py (test_exploit_toolkit_is_the_manifest) checks it.
+
+[toolkit]
+id = "soccer_hsl-booster_t1-low"
+version = "1.0.0"   # 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the joint interface, the robot-only model, the released walking policy as an optional tool, the robot-only simulator with the match's execution chain
+sport = "soccer_hsl"
+level = "low"
+configuration = "Booster T1 lower body (sai-mujoco 0.1.30, MIT; legs and trunk, no arms: deviation D13) held to bodies/booster_t1 (sport.toml [legs]), three per team on the HSL M-Field, revision soccer-rc-1"
+definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of each T1 with its real limits and self-collision, no platform skill; a released walking policy may be offered as a tool, the player is free to train its own gaits"
+decision = "Chi 2026-10-21: ENGINEER MODE FIRST for soccer_hsl: the seat gets the joint interface of each T1 (real limits from bodies/booster_t1, self-collision on), no platform skills; walking via a released walking policy may be offered as a tool, but the agent must be free to train its own (RL) gaits; observation = cameras + own body state + referee, no ground truth"
+optional = true                              # every tool but the joint interface is optional
+
+[[tools]]
+name = "joint_interface"
+kind = "interface"
+api = ["act joints {q: 12 leg joint targets (rad), entity: robot number} for the next 20 ms control step",
+       "act traj {k0, q: rows of 12} a plan of up to 50 rows from control step k0 (a new act replaces the rest)",
+       "act hold (keep the row in effect)",
+       "a batch {acts: [...]} (one act per robot) takes effect at one control step",
+       "status: per robot pose (exact self-localization, team frame), velocity, imu, trunk_height, joint_pos, joint_vel, trunk_quat, gyro, accelerometer, trunk_pos_z, trunk_vel, row, plan_rows_left, held_s, motor_heat, fallen, penalized; the referee (game controller state, score, clock, penalties); no ball or opponent coordinates",
+       "observe: the same + one head-camera tile per robot (480 x 360, 80 degree vertical field of view; game spec camera)"]
+rate = "50 Hz: one row of 12 targets per robot per 20 ms control step (soccer.World joint level)"
+checks = ["each row limited to the joint ranges and to (URDF joint speed x 20 ms) from the row before (clipped, not refused)",
+          "a non-finite value keeps the previous row's", "a command for a fallen or penalized robot is refused (HTTP 409)",
+          "<= 50 rows per traj, 12 finite numbers in [-3.2, 3.2] per row, an integer k0 >= 0"]
+servo = "PD every 2 ms at Booster's deployment gains (hip and knee 200, ankle 50 N m/rad; damping 5 / 1) through the motor model of bodies/servo.py (the T1's torque-speed envelope, torque limits, I^2 t thermal foldback, 1 kW bus per robot)"
+
+[[tools]]
+name = "robot_model"
+kind = "model"
+file = "/opt/robot/t1_robot_only.xml"
+source = "seat/t1_robot_only.xml"            # seat/make_robot_only.py cuts it out of the match scene (soccer_scene.py)
+sha256 = "e4e83d989f14c7f9eaced5e67f7e51cb0fd77bbbb92323c7d35c4a963d8aa300"
+api = ["MJCF of one T1 lower body on the turf (the match scene's robot: its bodies, joints, inertias, the 7 collision geoms with the near-rigid foot contact, the head camera egocentric, the sensors torso_quat / torso_gyro / accelerometer, the 12 leg actuators in the joint level's order); no visual meshes, nothing of the world"]
+frame = "the robot's own: the trunk's free joint (root); place it where you like"
+license = "sai-mujoco 0.1.30 Booster T1 model, MIT License, Copyright (c) 2025 ArenaX Labs Inc."
+
+[[tools]]
+name = "robot_sim"
+kind = "library"
+file = "/opt/robot/lib/t1_sim.py"
+source = "seat/lib/t1_sim.py"
+sha256 = "f3dbe69002cd6073c0129fe001b1399dcc7ffc4bbe87d0b8583f8ecd42307873"
+version = "1.0.0"
+module = "t1_sim"
+class = "T1Sim"
+needs = ["numpy", "mujoco==3.3.7", "/opt/robot/lib/bodies (the robot library's motor model)"]
+api = ["T1Sim().reset(x, y, yaw, q=None) -> state", "T1Sim.step(row, n=1) -> state (one 20 ms control step: the match's row limiter, PD, motors)", "T1Sim.state() -> the joint level's observation fields of the robot", "T1Sim.limit_row(row)"]
+algorithm = "the match's execution chain on the robot-only model: row limiter, PD at the deployment gains every 2 ms, bodies/servo.py Actuators with the T1's [motors] (envelope, thermal, bus), MuJoCo 3.3.7 implicit-fast at 2 ms; the referee's 1 s hold after a placement"
+deterministic = "float64 numpy and MuJoCo's integrator; no randomness, no threads"
+license = "the repository's"
+
+[[tools]]
+name = "motor_model"
+kind = "library"
+file = "/opt/robot/lib/bodies/servo.py"
+source = "../../bodies/servo.py"             # the robot library's own files (the simulator's copy), not a fork
+sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+version = "t1-2"
+module = "bodies.servo"
+api = ["Actuators(model, actuator ids, dof ids, torque limits, dt, **motor_model(T1, keys, groups)).write(d, tau): the output stage", "motor_model(body_toml, joint_keys, groups)"]
+algorithm = "the robot library's one output stage, the simulator's own code: torque-speed envelope, torque limit, I^2 t thermal foldback, bus power cap"
+license = "the repository's"
+
+[[tools]]
+name = "motor_model_limits"
+kind = "library"
+file = "/opt/robot/lib/bodies/limits.py"
+source = "../../bodies/limits.py"
+sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+version = "t1-2"
+module = "bodies.limits"
+api = ["imported by bodies/servo.py"]
+license = "the repository's"
+
+[[tools]]
+name = "motor_model_sources"
+kind = "library"
+file = "/opt/robot/lib/bodies/sources.py"
+source = "../../bodies/sources.py"
+sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
+version = "t1-2"
+module = "bodies.sources"
+api = ["imported by bodies/servo.py"]
+license = "the repository's"
+
+[[tools]]
+name = "robot_limits"
+kind = "data"
+file = "/opt/robot/lib/bodies/booster_t1/body.toml"
+source = "../../bodies/booster_t1/body.toml"
+sha256 = "c70269a74891085a59476c0af987db9e0fe33da1fd0a23b7756b9e2edb7ced08"
+api = ["the T1's leg limits with their sources: joint speeds, torques, ranges, the motor curves, thermal and bus estimates, the walking command's training range (game spec robot.leg_limits shows the same)"]
+
+[[tools]]
+name = "walking_policy"
+kind = "policy"
+file = "/opt/robot/lib/t1_walk.py"
+source = "seat/lib/t1_walk.py"
+sha256 = "49e7590f466a3871d7439515098ab82da5d1158ff2ee80ac16261476751498be"
+version = "1.0.0"
+module = "t1_walk"
+class = "T1Walk"
+needs = ["numpy"]
+api = ["T1Walk(rate_limit=True).step(robot_state, [vx, vy, wz], stepping=False) -> 12 joint targets for the next control step", "T1Walk.reset() after every placement by the referee", "projected_gravity(trunk_quat)", "Mlp(weights)(obs47)"]
+algorithm = "the released Booster T1 walking policy (SaiResearch/booster_soccer_models, MLP 47-256-128-128-12, ELU) in NumPy: the velocity command and the robot's own proprioception -> the 12 leg joint targets; the same weights the Athlete track's walking controller runs in the simulator (torch float32)"
+reads = "only the robot's own joint-level state and your command: no ball, no field, no opponent"
+deterministic = "float64 numpy; no randomness, no threads"
+license = "MIT License, Copyright (c) 2025 ArenaX Labs (SaiResearch/booster_soccer_models revision c742ca8668fa88011035ee2505e043bd36488913)"
+notes = "optional: use it, change it, wrap it or replace it with your own (for example a gait you train yourself with robot_sim); it is not a soccer skill (no kick, no ball handling)"
+
+[[tools]]
+name = "walking_policy_weights"
+kind = "data"
+file = "/opt/robot/lib/t1_walk_policy.npz"
+source = "seat/lib/t1_walk_policy.npz"
+sha256 = "3cd837752de77ffdcc23120b6fe6009850e6621ff67938d33707e8411ae1b49c"
+api = ["the policy's weights as float32 arrays 0_weight, 0_bias, 2_weight, ..., 6_bias (models/make_walk_npz.py from the released TorchScript file)"]
+license = "MIT License, Copyright (c) 2025 ArenaX Labs"
+
+[limits]
+source = "bodies/booster_t1/body.toml (Booster's URDF joint speeds, torques and ranges, S1-S3; the motor curves, thermal and bus as labelled estimates)"
+enforced_by = "soccer.World joint level: the row limiter (ranges, URDF speed x 20 ms) and bodies/servo.py Actuators (the only writer of the leg motors)"
+
+[forbidden]
+skills = ["walk: the Athlete track's walking controller inside the simulator (velocity commands executed for you) - not given at this level; its policy is in this toolkit only as a tool your own program runs",
+          "stand: the Athlete track's standing controller",
+          "kick: the Athlete track's swing, in-walk and push kicks (swing_kick.py, step_kick.py)"]
+modules = ["swing_kick.py", "step_kick.py", "soccer.py", "builtin_players.py"]   # not in the seat image
+develop = "the robots' control in the match (open robot control): balance and walking (with the released policy, your own controller or a gait you train), kicking and dribbling with the legs, getting to the ball first, perception of the ball and the robots from the head cameras, positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
+privileged = "no simulator handle, no ball or opponent state: the ball and the other robots only from the cameras"
+
+[versions]
+mujoco = "3.3.7"
+numpy = "2.2.6"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+
+[boundary]
+none = "open robot control without a skill API test (sport.toml [modes.low] has no deliverable): the match result is the only score; the core-skill boundary is the [forbidden] list (no walk / stand / kick skill in the simulator for the Engineer seat)"

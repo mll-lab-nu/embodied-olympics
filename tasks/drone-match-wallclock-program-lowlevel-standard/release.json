@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "drone-match-engineer/af4625bed871",
+  "class": "drone-match-engineer/c36361235733",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:2d595fe715a698292737360082fd19271af0e2147fc2863cdf922876d4b7a5f1",
-  "lock": "sha256:dd9c79e56c2457156b11e845605ab8915eb7dbfd370fe43199cbb0deef4d34c4",
-  "taskspec": "sha256:9008ed79bd842fdbc8426c21adb4246fc945272c6eeaf069fa7849c2c211af3f"
+  "instruction": "sha256:e00a6c17b9bef06bf5a3877ee1f16b7a44f0915c3838d7ae07bf39ea2bb7a25b",
+  "lock": "sha256:1f949440a26a54677daed3af4a0d3c3e71ef7bb6c4fa4cfe361a558ebb5bbb14",
+  "taskspec": "sha256:34c8e136268f0c390726fd76981cb8a655cfb84ae4e536e05b42ad32d1dc9c80"
  },
- "release": "sha256:af4625bed871ee8c2614c6eb6f3b9a6285bbdf92c1e5367697431071983de0c9",
+ "release": "sha256:c36361235733067017ef5b8e49b40b923b4870b258af443cdac5e9404342e236",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

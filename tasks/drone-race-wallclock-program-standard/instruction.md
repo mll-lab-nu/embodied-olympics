@@ -15,7 +15,7 @@ The winner: duel and match: a seat disqualified by its third warning loses; else
 Your robot is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills (`fly`); the platform executes each one within the robot's limits.
 - Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you two control steps (20 ms of game time) after it is taken.
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
