@@ -1135,6 +1135,38 @@ def test_exploit_decentralized_observation_has_no_pose():
     m.odo.update(w)
     o2 = m.observe("A2")["robots"]["2"]["odometry"]
     assert abs(o2["x"] - o1["x"]) < 0.05 and abs(o2["y"] - o1["y"]) < 0.05
+def test_camera_peer_levels_see_only_what_cameras_see():
+    """The camera observation model of the peer levels (coach.CamView, the official levels L1-L3 since soccer-rc-2): a ball behind every robot of
+    the team is not seen (the team keeps its last estimate), a ball ahead within range is seen after the camera latency
+    with a small error, unseen opponents are not planned with; deterministic for a seed."""
+    import coach as C
+    def view(ball_xy, steps):
+        w = world(seed=11)
+        w.state, w.ko, w.ready = "play", None, None
+        for i, r in enumerate(S.TEAM_ROBOTS["B"]):
+            w.place(r, 3.0, -1.0 + i, np.pi)          # team B faces -x (world): in its frame it faces +x
+        w.place_ball(*ball_xy)
+        mujoco.mj_forward(w.m, w.d)
+        cv = C.CamView("B", w.seed)
+        out = None
+        for _ in range(steps):
+            out = cv(w, w.truth("B"))
+            w.k += 1
+        return out
+    assert all(C.COACH_LEVELS[k].get("obs") == "camera" for k in (1, 2, 3))          # the official levels: peers
+    assert all(C.COACH_LEVELS[f"{k}t"].get("obs") is None for k in (1, 2, 3))      # soccer-rc-1's, screening only
+    behind = view((5.5, 0.0), 10)                   # behind team B's robots (they look towards x = -7)
+    assert np.allclose(behind["ball"], [0.0, 0.0])  # never seen: the restart spot is all it knows
+    ahead = view((0.0, 0.0), 10)
+    tb = S.to_team("B", (0.0, 0.0))
+    assert float(np.hypot(*(ahead["ball"] - tb))) < 0.5
+    w = world(seed=11)
+    truth_a = {r: S.to_team("B", w.rob[r].xy(w.d)) for r in S.TEAM_ROBOTS["A"]}
+    for r in S.TEAM_ROBOTS["A"]:                        # an opponent: unknown (not planned with) or near the truth
+        v = ahead["robots"][r]
+        assert v["bench"] or float(np.hypot(*(np.asarray(v["xy"]) - truth_a[r]))) < 1.0, (r, v["xy"], truth_a[r])
+    again = view((0.0, 0.0), 10)
+    assert np.allclose(ahead["ball"], again["ball"])
 
 
 if __name__ == "__main__":
