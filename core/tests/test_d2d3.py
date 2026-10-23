@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_core as tc  # noqa: E402  (sets READY_TIMEOUT_S=1.5, START_TIMEOUT_S=5, BARRIER_LEAD_S=0.05)
 
 from core import client, deploys  # noqa: E402
+from core.episode import read_rows  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,7 +54,7 @@ def until(pred, timeout=10.0):
 
 
 def rows(svc):
-    return [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    return read_rows(svc.data / "episode.jsonl")
 
 
 # ---------------------------------------------------------------------------------------------------- D2: ready

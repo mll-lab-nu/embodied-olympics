@@ -19,6 +19,8 @@ apptainer = "apptainer"                 # or "singularity", or a full path; need
 setup = []                              # shell lines before apptainer / sbatch, e.g. ["module load apptainer"]
 build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer) |
 local_apptainer = ""                    # local (this machine's apptainer at local_apptainer; the SIF is copied)
+local_cache = ""                        # build = local: SIFs kept here by docker image ID (default
+                                        # ~/.cache/eo-apptainer/sif), reused for every site
 build_tmp = ""                          # APPTAINER_TMPDIR for builds (default <workdir>/tmp)
 keep_remote = false                     # keep the Run's directory on the site after it is collected
 
@@ -52,3 +54,13 @@ chatgpt = ["chatgpt.com:443"]
 openrouter = ["openrouter.ai:443"]
 azure = []                              # your Azure endpoint, e.g. ["myresource.openai.azure.com:443"]
 azure_sol = []
+
+[gpu]                                   # GPU-tier tasks: a seat whose compose service reserves a GPU gets one in
+                                        # its own step (the scheduler's gres), its containers run with --nv
+per_node = 4                            # GPUs on one node of the partition (the pre-start check's capacity)
+model = "NVIDIA A100-SXM4-40GB"         # the name nvidia-smi gives (the pre-start check's gpu_model row against
+                                        # the TaskSpec's gpu_class; the model a seat really got is recorded)
+gres = "gpu:{n}"                        # the scheduler's request for n GPUs, e.g. "gpu:a100:{n}"
+min_driver = 525                        # the lowest NVIDIA driver the seat images' CUDA stacks need (CUDA 12: 525);
+                                        # checked inside every GPU seat at provisioning
+driver = ""                             # the nodes' driver if you know it (else only the in-seat check)
