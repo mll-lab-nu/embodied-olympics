@@ -43,6 +43,90 @@ def test_episode_digest_is_kept_as_rows_arrive():
     assert sha_json(rows) == ep.commands_sha() == sha_json(ep.commands)       # the file's rows, the replay's digest
 
 
+def test_background_episode_writer_writes_the_same_file_and_never_blocks_the_caller():
+    """Episode(background=True) (the match service): the same bytes and the same commands_sha as the synchronous
+    writer for the same rows; write() returns at once while the file is slow (the writer thread waits for the disk,
+    not the world thread); flush() returns once every row is in the file."""
+    import core.episode as E
+    rows = []
+    rnd = random.Random(7)
+    for i in range(300):
+        rows.append((rnd.choice(["cmd", "observe", "event", "resume"]), dict(k=i, seat=rnd.choice("AB"),
+                                                                            cmd={"v": rnd.random(), "t": [1, 2]})))
+    clock = {"t": 0.0}
+    real_time, real_mono = E.time.time, E.time.monotonic
+
+    def fake():
+        clock["t"] += 0.001
+        return 1000.0 + clock["t"]
+    files = {}
+    try:
+        E.time.time = E.time.monotonic = fake
+        for bg in (False, True):
+            clock["t"] = 0.0
+            d = Path(tempfile.mkdtemp(prefix=f"ep-bg{int(bg)}-"))
+            ep = Episode(d / "episode.jsonl", background=bg)
+            for ev, row in rows:
+                ep.write(ev, **row)
+            assert ep.flush(timeout=30)
+            files[bg] = ((d / "episode.jsonl").read_bytes(), ep.commands_sha())
+            ep.close()
+    finally:
+        E.time.time, E.time.monotonic = real_time, real_mono
+    assert files[True] == files[False] and files[True][0].count(b"\n") == len(rows)
+
+    class SlowFile:                                   # a disk that takes 0.3 s per write
+        closed = False
+
+        def __init__(self):
+            self.parts = []
+
+        def write(self, text):
+            time.sleep(0.3)
+            self.parts.append(text)
+
+        def flush(self):
+            pass
+
+        def close(self):
+            self.closed = True
+    ep = Episode(Path(tempfile.mkdtemp(prefix="ep-slow-")) / "episode.jsonl", background=True)
+    ep._f = SlowFile()
+    t = time.monotonic()
+    for i in range(20):
+        ep.write("cmd", k=i, seat="A", cmd={"i": i})
+    assert time.monotonic() - t < 0.25                 # the caller never waited for the slow file
+    assert ep.flush(timeout=30)
+    assert "".join(ep._f.parts).count("\n") == 20
+
+    # a reader in the same process sees every row written before its call (read_rows waits for the writer)
+    from core.episode import read_rows  # noqa: PLC0415
+    p = Path(tempfile.mkdtemp(prefix="ep-read-")) / "episode.jsonl"
+    ep = Episode(p, background=True)
+    real_drain = ep._drain
+
+    def slow_drain():
+        time.sleep(0.5)                                # the writer starts late
+        real_drain()
+    ep._drain = slow_drain
+    for i in range(50):
+        ep.write("cmd", k=i, seat="A", cmd={"i": i})
+    assert [r["k"] for r in read_rows(p)] == list(range(50))
+    ep.close()
+
+
+def test_host_pressure_reads_the_kernels_stall_information():
+    """host_pressure (the slow_step row's host-stall probe): per resource of /proc/pressure the some / full shares
+    (avg10, avg60, avg300) and totals; None where the kernel has none."""
+    from core.realtime import host_pressure
+    p = host_pressure()
+    if not os.path.exists("/proc/pressure/io"):
+        assert p is None
+        return
+    assert set(p) <= {"io", "cpu", "memory"} and "io" in p
+    assert {"avg10", "avg60", "avg300", "total"} <= set(p["io"]["some"])
+
+
 def test_final_json_never_goes_back_in_time():
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
     svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-final-")))  # no loop, no

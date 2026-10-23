@@ -83,6 +83,35 @@ HEAVY_EVERY_S = 30.0           # the mid-match final.json's percentiles (integri
                                # recomputed at most this often; maxima and counts are current at every write
 
 
+STALL_PROBE_S = 0.25           # a step's lag or one of its parts longer than this: the slow_step row carries the host's
+                               # pressure stall information (host_pressure), to tell a host stall from the world's own cost
+
+
+def host_pressure() -> dict | None:
+    """The host's pressure stall information (Linux PSI, /proc/pressure/{io,cpu,memory}): per resource the share of
+    time some (or all) tasks waited, over the last 10 / 60 / 300 s (avg10, avg60, avg300, %) and the total (us). None
+    where the kernel has none. Read only for a slow step (a few small /proc reads, no disk IO)."""
+    out = {}
+    for res in ("io", "cpu", "memory"):
+        try:
+            with open(f"/proc/pressure/{res}") as f:
+                rows = f.read().split("\n")
+        except OSError:
+            continue
+        r = {}
+        for line in rows:
+            parts = line.split()
+            if not parts:
+                continue
+            kv = dict(x.split("=", 1) for x in parts[1:] if "=" in x)
+            try:
+                r[parts[0]] = {k: (float(v) if k != "total" else int(v)) for k, v in kv.items()}
+            except ValueError:
+                continue
+        out[res] = r
+    return out or None
+
+
 class StepCosts:
     """The world thread's timing (core 0.4.0, the integrity report: fw_pattern 原则 4): per control step the world's
     lag behind its schedule at the step's start, the wait for the world lock, and the cost of the boundary (the acts'
@@ -738,10 +767,12 @@ class RealtimeService(Service):
                         self.late_max = late
                     slow = self.costs.add(lag=t_in - due, lock=t_lock - t_in, apply=t_apply - t_lock,
                                           step=t_step - t_apply, host=t_end - t_step)
-                    if slow:                            # diagnostics (core 0.4.0): where the world thread's time went
-                        self.diag("slow_step", k=self.m.k - 1, what=slow, lag_s=round(t_in - due, 4),
+                    if slow or t_in - due > STALL_PROBE_S:   # diagnostics (core 0.4.0): where the world thread's
+                        worst = max(t_in - due, t_lock - t_in, t_apply - t_lock, t_step - t_apply, t_end - t_step)
+                        self.diag("slow_step", k=self.m.k - 1, what=slow or ["lag"], lag_s=round(t_in - due, 4),
                                   lock_s=round(t_lock - t_in, 4), apply_s=round(t_apply - t_lock, 4),
-                                  step_s=round(t_step - t_apply, 4), host_s=round(t_end - t_step, 4))
+                                  step_s=round(t_step - t_apply, 4), host_s=round(t_end - t_step, 4),
+                                  **({"pressure": host_pressure()} if worst > STALL_PROBE_S else {}))
                     ph = self.m.phase()
                     if ph.state != "playing":
                         self.drop_all("unit_over")             # pending acts count as dropped (sched_drop)
