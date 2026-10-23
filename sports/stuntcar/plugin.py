@@ -357,7 +357,10 @@ class StuntSport:
                                          "longjump": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],
-                                "success": S.SUCCESS.get(match.fmt)},
+                                **({"success": "a clean landing (execution >= 6) of the level's trick"}
+                                   if match.fmt == "standard" else
+                                   {"objective": "score as high as possible: maximize your total score; there is no target "
+                                                 "to stop at"})},
                "skills": {k: list(v) for k, v in HIGH_SCHEMA.items()}}
         lo = _modes_low()
         if cfg.action_level == "low" and lo:              # the skill API to implement, the deliverable, the toolkit

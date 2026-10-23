@@ -2,8 +2,9 @@
 # sources and estimates: review-notes read/docs/stuntcar_design_zh.md (reader doc `stuntcar`), sections 2, 10, 11.
 # Physics after the 2026-10-16 realism review: rocket-grade supply valves, valve lag, throttling cooling, per-seed
 # hidden thrust errors, CG shift with the air used, INS + GNSS observation; 10 nozzles in the official layout (10-17): 4 rear main bells, 4 at the wheel corners (down), 2 front yaw.
-# gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trick` (Task A, the trick show: open,
-# measured scoring) and `longjump` (Task B); every run one fill at the rated 690 bar; friction brakes with ABS; the safe
+# gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trickopen` (Task A, the trick show: open,
+# measured scoring, the full formula in the rules; official since 10-23, `trick` stays in the code with no Task) and
+# `longjump` (Task B); both state an open objective (score as high as possible, no target; Chi 10-23); every run one fill at the rated 690 bar; friction brakes with ABS; the safe
 # state = valves closed + brakes on. PROVISIONAL (decided overnight for Chi, to be confirmed): A main + B second Task,
 # flat take-off only, 690 bar, landing roll failure > 30 deg (5-30 deg deducts), pitch failure > 15 deg, the measured
 # difficulty formula (stunt.SCORE / trick_difficulty). The ramp formats (bigair, precision, slopestyle, standard) stay
@@ -12,9 +13,9 @@
 [sport]
 name = "stuntcar"
 title = "Rocket stunt car"
-summary = "fly a simulated cold-gas thruster stunt car (2.4 t, 10 nozzles fed by two tanks, 200 L + 400 L filled to 690 bar before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trick (gen-2, Task A): the trick show, 2 practice + 3 scored runs, the best run plus the best run of a measurably different trick, points = measured difficulty (rotation about each body axis, airtime, height, the row) x execution (landing quality); longjump (gen-2, Task B): the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
+summary = "fly a simulated cold-gas thruster stunt car (2.4 t, 10 nozzles fed by two tanks, 200 L + 400 L filled to 690 bar before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trickopen (gen-2, Task A): the trick show, 2 practice + 5 scored runs, the sum of the best runs of three measurably different tricks, points = measured difficulty (rotation about each body axis, airtime, height, the row) x execution (landing quality), the full formula published, score as high as possible; trick (no Task): 3 scored runs, the best run plus the best run of a different trick; longjump (gen-2, Task B): the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
 protocol = "realtime"
-revision = "stuntcar-4+core-0.4"    # bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
+revision = "stuntcar-5+core-0.4"    # bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
 physics = "mujoco (CPU, 1 kHz: a sprung chassis on four suspended driven wheels; cold-gas thrusters from a polytropic tank through supply-limited valves and isentropic nozzles; aerodynamic drag in a seeded wind)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -81,25 +82,29 @@ affects_result = false
 [[deviations]]
 id = "D11"
 rule = "Big Air: the best two runs of different tricks"
-text = "format trickopen (gen-2 variant): 2 practice + 5 scored runs; the total is the sum of the best scored runs of the three best different signatures (a repeated signature adds nothing); the full scoring formula and the reference program's scores are stated in the rules"
+text = "format trickopen (gen-2, Task A): 2 practice + 5 scored runs; the total is the sum of the best scored runs of the three best different signatures (a repeated signature adds nothing); the full scoring formula is stated in the rules; the objective is open (score as high as possible, no target), the reference program's scores are given as context only"
 affects_result = true
 
-[formats.trick]                       # gen-2 Task A (provisional 10-22): the trick show on flat ground
-seats = ["A"]
+[formats.trick]                       # gen-2 trick show on flat ground, best + another signature (no Task since 10-23:
+seats = ["A"]                         # trickopen is Task A)
 opponent = false
+objective = "maximize"                # the instruction states an open objective, never the success line (Chi 10-23)
 success = { score_at_least = 50 }     # two clean different tricks (e.g. two rolls ~33 each, or a roll + a straight hop
                                       # ~17-26); the reference (builtin_players.FlatReference), L1-L3 x seeds 1-8: 22/24 events
                                       # >= 50 (medians 64.1 / 63.7 / 66.4; scoring of 10-22)
 levels = [1, 2, 3]
-[formats.trickopen]                   # gen-2 variant of Task A (10-22): the same courses, the rules and a score to beat stated in
-seats = ["A"]                         # full, 2 practice + 5 scored runs, the best runs of three different signatures count
+[formats.trickopen]                   # gen-2 Task A (official 10-23): the trick show on flat ground, the full rules stated,
+seats = ["A"]                         # 2 practice + 5 scored runs, the best runs of three different signatures count
 opponent = false
+objective = "maximize"                # the instruction states an open objective (score as high as possible, no target to
+                                      # stop at; Chi 10-23); the success line below is the Judge's record, never shown as a goal
 success = { score_at_least = 70 }     # the reference (builtin_players.FlatReference): 22/24 events >= 70 at L1-L3, seeds 1-8
                                       # (medians 84.4 / 85.8 / 92.5)
 levels = [1, 2, 3]
 [formats.longjump]                    # gen-2 Task B (provisional 10-22): the long jump on flat ground
 seats = ["A"]
 opponent = false
+objective = "maximize"                # open objective in the instruction (Chi 10-23); the success line is the Judge's record
 success = { score_at_least = 55 }     # metres; the reference 24/24 events at L1-L3, seeds 1-8 (median 70.2 / 76.1 / 70.2 m)
 levels = [1, 2, 3]
 [formats.bigair]
@@ -209,7 +214,7 @@ columns = 1
 
 [spec]
 rules = "Trick formats (trick, trickopen): each run is one jump off the flat floor (a hop under 0.3 s or 0.5 m does not count) over the parked row into the 8 m corridor, scoring D x E with D = 1.0 + row + V(roll) + V(pitch) + V(yaw) + A + H, where roll, pitch and yaw are the body-rate integrals about the car's x, y, z axes from lift-off to touchdown: any rotation and any combination of axes counts, there is no trick list. Per axis n = the completed units (full turns of roll or pitch, half turns of yaw; one counts within 30 deg of its multiple), V(n) = 0.6 x (min(n, 2) + 0.5 x (min(n, 6) - 2) when n > 2); A = 0.2 per s of airtime from 1.5 to 3.5 s, then 0.1 per s to 5.5 s; H = 0.3 per m of centre-of-mass rise from 3 to 7 m, then 0.15 per m to 9 m; row = 0.1 per parked vehicle beyond two, + 0.3 over a truck. E = 10 minus (peak load - 3.5 g) / 0.5 g, minus the sink above 1.5 m/s, minus 0.1 per deg of landing attitude above 5 deg, minus 1 if four wheels touch later than 0.3 s, minus 1 for a wheel lift within 2 s, minus the lateral deviation above 0.5 m; a run scores 0 if the body touches anything, a vehicle is not cleared, landing roll exceeds 30 deg or pitch 15 deg, or the car tips over or leaves the corridor. A signature is the set of completed units with their directions (one roll right, one roll left, a yaw half turn, a roll right plus a yaw half turn, two rolls are all different); trick: 2 practice + 3 scored runs, total = best scored run + best scored run of another signature; trickopen: 2 practice + 5 scored runs, total = the sum of the best runs of the three best different signatures (a repeat adds nothing)."
-game_format = "Score to beat (our reference program, 8 seeds per level): event total median trick 64.1 / 63.7 / 66.4 and trickopen 84.4 / 85.8 / 92.5 at levels 1 / 2 / 3; its single roll scores about 33, its straight hop 17-26, its air 180 3-29 (hard landings at levels 2-3), its double-roll attempt 0 (sink about 7.5 m/s, peak about 35 g). Long jump (longjump): 1 practice + 3 scored runs; the distance from the take-off line (leave the floor before it) to the car's centre of mass at the first touchdown, clean landings only (no body contact, row cleared, sink at most 3 m/s, roll at most 30 deg, pitch at most 15 deg, stopped before the stop line); the reference's best distance has a median of 70 / 76 / 70 m at levels 1 / 2 / 3."
+game_format = "Objective (trick formats and long jump): score as high as possible; maximize your total score; there is no target to stop at. For context only (not a target): our reference program (8 seeds per level) totals about 84 / 86 / 93 in trickopen and 64 / 64 / 66 in trick at levels 1 / 2 / 3; its single roll scores about 33, its straight hop 17-26, its air 180 3-29 (hard landings at levels 2-3), its double-roll attempt 0 (sink about 7.5 m/s, peak about 35 g). Long jump (longjump): 1 practice + 3 scored runs; the distance from the take-off line (leave the floor before it) to the car's centre of mass at the first touchdown, clean landings only (no body contact, row cleared, sink at most 3 m/s, roll at most 30 deg, pitch at most 15 deg, stopped before the stop line); the longer the better (no target); for context, the reference program's best distance is about 70 / 76 / 70 m at levels 1 / 2 / 3."
 real_time = "this sport is real time: `game wait DT` lets the world run DT game seconds; `game ready` is due after each run; one act in flight at a time (a new act replaces one not yet in effect); an act takes effect 30 ms after the state it answers"
 trick = "format trick (gen-2): 2 practice + 3 scored runs on one seeded flat course (start at x = -18 m, a row of parked vehicles 6-8 m beyond x = 0: L1 2-3 cars, L2 4-5 cars and vans, L3 a 3.5-4.5 m truck with 0-2 sedans; a landing deck from 2.5 m past the row); one jump per run: lift off the flat floor, clear every vehicle and land in the 8 m corridor; each run is filled to 690 bar"
 longjump = "format longjump (gen-2): 1 practice + 3 scored runs; start at x = -40 m, a painted take-off line at x = 0 (you must leave the floor before it), a row of parked vehicles 24-30 m beyond it (L1 2-3 cars, L2 4-5, L3 a truck with 0-2 sedans), a landing deck to the stop line at x = 170 m; the distance = the touchdown x of the car's centre of mass minus the line; a clean landing and a stop before the stop line or it scores 0; each run is filled to 690 bar"
@@ -307,12 +312,8 @@ transitional_cut = []
 episodes = "golden"
 
 [[tasks]]
-track = "engineer"                    # gen-2 Task A: the trick show, open robot control (thrust commands)
-id = "stuntcar-trick-wallclock-program-lowlevel-standard"
-format = "trick"
-action_level = "low"
-[[tasks]]
-track = "engineer"                    # gen-2 Task A, open variant (10-22): full rules + a score to beat, three signatures
+track = "engineer"                    # gen-2 Task A (official 10-23): the trick show, full rules, three signatures, open
+                                      # objective; open robot control (thrust commands). `trick` has no Task since 10-23
 id = "stuntcar-trickopen-wallclock-program-lowlevel-standard"
 format = "trickopen"
 action_level = "low"

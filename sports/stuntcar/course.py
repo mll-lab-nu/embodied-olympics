@@ -11,7 +11,8 @@ Formats (sport.toml [formats]):
               vehicles (levels 1-2: 2-5 cars crosswise; level 3: a 3.5-4.5 m truck with 0-2 sedans in front), a flat
               landing deck; every run one fill at the rated 690 bar
   trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 5 scored runs; the total = the best runs
-              of the three best different signatures (the rules and a score to beat are stated in full)
+              of the three best different signatures (the full rules are stated; the objective is open: score as
+              high as possible). Task A since 10-23
   longjump    (gen-2, flat ground) the long jump: a take-off line on the flat floor, a seeded row beyond it, a long
               landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
 

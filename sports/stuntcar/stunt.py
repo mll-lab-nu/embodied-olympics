@@ -1212,6 +1212,8 @@ class Event:
 
 TRICKOPEN_SIGNATURES = 3
 SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 50.0, "longjump": 55.0, "trickopen": 70.0}   # trick, longjump
+# The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
+# as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 22/24 events
 # >= 50 (medians 64.1 / 63.7 / 66.4, A/H of 10-22), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
@@ -1237,5 +1239,5 @@ def public_spec(course):
         conditions=dict(level=(C.FLAT_LEVEL if course.get("flat") else C.LEVEL)[course["level"]], note="air fill, head/cross wind, friction, start offset and "
                         "heading error are drawn per run from these ranges and not published; gusts (1-sigma `gust` m/s per "
                         "axis, time constant 1.5 s) blow on top of the run's mean wind"),
-        ins=INS, scoring=SCORE, success=SUCCESS, formats=FORMATS,
+        ins=INS, scoring=SCORE, formats=FORMATS,
         timing=dict(control_dt_s=DT, physics_dt_s=DT / SUB, run_limit_s=RUN_LIMIT_S[course["format"]]))
