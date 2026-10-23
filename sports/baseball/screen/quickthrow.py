@@ -11,8 +11,9 @@ crouching first (fielding.crouch) for a hop below its standing reach (fielding.P
 Per trial: whether the ball came through the receiver's plane within its reach (throwing._caught: across, high,
 hops), whether the receiver held it, the thrower's fall, the selection's own expectation (QuickThrow.p).
 
-    python3 sports/baseball/screen/quickthrow.py TASK LEGS SEED0 SEED1 OUT.json [track]   # TASK first | second
-track: the aim kept on to the release (QuickThrow track); default the single correction at the drive.
+    python3 sports/baseball/screen/quickthrow.py TASK LEGS SEED0 SEED1 OUT.json [track|single] [LOW]
+track / single: the aim kept on to the release or the single correction at the drive (default throwing.TRACK);
+LOW: the receiver's lowest pocket on a hop the throw is chosen for (quick_throw low; default throwing.HOP_Z's).
 """
 import json
 import math
@@ -131,14 +132,14 @@ def reach_for(w, rec):
     return P[j], float(Fl[j, 0]), -v / max(np.linalg.norm(v), 1e-9)
 
 
-def trial(task: str, legs: str, seed: int, track: bool = False) -> dict:
+def trial(task: str, legs: str, seed: int, track: bool | None = None, low: float = TH.HOP_Z[0]) -> dict:
     w, thr, rec, to, g = setup(task, legs, seed)
     team = w.team
     move(w, thr, g, task)
     faced = face(w, thr, to)
     frm = np.asarray(team.pos(thr), float)
-    qt, why = TH.quick_throw(team, thr, "thrower", to, team.k, legs, track=track)
-    out = {"task": task, "legs": legs, "seed": seed, "track": track, "faced": faced,
+    qt, why = TH.quick_throw(team, thr, "thrower", to, team.k, legs, track=track, low=low)
+    out = {"task": task, "legs": legs, "seed": seed, "track": qt.track if qt else track, "low": low, "faced": faced,
            "dist": round(float(np.linalg.norm(to - frm)), 2), "turn_rate": round(float(team.turn_rate(thr)), 3)}
     if qt is None:
         return {**out, "why": why, "reach": False, "caught": False, "fell": False}
@@ -205,11 +206,12 @@ def trial(task: str, legs: str, seed: int, track: bool = False) -> dict:
 
 if __name__ == "__main__":
     task, legs, s0, s1, path = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
-    track = sys.argv[6:7] == ["track"]
+    track = {"track": True, "single": False}.get(sys.argv[6]) if len(sys.argv) > 6 else None
+    low = float(sys.argv[7]) if len(sys.argv) > 7 else TH.HOP_Z[0]
     res = []
     for seed in range(s0, s1):
         try:
-            res.append(trial(task, legs, seed, track))
+            res.append(trial(task, legs, seed, track, low))
         except Exception as e:                                     # noqa: BLE001
             res.append({"task": task, "legs": legs, "seed": seed, "error": repr(e)})
         print(json.dumps(res[-1]), flush=True)

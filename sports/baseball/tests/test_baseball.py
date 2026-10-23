@@ -648,9 +648,10 @@ def test_release_timing_scatter():
 
 def test_quick_throw_reaches_a_receiver_on_the_hop():
     """throwing.quick_throw (the glove quick sling after fielding): the selection's flights hop as the world's ball
-    does (HOP_FIT: at 14 m within 0.1 m and 0.03 s); a fielder on FALCON throws to a receiver 12 m away (its plan's
-    step: the throw, the closed-loop aim at aim_k, nothing else), the ball let go at release_k, through the receiver's
-    reach (throwing._caught) where the plan predicted it (within 0.3 m)."""
+    does (HOP_FIT: at 14 m within 0.1 m and 0.03 s); a fielder on FALCON throws to a receiver 12 m away, the ball let
+    go at release_k, through the receiver's
+    reach (throwing._caught) where the plan predicted it (within 0.3 m). Its step: the throw, the closed-loop aim at
+    aim_k, the aim kept on every TRACK_EVERY steps to the release (throwing.TRACK), nothing else."""
     w = World(2, looks=False)
     w.place(R.BATTER, -20.0, 15.0, 0.0)
     w.place(R.PITCHER, -20.0, -15.0, 0.0)
@@ -690,7 +691,9 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
             f = (to[0] - prev[0]) / (b[0] - prev[0])
             cross = prev + f * (b - prev)
         prev = b
-    assert sent == [qt.k, qt.aim_k] and released == qt.release_k, (sent, released, qt.k, qt.aim_k, qt.release_k)
+    track = list(range(qt.aim_k + throwing.TRACK_EVERY, qt.release_k, throwing.TRACK_EVERY)) if throwing.TRACK else []
+    assert sent == [qt.k, qt.aim_k, *track] and released == qt.release_k, (sent, released, qt.k, qt.aim_k,
+                                                                          qt.release_k)
     assert cross is not None and abs(cross[1]) <= throwing.REACH_Y and abs(cross[2] - qt.meet[2]) < 0.3, cross
 
 

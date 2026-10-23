@@ -244,8 +244,11 @@ QUICK_LEAD_S = 0.3                               # s: the arms led from where th
 QUICK_SHARE = 0.75                               # a release the calibration's stances held safely at least this often
 MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]      # a command's rows at most
 AIM_MAX = 0.35                                   # rad: the waist turned at most this to aim (farther: turn first)
-TRACK, TRACK_EVERY = False, 5                    # the aim kept on after the drive's start (QuickThrow.step), this
-                                                 # many control steps apart
+TRACK, TRACK_EVERY = True, 5                     # the aim kept on after the drive's start to the release
+                                                 # (QuickThrow.step), every this many control steps: on the runner,
+                                                 # the catcher's throws to second through the receiver's reach 8 / 40
+                                                 # without, 37 / 40 with (screen/quickthrow.py; the walker turns the
+                                                 # body on after the aim, a thrower still turning at the command)
 FLY_H, FLY_T = 0.01, 3.0                         # s: the selection's flights' step (second order, the hop at its
                                                  # instant) and their longest
 DRAWS = np.random.default_rng(0).standard_normal((64, 4))   # the selection's own draws: the release's timing, the
@@ -425,12 +428,12 @@ def _cross(F: np.ndarray, D) -> np.ndarray:
     return out
 
 
-def _caught(c: np.ndarray) -> np.ndarray:
-    """Which crossings (_cross rows) a standing receiver takes: within REACH_Y across, AIR_Z high in the air, HOP_Z on
-    the hop."""
+def _caught(c: np.ndarray, low: float = HOP_Z[0]) -> np.ndarray:
+    """Which crossings (_cross rows) a standing receiver takes: within REACH_Y across, AIR_Z high in the air, from
+    `low` (default HOP_Z's: a low reach) to HOP_Z's top on the hop."""
     air, hop = c[:, 3] == 0, c[:, 3] == 1
     z, y = c[:, 2], np.abs(c[:, 1])
-    return (y <= REACH_Y) & (air & (z >= AIR_Z[0]) & (z <= AIR_Z[1]) | hop & (z >= HOP_Z[0]) & (z <= HOP_Z[1]))
+    return (y <= REACH_Y) & (air & (z >= AIR_Z[0]) & (z <= AIR_Z[1]) | hop & (z >= low) & (z <= HOP_Z[1]))
 
 
 _TABLES: dict = {}
@@ -526,7 +529,8 @@ class QuickThrow:
                 "tau": self.cmd["tau"][j:], "kp": self.cmd["kp"], "kd": self.cmd["kd"]}
 
 
-def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, track: bool | None = None):
+def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, track: bool | None = None,
+                low: float = HOP_Z[0]):
     """The quick throw (a glove quick sling, the throw study's best after fielding: throws_quick.json) by robot i of
     `team` (its ball in its glove, standing on its walker under open control) at control step k to a receiver standing
     at `to` (x, y: its pocket over there, AIR_Z / HOP_Z high): of the calibrated releases (_releases, on its legs:
@@ -535,7 +539,8 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     middle of its window, flown for the selection's draws (DRAWS: D9's timing scatter, the calibration stances'
     spread); the one caught most often, then the soonest there. Returns (QuickThrow, None), or (None, why): no
     calibration, not under open control, the receiver too far off its facing (turn first), or out of reach. track:
-    the aim kept on to the release (QuickThrow; default TRACK)."""
+    the aim kept on to the release (QuickThrow; default TRACK). low: the receiver's lowest pocket on a hop (HOP_Z's
+    by default, a low reach; a receiver that stays standing: fielding.POCKET_STAND's 0.45)."""
     if QUICK is None or "releases" not in QUICK:
         return None, "no quick-throw calibration (throws_quick.json)"
     arb = team.arbs[i]
@@ -564,8 +569,8 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
         return None, (f"no release reaches {D:.1f} m within the waist's aim ({AIM_MAX} rad): turn towards the "
                       f"receiver ({math.degrees((bearing - facing + math.pi) % (2 * math.pi) - math.pi):.0f} deg "
                       "off the facing)")
-    mid = np.where(c[:, 3] == 0, sum(AIR_Z) / 2, sum(HOP_Z) / 2)
-    rank = np.where(good & _caught(np.c_[c[:, :1], np.zeros(len(c)), c[:, 2:]]), np.abs(c[:, 2] - mid), np.inf)
+    mid = np.where(c[:, 3] == 0, sum(AIR_Z) / 2, (low + HOP_Z[1]) / 2)
+    rank = np.where(good & _caught(np.c_[c[:, :1], np.zeros(len(c)), c[:, 2:]], low), np.abs(c[:, 2] - mid), np.inf)
     top = [int(j) for j in np.argsort(rank)[:6] if np.isfinite(rank[j])]
     if not top:
         return None, f"no release a receiver {D:.1f} m away takes (in the air or on one hop)"
@@ -580,7 +585,7 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     el, az = el + np.radians(T["sig_el"][J]) * E[:, 1], az + np.radians(T["sig_az"][J]) * E[:, 2]
     sp = sp * (1.0 + T["sig_v"][J] * E[:, 3])
     v = sp[:, None] * np.c_[np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)]
-    share = _caught(_fly_to(p, v, w, D)).reshape(len(top), m).mean(axis=1)
+    share = _caught(_fly_to(p, v, w, D), low).reshape(len(top), m).mean(axis=1)
     arrive = T["n"][top] * 0.001 + c[top, 0]
     b = max(range(len(top)), key=lambda q: (round(float(share[q]) / 0.02), -arrive[q]))
     j = top[b]

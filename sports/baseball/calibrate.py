@@ -110,12 +110,13 @@ QUICK_STANCES = [dict(settle=40 + 7 * k, at=(2.0 + 0.11 * (k % 4), 0.07 * (k % 3
                  for k in range(16)]            # a fielder after moving to a ball (still, runs, shuffles, turns, then
                                                 # stopped: the throw study's 16 unseen stances, final.py STANCES16_F)
 QUICK_POST = 300                                # control steps standing after the quick throw's rows (a fall counts)
+QUICK_LAST = 800                                # physics steps from the motion's row 0: past its last release
 QUICK_TURN = 60                                 # control steps of the body's turn recorded from the aim on (its
                                                 # median: throwing.QuickThrow's tracking)
 
 
 def quick_run(args) -> dict:
-    """The quick throw (throwing.quick_command, the closed-loop aim at its drive: QuickThrow.correct) by a fielder on
+    """The quick throw (throwing.quick_command, its closed-loop aim as a match's: QuickThrow.step) by a fielder on
     `legs` ("runner": the scripted team's, level 3's caps; "falcon": the players') in stance k (QUICK_STANCES), the
     ball in its glove held through the motion: per physics step from the motion's row 0 the held ball's state (n,
     speed, elevation, azimuth from the heading at the command (deg), x, y, z from the pelvis then (its frame), the
@@ -143,8 +144,10 @@ def quick_run(args) -> dict:
     team, d = w.team, w.data
     arb = team.arbs[i]
     cmd, lead = throwing.quick_command(arb, arb.target()[12:29])
-    qt = throwing.QuickThrow("pitcher", cmd, team.k, lead, 0, team.heading(i), None, None, None)
-    yaw0, p0 = team.heading(i), np.asarray(team.pos(i), float)
+    turn = ((throwing.QUICK or {}).get("releases") or {}).get(legs, {}).get("turn")
+    qt = throwing.QuickThrow("pitcher", cmd, team.k, lead, QUICK_LAST, team.heading(i), None, None, None, turn,
+                             throwing.TRACK)              # the aim as a match's (tracked with the last calibration's
+    yaw0, p0 = team.heading(i), np.asarray(team.pos(i), float)   # turn) through the releases' window
     c, sn = math.cos(yaw0), math.sin(yaw0)
     first = {key: v for key, v in qt.first.items() if key != "open"}
     why = w.command(i, first, team.k)
@@ -170,8 +173,10 @@ def quick_run(args) -> dict:
                             c * sw[0] + sn * sw[1], -sn * sw[0] + c * sw[1], float(sw[2])])
     turn = []
     for kk in range(len(cmd["q"]) + QUICK_POST):
-        if team.k == qt.aim_k:
-            w.command(i, qt.correct(team.k, team.heading(i)), team.k)
+        if team.k > qt.k:
+            aim = qt.step(team.k, team.heading(i))
+            if aim is not None:
+                w.command(i, aim, team.k)
         if team.k >= qt.aim_k and len(turn) < QUICK_TURN:
             turn.append(math.degrees((team.heading(i) - qt.aimed[0] + math.pi) % (2 * math.pi) - math.pi))
         ev = w.step(probe)
