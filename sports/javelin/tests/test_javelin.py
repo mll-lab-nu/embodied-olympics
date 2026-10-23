@@ -178,9 +178,29 @@ def test_exploit_spec_matches_the_simulator():
     spec = SPORT.spec(SINGLE, "A", m)
     meshes = {f"{world.SEAT_MESHES}/{f.name}": f.read_bytes() for f in MESHES.iterdir()}   # the seat's copy
     robot = mujoco.MjModel.from_xml_string(spec["robot"]["mjcf"], meshes)
-    assert robot.nu == len(spec["robot"]["joints"]) == 29 and len(spec["cameras"]) == 2
+    assert robot.nu == len(spec["robot"]["joints"]) == 29
     assert [j["name"] for j in spec["robot"]["joints"]] == [robot.joint(i).name for i in range(1, robot.njnt)]
     assert spec["robot"]["servo"]["max_rows"] == 300 and spec["robot"]["stand"] == [round(x, 4) for x in ev.robot.home]
+    cams = {c["name"]: c for c in spec["cameras"]}
+    assert list(cams) == ["behind", "side", "head"]
+    head = cams["head"]                         # the robot's head camera: its mount as the player's own model has it
+    c = robot.camera(head["camera"]).id
+    link = robot.body_parentid[robot.cam_bodyid[c]]
+    d = mujoco.MjData(robot)
+    mujoco.mj_forward(robot, d)
+    Rb, Rc = d.xmat[link].reshape(3, 3), d.cam_xmat[c].reshape(3, 3)
+    assert head["mount"]["link"] == robot.body(int(link)).name == "torso_link"
+    assert np.allclose(head["mount"]["pos_m"], Rb.T @ (d.cam_xpos[c] - d.xpos[link]), atol=1e-5)
+    assert np.allclose(head["mount"]["forward"], Rb.T @ -Rc[:, 2], atol=1e-5)
+    assert np.allclose(head["mount"]["up"], Rb.T @ Rc[:, 1], atol=1e-5)
+    assert head["fovy_deg"] == float(robot.cam_fovy[c]) == 58.0 and (head["width"], head["height"]) == (640, 360)
+    d = mujoco.MjData(mj)                       # the tile: that camera where the robot is in the state drawn
+    d.qpos[:] = m.render_state()["qpos"]
+    mujoco.mj_forward(mj, d)
+    live = next(x for x in m.cameras("A") if x["name"] == "head")
+    c = mj.camera(head["camera"]).id
+    assert np.allclose(live["pos"], d.cam_xpos[c], atol=1e-9)
+    assert np.allclose(np.subtract(live["lookat"], live["pos"]), -d.cam_xmat[c].reshape(3, 3)[:, 2], atol=1e-9)
 
 
 

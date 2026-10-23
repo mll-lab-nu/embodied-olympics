@@ -3,7 +3,8 @@
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
 # the event's library of throws, the technique search, the simulator, the library's kick) is not available. Open robot
 # control (2.0.0, 2026-10-22): the match is played with the joint interface; the walking policy is optional and its use
-# recorded. 3.0.0 (10-22): one basic walking policy, FALCON (the walk command's); AGILE's and Unitree's are not given. The seat has this file as
+# recorded. 3.0.0 (10-22): one basic walking policy, FALCON (the walk command's); AGILE's and Unitree's are not given.
+# 3.1.0 (10-22): observe has a third camera tile, the robot's head camera. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
 # [toolkit] version and sport.toml [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check
 # sports/javelin/seat/toolkit.toml --fix) and re-run the evaluations (tools/check javelin --stages 6). The robot's files
@@ -12,7 +13,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "3.0.0"
+version = "3.1.0"
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -26,7 +27,7 @@ api = ["act stance {x, y, facing}: where the robot stands ready, before it moves
        "act plan {groups, rows[, qd, tau, kp, kd, k0], release_s}: the robot library's joint arbiter (bodies/control/arbiter.py): rows of the groups' joint targets, one per control step from k0, held over the step; optional joint speeds, feed-forward torques and gains; the hand lets go release_s after the start of step k0",
        "act walk {vx, vy, wz}: optional, the walking policy that /spec robot.walk names (FALCON) takes the legs (planned legs are handed back first); whether you use it is recorded (final.json walker_usage), not scored",
        "act handback {group}: the legs to the walking policy, the waist or the arms to the robot's hold",
-       "observe: body (joints, joint_speeds, pelvis_quat, pelvis_gyro, fallen, holding, control, last_release), trial (t_s, moving, released), the series (+ two camera tiles while the robot stands ready, on request once it moves)"]
+       "observe: body (joints, joint_speeds, pelvis_quat, pelvis_gyro, fallen, holding, control, last_release), trial (t_s, moving, released), the series (+ three camera tiles, behind, side and the robot's head camera, while the robot stands ready, on request once it moves)"]
 rate = "100 Hz: one row per 10 ms control step; at most one plan per 20 ms, at most 300 rows (with the rows still to come before k0)"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, and the first row from the target in force (or from where the joints are when the plan takes them over from the walking policy)",
           "qd within the speed limits, tau within the peak torques, kp and kd within the caps (body.toml [lowlevel])", "<= 300 rows, finite numbers, an integer k0 >= 0"]

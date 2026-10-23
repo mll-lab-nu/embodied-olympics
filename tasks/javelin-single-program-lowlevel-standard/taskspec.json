@@ -109,7 +109,7 @@
     "height": 360,
     "history": 1,
     "id": "behind",
-    "latency_steps": 15,
+    "latency_steps": 20,
     "rate_hz": 100.0,
     "width": 640
    },
@@ -117,7 +117,15 @@
     "height": 360,
     "history": 1,
     "id": "side",
-    "latency_steps": 15,
+    "latency_steps": 20,
+    "rate_hz": 100.0,
+    "width": 640
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 20,
     "rate_hz": 100.0,
     "width": 640
    }
@@ -193,7 +201,7 @@
   "max_unit_sim_s": 76.0,
   "max_units": 6,
   "rule": {
-   "ref": "javelin/single@javelin-14",
+   "ref": "javelin/single@javelin-15",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
   "wall_bound_s": 8160.2

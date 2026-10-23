@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0122e0f43f479e0cd74fa8f3a3bf4ed427b9426e8e69808969d433f464c5e28c",
+ "source": "sha256:eaf20a8570719e3d0e6003c0c2623db6e065b1b402ed1ef074315cceee73f129",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-14",
+   "revision": "javelin-15",
    "seats": {
     "A": {
      "actions": [
@@ -33,6 +33,15 @@
        "fovy_deg": 62.0,
        "height": 360,
        "name": "side",
+       "width": 640
+      },
+      {
+       "camera": "head_left",
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "moves": "with the robot: the camera head_left of /spec robot.mjcf, fixed on its link torso_link; in the link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up",
+       "name": "head",
        "width": 640
       }
      ],

@@ -7,10 +7,11 @@ practice final (opponent "npc": a final of two, sports/_kit/throwing/sport.py pr
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the
 low action level (stance, plan). No ground truth, no simulator import.
 
-  wind     on its first look of each trial (its robot standing ready: the two camera tiles), the windsocks: the orange
-           pixels near each sock's mouth (/spec windsocks, projected by /spec cameras' pinhole model) and their
-           centroid, fitted by the centroid a sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s,
-           direction by 4 deg; /spec windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
+  wind     on its first look of each trial (its robot standing ready), the windsocks in the venue's two camera tiles
+           (taken by name, VIEWS; the robot's head camera looks down at the runway): the orange pixels near each
+           sock's mouth (/spec windsocks, projected by /spec cameras' pinhole model) and their centroid, fitted by
+           the centroid a sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by
+           4 deg; /spec windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
   choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
            more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first)
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
@@ -44,6 +45,7 @@ TAIL = 0.3                        # m/s of wind down the runway, as it reads it,
 GAIN = 0.8                        # the share of its measured release heading it turns its stance by
 SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, orange at the mouth (0, 2, 4)
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
+VIEWS = ("behind", "side")        # the tiles it reads the windsocks from (/spec cameras: the venue's, fixed)
 
 
 # ============================================================================================ the wind, from the images
@@ -81,7 +83,7 @@ class Wind:
     """The wind read off the windsocks: fit() -> (speed m/s, direction rad: where it blows to, 0 = +x) or None."""
 
     def __init__(self, spec: dict):
-        self.lens = {c["name"]: Lens(c) for c in spec.get("cameras") or []}
+        self.lens = {c["name"]: Lens(c) for c in spec.get("cameras") or [] if c.get("name") in VIEWS}
         self.mouths = [np.asarray(m, float) for m in spec.get("windsocks") or []]
         self.full = float(spec.get("windsock_full_speed_m_s") or 10.0)
         top = float(spec.get("wind_max_m_s") or 5.0)
@@ -96,15 +98,15 @@ class Wind:
         self.w = 1.0 - 0.45 * t / SOCK_M                                    # their tapering radius (weight)
 
     def fit(self, observation: dict | None):
-        tiles = (observation or {}).get("tiles") or []
+        tiles = {t.get("camera"): t for t in (observation or {}).get("tiles") or []}
         b64 = (observation or {}).get("image_png_b64")
         if not tiles or not b64 or not self.mouths:
             return None
         img = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")).astype(np.int32)
         cost, used = np.zeros(len(self.grid)), 0
-        for tile in tiles:
-            lens = self.lens.get(tile.get("camera"))
-            if lens is None:
+        for name, lens in self.lens.items():
+            tile = tiles.get(name)
+            if tile is None:
                 continue
             x0, y0, w, h = (int(tile[k]) for k in ("x", "y", "width", "height"))
             sub = img[y0:y0 + h, x0:x0 + w]
