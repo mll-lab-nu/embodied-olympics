@@ -19,6 +19,7 @@ import ball as BL
 import field as F
 import robots as R
 import scene as S
+from bodies.unitree_g1.body import quat_z
 from g1team import Players
 from hands import Hands
 
@@ -26,10 +27,12 @@ DT, SUB = 0.01, 10                               # s: the control step; physics 
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
-HOLD = 300                                       # control steps placed robots stand, the batter's, the pitcher's
-                                                 # and the catcher's legs held (World.stand_ready): their trunks
-                                                 # still by then (held from a shallow stance they sway for 2 s; a
-                                                 # pitch at once and one 1 s later left 5 deg apart)
+HOLD = 300                                       # control steps placed robots stood in frozen time, the batter's,
+                                                 # the pitcher's and the catcher's legs held: their trunks still by
+                                                 # then (held from a shallow stance they sway for 2 s; a pitch at
+                                                 # once and one 1 s later left 5 deg apart). Their state then is
+                                                 # robots.SETTLED (calibrate.py settled), which stand_ready puts them
+                                                 # in: no frozen-time steps at a pitch
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
 SUPPORT_STEPS = int(round(R.SUPPORT_S / 0.01))   # control steps: down()'s window of the ground force on the body
 POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power meter's sustained window
@@ -124,6 +127,7 @@ class World:
         self.robot_geoms = [np.array([g for g in range(m.ngeom) if self.geom_kind[g] == i]) for i in range(n)]
         self.robot_body_ids = [np.array(sorted(self.team.arbs[i].robot_bodies)) for i in range(n)]
         self.step_n = 0                          # physics steps
+        self.placed = {}                         # robot -> (x, y, yaw) it was last placed at (place)
         self.fell: dict[int, int] = {}           # robot -> physics step it fell
         self.events: list[dict] = []             # this control step's events
         self.pending_release: dict = {}   # robot -> (physics steps after its walk_plan's rows start, scatter)
@@ -171,6 +175,7 @@ class World:
             self._contacts(i, True)
         bats = (i == R.BATTER if bat is None else bat) and self.has_bat
         self.team.place(i, x, y, yaw, upper, R.stance_of(i, bats) if stand else None)
+        self.placed[i] = (float(x), float(y), float(yaw))
         self.fell.pop(i, None)
         self.support[i] = 0.0
         if bats:
@@ -250,16 +255,66 @@ class World:
         self.team.k, self.events, self.metering = k, [], True
         self.team.skip_log()                     # none of the match's control steps (walker_usage)
 
-    def stand_ready(self):
+    def stand_ready(self, settled: bool = True):
         """After placing (robots.STANDS): the batter's, the pitcher's and the catcher's legs held in their stance
         until their next command (g1team.Players.stance_hold: a player's robot's legs the player's at the stance's
         targets, the caps' gains and its static torques fed forward; the scripted team's held at the caps: the stance
-        their swings and pitches were calibrated in); the robots stand HOLD steps in frozen time."""
-        for i, name in ((self.batter_slot, "batter"), (R.PITCHER if self.n > R.PITCHER else None, "pitcher"),
-                        (R.CATCHER if self.n > R.CATCHER else None, "catcher")):
-            if i is not None and i not in self.team.parked:
-                self.team.stance_hold(i, name)
-        self.stand_still(HOLD)
+        their swings and pitches were calibrated in), each put in the state HOLD steps of standing so held leave it in
+        (robots.SETTLED: its stance's and control's, relative to its placement), the bat and the ball back in hand: no
+        steps (the world's real time: a pitch's placing never stalls it). settled False, or a stance without its
+        SETTLED entry: the robots stand HOLD steps in frozen time instead (calibrate.py settled measures them so)."""
+        held = [(i, name) for i, name in ((self.batter_slot, "batter"), (R.PITCHER if self.n > R.PITCHER else None,
+                                                                         "pitcher"),
+                                          (R.CATCHER if self.n > R.CATCHER else None, "catcher"))
+                if i is not None and i not in self.team.parked]
+        for i, name in held:
+            self.team.stance_hold(i, name)
+        keys = [(i, self.settled_key(i, name)) for i, name in held]
+        if not settled or any(k not in R.SETTLED for _, k in keys):
+            return self.stand_still(HOLD)
+        for i, k in keys:
+            self.put_state(i, R.SETTLED[k])
+            self.team.arbs[i].begin_step(self.data)        # its hold in force now (its gains and torques observed)
+        self.team.skip_log()                               # (a placing's, none of the match's control steps)
+        if self.batter_slot is not None:
+            self.arm_bat(self.batter_slot)
+        if self.hands.holder is not None:
+            self.hands.give(*self.hands.holder)
+        mujoco.mj_forward(self.model, self.data)
+
+    def settled_key(self, i: int, name: str) -> str:
+        """robots.SETTLED's key of robot i held in stance `name`: name/open or name/plain (its arbiter)."""
+        return f"{name}/{'open' if self.is_open(i) else 'plain'}"
+
+    def state_of(self, i: int) -> dict:
+        """Robot i's state relative to where it was placed (place's x, y, yaw): its pelvis's position (ahead, left,
+        up) and orientation, its velocity (linear in that frame, angular in its own), its 29 joints' angles and
+        speeds, its motors' last torques (robots.SETTLED's entries)."""
+        r, arb, d = self.team.rigs[i], self.team.arbs[i], self.data
+        x, y, yaw = self.placed[i]
+        c, s = math.cos(yaw), math.sin(yaw)
+        p, v = d.qpos[r.fqadr:r.fqadr + 3], d.qvel[r.fvadr:r.fvadr + 3]
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, np.array(quat_z(-yaw)), d.qpos[r.fqadr + 3:r.fqadr + 7])
+        rot = lambda u: [c * u[0] + s * u[1], -s * u[0] + c * u[1], u[2]]     # noqa: E731 (into the frame)
+        return {"pos": rot(p - [x, y, 0.0]), "quat": q.tolist(), "vel": rot(v),
+                "angvel": d.qvel[r.fvadr + 3:r.fvadr + 6].tolist(), "q": d.qpos[arb.qadr].tolist(),
+                "qd": d.qvel[arb.vadr].tolist(), "tau": arb.act.tau.tolist()}
+
+    def put_state(self, i: int, st: dict):
+        """Robot i in state st (state_of's) relative to where it was placed."""
+        r, arb, d = self.team.rigs[i], self.team.arbs[i], self.data
+        x, y, yaw = self.placed[i]
+        c, s = math.cos(yaw), math.sin(yaw)
+        rot = lambda u: np.array([c * u[0] - s * u[1], s * u[0] + c * u[1], u[2]])   # noqa: E731 (out of it)
+        d.qpos[r.fqadr:r.fqadr + 3] = rot(st["pos"]) + [x, y, 0.0]
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, np.array(quat_z(yaw)), np.asarray(st["quat"], float))
+        d.qpos[r.fqadr + 3:r.fqadr + 7] = q / np.linalg.norm(q)
+        d.qvel[r.fvadr:r.fvadr + 3], d.qvel[r.fvadr + 3:r.fvadr + 6] = rot(st["vel"]), st["angvel"]
+        d.qpos[arb.qadr], d.qvel[arb.vadr] = st["q"], st["qd"]
+        arb.act.reset(st["tau"])
+        mujoco.mj_kinematics(self.model, d)
 
     def settle(self):
         """After placing: the kinematics, the solver's warm start cleared."""

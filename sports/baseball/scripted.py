@@ -7,7 +7,7 @@ edges and corners and, ahead in the count, low and away below it), missed by the
 throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batters did against each speed and go where
 they did worst half the time.
 Catching: once the release's scatter has turned the pitch, the catcher's glove to the pitch's true flight
-(catching.py: the point in the air within the crouch's glove envelope, clear of the platform's swing at the pitch,
+(catching.py: the point in the air its IK table reaches in the crouch, clear of the platform's swing at the pitch,
 nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); judged, it stands up out of its crouch.
 Legs: the platform's runner (runner_legs: by level, RUNNER); it stops with one foot ahead, so before a scoop a
 staggered fielder squares its stance (skills square: FALCON stands it, then the runner again).
@@ -101,6 +101,20 @@ def runner_legs(level: int) -> tuple:
     return f"{RUNNER_POLICY}-L{level}", install, walking
 
 
+def warm():
+    """What the scripted team's first acts would compute at the world's step, done before the match: its pitcher's
+    releases' crossings at its settled place (throwing.crossings_at), the throw tables' stacks (throwing.stacked), the
+    catcher's planner and data (catching.planner, catching.data)."""
+    if "pitcher/plain" in R.SETTLED and throwing.TABLES["hand"]:
+        x, y, h = R.settled_pose("pitcher/plain", *F.MOUND)
+        throwing.crossings_at((x, y), h)
+    for T in throwing.TABLES.values():
+        if T:
+            throwing.stacked(T)
+    catching.planner()
+    catching.data()
+
+
 class Team:
     def __init__(self, match, side: str, level: int):
         self.m, self.side, self.lv, self.level = match, side, LEVELS[level], level
@@ -110,6 +124,7 @@ class Team:
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
         self.unit = None
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
+        warm()
 
     # ------------------------------------------------------------------ each control step
     def act(self):

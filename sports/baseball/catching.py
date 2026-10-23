@@ -5,28 +5,32 @@ m/s).
 
 At the pitch (the ball's true state once its release scatter has turned it) the catcher predicts its flight
 (ball.track) and picks its catch point (Planner.plan): a point of the flight in the air (the ball's centre at least
-Z_FLOOR up) within REACH_NEAR of a reachable pocket of the stance's glove envelope (catcher.npz: sampled pockets and
-their 17 upper joints in the pelvis's frame, moved to the pelvis as measured), at least FREE_M from the bat's axis in
-the platform's swing nearest the pitch's crossing (its sweep up to SWEEP_T after its contact: no catcher's
-interference), reached in time; of these the nearest its ready pocket, those far forward of the pelvis costing more
-(the crouch tips over). The IK (bodies/control/kinematics.py on robots.ik_xml, every self-collision pair 2 cm apart)
-puts the pocket there, its opening against the ball, over the waist's yaw and roll and the left arm, seeded by the
-library; the glove's move and its wait there keep the body PATH_M from that swing's bat timed to the pitch's
-crossing. The move: a minimum-jerk move from the ready pose as one plan of every group (Planner.command: the legs at
+Z_FLOOR up) whose voxel of the IK table is solved, at least FREE_M from the bat's axis in the platform's swing nearest
+the pitch's crossing (its sweep up to SWEEP_T after its contact: no catcher's interference), reached in time; of these
+the nearest its ready pocket, those far forward of the pelvis costing more (the crouch tips over). Its waist (yaw,
+roll) and left arm come from the IK table (catcher.npz, computed offline: the IK of bodies/control/kinematics.py on
+robots.ik_xml, every self-collision pair 2 cm apart, the pocket at each voxel's centre of a TABLE_M grid in the
+pelvis's frame with its opening at each of FACE_EL, seeded by the envelope's library as the study's planner was):
+blended over the point's voxels, checked on the IK model (the pocket within IK_TAKE, every pair 5 mm apart); the
+glove's move and its wait there keep the body PATH_M from that swing's bat timed to the pitch's crossing. No IK at
+play: a catch's planning takes about 10 ms of the world's step (the IK took 0.6-1.6 s, a stall of the real-time
+world). The move: a minimum-jerk move from the ready pose as one plan of every group (Planner.command: the legs at
 the stance's targets at the arbiter's caps, no torque; the waist and arms with their inverse dynamics fed forward on
 the toolkit's model, robots.robot_only_xml, the base as measured). After the catch the arm stays still HOLD_S, then
 goes back to the ready pose (bring_in); before the catcher stands up (the platform's stand) its legs go to the
 platform's crouch (to_crouch). Deterministic: no clock, no randomness at play.
 
-catcher.npz (the platform's swings' bat sweep, the glove envelope) is written by `python3 calibrate.py catcher
-[WORKERS]` (calibrate()) and loaded once; rerun it after swings.json changes (or the catcher's stance:
-robots.STANDS["catcher"], robots.CATCHER_READY).
+catcher.npz (the platform's swings' bat sweep, the glove envelope, the IK table) is written by `python3 calibrate.py
+catcher [WORKERS] [sweep|envelope|table]` (calibrate(); the table on cluster A: calibrate.py catcher-table, an array's
+parts, and catcher-merge) and loaded once; rerun the sweep after swings.json changes, the envelope and the table after
+the catcher's stance changes (robots.STANDS["catcher"], robots.CATCHER_READY).
 """
 from __future__ import annotations
 
 import math
 import os
 import tempfile
+import time
 
 import mujoco
 import numpy as np
@@ -66,6 +70,14 @@ IK_DONE = (0.001, 1.0, 0.0005, 0.5)   # m, deg: an IK round's solution this near
 IK_TAKE = (0.02, 50.0)          # m, deg: the one taken at most this far off
 SEEDS, SEED_NEAR = 4, 0.06      # the IK's seeds: the ready pose and SEEDS library entries within SEED_NEAR of the point
 TRIES, TRIED_NEAR = 12, 0.03    # catch points tried at most; one this near a failed one is not
+TABLE_M = 0.02                  # m: the IK table's voxel (table(): the IK at each voxel's centre, offline)
+TABLE_BOX = ((-0.02, -0.02, -0.24), (0.58, 0.80, 0.48))   # m: its box in the pelvis's frame (its heading: ahead,
+                                # left, up), where catch points are tried (ahead up to FAR_X + 0.1, the glove's side,
+                                # from Z_FLOOR up)
+FACE_EL = (25.0, 35.0, 45.0)    # deg: its openings, towards the pitcher and up this much (the pitches' way in at the
+                                # catch: 22-47 deg up, 0-6 deg aside)
+BLEND_RAD = 0.3                 # rad: a point's 8 voxels blended (trilinear) when each has its solution and none of
+                                # their joints differs more; else the nearest voxel's
 HOLD_S, BACK_S = 0.15, 0.6      # s: after the catch the arm still (the ball settling), then back to the ready pose
 TO_CROUCH_S = 0.6               # s: the legs from the stance's to the platform's crouch's before the stand
 # calibration (calibrate)
@@ -105,7 +117,8 @@ def minjerk_rows(q0, q1, seconds: float) -> np.ndarray:
 # ---------------------------------------------------------------------------------------------- the data
 class Data:
     """catcher.npz: the swings' bat (per swing: t from its contact, the knob and the tip each physics step; targets:
-    the swings' (height, y)) and the envelope (pockets in the pelvis's frame, their 17 upper joints)."""
+    the swings' (height, y)), the envelope (pockets in the pelvis's frame, their 17 upper joints) and the IK table
+    (table(): per voxel and opening the 17 upper joints, and whether they put the pocket there)."""
 
     def __init__(self, path: str = PATH):
         with np.load(path) as z:
@@ -114,6 +127,8 @@ class Data:
             self.swings = [tuple(z[k][sid == s].astype(float) for k in ("t", "knob", "tip"))
                            for s in range(len(self.targets))]
             self.pockets, self.q17 = z["pockets"].astype(float), z["q17"].astype(float)
+            self.table_q = z["table_q"].astype(float) if "table_q" in z else None   # (nx, ny, nz, faces, 17)
+            self.table_ok = z["table_ok"] if "table_ok" in z else None              # (nx, ny, nz, faces)
 
 
 _DATA = None
@@ -142,17 +157,48 @@ def _to_segments(P, a, b) -> tuple[np.ndarray, np.ndarray]:
     return np.linalg.norm(P[None] - (a[:, None] + s[..., None] * ab[:, None]), axis=2), s * L[:, None]
 
 
+def _gap(P, a, b) -> float:
+    """The smallest gap (m) between points P and the bat's surface (by section: world.BAT_R) on the axes a -> b."""
+    d, s = _to_segments(np.asarray(P, float), a, b)
+    r = np.select([s <= end + 1e-9 for end, _ in BAT_R], [r for _, r in BAT_R], BAT_R[-1][1])
+    return float((d - r).min())
+
+
+def _clear(P, a, b, margin: float) -> bool:
+    """Is every point of P more than `margin` from the bat's surface on the axes a -> b? (Only the points within the
+    axes' box grown by the margin and the bat's largest radius are measured: the others are farther.)"""
+    grow = margin + max(r for _, r in BAT_R)
+    lo, hi = np.minimum(a, b).min(axis=0) - grow, np.maximum(a, b).max(axis=0) + grow
+    P = P[np.all((P >= lo) & (P <= hi), axis=1)]
+    return not len(P) or _gap(P, a, b) > margin
+
+
+def _instants(t, t_rel: float, span: float = DT) -> np.ndarray:
+    """The stored instants of a swing (times t from its contact) within span / 2 of t_rel (before the first: of the
+    first), at least the nearest."""
+    tc = max(t_rel, t[0])
+    j = np.flatnonzero(np.abs(t - tc) <= span / 2 + 1e-9)
+    return j if len(j) else np.array([int(np.argmin(np.abs(t - tc)))])
+
+
+def crossing(tr, x: float):
+    """Where a track (ball.track's rows) crosses the plane at x: (s from its start, y, z), linearly interpolated, or
+    None (it lands or ends first)."""
+    k = np.flatnonzero(tr[:, 1] <= x)
+    if not len(k) or k[0] == 0:
+        return None
+    a, b = tr[k[0] - 1], tr[k[0]]
+    f = (a[1] - x) / (a[1] - b[1])
+    return tuple(float(u) for u in (a[[0, 2, 3]] + f * (b[[0, 2, 3]] - a[[0, 2, 3]])))
+
+
 def bat_gap(sid: int, t_rel: float, P, span: float = DT) -> float:
     """The smallest gap (m) between points P and swing sid's bat over `span` s around t_rel s from its contact (every
     stored instant within span / 2, at least the nearest; before its first instant: that one: the bat moves 0.3 m in
     a control step near the contact), its surface by section (world.BAT_R): <= 0 touching."""
     t, a, b = data().swings[sid]
-    tc = max(t_rel, t[0])
-    j = np.flatnonzero(np.abs(t - tc) <= span / 2 + 1e-9)
-    j = j if len(j) else [int(np.argmin(np.abs(t - tc)))]
-    d, s = _to_segments(np.asarray(P, float), a[j], b[j])
-    r = np.select([s <= end + 1e-9 for end, _ in BAT_R], [r for _, r in BAT_R], BAT_R[-1][1])
-    return float((d - r).min())
+    j = _instants(t, t_rel, span)
+    return _gap(P, a[j], b[j])
 
 
 def clear_of_sweep(sid: int, P) -> np.ndarray:
@@ -167,20 +213,21 @@ class Hull:
     world (the study's body points: position.body_points, catch.body_points)."""
 
     def __init__(self, m, geoms, every: int):
-        self.geoms, self.local = [], []
+        gid, local = [], []
         for g in geoms:
             if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
                 k = m.geom_dataid[g]
-                self.local.append(m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]][::every].copy())
+                V = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]][::every]
             elif m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
-                self.local.append(np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]) *
-                                  m.geom_size[g])
+                V = np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]) * m.geom_size[g]
             else:
                 continue
-            self.geoms.append(g)
+            gid += [g] * len(V)
+            local.append(np.asarray(V, float))
+        self.gid, self.local = np.array(gid, int), np.vstack(local)
 
     def points(self, d) -> np.ndarray:
-        return np.vstack([d.geom_xpos[g] + V @ d.geom_xmat[g].reshape(3, 3).T for g, V in zip(self.geoms, self.local)])
+        return d.geom_xpos[self.gid] + np.einsum("nij,nj->ni", d.geom_xmat[self.gid].reshape(-1, 3, 3), self.local)
 
 
 def world_hull(W, i: int = R.CATCHER, every: int = 10) -> Hull:
@@ -251,77 +298,125 @@ class Planner:
             return min(good, key=lambda g: float(np.abs(g[0][12:22] - q0[12:22]).sum()))
         return best
 
-    def plan(self, p, v, w, bp, bq, q29, swing=None) -> dict | None:
-        """The catch of a ball at p with velocity v and spin w (now) by the catcher whose pelvis is at bp, bq with
-        targets q29 (the legs at the stance's, the upper body at the ready pose); swing: (swing id, the pitch's crossing
-        s from now) or None. Its point, time (s from now), opening, 17 upper joints and move's duration T, or None
-        (self.why: why not; it waits)."""
-        D, yaw = data(), yaw_of(bq)
-        tr = BL.track(p, v, w, x_end=bp[0] - 0.2, h=0.002)
-        reach = D.pockets @ rot_z(yaw).T + bp                                 # the envelope moved to the pelvis
-        pk0, _ = self.pocket(bp, bq, q29)
-        ahead = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        left = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
-        pts = []
-        for k in range(1, len(tr)):
-            if tr[k, 3] < Z_FLOOR:
-                break
-            pts.append(k)
-        k = np.array(pts, int)
-        P = tr[k, 1:] if len(k) else np.zeros((0, 3))
-        if len(P):
-            lo, hi = P.min(axis=0) - REACH_NEAR, P.max(axis=0) + REACH_NEAR
-            box = reach[np.all((reach >= lo) & (reach <= hi), axis=1)]
-            near = np.array([len(box) > 0 and float(np.min(np.linalg.norm(box - q, axis=1))) <= REACH_NEAR
-                             for q in P], bool)
-            free = clear_of_sweep(swing[0], P) if swing is not None else np.ones(len(P), bool)
-        cand = []
-        for j in np.flatnonzero(near & free) if len(P) else []:
-            t, pt = float(tr[k[j], 0]), P[j]
-            rel_x = float((pt - bp) @ ahead)                                  # ahead of the pelvis
-            rel_y = float((pt - bp) @ left)                                   # to its left (the glove's side)
-            if rel_x > FAR_X + 0.1 or rel_y < MIN_LEFT or t - LEAD_S < MOVE_S[0]:
-                continue
-            vel = (tr[k[j], 1:] - tr[k[j] - 1, 1:]) / (tr[k[j], 0] - tr[k[j] - 1, 0])
-            cost = float(np.linalg.norm(pt - pk0)) + FAR_COST * max(0.0, rel_x - FAR_X)
-            cand.append((cost, t, pt, vel, max(MOVE_S[0], min(MOVE_S[1], 0.25 + cost))))
+    def plan(self, tr, bp, bq, q29, swing=None) -> dict | None:
+        """The catch of a ball on its predicted flight tr (ball.track's rows from now) by the catcher whose pelvis is
+        at bp, bq with targets q29 (the legs at the stance's, the upper body at the ready pose); swing: (swing id, the
+        pitch's crossing s from now) or None. Its point, time (s from now), opening, 17 upper joints and move's
+        duration T, or None (self.why: why not; it waits). The IK table's (lookup), checked on the IK model (pose):
+        no IK here."""
+        yaw = yaw_of(bq)
+        low = np.flatnonzero(tr[1:, 3] < Z_FLOOR)
+        k = np.arange(1, 1 + (low[0] if len(low) else len(tr) - 1))     # in the air: up to its first point below
         self.why = "no point in the air within reach, clear of the bat, in time"
-        if not cand:
+        if not len(k):
+            return None
+        P, t = tr[k, 1:], tr[k, 0]
+        vel = (tr[k, 1:] - tr[k - 1, 1:]) / (tr[k, 0] - tr[k - 1, 0])[:, None]
+        face = -vel / np.linalg.norm(vel, axis=1, keepdims=True)
+        el = np.degrees(np.arcsin(np.clip(face[:, 2], -1.0, 1.0)))
+        L = (P - bp) @ rot_z(yaw)                                   # in the pelvis's frame: ahead, left (the glove's
+        pk0, _ = self.pocket(bp, bq, q29)                           # side), up
+        cost = np.linalg.norm(P - pk0, axis=1) + FAR_COST * np.maximum(0.0, L[:, 0] - FAR_X)
+        ok = self.reachable(L) & (L[:, 0] <= FAR_X + 0.1) & (L[:, 1] >= MIN_LEFT) & (t - LEAD_S >= MOVE_S[0])
+        if swing is not None and ok.any():
+            ok[ok] = clear_of_sweep(swing[0], P[ok])
+        if not ok.any():
             return None
         self.why = "the IK missed every candidate"
         tried = []
-        for cost, t, pt, vel, need in sorted(cand, key=lambda c: c[0]):
+        for j in np.flatnonzero(ok)[np.argsort(cost[ok], kind="stable")]:
             if len(tried) >= TRIES:
                 break
-            if any(np.linalg.norm(pt - x) < TRIED_NEAR for x in tried):
+            if any(np.linalg.norm(P[j] - x) < TRIED_NEAR for x in tried):
                 continue
-            tried.append(pt)
-            face = -vel / np.linalg.norm(vel)
-            got = self.seeded(pt, face, bp, bq, q29, yaw)
-            if got is None or got[1] > IK_TAKE[0] or got[2] > IK_TAKE[1]:
-                continue
-            q, e, fe, _ = got
-            T = min(need, t - LEAD_S)
-            if swing is not None and not self.path_clear(q[UPPER], T, bp, bq, q29, *swing):
-                self.why = "every reachable catch crosses the swing"
-                continue
-            return {"t": t, "pt": pt, "face": face, "q17": q[UPPER], "T": T, "err": e, "face_err": fe}
+            tried.append(P[j])
+            T = min(max(MOVE_S[0], min(MOVE_S[1], 0.25 + cost[j])), t[j] - LEAD_S)
+            for f in np.argsort(np.abs(np.asarray(FACE_EL) - el[j]), kind="stable"):   # the nearest opening first
+                got = self.pose(L[j], int(f), P[j], face[j], bp, bq, q29)
+                if got is None:
+                    continue
+                q, e, fe = got
+                if swing is not None and not self.path_clear(q[UPPER], T, bp, bq, q29, *swing):
+                    self.why = "every reachable catch crosses the swing"
+                    continue
+                return {"t": float(t[j]), "pt": P[j], "face": face[j], "q17": q[UPPER], "T": float(T), "err": e,
+                        "face_err": fe}
         return None
+
+    @staticmethod
+    def _index(L) -> np.ndarray:
+        """Points in the pelvis's frame as fractional indices of the IK table's grid."""
+        return (np.asarray(L, float) - np.asarray(TABLE_BOX[0], float)) / TABLE_M
+
+    def reachable(self, L) -> np.ndarray:
+        """Per point (the pelvis's frame): inside the table's box, its nearest voxel solved for some opening."""
+        D = data()
+        n = np.array(D.table_ok.shape[:3])
+        u = np.rint(self._index(np.atleast_2d(L))).astype(int)
+        inside = np.all((u >= 0) & (u < n), axis=1)
+        out = np.zeros(len(u), bool)
+        out[inside] = D.table_ok[u[inside, 0], u[inside, 1], u[inside, 2]].any(axis=1)
+        return out
+
+    def lookup(self, L, f: int) -> np.ndarray | None:
+        """The table's 17 upper joints for a catch point L (the pelvis's frame) with opening f (of FACE_EL): blended
+        over the point's 8 voxels (trilinear) when each is solved and they agree within BLEND_RAD, else the nearest
+        solved voxel's; None if none of them is solved."""
+        D = data()
+        u = self._index(L)
+        i0 = np.clip(np.floor(u).astype(int), 0, np.array(D.table_ok.shape[:3]) - 2)
+        c = i0 + np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+        ok, Q = D.table_ok[c[:, 0], c[:, 1], c[:, 2], f], D.table_q[c[:, 0], c[:, 1], c[:, 2], f]
+        if not ok.any():
+            return None
+        if ok.all() and np.ptp(Q, axis=0).max() <= BLEND_RAD:
+            s = np.clip(u - i0, 0.0, 1.0)
+            return np.prod(np.where(c - i0 == 1, s, 1.0 - s), axis=1) @ Q
+        dist = np.where(ok, np.linalg.norm(c - u, axis=1), np.inf)
+        return Q[int(np.argmin(dist))]
+
+    def pose(self, L, f: int, target, face, bp, bq, q29):
+        """The table's pose (its opening f) for a catch at `target` (world; L: in the pelvis's frame) with the ball
+        coming along -face, checked on the IK model at the base as measured: (q29 with it, the pocket's miss m, its
+        opening's miss deg) if within IK_TAKE with every moved self-collision pair 5 mm apart, else None."""
+        q17 = self.lookup(L, f)
+        if q17 is None:
+            return None
+        q = np.asarray(q29, float).copy()
+        q[UPPER] = np.clip(q17, self.lo[UPPER], self.hi[UPPER])
+        p, Rc = self.pocket(bp, bq, q)
+        e, fe = float(np.linalg.norm(p - target)), _angle(Rc[:, 2], face)
+        if e > IK_TAKE[0] or fe > IK_TAKE[1] or self.K._min_dist(self.pairs, 0.05) < 0.005:
+            return None
+        return q, e, fe
 
     def path_clear(self, q17, T, bp, bq, q29, sid: int, t_cross: float) -> bool:
         """The glove's move (rows) and its wait there on the IK model, the base as measured: the body at least PATH_M
         from swing sid's bat each control step (the bat over that step) until the pitch crosses the plate (t_cross s
-        from now)."""
+        from now). The steps of one body pose (the wait) or of one bat pose (before the swing) are measured at once."""
+        n = int(t_cross / DT)
+        if n < 1:
+            return True
         Q = minjerk_rows(q29[UPPER], q17, T)
-        q = np.asarray(q29, float).copy()
-        K = self.K
-        for k in range(1, int(t_cross / DT) + 1):
-            q[UPPER] = Q[min(k - 1, len(Q) - 1)]
+        t, a, b = data().swings[sid]
+        q, K = np.asarray(q29, float).copy(), self.K
+        rows = [min(k - 1, len(Q) - 1) for k in range(1, n + 1)]          # the move's row at each step
+        inst = [tuple(_instants(t, k * DT - t_cross)) for k in range(1, n + 1)]   # the bat's instants at each step
+        bodies = {}
+        for r in sorted(set(rows)):
+            q[UPPER] = Q[r]
             K.d.qpos[K.fq:K.fq + 3], K.d.qpos[K.fq + 3:K.fq + 7], K.d.qpos[K.qadr] = bp, bq, q
             mujoco.mj_kinematics(K.m, K.d)
-            if bat_gap(sid, k * DT - t_cross, self.hull.points(K.d)) <= PATH_M:
-                return False
-        return True
+            bodies[r] = self.hull.points(K.d)
+        last = len(Q) - 1                                                  # the wait: one body, every bat pose
+        j = sorted({x for r, i in zip(rows, inst) if r == last for x in i})
+        if j and not _clear(bodies[last], a[j], b[j], PATH_M):
+            return False
+        moves: dict = {}                                                   # the move: per bat pose, its bodies
+        for r, i in zip(rows, inst):
+            if r != last:
+                moves.setdefault(i, []).append(r)
+        return all(_clear(np.vstack([bodies[r] for r in rs]), a[list(i)], b[list(i)], PATH_M) for i, rs in moves.items())
 
     def command(self, arb, bp, bq, Q, legs=None) -> dict:
         """One plan of every group (the plain arbiter's; at most its max_rows): the legs at the stance's targets (or
@@ -370,13 +465,13 @@ def catch(W, i: int = R.CATCHER) -> tuple[dict | None, dict]:
     """The catch of the ball in flight (its true state) in world W by robot i (in its stance, at its ready pose): its
     low-level plan (Planner.command) or None, and what was planned (t: s from now to the catch, pt, T; or why not)."""
     P = planner()
-    p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()
-    cross = BL.fly_to_x(p, v, w, x_stop=F.ZONE_X)
-    swing = None if cross is None else (swing_for(cross[1][1], cross[1][2]), cross[0])
     arb = W.team.arbs[i]
     bp, bq = base(W, i)
     q29 = arb.target()
-    got = P.plan(p, v, w, bp, bq, q29, swing)
+    tr = BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=bp[0] - 0.2, h=0.002)
+    cross = crossing(tr, F.ZONE_X)
+    swing = None if cross is None else (swing_for(cross[1], cross[2]), cross[0])
+    got = P.plan(tr, bp, bq, q29, swing)
     if got is None:
         return None, {"why": P.why}
     cmd = P.command(arb, bp, bq, minjerk_rows(q29[UPPER], got["q17"], got["T"]))
@@ -406,11 +501,87 @@ def to_crouch(W, i: int = R.CATCHER) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------- calibration
-def calibrate(workers: int = 4):
-    """catcher.npz (python3 calibrate.py catcher [WORKERS]): the swings' bat sweep and the glove envelope."""
-    out = {**sweep(), **envelope(workers)}
+PARTS = {"sweep": ("targets", "swing", "t", "knob", "tip"), "envelope": ("pockets", "q17"),
+         "table": ("table_q", "table_ok")}   # catcher.npz's parts and their arrays
+
+
+def calibrate(workers: int = 4, parts=tuple(PARTS)):
+    """catcher.npz (python3 calibrate.py catcher [WORKERS] [sweep] [envelope] [table]): those parts measured anew (all
+    by default; the table after the envelope: its seeds), the others kept. After swings.json changes: the sweep; after
+    the catcher's stance or ready pose: the envelope and the table."""
+    out = {}
+    if os.path.exists(PATH):
+        with np.load(PATH) as z:
+            out = {k: z[k] for k in z.files}
+    for part in [p for p in PARTS if p in parts]:
+        out.update(sweep() if part == "sweep" else envelope(workers) if part == "envelope" else table(workers))
+        save(out)
+
+
+def save(out: dict):
+    global _DATA
     np.savez_compressed(PATH, **out)
-    print("catcher.npz", {k: v.shape for k, v in out.items()}, f"{os.path.getsize(PATH) / 1e6:.2f} MB")
+    _DATA = None
+    print("catcher.npz", {k: v.shape for k, v in out.items()}, f"{os.path.getsize(PATH) / 1e6:.2f} MB", flush=True)
+
+
+def grid() -> np.ndarray:
+    """The IK table's voxels' centres (nx, ny, nz, 3) in the pelvis's frame."""
+    lo, hi = (np.asarray(b, float) for b in TABLE_BOX)
+    n = np.round((hi - lo) / TABLE_M).astype(int) + 1
+    return np.stack(np.meshgrid(*[lo[k] + TABLE_M * np.arange(n[k]) for k in range(3)], indexing="ij"), axis=-1)
+
+
+_TABLE: dict = {}
+
+
+def table(workers: int = 4, part: int = 0, parts: int = 1) -> dict:
+    """The IK table (the planner's lookup): the catcher placed as at a pitch (b9.catcher_match: its pelvis and its
+    ready targets as measured), every voxel of the grid within REACH_NEAR of the envelope's pockets solved for each
+    opening of FACE_EL as the study's planner solved a catch point (Planner.seeded: the ready pose and SEEDS library
+    seeds); solved if within IK_TAKE. part of parts (an array's job): the cells c % parts == part only, as
+    {"cells", "q", "ok"} (table_merge); else the table's arrays."""
+    import multiprocessing as mp
+    import b9
+    W = b9.catcher_match().W
+    bp, bq = base(W)
+    _TABLE.update(P=planner(), bp=bp, bq=bq, q29=W.team.arbs[R.CATCHER].target(), yaw=yaw_of(bq))
+    C = grid().reshape(-1, 3)
+    D = data()
+    near = np.concatenate([np.sqrt(((C[i:i + 500, None] - D.pockets[None]) ** 2).sum(-1)).min(axis=1)
+                           for i in range(0, len(C), 500)]) <= REACH_NEAR
+    cells = [c for c in np.flatnonzero(np.repeat(near, len(FACE_EL))) if c % parts == part]
+    t0 = time.time()
+    with mp.get_context("fork").Pool(workers) as pool:
+        res = pool.map(_table_cell, cells, chunksize=16)
+    q = np.array([r[0] for r in res], np.float16).reshape(-1, 17)
+    ok = np.array([r[1] for r in res], bool)
+    print(f"table: {int(ok.sum())} of {len(cells)} cells solved, {time.time() - t0:.0f} s", flush=True)
+    got = {"cells": np.array(cells, np.int64), "q": q, "ok": ok}
+    return got if parts > 1 else table_arrays([got])
+
+
+def _table_cell(c: int):
+    """One cell (voxel * len(FACE_EL) + opening) of the table: (its 17 upper joints, solved)."""
+    s = _TABLE
+    v, f = divmod(int(c), len(FACE_EL))
+    Rz, e = rot_z(s["yaw"]), math.radians(FACE_EL[f])
+    target = s["bp"] + Rz @ grid().reshape(-1, 3)[v]
+    got = s["P"].seeded(target, Rz @ np.array([math.cos(e), 0.0, math.sin(e)]), s["bp"], s["bq"], s["q29"], s["yaw"])
+    if got is None:
+        return np.zeros(17), False
+    return got[0][UPPER], bool(got[1] <= IK_TAKE[0] and got[2] <= IK_TAKE[1])
+
+
+def table_arrays(parts: list) -> dict:
+    """The table's arrays from its parts ({"cells", "q", "ok"}): table_q (nx, ny, nz, faces, 17; float16, zero where
+    unsolved), table_ok (nx, ny, nz, faces)."""
+    shape = grid().shape[:3] + (len(FACE_EL),)
+    Q, ok = np.zeros((int(np.prod(shape)), 17), np.float16), np.zeros(int(np.prod(shape)), bool)
+    for p in parts:
+        Q[p["cells"]] = np.where(p["ok"][:, None], p["q"], 0.0)
+        ok[p["cells"]] = p["ok"]
+    return {"table_q": Q.reshape(shape + (17,)), "table_ok": ok.reshape(shape)}
 
 
 def sweep() -> dict:

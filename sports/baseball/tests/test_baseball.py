@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from core.episode import load_plugin
 from core.sport import MatchConfig, Refused
@@ -708,26 +709,41 @@ def test_fielder_on_ball():
     assert referee.fielder_on_ball(path, {2: (1.0, 2.0, 1.0)}) is None
 
 
-def test_catcher_plans_clear_of_the_swing():
-    """The scripted catcher's planner (catching.py) for a middle strike at 9.25 m/s: a catch point in the air within the
-    glove's reach (the envelope), clear of the platform's swing at that pitch (its bat's sweep up to the contact, and
-    the glove's move against the swing timed to the crossing), the IK on it; a point inside that sweep is refused."""
+def test_catcher_plans_clear_of_the_swing(monkeypatch):
+    """The scripted catcher's planner (catching.py) for a middle strike at 9.25 m/s: a catch point in the air whose
+    voxel the IK table has solved, clear of the platform's swing at that pitch (its bat's sweep up to the contact, and
+    the glove's move against the swing timed to the crossing), the pocket there; no IK at play (the table's: a
+    real-time world's step never waits for an IK); a point inside that sweep is refused."""
     import catching
     p, v = np.asarray(b9.RELEASE, float), b9.machine(9.25, (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI)))
     st = R.STANDS["catcher"]
     bp, bq, q29 = np.array([*F.CATCHER[:2], st["z"]]), np.asarray(st["tilt"], float), np.r_[st["legs"], R.CATCHER_READY]
-    t_cross, cross, _ = catching.BL.fly_to_x(p, v, x_stop=F.ZONE_X)
-    sid = catching.swing_for(cross[1], cross[2])
+    tr = catching.BL.track(p, v, np.zeros(3), x_end=bp[0] - 0.2, h=0.002)
+    t_cross, y, z = catching.crossing(tr, F.ZONE_X)
+    sid = catching.swing_for(y, z)
     P = catching.planner()
-    got = P.plan(p, v, np.zeros(3), bp, bq, q29, (sid, t_cross))
+    monkeypatch.setattr(P.K, "solve", lambda *a, **kw: pytest.fail("an IK at play"))
+    got = P.plan(tr, bp, bq, q29, (sid, t_cross))
     assert got is not None, P.why
     pt = got["pt"]
     assert pt[2] >= catching.Z_FLOOR and got["err"] <= catching.IK_TAKE[0] and got["t"] > t_cross
-    assert np.linalg.norm(catching.data().pockets - (pt - bp), axis=1).min() <= catching.REACH_NEAR   # (facing +x)
+    assert P.reachable((pt - bp)[None])[0]                                                 # (facing +x)
     assert catching.clear_of_sweep(sid, pt)[0] and P.path_clear(got["q17"], got["T"], bp, bq, q29, sid, t_cross)
     t, knob, tip = catching.data().swings[sid]
     j = int(np.argmin(np.abs(t)))                                   # the bat at the contact: its barrel
     assert not catching.clear_of_sweep(sid, knob[j] + 0.8 * (tip[j] - knob[j]))[0]
+
+
+def test_placing_takes_no_steps(monkeypatch):
+    """A pitch's placing (Match.reset) puts the held stances in their settled state (robots.SETTLED) without a world
+    step (frozen-time steps stalled the real-time world 3-4.5 s at every pitch); every held stance has its entry."""
+    m = match(DUEL)
+    steps = []
+    orig = World.step
+    monkeypatch.setattr(World, "step", lambda self, *a, **kw: steps.append(1) or orig(self, *a, **kw))
+    m.reset()
+    assert not steps
+    assert {f"{n}/{c}" for n in ("batter", "pitcher", "catcher") for c in ("open", "plain")} <= set(R.SETTLED)
 
 
 def test_fall_is_weight_on_the_body_not_a_graze():

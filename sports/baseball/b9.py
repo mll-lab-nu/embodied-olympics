@@ -15,6 +15,7 @@ The fielding (reported, `fielding`), each on the platform's acts by a fielder at
 And the scripted catcher (catching.py) against the platform's pitches with the match's scatter at the zone's 9 points:
 per speed the share of strikes held 1 s after the catch without a fall, and touching the bat (`catcher_share`).
     python3 b9.py pitches|swings|scatter|fielding|catcher [N]
+    python3 b9.py catcher N PART PARTS OUT.json   # an array's part of the catcher's trials
 """
 from __future__ import annotations
 
@@ -407,6 +408,11 @@ def throw_share(n: int = 24, start: int = 0) -> tuple[float, list]:
         w.team.place(R.FIELDERS[0], bag[0], bag[1], math.atan2(frm[1] - bag[1], frm[0] - bag[0]))
         w.hands.give(i, "glove")
         _run(m, 120, {})
+        for _ in range(300):                         # still first, as the scripted team throws (scripted.THROW_STILL:
+            if math.hypot(*w.team.vel(i)) <= scripted.THROW_STILL[0] and \
+                    abs(w.team.turn_rate(i)) <= scripted.THROW_STILL[1]:   # the set-up's arms on the move went over
+                break                                                      # the power cap)
+            m.step()
         frm = np.asarray(w.team.pos(i), float)
         thr = team.throw_for(tuple(frm), tuple(to), w.team.heading(i), speed)
         if thr is None:
@@ -497,8 +503,9 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
     """One pitch at `speed` aimed at `target` (y, z at the zone's plane) in a copy of `base` (catcher_match) with the
     match's release scatter (D9: the pitching side's stream seeded by `draw`), the scripted catcher catching it
     (scripted.Team.catch: catching.py): where it crossed (a strike: field.in_zone), whether the catcher caught it,
-    still held it CATCHER_FOLLOW_S[0] after, fell by CATCHER_FOLLOW_S[1], and whether its body (hulls and glove) touched
-    the bat of the platform's swing at the pitch (catching.swing_for its crossing) timed to that crossing before it."""
+    still held it CATCHER_FOLLOW_S[0] after, fell by CATCHER_FOLLOW_S[1], its power (peak, 1 s mean), and whether its
+    body (hulls and glove) touched the bat of the platform's swing at the pitch (catching.swing_for its crossing) timed
+    to that crossing before it."""
     import copy
     import catching
     import skills
@@ -514,7 +521,7 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
     hull, bodies = catching.world_hull(W), []
     out = {"speed": speed, "target": [round(float(x), 3) for x in target], "draw": draw, "caught": False, "held": False,
            "fell": False, "hit_bat": False, "strike": False, "cross": None}
-    prev, cross, caught = W.ball_pos(), None, None
+    prev, cross, caught, power = W.ball_pos(), None, None, (0.0, 0.0)
     for k in range(CATCHER_STEPS):
         m.step()
         p = W.ball_pos()
@@ -526,6 +533,7 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
                 bodies.append((k, hull.points(W.data)))
         prev = p
         out["fell"] = out["fell"] or W.fallen(R.CATCHER) or W.down(R.CATCHER)
+        power = (max(power[0], float(W.power[R.CATCHER])), max(power[1], float(W.power_1s()[R.CATCHER])))
         if caught is None and any(e["ev"] == "catch" and e["robot"] == R.CATCHER for e in W.events):
             caught = k
         if caught is not None and k - caught == round(CATCHER_FOLLOW_S[0] / DT):
@@ -538,6 +546,7 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
         out.update(strike=bool(F.in_zone(cross[1], cross[2], BL.RADIUS)), cross=[round(float(x), 3) for x in cross[1:]],
                    hit_bat=any(catching.bat_gap(sid, (kb - cross[0]) * DT, B) <= catching.TOUCH_M for kb, B in bodies))
     out["caught"] = caught is not None
+    out["power_w"] = [round(x, 1) for x in power]          # the catcher's peak and largest 1 s mean (W.meter_power)
     return out
 
 
@@ -580,8 +589,17 @@ if __name__ == "__main__":
             share, res = f(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
             print(name, round(share, 3), res)
         sys.exit()
-    if what == "catcher":
-        rates, res = catcher_share(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    if what == "catcher":                       # catcher N [PART PARTS OUT.json]: an array's part, its trials
+        n = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+        if len(sys.argv) > 5:
+            import json
+            part, parts, base = int(sys.argv[3]), int(sys.argv[4]), catcher_match()
+            res = [catcher_pitch(base, s, spot, draw) for k, (s, spot, draw) in enumerate(catcher_trials(n))
+                   if k % parts == part]
+            with open(sys.argv[5], "w") as f:
+                json.dump(res, f)
+            sys.exit()
+        rates, res = catcher_share(n)
         print("catcher (strikes)", rates)
         sys.exit()
     if what == "scatter":

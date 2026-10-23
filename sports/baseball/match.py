@@ -198,7 +198,8 @@ class Baseball(MatchBase):
 
     # ------------------------------------------------------------------ placing (frozen time)
     def reset(self):
-        """The next pitch: the robots placed (module docstring), standing ready in frozen time (World.stand_ready)."""
+        """The next pitch: the robots placed (module docstring), the held stances settled at once (World.stand_ready:
+        no steps, so a pitch's placing never stalls the real-time world)."""
         W, g = self.W, self.game
         self.take_logs()
         want = {rid: b for b, rid in enumerate(g.bases(), 1) if rid is not None}

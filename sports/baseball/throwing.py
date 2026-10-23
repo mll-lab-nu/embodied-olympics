@@ -94,22 +94,28 @@ def motion(base: list, swing_row: int, scale: float, tilt: float, yaw: float) ->
     return Q
 
 
+_STACKED: dict = {}
+
+
+def stacked(T: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Table T's safe releases (safe) as one array of rows, cell by cell, and each row's cell (cached per table)."""
+    got = _STACKED.get(id(T))
+    if got is None or got[0] is not T:
+        rows = [np.asarray(c["samples"], float).reshape(-1, COLUMNS[T["side"]])[safe(c, T["side"])] for c in T["cells"]]
+        got = _STACKED[id(T)] = (T, np.vstack(rows), np.repeat(np.arange(len(rows)), [len(r) for r in rows]))
+    return got[1], got[2]
+
+
 def choose(speed: float, elevation: float, azimuth: float, T: dict) -> dict:
     """Table T's cell and physics step whose release is nearest to (speed, elevation, azimuth: deg from the robot's
     facing), and soonest (SOON_W), of the safe ones (safe): {scale, tilt, yaw, n (physics steps from the motion's
     first row), speed, elevation, azimuth, at (the release point: forward, left of the pelvis, height), spin (rad/s:
     forward, left, up)}."""
-    best = None
-    for c in T["cells"]:
-        S = np.asarray(c["samples"], float).reshape(-1, COLUMNS[T["side"]])[safe(c, T["side"])]
-        if not len(S):
-            continue
-        err = ((S[:, 1] - speed) / SPEED_W) ** 2 + ((S[:, 2] - elevation) / ELEV_W) ** 2 + \
-            ((S[:, 3] - azimuth) / AZ_W) ** 2 + SOON_W[T["side"]] * S[:, 0] / (SUB * 100)
-        j = int(np.argmin(err))
-        if best is None or err[j] < best[0]:
-            best = (float(err[j]), c, S[j])
-    _, c, s = best
+    S, cell = stacked(T)
+    err = ((S[:, 1] - speed) / SPEED_W) ** 2 + ((S[:, 2] - elevation) / ELEV_W) ** 2 + \
+        ((S[:, 3] - azimuth) / AZ_W) ** 2 + SOON_W[T["side"]] * S[:, 0] / (SUB * 100)
+    j = int(np.argmin(err))                       # (the first cell's first of the nearest: as cell by cell)
+    c, s = T["cells"][cell[j]], S[j]
     return {"scale": c["scale"], "tilt": c["tilt"], "yaw": c["yaw"], "n": int(s[0]), "speed": float(s[1]),
             "elevation": float(s[2]), "azimuth": float(s[3]), "at": [float(x) for x in s[4:7]],
             "spin": [float(x) for x in s[8:11]]}
@@ -187,6 +193,21 @@ def _crossings(xy, facing: float, table: dict) -> dict:
 
 
 _CROSS: dict = {}
+CROSS_NEAR = (0.01, 0.002)                        # m, rad: a pitcher this near a pose already flown reuses its crossings
+
+
+def crossings_at(pitcher_xy, facing: float) -> dict:
+    """The pitcher's table's releases' crossings (_crossings) for a pitcher at pitcher_xy facing `facing`: those of a
+    pose within CROSS_NEAR already flown (2 s of flights: World placing puts the pitcher at its settled pose each
+    pitch; scripted.Team flies it before the match), else flown now."""
+    T = TABLES["hand"]
+    for (x, y, f, t), X in _CROSS.items():
+        if t == id(T) and max(abs(x - pitcher_xy[0]), abs(y - pitcher_xy[1])) <= CROSS_NEAR[0] and \
+                abs(f - facing) <= CROSS_NEAR[1]:
+            return X
+    key = (float(pitcher_xy[0]), float(pitcher_xy[1]), float(facing), id(T))
+    X = _CROSS[key] = _crossings(pitcher_xy, facing, T)
+    return X
 
 
 def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5):
@@ -194,10 +215,7 @@ def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5
     thrown by a pitcher at pitcher_xy facing `facing` (each release's flight: _crossings, cached by pose): (elevation,
     azimuth (rad), cell, miss (m)): a request plan() makes exactly."""
     T = TABLES["hand"]
-    key = (round(pitcher_xy[0], 2), round(pitcher_xy[1], 2), round(facing, 3), id(T))
-    if key not in _CROSS:
-        _CROSS[key] = _crossings(pitcher_xy, facing, T)
-    X = _CROSS[key]
+    X = crossings_at(pitcher_xy, facing)
     d = np.hypot(X["cross"][:, 0] - target[0], X["cross"][:, 1] - target[1])
     d[np.abs(X["speed"] - speed) > band] = np.inf
     j = int(np.argmin(d))

@@ -40,37 +40,48 @@ def aero(v: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return f, -INERTIA / SPIN_TAU * w
 
 
+def _accel(vx, vy, vz, wx, wy, wz) -> tuple[float, float, float]:
+    """The ball's acceleration (gravity and aero's force over MASS) at velocity v and spin w, in floats (the flight
+    predictions below: numpy on 3-vectors made them 15 ms each)."""
+    sp, wm = math.sqrt(vx * vx + vy * vy + vz * vz), math.sqrt(wx * wx + wy * wy + wz * wz)
+    k = -K_DRAG * sp / MASS
+    ax, ay, az = k * vx, k * vy, k * vz - 9.81
+    if sp > 1e-9 and wm > 1e-9:
+        s = RADIUS * wm / sp
+        k = K_LIFT * (1.5 * s if s < 0.1 else 0.09 + 0.6 * s) * sp / wm / MASS
+        ax, ay, az = ax + k * (wy * vz - wz * vy), ay + k * (wz * vx - wx * vz), az + k * (wx * vy - wy * vx)
+    return ax, ay, az
+
+
 def fly_to_x(p, v, w=(0.0, 0.0, 0.0), x_stop: float = 0.0, h: float = 0.001, t_max: float = 3.0):
     """The ball's flight (gravity, drag, lift; the spin decaying) from p with velocity v and spin w until its x falls
     to x_stop: (time, position, velocity) there, linearly interpolated; None if it lands first or takes longer."""
-    p, v, w = (np.array(x, float) for x in (p, v, w))
-    g = np.array([0.0, 0.0, -9.81])
-    t = 0.0
+    (x, y, z), (vx, vy, vz), (wx, wy, wz) = (map(float, u) for u in (p, v, w))
+    decay, hh, t = math.exp(-h / SPIN_TAU), 0.5 * h * h, 0.0
     while t < t_max:
-        f, _ = aero(v, w)
-        a = g + f / MASS
-        p1, v1 = p + h * v + 0.5 * h * h * a, v + h * a
-        if p1[0] <= x_stop < p[0]:
-            s = (p[0] - x_stop) / (p[0] - p1[0])
-            return t + s * h, p + s * (p1 - p), v + s * (v1 - v)
-        if p1[2] < RADIUS:
+        ax, ay, az = _accel(vx, vy, vz, wx, wy, wz)
+        x1, y1, z1 = x + h * vx + hh * ax, y + h * vy + hh * ay, z + h * vz + hh * az
+        if x1 <= x_stop < x:
+            s = (x - x_stop) / (x - x1)
+            return (t + s * h, np.array([x + s * (x1 - x), y + s * (y1 - y), z + s * (z1 - z)]),
+                    np.array([vx + s * h * ax, vy + s * h * ay, vz + s * h * az]))
+        if z1 < RADIUS:
             return None
-        p, v, t = p1, v1, t + h
-        w = w * math.exp(-h / SPIN_TAU)
+        x, y, z, vx, vy, vz, t = x1, y1, z1, vx + h * ax, vy + h * ay, vz + h * az, t + h
+        wx, wy, wz = wx * decay, wy * decay, wz * decay
     return None
 
 
 def track(p, v, w=(0.0, 0.0, 0.0), x_end: float = -0.5, h: float = 0.002, t_max: float = 2.0) -> np.ndarray:
     """The ball's predicted flight (gravity, drag, lift) from p with velocity v and spin w until its x is below x_end
     or it lands: rows [tau, x, y, z]."""
-    p, v, w = (np.array(x, float) for x in (p, v, w))
-    g = np.array([0.0, 0.0, -9.81])
-    out, t = [(0.0, *p)], 0.0
-    while t < t_max and p[0] > x_end and p[2] > RADIUS:
-        f, _ = aero(v, w)
-        a = g + f / MASS
-        p, v, t = p + h * v + 0.5 * h * h * a, v + h * a, t + h
-        out.append((t, *p))
+    (x, y, z), (vx, vy, vz), (wx, wy, wz) = (map(float, u) for u in (p, v, w))
+    out, t, hh = [(0.0, x, y, z)], 0.0, 0.5 * h * h
+    while t < t_max and x > x_end and z > RADIUS:
+        ax, ay, az = _accel(vx, vy, vz, wx, wy, wz)
+        x, y, z = x + h * vx + hh * ax, y + h * vy + hh * ay, z + h * vz + hh * az
+        vx, vy, vz, t = vx + h * ax, vy + h * ay, vz + h * az, t + h
+        out.append((t, x, y, z))
     return np.asarray(out)
 
 
