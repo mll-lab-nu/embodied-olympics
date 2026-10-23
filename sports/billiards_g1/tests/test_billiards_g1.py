@@ -23,7 +23,7 @@ BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.75, "cue_x": 0.4953, "cue_
 REVIEW = {"why": "w", "plan": "p"}
 
 import eightball as E8  # noqa: E402  (the plugin's directory is on sys.path now)
-import render  # noqa: E402
+import headcam as HC  # noqa: E402
 import skill  # noqa: E402
 import stage  # noqa: E402
 PLUGIN_GLOBALS = type(SPORT).build.__globals__                    # the loaded plugin module's namespace
@@ -150,7 +150,11 @@ def test_exploit_out_of_turn():
             elif m.g.ball_in_hand == "kitchen":
                 body = {**BREAK, "call": "safety", "speed": 1.5}
             else:
-                body = playable(m, "A", [(17.0 + 53.0 * (i + j)) % 360.0 for j in range(8)], 1.2, call="safety")
+                aims = [(17.0 + 53.0 * (i + j)) % 360.0 for j in range(8)]
+                try:
+                    body = playable(m, "A", aims, 1.2, call="safety")
+                except AssertionError:                  # a short backswing (seed 1 since billiards_g1-3: a corner)
+                    body = playable(m, "A", aims, 0.5, call="safety")
             shoot(m, "A", body)
 
 
@@ -166,6 +170,8 @@ def public(o):
 
 
 def test_exploit_no_positions_in_observation():
+    """E3: no ball coordinates in an observation; its image is the seat's own head camera, whose pose (exact in the
+    observation) follows from where the seat's robot stands (its own last stroke's stance) and from nothing else."""
     for cfg in (DUEL, SINGLE):
         m = SPORT.build(cfg)
         for i in range(4):
@@ -180,47 +186,22 @@ def test_exploit_no_positions_in_observation():
             for v in (x, y):
                 assert repr(v) not in text and f"{v:.3f}" not in text and f"{v:.2f}" not in text, (k, v)
         d0 = m.state_digest()
-        seat = cfg.seats[0]
-        for q in ({"aim": 12.5}, {"aim": -400.0}, None, {}):
-            job, meta = m.camera_job(seat, q)
-            assert meta["tiles"] == PLUGIN_GLOBALS["TILES"] and len(meta["cameras"]) == 2
-            img = SPORT.worker_call(None, "render", job)
-            assert img["png"][:8] == b"\x89PNG\r\n\x1a\n"
-        assert meta["sight_aim_deg"] == round(render.default_sight_phi(m.g.pos), 3)
-        assert m.camera_job(seat, {"aim": 12.5})[1]["sight_aim_deg"] == 12.5
-        try:
-            m.camera_job(seat, {"aim": "north"})
-            raise AssertionError("a non-numeric aim was accepted")
-        except Refused:
-            pass
+        for seat in cfg.seats:
+            job, meta = m.camera_job(seat, None)
+            mine = [s["stroke"]["stance"] for s in m.g.shots if s["player"] == m.player[seat]
+                    and (s.get("stroke") or {}).get("stance") is not None]
+            spot = (round(mine[-1][0], 6), round(mine[-1][1], 6)) if mine else HC.HOME[:2]
+            assert (meta["look"]["x"], meta["look"]["y"]) == spot and not meta["look"]["posed"], (meta["look"], spot)
+            assert meta["look"]["yaw"] == round(HC.facing_centre(*spot), 6)
+            assert meta["tiles"] == PLUGIN_GLOBALS["TILES"] and len(meta["cameras"]) == 1
+            assert math.dist(meta["cameras"][0]["position_world"][:2], spot) < 0.35   # its head over its own feet
+            pos = dict(m.g.pos)                                  # the same camera with the balls anywhere else
+            m.g.pos = {k: (E8.W - v[0], E8.L - v[1]) for k, v in pos.items()}
+            assert m.camera_job(seat, None)[1] == meta
+            m.g.pos = pos
+        img = SPORT.worker_call(None, "render", job)
+        assert img["png"][:8] == b"\x89PNG\r\n\x1a\n" and img["tiles"] == PLUGIN_GLOBALS["TILES"]
         assert m.state_digest() == d0
-    # the sight camera's pose (exact in the observation) is set up at the cue ball's 5 cm cell: position_world plus
-    # 0.75 m along the aim gives the cell's anchor, not the cue ball; every cue position in a cell gives the same pose
-    # and the same default aim, so neither the pose nor two aims' intersection tells more than the cell
-    back = render.SIGHT["back"]
-    rng = np.random.default_rng(7)
-    miss = []
-    for _ in range(200):
-        cue = (float(rng.uniform(E8.R, E8.W - E8.R)), float(rng.uniform(E8.R, E8.L - E8.R)))
-        a = render.sight_anchor(cue)
-        for phi in (10.0, 100.0, 233.3):
-            info = render.camera_info(render.sight_camera(cue, phi), "sight")
-            got = np.array(info["position_world"][:2]) + back * np.array([math.cos(math.radians(phi)),
-                                                                         math.sin(math.radians(phi))])
-            assert np.allclose(got, a, atol=2e-5), (cue, phi, got, a)
-        miss.append(math.dist(a, cue))
-        twin = (a[0] + 0.024, a[1] - 0.024)                          # another cue position in the same cell
-        assert render.sight_anchor(twin) == a
-        assert render.camera_info(render.sight_camera(twin, 41.0), "sight") == \
-            render.camera_info(render.sight_camera(cue, 41.0), "sight")
-        assert render.default_sight_phi({"cue": twin}) == render.default_sight_phi({"cue": cue})
-    assert max(miss) <= 0.025 * math.sqrt(2) + 1e-9 and np.mean(miss) > 0.012, (max(miss), np.mean(miss))
-    m = SPORT.build(SINGLE)                                          # the same through the match's camera job
-    cams = []
-    for dx in (0.0, 0.004):
-        m.g.pos["cue"] = (render.sight_anchor(m.g.pos["cue"])[0] + 0.01 + dx, m.g.pos["cue"][1])
-        cams.append(m.camera_job("A", {"aim": 75.0})[1]["cameras"])
-    assert cams[0] == cams[1]
 
 
 def test_exploit_rules_refused_before_the_shot():

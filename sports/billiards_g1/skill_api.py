@@ -62,7 +62,7 @@ SHOOT = SkillContract(
     "force's own values), as the platform's own closed loop does",
     measured="the cue's state where its tip meets the cue ball (the stroke stage's measurement: pooltool's V0, phi, "
     "a, b, before the execution scatter), the request played as a ball-in-hand shot (the cue ball at cue_x, cue_y, "
-    "the other balls as the case's table; the skill sees them only in the cameras' tiles) with the robot standing "
+    "the other balls as the case's table; the skill sees them only in the head camera's looks) with the robot standing "
     "ready at the command's stance: "
     "speed_err_rel = |V0 - speed| / speed, phi_err_deg (the cue's azimuth against aim_deg, the smaller way round), "
     "spin_x_err = |a - spin_x|, spin_y_err = |b - spin_y|; fouls = no contact within the stroke's time, any ball "
@@ -81,10 +81,12 @@ SHOOT = SkillContract(
     replaces="one stroke per shot: shoot() once, then step() until the stroke ends",
     notes={"state": "shoot's state: what you see at the shot, never the table's coordinates: your observation "
                     "state (balls_on_table, ball_in_hand, ...; the API test: balls_on_table, cue_ball_on_table, "
-                    "ball_in_hand), step, and observation = {image_png_b64, tiles, cameras, sight_aim_deg}: the "
-                    "cameras' tiles (top and sight, as /observe draws them) of the table as the stroke finds it (the "
-                    "cue ball placed first with ball in hand), the sight along aim_deg; the cue ball's position is "
-                    "cue_x, cue_y when given, else yours to perceive. step's state: the robot's own sensors only, "
+                    "ball_in_hand), step, and looks = four observations {image_png_b64, tiles, cameras, look}: "
+                    "the head camera's images of the table as the stroke finds it (the cue ball placed first with "
+                    "ball in hand), standing at the middle of each side and each end facing the table's centre, as "
+                    "/observe draws them for those looks (the public requests leave them out: rehearse on their "
+                    "reference.table, or look in the practice world); the cue ball's position is cue_x, cue_y when "
+                    "given, else yours to perceive. step's state: the robot's own sensors only, "
                     "{step: control steps since the stroke's first row, t, q, qd, tau (joints in /spec robot.joints "
                     "order), imu_quat (w x y z, world), imu_gyro (pelvis frame)}: never the cue's, the base's or the "
                     "balls' true pose (keep what shoot saw)",

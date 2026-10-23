@@ -1,20 +1,14 @@
-"""Cameras and a small pinhole renderer for the billiards table (PIL; no GPU, no OpenGL).
+"""billiards' pinhole renderer of the table seen from above (PIL; no GPU, no OpenGL), for spectators only since
+billiards_g1-3: the broadcast helper (tools/olympiad/broadcast/billiards_helper.py: render, top_camera, its drawing
+helpers) and duel_core.render_video (a top-view replay video). The players see the table only through the G1's head
+camera (headcam.py).
 
-Two cameras per decision point:
-  * top:   fixed, 2.6 m above the table centre looking straight down (image right = +y world, image down = +x world);
-  * sight: a player's sighting view along an aim direction phi (the cue stick is drawn along phi through the cue
-           ball), eye 0.75 m behind the sight anchor and 0.32 m above the cloth, looking at the cloth 1.0 m ahead of
-           it. The sight anchor is the cue ball's position rounded to a 5 cm grid (sight_anchor; billiards-3), not the
-           cue ball itself: the camera's pose, which the observation states exactly, then tells only the 5 cm cell
-           the cue ball lies in (before, position_world + 0.75 (cos phi, sin phi) was the cue ball's exact position:
-           an oracle beside the images). The cue ball is drawn where it is, within about 3.5 cm of the view's axis.
-Both are ideal pinhole cameras (OpenCV convention: x right, y down, z forward); `camera_info()` gives the poses and
-intrinsics exactly as used here. Balls are drawn as the projected spheres (their silhouettes), so a ball's image
-centre is the projection of its centre (x, y, R) up to a fraction of a pixel.
+top: fixed, 2.6 m above the table centre looking straight down (image right = +y world, image down = +x world); an
+ideal pinhole camera (OpenCV convention: x right, y down, z forward). Balls are drawn as the projected spheres (their
+silhouettes), so a ball's image centre is the projection of its centre (x, y, R) up to a fraction of a pixel.
 """
 from __future__ import annotations
 
-import io
 import math
 
 import numpy as np
@@ -24,7 +18,6 @@ from eightball import L, POCKETS, R, W, TABLE
 
 SS = 2                                     # supersampling
 TOP = {"name": "top", "size": (1120, 640), "f": 1150.0, "pos": (W / 2, L / 2, 2.6)}
-SIGHT = {"name": "sight", "size": (960, 540), "f": 620.0, "back": 0.75, "height": 0.32, "ahead": 1.0, "grid": 0.05}
 BALL_RGB = {"cue": (245, 243, 232), "1": (250, 200, 20), "2": (30, 70, 210), "3": (215, 30, 30), "4": (110, 40, 160),
             "5": (255, 120, 20), "6": (20, 140, 40), "7": (120, 20, 30), "8": (15, 15, 15)}
 BALL_RGB.update({str(i + 8): BALL_RGB[str(i)] for i in range(1, 8)})     # stripes 9-15: the colours of 1-7
@@ -49,34 +42,6 @@ def _font(px: int):
 def top_camera():
     Rwc = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])   # rows: camera x, y, z axes in world
     return np.array(TOP["pos"], dtype=float), Rwc, TOP["f"], TOP["size"]
-
-
-def sight_anchor(cue_xy) -> tuple:
-    """Where the sighting view is set up: the cue ball's position rounded to the SIGHT["grid"] (5 cm), so the camera
-    pose holds no more than the cell of the cue ball (every cue position in a cell gives the same pose)."""
-    g = SIGHT["grid"]
-    return (round(float(cue_xy[0]) / g) * g, round(float(cue_xy[1]) / g) * g)
-
-
-def sight_camera(cue_xy, phi_deg):
-    d = np.array([math.cos(math.radians(phi_deg)), math.sin(math.radians(phi_deg)), 0.0])
-    a = sight_anchor(cue_xy)
-    c = np.array([a[0], a[1], R])
-    eye = c - SIGHT["back"] * d + np.array([0.0, 0.0, SIGHT["height"] - R])
-    tgt = c + SIGHT["ahead"] * d; tgt[2] = 0.0
-    z = tgt - eye; z /= np.linalg.norm(z)
-    x = np.cross(z, np.array([0.0, 0.0, 1.0])); x /= np.linalg.norm(x)
-    y = np.cross(z, x)
-    return eye, np.stack([x, y, z]), SIGHT["f"], SIGHT["size"]
-
-
-def camera_info(cam, label: str) -> dict:
-    pos, Rwc, f, (w, h) = cam
-    return {"name": label, "position_world": [round(float(v), 5) for v in pos],
-            "R_world_to_camera": [[round(float(v), 6) for v in row] for row in Rwc],
-            "convention": "pinhole, OpenCV axes: camera x = image right, y = image down, z = viewing direction; "
-                          "p_cam = R_world_to_camera @ (p_world - position_world); u = fx*x/z + cx, v = fy*y/z + cy",
-            "image_px": [w, h], "fx": f, "fy": f, "cx": w / 2, "cy": h / 2}
 
 
 class _Proj:
@@ -188,35 +153,6 @@ def render(cam, pos: dict, stick_phi: float | None = None, label: str = "") -> I
         d2 = ImageDraw.Draw(img)
         d2.text((8, 6), label, fill=(255, 255, 255), font=_font(16))
     return img
-
-
-def default_sight_phi(pos: dict) -> float:
-    """Sighting direction when none is asked for: from the sight anchor (the cue ball's 5 cm cell, sight_anchor)
-    towards the table centre (or +y); from the anchor, not the cue ball, so the default direction tells no more than
-    the camera pose."""
-    if "cue" not in pos:
-        return 90.0
-    c = np.array(sight_anchor(pos["cue"])); t = np.array([W / 2, L / 2]) - c
-    if np.linalg.norm(t) < 0.15:
-        return 90.0
-    return math.degrees(math.atan2(t[1], t[0])) % 360.0
-
-
-def png(img: Image.Image) -> bytes:
-    b = io.BytesIO(); img.save(b, format="PNG"); return b.getvalue()
-
-
-def views(pos: dict, phi: float, eye_xy=None) -> dict:
-    """Top and sighting views. With the cue ball off the table (ball in hand after a scratch) there is no stick and
-    the sighting view looks from `eye_xy` (default: the head spot)."""
-    from eightball import HEAD_SPOT
-    c = pos.get("cue") or eye_xy or HEAD_SPOT
-    stick = phi if "cue" in pos else None
-    top = render(top_camera(), pos, stick_phi=stick, label="top view (image right = +y, image down = +x)")
-    lab = f"sighting view along aim {phi:.2f} deg" + ("" if "cue" in pos else " (cue ball in hand: from the head spot)")
-    sight = render(sight_camera(c, phi), pos, stick_phi=stick, label=lab)
-    return {"top": png(top), "sight": png(sight),
-            "cameras": [camera_info(top_camera(), "top"), camera_info(sight_camera(c, phi), "sight")]}
 
 
 # ----------------------------------------------------------------------------- replay video

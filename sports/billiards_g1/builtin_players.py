@@ -3,13 +3,13 @@ plays them over HTTP), plus the robot's reach. Every player plays only strokes t
 /spec robot.bridges (bridge_for: the hand where it reaches, else the rest; the other balls by the table's boxes), with
 the speed within the bridge's cap; a stroke the service still refuses at the same shot is not tried again (REFUSED).
 
-  Reference  the camera-only planning player (billiards-3; the task's oracle, solution/): the top camera image (the
-             `top` tile of the observation PNG), its documented pose and intrinsics (the observation's `cameras`), the
-             table geometry of /spec and the rules. No simulator, no hidden state. decide_plan(): an analytic model of
-             the table predicts each candidate stroke (pot strokes with stun, follow and draw at three speeds, the aim
-             corrected for throw; safeties at several cuts and speeds), and it plays the pot with the best chance and
-             leave, a safety that leaves the opponent the hardest best pot, a run-out placement with ball in hand, and
-             defends when the opponent is on the 8.
+  Reference  the camera-only planning player (billiards-3; the task's oracle, solution/): four looks a turn with the
+             G1's head camera (billiards_g1-3: the detector's LOOKS, observations with a look query), each image's pose
+             and intrinsics (the observation's `cameras`), the table geometry of /spec and the rules. No simulator, no
+             hidden state. decide_plan(): an analytic model of the table predicts each candidate stroke (pot strokes
+             with stun, follow and draw at three speeds, the aim corrected for throw; safeties at several cuts and
+             speeds), and it plays the pot with the best chance and leave, a safety that leaves the opponent the
+             hardest best pot, a run-out placement with ball in hand, and defends when the opponent is on the 8.
   Greedy     the simple greedy player (billiards-2's reference, Season 1's eight_player.py): decide(): the easiest
              direct pot, else a firm hit on the nearest ball called safety. A simple baseline of step 4.
   NoSafety, BlindOpp  the reference with one capability weakened (step 4, capability sensitivity): never plays safe;
@@ -22,35 +22,25 @@ the speed within the bridge's cap; a stroke the service still refuses at the sam
   (refcheck.reference_match: tools/check stage 5's [reference] hook, in its own module: the reference imports no
              framework.)
 
-perceive(): ball centres from the overhead image (a distance transform of the non-cloth pixels finds each ball's disc;
-the centre is refined by the centroid of its pixels and back-projected to the plane z = R) and each ball's kind from
-its colours: the cue ball is white all over, the 8 black, a stripe has white caps above and below its coloured band
-(white in the ring around the number disc), a solid is coloured there. The number follows from the kind and the
-colour (the standard set: 1 / 9 yellow, 2 / 10 blue, 3 / 11 red, 4 / 12 purple, 5 / 13 orange, 6 / 14 green,
-7 / 15 maroon), matched to the numbers the service lists as on the table.
+perceive(): the table in the head camera's four looks (observations with a look query, made through the core's loop:
+observer()): the platform's detector, lowlevel/reference/perceive.py (detector(); the reference library's own file,
+the one the peers use too).
 decide(): break from just above the head string at the front ball; with ball in hand, a cue position for a straight
 pot (above the head string after a scratch on the break, where only balls on or below the head string may be hit first
 directly: WPA 6.11); then the
 easiest direct pot of a ball it may hit (ghost-ball geometry, no blocked path, no cue-ball path into a pocket), called
 as BALL:POCKET; with no pot, a firm full hit on the nearest such ball (a cushion is then reached), called safety.
 """
-import base64
-import io
 import math
 import os
+import sys
 
 import numpy as np
-from PIL import Image
-from scipy import ndimage
 
 W, L, R = 0.9906, 1.9812, 0.028575
 HEAD_SPOT = (W / 2, L / 4)
 HEAD_STRING_Y = L / 4             # "above the head string" is y < L/4, the line itself excluded
 KITCHEN_SPOT = (W / 2, HEAD_STRING_Y - 0.05)
-CLOTH = np.array([38, 110, 150], dtype=float)
-CUSHION = np.array([28, 88, 122], dtype=float)
-PALETTE = {"1": (250, 200, 20), "2": (30, 70, 210), "3": (215, 30, 30), "4": (110, 40, 160), "5": (255, 120, 20),
-           "6": (20, 140, 40), "7": (120, 20, 30)}       # solid n and stripe n + 8 share a colour
 POCKET_XY = {"lb": (0.0, 0.0), "rb": (W, 0.0), "lt": (0.0, L), "rt": (W, L), "lc": (0.0, L / 2), "rc": (W, L / 2)}
 POCKET_R = {k: 0.07 for k in POCKET_XY}          # replaced by the pockets of `game spec` (set_table)
 POCKET_C = {k: np.array(v) for k, v in POCKET_XY.items()}
@@ -66,6 +56,7 @@ for _k, (_x, _y) in POCKET_XY.items():
 def set_table(spec_table: dict) -> None:
     for k, p in spec_table["pockets"].items():
         POCKET_R[k] = float(p["radius"]); POCKET_C[k] = np.array(p["centre_xy"], dtype=float)
+    detector().set_table(spec_table)
 
 
 # ----------------------------------------------------------------------------- the robot's reach (billiards_g1)
@@ -176,111 +167,6 @@ def kitchen_spot(balls: dict):
                 if placement_error(balls, p, True) is None:
                     return p
     return (W / 2, 0.1)
-
-
-class TopCamera:
-    def __init__(self, info: dict):
-        self.pos = np.array(info["position_world"], dtype=float)
-        self.Rwc = np.array(info["R_world_to_camera"], dtype=float)
-        self.fx, self.fy, self.cx, self.cy = info["fx"], info["fy"], info["cx"], info["cy"]
-
-    def project(self, p):
-        c = self.Rwc @ (np.asarray(p, dtype=float) - self.pos)
-        return np.array([self.fx * c[0] / c[2] + self.cx, self.fy * c[1] / c[2] + self.cy]), c[2]
-
-    def ray_to_plane(self, u, v, z):
-        d = self.Rwc.T @ np.array([(u - self.cx) / self.fx, (v - self.cy) / self.fy, 1.0])
-        t = (z - self.pos[2]) / d[2]
-        return (self.pos + t * d)[:2]
-
-
-def perceive(png, cam_info: dict, on_table=None):
-    """{'cue': (x, y) or None, 'balls': {number: (x, y)}, 'kind': {number: 'solid'|'stripe'|'eight'}}.
-    on_table: the numbers the service reports as on the table (used to match colours to numbers)."""
-    cam = TopCamera(cam_info)
-    im = png if isinstance(png, Image.Image) else Image.open(io.BytesIO(png))       # PNG bytes or an image
-    img = np.asarray(im.convert("RGB"), dtype=float)
-    H, Wd = img.shape[:2]
-    _, depth = cam.project([W / 2, L / 2, R])
-    r_px = cam.fx * R / math.sqrt(depth * depth - R * R)
-    vv, uu = np.mgrid[0:H, 0:Wd]
-    c0, c1 = cam.project([0, 0, 0.0])[0], cam.project([W, L, 0.0])[0]
-    umin, umax = sorted([c0[0], c1[0]]); vmin, vmax = sorted([c0[1], c1[1]])
-    m = r_px                                     # a ball in the jaws overlaps the cushion nose line
-    surf = (uu >= umin - m) & (uu <= umax + m) & (vv >= vmin - m) & (vv <= vmax + m)
-    hole = np.zeros_like(surf)
-    for k, c in POCKET_C.items():
-        (pu, pv), _ = cam.project([c[0], c[1], 0.0])
-        rp = cam.fx * POCKET_R[k] / depth
-        hole |= (uu - pu) ** 2 + (vv - pv) ** 2 < rp * rp
-    diff = np.abs(img - CLOTH).max(axis=2)
-    diff_c = np.abs(img - CUSHION).max(axis=2)
-    mask = surf & (diff > 45) & (diff_c > 30) & ~(hole & (img.max(axis=2) < 40))   # cloth, cushions, pockets
-    mask = ndimage.binary_fill_holes(mask)       # black numbers inside a ball near a pocket
-    dt = ndimage.distance_transform_edt(mask)
-    peaks = (dt >= 0.7 * r_px) & (dt == ndimage.maximum_filter(dt, size=int(r_px)))
-    lab, n = ndimage.label(peaks)
-    cands = ndimage.center_of_mass(peaks, lab, range(1, n + 1)) if n else []
-    cands = sorted(((dt[int(round(a)), int(round(b))], a, b) for a, b in cands), reverse=True)
-    centres = []
-    for _, a, b in cands:                        # non-maximum suppression: one per ball
-        if all((a - c[0]) ** 2 + (b - c[1]) ** 2 > (1.3 * r_px) ** 2 for c in centres):
-            centres.append([a, b])
-    for _ in range(3):                           # refine: centroid of the pixels nearer to this centre than to others
-        new = []
-        for i, (a, b) in enumerate(centres):
-            v0, v1, u0, u1 = int(a - r_px - 2), int(a + r_px + 3), int(b - r_px - 2), int(b + r_px + 3)
-            gv, gu = np.mgrid[max(v0, 0):min(v1, H), max(u0, 0):min(u1, Wd)]
-            sel = mask[gv, gu] & ((gv - a) ** 2 + (gu - b) ** 2 <= r_px ** 2)
-            for j, (c, d) in enumerate(centres):
-                if j != i:
-                    sel &= (gv - a) ** 2 + (gu - b) ** 2 < (gv - c) ** 2 + (gu - d) ** 2
-            new.append([float(gv[sel].mean()), float(gu[sel].mean())] if sel.sum() > 20 else [a, b])
-        centres = new
-    found = []
-    for a, b in centres:
-        gv, gu = np.mgrid[int(a - r_px):int(a + r_px) + 1, int(b - r_px):int(b + r_px) + 1]
-        rr = np.hypot(gv - a, gu - b)
-        sel = (rr > 0.55 * r_px) & (rr < 0.88 * r_px)
-        ring = img[gv[sel], gu[sel]]
-        white = (ring.min(axis=1) > 205) & (ring.max(axis=1) - ring.min(axis=1) < 40)
-        dark = ring.max(axis=1) < 60
-        disc = img[gv[rr < 0.88 * r_px], gu[rr < 0.88 * r_px]]
-        coloured = (disc.max(axis=1) - disc.min(axis=1)) > 70
-        col = np.median(ring[(ring.max(axis=1) - ring.min(axis=1)) > 60], axis=0) if (
-            ((ring.max(axis=1) - ring.min(axis=1)) > 60).sum() > 5) else np.median(ring, axis=0)
-        if white.mean() > 0.85 and coloured.mean() < 0.04:
-            kind = "cue"
-        elif dark.mean() > 0.5:
-            kind = "eight"
-        elif white.mean() > 0.25:
-            kind = "stripe"
-        else:
-            kind = "solid"
-        xy = cam.ray_to_plane(b + 0.5, a + 0.5, R)
-        found.append((kind, (float(xy[0]), float(xy[1])), float(white.mean()), col))
-    cues = [f for f in found if f[0] == "cue"]
-    cue = max(cues, key=lambda f: f[2])[1] if cues else None
-    allowed = set(on_table) if on_table else {str(i) for i in range(1, 16)}
-    cands = []                                   # (colour distance, index, number)
-    obj = [f for f in found if not (f[0] == "cue" and f[1] == cue)]
-    for i, (k, xy, _, col) in enumerate(obj):
-        k = "stripe" if k == "cue" else k        # a second all-white ball can only be a stripe seen from its cap
-        if k == "eight":
-            cands.append((0.0, i, "8"))
-            continue
-        for n, rgb in PALETTE.items():
-            num = n if k == "solid" else str(int(n) + 8)
-            cands.append((float(np.linalg.norm(np.asarray(col, float) - np.asarray(rgb, float))) + (0 if num in allowed else 1e4),
-                          i, num))
-    balls, kind, used, done = {}, {}, set(), set()
-    for d, i, num in sorted(cands):              # greedy matching of seen balls to numbers, closest colours first
-        if i in done or num in used:
-            continue
-        done.add(i); used.add(num)
-        balls[num] = obj[i][1]
-        kind[num] = "eight" if num == "8" else ("solid" if int(num) < 8 else "stripe")
-    return {"cue": cue, "balls": balls, "kind": kind}
 
 
 def _seg_dist(p, a, b) -> float:
@@ -914,11 +800,52 @@ def decide_plan(table: dict, state: dict, **kw) -> dict:
     return Planner(table, state, **kw).decide()
 
 
-def top_image(obs: dict):
-    """The `top` tile of the observation PNG."""
-    img = Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB")
-    t = next(t for t in obs["tiles"] if t["camera"] == "top")
-    return img.crop((t["x"], t["y"], t["x"] + t["width"], t["y"] + t["height"]))
+_DETECTOR = []
+
+
+def detector():
+    """The platform's detector: perceive.py of our reference library (engineer_library's directory: a task's
+    solution/skill, the simulator's lowlevel/reference), loaded once."""
+    if not _DETECTOR:
+        import importlib.util
+        d = os.path.dirname(engineer_library_path())
+        spec = importlib.util.spec_from_file_location("billiards_g1_perceive", os.path.join(d, "perceive.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _DETECTOR.append(mod)
+    return _DETECTOR[0]
+
+
+def observer():
+    """How a built-in player asks for an observation with a query (a look) from inside its act(). WORKAROUND for a
+    missing core hook: the core's loops hand a player one observation per act (core/client.py play_turn: observe {};
+    core/local.py play: Views.view without a query) and no way to ask for another, so this finds the loop's own handle
+    in the calling frames: the HTTP client's seat (play_turn's `c`, core.client.Seat: POST observe {"query"}) or the
+    in-process views (play's `views` and `seat`, core.local.Views). None when neither is found. Remove once the core
+    hands players an observe(query) function."""
+    f = sys._getframe(1)
+    while f is not None:
+        loc = f.f_locals
+        c, v, seat = loc.get("c"), loc.get("views"), loc.get("seat")
+        if c is not None and callable(getattr(c, "call", None)) and isinstance(getattr(c, "seat", None), str):
+            return lambda q: c.call("observe", {"query": q}).get("observation") or {}
+        if v is not None and callable(getattr(v, "view", None)) and isinstance(seat, str):
+            return lambda q: v.view(seat, {}, query=q)["observation"]
+        f = f.f_back
+    return None
+
+
+def looks(view) -> list:
+    """The head camera's four looks of this turn (the detector's LOOKS), else (no observer) the view's own image."""
+    ask = observer()
+    if ask is None:
+        return [view["observation"]]
+    return [ask(dict(q)) for q in detector().LOOKS.values()]
+
+
+def perceive(view) -> dict:
+    """{"cue", "balls", "kind"}: the table in this turn's four looks, by the platform's detector."""
+    return detector().perceive(looks(view), view["state"].get("balls_on_table"))
 
 
 def _r6(x):
@@ -926,9 +853,9 @@ def _r6(x):
 
 
 class Greedy:
-    """The simple greedy player (billiards-2's reference, Season 1's oracle): decide() on the balls perceived in the top
-    camera image. A shot the service refused (over HTTP the client then asks again for the same shot number) is
-    simplified: first without the cue placement, then called safety."""
+    """The simple greedy player (billiards-2's reference, Season 1's oracle): decide() on the balls perceived in the
+    head camera's four looks. A shot the service refused (over HTTP the client then asks again for the same shot
+    number) is simplified: first without the cue placement, then called safety."""
     KW: dict = {}
 
     def __init__(self, spec, seat, seed=0):
@@ -941,14 +868,18 @@ class Greedy:
 
     TRUTH = False                                 # screening only: the true positions instead of the image
 
+    seen_at = None                                # (shot number, the table perceived then): one perception a turn
+
     def table(self, view) -> dict:
-        """The balls this player sees: perceived in the top camera image; a truth variant (TRUTH, screening only:
-        tools/screen and refcheck.reference_match put the true positions in view["truth"]) reads them instead."""
-        st, obs = view["state"], view["observation"]
+        """The balls this player sees: perceived in this turn's four looks (once a turn: the same shot asked again
+        reuses it); a truth variant (TRUTH, screening only: tools/screen and refcheck.reference_match put the true
+        positions in view["truth"]) reads them instead."""
         if self.TRUTH:
             return truth_table(view["truth"])
-        cam = next(c for c in obs["cameras"] if c["name"] == "top")
-        return perceive(top_image(obs), cam, st.get("balls_on_table"))
+        n = view["state"].get("shot_number")
+        if self.seen_at is None or self.seen_at[0] != n:
+            self.seen_at = (n, perceive(view))
+        return self.seen_at[1]
 
     def act(self, view):
         st = view["state"]
@@ -982,8 +913,9 @@ class Greedy:
 
 
 class Reference(Greedy):
-    """The reference player (billiards-3): decide_plan() on the balls perceived in the top camera image: position play,
-    safeties, ball in hand and defence against the 8 on the analytic table model; same refusal handling as Greedy."""
+    """The reference player (billiards-3): decide_plan() on the balls perceived in the head camera's four looks:
+    position play, safeties, ball in hand and defence against the 8 on the analytic table model; same refusal handling
+    as Greedy."""
 
     def choose(self, table, st):
         return decide_plan(table, st, **self.KW)
@@ -996,7 +928,7 @@ class Lowered:
     """The low level for a built-in player (open robot control: the engineer-only sport's one action level): its
     decision (a shot, the high level's act) lowered to one whole stroke command by our reference library from the
     toolkit only (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table
-    the player sees: perceived in the top camera image, view["truth"] for a TRUTH variant, only its perceived cue ball
+    the player sees: perceived in its four looks, view["truth"] for a TRUTH variant, only its perceived cue ball
     for Random and Fixed; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
     the plan updates). A decision the library finds no stroke for counts as refused (the player decides again, as after
     a refusal); after TRIES of them the shot is the carry posture held at a legal stance (a shot-clock foul), so a
@@ -1043,16 +975,21 @@ class OpenReference(Lowered, Reference):
     sport's reference player ([players] reference_class)."""
 
 
-def engineer_library(skill_dir=None):
-    """Our reference library for open robot control (sport.toml [modes.low] reference: a task's solution/skill, the
-    simulator's lowlevel/reference): its engineer.py."""
-    import importlib.util
+def engineer_library_path(skill_dir=None) -> str:
+    """Our reference library's engineer.py (sport.toml [modes.low] reference: a task's solution/skill, the
+    simulator's lowlevel/reference)."""
     here = os.path.dirname(os.path.abspath(__file__))
     cands = [skill_dir] if skill_dir else [os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")]
     d = next((c for c in cands if os.path.isfile(os.path.join(c, "engineer.py"))), None)
     if d is None:
         raise FileNotFoundError(f"no engineer.py in {cands}")
-    spec = importlib.util.spec_from_file_location("billiards_g1_engineer", os.path.join(d, "engineer.py"))
+    return os.path.join(d, "engineer.py")
+
+
+def engineer_library(skill_dir=None):
+    """Our reference library for open robot control: its engineer.py (engineer_library_path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("billiards_g1_engineer", engineer_library_path(skill_dir))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -1100,7 +1037,7 @@ TRUTH_PLAYERS = {
 }
 
 class BlindRobot:
-    """The robot's reach for the players that do not look (Random, Fixed): the cue ball from the top image, the other
+    """The robot's reach for the players that do not plan (Random, Fixed): the cue ball from the four looks, the other
     balls ignored; a refused stroke is not tried again at the same shot."""
 
     def __init__(self, spec):
@@ -1108,16 +1045,18 @@ class BlindRobot:
         set_robot(spec)
         self.last, self.tried, self.cue = None, None, None
 
+    seen_at = None                                # (shot number, the table perceived then)
+
     def shot(self, body: dict, view) -> dict:
-        st, obs = view["state"], view["observation"]
-        n = st.get("shot_number")
+        n = view["state"].get("shot_number")
         if n != self.last:
             REFUSED.clear()
         elif self.tried is not None:
             REFUSED.add(self.tried)
         self.last = n
-        cam = next(c for c in obs["cameras"] if c["name"] == "top")
-        cue = perceive(top_image(obs), cam, st.get("balls_on_table")).get("cue") or HEAD_SPOT
+        if self.seen_at is None or self.seen_at[0] != n:
+            self.seen_at = (n, perceive(view))
+        cue = self.seen_at[1].get("cue") or HEAD_SPOT
         self.cue = cue
         out = robot_shot(body, cue, {})
         self.tried = _stroke_bin(cue, out["aim_deg"])

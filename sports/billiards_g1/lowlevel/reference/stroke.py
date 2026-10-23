@@ -3,10 +3,10 @@ reference): the platform's stroke skill run on the toolkit, on the table it perc
 copy of the platform's, with its data (reach_<bridge>.npz: the postures our search fitted over the table;
 stroke_calibration.json: the speed and aim calibration measured on other shots), copied by `lowlevel/evaluator.py
 make-reference`; it imports only the toolkit (the stroke stage /opt/robot/stage.py: the stroke scene, the cue and the
-bridges; the robot library; kit.grip) and numpy, scipy, mujoco. perceive.py is a copy of the built-in players'
-perception. shoot() finds the balls in the top camera's tile of its state (the cue ball at cue_x, cue_y when given),
-plans the stroke there and returns its stance and rows as the low level's stroke command; step() runs the plan's
-closed loop (skill.StrokeController) on the robot's own sensors."""
+bridges; the robot library; kit.grip) and numpy, scipy, mujoco. perceive.py is the platform's detector (the peers'
+and the built-in players'). shoot() finds the balls in the head camera's looks of its state (the cue ball at cue_x,
+cue_y when given), plans the stroke there and returns its stance and rows as the low level's stroke command; step()
+runs the plan's closed loop (skill.StrokeController) on the robot's own sensors."""
 import math
 import os
 import sys
@@ -32,11 +32,10 @@ def _rows(v):
 
 
 def _table(state, spec, cue):
-    """The balls at the shot: perceived in the top camera's tile; the cue ball at `cue` when the request places it."""
+    """The balls at the shot: perceived in the head camera's looks; the cue ball at `cue` when the request places
+    it."""
     P.set_table(spec["table"])
-    obs = state["observation"]
-    cam = next(c for c in obs["cameras"] if c["name"] == "top")
-    seen = P.perceive(P.top_image(obs), cam, state.get("balls_on_table"))
+    seen = P.perceive(state.get("looks") or [], state.get("balls_on_table"))
     cue = cue if cue[0] is not None else seen["cue"]
     return None if cue is None else {**seen["balls"], "cue": (float(cue[0]), float(cue[1]))}
 

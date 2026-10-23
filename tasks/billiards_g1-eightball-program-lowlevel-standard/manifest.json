@@ -75,6 +75,7 @@
    "sports/_kit/grip.py",
    "sports/billiards_g1/duel_core.py",
    "sports/billiards_g1/eightball.py",
+   "sports/billiards_g1/headcam.py",
    "sports/billiards_g1/lowlevel/cases/public.jsonl",
    "sports/billiards_g1/plugin.py",
    "sports/billiards_g1/render.py",

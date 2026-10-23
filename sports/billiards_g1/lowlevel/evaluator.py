@@ -146,12 +146,17 @@ def skill_stroke(call, req: dict, pos: dict, state: dict, closed: bool):
     return cmd, st, loop
 
 
-def shot_view(pos: dict, aim_deg: float) -> dict:
-    """The observation's images of a table as the stroke finds it (plugin.view_job, drawn by Billiards.worker_call:
-    the top and sight tiles, the sight along the shot's aim) with the cameras and the tiles, as /observe gives them."""
+def shot_looks(pos: dict) -> list:
+    """The head camera's four looks of a table as the stroke finds it (the detector's LOOKS: plugin.view_job, drawn
+    by Billiards.worker_call), each with its camera and tiles, as /observe gives them for those looks."""
+    import builtin_players as bp              # the detector's LOOKS (the reference library's perceive.py)
     key = hashlib.sha256(repr(sorted((k, tuple(v)) for k, v in pos.items())).encode()).hexdigest()
-    job, meta = P["view_job"](dict(pos), aim_deg % 360.0, key)
-    return {"image_png_b64": base64.b64encode(SPORT.worker_call(None, "render", job)["png"]).decode(), **meta}
+    out = []
+    for look in bp.detector().LOOKS.values():
+        job, meta = P["view_job"](dict(pos), dict(look, bridge="rest"), key)
+        out.append({"image_png_b64": base64.b64encode(SPORT.worker_call(None, "render", job)["png"]).decode(),
+                    **meta})
+    return out
 
 
 def table_of(case: dict) -> dict:
@@ -160,11 +165,15 @@ def table_of(case: dict) -> dict:
     return {k: (float(v[0]), float(v[1])) for k, v in t.items()}
 
 
-def shot_state(pos: dict, req: dict) -> dict:
+def shot_state(pos: dict, req: dict, looks: bool = True) -> dict:
     """What a skill gets at a case's shot (a ball-in-hand shot): the observation state a player has there and the
-    cameras' tiles of the table (plugin.shot_view), never its coordinates."""
-    return {"balls_on_table": [b for b in E8.OBJ_IDS if b in pos], "cue_ball_on_table": True,
-            "ball_in_hand": "anywhere", "step": 0, "observation": shot_view(pos, req["aim_deg"])}
+    head camera's four looks of the table (shot_looks; looks=False: without them, a public request), never its
+    coordinates."""
+    out = {"balls_on_table": [b for b in E8.OBJ_IDS if b in pos], "cue_ball_on_table": True,
+           "ball_in_hand": "anywhere", "step": 0}
+    if looks:
+        out["looks"] = shot_looks(pos)
+    return out
 
 
 def truthful(skill, pos: dict) -> None:
@@ -261,10 +270,12 @@ def make_cases(out: Path | None = None, share: float = 0.3) -> tuple[int, int]:
 
 
 def practice(case: dict) -> dict:
-    """A public case as the seat has it: the request, the skill's state at the shot (shot_state: the tiles) and, for
-    rehearsing, the true table and our platform's errors under `reference`."""
+    """A public case as the seat has it: the request, the skill's state at the shot without its looks (shot_state:
+    four images a case would make the file tens of MB) and, for rehearsing, the true table and our platform's errors
+    under `reference`."""
     pos = table_of(case)
-    return C.practice_view({"id": case["id"], "request": case["request"], "state": shot_state(pos, case["request"]),
+    return C.practice_view({"id": case["id"], "request": case["request"],
+                            "state": shot_state(pos, case["request"], looks=False),
                             "reference": {**case["reference"], "table": case["table"]}})
 
 

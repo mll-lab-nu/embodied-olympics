@@ -20,8 +20,9 @@ one plugin. `eightball`: one seat (A) against the scripted opponent of eightball
 
 The simulator files are the legacy ones (eightball.py since billiards-3: the planning opponent of levels 1-3 and the coin toss, the
 rack, the shot and the rules unchanged): eightball.py (rack, shot simulation, rules, the scripted
-opponent, eightball.Match), duel_core.py (duel_core.Duel = eightball.Game with two seats) and render.py (the PIL
-pinhole renderer of the two cameras). The four groups of contract ②:
+opponent, eightball.Match) and duel_core.py (duel_core.Duel = eightball.Game with two seats); the players' camera is
+headcam.py (billiards_g1-3: the G1's head camera, drawn by MuJoCo; render.py, billiards' PIL renderer, now draws only
+for spectators). The four groups of contract ②:
   world        BilliardsMatch wraps eightball.Match (eightball) or duel_core.Duel (duel); state_digest = their
                state_sha() (so the legacy golden recordings replay to the same hash)
   actions      low level only: {"type": "shoot", aim_deg, speed, spin_x, spin_y, [cue_x, cue_y], [call]}, checked
@@ -31,9 +32,10 @@ pinhole renderer of the two cameras). The four groups of contract ②:
                in `eightball` the scripted opponent plays inside apply(), right after the player's shot, until it is
                the player's turn again (the legacy service did that after the review)
   observation  observe (the score board, ball in hand, the call rule, the balls on the table by number, the shots
-               since your last one; no coordinates) + the two cameras (top: fixed overhead; sight: behind the cue ball
-               along an aim the observation query may choose, {"aim": DEG}), drawn by the sport itself (camera_job ->
-               worker_call: render.py), one PNG of two tiles
+               since your last one; no coordinates) + the G1's head camera (billiards_g1-3): from where the robot
+               stands, or from a look the observation query asks for ({"x", "y", "yaw"[, "q"][, "bridge"]}: the robot
+               placed kinematically, at most MAX_LOOKS per seat and shot), drawn by the sport itself (camera_job ->
+               worker_call: headcam.py), one PNG
 The execution noise and the rack keep the legacy draws (numpy default_rng([seed, 7919, k]) and ([seed, 8])): moving
 them to core.rng would change every shot and break the golden replays. The only other random number is the coin toss
 for the break (breaker(): core.rng stream "coin_toss"; both formats since billiards-3).
@@ -69,7 +71,7 @@ _writable_dirs()
 import duel_core as D  # noqa: E402
 import numpy as np  # noqa: E402
 import eightball as E8  # noqa: E402
-import render  # noqa: E402
+import headcam as HC  # noqa: E402  (the players' camera: the G1's head camera, drawn by MuJoCo)
 import stage  # noqa: E402
 import stroke_codec as Z  # noqa: E402  (the compact form of a stroke's columns: public, the seat's toolkit has it)
 from core.rng import stream  # noqa: E402
@@ -80,7 +82,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-2"             # -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-3"             # -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -137,13 +139,13 @@ LOW_SCHEMA = {"stroke": {
                        "callback during it); the robot's own rehearsal in the toolkit's stage (stage.run's controller) "
                        "gives the same stroke"},
     **PLACE_AND_CALL}}
-TILES = [{"camera": "top", "x": 0, "y": 0, "width": render.TOP["size"][0], "height": render.TOP["size"][1]},
-         {"camera": "sight", "x": render.TOP["size"][0], "y": 0, "width": render.SIGHT["size"][0],
-          "height": render.SIGHT["size"][1]}]
+TILES = [{"camera": "head", "x": 0, "y": 0, "width": HC.SIZE[0], "height": HC.SIZE[1]}]
+MAX_LOOKS = 12                                  # looks (observations with a look query) per seat and shot
+LOOK_KEYS = ("x", "y", "yaw", "q", "bridge")
 BALL_IN_HAND = {None: None, "kitchen": "above the head string (y < L/4)", "anywhere": "anywhere"}
 PRACTICE_SEED0 = 1_000_000                      # a practice world's seed: 1 000 000 + S (core/practice.py)
 PRACTICE_OPPONENTS = ("none", "self")           # public content only (decided 10-21): never a scripted level
-_VIEWS: OrderedDict = OrderedDict()     # rendered observations (state, aim) -> PNG, a small cache
+_VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PNG, a small cache
 
 
 def reachable(cue, phi: float, balls: dict) -> bool:
@@ -153,17 +155,36 @@ def reachable(cue, phi: float, balls: dict) -> bool:
 
 
 def perceived(pos: dict) -> dict:
-    """The table a peer opponent sees: the player's own top camera image of it (render.py), read by the reference
-    player's perception (builtin_players.perceive): the cue ball and the numbered balls it finds, where it finds them."""
+    """The table a peer opponent (levels 1-3) sees: its own four looks with the players' head camera (the detector's
+    LOOKS: standing in the carry posture at the middle of each side and each end, facing the table's centre), the
+    platform's detector on each image (builtin_players.detector(): the reference's perceive.py) and its fusion (each
+    ball from the look where it is nearest and not occluded). A ball no look shows is left out of the table it plans
+    on; a cue ball no look shows (none in the detector's measurement) is taken at the head spot, so the stroke it
+    plans misses."""
     import builtin_players as bp
-    bp.set_table({"pockets": {k: {"centre_xy": [float(c[0]), float(c[1])], "radius": float(E8.TABLE.pockets[k].radius)}
-                              for k, c in E8.POCKETS.items()}})
-    cam = render.top_camera()
-    seen = bp.perceive(render.render(cam, pos), render.camera_info(cam, "top"), [k for k in pos if k != "cue"])
+    P = bp.detector()
+    P.set_table(table_spec())
+    views = [P.detect(*HC.look(pos, (v["x"], v["y"], v["yaw"]))) for v in P.LOOKS.values()]
+    seen = P.fuse(views, [k for k in pos if k != "cue"])
     out = {k: (float(v[0]), float(v[1])) for k, v in seen["balls"].items()}
-    if seen["cue"] is not None:
-        out["cue"] = (float(seen["cue"][0]), float(seen["cue"][1]))
+    if "cue" in pos:
+        cue = seen["cue"] if seen["cue"] is not None else E8.HEAD_SPOT
+        out["cue"] = (float(cue[0]), float(cue[1]))
     return out
+
+
+def table_spec() -> dict:
+    """/spec table: the playing surface, the balls, the pockets, the spots and the heights (the robot's frame)."""
+    return {"frame": "the robot's (robot.frame): x, y on the playing surface, z up from the floor",
+            "playing_surface": {"x": [0.0, round(E8.W, 4)], "y": [0.0, round(E8.L, 4)]},
+            "ball_radius": E8.R, "cloth_z": stage.CLOTH_Z, "ball_centre_z": round(stage.BALL_Z, 6),
+            "cushion_m": HC.CUSHION, "rail_m": stage.RAIL_W, "rail_top_z": round(stage.RAIL_TOP, 4),
+            "pockets": {k: {"centre_xy": [round(float(c[0]), 4), round(float(c[1]), 4)],
+                            "radius": float(E8.TABLE.pockets[k].radius), "where": E8.POCKET_NAMES[k]}
+                        for k, c in E8.POCKETS.items()},
+            "head_spot": [round(E8.HEAD_SPOT[0], 4), round(E8.HEAD_SPOT[1], 4)],
+            "foot_spot": [round(E8.FOOT_SPOT[0], 4), round(E8.FOOT_SPOT[1], 4)],
+            "head_string_y": round(E8.HEAD_STRING_Y, 4)}
 
 
 def breaker(cfg) -> str:
@@ -198,14 +219,34 @@ def caller_query():
     return None
 
 
-def aim_of(query, pos) -> float:
-    """The sighting direction: the query's {"aim": DEG}, else from the cue ball towards the table centre."""
-    aim = (query or {}).get("aim")
-    if aim is None:
-        return render.default_sight_phi(pos)
-    if isinstance(aim, bool) or not isinstance(aim, (int, float)) or not math.isfinite(aim):
-        raise Refused("query aim must be a finite number (degrees)")
-    return float(aim) % 360.0
+def look_of(query) -> dict | None:
+    """A look query {"x", "y", "yaw"[, "q"][, "bridge"]} read (raises Refused): the pelvis's floor point and facing
+    (degrees counter-clockwise from +x) of a stance where a stroke may stand (the carry posture 1 cm clear of the
+    table, stage.legal_stance), the robot's 29 joint angles q within their ranges (optional: the body posed, its feet
+    where the carry posture has them), the bridge it holds (optional). None for no look ({} or None)."""
+    if not query:
+        return None
+    if not isinstance(query, dict) or set(query) - set(LOOK_KEYS):
+        raise Refused(f"an observation query is a look {{x, y, yaw[, q][, bridge]}} (/spec cameras); unknown fields: "
+                      f"{sorted(set(query) - set(LOOK_KEYS)) if isinstance(query, dict) else query}")
+    look = {k: _floats(k, query.get(k), ()) for k in ("x", "y", "yaw")}
+    look["yaw"] = round(look["yaw"] % 360.0, 6)
+    look["bridge"] = query.get("bridge", "rest")
+    if look["bridge"] not in BRIDGES:
+        raise Refused(f"bridge must be one of {list(BRIDGES)}")
+    if query.get("q") is not None:
+        q = np.array(_floats("q", query["q"], (stage.NJ,)))
+        A = stage.world(look["bridge"]).arb
+        bad = np.flatnonzero((q < A.lo - 1e-9) | (q > A.hi + 1e-9))
+        if len(bad):
+            j = int(bad[0])
+            raise Refused(f"q: {stage.JOINTS[j]} = {q[j]:.4f} outside its range [{A.lo[j]:.4f}, {A.hi[j]:.4f}]")
+        look["q"] = [float(v) for v in q]
+    why = stage.legal_stance((look["x"], look["y"], math.radians(look["yaw"])), look["bridge"])
+    if why:
+        raise Refused(f"the robot cannot stand there: {why} (a look stands where a stroke may: on the floor outside "
+                      "the table, /spec robot.stance)")
+    return look
 
 
 class BilliardsMatch(MatchBase):
@@ -236,6 +277,7 @@ class BilliardsMatch(MatchBase):
             self.g.execute = self.execute
             self.player = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
+        self.looks: dict = {}                                # seat -> (shot number, looks made at it)
         self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
         self._strokes: OrderedDict = OrderedDict()           # (table, request) -> the BOSS's measured stroke
         if self.single and self.mt is not None:
@@ -484,11 +526,35 @@ class BilliardsMatch(MatchBase):
             out["result"] = g.result
         return out
 
+    def stand(self, seat) -> dict:
+        """Where the seat's robot stands now: upright at its last stroke's stance facing the table's centre, holding
+        that stroke's bridge; before its first stroke at the middle of the head end (headcam.HOME) with the rest."""
+        p = self.player[seat]
+        st = next((s["stroke"] for s in reversed(self.g.shots) if s["player"] == p and (s.get("stroke") or {}).get(
+            "stance") is not None), None)
+        if st is None:
+            return {"x": HC.HOME[0], "y": HC.HOME[1], "yaw": HC.HOME[2], "bridge": "rest"}
+        x, y = round(float(st["stance"][0]), 6), round(float(st["stance"][1]), 6)
+        return {"x": x, "y": y, "yaw": round(HC.facing_centre(x, y), 6), "bridge": st.get("bridge") or "rest"}
+
     def camera_job(self, seat, query=None):
+        """The observation's image: the seat's head camera, from a look (the query; counted, at most MAX_LOOKS per
+        seat and shot: the next is refused) or from where its robot stands now. A look changes nothing in the match
+        (the count is not its state: state_digest is the game's)."""
         if query is None:
             query = caller_query()
-        pos = dict(self.g.pos)
-        return view_job(pos, aim_of(query, pos), self.g.state_sha())
+        look = look_of(query)
+        k, n = self.looks.get(seat, (self.g.k, 0))
+        n = n if k == self.g.k else 0
+        if look is None:
+            look = self.stand(seat)
+        elif n >= MAX_LOOKS:
+            raise Refused(f"at most {MAX_LOOKS} looks per shot: yours are used up until the next shot (an observation "
+                          "without a query still shows the view from where your robot stands)")
+        else:
+            n += 1
+            self.looks[seat] = (self.g.k, n)
+        return view_job(dict(self.g.pos), look, self.g.state_sha(), MAX_LOOKS - n)
 
     def broadcast_frame(self):
         g = self.g
@@ -518,13 +584,16 @@ class BilliardsMatch(MatchBase):
         return out
 
 
-def view_job(pos: dict, phi: float, key) -> tuple[dict, dict]:
-    """The camera job of a table (Billiards.worker_call draws it: the top and sight tiles, the sight along phi) and its
-    meta (the cameras' poses and intrinsics, the tiles), as an observation has them."""
-    c = pos.get("cue") or E8.HEAD_SPOT
-    cams = [render.camera_info(render.top_camera(), "top"), render.camera_info(render.sight_camera(c, phi), "sight")]
-    return ({"pos": pos, "phi": phi, "key": (key, round(phi, 3))},
-            {"sight_aim_deg": round(phi, 3), "cameras": cams, "tiles": TILES})
+def view_job(pos: dict, look: dict, key, left: int | None = None) -> tuple[dict, dict]:
+    """The camera job of a table seen from a look (Billiards.worker_call draws it: headcam.look) and its meta (the
+    head camera's pose and intrinsics, the look, the looks left), as an observation has them."""
+    stance, q = (look["x"], look["y"], look["yaw"]), look.get("q")
+    cam = HC.camera(stance, look["bridge"], q)
+    meta = {"cameras": [cam], "tiles": TILES,
+            "look": {**{k: look[k] for k in ("x", "y", "yaw", "bridge")}, "posed": q is not None}}
+    if left is not None:
+        meta["looks_left"] = left
+    return ({"pos": pos, "look": look, "key": (key, stance, look["bridge"], None if q is None else tuple(q))}, meta)
 
 
 def rules_check(match, seat, cmd) -> None:
@@ -850,6 +919,8 @@ def robot_spec() -> dict:
                     "reach": FACTS["reach"]},
         "stance": "on the floor outside the table's body, both feet down; teleported there in the carry posture "
                   "before the stroke (high level: the platform's skill chooses it)",
+        "head_camera": "head_left (bodies/unitree_g1: a RealSense D435i's colour stream): your only view of the table "
+                       "(/spec cameras: the view from where the robot stands, or a look)",
         "joints": list(stage.JOINTS),
         "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in BRIDGES},
         "control": {"rate_hz": 100, "max_rows": stage.MAX_ROWS, "arbiter": "bodies/control/arbiter.py (ranges, "
@@ -882,24 +953,14 @@ class Billiards:
                          "the platform's own players)")
 
     def worker_call(self, obj, kind, job):
-        """Draw a camera job (BilliardsMatch.camera_job): the top and sighting views of render.py, one PNG of two
-        tiles (TILES). The sighting view is set up at the cue ball's 5 cm cell (render.sight_anchor). With the cue
-        ball off the table (ball in hand after a scratch) there is no stick and the sighting view looks from the head
-        spot's cell."""
+        """Draw a camera job (BilliardsMatch.camera_job): the head camera's image of the table from the look
+        (headcam.look), one PNG (TILES). Cached by the match state and the look: a look drawn again is not drawn."""
         key = job["key"]
         if key not in _VIEWS:
-            from core.observe import compose, png
-            pos, phi = job["pos"], job["phi"]
-            c = pos.get("cue") or E8.HEAD_SPOT
-            stick = phi if "cue" in pos else None
-            top = render.render(render.top_camera(), pos, stick_phi=stick,
-                                label="top view (image right = +y, image down = +x)")
-            lab = f"sighting view along aim {phi:.2f} deg" + ("" if "cue" in pos else
-                                                              " (cue ball in hand: from the head spot)")
-            sight = render.render(render.sight_camera(c, phi), pos, stick_phi=stick, label=lab)
-            sheet, _ = compose([np.asarray(top), np.asarray(sight)], ["top", "sight"], columns=2)
-            _VIEWS[key] = png(sheet)
-            while len(_VIEWS) > 16:
+            look = job["look"]
+            img, _ = HC.look(job["pos"], (look["x"], look["y"], look["yaw"]), look["bridge"], look.get("q"))
+            _VIEWS[key] = HC.png(img)
+            while len(_VIEWS) > 32:
                 _VIEWS.popitem(last=False)
         return {"png": _VIEWS[key], "tiles": TILES}
 
@@ -916,7 +977,8 @@ class Billiards:
                          opponent_kind=("BOSS: privileged (the true positions, the platform's stroke on the true "
                                         "table, a finer aim, the wide search, its best few candidates stroked for "
                                         "real before it chooses)" if boss else
-                                        "peer: it sees your top camera image and strokes at the table it perceives"),
+                                        "peer: it looks with your head camera (four looks a turn, the platform's "
+                                        "detector) and strokes at the table it perceives"),
                          breaker="you" if m.g.breaker == 0 else "opponent",
                          first_player_rule="a coin toss drawn from the seed decides who breaks (it replaces the lag of "
                                            "WPA 1.2): you if it falls 0, else the scripted opponent")
@@ -952,28 +1014,25 @@ class Billiards:
                                 f"and a pocket of {list(E8.POCKET_IDS)}, e.g. 3:rc or 8:lt; or safety"),
                        "execution_scatter_sigma": E8.EXEC_SIGMA,
                        "execution_scatter_on": "the cue's measured state where its tip meets the cue ball (D18)"},
-            "table": {"playing_surface": {"x": [0.0, round(E8.W, 4)], "y": [0.0, round(E8.L, 4)]},
-                      "ball_radius": E8.R, "cloth_z": 0.0, "ball_centre_z": E8.R,
-                      "pockets": {k: {"centre_xy": [round(float(c[0]), 4), round(float(c[1]), 4)],
-                                      "radius": float(E8.TABLE.pockets[k].radius), "where": E8.POCKET_NAMES[k]}
-                                  for k, c in E8.POCKETS.items()},
-                      "head_spot": [round(E8.HEAD_SPOT[0], 4), round(E8.HEAD_SPOT[1], 4)],
-                      "foot_spot": [round(E8.FOOT_SPOT[0], 4), round(E8.FOOT_SPOT[1], 4)],
-                      "head_string_y": round(E8.HEAD_STRING_Y, 4)},
-            "cameras": [{**render.camera_info(render.top_camera(), "top"), "width": render.TOP["size"][0],
-                         "height": render.TOP["size"][1]},
-                        {"name": "sight", "width": render.SIGHT["size"][0], "height": render.SIGHT["size"][1],
-                         "anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m): "
-                                   "the camera is set up at its cell, not at the ball, so its pose does not give the "
-                                   "cue ball's position",
-                         "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
-                         "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
-                         "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); default: "
-                                "from the anchor towards the table centre; the cue stick is drawn along the aim "
-                                "through the cue ball itself",
-                         "image_px": list(render.SIGHT["size"]), "fx": render.SIGHT["f"], "fy": render.SIGHT["f"],
-                         "note": "its exact pose for each image is in the observation's `cameras`"}],
-            "camera_image": "one PNG of two tiles, left to right: top, sight (observation.tiles)",
+            "table": table_spec(),
+            "cameras": [{"name": "head",
+                         "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, "
+                                 "looking straight ahead of the torso)",
+                         "width": HC.SIZE[0], "height": HC.SIZE[1], "fovy_deg": HC.FOVY_DEG,
+                         "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot "
+                                 "(kinematically: nothing moves in the match) upright in its carry posture with its "
+                                 "pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may "
+                                 "stand (on the floor outside the table, robot.stance; else refused); optional \"q\": "
+                                 "its 29 joint angles (robot.joints order), the body posed with its feet where the carry "
+                                 "posture has them (e.g. your address posture); optional \"bridge\": the bridge it "
+                                 "holds (default rest)",
+                         "max_looks_per_shot": MAX_LOOKS,
+                         "default": "an observation without a query: the view from where your robot stands now "
+                                    "(upright at your last stroke's stance facing the table's centre; before your "
+                                    "first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
+                         "pose": "each image's camera pose and intrinsics are in the observation's `cameras` (pinhole, "
+                                 "OpenCV axes, the robot's frame)"}],
+            "camera_image": "one PNG: the head camera's image (observation.tiles)",
         }
 
     # ---------------------------------------------------------------- the practice world (core/practice.py)
