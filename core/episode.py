@@ -89,18 +89,35 @@ def load_plugin(path: str):
 
 
 class Episode:
-    """The episode writer. Core 0.4.0 (the world thread's cost, fw_pattern 原则 4): the file stays open (line-buffered:
-    every row is on disk when write returns, as before) and commands_sha is kept as rows arrive, the same digest as
-    sha_json(commands) (sport.sha_json: a JSON list with these separators is "[" + ",".join(items) + "]"), so the
-    mid-match final.json no longer hashes the whole list again under the lock."""
+    """The episode writer. Core 0.4.0 (the world thread's cost, fw_pattern 原则 4): the file stays open and
+    commands_sha is kept as rows arrive, the same digest as sha_json(commands) (sport.sha_json: a JSON list with these
+    separators is "[" + ",".join(items) + "]"), so the mid-match final.json no longer hashes the whole list again under
+    the lock.
 
-    def __init__(self, path):
+    background=True (the match service): write() only formats the row and queues its line; a writer thread of its own
+    appends the lines in order and flushes, so the world thread (which logs every act it applies) never waits for the
+    disk (an 11 v 11 match: boundaries of 0.3-3 s while the host's writeback was busy). flush() returns once every
+    queued line is in the file (the service calls it before its fresh-process replay); close() flushes. The bytes of
+    the file and the digest are those of the synchronous writer: the row (its ts and wall too) is made in write().
+    background=False (the default: core/local.py, tests): every row is in the file when write returns, as before."""
+
+    def __init__(self, path, background: bool = False):
         self.path = Path(path)
         self.lock = threading.Lock()
         self.t0 = time.monotonic()
         self.commands = []                   # the replayed rows, for commands_sha and the reaction report
         self._sha = hashlib.sha256(b"[")     # sha_json(self.commands) without its closing "]"
         self._f = None
+        self.background = bool(background)
+        self._queue: list[str] = []          # lines not yet in the file (background writer)
+        self._queued = self._done = 0        # lines queued / written (flush waits for done == queued)
+        self._cv = threading.Condition(threading.Lock())
+        self._writer = None
+        self._stop = False
+        if self.background:                  # rows written after the last flush (e.g. at shutdown) reach the file
+            import atexit
+            atexit.register(self.flush, 30.0)
+            _LIVE[_key(self.path)] = self    # read_rows of this file in this process waits for its writer
 
     def write(self, ev: str, **row):
         rec = {"ev": ev, "ts": round(time.time(), 3), "wall": round(time.monotonic() - self.t0, 4), **envelope(ev),
@@ -113,9 +130,50 @@ class Episode:
                     self._sha.update(b",")
                 self._sha.update(json.dumps(cmd, sort_keys=True, separators=(",", ":"), default=float).encode())
                 self.commands.append(cmd)
+            if self.background:
+                with self._cv:                   # in the order of write(): the queue keeps the file's order
+                    self._queue.append(line)
+                    self._queued += 1
+                    if self._writer is None or not self._writer.is_alive():
+                        self._writer = threading.Thread(target=self._drain, name="episode-writer", daemon=True)
+                        self._writer.start()
+                    self._cv.notify_all()
+                return
             if self._f is None or self._f.closed:
                 self._f = self.path.open("a", buffering=1)
             self._f.write(line)
+
+    def _drain(self):
+        """The background writer: appends the queued lines in order (a batch at a time) and flushes the file."""
+        while True:
+            with self._cv:
+                while not self._queue and not self._stop:
+                    self._cv.wait()
+                batch, self._queue = self._queue, []
+                stop = self._stop and not batch
+            if stop:
+                return
+            if self._f is None or self._f.closed:
+                self._f = self.path.open("a")
+            self._f.write("".join(batch))
+            self._f.flush()
+            with self._cv:
+                self._done += len(batch)
+                self._cv.notify_all()
+
+    def flush(self, timeout: float | None = None) -> bool:
+        """Every row written so far is in the file (background: wait for the writer). True when done in time."""
+        if not self.background:
+            return True
+        end = None if timeout is None else time.monotonic() + timeout
+        with self._cv:
+            target = self._queued
+            while self._done < target:
+                left = None if end is None else end - time.monotonic()
+                if left is not None and left <= 0:
+                    return False
+                self._cv.wait(left if left is not None else 1.0)
+        return True
 
     def commands_sha(self) -> str:
         with self.lock:
@@ -124,6 +182,12 @@ class Episode:
         return h.hexdigest()
 
     def close(self):
+        self.flush()
+        with self._cv:
+            self._stop = True
+            self._cv.notify_all()
+        if self._writer is not None:
+            self._writer.join(timeout=60)
         with self.lock:
             if self._f is not None and not self._f.closed:
                 self._f.close()
@@ -272,7 +336,19 @@ def _continuous(match, decl, cfg, fo, retired):
     return c and c["by_side"]
 
 
+_LIVE: dict = {}        # resolved path -> the background Episode writing it in this process (the latest one)
+
+
+def _key(path) -> str:
+    return str(Path(path).resolve())
+
+
 def read_rows(path) -> list[dict]:
+    """The rows of an episode file. A background Episode of this process writing that file is flushed first, so a
+    reader in the same process (the service's own checks, the tests) sees every row written before the call."""
+    ep = _LIVE.get(_key(path))
+    if ep is not None:
+        ep.flush(30.0)
     return [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
 
 

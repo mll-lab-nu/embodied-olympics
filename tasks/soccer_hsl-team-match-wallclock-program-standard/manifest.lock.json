@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7b0e933d51c55f4209e551d8a605178f8d4a2e45f61820504f9e73213bc6b14a",
+   "digest": "sha256:c8d517a80b40512a822c9be28d90587b00f5074f067f60e12582964db4327465",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1e9f83d221845eba7ebcb42b6ed306c0bfa4cdf26975ed632d36b3c25a9644dc",
+   "digest": "sha256:c759e538f554b0b80638c3c938d3bbd73af135c9d0cec22a0eb37d91108f851a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-3+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7d93fb060a73e01d2bc1fc35feef12bb52dbc799c4d9f9779d72b06632be7cc5",
+   "digest": "sha256:14b0342c7d3947a0485468fbc3a2565dbfe0b3e0c939faec4b94884ae04d9edf",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-3+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3951004ea71663fd277f83a3c01ad33fa865f711355e81b2f0c2f0557981e8d6",
+  "digest": "sha256:980665134c0abc295dbd5474c19f1d55047e3dfff244ac8704dc095a9f5f220c",
   "path": "instruction.md"
  },
  "private": {
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:29ac6bd04067ffb4e261ed9bf0dd12dac0695fc61b3c87d9804ec1eee759717b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:19bae087cd2c4c68d79727855e3e88ededa12fe4c0ffefcdfdba02269615638f",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-3+core-0.2"

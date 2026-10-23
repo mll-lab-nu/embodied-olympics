@@ -160,9 +160,6 @@ formats = ["match", "duel"]
 levels = ["low"]                      # the Engineer tasks (the Athlete tasks keep their resources and have no practice service yet)
 note = "A practice world is the match's world (the same scene, robots, limits, walking policy for the high level, referee, cameras) with the world seed 1 000 000 + your seed; you are always team A in team A's frame (attacking +x), whatever your match seat. Opponent none: format match's world with team B standing still on the walking policy (no scripted coach): drills, set pieces, walking and kicking. Opponent npc: the duel's world with the practice NPC on team B (a camera-only practice team, a program of its own in its own container, not the official opponent at any of its levels; about as strong as level 1, see [devworld.npc] strength), playing from team B's own observation at the high level (walk / stand / kick); scene {first: you | opponent}. Opponent self: the duel itself with both teams yours (acts {A: [...], B: [...]}, team B in its own frame; scene {first: A | B}). A stoppage (goal, half time, ...) is resumed at once (no reviews). Practice runs as fast as your resources allow and never counts; with the open package (/opt/practice, ro_practice) the same worlds also run in your own container and give the ground truth (practice only)."
 
-[devworld.sandbox]                    # the in-seat sandbox (package 1, core/sandbox.py): the worlds it builds itself (the NPC only in the practice service)
-opponents = ["none", "self"]
-
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
 calls = [{ op = "set", body = { robots = { "2" = { xy = [-2.0, 0.5], yaw = 0.0 } }, ball = { xy = [-1.0, 0.5], v = [-1.0, 0.2] } } },

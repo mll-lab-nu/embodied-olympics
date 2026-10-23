@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2cf8867dd24980c5bfc6c8259595b4c8f0d5744e8f76787cbbc006ff1959c0e9",
+   "digest": "sha256:2d0fc6418807d998c0cad5a40ffd01cc88103420fb1ed036b14cf64055bc6de7",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:4e67eb4559108ae15806cac86dc45f51b85e24b16fd2b0da9a9667bd737cdeec",
+   "digest": "sha256:27f6edc5151cae306f425821e5caff756d7c450b549c1c7691a00f4f5b67d369",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-3+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:eecf7ca6759bb824eb6066f8ce2c63b9979bddc6147887a1ec0f0da6bce6bebc",
+   "digest": "sha256:3f61ba4c5aef3224f8f5c66caebf0877fb4c6a58c7b7df562f220ebdb48c7107",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-3+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:924939369c8c2f309f3e54e19e93c26c861f8d383aa2cbe7155592eaf8cbd84b",
+   "digest": "sha256:ddb85902de7cafee4fee1408baf449309dfcb20e5ea44503b1e4b967110a9026",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-3+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7d93fb060a73e01d2bc1fc35feef12bb52dbc799c4d9f9779d72b06632be7cc5",
+   "digest": "sha256:14b0342c7d3947a0485468fbc3a2565dbfe0b3e0c939faec4b94884ae04d9edf",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-3+core-0.2"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:84ce1d8db465f212654f658870520e5b996acfbb506921e2312795a2b51b2e0e",
+  "digest": "sha256:dcfd98db1bb958f60e26fdc7e3e44d31d05989a148288a68450cd1af28072b15",
   "path": "instruction.md"
  },
  "private": {
@@ -110,8 +110,8 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:29ac6bd04067ffb4e261ed9bf0dd12dac0695fc61b3c87d9804ec1eee759717b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:19bae087cd2c4c68d79727855e3e88ededa12fe4c0ffefcdfdba02269615638f",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-3+core-0.2"
