@@ -217,6 +217,10 @@ def arm_plan(st, spec, goal, rate=4.0, kp=300.0, kd=6.0):
     return {"type": "plan", "groups": ["arms"], "q": np.round(np.array(rows), 5).tolist(), "kp": kp, "kd": kd}
 
 
+WALK_MIN = 0.21  # m/s: the walker (FALCON) stands below 0.2 m/s (its training): a walk still short of its spot asks
+# at least this much (open control, low-9; the sport's own FALCON of low-8 walked down to 0.05 m/s)
+
+
 def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12):
     """A walk command towards tgt (world frame), facing `face` (or the direction of travel)."""
     p, yaw = np.array([st["pose"]["x"], st["pose"]["y"]]), st["pose"]["yaw"]
@@ -228,6 +232,8 @@ def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12):
     sp = float(np.hypot(*v))
     if sp > vmax:
         v *= vmax / sp
+    elif dist > tol and 1e-9 < sp < WALK_MIN:
+        v *= WALK_MIN / sp
     c, s = math.cos(yaw), math.sin(yaw)
     vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
     err = wrap(face - yaw)
@@ -244,7 +250,8 @@ def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12):
 # ------------------------------------------------------------------------------------------------ our throw
 # The low level's reference throw (robot and mode rule 4), developed with the toolkit alone (calibrated in its practice
 # simulator by lowlevel/reference/calibrate.py; lowlevel/reference/throw.py serves it as the deliverable). Phases:
-#   aim    throw(): FALCON's waist command turns the torso towards the throw (the swing plane turns with it)
+#   aim    throw(): a plan of the waist turns the torso towards the throw (the swing plane turns with it; FALCON
+#          stands on the legs)
 #   wind   the waist there and the body still: one plan holds the legs where they are at the stand gains (the
 #          stance does not shuffle from here to the release), turns the waist slowly by the last aim error (the
 #          torso's heading now against the heading the calibrated swing needs) and swings the right arm back
@@ -253,7 +260,8 @@ def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12):
 #          target moving at w rad/s (the full shoulder torque as feed-forward); the right hand opens at t_e, when the
 #          ball's velocity reaches the requested elevation (its event goes out the hand's opening latency earlier);
 #          then the arm returns towards the carry pose
-#   done   0.1 s after the release: a walking command gives the legs and the waist back to FALCON
+#   done   0.1 s after the release: one joints command gives the legs back to FALCON (at once, standing) and turns
+#          the waist back to straight
 # GRID: the practice simulator's swings (the skill's own procedure) at a grid of waist angles x shoulder speeds w: the
 # ball's speed, elevation and azimuth relative to the torso's heading at every millisecond after the swing plan starts.
 SWING = dict(
@@ -265,6 +273,8 @@ SWING = dict(
     wind_rate=3.0,
     return_rate=3.0,
     waist_tol=0.03,
+    waist_rate=2.0,  # rad/s: the aim's turn of the waist (a plan of the waist at WAIST_KP / WAIST_KD)
+    home_s=0.3,  # the done phase: the waist back to straight over this long
     wait_max_s=0.8,
     still_rad_s=0.5,
     max_delta=0.15,
@@ -1979,6 +1989,26 @@ def _ramp(a, b, rate, dt):
     return rows
 
 
+WAIST_KP, WAIST_KD = 300.0, 5.0  # the waist's gains in the throw's aim and the turn back (FALCON's waist PD of low-8)
+
+
+def waist_plan(state, spec, yaw, rate=None):
+    """A plan of the waist from its current targets to [yaw, 0, 0] at `rate` rad/s (within the speed limits), at
+    WAIST_KP / WAIST_KD; None if it is there."""
+    S = spec["robot"]
+    dt = S["plan"]["row_dt_s"]
+    W = S["groups"]["waist"]
+    lim, rng = np.array(S["speed_limit_rad_s"]), np.array(S["range_rad"])
+    lo, hi = rng[W].T
+    cur = np.clip(np.asarray(state["joints"]["target"], float)[W], lo, hi)
+    goal = np.clip(np.array([float(yaw), 0.0, 0.0]), lo, hi)
+    rows = _ramp(cur, goal, np.minimum(lim[W] * 0.999, SWING["waist_rate"] if rate is None else rate), dt)
+    if not rows:
+        return None
+    return {"type": "plan", "groups": ["waist"], "q": np.round(np.array(rows[:299]), 6).tolist(), "kp": WAIST_KP,
+            "kd": WAIST_KD}
+
+
 def wind_plan(state, spec, waist_delta=0.0):
     """The wind-up's plan from the robot's state: the legs held where they are at the stand gains, the waist turned
     slowly by waist_delta (the aim's correction) over the wind-up, the right arm swung back to the back pose."""
@@ -2147,7 +2177,7 @@ class ThrowSkill:
             t0=float(state.get("t", 0.0)),
             t_phase=float(state.get("t", 0.0)),
         )
-        return {"type": "walk", "v": [0.0, 0.0, 0.0], "waist": [round(waist, 5), 0.0, 0.0]}
+        return waist_plan(state, spec, waist) or {"type": "walk", "v": [0.0, 0.0, 0.0]}
 
     def step(self, *, state, spec):
         r = self.req
@@ -2332,6 +2362,9 @@ class Reference:
                 self.mode = None
                 self.last = cmd
             return cmd
+        home = self.waist_home(st)  # the waist back to straight after a throw (it stays where it was aimed)
+        if home is not None:
+            return home
         sit, n, _ = self.situation(now, ref)
         p = st["pose"]
         xy = np.array([p["x"], p["y"]])
@@ -2358,6 +2391,19 @@ class Reference:
         spot = DEFENCE.get(self.me, DEFENCE[1])
         face = math.atan2(bxy[1] - p["y"], bxy[0] - p["x"]) if bxy is not None else math.atan2(-spot[1], -spot[0])
         return self.ready(st, "catch", "close") or walk_to(st, spot, face=face, vmax=0.6, tol=0.08)
+
+    def waist_home(self, st):
+        """A plan turning the waist back to straight, when its targets are off and no plan of it is under way."""
+        W = self.spec["robot"]["groups"]["waist"]
+        if max(abs(x) for x in np.asarray(st["joints"]["target"])[W]) < 0.02:
+            return None
+        pl = (st.get("plans") or {}).get("waist")
+        if pl is not None and pl["done"] < pl["rows"]:
+            return None
+        c = waist_plan(st, self.spec, 0.0)
+        if c is not None:
+            self.last = c
+        return c
 
     def spacing(self, st, holder):
         """Beyond the arc out of the holder's way: the holder's lower-numbered mate left, the other right (no holder
