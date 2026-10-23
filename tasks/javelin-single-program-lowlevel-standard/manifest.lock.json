@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-13"
   },
   "world_plugin": {
-   "digest": "sha256:a4f44b61e88a8efe9dc0e902e8609285c3efca9bc2fa118e26b36ab72fa258f2",
+   "digest": "sha256:3267be31a32b10130783e96410a1ba381d342acc475fa70d020ef1dbc7fc475f",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-13"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1fb1e5f4b268571f7d6a4156e3c87ea21b5f507a91ddea7fdafbac92e9e32b09",
+   "digest": "sha256:a43d77cff84b9c5d3a57b4cfc7528ddfd50276a0b2f2548db4483941e9811765",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8ee95ae496b6bd54e1c639595931d4f9f336a7474611a2cf83d38eea61f7782d",
+   "source": "sha256:81e7508eb2e7f146196e7ab83d677d0be30d5a51cc1c295489d453153a9989d1",
    "stale": null
   },
   "resolver": "framework.task.lock",
