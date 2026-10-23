@@ -1,11 +1,11 @@
 {
  "expect": {
-  "state_sha": "11254d98f56a9e6d031fee9c4464f8e5296354537b303162afe644f56ba0a337",
+  "state_sha": "6a6074e6a2fa84f20c0555d21620ffe6d019071e803ce3de778b1b51993f6096",
   "scores": {
-   "A": 21
+   "A": 1
   },
   "winner": "scripted",
-  "k": 35362
+  "k": 6791
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'beachvolleyball', 'format': 'single', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
 }
