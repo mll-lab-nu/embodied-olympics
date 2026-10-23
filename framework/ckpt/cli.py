@@ -79,6 +79,30 @@ def cmd_controllers(a) -> int:
     return 0
 
 
+def cmd_replay(a) -> int:
+    """eo replay-controller: rerun a controller snapshot (framework/ckpt/replay.py)."""
+    import os  # noqa: PLC0415
+    from . import replay  # noqa: PLC0415
+    if a.runs_dir:
+        os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+    kw = {"vs": a.vs, "level": a.level, "backend": a.backend, "site": a.site, "scheduler": a.scheduler,
+          "grace_s": a.grace}
+    log = lambda m: print(f"[replay-controller] {m}", flush=True)  # noqa: E731
+    if a.playable:
+        row = replay.playable(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
+                              seed=int(a.seeds.split(",")[0]) if a.seeds else None, acts=a.acts,
+                              match_s=a.match_s, log=log, **kw)
+        print(json.dumps(row, indent=1))
+        return 0 if row["playable"] == "yes" else 1
+    if not a.seeds:
+        raise SystemExit("eo replay-controller: give --seeds (held-out seeds; never the hidden official ones)")
+    res = replay.run_matches(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
+                             seeds=[int(x) for x in a.seeds.split(",") if x], parallel=a.parallel, out=a.out,
+                             log=log, **kw)
+    print(json.dumps({"pooled": res["pooled"], "snapshot": res["snapshot"], "launch": res["launch"]}, indent=1))
+    return 0
+
+
 def register(sub) -> None:
     p = sub.add_parser("controllers", help="the controller snapshots of Runs (each deploy of each seat)")
     p.add_argument("runs", nargs="+", help="Run directories (a Persistent line: in round order)")
@@ -86,3 +110,27 @@ def register(sub) -> None:
     p.add_argument("--versions", action="store_true", help="one row per distinct controller")
     p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_controllers)
+    p = sub.add_parser("replay-controller", help="rerun a seat's controller snapshot (no model) on seeds vs a level / "
+                       "opponent, or its playable check (--playable)")
+    p.add_argument("run", help="the Run directory whose snapshot is replayed")
+    p.add_argument("--seat", required=True)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--snapshot", type=int, default=None, help="snapshot n (default: the seat's last)")
+    g.add_argument("--deploy", type=int, default=None, help="the snapshot linked to this deploy row")
+    p.add_argument("--vs", default="oracle", help="the task's other entrant seats: an entry (oracle, nop, a file) or "
+                   "RUN_DIR:SEAT[#N] (another snapshot)")
+    p.add_argument("--level", default=None, help="the platform opponent's level (RCB_LEVEL)")
+    p.add_argument("--seeds", default=None, help="comma-separated; a non-dev seed is recorded as the fixture's "
+                   "seed override (diagnostic, unofficial)")
+    p.add_argument("--parallel", type=int, default=1)
+    p.add_argument("--backend", default="compose", choices=("compose", "apptainer"))
+    p.add_argument("--site", default=None)
+    p.add_argument("--scheduler", default=None, choices=("slurm", "local"))
+    p.add_argument("--grace", type=float, default=20.0)
+    p.add_argument("--runs-dir", default=None, help="where the replay Runs go (default: $EO_RUNS_DIR / runs/)")
+    p.add_argument("--out", default=None, help="metrics.json's directory (default <run>/controllers/replays/...)")
+    p.add_argument("--playable", action="store_true", help="the playable check: one short match on the first dev "
+                   "seed (or --seeds' first), ended after --acts applied acts or --match-s s")
+    p.add_argument("--acts", type=int, default=20)
+    p.add_argument("--match-s", type=float, default=300)
+    p.set_defaults(f=cmd_replay)

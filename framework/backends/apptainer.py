@@ -314,6 +314,10 @@ class ApptainerBackend(Backend):
             b.job["slug"] = slug
             b.job["keep_node_tmp"] = bool(self.keep)
             h.bundle = b
+            from framework.ckpt import replay  # noqa: PLC0415
+            for s, ev in plan.entries.items():           # a frozen controller: its own /solution
+                if replay.is_controller(ev):
+                    b.uploads[f"seats/{s}/solution"] = replay.solution_dir(ev, task)
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
@@ -757,6 +761,9 @@ class ApptainerBackend(Backend):
         h.events.add("fault_injected", fault=fault, service="sim")
         return {"queued": fault}
 
+    def world_final(self, h: ApptainerHandle) -> dict | None:
+        return (self._poll(h, force=True) or {}).get("final")
+
     def live_metrics(self, h: ApptainerHandle) -> dict:
         from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
         final = (self._poll(h) or {}).get("final")
@@ -1075,7 +1082,10 @@ def _seat_context(task) -> tuple[Path, str]:
 
 
 def _builtin_kind(ev) -> str:
-    return str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+    """oracle | nop; a frozen controller snapshot (framework/ckpt/replay.py) runs as the oracle does, from its own
+    /solution."""
+    k = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+    return "oracle" if k == "controller" else k
 
 
 def _route(ev) -> str:

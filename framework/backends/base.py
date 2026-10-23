@@ -398,6 +398,11 @@ class Backend(abc.ABC):
         self.world_exec(h, "printf %s " + _shq(req) + " > " + self.ABORT_FILE + " && kill -USR2 $(cat /data/server.pid)")
         return {"abort": reason, "where": where}
 
+    def world_final(self, h) -> dict | None:
+        """The world's final.json as it is now (the Host rewrites it every second while the match runs); None when the
+        backend cannot read it."""
+        return None
+
     def live_metrics(self, h) -> dict:
         """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
         `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
