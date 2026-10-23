@@ -376,6 +376,30 @@ class RatePlanarBase(SV.PlanarBase):
     1.7 m and 2.5 rad, against 2.04 s for the 1 kHz generator). The limits are clipped exactly as before."""
     KP, KV = 10.0, 50.0
 
+    def step_vel(self, vb, w):
+        """The velocity mode (Rig.set_base_velocity: the firmware's velocity interface): one step towards the
+        body-frame velocity vb = (vx forward, vy left) and the yaw rate w with no position goal. It IS the library's
+        step(): the reference moves at the commanded velocity and is placed where the cascade's position term
+        vanishes (the error left once the acceleration has ramped to zero, PlanarBase._axis), so the step is the
+        library's velocity -> acceleration -> jerk laws at the same limits (the speed held at the guarded limit)."""
+        L = self.lim
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        vb = np.asarray(vb, float)
+        rd = np.array([c * vb[0] - s * vb[1], s * vb[0] + c * vb[1], float(w)])
+        J = L.jerk
+        if self.norm:
+            na = float(np.linalg.norm(self.a))
+            t = na / float(J)
+            e = ((self.v - vb) * t + 0.5 * self.a * t * t - self.a / na * float(J) * t ** 3 / 6.0) if na > 0.0 \
+                else np.zeros(2)
+        else:
+            t = np.abs(self.a) / J
+            e = (self.v - vb) * t + 0.5 * self.a * t * t - np.sign(self.a) * J * t ** 3 / 6.0
+        tw = abs(self.wd) / L.yaw_jerk
+        ew = (self.w - float(w)) * tw + 0.5 * self.wd * tw * tw - math.copysign(1.0, self.wd) * L.yaw_jerk * tw ** 3 / 6.0
+        r = np.array([self.p[0] + c * e[0] - s * e[1], self.p[1] + s * e[0] + c * e[1], self.yaw + ew])
+        return self.step(r, rd)
+
 
 class Rig:
     """One robot in a compiled model: the base servo, the kicker, the dribbler; commands in the world frame."""
@@ -463,6 +487,14 @@ class Rig:
         self.target = None
         self.plan = None
         self._spin = None
+        self.vel_cmd = None                                  # the velocity mode's command (set_base_velocity)
+        Dr = D.get("drive") or {}
+        self.cmd_timeout = float(Dr.get("command_timeout_s", 0.1))
+        if Dr:                                               # the wheels' map: wheel speeds (rad/s) = W @ (vx, vy, w)
+            a = np.radians(np.asarray(Dr["wheel_angles_deg"], float))
+            R, r = float(Dr["wheel_distance_m"]), float(Dr["wheel_radius_m"])
+            self.W = np.stack([-np.sin(a), np.cos(a), np.full_like(a, R)], 1) / r
+            self.W_pinv = np.linalg.pinv(self.W)
         self.sync(data)
 
     # ------------------------------------------------------------------ state
@@ -489,6 +521,7 @@ class Rig:
         d.qpos[self._kick_q] = 0.0
         d.qvel[self._kick_v] = 0.0
         self.target = None
+        self.vel_cmd = None
         self.sync(d)
         self._hold = np.array([x, y, yaw], float)
 
@@ -508,6 +541,7 @@ class Rig:
             vend *= self.base_lim.speed / sp
             status = "clipped"
         self.target = dict(p=np.array(vals[0:2]), yaw=vals[2], t=None if t is None else float(t), v_end=vend)
+        self.vel_cmd = None                                   # a pose target ends the velocity mode
         self._t_cmd = None
         plan = self._replan(float(self.d.time))
         eta = plan["eta"]
@@ -515,7 +549,53 @@ class Rig:
             status = "late"
         return {"status": status, "eta": round(eta, 3)}
 
-    PLAN_ACCEL = 0.8      # the reference's share of the acceleration limit: PlanarBase follows it with a lag and
+    def set_base_velocity(self, vx, vy, w, hold_s=None):
+        """The velocity mode (the robot's firmware interface): follow the body-frame velocity (vx forward, vy left,
+        m/s) and the yaw rate w (rad/s, counter-clockwise) through RatePlanarBase.step_vel at the base's limits (speed,
+        acceleration = braking, jerk; yaw rate, acceleration, jerk), with no position goal. The command holds for
+        hold_s seconds (None: body.toml [drive] command_timeout_s); if no new command comes by then the setpoint
+        brakes to rest at the limits (the firmware's command timeout; event base_timeout) and the robot holds that
+        pose. A pose target (set_base_target) ends the velocity mode, as a new velocity command ends a pose target.
+        Returns {"status": "ok" | "clipped", "until": the time the command lapses} (clipped: |(vx, vy)| beyond the
+        speed limit or |w| beyond the yaw rate limit, held at the limit)."""
+        vals = [float(v) for v in (vx, vy, w)]
+        hold = self.cmd_timeout if hold_s is None else float(hold_s)
+        if not all(math.isfinite(v) for v in vals + [hold]) or hold < 0.0:
+            raise ValueError("set_base_velocity: finite numbers, hold_s >= 0")
+        v = np.array(vals[0:2])
+        sp, status = float(np.linalg.norm(v)), "ok"
+        if sp > self.base_lim.speed:
+            v *= self.base_lim.speed / sp
+            status = "clipped"
+        wz = vals[2]
+        if abs(wz) > self.base_lim.yaw_rate:
+            wz = math.copysign(self.base_lim.yaw_rate, wz)
+            status = "clipped"
+        now = float(self.d.time)
+        self.target, self.plan, self._spin = None, None, None
+        self.vel_cmd = dict(v=v, w=wz, until=now + hold, lapsed=False)
+        return {"status": status, "until": round(now + hold, 4)}
+
+    def set_wheel_speeds(self, speeds, hold_s=None):
+        """The four wheel speeds (rad/s, body.toml [drive] wheel_order; positive = the wheel drives the robot
+        counter-clockwise around its centre) as a velocity command: the model has no wheels, so the base follows the
+        body velocity that fits the four speeds best (least squares; four wheels over-determine three velocities and
+        the part that does not fit, `slip_rad_s` per wheel, is what real wheels would lose to slip). Returns the
+        set_base_velocity reply with the body velocity used (vel_body) and the slip."""
+        s = np.asarray([float(x) for x in speeds], float)
+        if s.shape != (4,) or not np.all(np.isfinite(s)):
+            raise ValueError("set_wheel_speeds: four finite wheel speeds")
+        vb = self.W_pinv @ s
+        res = self.set_base_velocity(vb[0], vb[1], vb[2], hold_s)
+        res["vel_body"] = [round(float(x), 4) for x in vb]
+        res["slip_rad_s"] = [round(float(x), 3) for x in s - self.W @ vb]
+        return res
+
+    def wheel_speeds(self, vb):
+        """the four wheel speeds (rad/s) of a body velocity (vx, vy, w) (the inverse of set_wheel_speeds' map)"""
+        return self.W @ np.asarray(vb, float)
+
+    PLAN_ACCEL = 0.8     # the reference's share of the acceleration limit: PlanarBase follows it with a lag and
     PLAN_LEAD = 0.03      # overshoots a reference planned at the full limit (README "Base"); the lead (s) offsets the lag
     ETA_ACCEL = 0.75      # a direct move (PlanarBase to the goal, braking at BRAKE x A) takes about as long as a
                           # bang-bang profile at this share of A (measured: README "Base")
@@ -607,7 +687,22 @@ class Rig:
                 self._replan(t)
             self.knots = [self.pb.state()]
         start = self.knots[-1]
-        if self._idle(start):                                # at rest on the goal: the generator would not move
+        vc = self.vel_cmd
+        if vc is not None:                                   # the velocity mode
+            if not vc["lapsed"] and t >= vc["until"] - 1e-9:  # the command timeout: brake to rest at the limits
+                vc["lapsed"] = True
+                if np.any(vc["v"]) or vc["w"]:
+                    self.events.append(dict(event="base_timeout", t=round(t, 4)))
+            _, qd0, qdd0 = start
+            if vc["lapsed"] and np.all(np.abs(qd0) < 1e-4) and np.all(np.abs(qdd0) < 1e-3):
+                self.vel_cmd = vc = None                     # at rest: hold this pose (the position loop)
+                self._hold = np.array(start[0], float)
+        if vc is not None:
+            self.knots = [start]
+            v, w = (vc["v"], vc["w"]) if not vc["lapsed"] else (np.zeros(2), 0.0)
+            for k in range(1, self.n_sp + 1):
+                self.knots.append(self.pb.step_vel(v, w))     # PlanarBase's step: the same limits and laws
+        elif self._idle(start):                              # at rest on the goal: the generator would not move
             self.knots = [start, start]
         else:
             self.knots = [start]
@@ -734,6 +829,9 @@ class Rig:
                                                          yaw=self.target["yaw"], t=self.target["t"],
                                                          v_end=self.target["v_end"].tolist()),
             eta=None if self.plan is None else round(self.plan["eta"], 3),
+            base_cmd=None if self.vel_cmd is None else dict(
+                vel_body=[float(self.vel_cmd["v"][0]), float(self.vel_cmd["v"][1]), float(self.vel_cmd["w"])],
+                until=round(self.vel_cmd["until"], 4), lapsed=bool(self.vel_cmd["lapsed"])),
         )
 
     def take_events(self) -> list:
