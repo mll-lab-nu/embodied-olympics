@@ -59,8 +59,12 @@ CONFIG_MAX = 1 << 20
 WRITTEN_NAMES = ("log", "state", "status", "progress", "metric", "history", "trace", "telemetry", "stats", "heartbeat",
                  "debug", "result", "record", "event", "cache", "lock", "pid", "tmp", "temp", "summary", "report")
 WRITTEN_DIRS = ("logs", "log", "views", "frames", "snapshots", "runs", "results", "replays", "recordings", "tmp")
-NOISY_N, NOISY_WINDOW_S = 3, 300.0  # a file changed this many times within this window: the seat writes it (state)
-CONFIG_GAP_S = 20.0                 # at most one config-only snapshot per seat this often
+# No edit of a config file is ever dropped: a file a running program holds open for writing is that program's own
+# state (never a trigger); any other change triggers, at most one config-only snapshot per CONFIG_GAP_S (changes in
+# between coalesced into the next one), HF_GAP_S when every pending change is of a high-frequency file (changed HF_N
+# times within HF_WINDOW_S: marked so in the record).
+CONFIG_GAP_S = 20.0
+HF_N, HF_WINDOW_S, HF_GAP_S = 20, 300.0, 120.0     # 20 changes in 5 min: a machine writing, not an agent
 SMALL_MAX = 2 << 20
 DEFAULT_QUOTA = 4 << 30
 POLL_S = 3.0
@@ -343,7 +347,9 @@ class Snapshotter(object):
         self.last_digest = None
         self.cfg_seen = {}                          # config path -> mtime token last seen
         self.cfg_changes = {}                       # config path -> [times it changed]
-        self.noisy = set()                          # config-like files the seat keeps writing (never a trigger)
+        self.hf = set()                             # config files changed HF_N times within HF_WINDOW_S
+        self.prog_written = set()                   # files a program process held open for writing (its state)
+        self.cfg_pending = set()                    # config files changed since the last snapshot
         self.prev_cfg_key = None
         self.taken_cfg_key = None
         self.cfg_change_at = None
@@ -364,23 +370,46 @@ class Snapshotter(object):
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
     def _config_key(self, now):
-        """Track the config files' changes (a file changed NOISY_N times within NOISY_WINDOW_S is the seat's own
-        state: dropped from the triggers for the rest of the match) and key the rest."""
+        """Track the config files' changes and key them (the files a program process holds open for writing left
+        out: its own state). A change is never dropped: high-frequency files are only marked (and rate-limited)."""
         rows = []
         for p, v in self.listing.items():
             if v[3] is not None or not is_config(p, v[0]) or self.rules.omit(p) is not None:
                 continue
+            if p in self.prog_written:
+                continue
             old = self.cfg_seen.get(p)
-            if old is not None and old != v[1]:
-                t = [x for x in self.cfg_changes.get(p, []) if now - x <= NOISY_WINDOW_S] + [now]
-                self.cfg_changes[p] = t
-                if len(t) >= NOISY_N:
-                    self.noisy.add(p)
+            if old != v[1]:
+                if old is not None:
+                    t = [x for x in self.cfg_changes.get(p, []) if now - x <= HF_WINDOW_S] + [now]
+                    self.cfg_changes[p] = t
+                    if len(t) >= HF_N:
+                        self.hf.add(p)
+                self.cfg_pending.add(p)
             self.cfg_seen[p] = v[1]
-            if p not in self.noisy:
-                rows.append((p, v[0], v[1]))
+            rows.append((p, v[0], v[1]))
+        for p in list(self.cfg_seen):
+            if p not in self.listing and p not in self.prog_written:
+                self.cfg_pending.add(p)             # a config file removed
+                del self.cfg_seen[p]
         rows.sort()
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+    def _writers(self):
+        """Files the seat's program processes hold open for writing (the reader's writers(), when it has one)."""
+        fn = getattr(self.reader, "writers", None)
+        progs = program_procs(self.procs, self.rules.markers)
+        if fn is None or not progs:
+            return
+        try:
+            got = fn(progs)
+        except Exception as e:  # noqa: BLE001
+            self.log("ckpt %s: writers failed: %r" % (self.seat, e))
+            return
+        for p in got or ():
+            if is_config(p) and p not in self.prog_written:
+                self.prog_written.add(p)
+                self.cfg_pending.discard(p)
 
     def poll(self):
         """One look at the seat: a snapshot when a deploy event happened. False when the seat is gone."""
@@ -408,12 +437,15 @@ class Snapshotter(object):
             if settled and (not only_weights or now - self.last_weights_t >= WEIGHTS_GAP_S):
                 why.append("weights" if only_weights else "files")
         self.prev_key = key
+        self._writers()
         cfg_key = self._config_key(now)
-        if self.n and cfg_key != self.taken_cfg_key:
+        pending = self.cfg_pending - self.prog_written     # config files changed since the last snapshot
+        if self.n and pending:
             if self.cfg_change_at is None:
                 self.cfg_change_at = now
             settled = cfg_key == self.prev_cfg_key or now - self.cfg_change_at >= MAX_SETTLE_S
-            if settled and (why or now - self.last_cfg_t >= CONFIG_GAP_S):
+            gap = HF_GAP_S if pending <= self.hf else CONFIG_GAP_S
+            if settled and (why or now - self.last_cfg_t >= gap):
                 why.append("config")                # a config / data file the program reads changed
         self.prev_cfg_key = cfg_key
         live = set()
@@ -526,7 +558,7 @@ class Snapshotter(object):
             if path not in self.listing:
                 del self.cache[path]
         shas = dict((p, v[0]) for p, v in files.items())
-        cfg = dict((p, v[0]) for p, v in files.items() if is_config(p, v[1]) and p not in self.noisy)
+        cfg = dict((p, v[0]) for p, v in files.items() if is_config(p, v[1]) and p not in self.prog_written)
         changed = {"program": [], "config": [], "weights": [], "state": [], "other": []}
         cur = dict((p, v[0]) for p, v in files.items())
         cur.update((p, "unstored:%d" % u["size"]) for p, u in unstored.items())   # an over-quota file changes too
@@ -535,8 +567,8 @@ class Snapshotter(object):
             if a == b or not self.prev_files and self.n == 0:
                 continue
             kind = ("program" if is_program(p) else "weights" if files.get(p, [0, 0, 0, ""])[3] == "weights"
-                    or is_weights(p) or p in unstored else "config" if p in cfg or (b and is_config(p) and p not in self.noisy)
-                    else "state" if p in self.noisy else "other")
+                    or is_weights(p) or p in unstored else "state" if p in self.prog_written
+                    else "config" if p in cfg or (b and is_config(p)) else "other")
             changed[kind].append(p)
         dig = digest_of({"files": dict((p, [v[0], v[2]]) for p, v in files.items()), "links": links,
                          "unstored": dict((p, [u["size"], self.listing.get(p, (0, ""))[1]])
@@ -571,7 +603,8 @@ class Snapshotter(object):
                "program_sha": program_sha(shas), "output_sha": client_sha(shas),
                "config_sha": hashlib.sha256("".join(sorted("%s\0%s\n" % (p, d[:16]) for p, d in cfg.items()))
                                             .encode()).hexdigest()[:16],
-               "config_files": sorted(cfg), "state_files": sorted(p for p in self.noisy if p in files),
+               "config_files": sorted(cfg), "high_frequency": sorted(p for p in self.hf if p in cfg),
+               "written_by_program": sorted(p for p in self.prog_written if p in files),
                "changed": dict((k, v) for k, v in changed.items() if v),
                "files": files, "links": links, "unstored": unstored, "omitted": omitted,
                "procs": prow, "procs_all": len(self.procs), "packages": packages, "image": self.image,
@@ -606,6 +639,7 @@ class Snapshotter(object):
         self.change_at = None
         self.taken_cfg_key = cfg_key if cfg_key is not None else self._config_key(now)
         self.cfg_change_at = None
+        self.cfg_pending = set()
         if "config" in why:
             self.last_cfg_t = now
         self.prev_files = cur
@@ -742,6 +776,32 @@ class LocalReader(object):
 
     def detail(self, pids):
         return dict((p, proc_detail(p)) for p in pids)
+
+    def writers(self, procs):
+        """Seat paths the given processes hold open for writing (/proc/<pid>/fdinfo flags: O_WRONLY / O_RDWR)."""
+        out = set()
+        rev = sorted(((h.rstrip("/"), s) for s, h in self.mounts), key=lambda m: -len(m[0]))
+        for p in procs:
+            pid = p["pid"]
+            try:
+                fds = os.listdir("/proc/%d/fd" % pid)
+            except OSError:
+                continue
+            for fd in fds:
+                try:
+                    t = os.readlink("/proc/%d/fd/%s" % (pid, fd))
+                    with open("/proc/%d/fdinfo/%s" % (pid, fd)) as f:
+                        flags = next((int(x.split()[1], 8) for x in f if x.startswith("flags:")), 0)
+                except (OSError, IOError, ValueError):
+                    continue
+                if not t.startswith("/") or not flags & 3:
+                    continue
+                for h, s in rev:                    # a host path of a seat directory -> its seat path
+                    if t == h or t.startswith(h + "/"):
+                        t = s + t[len(h):]
+                        break
+                out.add(t)
+        return out
 
     def packages(self):
         out = set()

@@ -34,7 +34,7 @@ def seat(tmp: Path):
     return rules, reader
 
 
-class Snapshots(unittest.TestCase):
+class SeatCase(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
         self.tmp = Path(self.td.name)
@@ -47,6 +47,7 @@ class Snapshots(unittest.TestCase):
         snap.MIN_GAP_S, snap.WEIGHTS_GAP_S = 0.0, 0.0
 
     def tearDown(self):
+        snap.MIN_GAP_S, snap.WEIGHTS_GAP_S = 5.0, 60.0
         self.td.cleanup()
 
     def rows(self):
@@ -54,6 +55,9 @@ class Snapshots(unittest.TestCase):
 
     def man(self, n):
         return link.manifest(self.out / "A", n)
+
+
+class Snapshots(SeatCase):
 
     def test_deploys_and_store(self):
         out = self.tmp / "app" / "output"
@@ -148,46 +152,89 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(m["new_blobs"], 0)
 
 
-class ConfigFiles(Snapshots):
+class ConfigFiles(SeatCase):
     """A file the program reads (a jump plan) is part of the controller: editing it is a new version ("config"),
-    distinct from a program change; a file the seat keeps writing (state, logs) never triggers a snapshot."""
+    distinct from a program change. No edit is ever dropped: a file a running program holds open for writing is its
+    state (no trigger); everything else is rate-limited and coalesced, high-frequency files marked."""
 
-    def test_config_change_is_a_version_and_writers_do_not_storm(self):
-        out = self.tmp / "app" / "output"
-        snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 0.0, 0.0
-        (out / "jump.py").write_text("import json; plan = json.load(open('plan.json'))\n")
-        (out / "plan.json").write_text('{"pitch": 0.3}')
-        (out / "tuning.json").write_text('{"kp": 1}')
-        self.sn.poll()                                               # start
-        for i in range(4):                                           # the agent edits the plan the program reads
-            time.sleep(0.01)
-            (out / "plan.json").write_text('{"pitch": %s}' % (0.4 + i / 10))
-            self.sn.poll(), self.sn.poll()
-            snap.NOISY_WINDOW_S = 0.0 if i < 3 else snap.NOISY_WINDOW_S   # edits minutes apart, not a writer
-        rows = self.rows()
-        cfg = [r for r in rows if r["why"] == ["config"]]
-        self.assertEqual(len(cfg), 4, [r["why"] for r in rows])
-        self.assertTrue(all(r["changed"] == {"config": 1} for r in cfg), [r["changed"] for r in cfg])
-        self.assertEqual(len({r["program_sha"] for r in rows}), 1)    # the program never changed ...
-        self.assertEqual(len({r["controller_sha"] for r in rows}), 5)  # ... the controller did, 4 times
-        m = self.man(rows[-1]["n"])
-        self.assertIn("/app/output/plan.json", m["config_files"])
-        self.assertEqual(m["changed"], {"config": ["/app/output/plan.json"]})
-        n0 = len(rows)
-        snap.NOISY_WINDOW_S, snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 300.0, 20.0, 20.0   # the real settings
-        for i in range(12):                                          # the program writes its state every poll
-            time.sleep(0.01)
-            (out / "pose.json").write_text('{"x": %d}' % i)          # a config-like name, written by the seat
-            (out / "run.log").write_text("line %d\n" % i)
-            (out / "status.json").write_text('{"i": %d}' % i)        # a written name: never config
-            self.sn.poll()
-        extra = self.rows()[n0:]
-        self.assertEqual(extra, [])                                  # never settled, then known as written
-        self.assertIn("/app/output/pose.json", self.sn.noisy)
+    def setUp(self):
+        super().setUp()
+        snap.MIN_GAP_S, snap.WEIGHTS_GAP_S = 5.0, 60.0          # the real settings, on a test clock
+        self.now = [1000.0]
+        self.p = mock.patch.object(snap.time, "time", lambda: self.now[0])
+        self.p.start()
+        self.out_dir = self.tmp / "app" / "output"
 
     def tearDown(self):
-        snap.NOISY_WINDOW_S, snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 300.0, 20.0, 20.0
+        self.p.stop()
         super().tearDown()
+
+    def run_for(self, seconds, edits=None, step=3.0):
+        """Poll every `step` s for `seconds`; edits {t: (file, text)} written when the clock passes t."""
+        end = self.now[0] + seconds
+        t0 = self.now[0]
+        todo = sorted((edits or {}).items())
+        while self.now[0] < end:
+            while todo and t0 + todo[0][0] <= self.now[0]:
+                _, (name, text) = todo.pop(0)
+                f = self.out_dir / name
+                f.write_text(text)
+                st = f.stat()
+                os.utime(f, ns=(st.st_atime_ns, int(self.now[0] * 1e9)))   # a distinct mtime per edit
+            self.sn.poll()
+            self.now[0] += step
+
+    def configs(self):
+        return [r for r in self.rows() if "config" in r["why"]]
+
+    def test_agent_edits_plan_4_times_in_2_minutes(self):
+        (self.out_dir / "jump.py").write_text("import json; plan = json.load(open('plan.json'))\n")
+        (self.out_dir / "plan.json").write_text('{"pitch": 0.3}')
+        self.run_for(10)                                           # start
+        self.run_for(130, {5: ("plan.json", '{"pitch": 0.4}'), 35: ("plan.json", '{"pitch": 0.5}'),
+                           65: ("plan.json", '{"pitch": 0.6}'), 95: ("plan.json", '{"pitch": 0.7}')})
+        cfg = self.configs()
+        self.assertEqual(len(cfg), 4, [r["why"] for r in self.rows()])   # 4 edits, 4 versions
+        self.assertTrue(all(r["changed"] == {"config": 1} for r in cfg))
+        self.assertEqual(len({r["program_sha"] for r in self.rows()}), 1)
+        self.assertEqual(len({r["controller_sha"] for r in self.rows()}), 5)
+
+    def test_quick_edits_are_coalesced_never_dropped(self):
+        (self.out_dir / "plan.json").write_text('{"pitch": 0.3}')
+        self.run_for(10)
+        self.run_for(90, {i * 4: ("plan.json", '{"pitch": %d}' % i) for i in range(1, 9)})   # 8 edits in 32 s
+        cfg = self.configs()
+        self.assertGreaterEqual(len(cfg), 2)
+        last = self.man(cfg[-1]["n"])
+        sha = last["files"]["/app/output/plan.json"][0]
+        import hashlib  # noqa: PLC0415
+        self.assertEqual(sha, hashlib.sha256(b'{"pitch": 8}').hexdigest())   # the last edit is in a version
+
+    def test_a_file_the_program_writes_is_its_state(self):
+        (self.out_dir / "pose.json").write_text("{}")
+        self.run_for(10)
+        with mock.patch.object(self.reader, "writers", lambda procs: {"/app/output/pose.json"}, create=True), \
+                mock.patch.object(snap, "program_procs", lambda procs, markers=(): [{"pid": 1, "args": ["python3"]}]):
+            self.run_for(300, {i * 3: ("pose.json", '{"x": %d}' % i) for i in range(1, 100)})
+        self.assertEqual(self.configs(), [])
+        self.assertIn("/app/output/pose.json", self.sn.prog_written)
+
+    def test_a_high_frequency_writer_is_rate_limited(self):
+        (self.out_dir / "pose.json").write_text("{}")
+        self.run_for(10)
+        self.run_for(600, {i * 3: ("pose.json", '{"x": %d}' % i) for i in range(1, 200)})   # every poll, 10 min
+        n = len(self.configs())
+        self.assertGreaterEqual(n, 1)
+        self.assertLessEqual(n, 600 / snap.HF_GAP_S + 5)                  # a few at 20 s, then every 120 s
+        self.assertIn("/app/output/pose.json", self.man(self.configs()[-1]["n"])["high_frequency"])
+
+    def test_local_writers_from_proc(self):
+        f = self.out_dir / "held.json"
+        with open(f, "w") as fh:
+            fh.write("{}")
+            fh.flush()
+            got = self.reader.writers([{"pid": os.getpid()}])
+        self.assertIn("/app/output/held.json", got)
 
 
 class Linking(unittest.TestCase):

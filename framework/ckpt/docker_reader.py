@@ -26,6 +26,16 @@ for d in /proc/[0-9]*; do
 done
 """
 
+WRITERS = r"""for pid in "$@"; do
+  for f in /proc/$pid/fd/*; do
+    t=$(readlink "$f" 2>/dev/null) || continue
+    case "$t" in /*) ;; *) continue ;; esac
+    fl=$(awk '/^flags/{print $2}' "/proc/$pid/fdinfo/${f##*/}" 2>/dev/null)
+    [ -n "$fl" ] && [ $((0$fl & 3)) -ne 0 ] && printf 'W\t%s\n' "$t"
+  done
+done
+"""
+
 DETAIL = r"""for pid in "$@"; do
   d=/proc/$pid; [ -d "$d" ] || continue
   printf 'C\t%s\t%s\n' "$pid" "$(readlink "$d/cwd" 2>/dev/null)"
@@ -159,6 +169,18 @@ class DockerReader:
         for d in res.values():
             d["fds"] = sorted(set(d["fds"]))
         return res
+
+    def writers(self, procs):
+        """Seat paths the program processes hold open for writing (read as each process's own user)."""
+        by_uid: dict = {}
+        for p in procs:
+            by_uid.setdefault(getattr(self, "uids", {}).get(p["pid"]) or 0, []).append(str(int(p["pid"])))
+        out = set()
+        for uid, group in by_uid.items():
+            for line in self._exec(WRITERS, group, user=uid)[1].splitlines():
+                if line.startswith("W\t"):
+                    out.add(line[2:])
+        return out
 
     def packages(self):
         rc, out, _ = self._exec(self.pkgs)
