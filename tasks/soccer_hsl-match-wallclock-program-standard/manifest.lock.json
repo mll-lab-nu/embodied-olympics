@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:dfc5c59b79ed42ee5958da4fea007b1cf039af63ee629c7824d5dbbbaa5c0b62",
+   "digest": "sha256:ac3ee2285af21080c8c0b6647916fe1ba385486782f8b410669be32477393ff9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dd22a3714039871ed2b1b5aa99c58ee9816dbe807079868fd7e51af1dc6aa802",
+   "digest": "sha256:c14588ca8af52ad3de5a3cd80bf92679bddbf1e42c1531da2efba05802d035c3",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-2+core-0.2"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:29ac6bd04067ffb4e261ed9bf0dd12dac0695fc61b3c87d9804ec1eee759717b",
+   "source": "sha256:21391cfa6ee89f45af4f9e0f013894dee2d88932cf0c92973883d79b9fe168ce",
    "stale": null
   },
   "resolver": "framework.task.lock",
