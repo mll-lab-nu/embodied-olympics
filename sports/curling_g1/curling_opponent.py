@@ -7,7 +7,8 @@ practice sandbox and the practice service never hold it.
                             default instance's seed and its execution error), plan(...) = opponent_plan
 
 Levels 1-4 (curling_g1-6): level 1 a one-step greedy plan (the warm-up level); levels 2 and 3 the two-ply planner
-(plan_l3) with the hammer, guards and the match situation, differing only in the execution error; level 4, the BOSS
+(plan_l3) with the hammer, guards and the match situation, differing only in the execution error (level 3's is the
+player's own, curling_g1-7); level 4, the BOSS
 (boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd; deviation D8) with the world's own
 physics (curling.Sheet, plan_to_throw)."""
 from __future__ import annotations
@@ -24,7 +25,10 @@ LEVELS = {   # seed: the level's default instance; MATCH_SEED (env) selects anot
     # takeout-only program won 46 % / 42 % of levels 2 / 3: ideal release, true stones, seeds 1-400)
     2: {"seed": 7202, "speed": 0.010, "angle_deg": 0.05, "guards": True, "lookahead": True,
         "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    3: {"seed": 7303, "speed": 0.006, "angle_deg": 0.035, "guards": True, "lookahead": True,    # curling-3
+    # curling_g1-7 (2026-10-22): level 3's execution error 0.006 m/s, 0.035 deg -> the player's (curling.PLAYER_NOISE,
+    # 0.004 m/s, 0.03 deg): with the G1's deliveries 0.006 left levels 2 and 3 apart by 6.5 pp of the reference's wins
+    # (78.0 % / 71.5 %, seeds 1-400), and the reference check's seeds 1-120 put level 3 above level 2 (93 vs 85)
+    3: {"seed": 7303, "speed": 0.004, "angle_deg": 0.03, "guards": True, "lookahead": True,      # curling-3
         "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
     # cancelled (it reads the draw before it throws: Match._throw)

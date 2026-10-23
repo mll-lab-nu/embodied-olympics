@@ -59,7 +59,8 @@ REVISION = "curling_g1-7"               # v0.2 sport revision (1: clone of curli
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,
-                                        # boss.py), the rules review (D12); 7: Engineer-only, the duel clock 2400 s; curling: 2 noise streams, 3 hidden ice kd and
+                                        # boss.py), the rules review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
+                                        # player's; curling: 2 noise streams, 3 hidden ice kd and
                                         # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in
