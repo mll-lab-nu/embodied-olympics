@@ -1,13 +1,17 @@
-"""soccer_ssl: wheeled robot soccer 5 v 5 after the RoboCup Small Size League, Division B (docs/framework_zh.md §4.2).
+"""soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/framework_zh.md §4.2): Division A 11 v 11
+(the main configuration since soccer_ssl-2), Division B 5 v 5 (previews; sim/division.py; the format's `division` in
+sport.toml picks it: use_division()).
 
-Ten SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip kicker, dribbler)
-and an orange golf ball on the 9 x 6 m field, two halves of 300 s of playing time, the automatic referee of
-sim/referee.py. Three formats on one world (sim/world.py World):
-  match   one seat (A) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2 and L3
-          official); the scripted team uses the same skills through the same checks (skill_api.py)
-  duel    seat A commands blue, seat B yellow (one program per team, as in real SSL)
-  team    one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B); teammates talk only through the core's team
-          channel (sport.toml [team_channel]); an experimental condition SSL does not have (deviation S6)
+Twenty-two (ten) SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
+kicker, dribbler) and an orange golf ball on the 12 x 9 m (9 x 6 m) field, two halves of 300 s of playing time, the
+automatic referee of sim/referee.py (Division A: the robots place the ball). The formats on one world (sim/world.py):
+  match    one seat (A, a coach) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2
+           and L3 official); the scripted team uses the same skills through the same checks (skill_api.py)
+  duel     seat A commands blue, seat B yellow (one program per team, as in real SSL)
+  *_b      the same in Division B (previews); team_b: one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B);
+           teammates talk only through the core's team channel (sport.toml [team_channel]); an experimental condition
+           SSL does not have (deviation S6)
+  *_onboard  Division B with each robot's own front camera (S17; previews)
 
 The four groups of contract ②:
   world        SSLMatch.step(): the scripted team's commands (match format), then World.step() (one 10 ms control
@@ -15,11 +19,16 @@ The four groups of contract ②:
   actions      the skill API (skill_api.py, its single source): move / kick / dribble per robot (entity = robot
                number), the robot handler's substitute, and batch (several robots' commands at one boundary); every
                command is carried out at the control-step boundary where the core applies it (World.execute) and the
-               reply carries its immediate status; the low level is the robot's servo interface (move without a time or
-               an end velocity), declared because the framework requires one, without tasks
+               reply carries its immediate status (the Athlete track); the low level (the Engineer track,
+               lowlevel_api.py, its single source) is the robot's firmware interface: vel (body velocity in the robot's
+               frame) or wheels (four wheel speeds), kick, dribble, substitute, batch; no pose target, the base
+               follows the velocity at the real limits and stops when a command is not renewed in time
   referee      phase(): a goal, half time, full time before a shoot-out and every shoot-out kick end a unit (the world
                freezes for the reviews); tiebreaks(): goals -> shoot-out -> coin toss, the referee's own decision
-  observation  observe(): the team's own robots' state (their own sensors), the game controller's information and the
+  observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
+               packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
+               referee in the team frame and the unit's events; no images, no truth. Previews (perception camera):
+               observe(): the team's own robots' state (their own sensors), the game controller's information and the
                unit's events (team frame, us / them), the vision frame's capture time; no ball, no opponent, no seed;
                cameras(): the four overhead cameras of sim/camera.py (camera_defs()), drawn by the task's renderer from
                scene() and render_state(), the state VISION_DELAY_STEPS control steps ago (40 ms of game time)
@@ -45,42 +54,73 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 
 import numpy as np  # noqa: E402
 
+import lowlevel_api as LL  # noqa: E402
 import skill_api as K  # noqa: E402
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
+from sim import division as DIV  # noqa: E402
+from sim import vision as VIS  # noqa: E402
 from sim import onboard as ONB  # noqa: E402
 from sim import field as F  # noqa: E402
 from sim import world as W  # noqa: E402
 from sim.frames import TEAMS, other, to_team  # noqa: E402
 
-N = K.ROBOTS_PER_TEAM
+N = K.ROBOTS_PER_TEAM  # robots per team of the division in use (use_division)
 TEAM_OF = {"A": "blue", "B": "yellow"}  # side -> world team (blue = team A, attacks +x in the first half)
 OPP = "opponent"  # the scripted team's side in the match format
+NPC = (DECL.get("devworld", {}).get("npc") or {}).get("name", "npc")  # the black-box practice NPC (sport.toml [devworld.npc])
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
-UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time", "SHOOTOUT_KICK": "shootout_kick"}
+UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time"}   # the reviews (soccer_ssl-2:
+# no review after each shoot-out kick; at most GOAL_REVIEWS goals are reviewed: the finite bound, sport.toml
+# [termination])
+EVENTS_KEEP, EVENTS_SLACK = 2000, 2000  # SSLMatch.step trims World.events to the newest EVENTS_KEEP
+GOAL_REVIEWS = int((DECL.get("termination") or {}).get("goal_reviews", 8))
 POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
 
 # ---------------------------------------------------------------------------------------------- the schemas
-SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
-BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
-SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
-# the low level: the robot's servo interface (no timed or moving arrival: that planning is the skill)
-LOW_SCHEMA = {
-    "move": {k: v for k, v in SCHEMA["move"].items() if k in ("x", "y", "theta")},
-    "kick": SCHEMA["kick"],
-    "dribble": SCHEMA["dribble"],
-    "substitute": SUBST,
-    "batch": BATCH,
-}
-SINGLE = ("move", "kick", "dribble", "substitute")
+SINGLE = ("move", "kick", "dribble", "substitute")   # the high level's command types (the low level's: LL.CHANNEL)
+CHANNEL = {"move": "base", **LL.CHANNEL}               # a robot's independent channels (one command each per batch)
+
+
+def _schemas():
+    """the act schemas of both levels from their contracts (skill_api.py: high, Athlete; lowlevel_api.py: low,
+    Engineer) of the division in use."""
+    global SUBST, BATCH, SCHEMA, LOW_SCHEMA
+    SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
+    BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
+    SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
+    # the low level: the robot's firmware interface (velocity, wheels, kicker, dribbler; no pose target)
+    LL.configure()
+    LOW_SCHEMA = LL.SCHEMA
+
+
+def division_of(fmt) -> str:
+    """the division a format plays (sport.toml [formats.*] division; Division A unless it says otherwise)."""
+    return str((DECL["formats"].get(str(fmt)) or {}).get("division", DIV.DEFAULT)).upper()
+
+
+def use_division(fmt) -> str:
+    """Point the field, the referee, the world, the cameras, the skill contract and the schemas at the division of
+    format `fmt` (one match per process; sim/division.py)."""
+    global N
+    name = division_of(fmt)
+    d = DIV.use(name)
+    K.configure(d)
+    N = K.ROBOTS_PER_TEAM
+    _schemas()
+    return name
+
+
+_schemas()
 
 
 def robots_of(seat: str) -> tuple[int, ...]:
-    """The robots a seat commands: a team seat (A, B) all five, a robot seat (A0 ... B4) its own."""
+    """The robots a seat commands: a team seat (A, B) all of its team (11 in Division A, 5 in B), a robot seat
+    (A0 ... B4) its own."""
     return (int(seat[1:]),) if len(seat) > 1 else tuple(range(N))
 
 
@@ -90,28 +130,30 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
     on_field(number) -> bool."""
     if not isinstance(body, dict):
         raise Refused("the action must be a JSON object")
+    single = [k for k in schema if k != "batch"]           # the level's command types
     if body.get("type") == "batch":
         if set(body) - {"type", "commands"}:
             raise Refused(f"unknown field(s) {sorted(set(body) - {'type', 'commands'})} for batch")
         cmds = body.get("commands")
-        if not isinstance(cmds, list) or not 1 <= len(cmds) <= K.BATCH_MAX:
-            raise Refused(f"batch: commands must be a list of 1 to {K.BATCH_MAX} commands")
+        bmax = int(schema["batch"]["commands"]["max_items"])
+        if not isinstance(cmds, list) or not 1 <= len(cmds) <= bmax:
+            raise Refused(f"batch: commands must be a list of 1 to {bmax} commands")
         out, seen = [], set()
         for c in cmds:
-            if not isinstance(c, dict) or c.get("type") not in SINGLE:
-                raise Refused(f"batch: each command is one of {list(SINGLE)}")
+            if not isinstance(c, dict) or c.get("type") not in single:
+                raise Refused(f"batch: each command is one of {single}")
             if "entity" not in c and len(robots) > 1:
                 raise Refused("batch: every command needs its entity (the robot's number)")
             one = check_act(schema, c, robots, on_field)
-            key = (one["entity"], one["type"])
+            key = (one["entity"], CHANNEL.get(one["type"], one["type"]))
             if key in seen:
-                raise Refused(f"batch: robot {one['entity']} has two {one['type']} commands")
+                raise Refused(f"batch: robot {one['entity']} has two {key[1]} commands")
             seen.add(key)
             out.append(one)
         return {"type": "batch", "commands": out}
-    if body.get("type") not in SINGLE:
-        raise Refused(f"unknown action type {body.get('type')!r}; one of {list(SINGLE) + ['batch']}")
-    cmd = check_command({k: v for k, v in schema.items() if k in SINGLE}, body)
+    if body.get("type") not in single:
+        raise Refused(f"unknown action type {body.get('type')!r}; one of {single + ['batch']}")
+    cmd = check_command({k: v for k, v in schema.items() if k in single}, body)
     ents = tuple(str(r) for r in robots)
     ent = cmd.get("entity") if "entity" in cmd else (ents[0] if len(ents) == 1 else None)
     if ent is None:
@@ -130,7 +172,7 @@ def scripted_team(level: int, team: str, rng):
     is delivered, the placeholder below."""
     try:
         mod = importlib.import_module("opponents")
-        return mod.ScriptedTeam(int(level), team, rng)
+        return mod.ScriptedTeam(int(level), team, rng, field=F.geometry())
     except ModuleNotFoundError as e:
         if e.name != "opponents":
             raise
@@ -143,7 +185,8 @@ class Placeholder:
     opponent goal with an armed flat kick; the others hold their spots. Reads the truth with a reaction delay (0.4 s
     at level 1, 0.3 at 2, 0.2 at 3), decides every 0.1 s. Commands through the same skills and checks."""
 
-    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6)}
+    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6), 5: (-1.5, 2.6), 6: (-1.5, -2.6),
+             7: (-3.6, 1.2), 8: (-3.6, -1.2), 9: (-3.0, 2.6), 10: (-3.0, -2.6)}   # scaled to the field in act()
 
     def __init__(self, level, team, rng):
         self.level, self.team, self.rng = level, team, rng
@@ -174,14 +217,14 @@ class Placeholder:
         for n, r in us.items():
             x, y = r["pose"][:2]
             if n == 0:
-                gx, gy, th = -4.35, float(np.clip(by, -0.45, 0.45)), 0.0
+                gx, gy, th = -(F.HALF_L - 0.15), float(np.clip(by, -F.GOAL_W * 0.45, F.GOAL_W * 0.45)), 0.0
             elif n == chaser:
-                th = math.atan2(-by, 4.5 - bx)
+                th = math.atan2(-by, F.HALF_L - bx)
                 gx, gy = bx - 0.1 * math.cos(th), by - 0.1 * math.sin(th)
                 cmds.append({"type": "kick", "entity": str(n), "speed": 4.0, "armed_for": 0.5})
             else:
-                gx, gy = self.SPOTS.get(n, (-2.0, 0.0))
-                th = 0.0
+                sx, sy = self.SPOTS.get(n, (-2.0, 0.0))
+                gx, gy, th = sx * F.HALF_L / 4.5, sy * F.HALF_W / 3.0, 0.0
             if not play and math.hypot(gx - bx, gy - by) < 0.7:  # keep away from the ball in a stop
                 gy += 0.8 if gy >= by else -0.8
             d = math.hypot(gx - x, gy - y)
@@ -204,15 +247,22 @@ class Placeholder:
 class SSLMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
+        self.division = use_division(cfg.format)
         sides = cfg.side_list()
         self.single = len(sides) == 1
-        self.level = int(cfg.level or DEFAULT_LEVEL) if self.single else 0
-        if self.single and self.level not in LEVELS:
+        # a practice world's public opponent "none" (core/practice.py; SSLSport.practice_config): the other team
+        # stands where it is (no scripted team, no official level)
+        self.practice_none = (cfg.params or {}).get("practice_opponent") == "none"
+        self.level = 0 if self.practice_none else (int(cfg.level or DEFAULT_LEVEL) if self.single else 0)
+        if self.single and not self.practice_none and self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
         self.onboard = is_onboard(cfg.format)
+        self.perception = perception_of(cfg.format)  # vision (SSL-Vision detections, the main) | camera | onboard
+        self.gc = GCState()
         self.w = W.World(
+            ssl_vision=self.perception == "vision",
             seed=int(cfg.seed),
             first_kickoff=self.first_team,
             n_per_team=N,
@@ -221,9 +271,20 @@ class SSLMatch(MatchBase):
             onboard=self.onboard,
         )
         self.dt = W.CONTROL_DT
-        self.opp = scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow")) if self.single else None
+        self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
+        self.opp = (
+            scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
+            if self.single and not self.practice_none
+            else None
+        )
         if self.opp is not None:  # the scripted team commands true poses (it reads the truth), never odometry ones
             self.w.truth_frame_teams.add("yellow")
+        # the scripted levels are peers (Chi 10-22): in the SSL-Vision formats they see SSL-Vision's packets with the
+        # same realism as the player, from their own noise stream (one per level; the physics never depends on it)
+        self.opp_vision = None
+        if self.opp is not None and self.perception == "vision":
+            self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"))
+            self.opp_vision.capture(self.w)
         self.opp_refused = 0
         self.stopped = None  # the unit end now under review
         self.stops: list = []
@@ -257,7 +318,8 @@ class SSLMatch(MatchBase):
     def step(self):
         w = self.w
         if self.opp is not None and w.referee.stage != "POST_GAME":
-            for body in self.opp.act(w.truth_view("yellow")) or []:
+            for body in self.opp.act(self.opponent_view() if self.opp_vision is not None
+                                     else w.truth_view("yellow")) or []:
                 try:
                     cmd = check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
                 except Refused:
@@ -265,14 +327,42 @@ class SSLMatch(MatchBase):
                     continue
                 self.execute("yellow", cmd)
         w.step()
+        if self.opp_vision is not None:
+            self.opp_vision.capture(w)
+        self.gc.update(w)
         new = w.events[self.n_ev :]
         self.n_ev = len(w.events)
+        if self.n_ev > EVENTS_KEEP + EVENTS_SLACK:
+            # keep the world's event list short: an 11 v 11 match makes ~200k command events, and a heap that grows
+            # all match long made the garbage collector's full passes (and the world's lag) grow with it; only the
+            # newest events of the current unit are ever read (events_for: the last 40), the goals come from the
+            # referee's own list
+            cut = self.n_ev - EVENTS_KEEP
+            del w.events[:cut]
+            self.n_ev -= cut
+            self.unit_ev0 = max(0, self.unit_ev0 - cut)
         for e in new:
             kind = UNIT_ENDS.get(e.get("type"))
+            if kind == "goal" and sum(1 for x in self.stops if x["kind"] == "goal") >= GOAL_REVIEWS:
+                kind = None  # later goals are not reviewed (the bound on reviews)
             if kind and self.stopped is None and w.referee.stage != "POST_GAME":
                 self.stopped = dict(kind=kind, k=w.k, score=dict(w.referee.score), team=e.get("team"))
                 self.stops.append(self.stopped)
         return [e for e in new if e.get("type") not in ("skill", "robot_event")]
+
+    def opponent_view(self) -> dict:
+        """what the scripted team gets in the SSL-Vision formats, as a player of its team: its own robots' state (pose,
+        velocity, break beam: their own sensors, S14), the referee (team frame) and SSL-Vision's packets of the last
+        0.1 s (its own noise stream); no ball or opponent coordinates."""
+        w = self.w
+        tv = w.truth_view("yellow")
+        us = {}
+        for n, r in tv["us"].items():
+            rig = w.rigs[("yellow", int(n))]
+            st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
+            us[n] = dict(r, ball_in_beam=bool(st.get("ball_in_beam", False)))
+        return {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
+                "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
 
     def execute(self, team, cmd) -> dict:
         if cmd["type"] == "batch":
@@ -280,7 +370,7 @@ class SSLMatch(MatchBase):
         args = {k: v for k, v in cmd.items() if k not in ("type", "entity")}
         r = self.w.execute(team, int(cmd["entity"]), cmd["type"], args)
         out = {"robot": int(cmd["entity"]), "skill": cmd["type"], "status": r.get("status")}
-        for k in ("eta", "target", "wait_s", "reason"):
+        for k in ("eta", "target", "wait_s", "reason", "until", "vel_body", "slip_rad_s"):
             if k in r:
                 out[k] = r[k]
         return out
@@ -379,8 +469,9 @@ class SSLMatch(MatchBase):
                 out["kind"] = v
             elif k in ("team", "winner"):
                 out[k] = None if v is None else ("us" if v == team else "them")
-            elif k in ROBOT_KEYS and isinstance(v, str) and v[:-1] in TEAMS:
-                out[k] = ("us" if v.startswith(team) else "them") + v[-1]
+            elif k in ROBOT_KEYS and isinstance(v, str) and v.rstrip("0123456789") in TEAMS and v[-1:].isdigit():
+                tm = v.rstrip("0123456789")  # "blue10" -> blue, 10 (Division A has two-digit numbers)
+                out[k] = ("us" if tm == team else "them") + v[len(tm) :]
             elif k in POS_KEYS and isinstance(v, (list, tuple)) and len(v) == 2:
                 out[k] = [round(c, 3) for c in to_team(s, float(v[0]), float(v[1]))]
             elif isinstance(v, dict) and set(v) == set(TEAMS):
@@ -392,14 +483,23 @@ class SSLMatch(MatchBase):
         return out
 
     def events_for(self, team):
+        """the last 40 events of the current unit `team` sees (newest last). Walks back from the newest: a unit
+        without a goal holds tens of thousands of command events in 11 v 11, and a forward pass made every
+        observation cost O(unit length)."""
         out = []
-        for e in self.w.events[self.unit_ev0 :]:
-            x = self.team_event(e, team)
+        ev = self.w.events
+        for i in range(len(ev) - 1, self.unit_ev0 - 1, -1):
+            x = self.team_event(ev[i], team)
             if x is not None:
                 out.append(x)
-        return out[-40:]
+                if len(out) == 40:
+                    break
+        out.reverse()
+        return out
 
     def observe(self, seat, query=None):
+        if self.perception == "vision":
+            return self.observe_vision(seat, query)
         w, team = self.w, self.team_of_seat(seat)
         k_cap, _ = w.vision_frame()
         out = {
@@ -448,7 +548,71 @@ class SSLMatch(MatchBase):
             }
         return out
 
+    def observe_vision(self, seat, query=None):
+        """The main observation of Division A (soccer_ssl-3, Chi 10-22): what a real SSL team receives. `vision`: the
+        SSL-Vision SSL_WrapperPackets delivered in the last vision_window_s (default 0.1 s; query
+        {"vision_window_s": up to 1.0}; every camera's frame, empty or not; millimetres, radians, the vision = world
+        frame); `tracked`: the automatic referee's tracker output (TrackerWrapperPacket, metres); `gc`: the game
+        controller's Referee message (SSL_Referee fields, the vision frame); plus the robots' own feedback (`robots`),
+        the referee's information in your team's frame (`referee`, the same facts as `gc`) and the unit's events. No
+        ground truth: no ball or robot coordinates other than the detections and the tracker."""
+        w, team = self.w, self.team_of_seat(seat)
+        win = 0.1
+        if isinstance(query, dict) and query.get("vision_window_s") is not None:
+            try:
+                win = min(1.0, max(0.01, float(query["vision_window_s"])))
+            except (TypeError, ValueError):
+                raise Refused("vision_window_s must be a number of seconds (0.01 - 1.0)")
+        V = w.ssl_vision
+        kc = V.latest_capture(w.k)
+        out = {
+            "team": {
+                "colour": team,
+                "your_robots": list(robots_of(seat)),
+                "keeper": 0,
+                "opponent": "scripted" if self.single else "player",
+            },
+            "frame": {
+                "attack_sign": w.sign(team),
+                "note": "your commands, robots and referee: your team's frame (you attack +x), metres; vision, "
+                "tracked and gc: the SSL-Vision (= world) frame as real SSL software gets them (vision and gc in "
+                "millimetres, tracked in metres); team (x, y) = attack_sign * vision (x, y) / 1000",
+            },
+            "vision": {
+                "packets": V.packets(w.k, int(round(win / W.CONTROL_DT))),
+                "window_s": round(win, 3),
+                "latest_t_capture": None if kc is None else round(kc * W.CONTROL_DT, 4),
+            },
+            "tracked": {
+                "source_name": "autoref tracker (platform)",
+                "tracked_frame": V.tracked(w.k),
+            },
+            "gc": self.gc.message(w),
+            "robots": {str(n): w.own_state((team, n)) for n in robots_of(seat)},
+            "referee": w.referee_view(team),
+            "events": self.events_for(team),
+        }
+        if self.stopped is not None:
+            st = self.stopped
+            out["stoppage"] = {
+                "kind": st["kind"],
+                "score": {"us": st["score"][team], "them": st["score"][other(team)]},
+                **({"team": "us" if st["team"] == team else "them"} if st.get("team") else {}),
+            }
+        ref = w.referee
+        if ref.stage == "POST_GAME":
+            so = ref.shootout
+            out["result"] = {
+                "score": {"us": ref.score[team], "them": ref.score[other(team)]},
+                "winner": "us" if ref.winner == team else "them",
+                "how": self.end_how(),
+                "shootout": None if not so else {"us": so["goals"][team], "them": so["goals"][other(team)]},
+            }
+        return out
+
     def cameras(self, seat, query=None):
+        if self.perception == "vision":
+            return []  # no images: the players get SSL-Vision's detections (observe_vision)
         return CAM.camera_defs()
 
     def render_state(self):
@@ -478,9 +642,17 @@ class SSLMatch(MatchBase):
             "shootout": None if ref.shootout is None else dict(ref.shootout["goals"]),
             "goals": [
                 {k: e.get(k) for k in ("t", "half", "play_time", "team", "robot", "penalty")}
-                for e in self.w.events
+                for e in self.w.referee.events
                 if e.get("type") == "GOAL"
             ],
+            "division": self.division,
+            "placements": {  # Division A (§5.2): the robots' ball placements per team
+                t: {
+                    k: sum(1 for e in ref.events if e.get("type") == ev and e.get("team") == t)
+                    for k, ev in (("succeeded", "PLACEMENT_SUCCEEDED"), ("failed", "PLACEMENT_FAILED"))
+                }
+                for t in TEAMS
+            },
             "world_revision": W.REVISION,
             "stops": len(self.stops),
             "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]},
@@ -573,6 +745,121 @@ def is_onboard(fmt: str) -> bool:
     return str(fmt).endswith("_onboard")
 
 
+def perception_of(fmt) -> str:
+    """the perception of a format (sport.toml [formats.*] perception): vision = SSL-Vision detections (Division A's
+    main formats), camera = the overhead images (previews), onboard = each robot's front camera (previews)."""
+    if is_onboard(fmt):
+        return "onboard"
+    f = DECL["formats"].get(str(fmt)) or {}
+    return str(f.get("perception") or ("vision" if division_of(fmt) == "A" else "camera"))
+
+
+# ---------------------------------------------------------------------------------------------- the GC's message
+_STAGE = {"FIRST_HALF": "NORMAL_FIRST_HALF", "SECOND_HALF": "NORMAL_SECOND_HALF", "SHOOTOUT": "PENALTY_SHOOTOUT",
+          "POST_GAME": "POST_GAME"}
+
+
+class GCState:
+    """The game controller's Referee message (ssl-game-controller, proto/ssl_gc_referee_message.proto SSL_Referee)
+    rebuilt from the platform's referee (sim/referee.py) every control step: the command the GC would have sent
+    (STOP, BALL_PLACEMENT_<TEAM>, PREPARE_KICKOFF_<TEAM>, PREPARE_PENALTY_<TEAM>, NORMAL_START, DIRECT_FREE_<TEAM>,
+    FORCE_START), its counter and time, the next command, the stage, both teams' info, the designated position
+    (millimetres, the vision frame), blue_team_on_positive_half, current_action_time_remaining. No halt and no
+    timeouts (S4); game_events: the newest referee events' types (the GC sends structured game events)."""
+
+    def __init__(self):
+        self.cmd, self.team, self.counter, self.t_cmd = "HALT", None, 0, 0.0
+        self.prev_state = None
+
+    def _command(self, ref):
+        st, ft = ref.state, ref.for_team
+        T = (ft or "").upper()
+        if ref.stage == "POST_GAME":
+            return ("HALT", None)
+        if st == "STOP":
+            return ("STOP", None)
+        if st == "BALL_PLACEMENT":
+            return (f"BALL_PLACEMENT_{T}", ft)
+        if st == "PREPARE_KICKOFF":
+            return (f"PREPARE_KICKOFF_{T}", ft)
+        if st == "PREPARE_PENALTY":
+            return (f"PREPARE_PENALTY_{T}", ft)
+        if st in ("KICKOFF", "PENALTY"):
+            return ("NORMAL_START", None)
+        if st == "FREE_KICK":
+            return (f"DIRECT_FREE_{T}", ft)
+        if st == "RUNNING":  # the GC's command stays the last one; after a stop it is FORCE_START
+            return ("FORCE_START", None) if self.cmd in ("STOP", "HALT") or self.cmd.startswith("BALL_PLACEMENT") \
+                else (self.cmd, self.team)
+        return (self.cmd, self.team)
+
+    def update(self, w):
+        ref = w.referee
+        key = (ref.state, ref.for_team, ref.stage)
+        if key == self.prev_state:
+            return
+        self.prev_state = key
+        cmd, team = self._command(ref)
+        if cmd != self.cmd:
+            self.cmd, self.team = cmd, team
+            self.counter += 1
+            self.t_cmd = float(w.data.time)
+
+    def message(self, w) -> dict:
+        ref = w.referee
+        st = ref.status()
+        us = lambda s: int(round(s * 1e6))  # noqa: E731  (microseconds)
+
+        def team_info(t):
+            return {
+                "name": t.upper(),
+                "score": st["score"][t],
+                "red_cards": st["red_cards"][t],
+                "yellow_card_times": [us(x) for x in st["yellow_cards"][t]],
+                "yellow_cards": ref.cards_given[t]["yellow"],
+                "timeouts": 0,
+                "timeout_time": 0,
+                "goalkeeper": 0,
+                "foul_counter": st["fouls"][t],
+                "ball_placement_failures": st["placement_failures"][t],
+                "can_place_ball": bool(st["robot_placement"]),
+                "max_allowed_bots": st["allowed_robots"][t],
+                "ball_placement_failures_reached": st["placement_failures"][t] >= 5,
+                "bot_substitution_allowed": False,
+            }
+
+        nc = st.get("next_command")
+        nxt = None
+        if nc:
+            name, t = nc
+            T = (t or "").upper()
+            nxt = {"KICKOFF": f"PREPARE_KICKOFF_{T}", "PENALTY": f"PREPARE_PENALTY_{T}",
+                   "FREE_KICK": f"DIRECT_FREE_{T}", "FORCE_START": "FORCE_START"}.get(name, name)
+        stage = _STAGE.get(ref.stage, ref.stage)
+        stage_left = st["time_left"] if ref.stage in ("FIRST_HALF", "SECOND_HALF") else 0.0
+        if ref.state == "BALL_PLACEMENT" and st.get("placement_time_left") is not None:
+            action_left = st["placement_time_left"]
+        else:
+            action_left = 0.0
+        px, py = st["placement"]
+        return {
+            "packet_timestamp": us(float(w.data.time)),
+            "stage": stage,
+            "stage_time_left": us(stage_left),
+            "command": self.cmd,
+            "command_counter": self.counter,
+            "command_timestamp": us(self.t_cmd),
+            "yellow": team_info("yellow"),
+            "blue": team_info("blue"),
+            "designated_position": {"x": round(px * 1000.0, 1), "y": round(py * 1000.0, 1)},
+            "blue_team_on_positive_half": w.sign("blue") < 0,
+            "next_command": nxt,
+            "current_action_time_remaining": us(action_left),
+            "game_events": [e["type"] for e in ref.events[-5:]],
+            "match_type": "FRIENDLY",
+        }
+
+
 ONBOARD_PERIOD = int(SPEC["onboard"]["frame_every_steps"])
 ONBOARD_COLUMNS = 3
 _ONB_DRAW: dict = {}
@@ -582,11 +869,12 @@ def onboard_scene_xml() -> str:
     """The onboard formats' scene: the match scene with sim/onboard.py's visual settings (near clip plane for a lens
     13 cm above the carpet, a plain grey hall as the background, no MSAA; the team colour bands are line A's,
     bodies/ssl_robot S12, so onboard's own bands are off)."""
-    if "onboard" not in _SCENE:
+    key = ("onboard", DIV.current())
+    if key not in _SCENE:
         spec, handles = F.build_scene(N, 0)
         ONB.add_onboard_cameras(spec, handles["robots"], team_band=False)
-        _SCENE["onboard"] = spec.to_xml()
-    return _SCENE["onboard"]
+        _SCENE[key] = spec.to_xml()
+    return _SCENE[key]
 
 
 # ---------------------------------------------------------------------------------------------- the scene
@@ -597,11 +885,12 @@ def scene_xml() -> str:
     """The match scene for the renderers: the field, the ball and the ten robots (sim/field.py build_scene, the same
     model the world compiles) with the overhead cameras' visual settings (sim/camera.py add_cameras: no MSAA, even
     light)."""
-    if "xml" not in _SCENE:
+    key = ("xml", DIV.current())
+    if key not in _SCENE:
         spec, handles = F.build_scene(N, 0)
         CAM.add_cameras(spec, handles["field"])
-        _SCENE["xml"] = spec.to_xml()
-    return _SCENE["xml"]
+        _SCENE[key] = spec.to_xml()
+    return _SCENE[key]
 
 
 # ---------------------------------------------------------------------------------------------- built-in players
@@ -632,8 +921,8 @@ class Random:
         return {
             "type": "move",
             "entity": e,
-            "x": float(self.rng.uniform(-4.0, 4.0)),
-            "y": float(self.rng.uniform(-2.8, 2.8)),
+            "x": float(self.rng.uniform(-(F.HALF_L - 0.5), F.HALF_L - 0.5)),
+            "y": float(self.rng.uniform(-(F.HALF_W - 0.2), F.HALF_W - 0.2)),
             "theta": float(self.rng.uniform(-3.1, 3.1)),
         }
 
@@ -678,6 +967,7 @@ class SSLSport:
     def scene(self, cfg):
         from renderers.base import Scene
 
+        use_division(cfg.format)
         return Scene(xml=onboard_scene_xml() if is_onboard(cfg.format) else scene_xml())
 
     def worker_init(self, kind, seat, cfg):
@@ -686,6 +976,8 @@ class SSLSport:
         from core.observe import CameraWorker
         from renderers.base import Scene
 
+        if cfg is not None:
+            use_division(cfg.format)
         return CameraWorker(Scene(xml=onboard_scene_xml()), None)
 
     def worker_call(self, obj, kind, job):
@@ -700,22 +992,38 @@ class SSLSport:
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)
+        # the Division B formats (previews) replace the Division A rule texts of sport.toml [spec]
+        div_b = dict(DECL.get("spec_division_b") or {}) if m.division == "B" else {}
+        low = cfg.action_level == "low"
+        # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
+        level = dict(DECL.get("spec_low") or {}) if low else {}
+        contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
         return {
+            **div_b,
+            **level,
             "team": team,
             "team_color": team,
             "your_robots": list(robots_of(seat)),
-            "skill_contract": K.describe(),
-            "act": "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
-            "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
-            + str(list(robots_of(seat))),
+            "action_level": "low" if low else "high",
+            **contract,
+            "act": (
+                "one command per robot: {'type': 'vel' | 'wheels' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', "
+                "...} or {'type': 'batch', 'commands': [...]} (several robots at one boundary, each at most one command "
+                "per channel: base (vel or wheels), kick, dribble, substitute); N = your robot's number "
+                if low else
+                "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
+                "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
+            ) + str(list(robots_of(seat))),
             "match": {
                 "format": cfg.format,
+                "division": m.division,
                 "robots_per_team": N,
                 "half_s": m.w.referee.half_s,
                 "first_kickoff": "us" if m.first_team == team else "them",
                 "opponent": "scripted team" if m.single else "another player",
                 "opponent_level": m.level if m.single else None,
             },
+            "field_geometry": F.geometry(),
             "vision_pattern": {
                 **CAM.PATTERN,
                 "note": "robot frame x forward, y left (metres); ids by the colours of "
@@ -725,6 +1033,26 @@ class SSLSport:
             "image up = world +y; tiles in reading order: top-left (x < 0, y > 0), top-right, bottom-left, "
             "bottom-right; the images show the world vision.latency_s ago (vision.t_capture)",
             "robot_top_height_m": 0.148,
+            **(
+                {
+                    "perception": "vision",
+                    "cameras_note": "no images: SSL-Vision's detections (observation.vision.packets: one "
+                    "SSL_WrapperPacket per camera and frame, ~66.7 Hz, delivered 40 ms after capture; noise, missed "
+                    "and false detections as the SSL's RC2021 simulator realism; deviation S2) and the automatic "
+                    "referee's tracker (observation.tracked)",
+                    "vision_geometry": m.w.ssl_vision.geometry(),
+                    "vision_realism": {
+                        **VIS.REALISM,
+                        "frame_hz": round(1.0 / VIS.FRAME_DT, 2),
+                        "delivery_delay_s": round(VIS.DELAY_STEPS * W.CONTROL_DT, 3),
+                        "processing_s": VIS.PROCESSING_S,
+                        "source": "ER-Force simulator realism RC2021 (github.com/robotics-erlangen/framework "
+                        "config/simulator-realism/RC2021.txt)",
+                    },
+                }
+                if getattr(m, "perception", None) == "vision"
+                else {}
+            ),
             **(
                 {
                     "perception": "onboard",
@@ -743,6 +1071,111 @@ class SSLSport:
             ),
         }
 
+    # ---------------------------------------------------------------------------------- the practice world (core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """Public practice opponents (decided 10-21): "none" (the other team's robots stand still where they are;
+        place them with /set), in the duel formats "self" (you drive both teams), and the black-box practice NPC
+        "npc" (sport.toml [devworld.npc], npc/coach.py in its own container): the duel's world (format match ->
+        duel, match_b -> duel_b; a duel task's own format) with you on your seat's team (format match: blue, seat A)
+        and the NPC coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
+        and never offered."""
+        import dataclasses
+
+        if opponent == "none":
+            params = {**(cfg.params or {}), "practice_opponent": "none"}
+            single = (seat,) if seat in cfg.seats else cfg.seats[:1]
+            sides = {single[0]: cfg.side_of(single[0])} if cfg.sides else None
+            return dataclasses.replace(cfg, seats=single, sides=sides, level=None, params=params, format=cfg.format)
+        if opponent == "self":
+            if len(cfg.side_list()) < 2:
+                raise Refused("opponent self: only in the duel formats (you drive both teams); here: none")
+            return dataclasses.replace(cfg, level=None)
+        if opponent == NPC:
+            fmt = cfg.format
+            if len(cfg.side_list()) < 2:                    # a match task: the duel's world of its division
+                fmt = fmt.replace("match", "duel", 1)
+                if fmt not in DECL["formats"] or len(DECL["formats"][fmt].get("seats") or ()) != 2:
+                    raise Refused(f"opponent {NPC}: no duel world for format {cfg.format}", 409)
+                me = "A"
+            else:
+                if cfg.sides:
+                    raise Refused(f"opponent {NPC}: only in the team-seat formats (one coach per team)", 409)
+                me = seat if seat in ("A", "B") else "A"
+            npc = "B" if me == "A" else "A"
+            f = first if first is not None else (cfg.first or "A")
+            f = {"you": me, "opponent": npc}.get(str(f), str(f))
+            if f not in ("A", "B"):
+                raise Refused("first must be you, opponent, A or B")
+            params = {**(cfg.params or {}), "practice_opponent": NPC, "practice_seat": me}
+            return dataclasses.replace(cfg, format=fmt, seats=("A", "B"), sides=None, level=None, first=f,
+                                       params=params)
+        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team stands still), {NPC} (the "
+                      "practice NPC, a coach of its own) or, in a duel, self (the scripted levels are official "
+                      "opponents: never in practice)")
+
+    def practice_seats(self, cfg_p, seat):
+        pr = cfg_p.params or {}
+        if pr.get("practice_opponent") == "none":
+            return (cfg_p.seats[0],)
+        if pr.get("practice_opponent") == NPC:
+            return (pr.get("practice_seat") or "A",)
+        return tuple(cfg_p.seats)
+
+    def practice_set(self, m, seat, body):
+        """/set: place robots and the ball in your team's frame and let play run (the referee's state becomes
+        RUNNING): {"robots": {"N": [x, y, theta]}, "opponents": {"N": [x, y, theta]}, "ball": {"xy": [x, y],
+        "v": [vx, vy]}}. Placed robots stand at rest at their spot until you command them (the other team: still)."""
+        from sim.frames import to_world, vec_to_team
+
+        if not isinstance(body, dict):
+            raise Refused("set takes a JSON object")
+        team = m.team_of_seat(seat)
+        s = m.w.sign(team)
+        lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
+
+        def pose(v, what):
+            if not (isinstance(v, (list, tuple)) and len(v) in (2, 3)
+                    and all(isinstance(c, (int, float)) and math.isfinite(c) for c in v)):
+                raise Refused(f"{what}: [x, y] or [x, y, theta] in your frame")
+            x, y = float(v[0]), float(v[1])
+            if abs(x) > lx or abs(y) > ly:
+                raise Refused(f"{what}: inside the walls (|x| <= {lx:g}, |y| <= {ly:g})")
+            return to_world(s, x, y, float(v[2]) if len(v) == 3 else 0.0)
+
+        moved = False
+        for key, tm in (("robots", team), ("opponents", "blue" if team == "yellow" else "yellow")):
+            for n, v in (body.get(key) or {}).items():
+                rid = (tm, int(n)) if str(n).isdigit() else None
+                if rid not in m.w.rigs or not m.w.on_field[rid]:
+                    raise Refused(f"{key}: no robot {n!r} on the field")
+                m.w._reset_robot(rid, pose(v, f"{key}.{n}"))
+                moved = True
+        b = body.get("ball")
+        if b is not None:
+            if not isinstance(b, dict):
+                raise Refused('ball: {"xy": [x, y], "v": [vx, vy]}')
+            x, y, _ = pose(b.get("xy"), "ball.xy")
+            v = b.get("v") or [0.0, 0.0]
+            vx, vy = vec_to_team(s, float(v[0]), float(v[1]))  # the frame change is its own inverse
+            if math.hypot(vx, vy) > 8.5:
+                raise Refused("ball.v: at most 8.5 m/s")
+            m.w.ball.place(x, y, vel=(vx, vy, 0.0))
+            moved = True
+        if moved:
+            ref = m.w.referee
+            if ref.stage in ("FIRST_HALF", "SECOND_HALF"):
+                ref.force("RUNNING", ball=m.w.ball.pos)
+            m.w.mj.mj_forward(m.w.model, m.w.data)
+        return {"ok": True}
+
+    def practice_scene(self, m, seat, scene):
+        if scene:
+            self.practice_set(m, seat, scene)
+
+    def practice_truth(self, m, seat):
+        """package 1: the practice world's ground truth in your team's frame (ball, both teams, the referee)."""
+        return {"truth": m.w.truth_view(m.team_of_seat(seat))}
+
     def players(self):
         out = {"stand": Stand, "random": Random, "kickoff": KickOff, "reference": KickOff}
         try:
@@ -755,13 +1188,16 @@ class SSLSport:
         return out
 
 
-def reference_match(format="match", level=None, seed=1, perception="truth", render=None, max_steps=None):
+def reference_match(format="match", level=None, seed=1, perception="truth", render=None, max_steps=None,
+                    action_level="high"):
     """tools/check stage 5 ([reference] match): one match of the sport's reference player (sport.toml [players]
     reference, line D's builtin_players) against the scripted team, through the platform's skills only, played as
     core/local.py plays a realtime match (every 5 control steps the seat acts on its view; reviews end at once).
     perception "camera": the player sees what a seat sees (the whitelisted observation and the camera images);
     "truth": the same player with World.truth_view of its team in its view's state (`truth`, which its perception
-    then uses instead of the images; never part of an agent's observation) and no images drawn.
+    then uses instead of the images; never part of an agent's observation) and no images drawn. action_level "low": the
+    Engineer track's oracle (the same player on the low level: builtin_players.LowLevel, its moves lowered to velocity
+    commands).
     -> {"won", "scores": [ours, theirs], "report": {"goals": [ours, all], "fouls": [ours, all], "cards": [ours, all],
     "refused": [refused acts, acts]}}."""
     from core.local import make_players
@@ -775,13 +1211,13 @@ def reference_match(format="match", level=None, seed=1, perception="truth", rend
         seed=int(seed),
         first="A",
         level=level,
-        action_level="high",
+        action_level=action_level,
         sides=f.get("sides"),
     )
     plugin = os.path.join(HERE, "plugin.py")
     seat = cfg.seats[0]
     player = make_players(SPORT, cfg, {seat: DECL["players"]["reference"]}, plugin=plugin)[seat]
-    m, layer = SPORT.build(cfg), SPORT.action_layer("high")
+    m, layer = SPORT.build(cfg), SPORT.action_layer(action_level)
     draw = (perception == "camera") if render is None else bool(render)
     views = None
     if draw:
