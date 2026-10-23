@@ -2,7 +2,8 @@
 the Runner). Subcommands of the other framework packages register themselves: a module framework/<pkg>/cli.py with
 register(subparsers) is picked up here, so no package edits this file to add its own.
 
-    eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor] [--seed N] [--first SIDE]
+    eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor|apptainer] [--seed N] [--first SIDE]
+           [--scheduler slurm|local] [--site SITE.toml]
            [--persistent [--carry-from RUN_ID]] [--max-runs N] [--grace S] [--level L] [--slowdown S]
            [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE]
            [--credential SEAT:VAR=FILE[:VARIABLE] ...] [--seat-env SEAT:VAR=VALUE ...] [--json]
@@ -11,6 +12,8 @@ register(subparsers) is picked up here, so no package edits this file to add its
                                      a sealed fixture as it is (an official one: hidden seed, official pre-start
                                      check, frozen release; nothing of it can be overridden)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
+    eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
+                                     after every Run unless --no-analysis)
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
 
 Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
@@ -25,7 +28,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze")
 
 
 def _assign(task, specs: list[str], entries_mod) -> dict:
@@ -150,6 +153,9 @@ def _execute(a, fixture: dict, task, ents) -> int:
         backend = make("harbor", env_file=a.env_file)
     elif a.backend == "compose":
         backend = make("compose", **opts, env_file=a.env_file, credentials=_credentials(a.credential))
+    elif a.backend == "apptainer":
+        backend = make("apptainer", site=a.site, scheduler=a.scheduler, env_file=a.env_file,
+                       credentials=_credentials(a.credential), **opts)
     else:
         backend = make(a.backend, **opts)
     ropts = {}
@@ -203,7 +209,24 @@ def _execute(a, fixture: dict, task, ents) -> int:
             print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
                   f"faults={x['faults']} rerun={x['rerun']} "
                   f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
+    if not getattr(a, "no_analysis", False):
+        _analyze_runs([x["dir"] for x in rows])
     return 0 if rows and rows[-1]["valid"] else 1
+
+
+def _analyze_runs(dirs) -> None:
+    """After every Run: its post-match analysis (analysis.json + analysis.md, framework/analyze) next to it. An
+    analysis that fails never changes the Run or the exit code."""
+    try:
+        from framework.analyze.cli import run_one  # noqa: PLC0415
+    except ImportError:
+        return
+    for d in dirs:
+        try:
+            run_one(d)
+            print(f"analysis: {d}/analysis.md", file=sys.stderr, flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"analysis: {d}: failed ({type(e).__name__}: {e})", file=sys.stderr)
 
 
 def _credentials(specs) -> list:
@@ -260,7 +283,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--task", default=None)
     p.add_argument("--entry", action="append", default=None)
     p.add_argument("--fixture", default=None, help="a sealed eo-fixture/1 file (e.g. an official one): run it as is")
-    p.add_argument("--backend", default="compose", choices=("compose", "harbor"))
+    p.add_argument("--backend", default="compose", choices=("compose", "harbor", "apptainer"))
+    p.add_argument("--scheduler", default=None, choices=("slurm", "local"),
+                   help="apptainer: run the match's job under Slurm or directly on this machine (default: the site's)")
+    p.add_argument("--site", default=None, help="apptainer: the site file (TOML; template "
+                   "framework/backends/apptainer_site.example.toml; default $EO_APPTAINER_SITE)")
     p.add_argument("--seed", type=int, default=None, help="a public dev seed of the task (default: its first)")
     p.add_argument("--first", default=None)
     p.add_argument("--persistent", action="store_true")
@@ -275,15 +302,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--slowdown", default=None, help="gen-1 tasks: a run-time slowdown (unofficial)")
     p.add_argument("--inject-fault", action="append", default=None, help="tests: kill_world@SECONDS on run 1")
     p.add_argument("--runs-dir", default=None)
-    p.add_argument("--keep", action="store_true", help="compose: leave the stack up")
+    p.add_argument("--keep", action="store_true", help="compose: leave the stack up; apptainer: keep the remote run "
+                   "directory and the node's scratch")
     p.add_argument("--video", action="store_true", help="render the spectator video")
     p.add_argument("--env-file", default=None, help="the credentials file of the model seats: harbor interpolates it; "
                    "compose reads each model seat's declared variables from it, each for that seat's proxy alone")
     p.add_argument("--credential", action="append", default=None, metavar="SEAT:VAR=FILE[:VARIABLE]",
-                   help="compose: seat SEAT's credential VAR from FILE (its VARIABLE, default VAR); repeatable")
+                   help="compose / apptainer: seat SEAT's credential VAR from FILE (its VARIABLE, default VAR); "
+                   "apptainer: FILE may be remote:PATH (a file on the site's submit side); repeatable")
     p.add_argument("--seat-env", action="append", default=None, metavar="SEAT:VAR=VALUE",
                    help="a per-seat setting of the generated compose (no secret: e.g. A:AZURE_DEPLOYMENTS=...)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--no-analysis", action="store_true", help="skip the post-match analysis (eo analyze) of each Run")
     p.set_defaults(f=cmd_run)
     p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
     p.add_argument("run")

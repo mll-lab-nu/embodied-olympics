@@ -32,3 +32,19 @@ class StandIn:
         (self.logs_dir / "run.txt").write_text(instruction)
         if self.fail_run:
             raise RuntimeError("the harness exited with 3 (stand-in)")
+
+
+class ToolKillingStandIn(StandIn):
+    """A seat adapter whose harness (tool_killing_harness.py, run in the seat through the environment) starts the
+    agent's commands (kwargs tools: a JSON list) and stops every process group it started when it exits."""
+
+    async def run(self, instruction, environment, context) -> None:
+        import shlex  # noqa: PLC0415
+        work = self.kw["work"]
+        await environment.exec(f"mkdir -p {shlex.quote(work)}", timeout_sec=60)
+        await environment.upload_file(Path(__file__).with_name("tool_killing_harness.py"), f"{work}/harness.py")
+        cmds = " ".join(shlex.quote(c) for c in json.loads(self.kw["tools"]))
+        r = await environment.exec(f"python3 {shlex.quote(work)}/harness.py {cmds}", timeout_sec=120)
+        (self.logs_dir / "harness.txt").write_text(str(getattr(r, "stdout", "") or ""))
+        if getattr(r, "return_code", 0) != 0:
+            raise RuntimeError(f"the harness exited with {r.return_code} (stand-in)")

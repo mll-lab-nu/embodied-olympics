@@ -24,6 +24,7 @@ scaled for 0.3 / 0.75 / 1.0 x the reference's cornering speed and a top speed of
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
@@ -118,3 +119,396 @@ class ScriptedPilot:
 
 def _skill_spec():
     return {"vehicle": {**R.VEHICLE, "flight_controller": R.FC}, "race_timing": {"control_dt_s": R.DT}}
+
+
+# ================================================================================================ the peer pilot
+# Revision 9 (the lead's decision of 2026-10-21: the fixed opponents L1-L3 are peers of the player): the match's
+# opponent is our camera reference flown as the platform side. It sees what a player sees (its own drone's
+# observation fields and its FPV image, drawn with the task's renderer from the players' scene, 30 ms late), acts
+# through the player's interface (the task's action level: at the low level acro commands lowered in its own process
+# by our reference velocity skill, at the high level fly commands flown by the platform's fly controller in the world,
+# as a high-level player's are) with the player's timing (a decision at most every D = 3 control steps while none is
+# in flight, taking effect D steps after the state it answers), and plans in a process of its own (core 0.4.1
+# Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
+# only its pace and start: PEER[level].
+
+# Revision 10 (the sport owner's decision of 2026-10-22, the re-ladder): L1 = the revision-9 L1; L2 = the revision-9
+# L3 (the reference's own pace with the true course) on the level-3 circuit; L3 = the RL racing policy (rl_pilot.py)
+# on the level-3 circuit. course_level: the circuit the level flies (plugin.MATCH_COURSE says the same).
+PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's cornering speed, 5 m/s, 10 s late
+        2: dict(pace=1.0, vmax=25.0, give_s=0.5, true_course=True, course_level=3),   # the reference's own pace,
+                                                       # 0.5 s late, the true course (declared asymmetry, sport.toml D11)
+        3: dict(rl=True, weights="rl/rl_pilot_v1.npz", course_level=3)}   # the RL racing policy: acro commands at
+                                                       # either action level, the true world state (declared, D11)
+RETIRED_PEERS = {"rev9_L2": dict(pace=0.9, vmax=15.0, give_s=0.0)}   # the revision-9 L2 (0.9 x, 15 m/s, at once):
+                                                       # retired from the ladder, kept for screening only
+PEER_EVERY = 3                                         # control steps between its decision points (= D)
+PEER_PROCESS = True                                    # its own process (False: a thread; the same results)
+
+
+def keep_clear_peer(v, pos, others):
+    """builtin_players.keep_clear with wider margins (the peer is the courteous one): a drone it sees on course to
+    meet within 2.5 s nearer than 1.2 m: it does not close on it at all within 4 m (1 m/s more per metre beyond, up to
+    12 m) and stops inside 3.5 m."""
+    s = 1.0
+    for p, vo in others:
+        d = np.asarray(p, float) - pos
+        dist = float(np.linalg.norm(d))
+        if dist > 12.0 or dist < 1e-6:
+            continue
+        vr = np.asarray(vo, float) - v
+        vv = float(vr @ vr)
+        t = 0.0 if vv < 1e-9 else min(max(-float(d @ vr) / vv, 0.0), 2.5)
+        if float(np.linalg.norm(d + vr * t)) > 1.2:
+            continue
+        u = d / dist
+        along = float(v @ u)
+        if along <= 1e-6:
+            continue
+        limit = 0.0 if dist < 4.0 else 1.0 * (dist - 4.0)
+        s = min(s, max(0.0, (limit + float(np.asarray(vo, float) @ u)) / along))
+        if dist < 3.5:
+            s = 0.0
+    return float(min(1.0, max(0.0, s)))
+
+
+class Courteous(bp.Persistent):
+    """The reference's traffic tracks (its camera only) with the peer's wider margins (keep_clear_peer), a drone
+    seen at two decisions in a row (as Persistent). A drone that drops out of its view (its camera tilts up when it
+    brakes) is remembered for MEMORY_S, moving on at its last velocity."""
+
+    MEMORY_S = 1.0
+
+    def see(self, rgb, hsv, robot, t):
+        out = self.t.see(rgb, hsv, robot, t)
+        seen = [(np.asarray(p, float), np.asarray(vo, float), float(ts)) for p, vo, ts in self.t.tracks]
+        mem = [m for m in getattr(self, "mem", []) if t - m[2] <= self.MEMORY_S
+               and not any(float(np.linalg.norm(q - (m[0] + m[1] * (t - m[2])))) < 2.0 for q, _, _ in seen)]
+        self.mem = mem + seen
+        self.t.tracks = [list(x) for x in seen] + [[p + vo * (t - ts), vo, ts] for p, vo, ts in mem]
+        return out
+
+    def adjust(self, v, pos, gate=None):
+        v = np.asarray(v, float)
+        f = keep_clear_peer(v, pos, [(p, vo) for p, vo, _ in self.t.tracks])
+        used, self.prev = max(f, self.prev), f
+        return v * used
+
+
+def course_truth(seed, level):
+    """heat -> the true course of that heat (gates, panels, this heat's shutter periods and phases): L2's
+    map (its declared asymmetry; it still sees the other drones only through its camera)."""
+    gates = R.course(seed, level)
+    panels = R.panels_for(gates, seed, level)
+
+    def f(heat):
+        return {"gates": [(g.center, g.normal) for g in gates],
+                "panels": [{"center": p.center, "dir": np.array([math.cos(p.yaw), math.sin(p.yaw), 0.0])}
+                           for p in panels],
+                "shutters": [{"gate": s.gate.number, "amplitude": s.amplitude, "period": s.period, "phase": s.phase}
+                             for s in R.shutters_for(gates, seed, level, heat)]}
+    return f
+
+
+def _peer_player(spec, level, action_level, seed, lv=None):
+    """The reference at the level's pace (a new pilot every heat, as the reference makes one); level 3 with
+    the true course."""
+    lv = dict(lv or PEER[int(level)])
+    base = bp.OpenReference if action_level == "low" else bp.Reference
+    truth = course_truth(int(seed), int(lv.get("course_level", level))) if lv.get("true_course") else None
+
+    class PeerReference(base):
+        def act(self, view):
+            st = view["state"]
+            if st.get("heat") != self.heat and "robot" in st:
+                super().act({"state": {**st, "time_s": -1.0}})        # make this heat's pilot (no command yet)
+                self.pilot.plan.A_LAT = bp.Planner.A_LAT * lv["pace"] ** 2
+                self.pilot.plan.V_GATE = bp.Planner.V_GATE * lv["pace"]
+                self.pilot.plan.vmax = self.pilot.vmax = lv["vmax"]
+                self.go_t = max(self.go_t, lv["give_s"])
+                self.next_t = 0.0
+                if self.traffic is not None:
+                    self.traffic = Courteous(getattr(self.traffic, "t", self.traffic))
+                if self.shared:                       # gate 1 is exact from /spec start: its slot's half exactly
+                    lane, _ = bp.start_lane(int(st.get("start_slot") or 0),
+                                            int((self.spec.get("other_drones") or {}).get("count", 1)) + 1, exact=True)
+                    self.pilot.plan.cross_off[1] = lane
+            return super().act(view)
+
+    return PeerReference(spec, R.NPC, seed, truth=truth)
+
+
+def _png_view(worker, render) -> dict:
+    import base64
+    out = worker.draw(render["state"], render["cams"], 1)
+    return {"image_png_b64": base64.b64encode(out["png"]).decode(), "tiles": out["tiles"]}
+
+
+class _PeerBrain:
+    """The pilot and its camera, where it plans (its process or a thread)."""
+
+    def __init__(self, init):
+        self.rl = None
+        if (init.get("peer") or {}).get("rl"):           # the RL level (L3): the true state, no camera
+            import rl_pilot
+            self.rl = rl_pilot.RLBrain(init)
+            return
+        from core.observe import CameraWorker
+        self.cam = CameraWorker(init["scene"], init.get("renderer"))
+        self.player = _peer_player(init["spec"], init["level"], init["action_level"], init["seed"], init.get("peer"))
+
+    def decide(self, job):
+        if self.rl is not None:
+            return self.rl.decide(job)
+        st = job["state"]
+        p = self.player
+        wants = (p.heat != st.get("heat")) or float(st["time_s"]) >= float(p.next_t) - 1e-6
+        view = {"state": st, "observation": _png_view(self.cam, job["render"]) if wants and job["render"] else {}}
+        body = p.act(view)
+        return body if isinstance(body, dict) else None
+
+
+class _PeerProcess:
+    """Its brain in `python3 npc.py peer` (a pipe of pickles, as table tennis' opponent planner)."""
+
+    def __init__(self, init):
+        import subprocess
+        import sys
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+        self.proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "peer"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, cwd=os.path.dirname(os.path.abspath(__file__)), env=env)
+        self._send(init)
+        if self._recv() != "ready":
+            raise RuntimeError("the peer pilot's process did not start")
+
+    def _send(self, obj):
+        import pickle
+        import struct
+        b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+        self.proc.stdin.write(struct.pack("<Q", len(b)) + b)
+        self.proc.stdin.flush()
+
+    def _recv(self):
+        import pickle
+        import struct
+        h = self.proc.stdout.read(8)
+        if len(h) < 8:
+            raise EOFError("the peer pilot's process closed its pipe")
+        return pickle.loads(self.proc.stdout.read(struct.unpack("<Q", h)[0]))
+
+    def decide(self, job):
+        self._send(job)
+        ok, value = self._recv()
+        if not ok:
+            raise RuntimeError(value)
+        return value
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+
+
+class _PeerWorker:
+    """One helper thread that first starts the brain (its process, else in this thread: the same results) and then
+    runs the jobs one at a time in submission order: the world's thread never waits for the start or a plan (except
+    where there is no wall clock: due(wait=True))."""
+
+    def __init__(self, init, process=True):
+        from concurrent.futures import ThreadPoolExecutor
+        self.impl = None
+        self.ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drone-peer")
+        self.ready = self.ex.submit(self._start, init, process)
+
+    def _start(self, init, process):
+        if process:
+            try:
+                self.impl = _PeerProcess(init)
+                return
+            except Exception:  # noqa: BLE001 - no processes here: this thread does the same work
+                pass
+        self.impl = _PeerBrain(init)
+
+    def submit(self, job):
+        return self.ex.submit(lambda: self.impl.decide(job))
+
+    def close(self):
+        self.ex.shutdown(wait=False, cancel_futures=True)
+        if self.impl is not None and hasattr(self.impl, "close"):
+            self.impl.close()
+
+
+def _peer_main():
+    """The peer pilot's process: the init (scene, spec, level, action level, seed), then jobs until stdin closes."""
+    import pickle
+    import struct
+    import sys
+    try:
+        os.nice(2)                  # below the world's thread, like the platform's plan workers
+    except OSError:
+        pass
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    inp = sys.stdin.buffer
+
+    def recv():
+        h = inp.read(8)
+        if len(h) < 8:
+            raise EOFError
+        return pickle.loads(inp.read(struct.unpack("<Q", h)[0]))
+
+    def send(obj):
+        b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+        out.write(struct.pack("<Q", len(b)) + b)
+        out.flush()
+
+    brain = _PeerBrain(recv())
+    send("ready")
+    while True:
+        try:
+            job = recv()
+        except EOFError:
+            return
+        try:
+            send((True, brain.decide(job)))
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            send((False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1500:]}"))
+
+
+class PeerPilot:
+    """The match's opponent from revision 9: race.Heat calls start(world) for every heat and control(world) before
+    every step (the high level's in-world fly controller); the plugin calls due(match, k, wait) at every boundary
+    (Match.platform_commands) and apply(world, cmd) for its recorded commands."""
+
+    peer = True
+
+    def __init__(self, level, action_level="low", seed=0):
+        self.level, self.action_level, self.seed = int(level), action_level, int(seed)
+        self.rl = bool(PEER.get(self.level, {}).get("rl"))
+        self.brain, self.jobs, self.n_jobs = None, [], 0
+        self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "waited_s": 0.0}
+        self.heat_no, self.ctl = None, None
+
+    # ---------------------------------------------------------------- the world (deterministic, replayed)
+    def start(self, world):
+        self.heat_no = world.round_no
+        self.timing["dropped"] += len(self.jobs)
+        self.jobs = []                                   # (a job still running finishes unused)
+        self.ctl = (flyskill.FlyController(_skill_spec()) if self.action_level == "high" and not self.rl
+                    else None)                         # the RL level sends acro commands at either action level
+
+    def control(self, world):
+        """The high level: the platform's fly controller's next acro command every 2 control steps (as FlyLayer.tick
+        gives a high-level player's drone)."""
+        if self.ctl is None or world.tick % 2:
+            return
+        me = world.crafts[R.NPC]
+        cmd = self.ctl.step(self._state(world, me))
+        if cmd and cmd.get("type") == "acro":
+            me.act({x: cmd[x] for x in ("throttle", "rates", "duration")})
+
+    @staticmethod
+    def _state(world, me):
+        st = me.status()
+        st.update(step=world.tick, heat=world.round_no, world="running", flight_over=me.done)
+        return st
+
+    def apply(self, world, cmd):
+        """One of its commands at its effect step (live or replayed): acro to its drone, fly to its controller."""
+        me = world.crafts[R.NPC]
+        if me.done:
+            return {"ignored": "its flight of this unit is over"}
+        if cmd.get("type") == "acro":
+            me.act({x: cmd[x] for x in ("throttle", "rates", "duration")})
+            return {"applied_tick": world.tick}
+        if cmd.get("type") == "fly" and self.ctl is not None:
+            low = self.ctl.fly(cmd["vx"], cmd["vy"], cmd["vz"], cmd["yaw_rate"], cmd["duration"],
+                               self._state(world, me))
+            if low and low.get("type") == "acro":
+                me.act({x: low[x] for x in ("throttle", "rates", "duration")})
+            return {"applied_tick": world.tick}
+        return {"noop": True}
+
+    # ---------------------------------------------------------------- its planning (live only; never in a replay)
+    def due(self, match, k, wait):
+        """Its commands due at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight:
+        the snapshot of step k (its observation now and its camera's render job) planned for k + D. wait=True (no wall
+        clock) waits for the plan due at k; wait=False returns only finished ones (a late one names its late_steps)."""
+        import time
+        out = []
+        heat = match.ev.heat
+        while self.jobs and self.jobs[0]["k_eff"] <= k:
+            job = self.jobs[0]
+            if job["heat"] != heat.number:
+                self.jobs.pop(0)
+                self.timing["dropped"] += 1
+                continue
+            if not job["fut"].done():
+                if not wait:
+                    break
+                t0 = time.perf_counter()
+                job["fut"].result()
+                self.timing["waited_s"] += time.perf_counter() - t0
+            self.jobs.pop(0)
+            body = job["fut"].result()
+            if body is None:
+                continue
+            late = int(k - job["k_eff"])
+            if late > 0:
+                self.timing["late"] += 1
+                self.timing["late_steps_max"] = max(self.timing["late_steps_max"], late)
+            out.append((R.NPC, {**body, **({"late_steps": late} if late > 0 else {})}))
+        if not self.jobs and k % PEER_EVERY == 0 and match.flying(R.NPC):
+            if self.brain is None:
+                self.brain = self._start(match)
+            st = match.observe(R.NPC)
+            st.update(step=int(k), world="running", seat=R.NPC)
+            if self.rl:                                  # the RL level: the true world state, no image
+                job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
+            else:
+                render = {"state": match.render_state(), "cams": match.cameras(R.NPC)}
+                job = {"state": _plain(st), "render": _plain(render)}
+            self.n_jobs += 1
+            self.timing["jobs"] += 1
+            self.jobs.append({"id": self.n_jobs, "k_eff": int(k) + int(match.D), "heat": heat.number,
+                              "fut": self.brain.submit(job)})
+        return out
+
+    @staticmethod
+    def _truth(world):
+        """The RL level's privileged facts at this step: the other drone's true position and velocity while it flies."""
+        others = [c for s, c in world.crafts.items() if s != R.NPC and not c.done]
+        if not others:
+            return {"other": None}
+        o = others[0]
+        return {"other": {"position": o.pos().copy(), "velocity": o.vel().copy()}}
+
+    def _start(self, match):
+        init = {**match.peer_init(), "level": self.level, "action_level": self.action_level, "seed": self.seed,
+                "peer": dict(PEER[self.level])}            # the level's parameters as this process has them
+        return _PeerWorker(init, PEER_PROCESS)
+
+    def close(self):
+        if self.brain is not None:
+            self.brain.close()
+            self.brain = None
+
+
+def _plain(x):
+    """Plain types (a pickled job, a recorded command)."""
+    if isinstance(x, np.ndarray):
+        return x.tolist()
+    if isinstance(x, np.generic):
+        return x.item()
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return x
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    if _sys.argv[1:2] == ["peer"]:
+        _peer_main()
