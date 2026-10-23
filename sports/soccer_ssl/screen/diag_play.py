@@ -24,7 +24,7 @@ for d in (ROOT, SPORT, HERE):
         sys.path.insert(0, d)
 
 
-def play(row, level, seed, out, half=None, every=None, max_steps=None):
+def play(row, level, seed, out, half=None, every=None, max_steps=None, fmt="match"):
     from core import local
     from core.episode import load_plugin
     from core.sport import MatchConfig
@@ -33,7 +33,7 @@ def play(row, level, seed, out, half=None, every=None, max_steps=None):
 
     plugin = os.path.join(SPORT, "plugin.py")
     sport = load_plugin(plugin)
-    cfg = MatchConfig(sport=sport.name, format="match", seats=("A",), seed=int(seed), level=int(level),
+    cfg = MatchConfig(sport=sport.name, format=fmt, seats=("A",), seed=int(seed), level=int(level),
                       action_level="high", first="A")
     if half:
         build = sport.build
