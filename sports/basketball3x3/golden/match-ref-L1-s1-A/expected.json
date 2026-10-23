@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "4f95177f432a06fa3441e64312ad460b017f3295e205d466b6368ecf70a401a9",
+  "scores": {
+   "A": 12,
+   "opponent": 8
+  },
+  "winner": "A",
+  "k": 6619
+ },
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'basketball3x3', 'format': 'match', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 1}"
+}

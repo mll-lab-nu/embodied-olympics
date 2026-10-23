@@ -6,9 +6,9 @@
   "limits": "derived",
   "reaction_delay_steps": 0,
   "safe_action": {
-   "on_exit": "stop",
-   "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "on_exit": "park",
+   "on_silence": "finish_then_ready",
+   "text": "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the plan rows of its legs and waist, then stands on the walking policy (FALCON, walking command [0, 0, 0]: the legs and the waist go back to it); its arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
   }
  },
  "action_layer": "joint",
@@ -62,7 +62,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 300.0
+  "window_s": 120.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -220,14 +220,14 @@
  "sport": "basketball3x3",
  "task_key": "basketball3x3-team-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 480,
+  "max_unit_sim_s": 480,
+  "max_units": 41,
   "rule": {
-   "ref": "basketball3x3/team@basketball3x3-low-8+core-0.2",
-   "text": "The winner: more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
+   "ref": "basketball3x3/team@basketball3x3-low-9+core-0.2",
+   "text": "The winner: more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match that reaches 480 s of world time ends there (D23): more points wins, if level the coin toss; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 11520.2
  },
  "timing": {
   "clock_s": null,
@@ -243,7 +243,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 12097.0
  },
  "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {
