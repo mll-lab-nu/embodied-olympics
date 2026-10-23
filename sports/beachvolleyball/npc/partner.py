@@ -161,7 +161,7 @@ class Partner:
             if self.rally is not None:
                 self._new_rally(None)
             return None
-        key = ((st.get("score") or {}).get("you"), (st.get("score") or {}).get("opponent"), st.get("serve_attempt"))
+        key = ((st.get("score") or {}).get("you"), (st.get("score") or {}).get("opponent"))
         if key != self.rally:
             self._new_rally(key)
         if int(st.get("your_hits") or 0) != self.hits:   # our touch: the ball's flight changed

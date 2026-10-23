@@ -70,10 +70,10 @@ READY = (4.0, 1.3)             # m: where the pair's receivers wait for a servic
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
                                # 0 of 4 services legal, 7 of 8 on FALCON)
-PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
-                               # of wall time at x20 for its plans, measured: Team.timing)
+PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 2 s
+                               # of wall time at x10 for its plans, measured: Team.timing)
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
-                               # cluster A node, 40 control steps at x20; the server stands still meanwhile)
+                               # cluster A node, 80 control steps at x10; the server stands still meanwhile)
 
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)

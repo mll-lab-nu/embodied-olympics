@@ -15,6 +15,7 @@ from core.sport import UNIT_OVER, MatchConfig, Refused
 
 PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
+STALL = type(SPORT).spec.__globals__["STALL_STEPS"]   # the plugin's: a frozen world's steps before it fails
 S = type(SPORT).spec.__globals__["S"]                   # the plugin's: sport.toml [spec] and the walker's walking
 DUEL = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 DUEL_HIGH = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A",
@@ -197,16 +198,18 @@ def test_high_level_arm_plans_reach_the_arbiter():
 
 
 def test_exploit_stalling_loses():
-    """A server that never serves: the first timeout is served again (D10), the second loses the point."""
+    """A server that never serves loses the point (12.4.4, one service a point: D10); a rally in play too long goes
+    against the side holding the ball (D6); a frozen world stepped on without a resume (a diverged replay) fails."""
     m = SPORT.build(DUEL)
     while not m.waiting:
         m.step()
-    assert not m.points and m.serve_faults[-1]["rule"] == "12.4.4" and m.attempt == 2
-    assert m.observe("A")["serve_attempt"] == 2 and m.observe("B")["first_serve_fault"]["by"] == "opponent"
-    m.resume()
-    while not m.waiting:
+    assert m.points[-1]["rule"] == "12.4.4" and m.points[-1]["winner"] != m.order[0] and m.points[-1]["service_fault"]
+    assert abs(m.k * world.DT - R.SERVE_S) <= 2 * world.DT and m.unit() == 1
+    assert m.observe("A")["situation"] == "between_rallies"
+    for _ in range(STALL):
+        assert m.step() == []
+    with pytest_raises(RuntimeError):
         m.step()
-    assert m.points[-1]["rule"] == "12.4.4" and m.points[-1]["winner"] != m.order[0] and m.attempt == 1
     r = R.Rally(0, -1, 0.0)
     assert R.serve_clock(r, R.SERVE_S + 0.01)[1] == "12.4.4"
     m = SPORT.build(DUEL)                                                # a rally in play too long: a point
@@ -254,15 +257,11 @@ def test_exploit_faults():
     r = R.Rally(2, 1, 0.0)                                               # the ball over the net before the service
     for ev in ({"kind": "under", "t": 0.5}, {"kind": "cross", "t": 0.5, "point": [0.0, 3.0, 1.0], "inside": False}):
         assert R.decide(r, ev)[0] == -1
-    m = SPORT.build(DUEL)                                                # D10: a fault of the serving side after the
-    srv = m.half[m.serving]                                              # receivers' touch scores a point at once
-    m.rally.served, m.rally.received = True, True
-    m.end_rally(-srv, "8.4.1", "out")
-    assert len(m.points) == 1 and not m.serve_faults and m.unit() == 1
-    m = SPORT.build(DUEL)                                                # ... before it: served again
-    m.rally.served = True
-    m.end_rally(-m.half[m.serving], "8.4.1", "out")
-    assert not m.points and len(m.serve_faults) == 1 and m.unit() == 1
+    for received in (True, False):                                       # a fault of the serving side scores a
+        m = SPORT.build(DUEL)                                            # point at once, a service fault too (D10)
+        m.rally.served, m.rally.received = True, received
+        m.end_rally(-m.half[m.serving], "8.4.1", "out")
+        assert len(m.points) == 1 and m.points[0]["service_fault"] is not received and m.unit() == 1
     store = {}                                                           # a placed robot's intents are dropped
     P.channels(store, m.W, 0)["walk"] = (0, [[1.0, 0.0, 0.0]])
     assert P.channels(store, m.W, 0)
@@ -278,7 +277,7 @@ def test_exploit_spec_matches_the_simulator():
                                              S["ball"]["restitution_net"])
     assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (2.24, 12.0, 6.0, 8.5)
     assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (0.0, 0.0, court.HALF_W)   # (official)
-    assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 21 and S["switch_every"] == 5
+    assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 16 and S["switch_every"] == 5
     assert S["air_density_kg_m3"] == aero.RHO
     arb, F = m.W.arbs[0], RB.B.decl["walk"]["falcon"]
     w = S["walking"]                                                     # the walking limits: FALCON's, the G1's
@@ -505,7 +504,7 @@ def test_practice_partner_plays_the_practice_world():
         for _ in range(6):                          # (its toss 2.3 s after the whistle: the palm first moves to its start)
             r = w.step({"acts": [], "n": 50})
         assert r["npc"]["acts"] > 0 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
-        assert w.m.rally.tossed or w.m.serve_faults or w.m.points, "the partner did not toss"
+        assert w.m.rally.tossed or w.m.points, "the partner did not toss"
         w.close()
     finally:
         os.environ.pop("PRACTICE_NPC_LOCAL", None)
@@ -768,31 +767,32 @@ def test_stroke_library_rows_and_blocks():
 
 
 def test_termination_bounds_follow_the_rules():
-    """sport.toml [termination] (the TaskSpec's finite bounds) from the rules: the set ends at the latest at 22:21 (D1:
-    the next point at 21-all), a point is at most two rallies (D10: a first service that faults is served again), a
-    rally ends by its cap from the whistle (D6; the 5 s service clock inside it). The declared delays: D = 0, the
-    levels' looks as late as a player's frames (the camera latency); a safe action per track."""
+    """sport.toml [termination] (the TaskSpec's finite bounds) from the rules: the set ends at the latest at 17:16 (D1:
+    the next point at 16-all), a point is one rally (D10: a service fault loses it), a rally ends by its cap from the
+    whistle (D6; the 5 s service clock inside it). The declared delays: D = 0, the levels' looks as late as a player's
+    frames (the camera latency); a safe action per track."""
     import tomllib
     d = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
     t, cap = d["termination"], S["rally_cap_s"]
-    rallies = 2 * (2 * S["cap_points"] + 1)
-    assert t["max_units"] == rallies
-    assert R.SERVE_S < cap < t["max_unit_sim_s"] <= cap + 1
-    assert rallies * (cap + 2 * world.DT) <= t["max_sim_s"] <= rallies * t["max_unit_sim_s"]
+    rallies = 2 * S["cap_points"] + 1
+    assert t["max_units"] == rallies == 33 and cap == 15.0
+    assert R.SERVE_S < cap < t["max_unit_sim_s"] <= cap + 2 * world.DT + 1e-9
+    assert t["max_sim_s"] == round(rallies * t["max_unit_sim_s"], 2)
     assert R.rally_clock(R.Rally(0, -1, 0.0), cap + world.DT, cap) is not None
     m = SPORT.build(DUEL)
     a, b = m.order[:2]
-    for score, over in (({a: 20, b: 20}, False), ({a: 21, b: 21}, True)):
-        m.over, m.attempt, m.rally.received, m.score = False, 1, True, dict(score)
+    for score, over in (({a: 15, b: 15}, False), ({a: 16, b: 16}, True)):
+        m.over, m.rally.received, m.score = False, True, dict(score)
         m.end_rally(m.half[a], "8.3", "in")
         assert m.over is over and m.score[a] == score[a] + 1
-    m.over, m.attempt, m.rally.received = False, 1, False                  # a first service that faults: no point
+    m.over, m.rally.received, m.score = False, False, {a: 16, b: 15}  # a service fault: a point (16-all), no end
     m.end_rally(-m.half[m.serving], "12.4.4", "late")
-    assert m.attempt == 2 and m.score == {a: 22, b: 21}
+    assert not m.over and sorted(m.score.values()) == [16, 16]
     assert d["timing"]["reaction_delay_steps"] == 0 and scripted.LATENCY == d["observation"]["latency_steps"] == 6
+    assert (d["timing"]["slowdown"], d["timing"]["ready_timeout_s"]) == (10, 25)
     for track in ("athlete", "engineer"):
         sa = d["safe_action"][track]
-        assert sa["on_silence"] == "hold_last" and sa["on_exit"] == "stop" and "5 s" in sa["text"]
+        assert sa["on_silence"] == "hold_last" and sa["on_exit"] == "stop" and "15 s" in sa["text"] and "25 s" in sa["text"]
 
 
 def test_power_audit_recorded():

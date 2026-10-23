@@ -5,7 +5,7 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on a 12 x 6 m court (the 2.24 m net, the official ball): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-13"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+revision = "beachvolleyball-14"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
                                       # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up;
                                       # 6 (2026-10-18, open robot control, the user's decision; low tasks only): the low
                                       # level's players' robots on OpenArbiter at the platform's fixed gains with FALCON on
@@ -46,7 +46,10 @@ revision = "beachvolleyball-13"        # bump on any change that alters play (4:
                                       # the official rule (servefit.py: safe, short and deep families, rehearsed in the
                                       # wind and from the server's stance 1.5 s after the whistle); the levels, the
                                       # BOSS and the reference serve then, facing as they stand (L1 safe, L2 and L3
-                                      # mixed, the BOSS at the receivers' weak spots, the reference its most robust)
+                                      # mixed, the BOSS at the receivers' weak spots, the reference its most robust);
+                                      # 14 (2026-10-23, the user's decision, option 1): one set to 15 capped at 16-all
+                                      # (at most 17:16), one service a point (D10 a note: a fault loses the point), the
+                                      # rally cap 15 s (D6), the debrief 25 s (D13), slowdown 10
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, FALCON an optional service); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -70,7 +73,7 @@ url = "https://www.fivb.com/wp-content/uploads/2025/05/FIVB-BeachVolleyball_Rule
 [[deviations]]
 id = "D1"
 rule = "6.3, 18"
-text = "one set to 15 points (2 ahead), sides switched every 5 points (the deciding set's way); at 21-all the next point wins; no best of three"
+text = "one set to 15 points (2 ahead), sides switched every 5 points (the deciding set's way); at 16-all the next point wins (at most 17:16); no best of three"
 affects_result = true
 [[deviations]]
 id = "D2"
@@ -95,7 +98,7 @@ affects_result = true
 [[deviations]]
 id = "D6"
 rule = "-"
-text = "a rally longer than 60 s goes against the side holding the ball (anti-stalling, not from the rulebook)"
+text = "a rally longer than 15 s from the whistle goes against the side holding the ball (anti-stalling, not from the rulebook)"
 affects_result = true
 [[deviations]]
 id = "D7"
@@ -114,9 +117,9 @@ text = "the sand is a flat rigid ground for the robots' feet (the ground the wal
 affects_result = true
 [[deviations]]
 id = "D10"
-rule = "12.4, 12.6, 12.7"
-text = "a second service: a service fault (any fault of the serving side before the receiving side has touched the ball: no service within 5 s, a touch before the service hit, the ball off the server's palm (tossed, or dropped) and not served, the server outside the service zone, and a served ball that goes into or under the net, outside the antennae, out, lands on the server's own half, or touches a player of the serving team) is served again once by the same server, with no point and no side switch (as children's mini-volleyball allows a second attempt); a fault on the second attempt loses the point"
-affects_result = true
+rule = "12.6, 12.7"
+text = "a note, no deviation: one service a point as the official rule (the user's decision of 10-23, revision 14): a service fault (no service within 5 s, a touch before the service hit, the ball off the server's palm and not served, the server outside the service zone, a served ball into or under the net, outside the antennae, out, on the server's own half, or touching a player of the serving team) loses the point; revisions 9-13 allowed a second service"
+affects_result = false
 [[deviations]]
 id = "D11"
 rule = "-"
@@ -130,7 +133,7 @@ affects_result = false
 [[deviations]]
 id = "D13"
 rule = "- (the match protocol)"
-text = "after every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match"
+text = "after every rally the world freezes for a debrief: each seat must send game ready within 25 s ([timing] ready_timeout_s), otherwise its side forfeits the match"
 affects_result = true
 
 [formats.single]                      # you command both robots of side A against a scripted pair
@@ -221,14 +224,17 @@ variant = "outdoor"                   # the centre court by the sea; "arena" (an
                                       # tests (RO_SCENE_VARIANT=arena); the generated tasks use this one
 
 [timing]
-slowdown = 20                         # the generator's default: a player over the network sees and acts often enough
+slowdown = 10                         # the user's decision of 10-23 (was 20): a look of four tiles every 50 ms of game time has 500 ms
+                                      # of wall time (frames p90 319 ms locally, 843 ms on a loaded cluster A node: the official
+                                      # evaluation needs uncontended cores); the generator's default
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
                                       # ran with: screen/hooks.py DELAY = 0)
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back
 start_timeout_s = 1800
-ready_timeout_s = 300                 # each debrief (after every rally): game ready within it, else the side forfeits (D13)
+ready_timeout_s = 25                  # each debrief (after every rally): game ready within it, else the side forfeits (D13;
+                                      # the user's decision of 10-23, was 300 s)
 replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
                                       # took 980 s on a loaded host (the default 600 s voided it)
 prepare_timeout_s = 1800              # D2 (pilots 10-18, N9): first ready within 30 min of the task start, the same moment for every seat
@@ -236,26 +242,25 @@ failure_rule = "If your program stops sending commands, each robot keeps its las
 
 [termination]                         # finite bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py), from the rules
                                       # (test_termination_bounds_follow_the_rules): one set to 15 with a 2-point lead, the next
-                                      # point at 21-all (D1), so at most 22 + 21 = 43 points; a point is at most two rallies (a
-                                      # first service that faults is served again, D10); a rally ends by its 60 s cap from the
-                                      # whistle (D6; the 5 s service clock runs inside it); game time stands still in each
-                                      # debrief (D13). Worst case at x20 (the TaskSpec's wall_bound_s): 1800 s preparation + 86 x
-                                      # 300 s debriefs + 5162 s x 20 = 130,840 s (36.3 h; the safety cap, +5 %: 137,383 s); the
-                                      # low-level goldens took 133-411 s of game time (0.7-2.3 h at x20)
-max_units = 86                        # rallies, each a unit with its debrief (the last ends the match without one: the wall
-                                      # bound, which counts every unit's review window, overstates by one 300 s window)
-max_unit_sim_s = 61                   # a rally: its 60 s cap and the step that ends it
-max_sim_s = 5162                      # 86 x 60.02 s (two control steps of rounding a rally)
+                                      # point at 16-all (D1), so at most 17 + 16 = 33 points, one rally each (one service, D10);
+                                      # a rally ends by its 15 s cap from the whistle (D6; the 5 s service clock runs inside it);
+                                      # game time stands still in each debrief (D13). Worst case at x10 (the TaskSpec's
+                                      # wall_bound_s): 1800 s preparation + 33 x 25 s debriefs + 495.66 s x 10 = 7582 s (2.1 h; the
+                                      # safety cap, +5 %: 7961 s)
+max_units = 33                        # rallies, each a unit with its debrief (the last ends the match without one: the wall
+                                      # bound, which counts every unit's review window, overstates by one 25 s window)
+max_unit_sim_s = 15.02                # a rally: its 15 s cap and the step that ends it (two control steps of rounding)
+max_sim_s = 495.66                    # 33 x 15.02 s
 
 [safe_action.athlete]                 # what the robots do when the seat sends nothing / after its side has left (eo-taskspec/1
                                       # action.safe_action; framework/task/spec.py safe_action_of)
 on_silence = "hold_last"
 on_exit = "stop"
-text = "If your program sends nothing, each robot keeps its last intent: a move walks on to its goal and the robot then stands there, a hit or a toss runs to its end and the arms then hold their last targets; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 60 s. A side that does not send game ready within 300 s after a rally, or leaves, forfeits: the match ends."
+text = "If your program sends nothing, each robot keeps its last intent: a move walks on to its goal and the robot then stands there, a hit or a toss runs to its end and the arms then hold their last targets; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 15 s from the whistle. A side that does not send game ready within 25 s after a rally, or leaves, forfeits: the match ends."
 [safe_action.engineer]
 on_silence = "hold_last"
 on_exit = "stop"
-text = "If your program sends nothing, each robot keeps its last command: the last row of a joints command or a plan stays the target (at the gains it set; a joint no command took is held by the body's servo), a walk command stays in force (FALCON walks on at that velocity), a walk_plan's walking rows end standing; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies, its plan dropped). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 60 s. A side that does not send game ready within 300 s after a rally, or leaves, forfeits: the match ends."
+text = "If your program sends nothing, each robot keeps its last command: the last row of a joints command or a plan stays the target (at the gains it set; a joint no command took is held by the body's servo), a walk command stays in force (FALCON walks on at that velocity), a walk_plan's walking rows end standing; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies, its plan dropped). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 15 s from the whistle. A side that does not send game ready within 25 s after a rally, or leaves, forfeits: the match ends."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
 cpus = 6
@@ -270,8 +275,8 @@ live_player_timeout_s = 4500          # live: a single match against the scripte
 high = { move = ["entity", "x", "y", "yaw"], toss = ["entity", "height", "dx", "dy"] }
 
 [observation]
-fields = ["score", "half", "time_s", "situation", "serving", "server", "service_clock_s", "serve_attempt", "your_hits",
-          "robots", "last_point", "first_serve_fault"]
+fields = ["score", "half", "time_s", "situation", "serving", "server", "service_clock_s", "your_hits", "robots",
+          "last_point"]
 renderer = "mujoco"
 frame_budget_ms = 1000                # three or four tiles (360 x 270 heads, 480 x 270 sideline, 480 x 360 end) of four G1s on the CPU
                                       # (osmesa, 2 threads): median 0.27 s (old three 0.20 s) on the 7950X at load 18 of 32, 0.76 s
@@ -303,12 +308,11 @@ service = "before each rally the server stands 0.6 m behind its end line, its le
 rules = "three hits a side at most (9.1; a block counts as one, 14.4.1); no two consecutive hits by one robot (9.3.4) except after its own block (14.4.2); a block is a contact above the net within 1 m of it of a ball coming from the opponent (14.1.1); blocking the service is a fault (14.5); touching the ball in the opponent's space before their attack hit is a fault (11.4.1); touching the net between the antennae while the ball is in play is a fault (11.3.1); the ball must cross the net inside the crossing space (10.1.1); a ball landing in the court scores against that half, out against the side that touched it last (8.3, 8.4); the ball touching an antenna is out (8.4.3)"
 service_order = "the side that serves first: its robot 1 first; when the receiving side wins a rally it serves, by the robot that did not serve its previous turn (12.2)"
 set_points = 15
-cap_points = 21
+cap_points = 16
 switch_every = 5
-rally_cap_s = 60.0
+rally_cap_s = 15.0
 images = "your robots' head cameras (360 x 270, 58 deg vertical field of view), the sideline camera (480 x 270, 56 deg, raised beside the court: 10 m off its middle line, 7.5 m up) and the end camera behind your half's end line (480 x 360, 62 deg, 5.5 m behind it and 7 m up, looking down the court's length over the net: where the ball is across the court), in one PNG of tiles, two a row (head cameras, then sideline and end), taken 6 control steps (60 ms of game time) before the state the observation gives (its latency_steps; its frames say the step each was taken at: your robots were where they were then); /spec `cameras` gives each camera's pose and pinhole intrinsics (focal_px, principal_point_px), `end_cameras` the two end cameras (yours is the one of your observation's half: the sides switch halves, and their end cameras, every switch_every points) and `head_camera` how a head camera sits on its robot (its pose follows the robot: observation robots gives x, y, z, yaw and the waist's yaw joint)"
 situation = "observation situation: service (the server holds the ball; the 5 s clock runs), rally (the ball is in play), between_rallies"
-serve_attempt = "observation serve_attempt: 1, or 2 when the first service of this point was a fault (D10); then first_serve_fault says whose and why (rule, text)"
 body = "observation robots: per robot of yours: x, y, yaw (the pelvis: where the robot stands and faces), z, roll, pitch (the trunk, torso_link: its height and lean; the trunk's heading is yaw plus the waist's yaw joint), vx, vy, wz (the pelvis's velocity in the world), the 14 arm angles, the arm targets now and their rates, joints and joint_speeds (all 29, /spec robot joints order), pelvis_quat (w, x, y, z) and pelvis_gyro (rad/s in the pelvis's frame: its IMU), the walking command under way (high level), fallen (the pelvis below 0.45 m), holding_ball (the ball rests on its left palm), tossed_s (the game time the ball left its palm, this rally; else null); at the low level also targets (the 29 targets in force), owners (legs / waist / arms: walk = the walker, plan = yours, hold = held by the body), walker (name, active: it has the legs, targets: its latest 12 leg targets, computed in the shadow while you have the legs) and saturated (the joints saturated this step)"
 falls = "a fall is no fault (D11); a robot not standing again (the pelvis above 0.6 m, the trunk within 30 deg of upright) within 3 s of its fall is stood up where its pelvis lies: on its own half at least 0.5 m off the net and 0.7 m from the other robots, facing the net, its plan dropped (its arms at rest; the gains you set stay); every service starts with all robots placed standing (D4)"
 field = "single format: you command both robots of side A against a scripted pair of the configured level (1-3); you succeed by winning the set"
@@ -339,7 +343,7 @@ heading_gain_1_s = 3.0
 
 [tiebreaks]
 order = ["set_score"]
-text = "rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner"
+text = "rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -356,7 +360,7 @@ text = "the robots move only through the robot library's arbiter (at the low lev
 test = "test_exploit_moves_only_through_the_arbiter"
 [[exploits]]
 id = "E4"
-text = "stalling gains nothing: no service within 5 s is a fault (served again once, D10; the second time the point is lost), and a rally cannot last more than 60 s"
+text = "stalling gains nothing: no service within 5 s of the whistle is a fault that loses the point (D10), and a rally cannot last more than 15 s from the whistle (D6)"
 test = "test_exploit_stalling_loses"
 [[exploits]]
 id = "E5"

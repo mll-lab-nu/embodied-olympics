@@ -8,7 +8,8 @@
                the ball off the palm); high: move / hit / toss, lowered by plan.py (not public: imported only for
                them) into walk_plan commands (move: a goal the world walks to; toss, hit: the arms' plan)
   referee      referee.py rules a rally from the world's events; this file keeps the score, the side switches every
-               5 points and the service order (FIVB 12.2); one set to 15 (2 ahead), capped at 21-all; and the falls
+               5 points and the service order (FIVB 12.2); one set to 15 (2 ahead), capped at 16-all; one service a point (a
+               service fault loses it); and the falls
                (D11: a robot not up within 3 s of a fall is stood up where it lies)
   observation  observe: score, service, the side's hits, its half, its own robots' bodies; cameras: each own robot's
                head camera (the G1's) + the sideline camera + the end camera behind its half's end line (the ball and
@@ -99,6 +100,8 @@ SERVER_DOC = {"palm": "left", "palm_centre_trunk_m": list(SERVE_PALM), "arms": S
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
 RECEIVERS_X, RECEIVERS_Y = 3.6, 1.5                          # D4: the receivers' spots (off the net, either side)
+STALL_STEPS = 6000                                           # steps of a world frozen between rallies without a resume:
+                                                             # a diverged replay (no harness steps a frozen world this long)
 MATE = (2.4, 1.2)                                            # D4: the server's partner's spot
 
 
@@ -126,13 +129,12 @@ class Volley(MatchBase):
         self.serving, self.last_server = self.order[0], {self.order[0]: None, self.order[1]: None}
         self.server = 0                                      # 12.2: robot 0 serves first
         self.points: list[dict] = []
-        self.serve_faults: list[dict] = []                   # first services that were faults (served again: D10)
-        self.attempt = 1                                     # the service's attempt (1, or 2 after a fault)
         self.scored = False                                  # the last rally ended with a point
         self.rally = None
         self.channels: dict = {}                             # robot -> (placement, its planner channels: plan.py)
         self.over = False
         self.waiting = False                                 # a rally ended: frozen until resume()
+        self.frozen = 0                                      # steps asked for while frozen (STALL_STEPS)
         self.scripted = None
         if self.single and not self.no_opponent:
             import scripted
@@ -191,8 +193,16 @@ class Volley(MatchBase):
             self.scripted.new_rally()
 
     def step(self):
-        if self.over or self.waiting:
+        if self.over:
             return []
+        if self.waiting:                                     # the core resumes every rally's end before it steps (the
+            self.frozen += 1                                 # episode's resume row): a world stepped this long without
+            if self.frozen > STALL_STEPS:                    # one is a replay that left its recording; fail, never loop
+                raise RuntimeError(f"stepped {self.frozen} times at step {self.k} while the rally is over and nothing "
+                                   "resumed it: the replay diverged from its recording (a golden of an older revision "
+                                   "must be recorded again)")
+            return []
+        self.frozen = 0
         self.control()
         events = self.W.step()
         self.k += 1
@@ -255,8 +265,8 @@ class Volley(MatchBase):
     def end_rally(self, winner_half, rule, why):
         winner = next(s for s in self.order[:2] if self.half[s] == winner_half)
         srv = self.half[self.serving]
-        service_fault = winner_half != srv and not self.rally.received                  # D10
-        if self.no_opponent:                                 # practice, the launcher: no second service, no set end,
+        service_fault = winner_half != srv and not self.rally.received                  # (it loses the point)
+        if self.no_opponent:                                 # practice, the launcher: no set end,
             self.score[winner] += 1                          # no side switch; your side serves (or a launch comes)
             launched = self.rally.last is not None and self.rally.last.get("kind") == "launch" or \
                 self.rally.serving_side != srv
@@ -264,14 +274,9 @@ class Volley(MatchBase):
                                 "launched": launched, "service_fault": winner_half != self.rally.serving_side and not
                                 self.rally.received and not launched, "score": dict(self.score),
                                 "t": round(float(self.W.data.time), 3)})
-            self.attempt, self.scored, self.waiting = 1, False, True
+            self.scored, self.waiting = False, True
             return
-        if self.attempt == 1 and service_fault:
-            self.serve_faults.append({"side": self.serving, "rule": rule, "why": why, "server": self.server,
-                                      "t": round(float(self.W.data.time), 3)})
-            self.attempt, self.scored, self.waiting = 2, False, True           # the same server serves again
-            return
-        self.attempt, self.scored = 1, True
+        self.scored = True
         self.score[winner] += 1
         self.points.append({"winner": winner, "rule": rule, "why": why, "server": self.server,
                             "service_fault": service_fault, "score": dict(self.score),
@@ -318,8 +323,8 @@ class Volley(MatchBase):
         return [("set_score", points)]
 
     def state_digest(self):
-        return sha_json({"k": self.k, "score": self.score, "points": self.points, "attempt": self.attempt,
-                         "serve_faults": self.serve_faults, "ball": self.W.ball.state(), "down": self.fall.down,
+        return sha_json({"k": self.k, "score": self.score, "points": self.points,
+                         "ball": self.W.ball.state(), "down": self.fall.down,
                          "q": [round(float(x), 6) for x in self.W.data.qpos],
                          "arbiters": [[round(float(x), 6) for x in a.memory()] for a in self.W.arbs],
                          "navigators": [g.memory() if g else None for g in self.W.goals],
@@ -338,7 +343,6 @@ class Volley(MatchBase):
                "server": str(mine.index(self.server) + 1) if self.server in mine else None,
                "service_clock_s": round(max(0.0, R.SERVE_S - (float(self.W.data.time) - r.whistle_t)), 3)
                if not r.served else None,
-               "serve_attempt": self.attempt,
                "your_hits": r.hits if r.owner == self.half[side] else 0,
                "robots": {str(n + 1): self.W.robot_state(i) | {
                    "holding_ball": self.W.ball.held == i,
@@ -348,10 +352,6 @@ class Volley(MatchBase):
             p = self.points[-1]
             out["last_point"] = {"winner": "you" if p["winner"] == side else "opponent", "rule": p["rule"],
                                  "why": p["why"]}
-        if self.attempt == 2:
-            f = self.serve_faults[-1]
-            out["first_serve_fault"] = {"by": "you" if f["side"] == side else "opponent", "rule": f["rule"],
-                                        "why": f["why"]}
         return out
 
     def cameras(self, seat, query=None):
@@ -369,13 +369,13 @@ class Volley(MatchBase):
         return {"qpos": [float(x) for x in d.qpos], "mocap_pos": pos, "mocap_quat": quat}
 
     def unit(self) -> int:
-        """The rally under way (an act begun in an earlier one is dropped): one per point or replayed service."""
-        return len(self.points) + len(self.serve_faults)
+        """The rally under way (an act begun in an earlier one is dropped): one per point."""
+        return len(self.points)
 
     def final_fields(self):
         """The sport's fields, and each robot's self-collision record (bodies/selfcollision.py Monitor: recorded
         only)."""
-        return {"points": self.points, "serve_faults": self.serve_faults, "order": self.order[:2],
+        return {"points": self.points, "order": self.order[:2],
                 "wind": [round(float(x), 3) for x in self.W.wind[:2]],
                 "self_collision": {RB.prefix(i).rstrip("_"): a.rig.selfcol.summary() for i, a in enumerate(self.W.arbs)},
                 "power": self.power_record(),

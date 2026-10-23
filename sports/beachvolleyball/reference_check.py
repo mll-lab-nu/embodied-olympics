@@ -85,7 +85,7 @@ def received(m):
     state = {"rx": None, "judge": None}
 
     def stepped():
-        r, n_end = m.rally, (len(m.points), len(m.serve_faults))
+        r, n_end = m.rally, len(m.points)
         events = step()
         rx = state["rx"]
         for e in events or []:
@@ -108,9 +108,9 @@ def received(m):
             fl.wind = m.W.wind.copy()
             rx["good"], rx["why"] = b9.judge(fl, m.W.ball.p, m.W.ball.v, m.half[rx["side"]])
             state["judge"] = None
-        if (len(m.points), len(m.serve_faults)) != n_end:     # the rally over: its service legal or a fault
+        if len(m.points) != n_end:                            # the rally over: its service legal or a fault
             if rx is not None:
-                rx["legal"] = len(m.serve_faults) == n_end[1] and not m.points[-1]["service_fault"]
+                rx["legal"] = not m.points[-1]["service_fault"]
                 rx["why"] = rx["why"] or "timeout"
             state["rx"], state["judge"] = None, None
         return events
@@ -142,13 +142,12 @@ def rallies(m) -> dict:
 
 
 def services(m) -> dict:
-    """Each side's services: [legal, served] (a service fault: the first ones served again, D10, and the points)."""
+    """Each side's services: [legal, served] (a service fault loses the point)."""
     out = {}
     for side, name in (("A", "our legal services"), ("scripted", "their legal services")):
         mine = [i for i in range(4) if m.team[i] == side]
-        faults = sum(f["server"] in mine for f in m.serve_faults) + \
-            sum(p["server"] in mine and p["service_fault"] for p in m.points)
-        served = sum(f["server"] in mine for f in m.serve_faults) + sum(p["server"] in mine for p in m.points)
+        faults = sum(p["server"] in mine and p["service_fault"] for p in m.points)
+        served = sum(p["server"] in mine for p in m.points)
         out[name] = [served - faults, served]
     return out
 

@@ -349,7 +349,7 @@ def make(name: str, cfg, base):
             return super().apply(seat, cmd)
 
         def end_rally(self, winner_half, rule, why):
-            """The unit is over: no second service, no side switch, no set; the drill ends after its last unit."""
+            """The unit is over: no side switch, no set; the drill ends after its last unit."""
             me = self.me()
             winner = me if winner_half == self.half[me] else self.order[1]
             self.score[winner] += 1
@@ -357,7 +357,7 @@ def make(name: str, cfg, base):
                                 "service_fault": False, "score": dict(self.score),
                                 "t": round(float(self.W.data.time), 3), "drill_unit": len(self.rows)})
             self.cur["result"] = {"winner": "you" if winner == me else "machine", "rule": rule, "why": why}
-            self.attempt, self.scored = 1, True
+            self.scored = True
             if len(self.points) >= len(self.units):
                 self.over = True
             else:

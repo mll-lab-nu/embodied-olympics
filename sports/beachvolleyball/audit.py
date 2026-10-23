@@ -384,7 +384,7 @@ class Probe:
 
 def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
     """One single-format low-level match, the oracle against LEVEL, audited (Probe). scripted_serves (the audit only,
-    not the rules): the scripted pair serves every rally (its robots in turn, the same one again after a first fault),
+    not the rules): the scripted pair serves every rally (its robots in turn),
     so that its service strokes are measured (by the rules the side that won the last rally serves)."""
     import time
     import builtin_players as bp
@@ -403,8 +403,7 @@ def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
             setup = m.setup
 
             def scripted_serve():
-                if m.attempt == 1 or m.server not in (2, 3):
-                    m.server = 3 if m.server == 2 else 2
+                m.server = 3 if m.server == 2 else 2
                 m.serving = "scripted"
                 setup()
             m.setup = scripted_serve

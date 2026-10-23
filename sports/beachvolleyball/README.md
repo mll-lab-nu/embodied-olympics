@@ -16,13 +16,14 @@ poses and intrinsics in `/spec` (`cameras`, `end_cameras`); nothing of the venue
 line-of-sight test: only the net, seen through, in front of the far half). The images reach the seat 6 control steps
 after they are taken (`[observation] latency_steps`, measured in live duels).
 
-**Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
+**Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D13 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
-crossing space, in and out, the 5 s service from the service zone (a second service after a fault, D10), the service
+crossing space, in and out, the 5 s service from the service zone (one service a point: a fault loses it), the service
 order; a service is legal as in the official rule (over the net inside the antennae, in the court: no apex minimum, no
 service line; D12 a note). One set to 15 (2
-ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11): no fault; a robot not up within
-3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
+ahead), sides switched every 5 points, at 16-all the next point wins (at most 17:16); a rally lasts at most 15 s
+from the whistle (D6); after each rally a 25 s debrief (D13). Real time at slowdown 10. Falls (D11): no fault; a
+robot not up within 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
 1-3, peers: sport.toml `peer_text`; level 4 the BOSS, non-peer: `boss_text`). Duel: two coaches. Team: one seat per robot with a team channel.
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
