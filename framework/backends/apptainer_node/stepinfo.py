@@ -58,6 +58,30 @@ def smallest(vals):
     return min(nums) if nums else None
 
 
+def gpus():
+    """The GPUs this step may use: the scheduler's variables and nvidia-smi's view from inside the step (a cgroup
+    that allows only the step's devices lists only them); None without nvidia-smi."""
+    env = {k: os.environ[k] for k in ("CUDA_VISIBLE_DEVICES", "SLURM_STEP_GPUS", "SLURM_JOB_GPUS", "GPU_DEVICE_ORDINAL")
+           if os.environ.get(k) is not None}
+    try:
+        import subprocess
+        p = subprocess.run(["nvidia-smi", "--query-gpu=index,uuid,name,driver_version,memory.total",
+                            "--format=csv,noheader"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, timeout=60)
+    except (OSError, ValueError, Exception):  # noqa: BLE001  (no nvidia-smi on a CPU node)
+        return {"env": env, "devices": None} if env else None
+    devs = []
+    for line in p.stdout.strip().splitlines():
+        f = [x.strip() for x in line.split(",")]
+        if len(f) >= 5:
+            devs.append({"index": f[0], "uuid": f[1], "name": f[2], "driver": f[3], "memory": f[4]})
+    vis = env.get("CUDA_VISIBLE_DEVICES")
+    if vis not in (None, "") and devs and len(devs) > 1:   # without a device cgroup: the visible ones
+        want = vis.split(",")
+        devs = [d for d in devs if d["index"] in want or d["uuid"] in want] or devs
+    return {"env": env, "devices": devs, "rc": p.returncode}
+
+
 def main():
     status = dict(line.split(":", 1) for line in (read("/proc/self/status") or "").splitlines() if ":" in line)
     cg = cgroups()
@@ -81,6 +105,7 @@ def main():
             out["memory_bytes"] = smallest(walk("/sys/fs/cgroup/memory", cg["memory"], "memory.limit_in_bytes"))
         if "pids" in cg:
             out["pids_max"] = smallest(walk("/sys/fs/cgroup/pids", cg["pids"], "pids.max"))
+    out["gpu"] = gpus()
     for line in (read("/proc/meminfo") or "").splitlines():       # the node's memory: what a step without a
         if line.startswith("MemTotal:"):                           # memory limit may use
             out["mem_total_bytes"] = int(line.split()[1]) * 1024
