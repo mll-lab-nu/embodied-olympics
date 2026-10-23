@@ -1,0 +1,196 @@
+"""A seat of the docker backends (ComposeBackend, HarborBackend) as framework/ckpt/snap.py reads it.
+
+Everything runs as one `docker exec` per poll at the lowest CPU priority (nice 19; the copy of a snapshot's new files
+also at idle I/O priority when the seat image has ionice): the processes (/proc: pid, stat, command line) and the
+listing of the watched roots (find: path, size, mtime, mode; the caches, the harness's state and the Entry's credential
+and reinstallable paths pruned, never read). Contents are read only for files that changed since the last snapshot.
+Nothing is written into the seat.
+"""
+from __future__ import annotations
+
+import shlex
+import subprocess
+import tarfile
+
+from . import snap
+
+SCAN = r"""me=$$
+printf 'M\t%s\n' "$me"
+for d in /proc/[0-9]*; do
+  pid=${d#/proc/}; [ "$pid" = "$me" ] && continue
+  st=$(cat "$d/stat" 2>/dev/null) || continue
+  cl=$(tr '\0' '\037' < "$d/cmdline" 2>/dev/null | head -c 4000)
+  [ -n "$cl" ] || continue
+  ns=$(grep -m1 '^NSpid:' "$d/status" 2>/dev/null | awk '{print $NF}')
+  printf 'P\t%s\t%s\t%s\t%s\n' "$pid" "$ns" "$cl" "$st"
+done
+"""
+
+DETAIL = r"""for pid in "$@"; do
+  d=/proc/$pid; [ -d "$d" ] || continue
+  printf 'C\t%s\t%s\n' "$pid" "$(readlink "$d/cwd" 2>/dev/null)"
+  printf 'E\t%s\t%s\n' "$pid" "$(tr '\0' '\037' < "$d/environ" 2>/dev/null | tr '\n' ' ' | head -c 20000)"
+  for f in "$d"/fd/*; do t=$(readlink "$f" 2>/dev/null) && printf 'F\t%s\t%s\n' "$pid" "$t"; done
+done
+"""
+
+
+def _q(x: str) -> str:
+    return shlex.quote(x)
+
+
+class DockerReader:
+    """cid: the seat container; rules: snap.Rules (its roots are the seat paths watched)."""
+
+    def __init__(self, cid: str, rules: snap.Rules, timeout: float = 60.0):
+        self.cid, self.rules, self.timeout = cid, rules, timeout
+        prune = [f"-name {_q(n)}" for n in snap.PRUNE]
+        for p in rules.prune_paths():
+            p = p.rstrip("/")
+            prune += [f"-path {_q(p)}"]
+        for m in rules.markers:
+            if rules.home:
+                prune.append(f"-path {_q(rules.home + '/.' + m)}*")
+            prune += [f"-path {_q('/tmp/' + m)}*", f"-path {_q('/tmp/.' + m)}*"]
+        roots = " ".join(_q(r) for r in rules.roots)
+        self.find = (f"find {roots} \\( {' -o '.join(prune)} \\) -prune -o -type f -printf 'F\\t%p\\t%s\\t%T@\\t%m\\n' "
+                     f"-o -type l -printf 'L\\t%p\\t%l\\n' 2>/dev/null")
+        self.pkgs = (f"find {roots} -maxdepth 8 \\( -name node_modules -o -name .git -o -name __pycache__ \\) -prune "
+                     f"-o -type d \\( -name site-packages -o -name dist-packages \\) -print -prune 2>/dev/null | "
+                     f"while read -r d; do ls \"$d\"; done 2>/dev/null")
+
+    def _exec(self, script: str, args=(), stdin: bytes | None = None, timeout: float | None = None):
+        argv = ["docker", "exec", "-u", "0"] + (["-i"] if stdin is not None else []) + \
+            [self.cid, "nice", "-n", "19", "sh", "-c", script, "sh"] + list(args)
+        r = subprocess.run(argv, input=stdin, capture_output=True, timeout=timeout or self.timeout)
+        return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
+
+    def alive(self) -> bool:
+        r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", self.cid], capture_output=True,
+                           timeout=30)
+        return r.returncode == 0 and r.stdout.decode().strip() == "true"
+
+    def scan(self):
+        rc, out, err = self._exec(SCAN + self.find)
+        if rc != 0 and not out:
+            if not self.alive():
+                return None
+            raise RuntimeError(f"scan: rc {rc}: {err[-200:]}")
+        me, procs, listing = None, [], {}
+        for line in out.splitlines():
+            f = line.split("\t")
+            if f[0] == "M" and len(f) == 2:
+                me = f[1]
+            elif f[0] == "P" and len(f) >= 5:
+                try:
+                    ppid, start = snap._stat_fields("\t".join(f[4:]))
+                    pid = int(f[1])
+                except (ValueError, IndexError):
+                    continue
+                if str(ppid) == me:                  # this scan's own children
+                    continue
+                procs.append({"pid": pid, "nspid": int(f[2]) if f[2].isdigit() else pid, "ppid": ppid,
+                              "start": start, "args": [a[:400] for a in f[3].split("\x1f") if a][:64]})
+            elif f[0] == "F" and len(f) == 5:
+                try:
+                    listing[f[1]] = (int(f[2]), f[3], int(f[4], 8), None)
+                except ValueError:
+                    continue
+            elif f[0] == "L" and len(f) == 3:
+                listing[f[1]] = (0, "", 0o777, f[2])
+        return listing, procs
+
+    def read(self, paths):
+        """[(seat path, file object)] of the files (one tar stream out of the seat, idle I/O priority)."""
+        if not paths:
+            return
+        script = ("if command -v ionice >/dev/null 2>&1; then exec ionice -c3 tar --null -T - -cf - 2>/dev/null; "
+                  "else exec tar --null -T - -cf - 2>/dev/null; fi")
+        argv = ["docker", "exec", "-i", "-u", "0", self.cid, "nice", "-n", "19", "sh", "-c", script]
+        p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            p.stdin.write(b"\0".join(x.encode() for x in paths) + b"\0")
+            p.stdin.close()
+            with tarfile.open(fileobj=p.stdout, mode="r|") as tf:
+                for m in tf:
+                    if not m.isfile():
+                        continue
+                    fobj = tf.extractfile(m)
+                    if fobj is not None:
+                        yield "/" + m.name.lstrip("/"), fobj
+        except tarfile.TarError:
+            return
+        finally:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            p.wait(timeout=60)
+
+    def detail(self, pids):
+        if not pids:
+            return {}
+        rc, out, _ = self._exec(DETAIL, [str(int(x)) for x in pids])
+        res: dict = {}
+        for line in out.splitlines():
+            f = line.split("\t", 2)
+            if len(f) != 3 or not f[1].isdigit():
+                continue
+            d = res.setdefault(int(f[1]), {"fds": []})
+            if f[0] == "C":
+                d["cwd"] = f[2]
+            elif f[0] == "E":
+                env = {}
+                for kv in f[2].split("\x1f"):
+                    k, _, v = kv.partition("=")
+                    if k:
+                        env[k] = v
+                d["env"] = env
+            elif f[0] == "F" and f[2].startswith("/") and not f[2].startswith(("/dev/", "/proc/", "/sys/")):
+                d["fds"].append(f[2])
+        for d in res.values():
+            d["fds"] = sorted(set(d["fds"]))
+        return res
+
+    def packages(self):
+        rc, out, _ = self._exec(self.pkgs)
+        got = set()
+        for name in out.split():
+            if name.endswith((".dist-info", ".egg-info")):
+                n, _, v = name.rsplit(".", 1)[0].partition("-")
+                got.add(f"{n}=={v}" if v else n)
+        return sorted(got)
+
+
+def world_steps(cid: str):
+    """The world's step now: final.json `steps` (read by the docker daemon, `docker cp`: nothing runs in the world)."""
+    r = subprocess.run(["docker", "cp", f"{cid}:/data/final.json", "-"], capture_output=True, timeout=30)
+    if r.returncode != 0:
+        return None
+    import io  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    try:
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
+            m = next((m for m in tf.getmembers() if m.isfile()), None)
+            d = json.loads(tf.extractfile(m).read()) if m else {}
+    except (tarfile.TarError, ValueError):
+        return None
+    s = d.get("steps") if isinstance(d, dict) else None
+    return int(s) if isinstance(s, (int, float)) and not isinstance(s, bool) else None
+
+
+def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=None, log=None):
+    """The docker backends' controller snapshots of a Run (framework.ckpt.Watcher), started; None when off.
+    seat_cids {seat: container id}, homes {seat: the seat user's home}, images {seat: the seat image's identity}."""
+    from . import Watcher, rules_for  # noqa: PLC0415
+    cfg = getattr(plan, "controllers", None)
+    if not cfg:
+        return None
+    seats = {}
+    for s, cid in seat_cids.items():
+        if not cid:
+            continue
+        rules = rules_for(cfg, (plan.snapshot_paths or {}).get(s), homes.get(s) or "/root")
+        seats[s] = (DockerReader(cid, rules), rules, images.get(s))
+    clock = (lambda: world_steps(world_cid)) if world_cid else None
+    return Watcher(plan.run_dir, cfg, seats, clock=clock, log=log).start()

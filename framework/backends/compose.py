@@ -76,6 +76,7 @@ class ComposeHandle:
         self.cut: dict = {}                       # seat -> [install networks cut]
         self.reclaimed = False
         self.tail = None                          # base.GatewayTail: the live gateway logs (the integrity monitor)
+        self.ckpt = None                          # framework.ckpt.Watcher: the controller snapshots
 
 
 class ComposeBackend(Backend):
@@ -441,6 +442,33 @@ class ComposeBackend(Backend):
                           "echo $? > /logs/agent/harness_exit.code)", detach=True, timeout=60)
             h.events.add("harness_start", seat=s, harness=kind)
         h.started = time.time()
+        self._ckpt_start(h)
+
+    # ------------------------------------------------------------------ controller checkpoints (framework/ckpt)
+    def _ckpt_start(self, h: ComposeHandle) -> None:
+        """Every seat's controller snapshots from now on (read-only, from outside; never part of the evidence)."""
+        try:
+            from framework.ckpt.docker_reader import start_watcher  # noqa: PLC0415
+            h.ckpt = start_watcher(h.plan, {s: h.p.cid(h.seat_svc[s]) for s in h.plan.entries}, h.homes,
+                                   {s: _image_ident(h.images.get(h.seat_svc[s])) for s in h.plan.entries},
+                                   world_cid=h.p.cid("sim"), log=self.log)
+        except Exception as e:  # noqa: BLE001  (a diagnostic: the match goes on without it)
+            self.log(f"controller snapshots off: {type(e).__name__}: {e}")
+
+    @staticmethod
+    def _ckpt_end(h: ComposeHandle, why: str = "end") -> None:
+        if h.ckpt is not None:
+            h.ckpt.finish(why)
+
+    @staticmethod
+    def _ckpt_link(h: ComposeHandle, run_dir: Path) -> None:
+        cfg = h.plan.controllers
+        if cfg:
+            try:
+                from framework.ckpt import link  # noqa: PLC0415
+                link.finalize(run_dir, cfg["store"], seats=list(h.plan.entries))
+            except Exception as e:  # noqa: BLE001
+                print(f"[compose] controller snapshots: link failed: {type(e).__name__}: {e}", flush=True)
 
     def _watch_events(self, h: ComposeHandle) -> None:
         """docker events of the project -> platform events (container start / die / OOM / kill)."""
@@ -571,6 +599,7 @@ class ComposeBackend(Backend):
                 h.events.add("match_end", reason="wall_cap")
                 break
             time.sleep(POLL_S)
+        self._ckpt_end(h)                              # each seat's controller as the match ended
         # the seats live on for the whole grace period after the match (a harness exit never ended it, and the
         # entrant's own programs may still be writing), then they are reclaimed
         t_end = time.time() + max(0.0, h.plan.grace_s)
@@ -668,6 +697,7 @@ class ComposeBackend(Backend):
                                       [{**c, "found": h.cred_found.get(c["to"])} for c in h.cred_sources.get(s) or []],
                                       None) for s, ev in h.plan.entries.items()}
         canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
+        self._ckpt_link(h, run_dir)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
                 "numeric": h.numeric, "seat_runtime": runtime}
@@ -689,6 +719,7 @@ class ComposeBackend(Backend):
         if h.released:
             return {}
         h.released = True
+        self._ckpt_end(h, "released")               # a Run that never reached its end (an operator stop, a fault)
         for d in h.drivers.values():                # a driver left (a failed provisioning, an operator stop)
             ms.stop(d)
         h.events.tearing_down()
@@ -761,6 +792,13 @@ def scrub_env(env: dict, names=()) -> dict:
     return {k: v for k, v in env.items()
             if not (k.startswith(("RO_SEED", "DUEL_SEED", "RCB_SEED", "RO_SEAT_ENV_")) or k in names
                     or any(m in k.upper() for m in SECRET_MARKS))}
+
+
+def _image_ident(img: dict | None) -> dict | None:
+    """A seat image's identity for a controller snapshot: its docker ID and reference (no build details)."""
+    if not img:
+        return None
+    return {k: img[k] for k in ("id", "ref", "repo_digests") if img.get(k)}
 
 
 def _q(s: str) -> str:

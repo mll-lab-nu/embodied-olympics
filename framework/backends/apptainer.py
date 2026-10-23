@@ -314,6 +314,9 @@ class ApptainerBackend(Backend):
             b.job["slug"] = slug
             b.job["keep_node_tmp"] = bool(self.keep)
             h.bundle = b
+            ck = self._ckpt_job(h)
+            if ck:
+                b.job["ckpt"] = ck
             self._stage(h)
             self._credentials(h)
             need_cpus = sum(st["cpus"] for st in b.steps) + CONTROLLER["cpus"]
@@ -397,6 +400,8 @@ class ApptainerBackend(Backend):
         for f in NODE_FILES.iterdir():
             if f.is_file() and f.suffix in (".py", ".sh"):
                 shutil.copy2(f, stage / "ctl" / f.name)
+        from framework.ckpt import snap as ckpt_snap  # noqa: PLC0415  (the node's controller snapshots: stdlib only)
+        shutil.copy2(ckpt_snap.__file__, stage / "ctl" / "ckpt_snap.py")
         for rel, text in b.files.items():
             p = stage / rel
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -421,6 +426,49 @@ class ApptainerBackend(Backend):
             self.tr.put(local, f"{h.rdir}/{rel}")
         self.tr.write(f"{h.rdir}/world.env", b.world_env)
         h.events.add("staged", dir=h.rdir, files=len(b.files), uploads=sorted(b.uploads))
+
+    def _ckpt_job(self, h: ApptainerHandle) -> dict | None:
+        """job.json `ckpt`: what the node's controller snapshots read (ckpt_node.py): per seat its service, the seat
+        paths and where they are on the node (/app and the seat user's home in the Run directory, /tmp in the node's
+        scratch: apptainer's --workdir), the Entry's excluded and reinstallable paths, the image's identity."""
+        cfg, b = h.plan.controllers, h.bundle
+        if not cfg:
+            return None
+        from framework.ckpt import rules_for  # noqa: PLC0415
+        seats = {}
+        for s in h.plan.entries:
+            svc = h.plan.task.services[s]
+            c = b.containers.get(svc)
+            home = c.home[1] if c is not None and c.home else None
+            rules = rules_for(cfg, (h.plan.snapshot_paths or {}).get(s), home or "/nonexistent-home")
+            roots = [r for r in rules.roots if home or not r.startswith("/nonexistent-home")]
+            mounts = [["/app", f"$R/seats/{s}/fs/app"], ["/tmp", f"$NT/work/{svc}/tmp"]]
+            if home:
+                mounts.insert(0, [home, f"$R/seats/{s}/home"])
+            img = h.images.get(svc) or {}
+            seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
+                        "skip": rules.skip,
+                        "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+        return {"seats": seats, "weights_quota": cfg["weights_quota"], "poll_s": cfg["poll_s"],
+                "small_max": cfg["small_max"], "markers": cfg.get("markers") or [], "stop_wait_s": 180}
+
+    def _ckpt_collect(self, h: ApptainerHandle, run_dir: Path) -> None:
+        """The node's controller snapshots into the Run directory (controllers/, never sealed) and their blobs into
+        the shared store (merged: blobs are immutable, nothing is deleted)."""
+        cfg = h.plan.controllers
+        if not cfg or not (h.bundle and h.bundle.job.get("ckpt")):
+            return
+        try:
+            self.tr.get(f"{h.rdir}/ckpt/store", Path(cfg["store"]), delete=False, extra=("--ignore-existing",))
+            for s in h.plan.entries:
+                self.tr.get(f"{h.rdir}/ckpt/{s}", run_dir / "controllers" / s)
+            b = self.tr.read(f"{h.rdir}/status/ckpt.log")
+            if b:
+                (run_dir / "controllers" / "node.log").write_bytes(b[-200000:])
+            from framework.ckpt import link  # noqa: PLC0415
+            link.finalize(run_dir, cfg["store"], seats=list(h.plan.entries))
+        except Exception as e:  # noqa: BLE001  (a diagnostic: never fails the Run)
+            self.log(f"controller snapshots: collect failed: {type(e).__name__}: {e}")
 
     def _credentials(self, h: ApptainerHandle) -> None:
         """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
@@ -880,6 +928,7 @@ class ApptainerBackend(Backend):
                        **({"installed_image": h.harness_info[s]} if s in h.harness_info else {})}
                    for s, ev in h.plan.entries.items()}
         canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
+        self._ckpt_collect(h, run_dir)
         return {"missing": missing, "carry_out": {}, "world_env": wenv, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
                 "numeric": h.numeric, "seat_runtime": runtime}
