@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "park",
    "on_silence": "finish_then_ready",
-   "text": "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the plan rows of its legs and waist, then stands on the walking policy (FALCON, walking command [0, 0, 0]: the legs and the waist go back to it); its arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
+   "text": "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the rows of its legs and waist (a plan's or a joints command's), then stands on the walking policy (FALCON on the legs, walking command [0, 0, 0]); its waist and arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
   }
  },
  "action_layer": "joint",

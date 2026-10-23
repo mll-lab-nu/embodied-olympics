@@ -13,7 +13,7 @@ The winner: more points after 4 minutes (or 11 points in regulation) wins; if le
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, its meshes, licenses, robot spec, falcon policy, falcon weights, an inverse-kinematics library and practice simulator; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, its meshes, licenses, robot spec, an inverse-kinematics library, practice simulator, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, g1 model, g1 meshes and g1 license; nothing else.
 - Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`.
 - What you see: one camera (`head`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
@@ -30,10 +30,9 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - A basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)
 - Winner: more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match that reaches 480 s of world time ends there (D23): more points wins, if level the coin toss.
 - Nobody holds the ball for 10 s, or the ball rests on the ring or the board for 2 s: a held ball, the ball to the team that did not have the last possession.
-- 24 s (instead of 12: the G1 walks at most 0.8 m/s); stopped when a throw touches the ring, reset when a team gains the ball; after a check ball it starts when the ball is live (D5)
 - Three robots per team, no substitutes; in the coach formats (match, duel) one seat commands its team's three robots; in the team format (a preview) one player per robot, and teammates talk only through the team channel.
 - A robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs.
-- 4 minutes of game time or 11 points (instead of 10 minutes or 21); overtime as FIBA (the first team to score 2 points) but at most 2 minutes, then a seeded coin toss; the world freezes at every stoppage for the reviews (the game clock stops as at FIBA's dead balls); the game clock starts again when the check ball is live (D5)
+- An automatic referee; only measurable pushing is called (a robot falls within 0.5 s of a contact with an opponent that moved towards it faster by more than 0.15 m/s); a foul gives the ball to the fouled team (no free throws, no team-foul count); the robots that fall in the same step are judged together: a push on each team is a double foul, the ball stays with the team in possession.
 - Full rules and every deviation from the FIBA 3x3 Basketball Rules of the Game 2024 (and the FIBA Official Basketball Rules 2024 where the 3x3 rules refer to them): `game rules`.
 
 ## Not allowed
@@ -43,19 +42,3 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## Reference
 `game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml` · your toolkit: `/opt/ro/toolkit.toml`
-
-## The skill contract (legacy task)
-## Your engineering task (Engineer track)
-On the Engineer track you are the robotics engineer: the platform does not give you the skill `throw` (the
-Athlete track's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
-and your own commands.
-
-- Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
-- Deliverable: `/app/output/skill/throw.py` (plus any files it needs in `/app/output/skill/`) with
-  `throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one joint-level command (walk | plan | release | grip, the act body) or None`; optional: `step(*, state, spec) -> a joint-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)`. It may use numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 2 s, step 3 s.
-- Toolkit: `/opt/ro/toolkit.toml` lists everything you are given (joint_interface, robot_model, robot_meshes, licenses, robot_spec, falcon_policy, falcon_weights, ik_library, practice_simulator); not given: throw.
-- Practice requests: `/opt/ro/practice.jsonl` (public; the evaluation uses hidden requests of the same kind).
-- After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated
-  container (no network, its own process): the API test (hidden requests: the success rate under the contract) and
-  the competition test (our fixed reference strategy calls your `throw`). The match itself is graded as before; improve
-  your skill and your strategy after every review.
