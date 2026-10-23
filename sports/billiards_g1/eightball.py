@@ -89,7 +89,7 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
         "safety": "simple"},
     2: {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base"},
     3: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "wide"},
-    # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in the player's own top camera image
+    # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in four looks of the player's head camera
     # (PERCEIVE) and the robot strokes at the table they perceive; level 4 is the BOSS, privileged: the true positions,
     # the platform's stroke on the true table, the wide search, a finer aim, and trials: it strokes its planner's
     # best few decisions for real (the platform's skill on the true table) and plays the one whose outcome scores
@@ -99,7 +99,7 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
     4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True, "trials": 6,
         "rehearse": False},
 }
-PERCEIVE = None   # billiards_g1: f(true positions) -> the positions a peer perceives in its top camera image (plugin.py)
+PERCEIVE = None   # billiards_g1: f(true positions) -> the positions a peer perceives in its head camera's looks (plugin.py)
 
 
 def view_of(g, level: int):

@@ -3,7 +3,7 @@ the scripted opponent), turn protocol. Run in the sport's image with the simulat
 importable). Not part of a task's simulator (tools/sportlib.py NOT_IN_SIM).
 
 Variants (builtin_players):
-  reference        the camera-only reference (the task's oracle), perceiving the top camera image
+  reference        the camera-only reference (the task's oracle), perceiving the head camera's images
   reference_truth  the same planner on the true positions (the opponent calibration and the gates: large samples)
   replica          reference_truth with the perceived positions moved by 0.1 mm (the noise floor: a rack diverges
                    within a few shots after a 0.1 mm change)
