@@ -299,6 +299,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     vol_dirs = set()
     for c in cont.values():
         for kind, src, dst, ro in c.volumes:
+            if c.role == "seat" and any(dst == p or dst.startswith(p + "/") for p in SEAT_WRITABLE):
+                continue                                  # the backend's own writable path (e.g. /app/output)
             if kind == "bind":
                 rel = str(Path(src)).lstrip("./") or "."
                 local = (comp_path.parent / src).resolve()

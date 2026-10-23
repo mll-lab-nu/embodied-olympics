@@ -41,6 +41,7 @@ import json
 import os
 import shlex
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -83,6 +84,7 @@ class ApptainerHandle:
         self.seen_start = False
         self.homes: dict = {}
         self.harness_info: dict = {}
+        self.poll_lock = threading.Lock()
 
 
 class ApptainerBackend(Backend):
@@ -300,6 +302,7 @@ class ApptainerBackend(Backend):
                      f"{fmt_time(tlim)})")
             self._await_start(h)
             self._await_ready(h)
+            self._await_drivers(h)
             if getattr(h, "node_creds", None):
                 self._credentials_check(h)
             self._probe(h)
@@ -319,11 +322,9 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
-        ctx = Path(task.path) / "environment" / "seat"
-        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"
-        if not ctx.is_dir():
-            raise BackendError("the task has no seat build context (environment/seat)")
-        dk.build_image(ctx, tag, log=self.log)
+        ctx, dockerfile = _seat_context(task)
+        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
+        dk.build_image(ctx, tag, dockerfile, log=self.log)
         s = self.store.ensure(tag)
         sifs["seat"] = s["sif"]
         seat_ident = {"id": s["docker_id"], "repo_digests": s["repo_digests"], "ref": tag, "sif": s["sif"],
@@ -457,7 +458,12 @@ class ApptainerBackend(Backend):
             time.sleep(10)
 
     def _poll(self, h: ApptainerHandle, force: bool = False) -> dict:
-        """The controller's summary and its new events (one round trip), every event into the Run's EventLog."""
+        """The controller's summary and its new events (one round trip), every event into the Run's EventLog (one
+        poll at a time: the Runner's integrity monitor polls from its own thread)."""
+        with h.poll_lock:
+            return self._poll_locked(h, force)
+
+    def _poll_locked(self, h: ApptainerHandle, force: bool = False) -> dict:
         if not force and time.time() - h.summary_at < 1.0:
             return h.summary
         sep = "\n@@EO-EVENTS@@\n"
@@ -518,6 +524,44 @@ class ApptainerBackend(Backend):
             if time.time() > t_end:
                 raise BackendError("the seats were not ready within the provisioning window")
             time.sleep(POLL_S)
+
+    def _await_drivers(self, h: ApptainerHandle) -> None:
+        """Every model seat's driver has run its adapter's setup() through the exec channel (the harness found
+        installed; as ComposeBackend awaits the install before the start): harness_install events; a failed setup
+        is the Run's provisioning failure."""
+        seats = [s for s, k in h.kinds.items() if k == "adapter"]
+        if not seats:
+            return
+        t_end = time.time() + ms.setup_timeout_s() + 300
+        done: dict = {}
+        while len(done) < len(seats):
+            stop.check()
+            for s in seats:
+                if s not in done:
+                    st = self.tr.read_json(f"{h.rdir}/seats/{s}/driver/setup.json")
+                    if isinstance(st, dict) and "ok" in st:
+                        done[s] = st
+            if len(done) < len(seats):
+                steps = (self._poll(h, force=True).get("steps") or {})
+                gone = [s for s in seats if s not in done and (steps.get(f"driver_{s}") or {}).get("ended")]
+                if gone:
+                    raise BackendError(f"harness install failed: the seat driver of {', '.join(gone)} ended without "
+                                       f"its setup record ({self._tail(h, f'status/step_driver_{gone[0]}.log', 300)})")
+                if time.time() > t_end:
+                    raise BackendError(f"harness install failed: no setup record from {sorted(set(seats) - set(done))}")
+                time.sleep(POLL_S)
+        bad = []
+        for s, st in done.items():
+            agent = st.get("agent") or {}
+            h.events.add("harness_install", at=ids.epoch_of(st.get("finished_at")), seat=s,
+                         started=st.get("started_at"), finished=st.get("finished_at"), harness=agent.get("name"),
+                         version=agent.get("version"), ok=bool(st.get("ok")))
+            if not st.get("ok"):
+                err = st.get("error") or {}
+                bad.append(f"seat {s}: {err.get('type')}: {str(err.get('message'))[-300:]}")
+        if bad:
+            raise BackendError("harness install failed (the harness should already be in the seat's image): "
+                               + "; ".join(bad))
 
     def _tail(self, h: ApptainerHandle, rel: str, n: int = 400) -> str:
         b = self.tr.read(f"{h.rdir}/{rel}") or b""
@@ -874,6 +918,20 @@ def _whole_cores(cpuset: str, siblings: dict) -> int:
         return len(cpus)
     cores = {tuple(sorted(alloc.parse(v))) for v in siblings.values()}
     return sum(1 for c in cores if c and set(c) <= cpus)
+
+
+def _seat_context(task) -> tuple[Path, str]:
+    """(build context, Dockerfile) of the seat image: the seat service's `build` in the task's compose file (the
+    generator writes either environment/seat or the environment directory itself)."""
+    from . import apptainer_plan as ap  # noqa: PLC0415
+    comp = Path(task.path) / "environment" / "docker-compose.yaml"
+    svcs = (ap.load_compose(comp).get("services") or {})
+    for seat in task.seats:
+        b = (svcs.get(task.services.get(seat)) or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            return (comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile")
+    raise BackendError("the task's compose builds no seat image")
 
 
 def _builtin_kind(ev) -> str:

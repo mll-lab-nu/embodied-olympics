@@ -176,6 +176,73 @@ class JobPlan(unittest.TestCase):
         self.assertEqual(ap.subst("${N}", env), "")
 
 
+SEAT_COMPOSE = """
+services:
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+  player:
+    build:
+      context: {context}
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    mem_limit: 12g
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+networks:
+  play: {{internal: true}}
+  egress: {{}}
+volumes:
+  agent_output: {{}}
+"""
+
+
+class SeatImage(unittest.TestCase):
+    """The seat image's build context and the seat's volumes come from the compose file, whatever its layout (the
+    generator writes the context as environment/seat or as the environment directory itself)."""
+
+    def task(self, context: str):
+        d = Path(tempfile.mkdtemp(prefix="eo-seat-ctx-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment" / "seat").mkdir(parents=True)
+        (d / "environment" / "docker-compose.yaml").write_text(SEAT_COMPOSE.format(context=context))
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        return SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+
+    def test_context_from_the_compose_file(self):
+        for context, want in ((".", "environment"), ("./seat", "seat")):
+            t = self.task(context)
+            ctx, dockerfile = ab._seat_context(t)
+            self.assertEqual((ctx, dockerfile), ((t.path / "environment" / ("seat" if want == "seat" else "")).resolve(),
+                                                 "Dockerfile"), context)
+
+    def test_no_build_is_an_error(self):
+        t = self.task(".")
+        (t.path / "environment" / "docker-compose.yaml").write_text(
+            SEAT_COMPOSE.format(context=".").replace("    build:\n      context: .\n", "    image: x\n"))
+        with self.assertRaises(ab.BackendError):
+            ab._seat_context(t)
+
+    def test_the_seats_output_volume_is_the_backends(self):
+        t = self.task(".")
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={}, seat_env={"A": entries.seat_env(ent, "A")}, entries={"A": ent},
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        b = ap.build(t, plan, sifs={"world": "/w.sif", "seat": "/s.sif", "seat:A": "/s.sif"},
+                     entry_kinds={"A": "oracle"}, egress={}, site=site_mod.Site(scheduler="slurm", workdir="/shared"))
+        seat = b.files["steps/seat_A.sh"]
+        self.assertNotIn("agent_output", seat)              # not bound over the backend's writable /app
+        self.assertIn('"$R/seats/A/fs/app:/app"', seat)
+
+
 class Relays(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="eo-relay-")
