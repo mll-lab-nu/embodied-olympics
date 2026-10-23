@@ -49,6 +49,7 @@ step and available step. Without a declared latency the image is delivered when 
 from __future__ import annotations
 
 import base64
+import gc
 import json
 import math
 import threading
@@ -77,6 +78,9 @@ def query_of(body) -> dict | None:
 
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
 REPORT_EVERY_S = 1.0           # core 0.4.0: the mid-match final.json, from the reporter thread (wall seconds)
+GC_FREEZE_EVERY_S = 10.0       # the reporter freezes the heap's long-lived objects this often (gc.freeze)
+HEAVY_EVERY_S = 30.0           # the mid-match final.json's percentiles (integrity, sim_lag, the seats' summaries) are
+                               # recomputed at most this often; maxima and counts are current at every write
 
 
 STALL_PROBE_S = 0.25           # a step's lag or one of its parts longer than this: the slow_step row carries the host's
@@ -120,12 +124,16 @@ class StepCosts:
     def __init__(self):
         from array import array
         self.v = {k: array("f") for k in self.KEYS}
+        self.mx = {k: 0.0 for k in self.KEYS}          # running maxima (the mid-match final.json, O(1))
         self.slow = {"apply": 0, "step": 0, "host": 0, "lock": 0}
 
     def add(self, **kw) -> list:
         """Record one step; returns what took longer than SLOW_S (empty for a normal step)."""
         for k, x in kw.items():
-            self.v[k].append(max(0.0, float(x)))
+            x = max(0.0, float(x))
+            self.v[k].append(x)
+            if x > self.mx[k]:
+                self.mx[k] = x
         slow = [k for k in self.slow if kw.get(k, 0.0) > self.SLOW_S]
         for k in slow:
             self.slow[k] += 1
@@ -134,6 +142,7 @@ class StepCosts:
     def copy(self) -> "StepCosts":
         out = StepCosts.__new__(StepCosts)
         out.v = {k: a[:] for k, a in self.v.items()}
+        out.mx = dict(self.mx)
         out.slow = dict(self.slow)
         return out
 
@@ -201,6 +210,8 @@ class RealtimeService(Service):
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
+        self.late_max = 0.0                      # running max of lates (the mid-match final.json)
+        self.heavy = {"t": None, "integrity": None, "sim_lag": None}   # the mid-match percentiles (HEAVY_EVERY_S)
         self.costs = StepCosts()                 # core 0.4.0: the world thread's timing (final.json integrity)
         self.report_now = threading.Event()      # core 0.4.0: the world loop asks the reporter for final.json
         # core 0.4.0 (fwspec sensors.cameras[].latency_steps): the observation's newest frame, taken at step c, is
@@ -750,7 +761,10 @@ class RealtimeService(Service):
                     self.bc.frame(force=self.m.phase().state != "playing")
                     self.run_steps += 1
                     t_end = time.monotonic()
-                    self.lates.append(max(0.0, t_end - due))
+                    late = max(0.0, t_end - due)
+                    self.lates.append(late)
+                    if late > self.late_max:
+                        self.late_max = late
                     slow = self.costs.add(lag=t_in - due, lock=t_lock - t_in, apply=t_apply - t_lock,
                                           step=t_step - t_apply, host=t_end - t_step)
                     if slow or t_in - due > STALL_PROBE_S:   # diagnostics (core 0.4.0): where the world thread's
@@ -786,11 +800,19 @@ class RealtimeService(Service):
         """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
         world loop asks (a review, the end), never by the world thread (it hashed and serialized the whole record
         under the lock every 50 steps); the finalizer writes the graded one."""
+        last_freeze = time.monotonic()
         while not self.finalized:
             self.report_now.wait(REPORT_EVERY_S)
             self.report_now.clear()
             if self.finalized:
                 return
+            if time.monotonic() - last_freeze >= GC_FREEZE_EVERY_S:
+                # the match's long-lived records (the episode's command rows, the step costs) grow all match long:
+                # Python's full collections walked them all and stopped every thread, the world's too (an 11 v 11
+                # match: world_lag_max up 0.13 -> 0.47 s from step 13k to 40k). Freezing moves what exists now out of
+                # the collector's reach (cyclic garbage made before it is no longer collected: bounded per match)
+                gc.freeze()
+                last_freeze = time.monotonic()
             try:
                 self.write_final()
             except Exception as exc:  # noqa: BLE001  (a sport's final_fields: a technical failure, as before)
@@ -814,7 +836,11 @@ class RealtimeService(Service):
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
         took effect within the declared reaction delay D, and the distribution of the actual delay, from the episode's
         command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same. Core
-        0.4.0: computed after the lock is released (Service.write_final), on a copy of the rows."""
+        0.4.0: computed after the lock is released (Service.write_final), on a copy of the rows. Only in the graded
+        final.json: mid-match (the reporter's rewrite every second) it is None, since copying and walking every command
+        row each second grew with the match and held the GIL off the world thread (56 000 rows: 42 ms)."""
+        if not (self.finalized or self.grading):
+            return None
         with self.ep.lock:
             rows = list(self.ep.commands)
         seats, react, delay, plan, replay = self.cfg.seats, self.react, self.delay, self.plan, self.replay
@@ -827,7 +853,46 @@ class RealtimeService(Service):
         return Later(report)
 
     def extra_final(self):
-        """With the lock held: realtime's final.json fields; the percentiles are computed after (Later), on copies."""
+        """With the lock held: realtime's final.json fields; the percentiles are computed after (Later), on copies.
+        Mid-match (the reporter's rewrite every second, not graded) the percentiles are recomputed at most every
+        HEAVY_EVERY_S and reused in between, with the counts and maxima current (light_final): their cost grows with
+        the match and held the GIL off the world thread. The graded final.json computes everything."""
+        now = time.monotonic()
+        if not (self.finalized or self.grading) and self.heavy["t"] is not None and \
+                now - self.heavy["t"] < HEAVY_EVERY_S and self.heavy["integrity"] is not None:
+            return self.light_final()
+        if not (self.finalized or self.grading):
+            self.heavy["t"] = now
+        return self.full_final()
+
+    def counts_final(self) -> dict:
+        """With the lock held: the integrity fields that are counts (cheap, current at every write)."""
+        acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
+        late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
+        platform = {k: dict(v) for k, v in self.platform_stats.items()}
+        p_acts = sum(v["commands"] for v in platform.values())
+        p_late = sum(v["late"] for v in platform.values())
+        frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
+        frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
+        return {"plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
+                "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
+                if self.obs_latency is not None else None,
+                "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
+                "platform_commands": p_acts, "platform_late": p_late, "platform": platform}
+
+    def light_final(self) -> dict:
+        """With the lock held, mid-match: the last full percentiles (at most HEAVY_EVERY_S old, marked `as_of_step`)
+        with the counts, the maxima and the run's lag fields of now."""
+        integ = dict(self.heavy["integrity"], **self.counts_final(),
+                     world_lag_max_s=round(float(self.costs.mx["lag"]), 4), late_step_max_s=float(self.late_max),
+                     slow_steps=dict(self.costs.slow))
+        sim = dict(self.heavy["sim_lag"], late_max_s=float(self.late_max), run_steps=self.run_steps,
+                   run_sim_s=self.run_steps * self.m.dt, run_wall_s=self.run_wall)
+        return {"reaction": None, "slowdown": self.slowdown, "timing_policy": "report_only",
+                "timing_invalid": False, "sim_lag": sim, "integrity": integ}
+
+    def full_final(self):
+        """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later)."""
         lates = np.asarray(self.lates, dtype=float)
         costs = self.costs.copy()
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
@@ -842,9 +907,14 @@ class RealtimeService(Service):
                "period_s": self.period}
         declared = self.obs_latency
 
+        heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+
         def sim_lag():
-            return {"late_max_s": float(lates.max()) if lates.size else 0,
-                    "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+            out = {"late_max_s": float(lates.max()) if lates.size else 0,
+                   "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+            if mid:
+                out = heavy["sim_lag"] = dict(out, as_of_step=as_of)
+            return out
 
         def integrity():
             """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
@@ -855,7 +925,7 @@ class RealtimeService(Service):
             after its available step (render_miss; None when the task declares no camera latency), the
             observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
             rep = costs.report()
-            return {"world_lag_max_s": (rep["lag"] or {}).get("max", 0.0),
+            out = {"world_lag_max_s": (rep["lag"] or {}).get("max", 0.0),
                     "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
                     "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
                     "late_step_max_s": float(lates.max()) if lates.size else 0.0,
@@ -866,6 +936,9 @@ class RealtimeService(Service):
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
                     "platform_commands": p_acts, "platform_late": p_late, "platform": platform,
                     "costs": rep, "slow_steps": costs.slow}
+            if mid:
+                out = heavy["integrity"] = dict(out, as_of_step=as_of)
+            return out
         return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 

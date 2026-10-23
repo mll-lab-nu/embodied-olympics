@@ -126,6 +126,43 @@ def test_final_json_never_goes_back_in_time():
     assert svc.final_written == s2 > s1
 
 
+def test_mid_match_final_json_is_cheap_and_the_graded_one_is_whole():
+    """The reporter's mid-match final.json (every second) summarizes the per-request lists (act_s, obs_age_s: n and
+    percentiles, recomputed at most every 30 s), has no reaction report and reuses the integrity percentiles between
+    refreshes with the maxima and counts current; the graded final.json has the whole lists and the reaction report
+    (core/service.py summarize_list, core/realtime.py HEAVY_EVERY_S: an 11 v 11 match's reporter took ~100 ms a
+    second at 56 000 command rows and 1.56 MB, holding the GIL off the world thread)."""
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-cheap-")))
+    rnd = random.Random(5)
+    for s in ("A", "B"):
+        svc.seats[s].stats["act_s"] = [rnd.random() for _ in range(500)]
+    for i in range(200):
+        svc.ep.write("cmd", k=i, seat="AB"[i % 2], cmd={"type": "x"}, seen=i, received_step=i)
+    for i in range(300):
+        svc.costs.add(lag=0.001 * (i % 7), lock=0.0, apply=0.0, step=0.01, host=0.0)
+        svc.lates.append(0.002)
+    svc.late_max = 0.002
+    svc.write_final()
+    mid = json.loads((svc.data / "final.json").read_text())
+    assert mid["reaction"] is None and mid["seats"]["A"]["act_s"]["n"] == 500 and mid["seats"]["A"]["act_s"]["summary"]
+    assert mid["integrity"]["world_lag_max_s"] == 0.006 and mid["integrity"]["as_of_step"] == svc.run_steps
+    svc.costs.add(lag=0.5, lock=0.0, apply=0.0, step=0.01, host=0.0)    # a new maximum and more acts: current at once
+    svc.lates.append(0.3)
+    svc.late_max = 0.3
+    svc.seats["A"].stats["act_s"].append(0.5)
+    svc.write_final()
+    mid2 = json.loads((svc.data / "final.json").read_text())
+    assert mid2["integrity"]["world_lag_max_s"] == 0.5 and mid2["integrity"]["late_step_max_s"] == 0.3
+    assert mid2["seats"]["A"]["act_s"]["n"] == 501
+    svc.grading = True
+    svc.write_final()
+    graded = json.loads((svc.data / "final.json").read_text())
+    assert isinstance(graded["seats"]["A"]["act_s"], list) and len(graded["seats"]["A"]["act_s"]) == 501
+    assert isinstance(graded["reaction"], dict) and "as_of_step" not in graded["integrity"]
+    assert graded["integrity"]["world_lag_max_s"] == 0.5
+
+
 def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
     svc, post = tc.service(["A", "B"], fmt="duel")
     writers = []
