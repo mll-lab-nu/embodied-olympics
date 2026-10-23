@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:5e6cca6a5fce348fa1af356e2fe672da376481f210e40390ba243d8d36e4472e",
+   "digest": "sha256:d0686ddf0e22ead27fdb28ccef35520a7b677d86b213480432e28adc75c2f2f8",
    "ref": "beachvolleyball-judge@beachvolleyball-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4349187a1f8176678ff29c0f5b859c3e3ad72f64982523a92d047580fd60bb38",
+   "digest": "sha256:0775e715a01186f942c7f4fcccc3a8e16dda96255e05678277054a1aaefa5d21",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-13"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9b7449836705f0d3b7c42b9388087477360c64836102b562a3650e2a4e8d40e9",
+   "digest": "sha256:7efa28fa896ba6666ceb09f6c9638cae7983936ba120c1fc502cc0ab1677b695",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-13"
   },
   "world_decl": {
-   "digest": "sha256:0c511bde62dc9d029a6bf0743aa2f73cd7de63e243f1c245e52197122e8d4c3e",
+   "digest": "sha256:71040624ae4472254a37b9357cac972e5117f9ac8dc19cf0735958c8afeebe12",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-13"
   },
   "world_plugin": {
-   "digest": "sha256:ae499556ce4a544fc62e89f3fff0dd8f240dfc8bfd8266bd97d5b4b45dff3458",
+   "digest": "sha256:3b12143d3ecb3182cfd4be0b6b8df563496fba0094ffb579128baddd9102fe9a",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-13"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:3918cb1ab0b554966fb976bc52a03bdf947dc148424a4ad95f1e9bb97f83fcaa",
+   "digest": "sha256:c850e7b3e91d485137df17c9ada962c66123e182085f92e246fe9a158e26c57d",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -127,7 +127,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f67f8bc40026058a36785048dbb7fdbebfba672f3b533af56ef1a1871dc7df16",
+   "source": "sha256:76c7702d42c3defc7d762a6c861694a48e8a6b2c9950b7b240aede52f7f1459f",
    "stale": null
   },
   "resolver": "framework.task.lock",
