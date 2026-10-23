@@ -51,9 +51,8 @@ class Watched:
 
         def watched():
             out = step()
-            key = (m.game.inning, m.game.top)
-            if m.ump is not None and m.ump.released is not None and (not starts or starts[-1][0] != key):
-                starts.append((key, round(m.half_k0 * DT, 2)))
+            if not starts or starts[-1][1] != round(m.half_k0 * DT, 2):          # a half's first pitch placed
+                starts.append(((m.game.inning, m.game.top), round(m.half_k0 * DT, 2)))
             return out
         m.step = watched
         self.match = m
