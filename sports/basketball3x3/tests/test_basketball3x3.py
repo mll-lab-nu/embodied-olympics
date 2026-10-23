@@ -1009,9 +1009,11 @@ def test_termination_bounds_follow_the_rules():
 
 
 def test_exploit_safe_action_stands_on_the_walker():
-    """E21 ([safe_action.engineer]): a silent seat's robots finish their leg / waist plan rows and then stand on the
-    walking policy (arms and hands kept; the next command takes over); a side that left stands at once (Match.failsafe
-    park); a player cannot send park. (The silence window is shortened to 10 steps here: the rule is the same.)"""
+    """E21 ([safe_action.engineer]): a silent seat's robots finish the rows of their legs / waist (a plan's or a joints
+    command's) and then stand on the walking policy (the legs to the walker, walk 0; under open control the waist and
+    the arms hold their targets, the hands are kept; the next command takes over); a side that left stands at once
+    (Match.failsafe park); a player cannot send park. (The silence window is shortened to 10 steps here: the rule is the
+    same.)"""
     G = type(SPORT).build.__globals__  # the plugin module's names (load_plugin does not register the module)
     sa = DECL["safe_action"]["engineer"]
     assert (sa["on_silence"], sa["on_exit"]) == ("finish_then_ready", "park") and G["SILENCE_S"] == 2.0
@@ -1020,23 +1022,31 @@ def test_exploit_safe_action_stands_on_the_walker():
     w = m.w
     assert m.silence_k == 100
     m.silence_k = 10
-    i2, i3 = w.idx["A2"], w.idx["A3"]
+    i1, i2, i3 = w.idx["A1"], w.idx["A2"], w.idx["A3"]
+    a1 = w.arbs[i1]
     L = w.arbs[i3].GROUPS["legs"]
+    UP = np.r_[a1.GROUPS["waist"], a1.GROUPS["arms"]]
     _run(m, 2)
     m.apply("A2", {"type": "walk", "v": [0.4, 0.0, 0.0]})
     rows = [[float(x) for x in w.d.qpos[w.arbs[i3].qadr][L]]] * 25  # the legs held where they are for 0.25 s
     assert "refused" not in m.apply("A3", {"type": "plan", "groups": ["legs"], "q": rows})
+    q1 = a1.q_b.copy()  # open control: 29 joint targets for 0.3 s (the legs, the waist and the arms the player's)
+    j1 = SPORT.action_layer("low").parse("A1", {"type": "joints", "q": [q1.tolist()] * 30, "kp": 300.0, "kd": 6.0}, m, {})
+    assert "refused" not in m.apply("A1", j1)
     arms3 = w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]].copy()
     hands3 = w.hands[i3].copy()
     k0 = w.k
     _run(m, 9)
     assert w.arbs[i2].cmd_req[0] > 0.3 and w.arbs[i3].owner["legs"] != "walk"  # not silent yet
     _run(m, 2)
-    assert not w.arbs[i2].cmd_req.any() and w.arbs[i2].owner["legs"] in ("walk", "handover"), w.arbs[i2].owner
+    assert not w.arbs[i2].cmd_req.any() and w.arbs[i2].owner["legs"] == "walk", w.arbs[i2].owner
     assert w.arbs[i3].owner["legs"] != "walk" and "A3" not in m.stood["A3"]  # its legs' rows still run
+    assert a1.owner == {"legs": "plan", "waist": "plan", "arms": "plan"} and "A1" not in m.stood["A1"]  # its rows too
     _run(m, 25 - (w.k - k0) + 2)
-    assert "A3" in m.stood["A3"] and not w.arbs[i3].cmd_req.any()
+    assert "A3" in m.stood["A3"] and not w.arbs[i3].cmd_req.any() and w.arbs[i3].owner["legs"] == "walk"
     assert np.allclose(w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]], arms3) and (w.hands[i3] == hands3).all()
+    assert "A1" in m.stood["A1"] and a1.owner == {"legs": "walk", "waist": "plan", "arms": "plan"}, a1.owner
+    assert not a1.cmd_req.any() and np.allclose(a1.q_b[UP], q1[UP]) and w.height(i1) > 0.6  # waist, arms held
     m.apply("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]})  # the next command takes over
     _run(m, 1)
     assert w.arbs[i2].cmd_req[0] > 0.2 and not m.stood["A2"]
@@ -1073,6 +1083,11 @@ def test_exploit_coach_seats_route_by_entity():
     assert m.apply("A", cmd)["robot"] == 2
     assert w.arbs[w.idx["A2"]].cmd_req[0] > 0.29 and not w.arbs[w.idx["A1"]].cmd_req.any()
     assert all(r[0] == "A" for _, r, _ in w.acts) and "entity" not in w.acts[-1][2]
+    a3 = w.arbs[w.idx["A3"]]  # open control's joints act routes the same way: 17 targets, the waist and the arms of A3
+    up = a3.q_b[np.r_[a3.GROUPS["waist"], a3.GROUPS["arms"]]].tolist()
+    cmd = parse_action(layer, "A", {"type": "joints", "q": up, "entity": "3"}, m, {})
+    assert cmd["entity"] == "3" and m.apply("A", cmd)["robot"] == 3 and w.acts[-1][1] == "A3"
+    assert a3.owner == {"legs": "walk", "waist": "plan", "arms": "plan"} and "entity" not in w.acts[-1][2]
     obs = m.observe("A")
     assert set(obs) <= set(DECL["observation"]["fields"]), set(obs) - set(DECL["observation"]["fields"])
     assert obs["your_robots"] == [1, 2, 3] and set(obs["robots"]) == {"1", "2", "3"} and "robot" not in obs
