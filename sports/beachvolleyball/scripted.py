@@ -95,6 +95,8 @@ SERVE_TRIES = 4                                        # recipes (their tosses a
 SERVE_PREVIEWS = 16                                    # previews one service's search makes at most (its cost bounded:
                                                        # SERVE_LEAD); none legal: the best of them is served
 SERVE_TURN_TOL = 0.1                                   # rad: a recipe tried at the heading turned to if aimed within
+SERVE_RETRY = 120                                      # control steps after SERVE_AT that other recipes are tried
+                                                       # while none previewed is legal (the 5 s clock: 12.4.4)
 SERVE_AFTER = 10                                       # control steps a service's preview watches after its contact
 GAP = 0.04                                             # m: a stroke meets the ball whose centre passes this close
                                                        # (across) to its contact's
@@ -700,7 +702,8 @@ class Team:
     def serve(self):
         """Our service, step by step: the robots settle; the aim and the recipes for it (serve_plan); at SERVE_AT the
         two-hand service by them, facing as the server stands (serve_stroke), the first whose preview's ball is a
-        legal service; none: planned again (the recipes tried left out)."""
+        legal service; none: planned again (the recipes tried left out), until SERVE_RETRY steps on (then the best
+        previewed)."""
         m = self.m
         i = m.server
         if self.serving is None:                                  # (the robots settle on their feet after a placement)
@@ -730,7 +733,8 @@ class Team:
                     best = got
                 if best is not None and best[0] == 0:
                     break
-            if best is not None and self.together(i, best[1]):
+            late = m.k >= s["at"] + SERVE_RETRY                    # (no time for other recipes: the best served)
+            if best is not None and (best[0] == 0 or late) and self.together(i, best[1]):
                 s["step"], self.aimed = "served", (s["h"], s["aim"])
                 return
             self.serving = {"step": "settle", "until": m.k, "at": m.k + SERVE_LEAD, "tried": s["tried"]}
@@ -763,13 +767,13 @@ class Team:
         return np.array([tx, ty])
 
     def serve_recipes(self, i, target, h, apex, near=None):
-        """The service recipes of the level's families (serves.json: servefit.py) whose ball the model sends in as a
-        legal service from robot i facing as it stands, nearest target first (tactics.recipe_aim; within `near` m of
-        it if given): [(recipe, heading)]."""
+        """The service recipes of the level's families (none of them: of any; serves.json: servefit.py) whose ball the
+        model sends in as a legal service from robot i facing as it stands, nearest target first (tactics.recipe_aim;
+        within `near` m of it if given): [(recipe, heading)]."""
         st, recs, fam = self.m.W.robot_state(i), recipes(self.control), self.tech.get("families")
-        got = [x for x in T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, self.legal(h, apex),
-                                       0.0 if h < 0 else math.pi, SERVE_TURN, st["yaw"], math.pi)
-               if fam is None or recs[x[0]].get("family") in fam]
+        got = T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, self.legal(h, apex),
+                           0.0 if h < 0 else math.pi, SERVE_TURN, st["yaw"], math.pi)
+        got = [x for x in got if fam is None or recs[x[0]].get("family") in fam] or got   # (none: any family)
         if near is None:
             return got
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])

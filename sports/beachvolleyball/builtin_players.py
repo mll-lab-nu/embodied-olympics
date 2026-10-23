@@ -1259,8 +1259,9 @@ def image_of(view):
 
 # ------------------------------------------------------------------------------------------------ the players
 SERVE_APEX = 0.0                                 # m: no apex minimum (the official service rule)
-SERVE_IN = (0.15, 0.1)                           # m: a two-hand service's ball lands this far inside the lines, passes
-                                                 # this far above the net and the apex in our model (its recipes')
+SERVE_IN = (0.4, 0.3)                            # m: a two-hand service's ball lands this far inside the lines and
+                                                 # passes this far above the net in our model (safe: the open loop's
+                                                 # toss in a strong wind meets the palm a little off)
 REFRESH = (0.35, 0.45)                           # s before a contact: the hit is planned again from the body now
                                                  # (high level: its swing starts LEAD steps later)
 CORRECT = (0.4, 0.035)                           # s before a contact: low level: the swing planned again from the body
@@ -1287,6 +1288,8 @@ SERVE_COLUMN = ((-0.6, 0.5), (-0.7, 0.1), (0.7, 1.45))   # where our service's s
                                                  # the ball (the robot's frame)
 TOSS = 1.15                                      # m: our toss
 SERVE_TURN = 0.7                                 # rad: the server turns at most this far off facing the net
+SERVE_WIND = 1.5                                 # m/s: how far off its reading of the wind a two-hand service is chosen
+                                                 # to be legal still (a windsock's reading in a strong wind)
 SERVE_AT_S = 1.5                                 # s: low level, a two-hand service's rows this long after the
                                                  # whistle (as its recipes were rehearsed: servefit.SETTLES)
 
@@ -1795,8 +1798,9 @@ class Reference:
     def serve_two(self, st, e, h, t):
         """Low level, our service with two hands (a recipe of our own: servefit.py, rehearsed under open control): the
         wind read first; of the recipes whose ball our model sends in from where the server stands, facing as it does
-        (recipe_aim: a turn on its feet would change how the stroke meets the ball), the most robust (the share of
-        legal services in its rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (as rehearsed:
+        (recipe_aim: a turn on its feet would change how the stroke meets the ball), in its reading of the wind and in
+        that reading SERVE_WIND off each way if any are, the most robust (the share of legal services in its
+        rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (as rehearsed:
         FALCON's stance settled) its rows as one arm plan, open loop (serve_rows: the left palm's toss, its velocity
         made up for the wind's drift until the contact, while the right arm winds up and strikes)."""
         rob = st["robots"][e]
@@ -1810,8 +1814,16 @@ class Reference:
         if self.key is None:                                           # the recipe
             g = np.random.default_rng([self.seed, *self.points, 0])
             aim = np.array([-h * float(g.uniform(3.0, 5.0)), float(g.uniform(-1.5, 1.5))])
-            got = recipe_aim(self.flight, self.serves, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0), judge,
-                             0.0 if h < 0 else math.pi, SERVE_TURN, rob["yaw"], math.pi)   # (as it faces now)
+
+            def legal(d):                                              # (as it faces now, the wind read d off)
+                fl = Flight(self.spec["ball"] | {"air_density_kg_m3": self.spec["air_density_kg_m3"]},
+                            self.flight.wind[:2] + d)
+                return recipe_aim(fl, self.serves, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0), judge,
+                                  0.0 if h < 0 else math.pi, SERVE_TURN, rob["yaw"], math.pi)
+            got = legal(np.zeros(2))
+            for d in ((-SERVE_WIND, 0.0), (SERVE_WIND, 0.0), (0.0, -SERVE_WIND), (0.0, SERVE_WIND)):
+                safe = {j for j, _ in legal(np.array(d))}
+                got = [x for x in got if x[0] in safe] or got          # (legal in every wind of the spread if any)
             if not got:
                 return
             j = max(got, key=lambda x: round(self.serves[x[0]].get("robust", 0.0), 2))[0]
