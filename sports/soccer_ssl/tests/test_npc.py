@@ -53,14 +53,9 @@ def test_practice_config_npc():
         pass
 
 
-def test_npc_not_official():
-    """framework/task/practice.py's rule for the sport's NPC: declared non-official, no official file by digest, no
-    import of an official module (builtin_players, opponents, grade)."""
-    import tomllib
-    from framework.task import practice as tp
-    decl = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
-    assert tp.npc_decl(decl)["player"] == "coach:Coach"
-    assert tp.npc_problems("soccer_ssl", decl) == [], tp.npc_problems("soccer_ssl", decl)
+# The NPC rule (declared non-official, no official file by digest, no import of an official module) is checked by
+# framework/task/practice.py (kind "npc"), which tools/ci/check-task-lock.sh runs over every task; a sport test may
+# not import the framework (tools/ci/check-sport-isolation.sh).
 
 
 def test_npc_plays_practice_world():
