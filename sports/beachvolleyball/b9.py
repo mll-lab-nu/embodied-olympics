@@ -40,6 +40,7 @@ RISE = 0.5                                       # m: a good receive rises at le
 WAIT = (4.0, 1.3)                                # m: where the receivers wait (off the net, either side of the middle;
                                                  # D4's 3.6, 1.5: 93 of 100 received, 95 here, the runner stiller)
 STEPS = 450                                      # control steps a service is followed (4.5 s)
+AFTER = 100                                      # control steps after the receive a fall of a receiver spoils it
 LEGS = "runner"                                  # the receivers' legs: the platform's running policy, or "falcon"
 
 
@@ -112,16 +113,29 @@ def contacts(W) -> list:
 
 def standing(m, T, out) -> None:
     """The block under way (scripted Team.block): who, which arm, and how far its robot stands from its stance and
-    how fast it moves now (at the contact)."""
+    how fast it moves now (at the contact), how far its palm's face is turned off the block's normal."""
     b = T.block
     if b is None:
         return
     st = m.W.robot_state(b["who"])
+    g = m.W.palms[b["who"]][0 if b["arm"] == "left" else 1]
+    face = m.W.data.geom_xmat[g].reshape(3, 3)[:, 1]                 # the palm's face normal against the block's
+    out["n_err_deg"] = round(math.degrees(math.acos(min(1.0, abs(float(face @ np.asarray(b["n"], float)))))), 1)
     out.update(who=b["who"], arm=b["arm"], az=b.get("az"), miss=b.get("miss"), off=b.get("off"), plan_why=b.get("why"),
                fixes=[w or "ok" for _, w in b.get("fixes", [])], late_s=round((b["k_c"] - m.k) / 100, 2),
                arrive_m=round(math.hypot(st["x"] - b["stand"][0], st["y"] - b["stand"][1]), 3),
                sway_m_s=round(math.hypot(st["vx"], st["vy"]), 3),
                tilt_deg=round(math.degrees(math.acos(math.cos(st["roll"]) * math.cos(st["pitch"]))), 1))
+
+
+def after(W, robots, steps=AFTER) -> list:
+    """The receivers that fall within `steps` control steps after the receive (the world alone steps on: the commands
+    in force, no new play)."""
+    fell = []
+    for _ in range(steps):
+        W.step()
+        fell += [i for i in robots if i not in fell and W.fallen(i)]
+    return fell
 
 
 def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
@@ -161,7 +175,7 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
             if touch["robot"] not in T.robots:
                 out["why"] = f"first touch: robot {touch['robot']}"
                 return out
-            out["part"] = touch["part"]
+            out["part"], out["toucher"] = touch["part"], touch["robot"]
             standing(m, T, out)
             i, g, m_eff, local = seen[0]
             out.update(geom=m.W.model.geom(g).name[3:], m_eff=round(float(m_eff), 2))
@@ -171,6 +185,9 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
                 m.step()
             good, why = judge(T.flight, m.W.ball.p, m.W.ball.v, h)
             out.update(good=good, why=why, t=round(float(m.W.data.time), 2))
+            fell = after(m.W, T.robots)
+            if fell:                                             # a receiver down after it: no good receive
+                out.update(good=False, why=f"fell: robot {fell[0]} ({why})", fell=fell)
             return out
         if land is not None:
             out["why"] = f"not reached (landed at {land['point'][0]:.2f}, {land['point'][1]:.2f})"

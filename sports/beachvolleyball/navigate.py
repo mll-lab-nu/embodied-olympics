@@ -11,7 +11,8 @@ default) and stands; it walks again only if it drifts LEAVE away (the policy sta
 spot more), then facing `face` (as with hold_face).
 walking (sport.toml [spec] walking): vx_max_m_s, vy_max_m_s, wz_max_rad_s, accel_m_s2, vy_gain (the share of a
 sideways command the policy reaches), min_speed_m_s, min_turn_rad_s (slower commands it takes as 0),
-heading_gain_1_s (the turn per rad of heading error).
+heading_gain_1_s (the turn per rad of heading error); vx_back_max_m_s, if given, the backward cap (else vx_max_m_s:
+one cap both ways).
 Around the other robots (others, x and y each): a robot within PASS_CLEAR of the straight way to the goal (ahead, not
 at the goal) is passed PASS_SIDE beside it, on the side away from the way (the detour point); the way is checked every
 PASS_EVERY control steps and the detour dropped within PASS_NEAR of its point.
@@ -127,7 +128,8 @@ class Navigator:
                                                                      # (until it will coast there)
             self.v = self.v * w["min_speed_m_s"] / sp
         b = rz(-h) @ self.v                                          # the robot's frame, within the walking limits
-        k = max(abs(b[0]) / w["vx_max_m_s"], abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
+        k = max(abs(b[0]) / (w["vx_max_m_s"] if b[0] >= 0 else w.get("vx_back_max_m_s", w["vx_max_m_s"])),
+                abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
         if k > 1.0:
             b, self.v = b / k, self.v / k
         return np.array([b[0], b[1] / w["vy_gain"], turn])

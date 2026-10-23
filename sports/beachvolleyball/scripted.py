@@ -540,7 +540,9 @@ class Team:
             if rows is None:
                 break
             t, q, n2 = got
-            cmd = self.with_waist(who, dict(P.block_cmd(m.body, now, rows, arm), k0=W.k + 1), now, waist, t)
+            skip = max(0, len(rows) - W.arbs[who].max_rows)    # (a plan has at most max_rows rows: its first ones,
+            cmd = self.with_waist(who, dict(P.block_cmd(m.body, now, rows[skip:], arm), k0=W.k + 1 + skip), now,
+                                  waist, t, skip)              # the arm still, dropped, it starts that much later)
             seen = W.preview(who, before + [cmd], int(round(t * P.RATE)))
             err = m.body.fk(tp, tR, arm, q)[0] - seen["palms"][side][0]
             err = float(np.linalg.norm(err - (err @ n2) * n2))
@@ -551,14 +553,15 @@ class Team:
             trunk, v = seen["trunk"][:2], seen["trunk"][2]
         return best
 
-    def with_waist(self, who, cmd, now, waist, t):
+    def with_waist(self, who, cmd, now, waist, t, skip=0):
         """An arm command (block_cmd) with the waist going to angles `waist` too (a minimum-jerk move done 0.1 s before
-        the contact, t s on, at the body's servo gains), or as it is if the waist stays."""
+        the contact, t s on, at the body's servo gains; from the command's start, `skip` steps from now), or as it is
+        if the waist stays."""
         w0 = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
         if np.allclose(waist, w0, atol=1e-3):
             return cmd
         arb, n = self.m.W.arbs[who], len(cmd["q"])
-        k_b = max(1, int(round((t - 0.1) * P.RATE)))
+        k_b = max(1, int(round((t - 0.1) * P.RATE)) - skip)
         rows = np.array([w0 + P.minjerk(min(1.0, k / k_b)) * (waist - w0) for k in range(1, n + 1)])
         qd = np.diff(np.vstack([w0, rows]), axis=0) * P.RATE
         ix = slice(P.WAIST_YAW, P.WAIST_YAW + 3)

@@ -44,7 +44,7 @@ def dash(job) -> dict:
             RN.ACCEL = (v, v, 2 * v)
         elif k == "cap":                             # forward, backward, sideways, turn
             RN.CAP = tuple(v)
-            RN.WALKING = dict(RN.WALKING, vx_max_m_s=v[0], vy_max_m_s=v[2], wz_max_rad_s=v[3])
+            RN.WALKING = dict(RN.WALKING, vx_max_m_s=v[0], vx_back_max_m_s=v[1], vy_max_m_s=v[2], wz_max_rad_s=v[3])
         else:
             RN.WALKING = dict(RN.WALKING, **{k: v})
     w = WD.World(PL.S, [0.0, 0.0, 0.0], [], looks=False, n=1)
