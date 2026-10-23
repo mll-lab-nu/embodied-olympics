@@ -146,6 +146,8 @@ CHECK_CATEGORY = {
     #                                           bound; a dev Run only warns (the row stays ok), never a waiver
     "site_reachable": "topology",             # ApptainerBackend: its site answers and runs a container with no network
     "job_time_limit": "resource_shape",       # ApptainerBackend under a scheduler: the job's time covers the bound
+    "gpu_driver": "resource_shape",           # ApptainerBackend: the site's NVIDIA driver is new enough (also checked
+    #                                           inside every GPU seat at provisioning, never waived there)
 }
 PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
                    ("credentials.", "harness"), ("carry.", "snapshot"), ("egress.", "harness"))
