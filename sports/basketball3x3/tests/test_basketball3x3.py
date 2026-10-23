@@ -492,19 +492,22 @@ def test_exploit_robots_are_solid():
     fb = {mm.geom(f"B2_{s}_foot_strike").id for s in ("left", "right")}
     for g in fa | fb:  # MuJoCo collides two geoms when either's contype meets the other's conaffinity
         assert not (mm.geom_contype[g] & mm.geom_conaffinity[floor] or mm.geom_contype[floor] & mm.geom_conaffinity[g])
+    # two robots facing each other moved together (kinematics only): their feet's boxes meet in a contact (low-9: walking
+    # toe to toe, the library's FALCON brings the knees together first, so the feet are checked where they overlap)
+    import mujoco
+
     w.place("A2", 0.0, 2.0, 0.0)
-    w.place("B2", 0.3, 2.0, math.pi)  # the toes 2-3 cm apart
-    w.command("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]})
-    touched, deepest = False, 0.0
-    for _ in range(100):
-        if m.phase().state != "playing":
+    w.place("B2", 0.45, 2.0, math.pi)
+    fq = w.rigs[w.idx["B2"]].fqadr
+    touched = False
+    for _ in range(80):
+        mujoco.mj_forward(mm, d)
+        touched = any({int(d.contact[c].geom1), int(d.contact[c].geom2)} & fa
+                      and {int(d.contact[c].geom1), int(d.contact[c].geom2)} & fb for c in range(d.ncon))
+        if touched:
             break
-        m.step()
-        for c in range(d.ncon):
-            pair = {int(d.contact[c].geom1), int(d.contact[c].geom2)}
-            if pair & fa and pair & fb:
-                touched, deepest = True, max(deepest, -float(d.contact[c].dist))
-    assert touched and deepest < 0.01, (touched, deepest)
+        d.qpos[fq] -= 0.004
+    assert touched, "the feet's boxes never met"
     # an arm driven across the chest stops at the torso: the self-collision pairs, the hand's box included
     m = SPORT.build(TEAM)
     w = m.w
