@@ -7,12 +7,14 @@ checks that the committed files are what this writes):
                            pairs (world.self_collision_plan: the hands' boxes included), without the visual meshes;
                            every joint, inertia, armature, friction and collision geom of the match's robot
   seat/meshes/             the collision meshes it uses (the library's standard level of detail, unchanged)
-  seat/LICENSES/           the licences of what the seat gets: the G1 model and meshes (MuJoCo Menagerie unitree_g1,
-                           BSD-3-Clause, bodies/unitree_g1/LICENSE) and FALCON (MIT, seat/lib/LICENSE.FALCON + notice)
-  seat/lib/g1_spec.json    the numbers of the robot's low-level interface in the match: joint order and groups, joint
-                           ranges, the speed limits a plan's rows are checked against, the URDF torque limits, Unitree's
-                           motor torque-speed curves, the hold servo's gains, the gain caps of a plan, the plan rules,
-                           FALCON's gains, the hand (D18), the carry pose
+  seat/LICENSES/           the licence of the robot model and its meshes (MuJoCo Menagerie unitree_g1, BSD-3-Clause,
+                           bodies/unitree_g1/LICENSE; FALCON's MIT licence comes with the robot library's copy of it,
+                           /opt/ro/bodies/unitree_g1/policy/LICENSE.falcon)
+  seat/lib/g1_spec.json    the numbers of the robot's joint interface in the match: joint order and groups, joint
+                           ranges, the speed limits, the URDF torque limits, Unitree's motor torque-speed curves, the hold
+                           servo's gains, the gain caps, the plan rules, the open control (the library's
+                           OpenArbiter.spec(): the PD law, the platform's gains, the walker; its gains mode, feed-forward,
+                           walker), the hand (D18), the carry pose
 
     python3 sports/basketball3x3/toolkit_build.py          (repository root, Python with mujoco)
 """
@@ -103,7 +105,9 @@ def spec() -> dict:
     G = {g: [int(x) for x in ix] for g, ix in arb.GROUPS.items()}
     env = arb.act.env
     LL = D["lowlevel"]
-    import falcon_policy as FP
+    F = D["walk"]["falcon"]
+    oc = arb.spec()
+    oc.update(walker=W.WALKER, gains=W.GAINS, feedforward=W.FEEDFORWARD)
 
     return {
         "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision " + W.B.revision + ")",
@@ -124,9 +128,9 @@ def spec() -> dict:
         "hold_gains": {
             "kp": [float(x) for x in arb.servo_kp],
             "kd": [float(x) for x in arb.servo_kd],
-            "law": "a held group (owner hold): tau = kp (q_target - q) - kd qd + the gravity and Coriolis "
-            "torques of the robot's model (qfrc_bias); the legs are never held by the robot in "
-            "a match (FALCON or your plan)",
+            "law": "a held group (owner hold: the waist and the arms until you command them, the check ball's "
+            "carry pose): tau = kp (q_target - q) - kd qd + the gravity and Coriolis torques of the robot's model "
+            "(qfrc_bias); the legs are FALCON's or yours (a fallen robot's joints are limp: no stiffness)",
         },
         "plan": {
             "row_dt_s": float(W.B.dt),
@@ -143,17 +147,23 @@ def spec() -> dict:
             "gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row "
             "(same gains)",
         },
-        "falcon": {
-            "kp": [float(x) for x in FP.KP],
-            "kd": [float(x) for x in FP.KD],
-            "default": [float(x) for x in FP.DEFAULT],
-            "rate_hz": 50,
-            "action_scale": FP.ACTION_SCALE,
+        "open_control": oc,
+        "walker": {
+            "name": W.WALKER,
+            "policy": "FALCON's released G1 policy, the robot library's port (bodies/unitree_g1/falcon.py, "
+            "body.toml [walk.falcon]); on the legs only, optional",
+            "kp": [float(x) for x in F["kp"]],
+            "kd": [float(x) for x in F["kd"]],
+            "default": [float(x) for x in F["default_angles"]],
+            "rate_hz": int(F["rate_hz"]),
+            "action_scale": float(F["action_scale"]),
             "command_max": [float(x) for x in W.B.decl["limits"]["walk"]["command_max"]],
             "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]],
-            "trained": FP.TRAINED.tolist(),
-            "waist_max": FP.WAIST_MAX.tolist(),
-            "heading_k": FP.HEADING_K,
+            "trained_max": [float(x) for x in F["command_max"]],
+            "speed_min_m_s": float(F["speed_min_m_s"]),
+            "turn_min_rad_s": float(F["turn_min_rad_s"]),
+            "heading_gain": float(F["heading_gain"]),
+            "base_height_m": float(F["base_height_m"]),
         },
         "physics": {
             "timestep_s": W.PHYS_DT,
@@ -205,8 +215,6 @@ def main():
     shutil.rmtree(LICENSES, ignore_errors=True)
     LICENSES.mkdir()
     shutil.copyfile(ROOT / "bodies" / "unitree_g1" / "LICENSE", LICENSES / "LICENSE.unitree_g1")
-    for f in ("LICENSE.FALCON", "NOTICE.FALCON.md"):
-        shutil.copyfile(HERE / "seat" / "lib" / f, LICENSES / f)
     SPEC.write_text(json.dumps(spec(), indent=1) + "\n")
     print("wrote", MODEL, f"{MESHES} ({len(meshes)} meshes)", LICENSES, SPEC)
 
