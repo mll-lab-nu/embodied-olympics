@@ -88,7 +88,7 @@ affects_result = true
 [[deviations]]
 id = "D3"
 rule = "9.2.2, 9.3.3"
-text = "the robots' hands are the G1's rubber hands (no fingers; each plays the ball with a flat palm box of its own size): no catch, finger action or open-hand tip is judged; contacts of one robot within 0.08 s are one hit"
+text = "the robots' hands are the G1's rubber hands (no fingers; each plays the ball with a flat palm box of its own size): no catch, finger action or open-hand tip is judged; contacts of one robot within 0.08 s are one hit. The ball's impulse law (/spec impact) takes restitution 0.6 on the palms and 0.3 on every other part: with the G1's effective mass a 10 m/s ball rebounds from a still forearm with an apparent coefficient of 0.14-0.19, within the 0.10-0.17 measured for a volleyball dropped at about 10 m/s on a human wrist (Ivanova, ISBS 2000, https://ojs.ub.uni-konstanz.de/cpa/article/view/2287); no public number was found for the trunk and the upper arm, which keep 0.3"
 affects_result = true
 [[deviations]]
 id = "D4"
