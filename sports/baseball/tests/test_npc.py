@@ -21,10 +21,10 @@ DUEL = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, fi
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
 os.environ.setdefault("MUJOCO_GL", "egl")
 SPORT = load_plugin(PLUGIN)                          # (the sport's directory on the path)
-# the running policy's files as beach volleyball has them (sports/beachvolleyball/runner, 8b2abc5ea / 40bb8e5a5): a
-# deliberate copy until a shared private location exists (Chi, question 7)
-RUNNER_SHA = {"runner.py": "e838c213265d564fb2d44cc6667eb08cb9c501ee8a1d74671d657546864a8dbf",
-              "runner_g1.npz": "971e00defd909ca0491eeff7e7a7a55a063e7c4208ed8ee61e262ebf56672f13",
+# the running policy's files as beach volleyball has them (v2: dev/pingyue-bv-runner 0a2887dc8
+# sports/beachvolleyball/runner, iteration 4000): a deliberate copy until a shared private location exists (Chi, question 7)
+RUNNER_SHA = {"runner.py": "34cdeaca4c000a057a4bf7c4a6ae6445027f941dbeff27cb23f18db480e5ffbb",
+              "runner_g1.npz": "1443771a5262c525303aa907aa18e8998b239eded875f7a1cf18809ccc013d12",
               "__init__.py": "ba38bf4586b442eeac9b7319e53072d7ee74c7b2f747c2613800b70e330cb682"}
 
 
