@@ -1,18 +1,23 @@
-"""basketball3x3 (low level): the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2): FIBA 3x3 basketball for six
-Unitree G1 of the robot library, one seat per robot ("team": A1-A3 against B1-B3, sides A and B; teammates talk only
-through the core's team channel). Only the low level is published ("Agent as Robotics Engineer", sport.toml
-[modes.low]): a player gets its robot's model, the joint interface with the real limits and a public toolkit (FALCON's
-walking and balance policy, an IK library, a practice simulator) and develops the sport's skills itself; the throw
-(its deliverable /app/output/skill/throw.py) is evaluated after the match.
+"""basketball3x3 (Engineer track): the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2): FIBA 3x3 basketball for
+six Unitree G1 of the robot library, one seat per robot ("team": A1-A3 against B1-B3, sides A and B; teammates talk
+only through the core's team channel). One track is published, the Engineer track (sport.toml [modes.low] official =
+"open"): open joint-level control; a player gets its robot's model, every joint through the robot library's
+open-control arbiter with the real limits, FALCON's released walking policy as an optional walking service whose use
+is recorded, and a public toolkit (the robot library itself, an IK library, a practice simulator), and develops the
+sport's skills itself; no skill is given. A throw skill of its own (/app/output/skill/throw.py) is optional: if the
+final program directory holds one, it is evaluated after the match as a diagnostic, reported separately, never scored.
 
 The four groups of contract ②:
   world        BasketballMatch.step() = World.advance() (one 20 ms world step); state_digest() = World.state_sha()
-  actions      low (the robot's commands, world.py): walk {v, waist} (FALCON) | plan {groups, q, qd, tau, kp, kd, grip}
-               (rows of joint targets through the library's arbiter) | release {group} | grip {left, right}
+  actions      low (the robot's commands, world.py): joints {q, walk, qd, tau, kp, kd, grip} (OpenArbiter.command:
+               29 targets take the legs, 17 = waist + arms; saturated, counted) | walk {v} (FALCON, optional) |
+               plan {groups, q, qd, tau, kp, kd, grip} (rows of joint targets, refused beyond the real limits) |
+               release {group} | grip {left, right}
   referee      phase(): a stoppage (violation, foul, held ball, end of regulation) is a unit end reviewed by
                every seat; resume() = World.resume() (the check ball); tiebreaks(): points -> overtime -> coin toss
   observation  observe(): the own robot's state, the referee's information, the team's events of the current unit; no
                ball or other robot coordinates; cameras(): the robot's head camera (the G1's D435i colour stand-in)
+The match record (final_fields): per robot the walking service's use (walker_usage) and the saturated targets.
 """
 
 from __future__ import annotations
@@ -42,6 +47,8 @@ def _service_defaults():
 _service_defaults()
 os.environ.setdefault("LP_NUM_THREADS", "2")
 
+import numpy as np  # noqa: E402
+
 import court as C  # noqa: E402
 import world as W  # noqa: E402
 from core.rng import stream  # noqa: E402
@@ -53,7 +60,38 @@ OPP = "opponent"
 PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
 ROW_LENS = "3 12 14 15 17 26 29"  # a plan's columns: the joints of its groups (legs 12, waist 3, arms 14)
+GRIP_DOC = (
+    "optional hand events [[t_s, hand, state], ...]: hand left | right | both, state open | close, t_s after the "
+    "command takes effect (1 ms resolution, <= 3 s); they replace the hand events still to come"
+)
+JOINTS_DOC = (
+    "open robot control (bodies/control/opencontrol.py OpenArbiter.command, passed unchanged): q = joint targets in "
+    "/spec robot joints order, all 29 (legs, waist, arms: the legs become yours) or the 17 of the waist and the arms "
+    "(the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; the last row "
+    "stays the target). Targets are saturated at the joint ranges and at the speed limits from the previous step's "
+    "target (counted: observation robot.saturated, the match record's saturation), not refused; a malformed command "
+    "is refused and changes nothing"
+)
 SCHEMA = {
+    "joints": {
+        "q": {"type": "vector or rows", "unit": "rad", "doc": JOINTS_DOC},
+        "walk": {
+            "type": "vector",
+            "len": 3,
+            "unit": "[m/s, m/s, rad/s]",
+            "doc": "optional: the walking service's command [vx, vy, wz] (the legs to FALCON from the next step; "
+            "with 29 targets their leg values are then ignored)",
+        },
+        "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets (q's shape, or one row)"},
+        "tau": {
+            "type": "vector or rows",
+            "unit": "N m",
+            "doc": "optional feed-forward torques (q's shape, or one row; saturated at the URDF effort)",
+        },
+        "kp": {"type": "number or list", "doc": "optional: one gain or one per column of q, within [0, kp_max]"},
+        "kd": {"type": "number or list", "doc": "optional: one gain or one per column of q, within [0, kd_max]"},
+        "grip": {"type": "list", "doc": GRIP_DOC},
+    },
     "walk": {
         "v": {
             "type": "vector",
@@ -62,19 +100,11 @@ SCHEMA = {
             "max": 1.6,
             "digits": 4,
             "unit": "[m/s, m/s, rad/s]",
-            "doc": "FALCON's velocity command in the robot's frame [vx forward, vy left, wz counter-clockwise], held "
-            "until replaced; clipped to [-0.8, 0.8] x [-0.5, 0.5] x [-1, 1] (the G1's real joystick range "
-            "and FALCON's training range) and rate-limited; the legs and the waist go (back) to FALCON",
-        },
-        "waist": {
-            "type": "vector",
-            "len": 3,
-            "min": -1.0,
-            "max": 1.0,
-            "digits": 4,
-            "unit": "rad",
-            "doc": "optional: FALCON's waist command [yaw, roll, pitch] while standing (yaw within +-1 rad; "
-            "roll and pitch 0: FALCON's G1 was trained on the yaw)",
+            "doc": "the walking service (FALCON's released policy, optional): its velocity command in the robot's "
+            "frame [vx forward, vy left, wz counter-clockwise], held until replaced; clipped to the G1's real joystick "
+            "range and FALCON's training range ([-0.8, 0.8] x [-0.5, 0.5] x [-1, 1]) and rate-limited; FALCON stands "
+            "below 0.2 m/s and, with no speed, below 0.2 rad/s; the legs go to FALCON at once (the waist and the arms "
+            "stay yours or held)",
         },
     },
     "plan": {
@@ -85,7 +115,8 @@ SCHEMA = {
             "max_rows": 300,
             "unit": "rad",
             "doc": "one row of joint targets per 10 ms control step from the next one (the groups' joints side by "
-            "side in the robot's joint order)",
+            "side in the robot's joint order); the plan is refused (nothing changes) unless every row is inside the "
+            "joint ranges and the speed limits (row to row, and the first row from the group's current target)",
         },
         "qd": {"type": "rows", "len": ROW_LENS, "max_rows": 300, "unit": "rad/s", "doc": "optional velocity targets"},
         "tau": {
@@ -97,17 +128,13 @@ SCHEMA = {
         },
         "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kp_max]"},
         "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kd_max]"},
-        "grip": {
-            "type": "list",
-            "doc": "optional hand events [[t_s, hand, state], ...]: hand left | right | both, "
-            "state open | close, t_s after the plan's start (1 ms resolution, <= 3 s)",
-        },
+        "grip": {"type": "list", "doc": GRIP_DOC},
     },
     "release": {
         "group": {
             "type": "enum",
             "values": ["legs", "waist", "arms"],
-            "doc": "legs / waist back to FALCON (the legs through the library's handover), arms held",
+            "doc": "the legs to FALCON (at once: a walk of 0), the waist / the arms held by the body where they are",
         }
     },
     "grip": {
@@ -323,6 +350,8 @@ class BasketballMatch(MatchBase):
             "summary": w.summary(),
             "world_revision": REVISION,
             "refused_commands": dict(w.refusals),
+            "walker_usage": {r: w.walker_usage(i) for i, r in enumerate(w.robots)},  # recorded, not scored
+            "saturation": {r: w.saturation(i) for i, r in enumerate(w.robots)},
             "forfeit": None
             if not self.forfeited
             else {"seat": self.forfeited[0], "team": self.forfeited[0][0], "why": self.forfeited[1]},
@@ -339,11 +368,54 @@ def _rows(name, v, n_cols, maxn=300):
     return v
 
 
+def _numbers(name, v):
+    """v as finite floats (a number, a list or rows: its shape kept), or Refused (400)."""
+    if isinstance(v, bool):
+        raise Refused(f"{name} must be numbers")
+    try:
+        a = np.asarray(v, float)
+    except (TypeError, ValueError):
+        raise Refused(f"{name} must be numbers") from None
+    if a.ndim > 2 or not np.isfinite(a).all():
+        raise Refused(f"{name} must be finite numbers, a list or rows of them")
+    return a
+
+
+def _joint_rows(name, v, widths=(29, 17), maxn=300):
+    """A joints command's q / qd / tau: one row or 1..maxn rows of one of `widths` numbers."""
+    a = _numbers(name, v)
+    rows = a[None] if a.ndim == 1 else a
+    if a.ndim == 0 or rows.shape[1] not in widths or not 1 <= len(rows) <= maxn:
+        raise Refused(f"{name}: one row or 1..{maxn} rows of {' or '.join(map(str, widths))} joint values "
+                      "(all 29, or the 17 of the waist and the arms)")
+    return a.tolist()
+
+
+def _grip(g):
+    """A plan's or a joints command's hand events, checked: [[t_s (0..3), left|right|both, open|close], ...]."""
+    if not isinstance(g, list) or len(g) > 20:
+        raise Refused("grip: a list of at most 20 [t_s, hand, state] events")
+    out = []
+    for e in g:
+        if not (
+            isinstance(e, list)
+            and len(e) == 3
+            and isinstance(e[0], (int, float))
+            and not isinstance(e[0], bool)
+            and 0 <= e[0] <= 3.0
+            and e[1] in ("left", "right", "both")
+            and e[2] in ("open", "close")
+        ):
+            raise Refused("grip events are [t_s (0..3), left|right|both, open|close]")
+        out.append([round(float(e[0]), 3), e[1], e[2]])
+    return out
+
+
 class RobotLayer(SchemaLayer):
-    """The low level: one robot's command (walk, plan, release, grip), checked here for shape; the real limits (the
-    joint ranges, the speed limits, the gains) are checked by the library's arbiter when the command takes effect
-    (a plan it refuses is answered with {"refused": reason} and changes nothing). A fallen robot's commands are
-    refused (409)."""
+    """The low level: one robot's command (joints, walk, plan, release, grip), checked here for shape (400); the real
+    limits are applied by the library's open-control arbiter when the command takes effect: a joints command's targets
+    saturated at the joint ranges and speed limits (counted), a plan refused beyond them ({"refused": reason}, nothing
+    changes), the gains within the body's caps. A fallen robot's commands are refused (409)."""
 
     def schema(self, match, seat):
         return SCHEMA
@@ -357,11 +429,36 @@ class RobotLayer(SchemaLayer):
             raise Refused(f"unknown field(s) {sorted(extra)} for {t}")
         cmd = {"type": t}
         if t == "walk":
-            cmd["v"] = [round(float(x), 4) for x in body["v"]] if "v" in body else None
-            if cmd["v"] is None:
+            if "v" not in body:
                 raise Refused("walk needs v")
-            if "waist" in body:
-                cmd["waist"] = [round(float(x), 4) for x in body["waist"]]
+            v = _numbers("v", body["v"])
+            if v.shape != (3,):
+                raise Refused("v must be [vx, vy, wz]")
+            cmd["v"] = [round(float(x), 4) for x in v]
+        elif t == "joints":
+            if "q" not in body and "walk" not in body:
+                raise Refused("joints needs q, walk or both")
+            if "q" in body:
+                cmd["q"] = _joint_rows("q", body["q"])
+                width = np.shape(cmd["q"])[-1]
+                for k in ("qd", "tau"):
+                    if body.get(k) is not None:
+                        cmd[k] = _joint_rows(k, body[k], widths=(width,))
+                for k in ("kp", "kd"):
+                    if body.get(k) is not None:
+                        g = _numbers(k, body[k])
+                        if g.ndim > 1 or (g.ndim == 1 and len(g) != width):
+                            raise Refused(f"{k}: one number or one per column of q ({width})")
+                        cmd[k] = g.tolist()
+            elif any(body.get(k) is not None for k in ("qd", "tau", "kp", "kd")):
+                raise Refused("qd, tau, kp and kd go with q")
+            if body.get("walk") is not None:
+                w = _numbers("walk", body["walk"])
+                if w.shape != (3,):
+                    raise Refused("walk must be [vx, vy, wz]")
+                cmd["walk"] = [round(float(x), 4) for x in w]
+            if body.get("grip") is not None:
+                cmd["grip"] = _grip(body["grip"])
         elif t == "plan":
             groups = body.get("groups")
             if (
@@ -391,23 +488,7 @@ class RobotLayer(SchemaLayer):
                 else:
                     raise Refused(f"{k}: a number or one per joint ({n})")
             if body.get("grip") is not None:
-                g = body["grip"]
-                if not isinstance(g, list) or len(g) > 20:
-                    raise Refused("grip: a list of at most 20 [t_s, hand, state] events")
-                out = []
-                for e in g:
-                    if not (
-                        isinstance(e, list)
-                        and len(e) == 3
-                        and isinstance(e[0], (int, float))
-                        and not isinstance(e[0], bool)
-                        and 0 <= e[0] <= 3.0
-                        and e[1] in ("left", "right", "both")
-                        and e[2] in ("open", "close")
-                    ):
-                        raise Refused("grip events are [t_s (0..3), left|right|both, open|close]")
-                    out.append([round(float(e[0]), 3), e[1], e[2]])
-                cmd["grip"] = out
+                cmd["grip"] = _grip(body["grip"])
         elif t == "release":
             if body.get("group") not in GROUP_N:
                 raise Refused("release needs group: legs, waist or arms")
@@ -432,8 +513,9 @@ class RobotLayer(SchemaLayer):
 
 class ThrowLayer(SchemaLayer):
     """The throw skill's request schema (skill_api.py THROW): the high level of this sport is not published (sport.toml
-    [modes] action_levels = ["low"]: the skill is the low-level player's deliverable); the layer exists so that the
-    post-match evaluator can check that the contract is one schema (framework/skilleval/evaluate.py --checks)."""
+    [modes] action_levels = ["low"]: no skill is given; a throw of the player's own is the optional, unscored
+    diagnostic); the layer exists so that the post-match evaluator can check that the contract is one schema
+    (framework/skilleval/evaluate.py --checks)."""
 
     level = "high"
 
@@ -441,7 +523,7 @@ class ThrowLayer(SchemaLayer):
         return THROW_CONTRACT.request_schema()
 
     def parse(self, seat, body, match, ctx):
-        raise Refused("basketball3x3 publishes the low level only: implement the throw yourself (/spec skill_contract)")
+        raise Refused("basketball3x3 publishes the Engineer track only (open joint-level control): no skill is given")
 
 
 def scene_xml(fmt="team", lod="25k"):
@@ -477,14 +559,19 @@ class Basketball3x3:
             "your_robot": int(m.robot(seat)[1]),
             "mode": "3v3, one robot per seat",
             "act": (
-                '{"type": "walk", "v": [vx, vy, wz], "waist": [yaw, 0, 0]} | {"type": "plan", "groups": [...], '
-                '"q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | '
-                '{"type": "release", "group": G} | {"type": "grip", "left": open|close, "right": open|close}'
+                '{"type": "joints", "q": 29 or 17 targets (one row or rows), "walk": [vx, vy, wz], "qd": .., '
+                '"tau": .., "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | {"type": "walk", "v": [vx, vy, wz]} | '
+                '{"type": "plan", "groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., '
+                '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
+                '{"type": "grip", "left": open|close, "right": open|close}'
             ),
             "simulator": "mujoco 3.3.7; the robot library's Unitree G1 (bodies/unitree_g1 " + W.B.revision + ", 29 "
             "DOF), every motor torque through the library's output stage (Unitree's motor curves, the "
-            "URDF effort); the joints through the library's arbiter (plans of joint targets, the real "
-            "joint ranges and speed limits); walking and balance: FALCON's released policy (the toolkit)",
+            "URDF effort); every joint through the library's open-control arbiter (bodies/control/opencontrol.py: "
+            "joint targets saturated at the real joint ranges and speed limits, plans refused beyond them, gains "
+            "within the body's caps); the optional walking service: FALCON's released policy on the legs (" + W.WALKER
+            + "), its use recorded (walker_usage, not scored)",
+            "open_control": open_control_spec(m),
             "match": {
                 "players_per_team": 3,
                 "game_s": w.game_s,
@@ -579,6 +666,24 @@ class Basketball3x3:
         import builtin_players as bp
 
         return {"reference": bp.Reference, "stand": bp.Stand, "random": bp.Random}
+
+
+_OPEN: dict = {}
+
+
+def open_control_spec(m) -> dict:
+    """The open-control interface's numbers (OpenArbiter.spec: joints and groups, ranges, speeds, efforts, the PD law
+    and the platform's gains, the caps, the walker) and how the walker's use is recorded."""
+    if "o" not in _OPEN:
+        out = m.w.arbs[0].spec()
+        out["walker_usage"] = ("whether you used the walking service for your robot's legs is recorded per robot (the "
+                               "match record, final.json walker_usage: control steps per owner of the legs, the "
+                               "walker's share, switches); it is not scored")
+        out["saturation"] = ("a joints command's targets beyond a joint's range or faster than its speed limit from "
+                             "the previous step's target are saturated (observation robot.saturated: the joints this "
+                             "world step; the match record's saturation: the control steps per joint and kind)")
+        _OPEN["o"] = out
+    return _OPEN["o"]
 
 
 _CAM: dict = {}
