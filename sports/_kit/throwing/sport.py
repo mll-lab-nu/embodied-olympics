@@ -362,7 +362,7 @@ def judge(ev, r) -> tuple[float | None, str | None]:
         return None, (f"the robot touched {line(ev.venue, o['on'])} with its {o['part']}"
                       + ("; it fell" if o["fell"] else ""))
     if rules.fell(r["fell"]):
-        return None, f"the robot fell: its {r['fell']['part']} touched the ground"
+        return None, "the robot fell: " + r["fell"].get("why", f"its {r['fell']['part']} touched the ground")
     if r["release"] is None:
         return None, f"no release within {TRIAL_CAP_S:g} s"
     if ev.style and (why := ev.style.judge(r["style"])):
