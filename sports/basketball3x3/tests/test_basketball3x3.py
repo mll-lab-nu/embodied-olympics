@@ -825,6 +825,48 @@ def test_termination_bounds_follow_the_rules():
     assert winners == {"A", "B"}
 
 
+def test_exploit_safe_action_stands_on_the_walker():
+    """E21 ([safe_action.engineer]): a silent seat's robots finish their leg / waist plan rows and then stand on the
+    walking policy (arms and hands kept; the next command takes over); a side that left stands at once (Match.failsafe
+    park); a player cannot send park. (The silence window is shortened to 10 steps here: the rule is the same.)"""
+    G = type(SPORT).build.__globals__  # the plugin module's names (load_plugin does not register the module)
+    sa = DECL["safe_action"]["engineer"]
+    assert (sa["on_silence"], sa["on_exit"]) == ("finish_then_ready", "park") and G["SILENCE_S"] == 2.0
+    assert "2 s of world time" in sa["text"]
+    m = SPORT.build(TEAM)
+    w = m.w
+    assert m.silence_k == 100
+    m.silence_k = 10
+    i2, i3 = w.idx["A2"], w.idx["A3"]
+    L = w.arbs[i3].GROUPS["legs"]
+    _run(m, 2)
+    m.apply("A2", {"type": "walk", "v": [0.4, 0.0, 0.0]})
+    rows = [[float(x) for x in w.d.qpos[w.arbs[i3].qadr][L]]] * 25  # the legs held where they are for 0.25 s
+    assert "refused" not in m.apply("A3", {"type": "plan", "groups": ["legs"], "q": rows})
+    arms3 = w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]].copy()
+    hands3 = w.hands[i3].copy()
+    k0 = w.k
+    _run(m, 9)
+    assert w.arbs[i2].cmd_req[0] > 0.3 and w.arbs[i3].owner["legs"] != "walk"  # not silent yet
+    _run(m, 2)
+    assert not w.arbs[i2].cmd_req.any() and w.arbs[i2].owner["legs"] in ("walk", "handover"), w.arbs[i2].owner
+    assert w.arbs[i3].owner["legs"] != "walk" and "A3" not in m.stood["A3"]  # its legs' rows still run
+    _run(m, 25 - (w.k - k0) + 2)
+    assert "A3" in m.stood["A3"] and not w.arbs[i3].cmd_req.any()
+    assert np.allclose(w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]], arms3) and (w.hands[i3] == hands3).all()
+    m.apply("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]})  # the next command takes over
+    _run(m, 1)
+    assert w.arbs[i2].cmd_req[0] > 0.2 and not m.stood["A2"]
+    # on exit: park, at once, every robot of the seat (never a player's command)
+    assert m.failsafe("A2", "park") == {"type": "park"}
+    assert m.apply("A2", m.failsafe("A2", "park")) == {"parked": [2]} and not w.arbs[i2].cmd_req.any()
+    try:
+        SPORT.action_layer("low").parse("A2", {"type": "park"}, m, {})
+        raise AssertionError("park is not a player's command")
+    except Refused:
+        pass
+
+
 def test_b9_shots_feasible_under_the_real_limits():
     """Robot and mode rule 2 (B9): the upper-bound shooter (the true ring position, our throw from the toolkit, a
     search over the elevation and a small speed correction) makes a basket from at least 90 % of 16 legal spots

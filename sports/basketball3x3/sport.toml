@@ -163,6 +163,13 @@ max_units = 41                        # the 40 reviewed stoppages + the end (a s
 max_unit_sim_s = 480                  # one unit can last the whole match (no stoppage until the cap)
 max_sim_s = 480                       # the world-time cap: 24000 world steps of 20 ms
 
+[safe_action.engineer]                # Match.failsafe and plugin.SILENCE_S (the tennis_g1 precedent: the robot stands on the
+                                      # walking policy, never zero torque); test_exploit_safe_action_stands_on_the_walker
+on_silence = "finish_then_ready"      # after 2 s of world time without a command from the seat: the plan rows of the legs and
+                                      # the waist run out, then the walking policy stands the robot (walk 0); arms and hands kept
+on_exit = "park"                      # a side that left: every robot of it stands on the walking policy at once (walk 0)
+text = "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the plan rows of its legs and waist, then stands on the walking policy (FALCON, walking command [0, 0, 0]: the legs and the waist go back to it); its arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
+
 [observation]
 fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
 renderer = "mujoco"
@@ -280,6 +287,11 @@ test = "test_exploit_competition_calls_step_as_the_contract_says"
 id = "E20"
 text = "the match ends within the declared [termination] bounds whatever the players do (D23): at most 40 reviews (every later stoppage restarts at once in the same world step, no unit end, no review), at most 41 units (the reviewed stoppages and the end), at most 480 s of world time (more points wins, if level the seeded coin toss)"
 test = "test_termination_bounds_follow_the_rules"
+
+[[exploits]]
+id = "E21"
+text = "the safe action never drops a robot (sport.toml [safe_action.engineer]): a seat silent for 2 s of world time has its robots stood on the walking policy once their leg and waist plan rows are done (arms and hands kept; its next command takes over); the robots of a side that left stand on the walking policy at once; a player cannot send the internal park command"
+test = "test_exploit_safe_action_stands_on_the_walker"
 
 [players]
 reference = "reference"

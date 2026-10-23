@@ -116,6 +116,20 @@ SCHEMA = {
     },
 }
 GROUP_N = {"legs": 12, "waist": 3, "arms": 14}
+# The safe action (sport.toml [safe_action.engineer]; never zero torque: the robot stands on the walking policy).
+# on_silence finish_then_ready: a seat that has sent no command for SILENCE_S of world time (the world frozen for a
+# review does not count) gets each robot whose leg and waist plan rows are done stood on the walking policy (STAND:
+# legs and waist back to it, walking command 0; the arms hold their last targets, the hands stay as they are); its
+# next command takes over. SILENCE_S = None switches to hold_last (the commands in force stay). on_exit park:
+# Match.failsafe stands every robot of a side that left at once (the internal command PARK, never a player's).
+SILENCE_S = 2.0
+STAND = {"type": "walk", "v": [0.0, 0.0, 0.0], "waist": [0.0, 0.0, 0.0]}
+PARK = {"type": "park"}
+
+
+def robots_of(seat: str) -> tuple[str, ...]:
+    """The robots a seat commands: a robot seat (A1 ... B3) its own."""
+    return (seat,) if seat in W.ROBOTS else ()
 
 
 def head_camera(m, d, robot: str) -> dict:
@@ -141,6 +155,9 @@ class BasketballMatch(MatchBase):
         self.dt = W.CONTROL_DT
         self.forfeited = None
         self._kin, self._kin_lock = None, threading.Lock()
+        self.silence_k = None if SILENCE_S is None else int(round(SILENCE_S / W.CONTROL_DT))
+        self.last_cmd_k = {s: 0 for s in cfg.seats}  # the world step of each seat's latest command
+        self.stood = {s: set() for s in cfg.seats}  # its robots the safe action has stood since then
 
     @property
     def k(self):
@@ -160,9 +177,38 @@ class BasketballMatch(MatchBase):
 
     # ---------------------------------------------------------------- world
     def step(self):
+        self._silence()
         n = len(self.w.events)
         self.w.advance()
         return self.w.events[n:]
+
+    def _silence(self):
+        """The safe action on silence (SILENCE_S, finish_then_ready): at the boundary of this step, after the
+        commands due (a replay applies the same commands at the same steps, so it does the same)."""
+        w = self.w
+        if self.silence_k is None or w.stopped or w.done:
+            return
+        for seat, k0 in self.last_cmd_k.items():
+            if w.k - k0 < self.silence_k:
+                continue
+            for r in robots_of(seat):
+                if r not in self.stood[seat] and self._stand(r):
+                    self.stood[seat].add(r)
+
+    def _stand(self, r) -> bool:
+        """Robot r stood on the walking policy (True: done, or it stands already, or it is down: a fallen robot is
+        stood up on the walking policy); False while the plan rows of its legs or waist still run."""
+        w = self.w
+        if w.fallen[r] is not None:
+            return True
+        st = w.self_state(r)
+        own, plans = st["owners"], st["plans"]
+        if own.get("legs") == "walk" and own.get("waist") == "walk" and not any(st["walk"]["requested"]):
+            return True
+        if any(g in plans and plans[g]["done"] < plans[g]["rows"] for g in ("legs", "waist")):
+            return False
+        w.command(r, dict(STAND))
+        return True
 
     def state_digest(self):
         return self.w.state_sha()
@@ -172,6 +218,15 @@ class BasketballMatch(MatchBase):
 
     def apply(self, seat, cmd):
         w = self.w
+        if cmd.get("type") == "park":  # Match.failsafe (on_exit park): every robot of the seat stands, at once
+            if w.stopped or w.done:
+                return {"rejected": "the world is stopped"}  # the check ball places them standing anyway
+            for r in robots_of(seat):
+                if w.fallen[r] is None:
+                    w.command(r, dict(STAND))
+            return {"parked": [int(r[1]) for r in robots_of(seat)]}
+        if seat in self.last_cmd_k:
+            self.last_cmd_k[seat], self.stood[seat] = w.k, set()
         robot = self.robot(seat)
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
@@ -180,6 +235,12 @@ class BasketballMatch(MatchBase):
             return {"rejected": why}
         out = w.command(robot, cmd)
         return {"robot": int(robot[1]), **out}
+
+    def failsafe(self, seat, mode="park"):
+        """eo-world/1 safe_action on_exit (sport.toml [safe_action.engineer] park; any mode): the robots of a side that
+        left a match that goes on stand on the walking policy at once (never zero torque); the Host applies and logs
+        it as the seat's command row."""
+        return dict(PARK)
 
     # ---------------------------------------------------------------- referee
     def phase(self):
