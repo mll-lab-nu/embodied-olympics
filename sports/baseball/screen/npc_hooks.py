@@ -1,7 +1,7 @@
 """The practice partner's strength check (sport.toml [devworld.npc] strength): tools/screen/play.py with these hooks.
 
-  npc   the practice partner (npc/partner.py), the black-box practice NPC team; it observes every 5 control steps
-        with the camera images, as in a practice world (no ground truth)
+  npc   the practice partner (npc/partner.py), the black-box practice NPC team; it observes every 2 control steps
+        with the camera images, as in a practice world (no ground truth; play.py --every 2: [devworld.npc] every)
 
     format single, --level 1 / 3:    the partner (seat A) against the scripted team at that level
     format duel, --variant npc:      the partner against itself (both seats)
@@ -70,7 +70,7 @@ def batch(n: int, data: str, image: str = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0
     out = d / "runs" / f"{fmt}-L{level}" / f"s{seed}"
     out.mkdir(parents=True, exist_ok=True)
     args = ["--hooks", "/code/hooks/npc_hooks.py", "--variant", "npc", "--format", fmt, "--seed", str(seed),
-            "--action-level", "low", "--out", "/out"] + (["--level", str(level)] if level else [])
+            "--action-level", "low", "--every", "2", "--out", "/out"] + (["--level", str(level)] if level else [])
     cmd = ["docker", "run", "--rm", "--network", "none", "-e", "HOME=/tmp", "-e", "OMP_NUM_THREADS=1",
            "-e", f"LP_NUM_THREADS={os.environ.get('RO_CORES', '2')}", "-e", "MUJOCO_GL=osmesa",
            "-e", "PYOPENGL_PLATFORM=osmesa", "-e", "PYTHONDONTWRITEBYTECODE=1",
@@ -111,7 +111,7 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
                                 ffmpeg_params=["-pix_fmt", "yuv420p"])
     n_frames, releases, last_release = 0, [], None
     while m.k * m.dt < seconds and m.phase().state != "finished":
-        if m.k % 5 == 0:
+        if m.k % 2 == 0:                                 # (as the partner observes: its legs' 50 Hz)
             v = w.npc_view("A")
             body = me.act(v)
             acts = [body] if body is not None else []

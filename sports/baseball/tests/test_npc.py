@@ -181,8 +181,10 @@ def test_partner_reads_field_from_spec():
     assert q.field.mound == (6.0, 0.0) and q.field.bases[4] == (0.25, 0.0)
     g = {"phase": "live", "batted": "air", "runners": [{"name": "b1", "base": 0, "forced": True, "on_base": False,
                                                         "must_retouch": False}]}
-    robots = {"b1": {"x": 0.15, "y": 0.47, "yaw": -1.57, "fallen": False, "walk": [0.0, 0.0, 0.0]}}
+    robots = {"b1": {"x": 0.15, "y": 0.47, "yaw": -1.57, "fallen": False, "walk": [0.0, 0.0, 0.0],
+                     "pelvis_quat": [1.0, 0.0, 0.0, 0.0], "pelvis_gyro": [0.0, 0.0, 0.0], "joints": [0.0] * 29,
+                     "joint_speeds": [0.0] * 29, "targets": [0.0] * 29}}
     q.running(g, robots)
     assert q.goals["b1"][:2] == (7.071, -6.802)
-    act = q.steer(robots)[0]
-    assert act["type"] == "walk" and act["entity"] == "b1"
+    act = q.steer(robots)[0]                          # running: its own leg policy's 12 targets (+ the upper body)
+    assert act["type"] == "joints" and act["entity"] == "b1" and len(act["q"]) == 29

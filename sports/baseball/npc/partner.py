@@ -19,7 +19,10 @@ offline in the public world).
               about a second after each placing
   catcher     crouched behind the plate as placed, its glove kept where the placing puts it (moved up to a pitch, it
               met the batter's bat: catcher's interference)
-  fielders    the nearest one walks to where the batted ball comes to rest (its predicted stop, else where it was
+  legs        a robot that runs (a runner, the fielder after the ball) is on the partner's own legs-only policy
+              (LegPolicy: legs_v1.npz, every observation, 50 Hz), forward and turning only (no sideways or backward
+              steps: the power meter's caps); standing, on the walking service
+  fielders    the nearest one runs to where the batted ball comes to rest (its predicted stop, else where it was
               last seen); the first baseman covers first; the others hold their stations. It does not pick a ball
               up from the ground: on its own leg joints at the fixed gains a G1 falls getting up from a crouch deep
               enough for the glove to reach the ground (and the walking policy has no height command)
@@ -27,6 +30,7 @@ offline in the public world).
               the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
               else takes the pitch; after contact it drops the bat and runs to first
   runners     forced runners run to the next base; the others stay (a fly in the air: back to their base)
+  timing      it observes every 2 control steps (its legs' 50 Hz) and reads the images every 4
 
     Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
 """
@@ -353,6 +357,7 @@ class Partner:
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
     SPEED = 0.8                          # m/s: its walking speed (the walking service's forward limit)
+    LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
 
     def __init__(self, spec, seat, seed=0, lead=None):
         self.seat = seat
@@ -365,8 +370,10 @@ class Partner:
         self.swing = mot["swing"]
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
-        self.legs = WalkLegs()
+        self.legs = RunLegs(spec)
         self.key = None
+        self.k = 0
+        self.place_at = None
         self.log: list = []
         self.reset()
 
@@ -391,6 +398,7 @@ class Partner:
         g = st.get("game") or {}
         robots = st.get("robots") or {}
         k, t = int(st.get("step") or 0), float(st.get("t_sim") or 0.0)
+        self.k = k
         cmds = []
         if g.get("stage") == "over" or not robots:
             return None
@@ -398,13 +406,20 @@ class Partner:
         if g.get("stage") == "ready" and key != self.key:
             self.key = key
             self.reset()
+            self.legs.state.clear()
+            self.legs.policy.mem.clear()
+            self.place_at = k + 2                         # (the placing's own plan: one plan per 2 control steps)
+        if self.place_at is not None and k >= self.place_at and g.get("stage") == "ready":
+            self.place_at = None
             cmds += self.placed(g, robots, k)
+        look = k % self.LOOK == 0                         # the images every LOOK steps (its legs every observation)
         if g.get("stage") in ("pitch", "play"):
-            rays = self.eyes.rays(view)
-            self.see(g, robots, rays, t)
-            cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else self.fielding(g, robots, k, t))
+            if look:
+                self.see(g, robots, self.eyes.rays(view), t)
+                cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else
+                         self.fielding(g, robots, k, t))
             cmds += self.steer(robots)
-        elif g.get("stage") == "ready":
+        elif g.get("stage") == "ready" and look:
             self.eyes.rays(view)                         # the fixed cameras' history (the static whites)
         cmds = [c for c in cmds if c is not None][:9]
         if not cmds:
@@ -412,8 +427,10 @@ class Partner:
         return cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds}
 
     def placed(self, g, robots, k) -> list:
-        """A new pitch: the batter to its loaded slot, or the pitch on its way."""
-        out = []
+        """A new pitch: the batter to its loaded slot, or the pitch on its way; every robot of its own standing on the
+        walking service held still (it sways there: a runner drifting off its bag, a fielder off its station)."""
+        out = [self.legs.hold(e, st) for e, st in robots.items()
+               if (st.get("owners") or {}).get("legs") == "walk" and not st.get("fallen")]
         if g.get("batting") == "you":
             b = g.get("batter")
             if b in robots:                               # the bat to the slot from where the arms are
@@ -681,31 +698,118 @@ class Partner:
         for name, (gx, gy, _) in list(self.goals.items()):
             st = robots.get(name)
             if st is not None and not st.get("fallen"):
-                out.append(self.legs.go(name, st, gx, gy))
+                out.append(self.legs.go(name, st, gx, gy, self.k))
         return out
 
 
-class WalkLegs:
-    """The partner's locomotion: a robot to (x, y) by the walking service's velocity command (`walk`: the walker a
-    practice world gives every seat), steered each observation (turn towards it, then straight on, slowing within a
-    metre), stopped there. The interface a joints-driven leg policy would replace: go(name, state, x, y) -> one act
-    body for that robot or None (such a policy would observe every 2 control steps, sport.toml [devworld.npc]
-    every, and send its 12 leg targets with `joints`)."""
-    SPEED = Partner.SPEED
+ARRIVE, LEAVE = 0.12, 0.6                # m: a robot is there this near its goal, and walks again only this far off
 
-    def go(self, name, st, gx, gy) -> dict | None:
-        dx, dy = gx - st["x"], gy - st["y"]
-        dist = math.hypot(dx, dy)
-        if dist < 0.12:
-            if any(abs(x) > 1e-3 for x in st.get("walk") or [0.0]):
-                return {"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]}
-            return None
-        err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
-        if abs(err) > 0.6:
-            v = [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
-        else:
-            v = [min(self.SPEED, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
-        return {"type": "walk", "entity": name, "v": [round(x, 3) for x in v]}
+
+def steer(st, gx, gy, speed, there=False):
+    """The velocity command (vx forward, vy left, wz) that takes a robot at st towards (gx, gy): turn towards it,
+    then straight on, slowing within a metre; None once there (ARRIVE; one that was there: until LEAVE)."""
+    dx, dy = gx - st["x"], gy - st["y"]
+    dist = math.hypot(dx, dy)
+    if dist < (LEAVE if there else ARRIVE):
+        return None
+    err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
+    if abs(err) > 0.6:
+        return [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
+    return [min(speed, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
+
+
+class LegPolicy:
+    """The partner's own running legs: a legs-only policy (legs_v1.npz: the weights of beach volleyball's first G1
+    runner, read here by this code) evaluated every observation (every 2 control steps, its 50 Hz) from the robot's
+    proprioception in the observation (the pelvis's quaternion and gyro, the 29 joints and their speeds), its 12 leg
+    targets sent with `joints` (the waist and arms kept at their targets; the platform's gains). Per robot it keeps its
+    last action and the 5 latest frames (gyro, gravity, command, joints - default, joint speeds, last action)."""
+
+    def __init__(self, path=HERE / "legs_v1.npz"):
+        z = np.load(path)
+        self.W = [(z[f"w{k}"].astype(np.float64), z[f"b{k}"].astype(np.float64)) for k in range(int(z["n_layers"]))]
+        self.mu, self.sd = z["obs_mean"].astype(np.float64), z["obs_std"].astype(np.float64) + float(z["obs_eps"])
+        self.q0 = z["default_q"].astype(np.float64)
+        self.gain = float(z["action_scale"])
+        self.depth = int(z["history"])
+        self.lo, self.hi = z["command_min"].astype(np.float64), z["command_max"].astype(np.float64)
+        self.check = (z["parity_obs"].astype(np.float64), z["parity_action"].astype(np.float64))
+        self.mem: dict = {}                              # robot -> (frames (depth x 79), last action)
+
+    def act(self, x):
+        for k, (w, b) in enumerate(self.W):
+            x = w @ x + b
+            if k + 1 < len(self.W):
+                x = np.where(x > 0.0, x, np.exp(np.minimum(x, 0.0)) - 1.0)
+        return x
+
+    def parity(self) -> float:
+        """Its largest difference from the actions stored with the weights (their own check)."""
+        obs, ref = self.check
+        return float(max(np.abs(self.act((o - self.mu) / self.sd) - r).max() for o, r in zip(obs, ref)))
+
+    def legs(self, name, st, cmd) -> np.ndarray:
+        """The 12 leg targets for this observation of robot `name` commanded cmd (vx, vy, wz)."""
+        w, x, y, z = st["pelvis_quat"]
+        grav = np.array([2 * (w * y - z * x), -2 * (w * x + z * y), 1 - 2 * (w * w + z * z)])
+        last = self.mem.get(name, (None, np.zeros(12)))[1]
+        frame = np.concatenate([np.asarray(st["pelvis_gyro"], float), grav,
+                                np.clip(np.asarray(cmd, float), self.lo, self.hi),
+                                np.asarray(st["joints"], float) - self.q0, np.asarray(st["joint_speeds"], float), last])
+        frames = self.mem.get(name, (None,))[0]
+        frames = np.tile(frame, (self.depth, 1)) if frames is None else np.vstack([frames[1:], frame])
+        sizes = (3, 3, 3, 29, 29, 12)                    # the observation: each term's frames, oldest first
+        cuts = np.cumsum((0,) + sizes)
+        obs = np.concatenate([frames[:, a:b].ravel() for a, b in zip(cuts[:-1], cuts[1:])])
+        action = self.act((obs - self.mu) / self.sd)
+        self.mem[name] = (frames, action)
+        return self.q0[:12] + self.gain * action
+
+    def forget(self, name):
+        self.mem.pop(name, None)
+
+
+class RunLegs:
+    """The partner's locomotion on its own leg policy (LegPolicy) while a robot runs to a goal; there, the walking
+    service stops it (STOP_S) and then its legs are held where they are at the joint gains' caps (/spec open_control
+    pd kp_max, kd_max: standing on the walker it sways, and a swaying runner keeps a play alive): go(name, state, x,
+    y, k) -> one act body or None. Its commands: forward at most SPEED, no sideways or backward steps (where the
+    policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
+    SPEED = 1.5
+    STOP_S = 1.0
+
+    def __init__(self, spec=None):
+        self.policy = LegPolicy()
+        pd = ((spec or {}).get("open_control") or {}).get("pd") or {}
+        self.kp = [float(x) for x in (pd.get("kp_max") or [1000.0] * 29)[:12]]
+        self.kd = [float(x) for x in (pd.get("kd_max") or [20.0] * 29)[:12]]
+        self.state: dict = {}                            # robot -> "run" | ("stop", k) | "held"
+
+    def go(self, name, st, gx, gy, k=0) -> dict | None:
+        now = self.state.get(name)
+        v = steer(st, gx, gy, self.SPEED, now is not None and now != "run")
+        if v is not None:
+            self.state[name] = "run"
+            legs = self.policy.legs(name, st, v)
+            upper = (st.get("targets") or st["joints"])[12:]
+            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+        if now == "run":                                 # there: the walker stops it
+            self.policy.forget(name)
+            self.state[name] = ("stop", k)
+            return {"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]}
+        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+            return self.hold(name, st)                   # then its legs held still where they are
+        return None
+
+    def hold(self, name, st) -> dict:
+        """Robot `name`'s legs held still where they are (the caps' gains)."""
+        self.state[name] = "held"
+        return {"type": "plan", "entity": name, "groups": ["legs"],
+                "q": [[round(float(a), 5) for a in st["joints"][:12]]], "kp": self.kp, "kd": self.kd}
+
+    def forget(self, name):
+        self.state.pop(name, None)
+        self.policy.forget(name)
 
 
 def corridor(r, field) -> bool:

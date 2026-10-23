@@ -281,7 +281,7 @@ official = false                      # none of the scripted team's levels (scri
 dir = "npc"                           # sports/baseball/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); its container mounts only it (+ core/npc_server.py)
 player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
 level = "low"                         # its acts at the low level (joints, plan, walk, walk_plan, release, drop_bat, align: a player's commands)
-every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight
+every = 2                             # it observes every 2 control steps (20 ms: its own leg policy's 50 Hz) when it has no act in flight; it reads the images every 4
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
 strength = "screen/npc_hooks.py"      # how its strength is measured (to be filled by the screening batch)
 
