@@ -26,6 +26,7 @@ import field as F
 import robots as R
 from fielding import ease
 from g1team import lead_in
+import hands
 from hands import SLIP_N
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -232,3 +233,362 @@ def _flight(speed, el, az, p):
     v = speed * np.array([math.cos(e) * math.cos(az), math.cos(e) * math.sin(az), math.sin(e)])
     hit = BL.fly_to_x(p, v, x_stop=F.ZONE_X)
     return hit if hit is not None else (0.0, np.array([F.ZONE_X, 0.0, -1.0]), v)
+
+
+# ------------------------------------------------------------------ the quick throw (after fielding, open control)
+QUICK_PATH = os.path.join(HERE, "throws_quick.json")
+AIR_Z, HOP_Z, REACH_Y = (0.45, 1.4), (0.15, 1.2), 0.6   # m: a standing receiver's pocket heights for a throw in the air
+                                                 # and on the hop (a low reach), its reach across (fielding.py)
+QUICK_LEAD_S = 0.3                               # s: the arms led from where they are to the motion's start (none
+                                                 # if within SET_TOL of it)
+QUICK_SHARE = 0.75                               # a release the calibration's stances held safely at least this often
+MAX_ROWS = R.B.decl["lowlevel"]["max_rows"]      # a command's rows at most
+AIM_MAX = 0.35                                   # rad: the waist turned at most this to aim (farther: turn first)
+TRACK, TRACK_EVERY = False, 5                    # the aim kept on after the drive's start (QuickThrow.step), this
+                                                 # many control steps apart
+FLY_H, FLY_T = 0.01, 3.0                         # s: the selection's flights' step (second order, the hop at its
+                                                 # instant) and their longest
+DRAWS = np.random.default_rng(0).standard_normal((64, 4))   # the selection's own draws: the release's timing, the
+                                                 # stances' spread in elevation, heading and speed
+
+
+def load_quick() -> dict | None:
+    if not os.path.exists(QUICK_PATH):
+        return None
+    with open(QUICK_PATH) as f:
+        return json.load(f)
+
+
+QUICK = load_quick()                             # throws_quick.json: "base" (the motion), "releases" per legs, "hop"
+HOP_FIT = np.asarray((QUICK or {}).get("hop", {}).get("coef", [[0.77066, 0.02323, 11.61403], [0.38314, -0.54558,
+                     5.10591], [0.00689, -0.00038, 0.4895], [0.64703, -0.10204, 8.67679]]), float)
+#   the turf's hop, (vh, vz, spin about the throw's left axis, 1) -> (vh', vz', spin'): the world's bounces fitted at the
+#   quick throw's speeds, elevations and spins (calibrate.py hop: 45 flights at 8-11 m/s, 10-48 deg; the medians vz' =
+#   -0.55 vz, vh' = 0.55 vh); without it the throw study's (onehop.py: 7-13 m/s, -10-30 deg; 0.57, 0.62)
+
+
+class InvDyn:
+    """The waist's and the arms' inverse dynamics along rows on the planner's model (robots.arm_model_xml: the pelvis
+    fixed upright, the glove on), the held ball a point mass at its hold point: a throw's feed-forward under open
+    control (the throw study's ff.py)."""
+
+    def __init__(self, hold: str = "glove"):
+        import xml.etree.ElementTree as ET
+        import mujoco
+        from hands import hold_point
+        root = ET.fromstring(R.arm_model_xml(R.PITCHER))
+        link = "left_wrist_yaw_link" if hold == "glove" else "right_wrist_yaw_link"
+        body = next(b for b in root.iter("body") if b.get("name") == link)
+        inertia = 0.4 * BL.MASS * BL.RADIUS ** 2
+        ET.SubElement(body, "body", name="ff_ball", pos=" ".join(f"{x:.5f}" for x in hold_point(hold))).append(
+            ET.fromstring(f'<inertial pos="0 0 0" mass="{BL.MASS}" diaginertia="{inertia} {inertia} {inertia}"/>'))
+        self.mj = mujoco
+        self.m = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        self.d = mujoco.MjData(self.m)
+        names = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_JOINT, j) for j in range(self.m.njnt)]
+        self.qa = np.array([self.m.jnt_qposadr[names.index(n)] for n in R.JOINTS[12:29]])
+        self.da = np.array([self.m.jnt_dofadr[names.index(n)] for n in R.JOINTS[12:29]])
+
+    def __call__(self, Q, q_now, speed, gain: float, grav_gain: float):
+        """Rows Q (n x 17, from the next control step; q_now the targets now): their velocities (central differences,
+        within the speed limits) and torques (gravity's x grav_gain, the rest of the inverse dynamics x gain)."""
+        P = np.vstack([np.asarray(q_now, float)[None], Q])
+        V = np.gradient(P, 0.01, axis=0)
+        A = np.gradient(V, 0.01, axis=0)
+        V = np.clip(V, -speed, speed)
+        tau = np.empty_like(np.asarray(Q, float))
+        d = self.d
+        for k in range(len(Q)):
+            d.qpos[self.qa], d.qvel[self.da] = P[k + 1], V[k + 1]
+            d.qacc[:] = 0.0
+            d.qacc[self.da] = A[k + 1]
+            self.mj.mj_inverse(self.m, d)
+            full = d.qfrc_inverse[self.da].copy()
+            d.qvel[self.da] = 0.0
+            d.qacc[:] = 0.0
+            self.mj.mj_inverse(self.m, d)
+            grav = d.qfrc_inverse[self.da]
+            tau[k] = grav_gain * grav + gain * (full - grav)
+        return V[1:], tau
+
+
+_INV: dict = {}
+
+
+def quick_command(arb, now, yaw: float = 0.0) -> tuple[dict, int]:
+    """The quick throw's joints command (17 waist and arm rows from the next control step, their velocities and
+    feed-forward torques (InvDyn), the gains (the arbiter's open-control gains x the motion's multipliers, within the
+    caps)) for a robot on the open-control arbiter `arb` with its upper targets `now`: led in from `now` (QUICK_LEAD_S)
+    to the base motion, the waist turned by `yaw` (rad, ramped in up to the drive); and the rows before the motion's
+    first (the release's and the aim's offsets)."""
+    Q0 = QUICK["base"]
+    B = np.asarray(Q0, float)
+    now = np.asarray(now, float)
+    lead_s = None if np.abs(now - B[0]).max() > SET_TOL else 0.01
+    Q, lead = lead_in(arb, now, B, QUICK_LEAD_S if lead_s is None else lead_s)
+    C = Q[1:].copy()                                     # from the next control step
+    k_drive = lead - 1 + QUICK["drive_k"]
+    C[:, 0] += yaw * np.clip(np.arange(1, len(C) + 1) / max(k_drive, 1), 0.0, 1.0)
+    C = np.clip(C, arb.lo[12:], arb.hi[12:])[:MAX_ROWS]
+    inv = _INV.get("glove") or _INV.setdefault("glove", InvDyn("glove"))
+    qd, tau = inv(C, now, arb.speed[12:], QUICK["ff_dyn"], QUICK["ff_grav"])
+    g = QUICK["gains"]
+    mult = np.r_[[g[1]] * 3, [g[2]] * 14]
+    kp = np.minimum(arb.open_kp[12:] * mult, arb.kp_max[12:])
+    kd = np.minimum(arb.open_kd[12:] * mult, arb.kd_max[12:])
+    cmd = {"type": "joints", "q": C.tolist(), "qd": qd.tolist(),
+           "tau": np.clip(tau, -arb.tau_max[12:], arb.tau_max[12:]).tolist(), "kp": kp.tolist(), "kd": kd.tolist()}
+    return cmd, lead - 1
+
+
+def _step(p, v, w, hops, h: float):
+    """One step h of flights (3 x n arrays: positions, velocities, spins; hops per flight) under gravity, drag and
+    lift, a ball meeting the turf hopping (HOP_FIT, at the instant within the step it lands): the new state."""
+    sp = np.sqrt(v[0] ** 2 + v[1] ** 2 + v[2] ** 2)
+    wm = np.maximum(np.sqrt(w[0] ** 2 + w[1] ** 2 + w[2] ** 2), 1e-9)
+    s = BL.RADIUS * wm / np.maximum(sp, 1e-9)
+    k = BL.K_LIFT / BL.MASS * np.where(s < 0.1, 1.5 * s, 0.09 + 0.6 * s) * sp / wm
+    kd = BL.K_DRAG / BL.MASS * sp
+    a = np.array([k * (w[1] * v[2] - w[2] * v[1]) - kd * v[0], k * (w[2] * v[0] - w[0] * v[2]) - kd * v[1],
+                  k * (w[0] * v[1] - w[1] * v[0]) - kd * v[2] - 9.81])
+    p1, v1 = p + h * v + 0.5 * h * h * a, v + h * a
+    hit = (p1[2] < BL.RADIUS) & (v1[2] < 0.0) & (hops < 2)
+    if hit.any():                                        # the landing's instant f h into the step: hop, fly on
+        f = np.clip((p[2, hit] - BL.RADIUS) / np.maximum(p[2, hit] - p1[2, hit], 1e-12), 0.0, 1.0)
+        q = p[:, hit] + f * h * v[:, hit] + 0.5 * (f * h) ** 2 * a[:, hit]
+        u = v[:, hit] + f * h * a[:, hit]
+        vh = np.maximum(np.hypot(u[0], u[1]), 1e-9)
+        lx, ly = -u[1] / vh, u[0] / vh                   # the throw's left axis
+        X = np.c_[vh, u[2], w[0, hit] * lx + w[1, hit] * ly, np.ones(len(vh))] @ HOP_FIT
+        out_h = np.maximum(X[:, 0], 0.0)
+        u = np.array([u[0] / vh * out_h, u[1] / vh * out_h, np.maximum(X[:, 1], 0.0)])
+        w[:, hit] = np.array([X[:, 2] * lx, X[:, 2] * ly, np.zeros(len(vh))])
+        r = (1.0 - f) * h
+        p1[:, hit] = q + r * u + 0.5 * r * r * np.array([[0.0], [0.0], [-9.81]])
+        p1[2, hit] = np.maximum(p1[2, hit], BL.RADIUS)
+        v1[:, hit] = u + r * np.array([[0.0], [0.0], [-9.81]])
+        hops[hit] += 1
+    return p1, v1, w, hops
+
+
+def _flights(p, v, w, h: float = FLY_H, t_max: float = FLY_T) -> np.ndarray:
+    """Flights (_step) from p with velocity v and spin w (n x 3): their states every h, n x steps x (t, x, y, z, hops),
+    nan from the second hop or t_max on."""
+    p, v, w = (np.array(a, float).T.copy() for a in (p, v, w))
+    n, steps = p.shape[1], int(round(t_max / h)) + 1
+    out = np.full((steps, 5, n), np.nan)
+    hops = np.zeros(n)
+    for k in range(steps):
+        out[k, 0], out[k, 1:4], out[k, 4] = k * h, p, hops
+        p, v, w, hops = _step(p, v, w, hops, h)
+        if (hops > 1).all():
+            break
+    out[:, 1:][np.broadcast_to(out[:, 4:5] > 1, out[:, 1:].shape)] = np.nan
+    return out.transpose(2, 0, 1)
+
+
+def _fly_to(p, v, w, D: float, h: float = FLY_H, t_max: float = FLY_T) -> np.ndarray:
+    """Where flights (_step) from p with velocity v and spin w (n x 3) first reach the plane x = D: rows (t, y, z,
+    hops), nan if never (or after a second hop)."""
+    p, v, w = (np.array(a, float).T.copy() for a in (p, v, w))
+    n = p.shape[1]
+    out = np.full((n, 4), np.nan)
+    hops, live = np.zeros(n), np.ones(n, bool)
+    for k in range(int(round(t_max / h))):
+        p1, v1, w, hops1 = _step(p, v, w, hops.copy(), h)
+        c = live & (p[0] < D) & (p1[0] >= D) & (hops1 < 2)
+        if c.any():
+            f = (D - p[0, c]) / (p1[0, c] - p[0, c])
+            out[c] = np.c_[(k + f) * h, p[1, c] + f * (p1[1, c] - p[1, c]), p[2, c] + f * (p1[2, c] - p[2, c]),
+                           hops1[c]]
+            live &= ~c
+        live &= hops1 < 2
+        if not live.any():
+            break
+        p, v, hops = p1, v1, hops1
+    return out
+
+
+def _cross(F: np.ndarray, D) -> np.ndarray:
+    """Where flights F (_flights) first reach x = D (one per flight, or one for all): rows (t, y, z, hops), nan if
+    never."""
+    D = np.broadcast_to(np.asarray(D, float), (len(F),))
+    X = F[:, :, 1]
+    k = np.argmax(X >= D[:, None], axis=1)
+    r = np.arange(len(F))
+    ok = (X[r, k] >= D) & (k > 0)
+    a, b = F[r, np.maximum(k - 1, 0)], F[r, k]
+    f = ((D - a[:, 1]) / np.where(ok, b[:, 1] - a[:, 1], 1.0))[:, None]
+    c = a + f * (b - a)
+    out = np.c_[c[:, 0], c[:, 2], c[:, 3], b[:, 4]]
+    out[~ok] = np.nan
+    return out
+
+
+def _caught(c: np.ndarray) -> np.ndarray:
+    """Which crossings (_cross rows) a standing receiver takes: within REACH_Y across, AIR_Z high in the air, HOP_Z on
+    the hop."""
+    air, hop = c[:, 3] == 0, c[:, 3] == 1
+    z, y = c[:, 2], np.abs(c[:, 1])
+    return (y <= REACH_Y) & (air & (z >= AIR_Z[0]) & (z <= AIR_Z[1]) | hop & (z >= HOP_Z[0]) & (z <= HOP_Z[1]))
+
+
+_TABLES: dict = {}
+
+
+def _releases(legs: str) -> dict:
+    """The quick throw's calibrated releases on `legs` (QUICK "releases": per physics step from the motion's row 0, the
+    stances' median), those the stances held safely at least QUICK_SHARE of the time, as arrays, with each one's
+    flight from its release point along its own heading ("flight": _flights; cached per table)."""
+    got = _TABLES.get(legs)
+    if got is not None and got[0] is QUICK:
+        return got[1]
+    T = QUICK["releases"][legs]
+    ok = np.asarray(T["share"], float) >= QUICK_SHARE
+    T = {k: np.asarray(v, float)[ok] for k, v in T.items() if k not in ("stances", "turn")}
+    n = len(T["n"])
+    el, az = np.radians(T["el"]), np.radians(T["az"])
+    c, s = np.cos(az), np.sin(az)
+    w = np.c_[c * T["spin"][:, 0] + s * T["spin"][:, 1], -s * T["spin"][:, 0] + c * T["spin"][:, 1], T["spin"][:, 2]]
+    T["flight"] = _flights(np.c_[np.zeros((n, 2)), T["z"]], T["speed"][:, None] * np.c_[np.cos(el), np.zeros(n),
+                                                                                          np.sin(el)], w)
+    _TABLES[legs] = (QUICK, T)
+    return T
+
+
+def _states(T: dict, idx, rot):
+    """Release states of T's rows idx (fractional: interpolated), the robot's frame turned by `rot` (rad) into the
+    throw's: positions, velocities, spins (n x 3), and the speeds, elevations, headings (rad)."""
+    j = np.clip(np.floor(idx).astype(int), 0, len(T["n"]) - 2)
+    f = np.clip(idx - j, 0.0, 1.0)
+
+    def mix(key):
+        A = T[key]
+        return (1 - f) * A[j] + f * A[j + 1] if A.ndim == 1 else (1 - f)[:, None] * A[j] + f[:, None] * A[j + 1]
+    c, s = np.cos(rot), np.sin(rot)
+    x, y, spin = mix("x"), mix("y"), mix("spin")
+    p = np.c_[c * x - s * y, s * x + c * y, mix("z")]
+    w = np.c_[c * spin[:, 0] - s * spin[:, 1], s * spin[:, 0] + c * spin[:, 1], spin[:, 2]]
+    return p, w, mix("speed"), np.radians(mix("el")), np.radians(mix("az")) + rot
+
+
+def _wrap(a: float) -> float:
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+class QuickThrow:
+    """A quick throw on its way (quick_throw). step(k, heading) each control step from its command on (the robot's
+    heading from its IMU) gives what to send then: the throw itself at control step k (`first`: the rows, the gains,
+    the feed-forward, the release), at `aim_k` the closed-loop aim (the rows from there re-sent with the waist's yaw
+    corrected by the turn the walker made since the command: correct), and with `track` every TRACK_EVERY steps on to
+    the release the yaw corrected again by the body's turn since the aim beyond the calibration's own (its "turn"
+    profile); else None. The release at `release_k`; `meet`, the predicted crossing of the receiver's plane (x, y, z
+    world, t s after the command's next step starts, hops 0/1); `p`, the share of the selection's draws caught."""
+
+    def __init__(self, entity, cmd, k: int, lead: int, n: int, heading: float, meet, p, cell, turn=None,
+                 track: bool = False):
+        self.entity, self.k, self.heading0, self.meet, self.p, self.cell = entity, k, heading, meet, p, cell
+        self.cmd = {"entity": entity, **cmd, "open": round((lead * SUB + n) * 0.001, 3)}
+        self.aim_k = k + lead + QUICK["drive_k"]
+        self.release_k = k + 1 + (lead * SUB + n) // SUB
+        self.turn, self.track = turn, track and turn is not None
+        self.aimed = None                               # (heading at the aim, its correction)
+
+    @property
+    def first(self) -> dict:
+        return self.cmd
+
+    def step(self, k: int, heading: float) -> dict | None:
+        """What to send at control step k (class docstring), or None."""
+        if k == self.k:
+            return self.cmd
+        if k == self.aim_k:
+            return self.correct(k, heading)
+        if self.track and self.aimed is not None and self.aim_k < k < self.release_k and \
+                (k - self.aim_k) % TRACK_EVERY == 0:
+            j = min(k - self.aim_k, len(self.turn) - 1)
+            extra = _wrap(heading - self.aimed[0]) - math.radians(self.turn[j])
+            return self._rows(k, self.aimed[1] + extra)
+        return None
+
+    def correct(self, k: int, heading: float) -> dict:
+        """The rows from control step k on re-sent with the waist's yaw corrected by the robot's turn since the command
+        (its heading now, from its IMU), without a release (the first's stands)."""
+        dpsi = _wrap(heading - self.heading0)
+        self.aimed = (heading, dpsi)
+        return self._rows(k, dpsi)
+
+    def _rows(self, k: int, dpsi: float) -> dict:
+        j = max(0, k - self.k)
+        Q = np.asarray(self.cmd["q"], float)[j:].copy()
+        Q[:, 0] -= dpsi
+        return {"type": "joints", "entity": self.entity, "q": Q.tolist(), "qd": self.cmd["qd"][j:],
+                "tau": self.cmd["tau"][j:], "kp": self.cmd["kp"], "kd": self.cmd["kd"]}
+
+
+def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, track: bool | None = None):
+    """The quick throw (a glove quick sling, the throw study's best after fielding: throws_quick.json) by robot i of
+    `team` (its ball in its glove, standing on its walker under open control) at control step k to a receiver standing
+    at `to` (x, y: its pocket over there, AIR_Z / HOP_Z high): of the calibrated releases (_releases, on its legs:
+    "runner" or "falcon", default from its control), each aimed by the waist (its median flight's miss across taken
+    out, at most AIM_MAX), the ones whose median flight a receiver takes (in the air or on one hop: _caught) nearest the
+    middle of its window, flown for the selection's draws (DRAWS: D9's timing scatter, the calibration stances'
+    spread); the one caught most often, then the soonest there. Returns (QuickThrow, None), or (None, why): no
+    calibration, not under open control, the receiver too far off its facing (turn first), or out of reach. track:
+    the aim kept on to the release (QuickThrow; default TRACK)."""
+    if QUICK is None or "releases" not in QUICK:
+        return None, "no quick-throw calibration (throws_quick.json)"
+    arb = team.arbs[i]
+    if not hasattr(arb, "open_kp"):
+        return None, "the quick throw is an open-control joints command"
+    legs = legs or ("runner" if team.control[i][1] is not None else "falcon")
+    T = _releases(legs)
+    if not len(T["n"]):
+        return None, f"no safe release calibrated on {legs}"
+    xy, facing = np.asarray(team.pos(i), float), float(team.heading(i))
+    to = np.asarray(to, float)[:2]
+    bearing, D = math.atan2(to[1] - xy[1], to[0] - xy[0]), float(np.linalg.norm(to - xy))
+    az0 = np.radians(T["az"])
+    yaw = (bearing - facing - az0 + math.pi) % (2 * math.pi) - math.pi
+    rows = np.arange(len(T["n"]))
+    for _ in range(3):                                   # the aim: the median flight's miss across taken out
+        rot = facing + yaw - bearing
+        px, py = np.cos(rot) * T["x"] - np.sin(rot) * T["y"], np.sin(rot) * T["x"] + np.cos(rot) * T["y"]
+        phi = rot + az0                                  # the flight's heading in the throw's frame
+        own = np.maximum(D - px, 0.1) / np.maximum(np.cos(phi), 0.2)
+        c = _cross(T["flight"], own)                     # in its own frame at that range
+        yaw = yaw - (np.arctan2(py + np.nan_to_num(c[:, 1]) * np.cos(phi), D - px) + phi)
+    c = _cross(T["flight"], own)
+    good = (np.abs(yaw) <= AIM_MAX) & ~np.isnan(c[:, 0])
+    if not good.any():
+        return None, (f"no release reaches {D:.1f} m within the waist's aim ({AIM_MAX} rad): turn towards the "
+                      f"receiver ({math.degrees((bearing - facing + math.pi) % (2 * math.pi) - math.pi):.0f} deg "
+                      "off the facing)")
+    mid = np.where(c[:, 3] == 0, sum(AIR_Z) / 2, sum(HOP_Z) / 2)
+    rank = np.where(good & _caught(np.c_[c[:, :1], np.zeros(len(c)), c[:, 2:]]), np.abs(c[:, 2] - mid), np.inf)
+    top = [int(j) for j in np.argsort(rank)[:6] if np.isfinite(rank[j])]
+    if not top:
+        return None, f"no release a receiver {D:.1f} m away takes (in the air or on one hop)"
+    m = len(DRAWS)
+    J = np.repeat(top, m)
+    spacing = np.gradient(T["n"]) if len(T["n"]) > 1 else np.ones(1)
+    idx = np.clip(J + np.tile(DRAWS[:, 0], len(top)) * hands.SIGMA_T / 0.001 / np.maximum(spacing[J], 1.0), 0,
+                  len(rows) - 1)
+    rot = facing + yaw[J] - bearing
+    p, w, sp, el, az = _states(T, idx, rot)
+    E = np.tile(DRAWS, (len(top), 1))
+    el, az = el + np.radians(T["sig_el"][J]) * E[:, 1], az + np.radians(T["sig_az"][J]) * E[:, 2]
+    sp = sp * (1.0 + T["sig_v"][J] * E[:, 3])
+    v = sp[:, None] * np.c_[np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)]
+    share = _caught(_fly_to(p, v, w, D)).reshape(len(top), m).mean(axis=1)
+    arrive = T["n"][top] * 0.001 + c[top, 0]
+    b = max(range(len(top)), key=lambda q: (round(float(share[q]) / 0.02), -arrive[q]))
+    j = top[b]
+    cmd, lead = quick_command(arb, arb.target()[12:29], float(yaw[j]))
+    cb, sb = math.cos(bearing), math.sin(bearing)
+    meet = (float(xy[0] + D * cb), float(xy[1] + D * sb), float(c[j, 2]),
+            round(float((lead * SUB + T["n"][j]) * 0.001 + c[j, 0]), 3), int(c[j, 3]))
+    return QuickThrow(entity, cmd, k, lead, int(T["n"][j]), facing, meet, float(share[b]),
+                      {"legs": legs, "n": int(T["n"][j]), "yaw": round(float(yaw[j]), 4),
+                       "speed": float(T["speed"][j]), "elevation": float(T["el"][j]), "D": round(D, 3)},
+                      QUICK["releases"][legs].get("turn"), TRACK if track is None else track), None

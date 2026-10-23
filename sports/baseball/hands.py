@@ -12,22 +12,24 @@
   at any time but the catch's SETTLE_S.
 - The transfer: a ball held in the glove goes to the throwing hand once its palm's hold point comes within
   TRANSFER_R of it (the hand reaching into the pocket), settling into the hand as a catch does.
-- Release: the holder lets go at a scheduled physics step (the throwing hand opens, or the glove turns the ball out of
-  its opening) with the hand's or the glove's velocity and spin (a weld, so the ball turns with it), its direction
-  scattered (D9: SCATTER, more for a faster ball); a ball in the hand slips out when the fingers would have to hold it
+- Release: the holder lets go at a scheduled instant (the throwing hand opens, or the glove turns the ball out of
+  its opening) off by the release's timing scatter (D9: delta ~ N(0, SIGMA_T), one standard normal draw per release),
+  the ball leaving with the hand's or the glove's state at that instant (its position, velocity and spin interpolated
+  within the physics step, then flown freely to the step's end); for CLEAR_S after it the ball meets neither the glove
+  nor the hands of the robot that let it go; a ball in the hand slips out when the fingers would have to hold it
   with more than SLIP_N (basketball's Dex3-1 estimate): the force the hand puts on the ball, less what presses it into
   the palm (the palm bears that).
 The holds are weld equalities ball <-> wrist link (scene.py: <p>glove_ball, <p>hand_ball), inactive unless held.
 """
 from __future__ import annotations
 
-import math
 
 import mujoco
 import numpy as np
 
 import ball as BL
 import robots as R
+from scene import BALL
 
 EXCLUDE_S = 0.2                                  # s: a robot's glove ignores the ball it has just let go
 SETTLE_S = 0.2                                   # s: a caught ball is drawn into the pocket (its impact absorbed:
@@ -48,12 +50,14 @@ SLIP_N = 30.0                                    # N: the throwing hand's hold (
 HOLD_GAP = 0.005                                 # m: a held ball's surface off the palm
 SOFT, HARD = 0.02, 0.004                         # s: the welds' time constant (solref, critically damped) at a
                                                  # catch, stiffening to the hold's over its settling
-SCATTER = 0.2                                    # deg per m/s: an opening's scatter (D9): the sigma of the ball's
-                                                 # elevation and heading, each, per m/s of its speed (an estimate:
-                                                 # speed against control; 0.32 from the 4 m rubber, 0.2 from the
-                                                 # 6.5 m one: a strike share at the zone's middle about MLB's)
-CLEAR_S = 0.02                                   # s: the scatter turns the ball this long after the opening, once it
-                                                 # has left the hand (turned at once, it would brush the fingers)
+SIGMA_T = 0.0015                                 # s: a release's timing scatter (D9): the hand or the glove lets go
+                                                 # N(0, SIGMA_T) off its scheduled instant (a robot's release-timing
+                                                 # jitter; the platform's pitcher's strikes at the zone's middle 0.57
+                                                 # / 0.66 / 0.59 at 8 / 9.25 / 10.5 m/s, about MLB's: b9.py scatter)
+CLEAR_S = 0.1                                    # s: after a release the ball meets neither the glove nor the hands
+                                                 # of the robot that let it go (the glove's follow-through met it
+                                                 # within 40 ms and pushed it up to +1.2 m/s: the throw study)
+G = np.array([0.0, 0.0, -9.81])
 
 
 def hold_point(side: str) -> np.ndarray:
@@ -61,16 +65,6 @@ def hold_point(side: str) -> np.ndarray:
     if side == "glove":
         return np.array(R.GLOVE["pocket"], float)
     return np.array(R.PALM, float) + np.array([0.0, R.PALM_N["right"] * (BL.RADIUS + HOLD_GAP), 0.0])
-
-
-def scattered(v: np.ndarray, error) -> np.ndarray:
-    """v with its elevation and heading moved by error[0], error[1] times SCATTER x its speed (deg)."""
-    s = float(np.linalg.norm(v))
-    if s < 1e-9:
-        return v
-    de, da = np.radians(SCATTER * s * np.asarray(error, float))
-    e, a = math.asin(np.clip(v[2] / s, -1.0, 1.0)) + de, math.atan2(v[1], v[0]) + da
-    return s * np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])
 
 
 class Hands:
@@ -86,7 +80,18 @@ class Hands:
         self.glove = {m.geom(f"{R.prefix(i)}{g}").id: i for i in self.fielders for g in R.GLOVE_GEOMS}
         self.ball_geom = m.geom("ball").id
         self.ball = m.body("ball").id
+        self.qadr = m.jnt_qposadr[m.body_jntadr[self.ball]]
+        self.vadr = m.jnt_dofadr[m.body_jntadr[self.ball]]
+        self.clear_geoms = {i: [g for g in range(m.ngeom) if m.geom_conaffinity[g] & BALL and
+                                any(self._under(m.geom_bodyid[g], self.wrist[(i, s)]) for s in ("glove", "hand"))]
+                            for i in self.fielders}     # its glove's and both hands' geoms that meet the ball
+        self.affinity = m.geom_conaffinity.copy()
         self.reset()
+
+    def _under(self, b: int, root: int) -> bool:
+        while b not in (0, root):
+            b = self.m.body_parentid[b]
+        return b == root
 
     def reset(self):
         for e in self.eq.values():
@@ -94,8 +99,10 @@ class Hands:
         self.holder = None                       # (robot, "glove" | "hand") or None
         self.settle = None                       # (physics step it ends, start relpose position, its s) settling
         self.excluded: dict[int, int] = {}       # robot -> physics step its glove takes the ball again
-        self.release_at = None                   # (robot, physics step it lets go, its scatter)
-        self.scatter_at = None                   # (physics step, scatter) of the last opening's turn of the ball
+        self._clear(None)
+        self.release_at = None                   # (robot, the instant it lets go: physics steps, fractional)
+        self.clear = None                        # (robot, physics step) its glove and hands meet the ball again
+        self.last = None                         # (physics step, the ball's state then: _state) the step before
         self.released = None                     # (robot, physics step, velocity) of the last release
         self.glove_load: list[float] = []        # the glove's last GLOVE_WINDOW loads (N)
         self.entered: dict[int, bool] = {}       # robot -> the ball within its CAPTURE_R: entered slow enough?
@@ -139,18 +146,47 @@ class Hands:
         d.qvel[v + 3:v + 6] = d.xmat[b].reshape(3, 3).T @ vel[:3]       # a free joint's spin: in its own frame
         self._weld(key, hold_point(side), np.array([1.0, 0.0, 0.0, 0.0]), HARD)
         self.settle = None
+        self.last = None
 
-    def let_go(self, step: int, how: str = "open", error=(0.0, 0.0)) -> dict | None:
-        """The holding hand opens (or the ball slips, or the robot falls): the ball flies with the hand's motion; an
-        opening's direction scattered by `error` (two standard normal draws: elevation, heading; SCATTER) CLEAR_S
-        later."""
+    def _state(self) -> np.ndarray:
+        """The ball's position, linear velocity and spin now (its free joint's)."""
+        d = self.d
+        return np.r_[d.qpos[self.qadr:self.qadr + 3], d.qvel[self.vadr:self.vadr + 6]]
+
+    def _clear(self, i):
+        """Robot i's glove and hands meet the ball no more (i None: every robot's meet it again)."""
+        m = self.m
+        if i is None:
+            m.geom_conaffinity[:] = self.affinity
+            gs = [g for v in self.clear_geoms.values() for g in v]
+        else:
+            gs = self.clear_geoms[i]
+            m.geom_conaffinity[gs] = self.affinity[gs] & ~BALL
+        for b in {int(m.geom_bodyid[g]) for g in gs}:   # the broad phase's bodies' bits (scene.contact_bits)
+            a = m.body_geomadr[b]
+            m.body_conaffinity[b] = np.bitwise_or.reduce(m.geom_conaffinity[a:a + m.body_geomnum[b]], initial=0)
+
+    def let_go(self, step: int, how: str = "open", at: float | None = None) -> dict | None:
+        """The holding hand opens (or the ball slips, or the robot falls): the ball flies with the hand's motion. An
+        opening (how "open") at the instant `at` (physics steps, within the last one: the timing scatter's) leaves with
+        the held ball's state then (interpolated from the step before, flown freely to now), and its robot's glove and
+        hands meet the ball again CLEAR_S later."""
         if self.holder is None:
             return None
         i, side = self.holder
         self.d.eq_active[self.eq[self.holder]] = 0
         self.holder = self.settle = self.release_at = None
         self.excluded[i] = step + round(EXCLUDE_S / self.h)
-        self.scatter_at = (step + round(CLEAR_S / self.h), tuple(error)) if any(error) else None
+        if at is not None and self.last is not None and self.last[0] == step - 1 and step - 1 < at < step:
+            f, dt = at - (step - 1), (step - at) * self.h
+            x = self.last[1] + f * (self._state() - self.last[1])
+            d = self.d
+            d.qpos[self.qadr:self.qadr + 3] = x[:3] + dt * x[3:6] + 0.5 * dt * dt * G
+            d.qvel[self.vadr:self.vadr + 3] = x[3:6] + dt * G
+            d.qvel[self.vadr + 3:self.vadr + 6] = x[6:9]
+        if how == "open":
+            self._clear(i)
+            self.clear = (i, step + round(CLEAR_S / self.h))
         v = self.ball_vel()
         self.released = (i, step, v)
         return {"robot": i, "side": side, "how": how, "speed": round(float(np.linalg.norm(v)), 3)}
@@ -160,26 +196,26 @@ class Hands:
         v = self.m.jnt_dofadr[self.m.body_jntadr[self.ball]]
         return self.d.qvel[v:v + 3].copy()
 
-    def schedule_release(self, i: int, step: int, error=(0.0, 0.0)):
+    def schedule_release(self, i: int, step: int, error: float = 0.0):
         """Robot i lets the ball go at physics step `step` (a plan's `open`: its throwing hand opens, or its glove turns
-        the ball out), its direction scattered by `error` (let_go); if it does not hold it then, nothing happens."""
-        self.release_at = (i, step, error)
+        the ball out) off by `error` x SIGMA_T (error: a standard normal draw, D9); if it does not hold it then,
+        nothing happens."""
+        self.release_at = (i, step + round(float(error) * SIGMA_T / self.h, 9))   # (no rounding's 1e-16 of a step)
 
     # ------------------------------------------------------------------ each physics step
     def after_step(self, step: int, fallen) -> list[dict]:
         """After a physics step: a due release, the settling hold hardens, a held ball slips, spills or goes to the
         throwing hand, a free ball is caught. fallen(i) -> bool. Returns the events."""
         events = []
-        if self.scatter_at is not None and step >= self.scatter_at[0]:
-            if self.holder is None:
-                dof = self.m.jnt_dofadr[self.m.body_jntadr[self.ball]]
-                self.d.qvel[dof:dof + 3] = scattered(self.ball_vel(), self.scatter_at[1])
-            self.scatter_at = None
+        if self.clear is not None and step >= self.clear[1]:
+            self._clear(None)
+            self.clear = None
         if self.release_at is not None and step >= self.release_at[1]:
-            i, _, error = self.release_at
+            i, at = self.release_at
             if self.holder is not None and self.holder[0] == i:
-                events.append({"ev": "release", **self.let_go(step, error=error)})
+                events.append({"ev": "release", **self.let_go(step, at=at)})
             self.release_at = None
+        self.last = (step, self._state())
         if self.settle is not None:
             end, start, seconds = self.settle
             e = self.eq[self.holder]
@@ -275,4 +311,5 @@ class Hands:
     def memory(self) -> list:
         """The holds' state for a state hash."""
         return [self.holder, None if self.settle is None else self.settle[0], sorted(self.excluded.items()),
-                self.release_at, self.scatter_at, [round(x, 4) for x in self.glove_load], sorted(self.entered.items())]
+                self.release_at, self.clear, [round(x, 4) for x in self.glove_load], sorted(self.entered.items()),
+                None if self.last is None else [self.last[0], *np.round(self.last[1], 6).tolist()]]

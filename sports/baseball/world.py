@@ -130,7 +130,7 @@ class World:
         self.placed = {}                         # robot -> (x, y, yaw) it was last placed at (place)
         self.fell: dict[int, int] = {}           # robot -> physics step it fell
         self.events: list[dict] = []             # this control step's events
-        self.pending_release: dict = {}   # robot -> (physics steps after its walk_plan's rows start, scatter)
+        self.pending_release: dict = {}   # robot -> (physics steps after its walk_plan's rows start, timing draw)
 
     # ------------------------------------------------------------------ setting up (frozen time)
     def _geom_kinds(self) -> np.ndarray:
@@ -413,11 +413,11 @@ class World:
         st["fallen"] = self.fallen(i)
         return st
 
-    def command(self, i: int, cmd: dict, k: int, error=lambda: (0.0, 0.0)) -> str | None:
+    def command(self, i: int, cmd: dict, k: int, error=lambda: 0.0) -> str | None:
         """Robot i's low-level command at control step k (the platform's reach: the high level's and the scripted
         team's, never a robot under open robot control; the arbiter's walk, plan, release, walk_plan; open control's
-        joints; a plan's, walk_plan's or joints' `open`: its release that long after row 0, its scatter error() drawn
-        then, D9): None, or why it was refused."""
+        joints; a plan's, walk_plan's or joints' `open`: its release that long after row 0, its timing scatter's draw
+        error() drawn then, D9): None, or why it was refused."""
         if cmd["type"] == "reach":
             if self.is_open(i):
                 return "reach is the platform's IK (fielding.Reacher): no skill under open robot control"
@@ -433,10 +433,10 @@ class World:
             self.release_after(i, n, None if cmd.get("wait") else cmd.get("k0", k), error())
         return why
 
-    def release_after(self, i: int, n: int, k_row0: int | None = None, error=(0.0, 0.0)):
+    def release_after(self, i: int, n: int, k_row0: int | None = None, error: float = 0.0):
         """Robot i lets the ball go n physics steps after control step k_row0 begins (a plan's row 0), or (None)
-        after its next walk_plan's rows start (a throw that waits for the robot to face); its scatter `error`
-        (hands.Hands.let_go)."""
+        after its next walk_plan's rows start (a throw that waits for the robot to face), off by its timing scatter's
+        draw `error` (hands.Hands.schedule_release)."""
         if k_row0 is None:
             self.pending_release[i] = (n, error)
         else:

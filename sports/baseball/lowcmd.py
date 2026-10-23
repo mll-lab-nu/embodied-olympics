@@ -49,7 +49,7 @@ def schema(entities, open_control: bool = False) -> dict:
             "k0": {"type": "integer", "doc": "optional: the control step of row 0 (rows of steps past are skipped)"},
             "open": {"type": "number", "unit": "s",
                      "doc": "optional: the robot lets the ball go this long after row 0 starts (its throwing hand "
-                            "opens, or its glove turns it out; 1 ms resolution; the ball's direction "
+                            "opens, or its glove turns it out; 1 ms resolution; its timing "
                             "scattered, D9): a throw"}}
     v = {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
          "doc": "the walking policy's velocity command [vx forward, vy left, wz] in the robot's frame"}
@@ -63,7 +63,7 @@ def schema(entities, open_control: bool = False) -> dict:
                                                                   "caps, /spec open_control pd kd_max)"},
                          "open": {**plan["open"], "doc": "optional: the robot lets the ball go this long after the "
                                                          "next control step starts (its throwing hand opens, or its "
-                                                         "glove turns it out; 1 ms resolution; the direction "
+                                                         "glove turns it out; 1 ms resolution; its timing "
                                                          "scattered, D9)"}}}
     return (joints if open_control else {}) | {
             "walk": {"entity": ent, "v": {**v, "doc": v["doc"] + ", held until replaced; the legs go (back) to "

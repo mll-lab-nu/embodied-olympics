@@ -2,23 +2,24 @@
 scaled to the G1 by time ratios: deviation D1). Pure constants and geometry.
 
 Frame: the origin on the ground at home plate's back point (its apex), +x from home towards second base (centre
-field), +y towards third base, z up. The base path is set by the time ratio of a runner's trip to first and a routine
-ground ball's defence (Little League's, at the G1's safe 2.0 m/s); the pitching distance by Little League's flight time
-(the same time: the same drop under gravity); the backstop scaled with the base path; the plate, the batter's box,
-the bases and the strike zone keep their size (they are about the body, not the speed). Flat ground (no mound).
+field), +y towards third base, z up. The base path is set by the throw: the defence's longest routine throw, the
+catcher's to second (1.414 x the base path), stays catchable with one hop under the release-timing scatter (D1, D9);
+the pitching distance by Little League's flight time (the same time: the same drop under gravity); the backstop kept
+at 5 m; the plate, the batter's box, the bases and the strike zone keep their size (they are about the body, not the
+speed). Flat ground (no mound).
 """
 from __future__ import annotations
 
 import math
 
 LL_BASE, LL_PITCH = 18.288, 14.021              # m: Little League Majors' base path (60 ft) and pitching distance (46 ft)
-BASE = 12.0                                     # m: home to first, first to second, ... (the bases' back corners; the
-                                                # runner's time to first over a routine ground ball's defence time as
-                                                # Little League's, about 1.25, at 2.0 m/s: D1)
-SCALE = BASE / LL_BASE                          # the diamond's scale (0.656)
+BASE = 10.0                                     # m: home to first, first to second, ... (the bases' back corners; set
+                                                # by the throw, D1: the catcher's to second, 1.414 x BASE, caught 90 %
+                                                # with one hop up to 14.5 m under D9's 1.5 ms timing scatter)
+SCALE = BASE / LL_BASE                          # the diamond's scale (0.547)
 PITCH = 6.5                                     # m: the pitcher's plate's front edge to the plate's apex (D1: Little
                                                 # League's flight time, 14.02 m at about 22 m/s, 0.64 s, at the G1's
-                                                # 10 m/s; not the scale: 46 ft x SCALE = 9.2 m)
+                                                # 10 m/s; not the scale: 46 ft x SCALE = 7.7 m)
 RUBBER = (0.61, 0.15)                           # m: the pitcher's plate, wide x deep (OBR 2.02: 24 x 6 in), flat ground
 PLATE_W = 0.432                                 # m: home plate's front edge (OBR 2.02: 17 in)
 PLATE_FRONT = 0.431                             # m: the apex to the front edge (8.5 in + the 12 in sides' run)
@@ -27,7 +28,8 @@ FENCE = 25.0                                    # m: the outfield fence's radius
                                                 # leaves at about 20 m/s and carries about 25 m: a start, to be tuned
                                                 # to Little League's share of home runs, D1)
 FENCE_H = 1.0                                   # m: its height
-BACKSTOP = -5.0                                 # m: the backstop net's x (Little League about 25 ft x SCALE)
+BACKSTOP = -5.0                                 # m: the backstop net's x (Little League about 25 ft; x 0.656, the
+                                                # first 12 m diamond's scale, kept: the catcher's room for a loose ball)
 BACKSTOP_H = 2.5
 NET_HALF = 3.0                                  # m: the net's half width (scene.py; scenery.NET_HALF draws the stands
                                                 # beside it)

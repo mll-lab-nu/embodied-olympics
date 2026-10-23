@@ -15,7 +15,8 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "4.1.0"                            # 4.1.0: the field's geometry (sim/field.py; robot_sim's places from it);
+version = "4.2.0"                            # 4.2.0: the bases 10 m apart (sim/field.py), D9 the release's timing;
+                                             # 4.1.0: the field's geometry (sim/field.py; robot_sim's places from it);
                                              # 4.0.0 (baseball-g1-4): your gains within the caps and feed-forward
                                              # torques (joints / plan kp, kd, tau); FALCON on the legs (AGILE and
                                              # Unitree's policy out of the seat); robot_sim's catcher place, FOOT_Z
@@ -37,7 +38,7 @@ name = "joint_interface"
 kind = "interface"
 api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, tau, kp, kd, open}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits; kp / kd one number or one per joint within the caps (refused beyond), default the platform's; tau fed forward (clipped to the effort); with walk the legs go to FALCON at once; open: the hand lets the ball go that long after the next step starts",
        "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; at most 0.8 / 0.5 m/s, 1.0 rad/s, rate-limited); the legs go to FALCON at once",
-       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter's plan (its refusal checks; kp / kd within the caps, default the platform's); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 1 ms resolution; the direction scattered 20 ms later, D9)",
+       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter's plan (its refusal checks; kp / kd within the caps, default the platform's); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 1 ms resolution; its timing scattered, N(0, 1.5 ms), D9)",
        "act release {entity, group, k0}: legs back to FALCON (a walk of 0), waist / arms held by the body",
        "act walk_plan {entity, v (held, or rows of it) or goal [x, y, speed] with face, hold_face, wait (the world walks the robot there with FALCON: its navigation); optionally an upper-body part: groups (some of waist, arms), q, qd, tau, kp, kd, k0, open}",
        "act drop_bat {entity, k0}: the batter's hands let the bat go",
@@ -99,7 +100,7 @@ name = "sim_field"
 kind = "library"
 file = "/opt/ro/sim/field.py"
 source = "field.py"
-sha256 = "0f1b392e495f7dcb6debd5ae02d6e2541414c0f9a845e573afb73eaeda6465cf"
+sha256 = "2bdce84c8241e911bbbc7f22a2d4fa3e40027fc5f96edab7e36d001498fe2b6c"
 version = "1.0.0"
 api = ["the field's geometry (/spec field, constants only, no simulator): BASE (the base path), base_xy(b), PITCH, MOUND, CATCHER, BATTER_SPOT, the plate and the strike zone (ZONE_X, ZONE_LO, ZONE_HI, ZONE_HALF, in_zone), the boxes, FENCE, BACKSTOP, fair(x, y), station_problem(x, y), default_stations(), infield(x, y)"]
 

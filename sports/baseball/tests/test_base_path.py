@@ -36,12 +36,12 @@ def positions() -> dict:
 def test_the_base_path_is_one_parameter(monkeypatch):
     now = positions()
     try:
-        monkeypatch.setattr(F, "BASE", 10.0)
+        monkeypatch.setattr(F, "BASE", 12.0)
         moved = positions()
     finally:
         monkeypatch.undo()
-    assert positions() == now                                   # restored: robot_sim reloaded at 12 m again
-    r, k = 10.0 / math.sqrt(2), F.BAG / math.sqrt(2)
+    assert positions() == now                                   # restored: robot_sim reloaded at 10 m again
+    r, k = 12.0 / math.sqrt(2), F.BAG / math.sqrt(2)
     assert moved["bases"] == [(r, -r + k), (2 * r, 0.0), (r, r - k)]
     assert all(a != b for a, b in zip(moved["stations"], now["stations"]))
     assert not any(F.station_problem(*p) for p in moved["stations"])       # still where a fielder may stand

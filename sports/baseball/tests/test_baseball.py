@@ -23,6 +23,7 @@ import fielding  # noqa: E402
 import hands  # noqa: E402
 import referee  # noqa: E402
 import robots as R  # noqa: E402
+import scene  # noqa: E402
 import rules  # noqa: E402
 import scripted  # noqa: E402
 import skills  # noqa: E402
@@ -600,13 +601,97 @@ def test_b9_feasible():
     assert pitches >= b9.PITCH_MIN and swings >= b9.SWING_MIN, (pitches, swings)
 
 
-def test_scatter_trades_speed_for_control():
-    """D9: at the zone's middle a match's pitches are strikes about as often as a major-league pitcher's, and the
-    fastest less often than the slowest."""
+def _released(base, ms: float):
+    """A pitch (b9's pitcher, the zone's middle at 9.25 m/s) released `ms` off its instant: (the release's physics
+    step, the ball's state at each physics step from 2 before the scheduled one: position and velocity)."""
+    w = base.copy()
+    team, i = w.team, R.PITCHER
+    el, az, c, _ = throwing.aim_pitch(9.25, (0.0, 0.53), team.pos(i), team.heading(i))
+    (plan, n, _), _ = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, team.arbs[i],
+                                    team.arbs[i].target()[12:29], throwing.TABLES["hand"])
+    for cmd in throwing.commands(team, i, plan):
+        team.command(i, cmd)
+    w.release_after(i, n, plan["k0"], ms / (1000.0 * hands.SIGMA_T))
+    at = w.step_n + (plan["k0"] - team.k) * 10 + n
+    states, rel = {}, []
+    while not rel or w.step_n < rel[0] + 2:
+        rel += [e["n"] for e in w.step(lambda k: states.__setitem__(k, (w.ball_pos(), w.ball_vel()))
+                                       if k >= at - 2 else None) if e["ev"] == "release"]
+    return at, rel[0], states, w
+
+
+def test_release_timing_scatter():
+    """D9: a release comes off its instant by its draw x hands.SIGMA_T, the ball leaving with the held ball's state at
+    that instant (interpolated within the physics step, then flown freely to its end); the releasing robot's glove and
+    hands meet the ball again only hands.CLEAR_S later; at the zone's middle a match's pitches are strikes about as
+    often as a major-league pitcher's (0.63) at every pitching speed."""
+    base = b9.setup()
+    at, n0, S0, _ = _released(base, 0.0)
+    _, n1, S1, w = _released(base, 1.0)                     # 1 ms late: still held at `at`, let go a step later
+    _, nh, Sh, _ = _released(base, 0.4)
+    assert (n0, n1, nh) == (at, at + 1, at + 1)
+    assert np.allclose(S0[at][1], S1[at][1]) and not np.allclose(S0[at + 1][1], S1[at + 1][1])
+    dt = 0.6e-3                                             # released at at + 0.4: 0.6 ms of free flight to at + 1
+    v = S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]) + dt * hands.G
+    p = S1[at][0] + 0.4 * (S1[at + 1][0] - S1[at][0]) + dt * (S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]))
+    assert np.allclose(Sh[at + 1][1], v, atol=1e-9) and np.allclose(Sh[at + 1][0], p + 0.5 * dt * dt * hands.G,
+                                                                    atol=1e-9)
+    gs = w.hands.clear_geoms[R.PITCHER]
+    assert gs and not any(w.model.geom_conaffinity[gs] & scene.BALL)          # just after the release: cleared
+    for _ in range(int(round(hands.CLEAR_S / DT))):
+        w.step()
+    assert all(w.model.geom_conaffinity[gs] & scene.BALL)
     rates = b9.strike_rates()
     overall = sum(rates.values()) / len(rates)
-    assert b9.STRIKES[0] <= overall <= b9.STRIKES[1], rates
-    assert rates[max(rates)] < rates[min(rates)], rates
+    assert b9.STRIKES[0] <= overall <= b9.STRIKES[1] and all(0.5 <= r <= 0.75 for r in rates.values()), rates
+
+
+def test_quick_throw_reaches_a_receiver_on_the_hop():
+    """throwing.quick_throw (the glove quick sling after fielding): the selection's flights hop as the world's ball
+    does (HOP_FIT: at 14 m within 0.1 m and 0.03 s); a fielder on FALCON throws to a receiver 12 m away (its plan's
+    step: the throw, the closed-loop aim at aim_k, nothing else), the ball let go at release_k, through the receiver's
+    reach (throwing._caught) where the plan predicted it (within 0.3 m)."""
+    w = World(2, looks=False)
+    w.place(R.BATTER, -20.0, 15.0, 0.0)
+    w.place(R.PITCHER, -20.0, -15.0, 0.0)
+    w.settle()
+    p, v, spin = np.array([0.0, 0.0, 0.9]), 10.4 * np.array([math.cos(0.63), 0.0, math.sin(0.63)]), (0.0, -18.0, -16.0)
+    w.put_ball(p, v, spin)
+    P = []
+    for _ in range(230):
+        w.step(lambda n: P.append(w.ball_pos().copy()))
+    P = np.array(P)
+    j = int(np.argmax(P[:, 0] >= 14.0))
+    c = throwing._cross(throwing._flights(p[None], v[None], np.array(spin)[None]), 14.0)[0]
+    assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * 0.001) < 0.03, (c, j, P[j])
+    w = World(2, looks=False)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.set_control(R.PITCHER, True, None)
+    w.place(R.PITCHER, 2.0, 0.0, 0.0, upper=R.READY[R.PITCHER], stand=False)
+    w.settle()
+    w.hands.give(R.PITCHER, "glove")
+    for _ in range(60):
+        w.step()
+    team = w.team
+    to = np.array([14.0, 0.0])
+    qt, why = throwing.quick_throw(team, R.PITCHER, "pitcher", to, team.k)
+    assert why is None and qt.p >= 0.8 and qt.cell["legs"] == "falcon", (why, qt and qt.p)
+    sent, released, prev, cross = [], None, None, None
+    for _ in range(320):
+        c = qt.step(team.k, team.heading(R.PITCHER))
+        if c is not None:
+            sent.append(team.k)
+            assert w.command(R.PITCHER, c, team.k) is None
+        ev = w.step()
+        if any(e["ev"] == "release" for e in ev):
+            released = team.k
+        b = w.ball_pos()
+        if released is not None and prev is not None and prev[0] < to[0] <= b[0] and cross is None:
+            f = (to[0] - prev[0]) / (b[0] - prev[0])
+            cross = prev + f * (b - prev)
+        prev = b
+    assert sent == [qt.k, qt.aim_k] and released == qt.release_k, (sent, released, qt.k, qt.aim_k, qt.release_k)
+    assert cross is not None and abs(cross[1]) <= throwing.REACH_Y and abs(cross[2] - qt.meet[2]) < 0.3, cross
 
 
 def test_glove_catches_into_its_opening_and_hands_over():

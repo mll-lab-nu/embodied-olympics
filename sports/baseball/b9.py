@@ -5,8 +5,9 @@ the platform's calibrations, without the match's execution scatter) on the platf
   share of strikes (`pitch_share`, at least PITCH_MIN);
 - swings: a batter swings at machine pitches over the zone where and when the ball comes (the true flight), searching
   the platform's swings: the share it hits fair (`swing_share`, at least SWING_MIN).
-And the match's scatter (D9) against the same pitcher at the zone's middle: the expected share of strikes per speed
-(`strike_rates`): within STRIKES overall, fewer at the fastest speed than at the slowest (speed against control).
+And the match's scatter (D9: the release's timing) against the same pitcher at the zone's middle: the expected share
+of strikes per speed (`strike_rates`): within STRIKES overall, fewer at the fastest speed than at the slowest (speed
+against control).
 The fielding (reported, `fielding`), each on the platform's acts by a fielder at its station in a match:
 - catch: a throw at a point of the standing glove's reach, the glove there first (`catch_share`);
 - scoop: a ball at rest on the ground by the glove side, the fielder crouching (`scoop_share`);
@@ -27,6 +28,7 @@ import numpy as np
 import ball as BL
 import batting
 import field as F
+import hands
 import robots as R
 import throwing
 from world import FENCE, GROUND, NET
@@ -60,9 +62,10 @@ def setup(n: int = 2) -> World:
     return w
 
 
-def pitch(w: World, speed: float, target, error=(0.0, 0.0), steps: int = 400) -> dict:
+def pitch(w: World, speed: float, target, error: float = 0.0, steps: int = 400) -> dict:
     """One pitch in world w (the pitcher holding the ball on the mound): aimed (aim), thrown (throwing.plan), its
-    release scattered by `error` (D9: hands.Hands.let_go); returns where it crossed the zone's plane (None: never)."""
+    release off by `error` x hands.SIGMA_T (D9: hands.Hands.schedule_release); returns where it crossed the zone's
+    plane (None: never)."""
     team, i = w.team, R.PITCHER
     arb = team.arbs[i]
     el, az, c, miss = throwing.aim_pitch(speed, target, team.pos(i), team.heading(i))
@@ -148,7 +151,7 @@ def _try(w: World, height: float, y: float, t: float, steps: int = 120) -> dict 
     return None
 
 
-def at_bat(w: World, speed: float, target, error=(0.0, 0.0), steps: int = 1200) -> dict:
+def at_bat(w: World, speed: float, target, error: float = 0.0, steps: int = 1200) -> dict:
     """A pitch and the upper-bound batter's swing at it, judged by the umpire (referee.Play) until its decision."""
     team, i = w.team, R.PITCHER
     arb = team.arbs[i]
@@ -275,20 +278,32 @@ def pitch_share() -> tuple[float, list]:
     return sum(bool(r.get("strike")) for r in out) / len(out), out
 
 
+OFFSETS_MS = np.arange(-8.0, 8.01, 1.0)        # ms: the releases' timing errors flown (strike_rates: +-5.3 sigma)
+
+
+def strike_curve(base: World, speed: float, target) -> np.ndarray:
+    """Where pitches at `speed` aimed at `target` cross the zone's plane (y, z; nan: never) with their release
+    OFFSETS_MS off (D9's timing error; the release interpolated within the physics step, so the crossing moves
+    smoothly with it)."""
+    out = []
+    for ms in OFFSETS_MS:
+        r = pitch(base.copy(), speed, target, ms / (1000.0 * hands.SIGMA_T))
+        out.append((r["y"], r["z"]) if "y" in r else (np.nan, np.nan))
+    return np.array(out)
+
+
 def strike_rates(draws: int = 20000, seed: int = 0) -> dict:
-    """The match's expected share of strikes at the zone's middle per speed of SPEEDS: the pitch's crossing is linear
-    in the scatter's two draws (D9; measured: within 2 mm), so three pitches (unscattered, one sigma up, one sigma
-    across) give it for `draws` draws."""
+    """The match's expected share of strikes at the zone's middle per speed of SPEEDS: each pitch's crossing at its
+    release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T)."""
     base = setup()
     mid = (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI))
-    E = np.random.default_rng(seed).normal(size=(draws, 2))
+    t = np.clip(np.random.default_rng(seed).normal(size=draws) * 1000.0 * hands.SIGMA_T, OFFSETS_MS[0], OFFSETS_MS[-1])
     out = {}
     for s in SPEEDS:
-        p0, pe, pa = (np.array([r["y"], r["z"]]) for r in (pitch(base.copy(), s, mid, e)
-                                                          for e in ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))))
-        P = p0 + E[:, :1] * (pe - p0) + E[:, 1:] * (pa - p0)
-        out[s] = float(np.mean((np.abs(P[:, 0]) <= F.ZONE_HALF + BL.RADIUS) & (P[:, 1] >= F.ZONE_LO - BL.RADIUS) &
-                               (P[:, 1] <= F.ZONE_HI + BL.RADIUS)))
+        C = strike_curve(base, s, mid)
+        y, z = np.interp(t, OFFSETS_MS, C[:, 0]), np.interp(t, OFFSETS_MS, C[:, 1])
+        out[s] = float(np.mean((np.abs(y) <= F.ZONE_HALF + BL.RADIUS) & (z >= F.ZONE_LO - BL.RADIUS) &
+                               (z <= F.ZONE_HI + BL.RADIUS)))
     return out
 
 

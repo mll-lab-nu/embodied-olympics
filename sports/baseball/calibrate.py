@@ -9,6 +9,8 @@
     python3 calibrate.py throws-check hand PART PARTS WORKERS OUT  # a part of throws.json's cells run again (an array)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
+    python3 calibrate.py quick [WORKERS]                           # the quick throw's releases (throws_quick.json)
+    python3 calibrate.py hop [WORKERS]                             # the turf's bounce fitted (throws_quick.json)
     python3 calibrate.py catcher [WORKERS] [sweep|envelope|table]  # the scripted catcher's data (catcher.npz:
                                                                    # catching.py; the sweep after swings.json changes)
     python3 calibrate.py catcher-table PART PARTS WORKERS OUT      # a part of its IK table (an array's job)
@@ -98,6 +100,187 @@ def platform_world(n: int) -> World:
     for i in range(n):
         w.set_control(i, False, scripted.runner_legs(3))
     return w
+
+
+QUICK_STANCES = [dict(settle=40 + 7 * k, at=(2.0 + 0.11 * (k % 4), 0.07 * (k % 3) - 0.07), yaw=0.1 * ((k % 5) - 2),
+                      move=None if k % 4 == 0 else ((0.3, 0.6, 0.0, 0.45)[k % 4] * (1 if k % 3 else -0.5),
+                                                    (0.0, 0.3, -0.3, 0.0)[(k // 4) % 4],
+                                                    (0.0, 0.0, 0.8, -0.8)[(k + 1) % 4] * (k % 2),
+                                                    50 + 10 * (k % 4), 40 + 10 * (k % 3)))
+                 for k in range(16)]            # a fielder after moving to a ball (still, runs, shuffles, turns, then
+                                                # stopped: the throw study's 16 unseen stances, final.py STANCES16_F)
+QUICK_POST = 300                                # control steps standing after the quick throw's rows (a fall counts)
+QUICK_TURN = 60                                 # control steps of the body's turn recorded from the aim on (its
+                                                # median: throwing.QuickThrow's tracking)
+
+
+def quick_run(args) -> dict:
+    """The quick throw (throwing.quick_command, the closed-loop aim at its drive: QuickThrow.correct) by a fielder on
+    `legs` ("runner": the scripted team's, level 3's caps; "falcon": the players') in stance k (QUICK_STANCES), the
+    ball in its glove held through the motion: per physics step from the motion's row 0 the held ball's state (n,
+    speed, elevation, azimuth from the heading at the command (deg), x, y, z from the pelvis then (its frame), the
+    glove's load (its GLOVE_WINDOW mean, N), the spin (rad/s, that frame)), the step the hold was lost, a fall, power."""
+    import hands as H
+    import scripted
+    legs, k = args
+    s = QUICK_STANCES[k]
+    w, i = World(2, looks=False), R.PITCHER
+    w.set_control(i, True, scripted.runner_legs(3) if legs == "runner" else None)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(i, s["at"][0], s["at"][1], s["yaw"], upper=R.READY[R.PITCHER], stand=False)
+    w.settle()
+    w.hands.give(i, "glove")
+    for _ in range(s["settle"]):
+        w.step()
+    if s["move"] is not None:
+        vx, vy, wz, steps, stop = s["move"]
+        w.command(i, {"type": "joints", "walk": [vx, vy, wz]}, w.team.k)
+        for _ in range(int(steps)):
+            w.step()
+        w.command(i, {"type": "joints", "walk": [0.0, 0.0, 0.0]}, w.team.k)
+        for _ in range(int(stop)):
+            w.step()
+    team, d = w.team, w.data
+    arb = team.arbs[i]
+    cmd, lead = throwing.quick_command(arb, arb.target()[12:29])
+    qt = throwing.QuickThrow("pitcher", cmd, team.k, lead, 0, team.heading(i), None, None, None)
+    yaw0, p0 = team.heading(i), np.asarray(team.pos(i), float)
+    c, sn = math.cos(yaw0), math.sin(yaw0)
+    first = {key: v for key, v in qt.first.items() if key != "open"}
+    why = w.command(i, first, team.k)
+    if why:
+        return {"why": why}
+    n0 = w.step_n + lead * SUB
+    samples, lost, win, pw, fell = [], [None], [], [0.0, 0.0], False
+
+    def probe(n):
+        if w.hands.holder != (i, "glove"):
+            if lost[0] is None:
+                lost[0] = n - n0
+            return
+        win.append(float(np.linalg.norm(w.hands._held_force())))
+        v = w.ball_vel()
+        sp = float(np.linalg.norm(v))
+        if sp > 2.0 and w.hands.settle is None:
+            b, sw = w.ball_pos(), w.ball_spin()
+            fx, fy = b[0] - p0[0], b[1] - p0[1]
+            samples.append([n - n0, sp, math.degrees(math.asin(np.clip(v[2] / sp, -1, 1))),
+                            (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180, c * fx + sn * fy,
+                            -sn * fx + c * fy, float(b[2]), sum(win[-H.GLOVE_WINDOW:]) / len(win[-H.GLOVE_WINDOW:]),
+                            c * sw[0] + sn * sw[1], -sn * sw[0] + c * sw[1], float(sw[2])])
+    turn = []
+    for kk in range(len(cmd["q"]) + QUICK_POST):
+        if team.k == qt.aim_k:
+            w.command(i, qt.correct(team.k, team.heading(i)), team.k)
+        if team.k >= qt.aim_k and len(turn) < QUICK_TURN:
+            turn.append(math.degrees((team.heading(i) - qt.aimed[0] + math.pi) % (2 * math.pi) - math.pi))
+        ev = w.step(probe)
+        pw = metered(w, i, pw)
+        fell = fell or any(e["ev"] == "fall" and e["robot"] == i for e in ev)
+    return {"legs": legs, "stance": k, "samples": samples, "lost": lost[0], "fell": fell, "power_w": pw, "turn": turn,
+            "turned": math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi)}
+
+
+def quick_table(runs: list) -> dict:
+    """The quick throw's releases on one legs' runs (quick_run): per physics step n the share of the stances holding
+    the ball safely then (the glove's load within hands.SLIP_N, HOLD_MARGIN before the hold was lost, the robot not
+    fallen), the medians of their states and the spread (sigma) of elevation, azimuth and (relative) speed."""
+    import hands as H
+    per = []
+    for r in runs:
+        S = np.asarray(r["samples"], float).reshape(-1, 11)
+        lost = r["lost"] if r["lost"] is not None else 10 ** 9
+        ok = (S[:, 7] <= H.SLIP_N) & (S[:, 0] <= lost - throwing.HOLD_MARGIN) & (not r["fell"])
+        per.append({int(x[0]): x for x in S[ok]})
+    ns = sorted(set().union(*per))
+    out = {k: [] for k in ("n", "share", "speed", "el", "az", "x", "y", "z", "spin", "sig_el", "sig_az", "sig_v")}
+    for n in ns:
+        A = np.array([p[n] for p in per if n in p])
+        out["n"].append(n)
+        out["share"].append(round(len(A) / len(per), 4))
+        for key, col in (("speed", 1), ("el", 2), ("az", 3), ("x", 4), ("y", 5), ("z", 6)):
+            out[key].append(round(float(np.median(A[:, col])), 5))
+        out["spin"].append([round(float(v), 4) for v in np.median(A[:, 8:11], axis=0)])
+        out["sig_el"].append(round(float(np.std(A[:, 2])), 4))
+        out["sig_az"].append(round(float(np.std(A[:, 3])), 4))
+        out["sig_v"].append(round(float(np.std(A[:, 1]) / np.mean(A[:, 1])), 5))
+    T = np.array([r["turn"] for r in runs], float)
+    out["turn"] = [round(float(x), 3) for x in np.median(T, axis=0)]      # deg from the aim on, per control step
+    out["stances"] = {"n": len(runs), "falls": sum(bool(r["fell"]) for r in runs),
+                      "peak_w": round(max(r["power_w"][0] for r in runs), 1),
+                      "sustained_w": round(max(r["power_w"][1] for r in runs), 1)}
+    return out
+
+
+def quick_releases(workers: int, legs=("runner", "falcon")):
+    """throws_quick.json's "releases" (python3 calibrate.py quick [WORKERS]): the quick throw run from every stance of
+    QUICK_STANCES on each legs (quick_run), tabled (quick_table)."""
+    import multiprocessing as mp
+    jobs = [(lg, k) for lg in legs for k in range(len(QUICK_STANCES))]
+    with mp.get_context("fork").Pool(workers) as pool:
+        runs = pool.map(quick_run, jobs)
+    bad = [r for r in runs if "why" in r]
+    if bad:
+        raise SystemExit(f"refused: {bad[0]['why']}")
+    with open(throwing.QUICK_PATH) as f:
+        Q = json.load(f)
+    Q["releases"] = {lg: quick_table([r for r in runs if r["legs"] == lg]) for lg in legs}
+    with open(throwing.QUICK_PATH, "w") as f:
+        json.dump(Q, f, separators=(",", ":"))
+    for lg in legs:
+        T = Q["releases"][lg]
+        best = max(range(len(T["n"])), key=lambda j: (T["share"][j] >= throwing.QUICK_SHARE, T["speed"][j]),
+                   default=None)
+        print(lg, T["stances"], "safe rows", sum(x >= throwing.QUICK_SHARE for x in T["share"]),
+              None if best is None else {k: T[k][best] for k in ("n", "speed", "el", "az", "sig_el", "sig_az")})
+
+
+def hop_flight(args) -> list | None:
+    """A ball thrown along +x from 0.9 m high at (speed, elevation deg, backspin, side spin rad/s) in the world (two
+    robots parked far away): its first bounce on the turf, (vh, vz, spin about the throw's left axis) 3 ms before its
+    first ground contact and 3 ms after it leaves the ground, or None."""
+    import ball as BL
+    speed, el, back, side = args
+    w = World(2, looks=False)
+    w.place(R.BATTER, -20.0, 15.0, 0.0)
+    w.place(R.PITCHER, -20.0, -15.0, 0.0)
+    w.settle()
+    e = math.radians(el)
+    w.put_ball((0.0, 0.0, 0.9), (speed * math.cos(e), 0.0, speed * math.sin(e)), (0.0, -back, side))
+    P, V, S = [], [], []
+    for _ in range(300):
+        w.step(lambda n: (P.append(w.ball_pos()[2]), V.append(w.ball_vel()), S.append(w.ball_spin())))
+    on = np.asarray(P) <= BL.RADIUS + 0.002
+    i = int(np.argmax(on))
+    if not on[i] or i < 3:
+        return None
+    j = i + int(np.argmax(~on[i:]))
+    if j + 3 >= len(P) or V[j + 3][2] <= 0.3:
+        return None
+    a, b = V[i - 3], V[j + 3]
+    return [math.hypot(a[0], a[1]), a[2], S[i - 3][1], math.hypot(b[0], b[1]), b[2], S[j + 3][1]]
+
+
+def hop_fit(workers: int):
+    """throws_quick.json's "hop" (python3 calibrate.py hop [WORKERS]): the turf's bounce (hop_flight) at the quick
+    throw's speeds, elevations and spins, fitted as a linear map (vh, vz, spin, 1) -> (vh', vz', spin')
+    (throwing.HOP_FIT)."""
+    import multiprocessing as mp
+    grid = [(sp, el, back, side) for sp in (8.0, 9.5, 11.0) for el in (10.0, 20.0, 30.0, 40.0, 48.0)
+            for back, side in ((0.0, 0.0), (18.0, 0.0), (18.0, -16.0))]
+    with mp.get_context("fork").Pool(workers) as pool:
+        rows = [r for r in pool.map(hop_flight, grid) if r is not None]
+    A = np.asarray(rows)
+    X = np.c_[A[:, :3], np.ones(len(A))]
+    coef, *_ = np.linalg.lstsq(X, A[:, 3:], rcond=None)
+    rms = np.sqrt(((A[:, 3:] - X @ coef) ** 2).mean(axis=0))
+    with open(throwing.QUICK_PATH) as f:
+        Q = json.load(f)
+    Q["hop"] = {"coef": np.round(coef, 6).tolist(), "rms": np.round(rms, 4).tolist(), "n": len(A),
+                "e_vz": round(float(np.median(-A[:, 4] / A[:, 1])), 4), "k_vh": round(float(np.median(A[:, 3] / A[:, 0])), 4)}
+    with open(throwing.QUICK_PATH, "w") as f:
+        json.dump(Q, f, separators=(",", ":"))
+    print(Q["hop"])
 
 
 def settled() -> dict:
@@ -1030,6 +1213,12 @@ if __name__ == "__main__":
         sys.exit()
     if kind == "settled":
         settled()
+        sys.exit()
+    if kind == "hop":                          # hop [WORKERS]: throws_quick.json's bounce map (hop_fit)
+        hop_fit(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        sys.exit()
+    if kind == "quick":                        # quick [WORKERS]: throws_quick.json's releases (quick_releases)
+        quick_releases(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
     if kind == "catcher":
         import catching

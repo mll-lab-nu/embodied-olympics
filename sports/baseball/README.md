@@ -2,8 +2,8 @@
 
 Five a side of the robot library's Unitree G1 (`bodies/unitree_g1`: real joint, speed and motor limits through the
 library's servo, self-collision on; the players' robots walk on FALCON, the scripted team's on the platform's
-runner) play baseball on a diamond scaled to the robot by time ratios (bases
-12 m, the pitcher 6.5 m): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
+runner) play baseball on a diamond scaled to the robot (bases 10 m, set by the
+throw; the pitcher 6.5 m): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
 gloves, a Dex3-1 throwing hand) against the batting side's lineup b1-b5 (the batter with a youth bat; the runners on
 the bases are robots). Little League Majors rules over MLB's Official Baseball Rules 2026 (`rules.py`), the deviations
 D1-D12 of `sport.toml`: two innings, a half-inning over at 3 outs, 4 runs or 286 s of match time, no extra innings,
@@ -27,8 +27,8 @@ swing rig.
 | `walkplan.py`, `navigate.py`, `waiting.py` | world | walk_plan, goal navigation and k0 queueing (the same in every G1 sport) |
 | `referee.py`, `rules.py` | referee | the umpire: the world's physics as the rules engine's events (the pitch, the batted ball, the runners' bases, force, tag, contact, out of play, time); the rules engine (pure Python): counts, outs, runners, runs, the game |
 | `skills.py`, `lowcmd.py`, `avoid.py` | actions | the high level's skills and their lowering; the low level's commands; walking around the other robots |
-| `batting.py`, `throwing.py`, `fielding.py` | actions | the platform's swing, throws (the pitcher's and a fielder's, from the set position) and fielding moves (reach, crouch and scoop; calibrated tables) |
-| `calibrate.py`, `poses.py` | developer tools | the CMA-ES calibrations in the world (`swings.json`, `throws.json`, `throws_fielder.json`; the open reference's tables, `lowlevel/reference/tables.json.gz`); the ready, set and crouch poses |
+| `batting.py`, `throwing.py`, `fielding.py` | actions | the platform's swing, throws (the pitcher's and a fielder's, from the set position; the quick throw after fielding, `throwing.quick_throw`: the glove quick sling, aimed closed-loop, in the air or on one hop) and fielding moves (reach, crouch and scoop; calibrated tables) |
+| `calibrate.py`, `poses.py` | developer tools | the CMA-ES calibrations in the world (`swings.json`, `throws.json`, `throws_fielder.json`; the quick throw's releases and the turf's hop, `throws_quick.json`; the open reference's tables, `lowlevel/reference/tables.json.gz`); the ready, set and crouch poses |
 | `scripted.py`, `tactics.py` | official opponent | the single format's opponent (`scripted.make`): levels 1-3 peers (`PeerTeam`: the camera reference's sight, your interface; D13), level 4 the BOSS (`Boss`: privileged; D14); their tactics; `screen/opponents.py` (strength, integrity, power, videos), `screen/fit_sight.py` (the sight's fit) |
 | `b9.py` | B9 | the upper-bound pitcher and batter (robot and mode rule 2); the match's pitch scatter (D9) |
 | `skill_api.py` | contracts | the skills' contracts (`[modes.high]`; the low level implements `pitch` and `swing`) |

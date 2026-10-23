@@ -106,7 +106,8 @@ class Baseball(MatchBase):
         self.slots: dict = {}                                # the batting side's lineup id -> its offence slot
         self.commander: list = [None] * R.N                  # open control: (side, entity) commanding each robot
         self.usage: dict = {}                                # (side, entity) -> its robots' owner log (walker_usage)
-        self.scatter = {s: stream(cfg, f"scatter/{s}") for s in self.sides}   # rule 11: one stream per side
+        self.scatter = {s: stream(cfg, f"scatter/{s}") for s in self.sides}   # rule 11: one stream per side (D9:
+                                                             # one draw per release, its timing scatter)
         self.stations = {s: [list(x) for x in F.default_stations()] for s in self.sides}
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", None, None, None
         self.n_unit, self.review, self.half_over = 0, False, False
@@ -550,8 +551,8 @@ class Baseball(MatchBase):
             if why is None:
                 self.drop_at = max(self.k, cmd.get("k0") or self.k)
         else:
-            draw = lambda: tuple(self.scatter[side].normal(size=2).tolist())          # noqa: E731
-            why = self.W.command(i, cmd, self.k, (lambda: (draw(), (0.0, 0.0))[1]) if exact else draw)
+            draw = lambda: float(self.scatter[side].normal())                          # noqa: E731  (D9's timing)
+            why = self.W.command(i, cmd, self.k, (lambda: (draw(), 0.0)[1]) if exact else draw)
         if not why and self.scripted is not None and side != self.scripted.side:
             self.scripted.heard(side, cmd, self.k)        # the BOSS reads your commands as they take effect (D14)
         return {"rejected": why} if why else {"effect_step": cmd.get("k0", self.k)}
