@@ -125,6 +125,7 @@ def main(argv=None) -> int:
     ap.add_argument("--wall-cap", type=float, default=None)
     a = ap.parse_args(argv)
     os.environ["EO_RUNS_DIR"] = str(Path(a.runs).resolve())
+    runner.stop_on_signals()                   # SIGTERM / SIGINT: the Run in flight is cleaned up and sealed
     os.environ.setdefault("EO_CKPT_WEIGHTS_QUOTA", "8MiB")
     tv = tasks.resolve(a.task)
     ents = {s: entries.resolve(a.entry) for s in tv.seats}

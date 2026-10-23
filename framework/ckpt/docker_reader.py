@@ -21,8 +21,8 @@ for d in /proc/[0-9]*; do
   st=$(cat "$d/stat" 2>/dev/null) || continue
   cl=$(tr '\0' '\037' < "$d/cmdline" 2>/dev/null | head -c 4000)
   [ -n "$cl" ] || continue
-  ns=$(grep -m1 '^NSpid:' "$d/status" 2>/dev/null | awk '{print $NF}')
-  printf 'P\t%s\t%s\t%s\t%s\n' "$pid" "$ns" "$cl" "$st"
+  nu=$(awk '/^NSpid:/{n=$NF} /^Uid:/{u=$2} END{print n ":" u}' "$d/status" 2>/dev/null)
+  printf 'P\t%s\t%s\t%s\t%s\n' "$pid" "$nu" "$cl" "$st"
 done
 """
 
@@ -59,8 +59,8 @@ class DockerReader:
                      f"-o -type d \\( -name site-packages -o -name dist-packages \\) -print -prune 2>/dev/null | "
                      f"while read -r d; do ls \"$d\"; done 2>/dev/null")
 
-    def _exec(self, script: str, args=(), stdin: bytes | None = None, timeout: float | None = None):
-        argv = ["docker", "exec", "-u", "0"] + (["-i"] if stdin is not None else []) + \
+    def _exec(self, script: str, args=(), stdin: bytes | None = None, timeout: float | None = None, user="0"):
+        argv = ["docker", "exec", "-u", str(user)] + (["-i"] if stdin is not None else []) + \
             [self.cid, "nice", "-n", "19", "sh", "-c", script, "sh"] + list(args)
         r = subprocess.run(argv, input=stdin, capture_output=True, timeout=timeout or self.timeout)
         return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
@@ -89,8 +89,10 @@ class DockerReader:
                     continue
                 if str(ppid) == me:                  # this scan's own children
                     continue
-                procs.append({"pid": pid, "nspid": int(f[2]) if f[2].isdigit() else pid, "ppid": ppid,
-                              "start": start, "args": [a[:400] for a in f[3].split("\x1f") if a][:64]})
+                ns, _, uid = f[2].partition(":")
+                procs.append({"pid": pid, "nspid": int(ns) if ns.isdigit() else pid, "ppid": ppid,
+                              "start": start, "uid": int(uid) if uid.isdigit() else None,
+                              "args": [a[:400] for a in f[3].split("\x1f") if a][:64]})
             elif f[0] == "F" and len(f) == 5:
                 try:
                     listing[f[1]] = (int(f[2]), f[3], int(f[4], 8), None)
@@ -98,6 +100,7 @@ class DockerReader:
                     continue
             elif f[0] == "L" and len(f) == 3:
                 listing[f[1]] = (0, "", 0o777, f[2])
+        self.uids = {p["pid"]: p.get("uid") for p in procs}
         return listing, procs
 
     def read(self, paths):
@@ -130,7 +133,12 @@ class DockerReader:
     def detail(self, pids):
         if not pids:
             return {}
-        rc, out, _ = self._exec(DETAIL, [str(int(x)) for x in pids])
+        by_uid: dict = {}                   # a process's cwd, environment and files: read as its own user (root in
+        for x in pids:                      # the seat has no CAP_SYS_PTRACE over another user's processes)
+            by_uid.setdefault(getattr(self, "uids", {}).get(x) or 0, []).append(int(x))
+        out = ""
+        for uid, group in by_uid.items():
+            out += self._exec(DETAIL, [str(x) for x in group], user=uid)[1]
         res: dict = {}
         for line in out.splitlines():
             f = line.split("\t", 2)
