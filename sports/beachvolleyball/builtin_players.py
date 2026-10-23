@@ -192,7 +192,8 @@ class Navigator:
                                                                      # (until it will coast there)
             self.v = self.v * w["min_speed_m_s"] / sp
         b = rz(-h) @ self.v                                          # the robot's frame, within the walking limits
-        k = max(abs(b[0]) / w["vx_max_m_s"], abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
+        k = max(abs(b[0]) / (w["vx_max_m_s"] if b[0] >= 0 else w.get("vx_back_max_m_s", w["vx_max_m_s"])),
+                abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
         if k > 1.0:
             b, self.v = b / k, self.v / k
         return np.array([b[0], b[1] / w["vy_gain"], turn])

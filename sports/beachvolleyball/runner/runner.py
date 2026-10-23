@@ -42,10 +42,11 @@ TERMS = (3, 3, 3, N_JOINT, N_JOINT, N_LEG)          # one frame of each term (se
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
-CAP = (1.5, 1.5, 1.0, 1.57)                         # forward = backward: the navigator has one vx_max for both
-ACCEL = (5.0, 5.0, 10.0)
-WALKING = {"vx_max_m_s": 1.5, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0, "stand_trunk_m": 0.78,
-           "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9, "heading_gain_1_s": 3.0}
+CAP = (3.0, 1.0, 1.0, 1.57)                         # validate.py's CONTROL envelope (no fall in 80 x 20 s); the
+ACCEL = (5.0, 5.0, 10.0)                            # navigator caps forward and backward apart (vx_back_max_m_s)
+WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
+           "stand_trunk_m": 0.78, "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
+           "heading_gain_1_s": 3.0}
 LAG = (0.2, 0.3, 0.25)                              # s: speeding up forwards, slowing down (or backwards), sideways
 
 

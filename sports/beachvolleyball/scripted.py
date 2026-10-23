@@ -42,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+import court
 import peer
 import plan as P
 import referee as REF
@@ -122,6 +123,13 @@ BEST_PREVIEWS = 2                                      # times its arm is planne
                                                        # normals, plan.block_meet's; the BOSS's, in real time)
 BEST_TILT, BEST_WAIST = math.radians(5.0), 0.35        # rad: a trunk leaning more is turned back by the waist (its roll
                                                        # and pitch at most this far)
+BEST_BALL, BEST_AFTER = True, 10                       # its previews fly the true ball too (World.preview ball): a block
+                                                       # whose preview receives it (received) first; a late plan only
+                                                       # if the arm sent does not; control steps watched past the contact
+RECEIVED = (0.6, 0.15)                                 # m: a preview's receive rises this far, lands this far inside
+BEST_LEAN = (math.radians(65.0), 0.3)                  # rad: a block's normal rising above this, the trunk leaned back
+                                                       # as far (at most 0.3 rad: Team.braced)
+BEST_REAIM = 2                                         # times its walk's goal is moved by its heel's miss of the path
 
 
 class Defer(Exception):
@@ -435,8 +443,11 @@ class Team:
         on its solo world, until the contact), planned again for the trunk's height the preview has then, its goal
         moved BEST_AIM times by where the preview stops it; the one it gets nearest to is made: the robot walks there
         and its arm moves into the block on the preview's trunk (its lean) where its straight arm meets the ball's
-        path, planned again on its previews' trunks (aimed_block); then the arm is planned again on the trunk the
-        robot will have at the contact (World.ahead) BEST_FIX and `late` s before it (fix_block)."""
+        path, planned again on its previews' trunks (aimed_block; the trunk upright, leaned back under a steep ball:
+        braced), its goal moved BEST_REAIM times by its heel's miss of the path; a stance whose preview with the true
+        ball receives it (BEST_BALL: received) first; then the arm is planned again on the trunk the robot will have
+        at the contact (World.ahead) BEST_FIX and `late` s before it (fix_block), unless the arm sent receives it in its
+        preview."""
         m, W = self.m, self.m.W
         b = self.block
         if b is not None and b["nxt"] == nxt:
@@ -472,20 +483,34 @@ class Team:
 
             def rows_of(t_, q, arms=st["arm_targets"], arm=arm):
                 return P.block_rows(m.body, arms, t_, arm, q)
-            aim = self.aimed_block(i, arm, n, (tp, tR), [x for x in path if abs(x[0] - t) <= 0.15],
-                                   [walk(i, goal, yaw)], rows_of, st, v)
+            near = [x for x in path if abs(x[0] - t) <= 0.15]
+            aim = self.aimed_block(i, arm, n, (tp, tR), near, [walk(i, goal, yaw)], rows_of, st, v)
+            for _ in range(BEST_REAIM):                        # its goal moved by its heel's miss of the path
+                if aim is not None and aim[3] < 0.02 and aim[4]:
+                    break
+                tR2, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
+                d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (tp, tR2), near)
+                if d is None or math.hypot(d[0], d[1]) < 0.01:
+                    break
+                goal2, stand2 = goal + d[:2], np.asarray(stand, float) + d[:2]
+                tp2, tR2, v2 = W.preview(i, walk(i, goal2, yaw), int(round(t * P.RATE)))["trunk"]
+                aim2 = self.aimed_block(i, arm, n, (tp2, tR2), near, [walk(i, goal2, yaw)], rows_of, st, v2)
+                if aim2 is None or aim is not None and (not aim2[4], aim2[3]) >= (not aim[4], aim[3]):
+                    break
+                goal, stand, tp, tR, v, aim = goal2, stand2, tp2, tR2, v2, aim2
+                got = (t, centre, n, stand, yaw)
             miss = math.hypot(tp[0] - stand[0], tp[1] - stand[1])
-            key = miss + (aim[3] if aim is not None else 9.0)
+            key = miss + (aim[3] + (0.0 if aim[4] else 1.0) if aim is not None else 9.0)
             if best is None or key < best[0]:
                 best = (key, i, arm, az, got, goal, aim, miss)
-            if aim is not None and aim[3] < 0.02:
+            if aim is not None and aim[3] < 0.02 and aim[4]:
                 break
         if best is None:
             return
         _, who, arm, az, (t, centre, n, stand, yaw), goal, aim, miss = best
         st, cmd, off, why = W.robot_state(who), None, None, "the arm cannot meet the ball (a block)"
         if aim is not None:
-            (cmd, t, n, off), why = aim, None
+            (cmd, t, n, off, _), why = aim, None
         self.send(who, walk(who, goal, yaw))
         if cmd is not None:
             self.send(who, cmd)
@@ -508,6 +533,11 @@ class Team:
         if not due or left < 2:
             return
         b["fixed"].update(due)
+        if BEST_BALL and b.get("off") is not None and \
+                self.received(W.preview(b["who"], [], left, after=BEST_AFTER, ball=(W.ball.p, W.ball.v))["ball"],
+                              m.side_of_robot(b["who"])):
+            b.setdefault("fixes", []).append((left, "kept"))  # (the arm sent receives it in its preview)
+            return
         st, now = W.ahead(b["who"], left), W.robot_state(b["who"])
         trunk = P.torso_frame(st, [st["x"], st["y"], st["z"], st["yaw"]])
         ball = W.ball
@@ -518,7 +548,7 @@ class Team:
                                (st["vx"], st["vy"]))
         why = "no normal near the planned one meets the ball and passes" if got is None else None
         if got is not None:                                   # the contact where the arm meets the ball
-            cmd, t, b["n"], b["off"] = got
+            cmd, t, b["n"], b["off"], _ = got
             b["k_c"] = m.k + int(round(t * P.RATE))
             self.send(b["who"], cmd)
         b.setdefault("fixes", []).append((left, why))
@@ -536,13 +566,7 @@ class Team:
         waist = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
         for _ in range(self.tech.get("previews", BEST_PREVIEWS) + 1):
             tp, tR = (np.asarray(x, float) for x in trunk)
-            z = tR[:, 2]
-            lean = math.acos(max(-1.0, min(1.0, float(z[2]))))
-            if lean > BEST_TILT:                              # the waist turns the trunk upright (its roll, pitch)
-                axis = tR.T @ np.cross(z, [0.0, 0.0, 1.0]) / math.sin(lean)
-                turn = np.clip(waist[1:] + lean * axis[:2], -BEST_WAIST, BEST_WAIST) - waist[1:]
-                waist = waist + np.r_[0.0, turn]
-                tR = tR @ P.axis_mat((1.0, 0.0, 0.0), turn[0]) @ P.axis_mat((0.0, 1.0, 0.0), turn[1])
+            tR, waist = self.braced(tR, waist, n)
             got = P.block_meet(m.body, self.flight, now["arm_targets"], arm, n, (tp, tR), path, h,
                                (h * SET[0], SET[1]), COURT[:4], RISE, self.tech.get("iters", BEST_ITERS),
                                np.r_[v[:2], 0.0], self.tech.get("normals"))
@@ -550,25 +574,71 @@ class Team:
             if rows is None:
                 break
             t, q, n2 = got
-            cmd = self.with_waist(who, dict(P.block_cmd(m.body, now, rows, arm), k0=W.k + 1), now, waist, t)
-            seen = W.preview(who, before + [cmd], int(round(t * P.RATE)))
+            skip = max(0, len(rows) - W.arbs[who].max_rows)    # (a plan has at most max_rows rows: its first ones,
+            cmd = self.with_waist(who, dict(P.block_cmd(m.body, now, rows[skip:], arm), k0=W.k + 1 + skip), now,
+                                  waist, t, skip)              # the arm still, dropped, it starts that much later)
+            seen = W.preview(who, before + [cmd], int(round(t * P.RATE)), after=BEST_AFTER if BEST_BALL else 0,
+                             ball=(W.ball.p, W.ball.v) if BEST_BALL else None)
             err = m.body.fk(tp, tR, arm, q)[0] - seen["palms"][side][0]
             err = float(np.linalg.norm(err - (err @ n2) * n2))
-            if best is None or err < best[3]:
-                best = (cmd, t, n2, round(err, 4))
+            ok = self.received(seen["ball"], h) if BEST_BALL else True
+            if best is None or (not ok, err) < (not best[4], best[3]):
+                best = (cmd, t, n2, round(err, 4), ok)
             if err < 0.005:
                 break
             trunk, v = seen["trunk"][:2], seen["trunk"][2]
         return best
 
-    def with_waist(self, who, cmd, now, waist, t):
+    @staticmethod
+    def braced(tR, waist, n):
+        """The trunk's rotation tR turned by the waist's roll and pitch (angles `waist`: yaw, roll, pitch; each at most
+        BEST_WAIST): upright if it leans more than BEST_TILT, and leaned back as far as the block's normal n rises
+        above BEST_LEAN[0] (at most BEST_LEAN[1] rad: a straight arm pointing up meets its shoulder's stop; leaning
+        back gives it room). (the rotation, the waist's angles)"""
+        z = tR[:, 2]
+        lean = math.acos(max(-1.0, min(1.0, float(z[2]))))
+        back = min(BEST_LEAN[1], max(0.0, math.asin(max(-1.0, min(1.0, float(n[2])))) - BEST_LEAN[0]))
+        if back > 0.0:                                    # the rotation to the trunk upright, leaned back
+            yaw = math.atan2(tR[1, 0], tR[0, 0])
+            D = tR.T @ P.rot_z(yaw) @ P.axis_mat((0.0, 1.0, 0.0), -back)
+            ang = math.acos(max(-1.0, min(1.0, (np.trace(D) - 1.0) / 2.0)))
+            vec = np.array([D[2, 1] - D[1, 2], D[0, 2] - D[2, 0], D[1, 0] - D[0, 1]])
+            rot = vec * (ang / (2.0 * math.sin(ang)) if ang > 1e-6 else 0.5)
+        elif lean > BEST_TILT:                            # upright
+            rot = lean * (tR.T @ np.cross(z, [0.0, 0.0, 1.0]) / math.sin(lean))
+        else:
+            return tR, waist
+        turn = np.clip(waist[1:] + rot[:2], -BEST_WAIST, BEST_WAIST) - waist[1:]
+        return (tR @ P.axis_mat((1.0, 0.0, 0.0), turn[0]) @ P.axis_mat((0.0, 1.0, 0.0), turn[1]),
+                waist + np.r_[0.0, turn])
+
+    def received(self, events, h) -> bool:
+        """Whether a preview's ball (World.preview ball events) is received: its first touch a palm's, then rising
+        RECEIVED[0] above the contact and coming down RECEIVED[1] inside the court, over the net inside the crossing
+        space if it crosses (b9.py's good receive, with margins)."""
+        touch = next(((p, v) for _, e, p, v in events if e["kind"] == "touch"), None)
+        if touch is None or next(e for _, e, _, _ in events if e["kind"] == "touch").get("part") != "palm":
+            return False
+        p, v = touch
+        path = self.flight.path(p, v, t_max=6.0)
+        if max(x[1][2] for x in path) < p[2] + RECEIVED[0]:
+            return False
+        for (_, a, _), (_, b, _) in zip(path, path[1:]):
+            c = court.crossing(a, b)
+            if c is not None and (c[2] + self.flight.r < NET_TOP or not court.in_crossing_space(c, self.flight.r)):
+                return False
+        end = path[-1][1]
+        return abs(end[0]) <= HALF_L - RECEIVED[1] and abs(end[1]) <= HALF_W - RECEIVED[1]
+
+    def with_waist(self, who, cmd, now, waist, t, skip=0):
         """An arm command (block_cmd) with the waist going to angles `waist` too (a minimum-jerk move done 0.1 s before
-        the contact, t s on, at the body's servo gains), or as it is if the waist stays."""
+        the contact, t s on, at the body's servo gains; from the command's start, `skip` steps from now), or as it is
+        if the waist stays."""
         w0 = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
         if np.allclose(waist, w0, atol=1e-3):
             return cmd
         arb, n = self.m.W.arbs[who], len(cmd["q"])
-        k_b = max(1, int(round((t - 0.1) * P.RATE)))
+        k_b = max(1, int(round((t - 0.1) * P.RATE)) - skip)
         rows = np.array([w0 + P.minjerk(min(1.0, k / k_b)) * (waist - w0) for k in range(1, n + 1)])
         qd = np.diff(np.vstack([w0, rows]), axis=0) * P.RATE
         ix = slice(P.WAIST_YAW, P.WAIST_YAW + 3)

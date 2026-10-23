@@ -609,6 +609,25 @@ def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, t
     return None
 
 
+def block_miss(body: Body, r: float, arms_now, arm: str, n, trunk, path, iters: int = 200):
+    """A block along unit n on `trunk` (position, rotation at the contact) by `arm`'s straight arm (block_posture):
+    from where it puts the ball's centre (on the palm's heel, r + 1 cm off the face) to the nearest point of the ball's
+    path (Flight.path rows), in m (world), or None (the arm cannot point along n)."""
+    tp, tR = (np.asarray(x, float) for x in trunk[:2])
+    n = np.asarray(n, float) / np.linalg.norm(n)
+    q = block_posture(body, arm, tR.T @ n, arms_now, iters=iters)
+    if q is None:
+        return None
+    c, nn, o, _ = body.fk(tp, tR, arm, q)
+    heel = (o[6] - c) - ((o[6] - c) @ nn) * nn
+    ball = c + BLOCK_HEEL * heel / np.linalg.norm(heel) + n * (r + 0.01)
+    P_ = np.array([x[1] for x in path])
+    d = P_[1:] - P_[:-1]
+    s = np.clip(np.einsum("ij,ij->i", ball - P_[:-1], d) / np.einsum("ij,ij->i", d, d), 0.0, 1.0)
+    near = P_[:-1] + s[:, None] * d
+    return near[int(np.argmin(np.linalg.norm(near - ball, axis=1)))] - ball
+
+
 def block_fix(body: Body, arms_now, t_rel: float, arm: str, q, ready: float = 0.05):
     """A block's arm moved late to angles q (block_meet): a minimum-jerk move from the arms sent now, done `ready` s
     before the contact, held 0.3 s past it: the rows (14 targets each)."""

@@ -14,7 +14,10 @@ Each line also says how the receive went: the block planned last (who, arm), at 
 stood from its stance (arrive_m), how fast it still moved (sway_m_s), how far its trunk leant (tilt_deg), and what
 the ball met (part, the geom, its effective mass m_eff, the contact point on the palm's face from its heel: heel_m).
 2026-10-22 (100 services, seed 9): the runner 95 received (97 palm touches: effective mass p10/50/90 7.1/9.1/11.6
-kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 10 cm of their stance).
+kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 10 cm of their stance). Under the
+official rule (no apex minimum, no service line; 250 fresh services, seeds 21-22, cluster A): 221 received (88 %; landing
+within 1.5 m of the net 30 of 42); the rest mostly too far to reach in time (17) or a palm's edge (9). A receiver
+falling within AFTER steps of the receive spoils it; LEAD > 0 plans as the levels do (off the world thread).
 """
 from __future__ import annotations
 
@@ -40,7 +43,10 @@ RISE = 0.5                                       # m: a good receive rises at le
 WAIT = (4.0, 1.3)                                # m: where the receivers wait (off the net, either side of the middle;
                                                  # D4's 3.6, 1.5: 93 of 100 received, 95 here, the runner stiller)
 STEPS = 450                                      # control steps a service is followed (4.5 s)
+AFTER = 100                                      # control steps after the receive a fall of a receiver spoils it
 LEGS = "runner"                                  # the receivers' legs: the platform's running policy, or "falcon"
+LEAD = 0                                         # control steps from a play's snapshot to its effect (0: at once; the
+                                                 # levels' and the BOSS's PLAN_LEAD: planned off the world thread)
 
 
 def services(n: int, seed: int, ball_spec, wind_max: float, depth=DEPTH, apex=APEX):
@@ -112,16 +118,29 @@ def contacts(W) -> list:
 
 def standing(m, T, out) -> None:
     """The block under way (scripted Team.block): who, which arm, and how far its robot stands from its stance and
-    how fast it moves now (at the contact)."""
+    how fast it moves now (at the contact), how far its palm's face is turned off the block's normal."""
     b = T.block
     if b is None:
         return
     st = m.W.robot_state(b["who"])
+    g = m.W.palms[b["who"]][0 if b["arm"] == "left" else 1]
+    face = m.W.data.geom_xmat[g].reshape(3, 3)[:, 1]                 # the palm's face normal against the block's
+    out["n_err_deg"] = round(math.degrees(math.acos(min(1.0, abs(float(face @ np.asarray(b["n"], float)))))), 1)
     out.update(who=b["who"], arm=b["arm"], az=b.get("az"), miss=b.get("miss"), off=b.get("off"), plan_why=b.get("why"),
                fixes=[w or "ok" for _, w in b.get("fixes", [])], late_s=round((b["k_c"] - m.k) / 100, 2),
                arrive_m=round(math.hypot(st["x"] - b["stand"][0], st["y"] - b["stand"][1]), 3),
                sway_m_s=round(math.hypot(st["vx"], st["vy"]), 3),
                tilt_deg=round(math.degrees(math.acos(math.cos(st["roll"]) * math.cos(st["pitch"]))), 1))
+
+
+def after(W, robots, steps=AFTER) -> list:
+    """The receivers that fall within `steps` control steps after the receive (the world alone steps on: the commands
+    in force, no new play)."""
+    fell = []
+    for _ in range(steps):
+        W.step()
+        fell += [i for i in robots if i not in fell and W.fallen(i)]
+    return fell
 
 
 def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
@@ -131,7 +150,7 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
-    T.lead = 0                                                   # (the robots' bound: every play at once)
+    T.lead = LEAD                                                # (the robots' bound: every play at once)
     for i in T.robots:                                           # (before their placement: the policy starts fresh)
         m.W.give(i, legs)
     for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way (the
@@ -152,6 +171,8 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
            "wind": round(float(np.linalg.norm(wind)), 2), "good": False}
     seen = contacts(m.W)
     for k in range(STEPS):
+        for side, row in m.platform_commands(m.k) if LEAD else ():   # (a play planned off the thread takes effect)
+            m.apply(side, row)
         events = m.step()
         touch = next((e for e in events if e["kind"] == "touch"), None)
         land = next((e for e in events if e["kind"] == "land"), None)
@@ -161,7 +182,7 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
             if touch["robot"] not in T.robots:
                 out["why"] = f"first touch: robot {touch['robot']}"
                 return out
-            out["part"] = touch["part"]
+            out["part"], out["toucher"] = touch["part"], touch["robot"]
             standing(m, T, out)
             i, g, m_eff, local = seen[0]
             out.update(geom=m.W.model.geom(g).name[3:], m_eff=round(float(m_eff), 2))
@@ -171,6 +192,9 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
                 m.step()
             good, why = judge(T.flight, m.W.ball.p, m.W.ball.v, h)
             out.update(good=good, why=why, t=round(float(m.W.data.time), 2))
+            fell = after(m.W, T.robots)
+            if fell:                                             # a receiver down after it: no good receive
+                out.update(good=False, why=f"fell: robot {fell[0]} ({why})", fell=fell)
             return out
         if land is not None:
             out["why"] = f"not reached (landed at {land['point'][0]:.2f}, {land['point'][1]:.2f})"
