@@ -6,7 +6,8 @@ pressure behind the centre of mass turns the nose down), the runway with its 8 m
 Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist, the rules that it is thrown over the
 shoulder and along its axis (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer track is open
 robot control (sport.toml [modes.low]): the low level's /spec has no library of throws, the walking policy is FALCON on
-the legs only, and each seat's use of it is recorded (final.json walker_usage, not scored).
+the legs only, and each seat's use of it is recorded (final.json walker_usage, not scored). A fall is the fall rule of
+our sports (D1, [spec] fall_rule); the robot's whole-body power is audited, not enforced ([spec] power: final.json power).
 """
 from __future__ import annotations
 
@@ -70,6 +71,8 @@ EVENT = throwing.ThrowEvent(
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
     rig=rig,
+    fall_rule=S["fall_rule"],                                                     # D1
+    power_cap=S["power_cap_kw"],                                                  # audited, not enforced
     boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)
 
 

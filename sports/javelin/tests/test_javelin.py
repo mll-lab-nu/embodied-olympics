@@ -1,5 +1,6 @@
 """javelin's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py, after
 the generic suite). Run alone: python3 -m core.testkit tests sports/javelin/plugin.py (in the sport's image)."""
+import dataclasses
 import importlib.util
 import json
 import math
@@ -205,15 +206,70 @@ def test_exploit_spec_matches_the_simulator():
 
 
 def test_exploit_crossing_the_arc_or_falling_fails():
+    """Any part of the robot touching the arc or the ground beyond it, at any force, is a failure (TR 32.14.4: here a
+    foot, walking over it); so is a fall behind it (D1's fall rule: test_d1_fall_rule), forwards or backwards."""
     m = SPORT.build(SINGLE)
+    seat_ = on_turn(m)
+    m.apply(seat_, LOW.parse(seat_, {**STANCE, "x": -1.0, "y": 0.0, "facing": 0.0}, m, {}))
+    m.apply(seat_, LOW.parse(seat_, {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, m, {}))
+    while m.phase().state == PLAYING:
+        m.step()
+    over = throwing_sport.public([t for t in m.trials if t["bib"] == m.bib[seat_]][-1])
+    m.resume()
+    assert over.get("foul", "").startswith("the robot touched the arc or the ground beyond it with its "), over
+    assert "ankle" in over["foul"] and "fell" not in over["foul"], over  # a foot, standing
     fore = throw(m, {**STANCE, "x": -1.0, "y": 0.0, "facing": 0.0}, pose(**FORWARD))
-    assert fore.get("foul", "").startswith("the robot touched the arc or the ground beyond it with its "), fore
-    assert fore["foul"].endswith("; it fell"), fore                    # 1 m behind it, falls over it
+    assert fore.get("foul", "").startswith("the robot fell: its "), fore   # 1 m behind it: down before it reaches it
     back = throw(m, {**STANCE, "x": -3.0, "y": 0.0, "facing": 0.0}, pose(**BACKWARD))
     assert back.get("foul", "").startswith("the robot fell"), back      # behind the arc
     still = world.World(SPORT.ev).throw(PLAN["rows"], PLAN["release_s"], throwing_sport.start(STANCE), np.zeros(3),
                                         qd=PLAN["qd"])
     assert throwing_sport.judge(SPORT.ev, still)[0] is not None          # the technique's own throw stands (still air)
+
+
+def test_d1_fall_rule():
+    """D1's fall (sport.toml [spec] fall_rule, kit.throwing.world FallWatch, watched every 1 ms step): more than 82 N
+    of the ground's load on the parts other than the feet on average over 0.1 s (a lighter touch is no fall), the torso
+    tilted more than 60 deg from vertical, or the pelvis below 0.45 m."""
+    w = world.World(SPORT.ev)
+    assert w.falls is not None and w.falls.rule == S["fall_rule"] and S["fall_rule"]["pelvis_z_m"] == world.R.FALL_Z
+
+    def at(tilt_deg=0.0, z=None, loads=(0.0,)):
+        d = mujoco.MjData(w.model)
+        d.qpos[:] = w.ready
+        r = w.root
+        if z is not None:
+            d.qpos[r + 2] = z
+        q = np.zeros(4)
+        a = math.radians(tilt_deg)
+        mujoco.mju_mulQuat(q, np.array([math.cos(a / 2), 0.0, math.sin(a / 2), 0.0]), d.qpos[r + 3:r + 7].copy())
+        d.qpos[r + 3:r + 7] = q
+        mujoco.mj_kinematics(w.model, d)
+        w.falls.reset()
+        return [w.falls(d, f, "left_wrist_yaw_link", 0.0) for f in loads]
+    assert not any(at(loads=[81.0] * 300))                                # a lighter load, however long
+    first = [i for i, f in enumerate(at(loads=[81.0] * 100 + [84.0] * 100)) if f]
+    assert first[0] == 133 and "carried" in at(loads=[84.0] * 100)[-1]["why"]   # the 0.1 s mean passes 82 N
+    assert not any(at(tilt_deg=50.0)) and "tilted" in at(tilt_deg=70.0)[0]["why"]
+    assert not any(at(z=0.47)) and "pelvis" in at(z=0.44)[0]["why"]
+
+
+def test_power_is_recorded_not_enforced():
+    """[spec] power: the robot's whole-body power in each of a player's trials is in the match record (final.json power:
+    the largest 10 ms and 1 s means of the positive mechanical power, the cap, the trials over it), not in the state
+    digest; a trial over the cap stands (a cap set low here); the reference's technique keeps under the cap."""
+    m, off = SPORT.build(SINGLE), SPORT.build(SINGLE)
+    off.W.power = None                                                  # the meter off: the same final
+    for x in (m, off):
+        throw(x, STANCE, PLAN)
+    assert m.state_digest() == off.state_digest() and "power" not in off.final_fields()
+    p = m.final_fields()["power"]["A"]
+    assert p["cap_kw"] == S["power_cap_kw"] == world.POWER_CAP_KW and len(p["trials"]) == 1, p
+    assert 0.0 < p["peak_10ms_kw"] <= 2.7 and 0.0 < p["sustained_1s_kw"] <= 1.0 and p["over_cap"] == 0, p
+    low = SPORT.match(dataclasses.replace(SPORT.ev, power_cap={"peak_10ms": 1.0, "sustained_1s": 0.1}), SINGLE)
+    throw(low, STANCE, PLAN)
+    mine = [t for t in low.trials if t["bib"] == low.bib["A"]]
+    assert low.final_fields()["power"]["A"]["over_cap"] == 1 and mine[-1]["mark"] is not None
 
 
 def test_exploit_tip_first():
