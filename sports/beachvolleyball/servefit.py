@@ -19,14 +19,20 @@ reference serves).
              (any way), its toss made up for the wind's drift in a reading of it WIND_READ off, the released ball
              scattered by TOSS_NOISE. Its score: the share of legal services, a fifth of their mean margin, less
              DIST_W per m of their landing from the spot (a joint past its speed, an arm in the body or a fall scores
-             below 0). -> serves_opt.json (CASE, CASE#2, ...: the KEEP best)
+             below 0). -> serves_opt.json (CASE, CASE#2, ...: the KEEP best). --fast: the objective FAST (L3's and the
+             BOSS's flat, fast services) -> serves_fast_opt.json
   table [JOBS]  every recipe of serves_opt.json, unchanged and slowed (ALPHA): its stroke, contact and toss found
              again, its nominal ball (the server standing SETTLES[0], no wind) and 4 NOISE served as above (robust:
              their share of legal services) -> serves.json (the platform's: every row; its rows of the high level's
-             arbiter kept) and lowlevel/reference/serves.json (the players': the rows legal in at least ROBUST of them)
+             arbiter kept) and lowlevel/reference/serves.json (the players': the rows legal in at least ROBUST of them).
+             --fast: every recipe of serves_fast_opt.json -> serves_fast.json (L3's and the BOSS's: scripted.FAST)
+  eval [JOBS] TABLE...  every open-control row of each table served 4 NOISE times as above (the same draws for
+             every row): the share of legal services, the legal ones' flight time (contact to landing), apex and
+             height above the net, per family
 
-    python3 servefit.py opt CASE [ITERS] [POP] [JOBS] [SEED] [--out FILE]
-    python3 servefit.py table [JOBS] [--out SRC]
+    python3 servefit.py opt CASE [ITERS] [POP] [JOBS] [SEED] [--out FILE] [--fast]
+    python3 servefit.py table [JOBS] [--out SRC] [--fast]
+    python3 servefit.py eval [JOBS] TABLE...
 (in the sport's directory, the repository and its framework on the path)
 """
 from __future__ import annotations
@@ -50,6 +56,7 @@ from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SERVICE_APEX, SERVICE_LINE
 
 HERE = Path(__file__).resolve().parent
 OPT = HERE / "serves_opt.json"
+FAST_OPT, FAST_TABLE = HERE / "serves_fast_opt.json", HERE / "serves_fast.json"
 SERVER = (-HALF_L - 0.6, 0.0)                 # where the server stands (D4), facing the net
 CONTROL = "open"                              # the low level's control (every robot of its matches: OpenArbiter)
 N_WINDUP, N_HOLD = 40, 10                     # control steps: the stroke's windup and hold
@@ -77,6 +84,18 @@ WIND_MAX, WIND_READ = 5.0, 0.5                # m/s: the match's wind (any way),
 NOISE = 12
 TOSS_NOISE = (0.005, 0.04)                    # m, m/s: the released ball's scatter (sd per axis)
 DIST_W = 0.15                                 # the score's loss per m of a service's landing from the case's spot
+OBJECTIVES = {"plain": (0.0, 0.0), "fast": (0.4, 10.0)}
+                                              # (FAST_W per s, FLOOR_W): fast, L3's and the BOSS's (the net 1.56 m:
+                                              # flatter, faster services): the plain score, plus FAST_W per s each
+                                              # legal service's flight (contact to landing) is shorter than T_REF (an
+                                              # illegal one: nothing), less FLOOR_W per unit of the share of legal
+                                              # services below LEGAL_FLOOR. Above the floor the speed rules (the cut
+                                              # from 1.57 s, the plain table's median, to 1.15 s earns 0.4 x 0.42 =
+                                              # 0.17, the margin lost at the net ~0.05); below it a point of the share
+                                              # costs 0.1 + 0.01 + 0.005, as much as 0.29 s off every service: the
+                                              # speed does not buy misses (a CEM sample's 12 of 13 legal: -0.35)
+T_REF, LEGAL_FLOOR = 2.5, 0.95                # s: above every service's flight; the plain table's share of legal
+                                              # services at the 1.56 m net (about)
 KEEP = 3                                      # recipes a case keeps (its best ones)
 ALPHA = (1.0, 0.9, 0.8)                       # the table's ramps slowed to these shares of their rates
 ROBUST = 0.85                                 # the players' rows: a share of legal services at least this
@@ -157,7 +176,8 @@ def track(control: str, p):
 def judge(P, V, wind, target=None):
     """Balls leaving the server's palm at P with velocity V (the server facing as it stands) in a wind (x, y): (legal
     services (tactics.legal_service: the official rule, MARGIN), their margins in m (the least of how far inside the
-    court's lines they land and above the net they cross), their landing's distance from target (x, y), or None)."""
+    court's lines they land and above the net they cross), their landing's distance from target (x, y), or None;
+    their flight from P to the landing in s)."""
     P, V = np.atleast_2d(P), np.atleast_2d(V)
     fl = flight(wind)
     land, top, cross = fl.fly(P, V)
@@ -167,7 +187,7 @@ def judge(P, V, wind, target=None):
                      cross[:, 0] - fl.r - MARGIN[1] - NET_TOP], axis=0)
     dist = None if target is None else np.hypot(*(land[:, :2] - np.asarray(target, float)).T)
     return ok, np.where(np.isfinite(margin), margin, -1.0), dist if dist is None else np.where(np.isfinite(dist), dist,
-                                                                                                10.0)
+                                                                                                10.0), land[:, 2]
 
 
 def flight(wind=(0.0, 0.0)):
@@ -195,7 +215,7 @@ def contact_step(trk, rest, aim, target):
             continue
         dz = B[2] - rest[2]
         far = max(0.0, float(np.hypot(*(B[:2] - rest[:2]))) - REACH, RISE[0] - dz, dz - RISE[1])
-        ok, margin, dist = judge(B, (1 + e) * me / (me + mb) * vn * n, (0.0, 0.0), target)
+        ok, margin, dist, _ = judge(B, (1 + e) * me / (me + mb) * vn * n, (0.0, 0.0), target)
         score = float(np.clip(margin[0], -3.0, 0.5)) + float(ok[0]) - DIST_W * float(dist[0]) - 2.0 * far
         if best is None or score > best[2]:
             best = (j, B, score, far)
@@ -295,15 +315,17 @@ def rehearse(control: str, p, k_toss, v_robot, k_c, noise: int, seed: int = 0):
 
 def served(balls, target):
     """Served balls [(ball or None, wind)]: (the share legal, their mean margin (no clean touch: -1; clipped to
-    [-1, 0.5] m), their mean landing's distance from target (no clean touch: 10 m))."""
-    ok, margin, dist = [], [], []
+    [-1, 0.5] m), their mean landing's distance from target (no clean touch: 10 m), each one's flight from the contact
+    to the landing in s (nan: not legal))."""
+    ok, margin, dist, t = [], [], [], []
     for b, wind in balls:
         if b is None:
-            ok.append(False), margin.append(-1.0), dist.append(10.0)
+            ok.append(False), margin.append(-1.0), dist.append(10.0), t.append(math.nan)
             continue
-        o, m_, d_ = judge(b[0], b[1], wind, target)
+        o, m_, d_, t_ = judge(b[0], b[1], wind, target)
         ok.append(bool(o[0])), margin.append(float(np.clip(m_[0], -1.0, 0.5))), dist.append(float(min(d_[0], 10.0)))
-    return float(np.mean(ok)), float(np.mean(margin)), float(np.mean(dist))
+        t.append(float(t_[0]) + TOUCH_AFTER / plan.RATE if o[0] else math.nan)   # (the ball: TOUCH_AFTER steps on)
+    return float(np.mean(ok)), float(np.mean(margin)), float(np.mean(dist)), np.array(t)
 
 
 def touch(w, steps: int = 80):
@@ -350,9 +372,12 @@ def recipe(case: str, x, control: str = CONTROL, alpha: float = 1.0):
     return p, int(k_c), int(k_toss), frame(control)[1].T @ v_toss, at, aim
 
 
-def score(case: str, x, noise: int = NOISE, full: bool = False, seed: int = 0, control: str = CONTROL):
-    """A sample's score (served: the share legal plus a fifth of the mean margin less DIST_W per m of the landing from
-    the case's spot; below -1 when it fails: graded, so that the search climbs back) and what it was."""
+def score(case: str, x, noise: int = NOISE, full: bool = False, seed: int = 0, control: str = CONTROL,
+          objective: str = "plain"):
+    """A sample's score (served: the share legal plus a fifth of the mean margin less DIST_W per
+    m of the landing from the case's spot, plus FAST_W per s of the legal services' flights under T_REF (a mean over
+    every service) less FLOOR_W per unit of the share legal under LEGAL_FLOOR; below -1 when it fails: graded, so
+    that the search climbs back) and what it was."""
     got = recipe(case, x, control)
     if len(got) == 2:
         return got[0], {"why": got[1]}
@@ -362,14 +387,23 @@ def score(case: str, x, noise: int = NOISE, full: bool = False, seed: int = 0, c
         return -1.2, {"why": "the arms meet", **lim}
     if all(b is None for b, _ in balls):
         return -1.0, {"why": "no clean touch"}
-    legal, m, dist = served(balls, spot(case))
+    legal, m, dist, t = served(balls, spot(case))
     o, R = frame(control)
-    info = {"legal": round(legal, 4), "margin": round(m, 3), "dist": round(dist, 3), "k_c": k_c, "k_toss": k_toss,
+    info = {"legal": round(legal, 4), "margin": round(m, 3), "dist": round(dist, 3), "t_fly": t_med(t), "k_c": k_c,
+            "k_toss": k_toss,
             "v_toss": np.round(v_robot, 4).tolist(), "ball_at": np.round(R.T @ (at - o), 4).tolist(),
             "aim": np.round(aim, 4).tolist(), "control": control}
     if full:
         info["balls"] = [None if b is None else [b[0].round(4).tolist(), b[1].round(4).tolist()] for b, _ in balls]
-    return legal + 0.2 * m - DIST_W * dist, info
+    w_fast, w_floor = OBJECTIVES[objective]
+    quick = float(np.mean(np.where(np.isfinite(t), np.maximum(0.0, T_REF - t), 0.0)))
+    return legal + 0.2 * m - DIST_W * dist + w_fast * quick - w_floor * max(0.0, LEGAL_FLOOR - legal), info
+
+
+def t_med(t):
+    """The median of the finite flight times t (s), or None."""
+    t = t[np.isfinite(t)]
+    return round(float(np.median(t)), 3) if len(t) else None
 
 
 def _score(args):
@@ -380,21 +414,23 @@ def _score(args):
 
 
 # ------------------------------------------------------------------------------------------------ opt
-def opt(case: str, iters=30, pop=48, jobs=8, seed=0, control=CONTROL, out=OPT):
-    """The cross-entropy method over the stroke and the contact for a case, from the recipes of serves_opt.json and the
-    fit study's strokes (each iteration its own services' draws: the best so far scored again with them); of the best,
-    the mean and the last elite, the KEEP that score best with 4 NOISE services go into `out` (CASE, CASE#2, ...)."""
+def opt(case: str, iters=30, pop=48, jobs=8, seed=0, control=CONTROL, out=OPT, objective="plain"):
+    """The cross-entropy method over the stroke and the contact for a case by an objective (OBJECTIVES), from the
+    recipes of serves_opt.json and `out` and the fit study's strokes (each iteration its own services' draws: the best
+    so far scored again with them); of the best, the mean and the last elite, the KEEP that score best with 4 NOISE
+    services go into `out` (CASE, CASE#2, ...)."""
     lo, hi = SF.box(FAMILY)
     dim = 19 + len(AIM)
     g = np.random.default_rng(seed)
-    seeds = [np.array(v["x"]) for v in json.loads(OPT.read_text()).values()] if OPT.exists() else []
+    seeds = [np.array(v["x"]) for f in dict.fromkeys([OPT, Path(out)]) if f.exists()
+             for v in json.loads(f.read_text()).values()]
     for name, v in json.loads(SF.OPT.read_text()).items():      # the fit study's strokes
         pv = np.array(v["params"])
         seeds.append(np.r_[np.clip((np.r_[[pv[k, i] for i in range(4) for k in range(4)], pv[0, 4:]] - lo) / (hi - lo),
                                    0, 1), [0.5, 0.5, 0.4]])
 
     def run(X, it):
-        return np.array(pool.map(_score, [(case, x, NOISE, False, it, control) for x in X], chunksize=1))
+        return np.array(pool.map(_score, [(case, x, NOISE, False, it, control, objective) for x in X], chunksize=1))
     with Pool(jobs) as pool:
         X = np.vstack([np.array(seeds), np.clip(np.array(seeds) + 0.05 * g.standard_normal((len(seeds), dim)), 0, 1),
                        g.uniform(0, 1, (pop, dim))])
@@ -415,7 +451,7 @@ def opt(case: str, iters=30, pop=48, jobs=8, seed=0, control=CONTROL, out=OPT):
             print(f"{case} it {it}: best {best[0]:.3f} pop {F.max():.3f} mean {np.mean(F):.3f} sd {sd.mean():.3f}",
                   flush=True)
         last = [best[1], mu] + list(top[:4])
-        final = pool.map(_full, [(case, x, 4 * NOISE, False, 999, control) for x in last], chunksize=1)
+        final = pool.map(_full, [(case, x, 4 * NOISE, False, 999, control, objective) for x in last], chunksize=1)
     have = json.loads(Path(out).read_text()) if Path(out).exists() else {}
     for rank, j in enumerate(sorted(range(len(last)), key=lambda j: -final[j][0])[:KEEP]):
         (f, info), x = final[j], last[j]
@@ -439,7 +475,7 @@ def entry(args):
     4 NOISE times as in a match (rehearse): a row of the table (the server's frame after SETTLES[0]: ball_at the ball's
     centre at the contact step (where its toss brings it), point and v_out the nominal ball TOUCH_AFTER steps after
     the contact; family, spot: its case's; robust: the share of legal services; dist: their mean landing's distance
-    from the spot (m)), or None."""
+    from the spot (m); t_fly: the median flight of the legal ones, contact to landing (s)), or None."""
     case, x, control, alpha = args
     try:
         got = recipe(case, x, control, alpha)
@@ -451,7 +487,7 @@ def entry(args):
         return None
     if balls[0][0] is None or lim["self_force"] > plan.SELF_FORCE:
         return None
-    legal, m, dist = served(balls, spot(case))
+    legal, m, dist, t = served(balls, spot(case))
     o, R = frame(control)
     ball = balls[0][0]
     return {"case": case, "family": next(f for f in FAMILIES if case.startswith(f)), "spot": spot(case).tolist(),
@@ -459,16 +495,22 @@ def entry(args):
             "k_c": k_c, "k_toss": k_toss, "v_toss": np.round(v_robot, 4).tolist(),
             "ball_at": np.round(R.T @ (at - o), 4).tolist(), "point": np.round(R.T @ (ball[0] - o), 4).tolist(),
             "v_out": np.round(R.T @ ball[1], 3).tolist(), "robust": round(legal, 3), "margin": round(m, 3),
-            "dist": round(dist, 3)}
+            "dist": round(dist, 3), "t_fly": t_med(t)}
 
 
-def table(jobs=8, src=OPT):
+def table(jobs=8, src=OPT, fast=False):
     """serves.json (the platform's: every row of src's recipes under open control, each unchanged and slowed: ALPHA;
-    its rows of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': those ROBUST)."""
+    its rows of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': those ROBUST); fast:
+    serves_fast.json alone (every row: L3's and the BOSS's)."""
     have = json.loads(Path(src).read_text())
     todo = [(c, v["x"], CONTROL, a) for c, v in have.items() for a in ALPHA]
     with Pool(jobs) as pool:
         got = [r for r in pool.map(entry, todo, chunksize=1) if r]
+    if fast:
+        FAST_TABLE.write_text("[\n" + ",\n".join(json.dumps(r) for r in got) + "\n]\n")
+        print(FAST_TABLE.name, len(got), "rows of", len(todo), {c: max([r["robust"] for r in got if r["case"] == c],
+                                                                       default=None) for c in have}, flush=True)
+        return
     path = HERE / "serves.json"
     old = [r for r in json.loads(path.read_text()) if r["control"] != CONTROL] if path.exists() else []
     path.write_text("[\n" + ",\n".join(json.dumps(r) for r in old + got) + "\n]\n")
@@ -479,11 +521,55 @@ def table(jobs=8, src=OPT):
           {c: max([r["robust"] for r in got if r["case"] == c], default=None) for c in have}, flush=True)
 
 
+# ------------------------------------------------------------------------------------------------ eval
+def check_row(row):
+    """A table's row served 4 NOISE times as in a match (rehearse, seed 7: the same draws for every row): (its family,
+    its share of legal services, [(flight s, apex m, height above the net m)] of the legal ones), or None."""
+    try:
+        balls, _ = rehearse(CONTROL, np.array(row["params"]), row["k_toss"], np.array(row["v_toss"]), row["k_c"],
+                            4 * NOISE, seed=7)
+    except RuntimeError:
+        return None
+    legal, _, _, t = served(balls, (0.0, 0.0))
+    good = []
+    for (b, wind), t_ in zip(balls, t):
+        if np.isfinite(t_):
+            _, top, cross = flight(wind).fly(b[0], b[1][None])
+            good.append((float(t_), float(top[0]), float(cross[0, 0] - NET_TOP)))
+    return row.get("family"), legal, good
+
+
+def evaluate(jobs, tables):
+    """Every open-control row of each table served as in a match (check_row): per table and family, the rows, the
+    share of legal services (all services), the median row's share, the rows legal in at least 0.95 and ROBUST of
+    them, the legal services' median flight (with its quartiles), apex and height above the net."""
+    for path in tables:
+        rows = [r for r in json.loads(Path(path).read_text()) if r["control"] == CONTROL]
+        with Pool(jobs) as pool:
+            got = pool.map(check_row, rows, chunksize=1)
+        print(f"{path}: {len(rows)} rows, {sum(g is None for g in got)} failed", flush=True)
+        for fam in (None, *FAMILIES):
+            gs = [g for g in got if g and (fam is None or g[0] == fam)]
+            if not gs:
+                continue
+            share = np.array([g[1] for g in gs])
+            good = np.array([x for g in gs for x in g[2]]).reshape(-1, 3)
+            q = np.percentile(good, (25, 50, 75), axis=0) if len(good) else np.full((3, 3), np.nan)
+            print(f"  {fam or 'all':5s} rows {len(gs):3d}  legal {share.mean():.3f} (row median {np.median(share):.3f};"
+                  f" rows >=0.95 {int((share >= 0.95).sum())}, >={ROBUST} {int((share >= ROBUST).sum())})  flight "
+                  f"{q[1, 0]:.2f} s ({q[0, 0]:.2f}-{q[2, 0]:.2f})  apex {q[1, 1]:.2f} m  above the net {q[1, 2]:.2f} m",
+                  flush=True)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     out = a.pop(a.index("--out") + 1) if "--out" in a else None
-    a = [x for x in a if x != "--out"]
+    fast = "--fast" in a
+    a = [x for x in a if x not in ("--out", "--fast")]
     if a[0] == "opt":
-        opt(a[1], *(int(x) for x in a[2:]), **({"out": out} if out else {}))
+        opt(a[1], *(int(x) for x in a[2:]), out=out or (FAST_OPT if fast else OPT),
+            objective="fast" if fast else "plain")
     elif a[0] == "table":
-        table(*(int(x) for x in a[1:]), **({"src": out} if out else {}))
+        table(*(int(x) for x in a[1:]), src=out or (FAST_OPT if fast else OPT), fast=fast)
+    elif a[0] == "eval":
+        evaluate(int(a[1]), a[2:])

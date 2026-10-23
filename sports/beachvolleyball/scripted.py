@@ -88,8 +88,11 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
               "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), **RX},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
-              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), **RX}}
+              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
+              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", **RX}}
+                                                       # serves: the level's service table (default serves.json; L3
+                                                       # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
+                                                       # L3 no apex wish: -HIGH)
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
@@ -954,7 +957,7 @@ class Team:
                 if budget[0] <= 1:
                     break
                 s["tried"].add(j)
-                got = self.serve_stroke(i, recipes(self.control)[j], s, budget)
+                got = self.serve_stroke(i, self.recipes()[j], s, budget)
                 if got is not None and (best is None or got[0] < best[0]):
                     best = got
                 if best is not None and best[0] == 0:
@@ -996,7 +999,7 @@ class Team:
         """The service recipes of the level's families (none of them: of any; serves.json: servefit.py) whose ball the
         model sends in as a legal service from robot i facing as it stands, nearest target first (tactics.recipe_aim;
         within `near` m of it if given): [(recipe, heading)]."""
-        st, recs, fam = self.m.W.robot_state(i), recipes(self.control), self.tech.get("families")
+        st, recs, fam = self.m.W.robot_state(i), self.recipes(), self.tech.get("families")
         got = T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, self.legal(h, apex),
                            0.0 if h < 0 else math.pi, SERVE_TURN, st["yaw"], math.pi)
         got = [x for x in got if fam is None or recs[x[0]].get("family") in fam] or got   # (none: any family)
@@ -1005,6 +1008,10 @@ class Team:
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
         land = [self.flight.fly(o + R @ recs[j]["point"], (R @ recs[j]["v_out"])[None])[0][0] for j, _ in got]
         return [x for x, p in zip(got, land) if math.hypot(*(p[:2] - target)) <= near]
+
+    def recipes(self) -> list:
+        """Our service recipes (the level's table: recipes)."""
+        return recipes(self.control, self.tech.get("serves", "serves.json"))
 
     def serve_stroke(self, i, rec, s, budget):
         """Our two-hand service by a recipe (serves.json), the robot as it stands: its rows (plan.serve_rows), the toss
@@ -1243,11 +1250,13 @@ def plain(x):
 
 
 @functools.cache
-def recipes(control: str = "arbiter") -> list:
+def recipes(control: str = "arbiter", table: str = "serves.json") -> list:
     """The platform's two-hand services of a control (serves.json, servefit.py table: rehearsed with FALCON on the
     legs, the server standing servefit.SETTLES; "open": the low level's, every robot of its matches; "arbiter": the
     high level's): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
     velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
-    sent out (point, v_out: its state just after), its family (mid, short, deep) and how robust it is."""
-    return [r for r in json.loads((Path(__file__).resolve().parent / "serves.json").read_text())
-            if r["control"] == control]
+    sent out (point, v_out: its state just after), its family (mid, short, deep) and how robust it is. table: another
+    table (serves_fast.json: L3's and the BOSS's); missing or without rows of the control: serves.json's."""
+    path = Path(__file__).resolve().parent / table
+    got = [r for r in json.loads(path.read_text()) if r["control"] == control] if path.exists() else []
+    return got or (recipes(control) if table != "serves.json" else [])

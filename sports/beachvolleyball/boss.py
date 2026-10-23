@@ -24,8 +24,9 @@ from court import HALF_L, HALF_W
 
 BOSS = S.BOSS
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6),
-        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", **S.RX}   # (its block search per play
-                                                       # as the levels': scripted.receive)
+        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", "serves": "serves_fast.json",
+        **S.RX}                                        # (its block search per play as the levels': scripted.receive;
+                                                       # its services L3's: the flat, fast ones, scripted.recipes)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
 GOING_S = 1.0                                          # s: where their robots are going (their walking commands)
 SPOTS = [(1.2, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
