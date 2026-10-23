@@ -212,6 +212,45 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
 
 
+def test_trick_analysis_reports_the_measured_content(tmp_path=None):
+    """screen/trick_analysis.py labels each jump from its measured content (segments with axis and direction,
+    reversals, holds with tilt and seconds) and recomputes each counted jump's novelty exactly as stunt.diverse_total
+    (skipped where the screening directory is not shipped, e.g. a task's sim)."""
+    import importlib.util
+    import tempfile
+    p = Path(__file__).resolve().parent.parent / "screen" / "trick_analysis.py"
+    if not p.is_file():
+        return
+    spec = importlib.util.spec_from_file_location("trick_analysis_t", p)
+    ta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ta)
+    hold = S.flight_content([_tilted(60.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
+    roll = _content([((-10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    roll_m = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    rev = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    flip = _content([((0, -6.0, 0), 2 * math.pi / 6.0)])
+    contents = [hold, roll, roll_m, rev, flip]
+    pts = [35.5, 30.0, 29.0, 20.0, 25.0]
+    res = [dict(run=1, practice=True, points=10.0, fail=None, jumps=[dict(trick="straight", points=10.0, content=hold)])]
+    res += [dict(run=k + 2, practice=False, points=p_, fail=None, jumps=[dict(trick="x", points=p_, content=c)])
+            for k, (p_, c) in enumerate(zip(pts, contents))]
+    run = Path(tempfile.mkdtemp()) / "run"
+    (run / "world").mkdir(parents=True)
+    (run / "world" / "final.json").write_text(json.dumps(dict(sport_fields=dict(format="trickopen", level=2, total=0.0,
+                                                                                    success=0, results=res)), default=float))
+    out = ta.analyse(run)
+    rows = {x["run"]: x for x in out["runs"]}
+    assert "hold 60deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 60.0
+    assert rows[3]["label"].startswith("roll right 2.0") and rows[4]["segments"][0]["axis"] == "roll left"
+    assert rows[5]["label"].count("roll") == 2 and "1 reversal(s)" in rows[5]["label"]
+    assert rows[6]["label"].startswith("pitch front 1.0")
+    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 3)
+    assert abs(out["total_recomputed"] - tot) < 1e-9
+    assert sorted((r_["run"], r_["novelty"]) for r_ in out["runs"] if r_["counted"]) == sorted((i + 2, nv) for i, _p, nv in pick)
+    assert abs(ta.distance(roll, roll_m) - S.trajectory_distance(roll, roll_m)) < 1e-9
+    assert abs(ta.distance(hold, flip) - S.trajectory_distance(hold, flip)) < 1e-9
+
+
 def test_practice_worlds_log_their_tricks(tmp_path=None):
     """The practice world (Sport.practice_config) appends every finished run's trick to the practice trick log."""
     import tempfile
