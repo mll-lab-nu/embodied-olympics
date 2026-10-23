@@ -42,6 +42,8 @@ WAIT = (4.0, 1.3)                                # m: where the receivers wait (
 STEPS = 450                                      # control steps a service is followed (4.5 s)
 AFTER = 100                                      # control steps after the receive a fall of a receiver spoils it
 LEGS = "runner"                                  # the receivers' legs: the platform's running policy, or "falcon"
+LEAD = 0                                         # control steps from a play's snapshot to its effect (0: at once; the
+                                                 # levels' and the BOSS's PLAN_LEAD: planned off the world thread)
 
 
 def services(n: int, seed: int, ball_spec, wind_max: float, depth=DEPTH, apex=APEX):
@@ -145,7 +147,7 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
     m = sport.build(cfg)
     m.W.wind = wind.copy()
     T = m.scripted
-    T.lead = 0                                                   # (the robots' bound: every play at once)
+    T.lead = LEAD                                                # (the robots' bound: every play at once)
     for i in T.robots:                                           # (before their placement: the policy starts fresh)
         m.W.give(i, legs)
     for i, y in zip((0, 1), (4.5, -4.5)):                       # the serving pair out of the ball's way (the
@@ -166,6 +168,8 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
            "wind": round(float(np.linalg.norm(wind)), 2), "good": False}
     seen = contacts(m.W)
     for k in range(STEPS):
+        for side, row in m.platform_commands(m.k) if LEAD else ():   # (a play planned off the thread takes effect)
+            m.apply(side, row)
         events = m.step()
         touch = next((e for e in events if e["kind"] == "touch"), None)
         land = next((e for e in events if e["kind"] == "land"), None)
