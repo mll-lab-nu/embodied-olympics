@@ -72,6 +72,7 @@ Optional declarations (absent = nothing changes in the written task):
                                   model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
+  [formats.<format>] clock_s      turn-based: that format's chess clock per seat (else [timing] clock_s, default 3600)
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
            video_timeout_s        spectator video (default 300 s); the verifier's collect waits for both
   [official.hidden_seeds]         sha256 + counts per cell (format x level) of the sport's hidden official seed set (core 0.2.14,
@@ -173,6 +174,13 @@ def seat_only_credentials() -> set[str]:
 
 def agent_timeout(t) -> int:
     return int(t.get("agent_timeout_s", 7200))
+
+
+def clock_s(d, t):
+    """A turn-based task's chess clock per seat: its format's own (sport.toml [formats.<format>] clock_s), else
+    [timing] clock_s, else 3600 s; as declared (an integer stays one in CLOCK_S)."""
+    own = ((d.get("formats") or {}).get(t["format"]) or {}).get("clock_s")
+    return own if own is not None else (d.get("timing") or {}).get("clock_s", 3600)
 
 
 COLLECT_MARGIN_S = 300          # the verifier's wait for the match end: t0 + the wall cap + this + the replay
@@ -526,7 +534,7 @@ def sim_env(d, t) -> dict:
            "RO_RENDERER": "${RO_RENDERER:-" + d.get("observation", {}).get("renderer", "mujoco") + "}",
            "RCB_ACTION_LEVEL": t.get("action_level", "high"), "RCB_PLAY": t.get("play", "program"),
            "RCB_ACT_RULE": "program" if t.get("play", "program") == "program" else "per_response",
-           "CLOCK_S": str(d.get("timing", {}).get("clock_s", 3600)),
+           "CLOCK_S": str(clock_s(d, t)),
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
            "AZURE_POOL_WAITS_S": "${AZURE_POOL_WAITS_S:-}",   # think_proxy: wait + retry when every Azure deployment fails
@@ -716,7 +724,7 @@ def taskspec(d, t, tid) -> dict:
             "timing": {"prepare_s": sec(te.get("PREPARE_TIMEOUT_S") or tm.get("start_timeout_s", 1800)),
                        "review_s": sec(tm.get("ready_timeout_s", 300)) if proto == "realtime" else None,
                        "match_s": sec(te.get("MATCH_TIMEOUT_S")),
-                       "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
+                       "clock_s": sec(clock_s(d, t)) if proto == "turn" else None},
             "options": {k: jsonable(v) for k, v in opts.items()},
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
@@ -971,7 +979,7 @@ def task_context(d, t, tid) -> dict:
         "timing": {"prepare_s": float(te.get("PREPARE_TIMEOUT_S") or tm.get("start_timeout_s", 1800)),
                    "review_s": float(tm.get("ready_timeout_s", 300)),
                    "match_s": float(te["MATCH_TIMEOUT_S"]) if te.get("MATCH_TIMEOUT_S") else None,
-                   "clock_s": float(tm.get("clock_s", 3600)), "agent_timeout_s": float(agent_timeout(t))},
+                   "clock_s": float(clock_s(d, t)), "agent_timeout_s": float(agent_timeout(t))},
         "resource": resource(d, t), "pool": pool(d, t), "devworld": devworld(d, t) if has_sidecar(d, t) else None,
         "sidecar_opponents": sidecar_opponents(d, t), "pkg_open": pkg_open(d, t),
         "practice_official": task_practice.declared_official(d, t, has_sidecar(d, t) or pkg_open(d, t)),
