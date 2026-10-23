@@ -1032,7 +1032,7 @@ def sock_samples():
 
 class WindReader:
     """The wind from the windsocks: the centre of the orange pixels near each sock's mouth against where a grid of
-    winds would put it (the orange surface facing the camera, less what the pole hides); a nearer sock claims the
+    winds (those /spec wind_max_m_s allows) would put it (the orange surface facing the camera, less what the pole hides); a nearer sock claims the
     pixels around its mouth first; what is seen through the net is left out on both sides, and so is a sock across
     the net from the camera and a sock cut by the image's edge."""
 
@@ -1041,6 +1041,8 @@ class WindReader:
         full = spec["windsock_full_speed_m_s"]
         g = np.arange(-6.0, 6.01, 0.25)
         self.WX, self.WY = (a.ravel() for a in np.meshgrid(g, g))
+        within = np.hypot(self.WX, self.WY) <= spec.get("wind_max_m_s", 6.0) + 1e-9   # (no wind beyond /spec's)
+        self.WX, self.WY = self.WX[within], self.WY[within]
         head = np.arctan2(self.WY, self.WX)
         droop = np.radians(90.0 * (1.0 - np.minimum(np.hypot(self.WX, self.WY) / full, 1.0)))
         d = np.stack([np.cos(droop) * np.cos(head), np.cos(droop) * np.sin(head), -np.sin(droop)], -1)
