@@ -99,6 +99,21 @@ def test_background_episode_writer_writes_the_same_file_and_never_blocks_the_cal
     assert ep.flush(timeout=30)
     assert "".join(ep._f.parts).count("\n") == 20
 
+    # a reader in the same process sees every row written before its call (read_rows waits for the writer)
+    from core.episode import read_rows  # noqa: PLC0415
+    p = Path(tempfile.mkdtemp(prefix="ep-read-")) / "episode.jsonl"
+    ep = Episode(p, background=True)
+    real_drain = ep._drain
+
+    def slow_drain():
+        time.sleep(0.5)                                # the writer starts late
+        real_drain()
+    ep._drain = slow_drain
+    for i in range(50):
+        ep.write("cmd", k=i, seat="A", cmd={"i": i})
+    assert [r["k"] for r in read_rows(p)] == list(range(50))
+    ep.close()
+
 
 def test_host_pressure_reads_the_kernels_stall_information():
     """host_pressure (the slow_step row's host-stall probe): per resource of /proc/pressure the some / full shares

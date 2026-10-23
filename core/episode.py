@@ -117,6 +117,7 @@ class Episode:
         if self.background:                  # rows written after the last flush (e.g. at shutdown) reach the file
             import atexit
             atexit.register(self.flush, 30.0)
+            _LIVE[_key(self.path)] = self    # read_rows of this file in this process waits for its writer
 
     def write(self, ev: str, **row):
         rec = {"ev": ev, "ts": round(time.time(), 3), "wall": round(time.monotonic() - self.t0, 4), **envelope(ev),
@@ -335,7 +336,19 @@ def _continuous(match, decl, cfg, fo, retired):
     return c and c["by_side"]
 
 
+_LIVE: dict = {}        # resolved path -> the background Episode writing it in this process (the latest one)
+
+
+def _key(path) -> str:
+    return str(Path(path).resolve())
+
+
 def read_rows(path) -> list[dict]:
+    """The rows of an episode file. A background Episode of this process writing that file is flushed first, so a
+    reader in the same process (the service's own checks, the tests) sees every row written before the call."""
+    ep = _LIVE.get(_key(path))
+    if ep is not None:
+        ep.flush(30.0)
     return [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
 
 
