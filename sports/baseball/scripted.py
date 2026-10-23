@@ -310,12 +310,14 @@ class Team:
             crouched = self.crouched(chaser)
             in_time = near is not None and (near[0] >= (fielding.SCOOP_S if crouched else geo["scoop_s"]) or
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
+            on_runner = W.team.walker_on[R_OF[chaser]] is not None      # the runner's legs: still and square to
             if near is not None and math.dist(near[1:], reach) <= IN_REACH and (chaser in self.down or in_time) and (
-                    chaser in self.down or not moving or np.linalg.norm(W.ball_vel()) > SLOW_BALL and speed < SCOOP_V):
-                if chaser not in self.down and not moving and near[0] >= geo["scoop_s"] + SQUARE_S and \
-                        self.stagger(chaser):
-                    self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # square, then scoop
-                    return
+                    chaser in self.down or not moving or not on_runner and np.linalg.norm(W.ball_vel()) > SLOW_BALL
+                    and speed < SCOOP_V):                                            # crouch (moving, it fell)
+                if chaser not in self.down and self.stagger(chaser):
+                    if near[0] >= geo["scoop_s"] + SQUARE_S:
+                        self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # square, then scoop
+                    return                                                   # staggered without the time: no crouch
                 _, xc, yc = near
                 if chaser not in self.down:
                     self.move(chaser, pos[chaser], W.team.heading(R_OF[chaser]))      # stop where it is
@@ -354,7 +356,7 @@ class Team:
                 self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # its feet squared first
                 return
             if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and t <= geo["scoop_s"] + 0.2 \
-                    and math.dist((xr, yr), reach) <= IN_REACH:
+                    and math.dist((xr, yr), reach) <= IN_REACH and not self.stagger(chaser):
                 self.to_bag = True
                 self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xr), "y": float(yr)},
                              geo["scoop_s"])
