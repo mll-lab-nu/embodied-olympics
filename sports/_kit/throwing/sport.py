@@ -19,8 +19,10 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                released), the robot's own sensors during your trial (World.sensors: encoders, IMU, fallen, holding,
                who controls each joint group), your last release;
                cameras: two views for the athlete on turn while its robot stands ready, on request (query
-               {"images": true}) once it moves; windsocks in view, a peg at its last landing. No wind number, no
-               coordinate of a landing. /spec: the robot (joints, limits, MJCF).
+               {"images": true}) once it moves; windsocks in view, a peg at its last landing; and the robot's own
+               cameras the event declares (opt-in, sport.toml [observation] robot_cameras: e.g. the G1's head camera,
+               where the robot's head is in the state drawn). No wind number, no coordinate of a landing. /spec: the
+               robot (joints, limits, MJCF), the cameras (a robot camera: its mount on its link, it moves with it).
 Formats: single = the player + 7 scripted athletes (field.py, its levels; the BOSS: the sport's own, ThrowEvent.boss;
 success = winning the final), duel and multi = players only (multi ranks every side).
 Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
@@ -280,9 +282,12 @@ class Throws(MatchBase):
 
     def cameras(self, seat, query=None):
         """The athlete on turn: its two views while its robot stands ready (to read the wind), on request once it
-        moves (query {"images": true}: a program reading the sensors every step needs no images)."""
+        moves (query {"images": true}: a program reading the sensors every step needs no images); then its robot's
+        own cameras, if the event declares any (ThrowEvent.robot_cameras), where the robot is now."""
         wanted = not self.W.moving or (query or {}).get("images")
-        return scene.cameras(self.ev.venue) if self.on_turn(seat) and wanted else []
+        if not (self.on_turn(seat) and wanted):
+            return []
+        return scene.cameras(self.ev.venue) + [robot_camera(self.W, c) for c in self.ev.robot_cameras]
 
     def render_state(self):
         nx = self.series.next()
@@ -557,7 +562,9 @@ class ThrowSport:
     protocol, workers = "realtime", ()
 
     def __init__(self, here: str, ev, decl: dict):
-        ev = dataclasses.replace(ev, scene=(decl.get("observation") or {}).get("scene", ev.scene))   # its venue's look
+        obs = decl.get("observation") or {}
+        ev = dataclasses.replace(ev, scene=obs.get("scene", ev.scene),                      # its venue's look and its
+                                 robot_cameras=tuple(obs.get("robot_cameras", ev.robot_cameras)))   # robot's cameras
         self.ev, self.here, self.decl = ev, here, decl
         self.name, self.revision = decl["sport"]["name"], decl["sport"]["revision"]
         self.source_dirs = [here, KIT]
@@ -612,7 +619,8 @@ class ThrowSport:
         contract = self.ev.contract.describe(lo["deliverable"] if low else None)   # the skill API (both levels)
         if low:
             contract["practice_requests"] = lo["cases"]["practice_path"]
-        return {"cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams],
+        return {"cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
+                           + [robot_camera_spec(match.W, c) for c in self.ev.robot_cameras],
                 "windsocks": scene.poles(self.ev.venue), "robot": robot_spec(self.ev.robot),
                 "venue": self.ev.venue.spec(), "skill_contract": contract,
                 "throws": [dict(e, stance=library.own_stance(self.ev.techniques[e["technique"]]))
@@ -659,6 +667,30 @@ PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); eve
 def inside(lo: float, hi: float) -> list[float]:
     """A joint's range on the 4-digit grid, rounded inwards: every target within it is accepted."""
     return [float(np.ceil(lo * 1e4) / 1e4), float(np.floor(hi * 1e4) / 1e4)]
+
+
+def robot_camera(W, c: dict) -> dict:
+    """A robot camera (ThrowEvent.robot_cameras: camera, name, width, height) as the renderer draws it in the world's
+    state now (World.camera: the robot model's camera)."""
+    pos, Rc, fovy = W.camera(c["camera"])
+    return {"name": c["name"], "pos": [float(x) for x in pos], "lookat": [float(x) for x in pos - Rc[:, 2]],
+            "up": [float(x) for x in Rc[:, 1]], "fovy_deg": fovy, "width": int(c["width"]), "height": int(c["height"])}
+
+
+def robot_camera_spec(W, c: dict) -> dict:
+    """/spec of a robot camera: its image (size, vertical field of view, intrinsics) and its mount, the camera's pose
+    in the frame of the link it is fixed on (the parent of its body); its world pose moves with that link."""
+    from renderers.base import CameraDef
+    m = W.model
+    link = m.body(int(m.body_parentid[m.cam_bodyid[m.camera(c["camera"]).id]])).name
+    pos, Rc, fovy = W.camera(c["camera"], frame=link)
+    w, h = int(c["width"]), int(c["height"])
+    r = lambda v: [round(float(x), 5) for x in v]
+    return {"name": c["name"], "camera": c["camera"], "fovy_deg": fovy, "width": w, "height": h,
+            **CameraDef(c["name"], (0, 0, 0), (1, 0, 0), fovy_deg=fovy, width=w, height=h).intrinsics(),
+            "mount": {"link": link, "pos_m": r(pos), "forward": r(-Rc[:, 2]), "up": r(Rc[:, 1])},
+            "moves": f"with the robot: the camera {c['camera']} of /spec robot.mjcf, fixed on its link {link}; in the "
+                     f"link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up"}
 
 
 def robot_spec(robot) -> dict:

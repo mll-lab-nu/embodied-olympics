@@ -107,3 +107,6 @@ class ThrowEvent:
                                       # (sports/javelin/boss.py, private_official), the plugin's lazy import
     scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
                                       # set from sport.toml [observation] scene (sport.ThrowSport); visual only
+    robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
+                                      # [observation] robot_cameras, each {camera = a camera of the robot library's
+                                      # model, name, width, height}; set by sport.ThrowSport); none by default
