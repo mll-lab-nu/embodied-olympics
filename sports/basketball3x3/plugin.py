@@ -1,6 +1,11 @@
 """basketball3x3 (low level): the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2): FIBA 3x3 basketball for six
-Unitree G1 of the robot library, one seat per robot ("team": A1-A3 against B1-B3, sides A and B; teammates talk only
-through the core's team channel). Only the low level is published ("Agent as Robotics Engineer", sport.toml
+Unitree G1 of the robot library. Three formats on one world:
+  match   one coach seat (A) commands the three robots of team A (entities 1-3) against the platform's scripted team B
+          (the side "opponent", levels 1-3: coach.py, private; it plans off the world thread, platform_commands)
+  duel    two coach seats (A, B), each commands its team's three robots
+  team    PREVIEW: one seat per robot (A1-A3 against B1-B3, sides A and B; teammates talk only through the core's team
+          channel)
+Only the low level is published ("Agent as Robotics Engineer", sport.toml
 [modes.low]): a player gets its robot's model, the joint interface with the real limits and a public toolkit (FALCON's
 walking and balance policy, an IK library, a practice simulator) and develops the sport's skills itself; the throw
 (its deliverable /app/output/skill/throw.py) is evaluated after the match.
@@ -8,11 +13,14 @@ walking and balance policy, an IK library, a practice simulator) and develops th
 The four groups of contract ②:
   world        BasketballMatch.step() = World.advance() (one 20 ms world step); state_digest() = World.state_sha()
   actions      low (the robot's commands, world.py): walk {v, waist} (FALCON) | plan {groups, q, qd, tau, kp, kd, grip}
-               (rows of joint targets through the library's arbiter) | release {group} | grip {left, right}
-  referee      phase(): a stoppage (violation, foul, held ball, end of regulation) is a unit end reviewed by
-               every seat; resume() = World.resume() (the check ball); tiebreaks(): points -> overtime -> coin toss
-  observation  observe(): the own robot's state, the referee's information, the team's events of the current unit; no
-               ball or other robot coordinates; cameras(): the robot's head camera (the G1's D435i colour stand-in)
+               (rows of joint targets through the library's arbiter) | release {group} | grip {left, right}; a coach
+               seat's act names its robot ("entity": "1" | "2" | "3"; one act in flight per robot, batches)
+  referee      phase(): a stoppage (violation, foul, held ball, end of regulation) is a unit end reviewed by every
+               seat (one per side in the coach formats; the platform side has none), the first 40 only (D23);
+               resume() = World.resume() (the check ball); tiebreaks(): points -> overtime -> coin toss
+  observation  observe(): the own robot's state (a coach seat: its three robots', "robots"), the referee's information,
+               the team's events of the current unit; no ball or other robot coordinates; cameras(): each own robot's
+               head camera (the G1's D435i colour stand-in; a coach seat: three tiles head1, head2, head3)
 """
 
 from __future__ import annotations
@@ -45,11 +53,13 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 import court as C  # noqa: E402
 import world as W  # noqa: E402
 from core.rng import stream  # noqa: E402
-from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
+from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer, parse_action  # noqa: E402
 from skill_api import THROW as THROW_CONTRACT  # noqa: E402
 
 ROBOT_SPEC = json.loads(open(os.path.join(HERE, "seat", "lib", "g1_spec.json")).read())
-OPP = "opponent"
+OPP = "opponent"  # the platform's scripted team (format match)
+LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels (coach.py: placeholders, 2026-10-22)
+DEFAULT_LEVEL = 2  # MatchConfig.level unset (RO_LEVEL empty): level 2, as soccer_hsl
 PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
 ROW_LENS = "3 12 14 15 17 26 29"  # a plan's columns: the joints of its groups (legs 12, waist 3, arms 14)
@@ -128,15 +138,18 @@ PARK = {"type": "park"}
 
 
 def robots_of(seat: str) -> tuple[str, ...]:
-    """The robots a seat commands: a robot seat (A1 ... B3) its own."""
+    """The robots a seat commands: a coach seat (A, B: formats match, duel) its team's three, a robot seat (A1 ... B3:
+    format team) its own."""
+    if seat in W.TEAMS:
+        return W.TEAM_ROBOTS[seat]
     return (seat,) if seat in W.ROBOTS else ()
 
 
-def head_camera(m, d, robot: str) -> dict:
+def head_camera(m, d, robot: str, name=None) -> dict:
     c = m.camera(f"{robot}_head_left").id
     pos, R = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
     return {
-        "name": CAMERA["name"],
+        "name": name or CAMERA["name"],
         "pos": [float(x) for x in pos],
         "lookat": [float(x) for x in pos - R[:, 2]],
         "up": [float(x) for x in R[:, 1]],
@@ -158,15 +171,52 @@ class BasketballMatch(MatchBase):
         self.silence_k = None if SILENCE_S is None else int(round(SILENCE_S / W.CONTROL_DT))
         self.last_cmd_k = {s: 0 for s in cfg.seats}  # the world step of each seat's latest command
         self.stood = {s: set() for s in cfg.seats}  # its robots the safe action has stood since then
+        # format match: the team without a seat is the platform's scripted team (coach.py, built at its first
+        # platform_commands: a replay applies its recorded commands and never plans)
+        seated = {r for s in cfg.seats for r in robots_of(s)}
+        self.platform_team = next((t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
+        self.level = self._level(cfg) if self.platform_team else None
+        self.scripted = None
+
+    @staticmethod
+    def _level(cfg):
+        """The scripted team's level: MatchConfig.level (RO_LEVEL), else the platform slot's (L1 ... L3), else
+        DEFAULT_LEVEL."""
+        lv = cfg.level
+        if lv is None and cfg.platform:
+            c = next(iter(cfg.platform.values()), None) or {}
+            lv = str(c.get("level") or "").lstrip("L") or None
+        lv = int(lv) if lv is not None else DEFAULT_LEVEL
+        if lv not in LEVELS:
+            raise ValueError(f"opponent level must be one of {list(LEVELS)}")
+        return lv
 
     @property
     def k(self):
         return self.w.k
 
-    def robot(self, seat) -> str:
-        if seat in W.ROBOTS:
-            return seat
-        raise Refused(f"seat {seat} has no robot")
+    def robots_of(self, seat) -> tuple[str, ...]:
+        """The robots of a seat, or of the platform side (format match: "opponent", team B)."""
+        if seat == OPP and self.platform_team:
+            return W.TEAM_ROBOTS[self.platform_team]
+        return robots_of(seat)
+
+    def entities(self, seat):
+        """What a seat commands (core: one act in flight per entity): its robots' numbers in their team."""
+        return tuple(r[1] for r in self.robots_of(seat))
+
+    def robot(self, seat, entity=None) -> str:
+        rs = self.robots_of(seat)
+        if not rs:
+            raise Refused(f"seat {seat} has no robot")
+        if entity is None or str(entity) == "":
+            if len(rs) == 1:
+                return rs[0]
+            raise Refused(f"name the robot: entity one of {[r[1] for r in rs]} (your team's robot numbers)")
+        for r in rs:
+            if r[1] == str(entity):
+                return r
+        raise Refused(f"entity must be one of {[r[1] for r in rs]}")
 
     def side_of_team(self, team):
         seats = [s for s in self.cfg.seats if s[0] == team]
@@ -180,6 +230,8 @@ class BasketballMatch(MatchBase):
         self._silence()
         n = len(self.w.events)
         self.w.advance()
+        if self.w.done and self.scripted is not None:  # the scripted team's process ends with the match
+            self.scripted.close()
         return self.w.events[n:]
 
     def _silence(self):
@@ -227,14 +279,68 @@ class BasketballMatch(MatchBase):
             return {"parked": [int(r[1]) for r in robots_of(seat)]}
         if seat in self.last_cmd_k:
             self.last_cmd_k[seat], self.stood[seat] = w.k, set()
-        robot = self.robot(seat)
+        robot = self.robot(seat, cmd.get("entity"))
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
-        why = w.why_not(robot, cmd)
+        low = {k: v for k, v in cmd.items() if k not in ("entity", "late_steps")}
+        why = w.why_not(robot, low)
         if why:
             return {"rejected": why}
-        out = w.command(robot, cmd)
+        out = w.command(robot, low)
         return {"robot": int(robot[1]), **out}
+
+    # ---------------------------------------------------------------- the platform side (format match)
+    platform_side = OPP
+
+    def platform_commands(self, k, wait=True):
+        """Core 0.4.1: the scripted team's commands due at the boundary before step k (coach.ScriptedTeam: planned in
+        its own process from snapshots, never on the world thread; recorded, so a replay applies them)."""
+        if self.platform_team is None or self.w.done:
+            if self.scripted is not None:
+                self.scripted.close()
+            return []
+        if self.scripted is None:
+            import coach  # lazy_private (sport.toml [package]): the official scripted team, never in a seat
+
+            self.scripted = coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team)
+        return self.scripted.due(self, int(k), bool(wait))
+
+    def lead_steps(self) -> int:
+        """The steps from a scripted decision's snapshot to its effect: the reaction delay D (the entrant's) + the
+        scripted team's planning budget (coach.LEAD_STEPS)."""
+        import coach
+
+        return int(DECL.get("timing", {}).get("reaction_delay_steps", 0) or 0) + int(coach.LEAD_STEPS)
+
+    def platform_parse(self, n, body):
+        """A scripted robot's act through the entrant's action layer (the same shapes and checks); None if refused."""
+        try:
+            return parse_action(RobotLayer(), OPP, {**body, "entity": str(n)}, self, {})
+        except Refused:
+            return None
+
+    def platform_snapshot(self) -> dict:
+        """Under the world lock: what each scripted robot's player sees now (a team-format seat's observation of that
+        robot) and its head camera, with the scene state to draw it."""
+        w, team = self.w, self.platform_team
+        extra = {"phase": "running", "world": "running", "step": w.k, "t_sim": w.k * self.dt, "done": False}
+        robots = {int(r[1]): {"seat": r, **extra, **self.robot_view(team, r)} for r in W.TEAM_ROBOTS[team]}
+        with self._kin_lock:
+            d = self._kin_data()
+            cams = {int(r[1]): [head_camera(w.m, d, r)] for r in W.TEAM_ROBOTS[team]}
+        return {"robots": robots, "render": self.render_state(), "cams": cams}
+
+    def platform_init(self) -> dict:
+        """What the scripted team's process needs: the players' scene and renderer (its cameras are drawn as a
+        player's) and each robot's team-format /spec."""
+        from core.observe import players_scene
+
+        team = self.platform_team
+        return {
+            "scene": players_scene(SPORT, os.path.join(HERE, "plugin.py"), self.cfg),
+            "renderer": self.cfg.renderer or os.environ.get("RCB_RENDERER") or None,
+            "specs": {int(r[1]): json.loads(json.dumps(SPORT.spec(self.cfg, r, self))) for r in W.TEAM_ROBOTS[team]},
+        }
 
     def failsafe(self, seat, mode="park"):
         """eo-world/1 safe_action on_exit (sport.toml [safe_action.engineer] park; any mode): the robots of a side that
@@ -317,10 +423,10 @@ class BasketballMatch(MatchBase):
             out.append(e2)
         return out[-30:]
 
-    def observe(self, seat, query=None):
-        w, team = self.w, seat[0]
-        robot = self.robot(seat)
-        out = {
+    def robot_view(self, team, robot) -> dict:
+        """A team-format seat's observation of `robot` (its own state, the referee's information, the team's events)."""
+        w = self.w
+        return {
             "team": team,
             "your_robot": int(robot[1]),
             "t": round(w.t(), 3),
@@ -330,6 +436,22 @@ class BasketballMatch(MatchBase):
             "robot": w.self_state(robot),
             "events": self.events_for(team),
         }
+
+    def observe(self, seat, query=None):
+        w, team = self.w, seat[0]
+        if seat in W.TEAMS:  # a coach seat: its three robots' own states
+            out = {
+                "team": team,
+                "your_robots": [int(r[1]) for r in robots_of(seat)],
+                "t": round(w.t(), 3),
+                "step": w.k,
+                "stoppages": len(w.stops),
+                "referee": w.referee(team),
+                "robots": {r[1]: w.self_state(r) for r in robots_of(seat)},
+                "events": self.events_for(team),
+            }
+        else:
+            out = self.robot_view(team, self.robot(seat))
         if w.stopped:
             st = w.stopped
             out["stoppage"] = {
@@ -353,16 +475,24 @@ class BasketballMatch(MatchBase):
             return w.review_hist[-1]["qpos"]
         return w.d.qpos
 
-    def cameras(self, seat, query=None):
+    def _kin_data(self):
+        """Our own MjData at the frame the cameras show (the world's MjData is never touched); hold _kin_lock."""
         import mujoco
 
+        if self._kin is None:
+            self._kin = mujoco.MjData(self.w.m)
+        d = self._kin
+        d.qpos[:] = self.frame_qpos()
+        mujoco.mj_kinematics(self.w.m, d)
+        mujoco.mj_camlight(self.w.m, d)
+        return d
+
+    def cameras(self, seat, query=None):
+        """Each own robot's head camera: a robot seat's "head", a coach seat's head1, head2, head3 (robots 1-3)."""
         with self._kin_lock:
-            if self._kin is None:
-                self._kin = mujoco.MjData(self.w.m)
-            d = self._kin
-            d.qpos[:] = self.frame_qpos()
-            mujoco.mj_kinematics(self.w.m, d)
-            mujoco.mj_camlight(self.w.m, d)
+            d = self._kin_data()
+            if seat in W.TEAMS:
+                return [head_camera(self.w.m, d, r, f"{CAMERA['name']}{r[1]}") for r in robots_of(seat)]
             return [head_camera(self.w.m, d, self.robot(seat))]
 
     def render_state(self):
@@ -387,6 +517,8 @@ class BasketballMatch(MatchBase):
             "end_reason": w.end_reason,
             "summary": w.summary(),
             "world_revision": REVISION,
+            "format": self.cfg.format,
+            "level": self.level,
             "refused_commands": dict(w.refusals),
             "forfeit": None
             if not self.forfeited
@@ -408,7 +540,7 @@ class RobotLayer(SchemaLayer):
     """The low level: one robot's command (walk, plan, release, grip), checked here for shape; the real limits (the
     joint ranges, the speed limits, the gains) are checked by the library's arbiter when the command takes effect
     (a plan it refuses is answered with {"refused": reason} and changes nothing). A fallen robot's commands are
-    refused (409)."""
+    refused (409). A coach seat's act names its robot ("entity", or "robot" as an alias): one of its own team's."""
 
     def schema(self, match, seat):
         return SCHEMA
@@ -485,7 +617,12 @@ class RobotLayer(SchemaLayer):
                     cmd[side] = body[side]
             if len(cmd) == 1:
                 raise Refused("grip needs left and/or right")
-        robot = match.robot(seat)
+        ent = body.get("entity", body.get("robot"))
+        if "entity" in body and "robot" in body and str(body["entity"]) != str(body["robot"]):
+            raise Refused("robot and entity disagree")
+        robot = match.robot(seat) if ent is None else match.robot(seat, str(ent))  # (the evaluator's solo world has
+        if ent is not None or len(getattr(match, "entities", lambda s: ())(seat)) > 1:  # robot(seat) only)
+            cmd["entity"] = robot[1]  # a coach seat's act names its robot (the core's admission key)
         why = match.w.why_not(robot, cmd)
         if why:
             raise Refused(why, 409)
@@ -537,10 +674,25 @@ class Basketball3x3:
         w = m.w
         lo = DECL["modes"]["low"]
         cam = head_camera_intrinsics()
+        coach = seat in W.TEAMS  # formats match and duel: the seat commands its team's three robots
+        who = {"your_robots": [int(r[1]) for r in robots_of(seat)]} if coach else {"your_robot": int(m.robot(seat)[1])}
+        if m.platform_team and team != m.platform_team:
+            opp = (
+                f"the platform's scripted team (level {m.level} of {list(LEVELS)}): three robots like yours on the same "
+                "joint interface, each played on its own head camera and its own state (as a team-format player)"
+            )
+        else:
+            opp = "another player's team (one seat commanding its three robots)" if coach else "another team of players"
         return {
             "team": team,
-            "your_robot": int(m.robot(seat)[1]),
-            "mode": "3v3, one robot per seat",
+            **who,
+            "mode": (
+                '3v3, your seat commands your team\'s three robots: every act names its robot, "entity": "1" | "2" | '
+                '"3" (one act in flight per robot; a batch {"acts": [...]} sends several at once); the observation\'s '
+                '"robots" holds each one\'s state, its image one head-camera tile per robot (head1, head2, head3)'
+                if coach
+                else "3v3, one robot per seat"
+            ),
             "act": (
                 '{"type": "walk", "v": [vx, vy, wz], "waist": [yaw, 0, 0]} | {"type": "plan", "groups": [...], '
                 '"q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | '
@@ -560,7 +712,7 @@ class Basketball3x3:
                 "reviewed_stoppages_max": W.MAX_REVIEWED_STOPS,  # D23: every later stoppage restarts at once
                 "world_time_cap_s": W.TIME_CAP_S,  # D23: the match ends here (points, then the coin toss)
                 "first_possession": "us" if m.first == team else "them",
-                "opponent": "another team of players",
+                "opponent": opp,
                 "world_step_s": W.CONTROL_DT,
             },
             "frame": "the court's frame, the same for both teams (one basket): origin on the floor under the ring's "

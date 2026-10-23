@@ -36,6 +36,9 @@ TEAM = MatchConfig(
     sides=dict(F["sides"]),
 )
 
+MATCH = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low")
+DUEL = MatchConfig(sport="basketball3x3", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
 
 def _mod(path, name):
     spec = importlib.util.spec_from_file_location(f"{name}_{len(sys.modules)}", path)
@@ -865,6 +868,154 @@ def test_exploit_safe_action_stands_on_the_walker():
         raise AssertionError("park is not a player's command")
     except Refused:
         pass
+
+
+def test_exploit_coach_seats_route_by_entity():
+    """E22: a coach seat (match, duel) commands its team's three robots, each act naming its robot; it observes its
+    three robots' own states and gets three head-camera tiles; one review per side; the team channel only in team."""
+    from core.channel import TeamChannel
+    from core.sport import parse_action
+
+    layer = SPORT.action_layer("low")
+    m = SPORT.build(MATCH)
+    w = m.w
+    assert m.entities("A") == ("1", "2", "3") and m.platform_team == "B" and m.level == 1
+    assert m.entities("opponent") == ("1", "2", "3") and m.robot("opponent", "2") == "B2"
+    walk = {"type": "walk", "v": [0.3, 0.0, 0.0]}
+    for body in (walk, {**walk, "entity": "4"}, {**walk, "entity": "1", "robot": "2"}, {**walk, "entity": ""}):
+        try:
+            parse_action(layer, "A", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused:
+            pass
+    cmd = parse_action(layer, "A", {**walk, "entity": "2"}, m, {})
+    assert cmd["entity"] == "2" and parse_action(layer, "A", {**walk, "robot": "3"}, m, {})["entity"] == "3"
+    assert m.apply("A", cmd)["robot"] == 2
+    assert w.arbs[w.idx["A2"]].cmd_req[0] > 0.29 and not w.arbs[w.idx["A1"]].cmd_req.any()
+    assert all(r[0] == "A" for _, r, _ in w.acts) and "entity" not in w.acts[-1][2]
+    obs = m.observe("A")
+    assert set(obs) <= set(DECL["observation"]["fields"]), set(obs) - set(DECL["observation"]["fields"])
+    assert obs["your_robots"] == [1, 2, 3] and set(obs["robots"]) == {"1", "2", "3"} and "robot" not in obs
+    assert all(set(st) >= {"pose", "joints", "has_ball"} for st in obs["robots"].values())
+    flat = repr(obs)
+    assert "ball_pos" not in flat and "'ball':" not in flat and "seed" not in flat
+    w.event("release", robot="B1", kind="pass")
+    assert not any(e["ev"] == "release" and str(e.get("robot", "")).startswith("them") for e in m.observe("A")["events"])
+    cams = m.cameras("A")
+    assert [c["name"] for c in cams] == ["head1", "head2", "head3"] and cams[1]["pos"] != cams[0]["pos"]
+    spec = SPORT.spec(MATCH, "A", m)
+    assert spec["your_robots"] == [1, 2, 3] and "your_robot" not in spec and "scripted" in spec["match"]["opponent"]
+    _ball_out(w)
+    m.step()
+    assert m.phase().state == "unit_over" and m.phase().review == ("A",)  # one seat per side, the platform none
+    d = SPORT.build(DUEL)
+    assert d.platform_team is None and d.entities("B") == ("1", "2", "3")
+    assert d.apply("B", parse_action(layer, "B", {**walk, "entity": "1"}, d, {}))["robot"] == 1
+    assert d.w.arbs[d.w.idx["B1"]].cmd_req[0] > 0.29
+    _ball_out(d.w)
+    d.step()
+    assert d.phase().review == ("A", "B") and SPORT.spec(DUEL, "B", d)["your_robots"] == [1, 2, 3]
+    t = SPORT.build(TEAM)
+    assert t.entities("A2") == ("2",) and "entity" not in parse_action(layer, "A2", walk, t, {})
+    assert parse_action(layer, "A2", {**walk, "entity": "2"}, t, {})["entity"] == "2"
+    try:
+        parse_action(layer, "A2", {**walk, "entity": "1"}, t, {})
+        raise AssertionError("a robot seat commands its own robot only")
+    except Refused:
+        pass
+    tc = DECL["team_channel"]
+    assert TeamChannel(TEAM, tc, False).enabled
+    assert not TeamChannel(MATCH, tc, False).enabled and not TeamChannel(DUEL, tc, False).enabled
+    bp = _mod(HERE / "builtin_players.py", "bp_coach")
+    ref = bp.Reference(spec, "A", 1)
+    assert isinstance(ref, bp.CoachReference) and sorted(ref.players) == [1, 2, 3]
+    view = {"state": {**m.observe("A"), "phase": "running", "world": "running"}, "observation": {}}
+    acts = [ref.act(view) for _ in range(3)]
+    assert all(a is None or a["entity"] in ("1", "2", "3") for a in acts) and any(acts)
+    for a in acts:
+        if a is not None:
+            parse_action(layer, "A", a, m, {})
+
+
+def test_exploit_scripted_team_is_a_camera_peer():
+    """E23: the match format's scripted team plans off the world thread from snapshots of what a team-format seat of
+    each robot gets; its commands go through the entrant's action layer, take effect lead_steps after the snapshot,
+    are applied as the platform side's commands and replay without planning; a decision of an ended unit is dropped; a
+    late one names its late_steps. (No renderer on the test host: the players play without images here.)"""
+    from concurrent.futures import Future
+
+    import coach
+
+    saved = coach.PROCESS
+    coach.PROCESS = False  # a thread of this process: the same results
+    try:
+        m = SPORT.build(MATCH)
+        init = m.platform_init
+        m.platform_init = lambda: {**init(), "scene": None}
+        assert m.lead_steps() == DECL["timing"]["reaction_delay_steps"] + coach.LEAD_STEPS
+        snap = m.platform_snapshot()
+        allowed = set(DECL["observation"]["fields"]) | {"seat", "phase", "world", "step", "t_sim", "done"}
+        assert sorted(snap["robots"]) == [1, 2, 3] and all(set(v) <= allowed for v in snap["robots"].values())
+        assert all(v["robot"]["pose"] and "'ball':" not in repr(v) and "ball_pos" not in repr(v)
+                   for v in snap["robots"].values())
+        assert [c["name"] for c in snap["cams"][2]] == ["head"]
+        assert m.platform_parse(1, {"type": "fly"}) is None and m.platform_parse(1, {"type": "walk"}) is None
+        rows = []
+        for _ in range(4 * coach.EVERY):
+            for side, cmd in m.platform_commands(m.k, wait=True):
+                assert side == "opponent" and cmd["entity"] in ("1", "2", "3") and "late_steps" not in cmd
+                rows.append((m.k, cmd))
+                m.apply(side, cmd)
+            m.step()
+        assert rows and rows[0][0] == m.lead_steps() and {c["entity"] for _, c in rows} >= {"1"}
+        assert {r for _, r, _ in m.w.acts} <= set(W.TEAM_ROBOTS["B"]) and m.scripted.timing["jobs"] >= 4
+        rp = SPORT.build(MATCH)  # the replay: the recorded commands at their steps, no planning
+        for _ in range(4 * coach.EVERY):
+            for k, cmd in rows:
+                if k == rp.k:
+                    rp.apply("opponent", cmd)
+            rp.step()
+        assert rp.state_digest() == m.state_digest() and rp.scripted is None
+        team = m.scripted  # a decision of an ended unit is dropped; a late one names its late_steps
+        while m.k % coach.EVERY:
+            m.step()
+        m.platform_commands(m.k, wait=True)
+        assert team.jobs
+        _ball_out(m.w)
+        m.step()
+        m.resume()
+        k_eff = team.jobs[0]["k_eff"]
+        while m.k < k_eff:
+            m.step()
+        dropped = team.timing["dropped"]
+        m.platform_commands(m.k, wait=True)
+        assert team.timing["dropped"] == dropped + 1
+        fut = Future()
+
+        class Slow:
+            ready = Future()
+
+            def submit(self, job):
+                return fut
+
+            def close(self):
+                pass
+
+        Slow.ready.set_result(None)
+        team.brain, team.jobs = Slow(), []
+        while m.k % coach.EVERY:
+            m.step()
+        k0 = m.k
+        m.platform_commands(k0, wait=False)
+        while m.k < k0 + m.lead_steps() + 2:
+            m.step()
+        assert m.platform_commands(m.k, wait=False) == []  # not ready: the world does not wait
+        fut.set_result([(2, {"type": "walk", "v": [0.2, 0.0, 0.0]})])
+        out = m.platform_commands(m.k, wait=False)
+        assert out and out[0][1]["entity"] == "2" and out[0][1]["late_steps"] == 2 and team.timing["late"] == 1
+        assert m.apply(*out[0])["robot"] == 2 and m.w.arbs[m.w.idx["B2"]].cmd_req[0] > 0.19
+    finally:
+        coach.PROCESS = saved
 
 
 def test_b9_shots_feasible_under_the_real_limits():

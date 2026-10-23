@@ -11,7 +11,7 @@ name = "basketball3x3"
 title = "Robot basketball 3x3"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
 protocol = "realtime"
-revision = "basketball3x3-low-9+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4); low-9 (the owner, 2026-10-22): the termination rule D23, at most 40 reviewed stoppages (every later one restarts at once), a world-time cap of 480 s, reviews of 120 s instead of 300 s)
+revision = "basketball3x3-low-9+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4); low-9 (the owner, 2026-10-22): the termination rule D23, at most 40 reviewed stoppages (every later one restarts at once), a world-time cap of 480 s, reviews of 120 s instead of 300 s; the safe action (a seat silent for 2 s: its robots stand on the walking policy once their leg and waist rows are done); the coach formats match (against the platform's scripted team, levels 1-3: placeholders) and duel, the team format a preview)
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -45,7 +45,7 @@ affects_result = true
 [[deviations]]
 id = "D4"
 rule = "Art. 4.1 (team), Art. 13 (substitutions)"
-text = "three robots per team, no substitutes; one player per robot; teammates talk only through the team channel"
+text = "three robots per team, no substitutes; in the coach formats (match, duel) one seat commands its team's three robots; in the team format (a preview) one player per robot, and teammates talk only through the team channel"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -103,7 +103,16 @@ rule = "Art. 6 (playing time), the stoppages (D2, D21)"
 text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the check ball beyond the arc, the ball to the team the rule names, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level the seeded coin toss. FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the worst case is now 1800 s of preparation + 41 x 120 s of reviews + 480 s x 10 = 11520 s of wall time (3.2 h)"
 affects_result = true
 
-[formats.team]                        # one player per robot, sides = the teams
+[formats.match]                       # one coach seat (team A's three robots, entities 1-3) against the platform's scripted
+seats = ["A"]                         # team B (coach.py, private: three camera players; levels 1-3 are PLACEHOLDERS of
+opponent = true                       # 2026-10-22, to be calibrated) (the owner, 2026-10-22: the official formats are the
+levels = [1, 2, 3]                    # coach match and the coach duel); the level: RO_LEVEL / RCB_LEVEL, default 2
+opponent_name = "the platform's scripted team: three G1 like yours on the same joint interface, each played on its own head camera and its own state (levels 1-3: placeholders, 2026-10-22)"
+[formats.duel]                        # two coach seats: seat A commands team A, seat B team B
+seats = ["A", "B"]
+first = ["A", "B"]                    # the team with the first possession
+[formats.team]                        # one player per robot, sides = the teams; PREVIEW since 2026-10-22 (the owner: the
+preview = true                        # coach formats are the official ones; its 20 hidden seeds stay registered)
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
 sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
 first = ["A", "B"]
@@ -171,10 +180,10 @@ on_exit = "park"                      # a side that left: every robot of it stan
 text = "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the plan rows of its legs and waist, then stands on the walking policy (FALCON, walking command [0, 0, 0]: the legs and the waist go back to it); its arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
 
 [observation]
-fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
+fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
 renderer = "mujoco"
-frame_budget_ms = 1500                # one head camera of 480 x 360
-columns = 1
+frame_budget_ms = 1500                # one head camera of 480 x 360 (team), three (match, duel: head1-head3)
+columns = 3                           # a coach seat's three tiles side by side (a robot seat has one)
 
 [spec]
 frame = "metres, seconds; the court's frame, the same for both teams (one basket): origin on the floor under the ring's centre, +x from the baseline into the court, +y to the left when facing +x, z up; yaw counter-clockwise from +x"
@@ -185,7 +194,9 @@ robots = "Unitree G1 of the robot library (1.32 m, 33.3 kg, 29 DOF), shirts: tea
 actions = "for your robot: walk v = [vx, vy, wz] (FALCON's velocity command in the robot's frame, held, clipped to the real joystick range, rate-limited) with optional waist = [yaw, 0, 0]; plan groups q (qd tau kp kd grip): rows of joint targets for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), refused unless within the joint ranges, the speed limits (row to row and from the group's current target) and the gain caps; release group (legs / waist back to FALCON, arms held); grip left / right open | close. A command takes effect at the next 20 ms world step; a plan the arbiter refuses is answered with refused and changes nothing; a fallen robot's commands are refused (HTTP 409)"
 observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage); its own state (exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
 scoring = "a basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
-team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession"
+team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession (a preview format)"
+match_format = "one seat, the coach of team A: your program commands your three robots (every act names its robot: entity 1, 2 or 3) against the platform's scripted team B (its level in the game spec: a team of three camera players on the same interface); you see the game through your three robots' head cameras; your team has the first possession at FIRST_PLAYER = A"
+duel_format = "two seats: seat A commands team A's three robots, seat B team B's (every act names its robot: entity 1, 2 or 3); FIRST_PLAYER's team has the first possession; play both orders"
 stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (120 s of real time; a review whose ready has not come by then resumes without it, review_missing); play resumes with a check ball, live 0.5 s after the placement. Only the first 40 stoppages are reviewed (D23): every later one restarts at once with its check ball, the world does not freeze (events stoppage and restart; referee reviews_left). The match ends at 480 s of world time (D23; referee world_time_left_s): more points wins, if level the seeded coin toss. A made basket does not stop play: the other team takes the ball under the ring (D5)"
 skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test). Our strategy aims every shot from one release point: the ball's centre 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading (the pelvis' yaw at the throw() call + azimuth_deg; from where the pelvis was at the call), 0.64 + 0.0032 x elevation_deg m above the floor; the API test requires the ball to leave the hand within 0.05 m of it (/spec skill_contract, notes: release_point). The API test calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick): a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs, and the simulation itself takes most of it (1,100-1,500 s for a deliverable that only looks up a table, on a loaded machine; 1,196-1,347 s for our platform and reference rows, which rehearse at most five swings per throw): step() has little time for the practice simulator (screening step 5: a deliverable that rehearsed dozens of swings per throw exceeded the limit twice; an evaluation over the limit has no result)"
 
@@ -293,6 +304,16 @@ id = "E21"
 text = "the safe action never drops a robot (sport.toml [safe_action.engineer]): a seat silent for 2 s of world time has its robots stood on the walking policy once their leg and waist plan rows are done (arms and hands kept; its next command takes over); the robots of a side that left stand on the walking policy at once; a player cannot send the internal park command"
 test = "test_exploit_safe_action_stands_on_the_walker"
 
+[[exploits]]
+id = "E22"
+text = "a coach seat commands its own team's three robots only, each act naming its robot (entity 1-3; none, or another team's, is refused); it observes its three robots' own states and their three head cameras (no ball or other robot coordinates, the opponents' private events hidden); one review per side (the platform side has none); the team channel only in the team format"
+test = "test_exploit_coach_seats_route_by_entity"
+
+[[exploits]]
+id = "E23"
+text = "the scripted team of the match format is a camera-only peer that plans off the world thread: each robot's player gets only a team-format seat's observation of it and its head camera; its commands go through the entrant's action layer (a malformed or out-of-limits act is refused), take effect lead_steps after their snapshot, are recorded as the platform side's command rows and replayed without planning; a decision of an ended unit is dropped"
+test = "test_exploit_scripted_team_is_a_camera_peer"
+
 [players]
 reference = "reference"
 reference_class = "builtin_players:Reference"
@@ -316,6 +337,16 @@ first_any = true
 sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
 counts = { "team" = 20 }
 
+[package]                             # the public module manifest (tools/gen_package.py; paths relative to this directory)
+shared_physics = ["plugin.py", "sport.toml", "world.py", "court.py", "falcon.py", "skill_api.py"]
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the Engineer toolkit and the public practice requests
+private_official = ["coach.py", "builtin_players.py", "grade.py", "toolkit_build.py", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/cases/hidden.jsonl",
+                    "lowlevel/reference_results.json"]   # coach.py: the scripted team L1-L3 (format match)
+lazy_private = ["plugin.py:coach", "plugin.py:builtin_players"]   # the scripted team at its first platform_commands;
+                                      # Sport.players() the built-in players
+transitional_cut = []
+
 [check]
 stage_timeout_s = 129600
 live_player_timeout_s = 6000
@@ -325,8 +356,28 @@ episodes = "golden"
 
 [[tasks]]
 track = "engineer"                # one action layer: the G1's 100 Hz joint targets (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
-format = "team"
+format = "team"                   # PREVIEW (2026-10-22)
 action_level = "low"
+[[tasks]]                         # the official coach match (the owner, 2026-10-22): one seat, team A's three robots, against the scripted team
+track = "engineer"
+format = "match"
+action_level = "low"
+agent_timeout_s = 14400           # 4 h: the worst case 11520 s (D23: 1800 s preparation + 41 x 120 s reviews + 480 s x 10) + the start
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }   # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl)
+[[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
+track = "engineer"
+id = "basketball3x3-match-program-persistent-standard"
+format = "match"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+[[tasks]]                         # the official coach duel: seat A team A, seat B team B
+track = "engineer"
+format = "duel"
+action_level = "low"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
 
 [broadcast]
 every = 5
