@@ -358,6 +358,7 @@ class Partner:
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
     SPEED = 0.8                          # m/s: its walking speed (the walking service's forward limit)
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
+    HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
 
     def __init__(self, spec, seat, seed=0, lead=None):
         self.seat = seat
@@ -373,6 +374,7 @@ class Partner:
         self.legs = RunLegs(spec)
         self.key = None
         self.k = 0
+        self.to_hold: dict = {}
         self.place_at = None
         self.log: list = []
         self.reset()
@@ -419,7 +421,8 @@ class Partner:
                 cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else
                          self.fielding(g, robots, k, t))
             cmds += self.steer(robots)
-        elif g.get("stage") == "ready" and look:
+        cmds += self.settle(robots, k)
+        if g.get("stage") == "ready" and look:
             self.eyes.rays(view)                         # the fixed cameras' history (the static whites)
         cmds = [c for c in cmds if c is not None][:9]
         if not cmds:
@@ -427,10 +430,13 @@ class Partner:
         return cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds}
 
     def placed(self, g, robots, k) -> list:
-        """A new pitch: the batter to its loaded slot, or the pitch on its way; every robot of its own standing on the
-        walking service held still (it sways there: a runner drifting off its bag, a fielder off its station)."""
-        out = [self.legs.hold(e, st) for e, st in robots.items()
-               if (st.get("owners") or {}).get("legs") == "walk" and not st.get("fallen")]
+        """A new pitch: the batter to its loaded slot, or the pitch on its way; every robot of its own but those the
+        placing holds (the batter, the pitcher, the catcher) held still as placed (on the walking service it sways: a
+        runner drifting off its bag, a fielder off its station; a hold from before the placing would pull it to where
+        it was)."""
+        placed_held = {g.get("batter"), "pitcher", "catcher"}
+        self.to_hold = {e: k for e, st in robots.items() if e not in placed_held}
+        out = []
         if g.get("batting") == "you":
             b = g.get("batter")
             if b in robots:                               # the bat to the slot from where the arms are
@@ -441,6 +447,22 @@ class Partner:
             return out
         if "pitcher" in robots:
             out.append(self.pitch_cmd(g, robots["pitcher"], k))
+        return out
+
+    def settle(self, robots, k) -> list:
+        """The robots placed on the walking service held still once it has settled them (both feet planted: the
+        legs alike, the pelvis still), at most HOLD_WAIT_S after the placing; one that runs is not waited for."""
+        out = []
+        for e, k0 in list(self.to_hold.items()):
+            st = robots.get(e)
+            if st is None or st.get("fallen") or e in self.goals or (k - k0) * DT > self.HOLD_WAIT_S:
+                self.to_hold.pop(e)
+                continue
+            q = st["joints"]
+            alike = abs(q[3] - q[9]) < 0.06 and abs(q[0] - q[6]) < 0.06 and abs(q[4] - q[10]) < 0.06
+            if (k - k0) * DT >= 0.5 and alike and math.hypot(st["vx"], st["vy"]) < 0.05:
+                self.to_hold.pop(e)
+                out.append(self.legs.hold(e, st))
         return out
 
     # ------------------------------------------------------------------ pitching
