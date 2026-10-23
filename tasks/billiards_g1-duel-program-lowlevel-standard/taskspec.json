@@ -105,20 +105,12 @@
  "sensors": {
   "cameras": [
    {
-    "height": 640,
+    "height": 720,
     "history": 1,
-    "id": "top",
+    "id": "head",
     "latency_steps": 0,
     "rate_hz": null,
-    "width": 1120
-   },
-   {
-    "height": 540,
-    "history": 1,
-    "id": "sight",
-    "latency_steps": 0,
-    "rate_hz": null,
-    "width": 960
+    "width": 1280
    }
   ],
   "renderer": "mujoco",

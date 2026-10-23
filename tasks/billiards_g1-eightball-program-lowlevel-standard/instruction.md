@@ -15,7 +15,7 @@ The winner: the rack is won by potting the 8 legally in the called pocket after 
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`stroke`). Provided toolkit: the joint interface, stroke stage, stroke codec, grip, kit package, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
 - Control: one action at a time, on your turn. Exact command formats: `game spec`.
-- What you see: two cameras (`top`, `sight`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`head`), 1280×720; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
 - A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none. It is available before, during and after play.

@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:ad6b50457d306d387581283c49b86bf21730ecc17fb9e1cde0e861333f75c99a",
+ "source": "sha256:8e4531aa7a1b3e50a162513ff508259b87c2fb0d71caa07c075685521d1dc459",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-2",
+   "revision": "billiards_g1-3",
    "seats": {
     "A": {
      "actions": [
@@ -19,26 +19,15 @@
      ],
      "cameras": [
       {
-       "convention": "pinhole, OpenCV axes: camera x = image right, y = image down, z = viewing direction; p_cam = R_world_to_camera @ (p_world - position_world); u = fx*x/z + cx, v = fy*y/z + cy",
-       "cx": 560.0,
-       "cy": 320.0,
-       "fx": 1150.0,
-       "fy": 1150.0,
-       "height": 640,
-       "name": "top",
-       "width": 1120
-      },
-      {
-       "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); default: from the anchor towards the table centre; the cue stick is drawn along the aim through the cue ball itself",
-       "anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m): the camera is set up at its cell, not at the ball, so its pose does not give the cue ball's position",
-       "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
-       "fx": 620.0,
-       "fy": 620.0,
-       "height": 540,
-       "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
-       "name": "sight",
-       "note": "its exact pose for each image is in the observation's `cameras`",
-       "width": 960
+       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
+       "fovy_deg": 58.0,
+       "height": 720,
+       "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
+       "max_looks_per_shot": 12,
+       "name": "head",
+       "pose": "each image's camera pose and intrinsics are in the observation's `cameras` (pinhole, OpenCV axes, the robot's frame)",
+       "width": 1280
       }
      ],
      "entities": [],
@@ -90,26 +79,15 @@
      ],
      "cameras": [
       {
-       "convention": "pinhole, OpenCV axes: camera x = image right, y = image down, z = viewing direction; p_cam = R_world_to_camera @ (p_world - position_world); u = fx*x/z + cx, v = fy*y/z + cy",
-       "cx": 560.0,
-       "cy": 320.0,
-       "fx": 1150.0,
-       "fy": 1150.0,
-       "height": 640,
-       "name": "top",
-       "width": 1120
-      },
-      {
-       "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); default: from the anchor towards the table centre; the cue stick is drawn along the aim through the cue ball itself",
-       "anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m): the camera is set up at its cell, not at the ball, so its pose does not give the cue ball's position",
-       "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
-       "fx": 620.0,
-       "fy": 620.0,
-       "height": 540,
-       "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
-       "name": "sight",
-       "note": "its exact pose for each image is in the observation's `cameras`",
-       "width": 960
+       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
+       "fovy_deg": 58.0,
+       "height": 720,
+       "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
+       "max_looks_per_shot": 12,
+       "name": "head",
+       "pose": "each image's camera pose and intrinsics are in the observation's `cameras` (pinhole, OpenCV axes, the robot's frame)",
+       "width": 1280
       }
      ],
      "entities": [],
@@ -158,8 +136,8 @@
    },
    "view": {
     "image_px": [
-     2080,
-     640
+     1280,
+     720
     ],
     "view_steps": null
    }
@@ -171,7 +149,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-2",
+   "revision": "billiards_g1-3",
    "seats": {
     "A": {
      "actions": [
@@ -179,26 +157,15 @@
      ],
      "cameras": [
       {
-       "convention": "pinhole, OpenCV axes: camera x = image right, y = image down, z = viewing direction; p_cam = R_world_to_camera @ (p_world - position_world); u = fx*x/z + cx, v = fy*y/z + cy",
-       "cx": 560.0,
-       "cy": 320.0,
-       "fx": 1150.0,
-       "fy": 1150.0,
-       "height": 640,
-       "name": "top",
-       "width": 1120
-      },
-      {
-       "aim": "observe with the query {\"aim\": DEG} (game observe '{\"aim\": 87.5}'); default: from the anchor towards the table centre; the cue stick is drawn along the aim through the cue ball itself",
-       "anchor": "the cue ball's position rounded to a 5 cm grid (x and y to multiples of 0.05 m): the camera is set up at its cell, not at the ball, so its pose does not give the cue ball's position",
-       "eye": "0.75 m behind the anchor along -aim, 0.32 m above the cloth",
-       "fx": 620.0,
-       "fy": 620.0,
-       "height": 540,
-       "looks_at": "the cloth 1.0 m ahead of the anchor along the aim",
-       "name": "sight",
-       "note": "its exact pose for each image is in the observation's `cameras`",
-       "width": 960
+       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
+       "fovy_deg": 58.0,
+       "height": 720,
+       "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
+       "max_looks_per_shot": 12,
+       "name": "head",
+       "pose": "each image's camera pose and intrinsics are in the observation's `cameras` (pinhole, OpenCV axes, the robot's frame)",
+       "width": 1280
       }
      ],
      "entities": [],
@@ -247,8 +214,8 @@
    },
    "view": {
     "image_px": [
-     2080,
-     640
+     1280,
+     720
     ],
     "view_steps": null
    }
