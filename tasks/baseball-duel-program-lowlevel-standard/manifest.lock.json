@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6f88d01fcb6bdf699645d240b04326ac650cee5f100b5fb79bc02b2f4738519c",
+   "digest": "sha256:a69d697000e7e4266910b6759e1787ca53f1d620b3cd5e22397e8d6213a53511",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:88235ee992908db14f41c5ef616cc927c996bb9dc5c35d8c9e1774668155058a",
+   "digest": "sha256:992991fe3a3722bdbfcef72be6eef225a636c504d8f1f6f04f72b8830bb1a1ba",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-4+core-0.4"
   },
@@ -39,21 +39,21 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2a776cbebb9e5bb889923ca17b7c6457053c0c83c3071aee36161ddc7fe88d34",
+   "digest": "sha256:27b875b99c1b3250ebb13ddf1a05e13fc3cebdf3a4b1122c8845a7b381c65ab1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:bf49c84ba170ced550da12d52a3072fcc32f71699647daddef0f5530889b5678",
+   "digest": "sha256:f9df292e03a4e1872e7e5eb84d6507ed09ff27bda247fe09650066d4a6a12bac",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-4+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:a16267191ec273bc63dd15f8ffd21c712a4e34802dd09caf2f8943551f4745ad",
+   "digest": "sha256:512918e119c8217fc9da61935a16e23675a1372d6e42341183726e8062615dac",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-4+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:29ac5129a2306df0a2ea13678b95d86152e59d8b6f7a2c65d0298b62678a1a6b",
+   "digest": "sha256:da542786d15fcc2803eb568b863c51f6c36c72c682c4672b3cc84eb18f99cfd0",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-4+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:67394ac7a98ce2f26e265b160978ebd9a07ab05df53589fec4d5b5e09b4adfd5",
+  "digest": "sha256:98f3fef309619bdfa52948d76ace55e5e201c700b82d5f616dee0566ad306910",
   "path": "instruction.md"
  },
  "private": {},
@@ -120,7 +120,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:481f06a0a416cf9ea3bf11fc1d16dbe6ff63b5e8215d22b8ed64b93c8a88e1cc",
+   "source": "sha256:b1767e42d7d112793c2abab3ede057e98bb2ab8b5e407d5b4a7ea5e70f661864",
    "stale": null
   },
   "resolver": "framework.task.lock",

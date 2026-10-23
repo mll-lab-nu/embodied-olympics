@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:481f06a0a416cf9ea3bf11fc1d16dbe6ff63b5e8215d22b8ed64b93c8a88e1cc",
+ "source": "sha256:b1767e42d7d112793c2abab3ede057e98bb2ab8b5e407d5b4a7ea5e70f661864",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -58,6 +58,7 @@
      "spec_keys": [
       "action_level",
       "actions",
+      "bases",
       "cameras",
       "field",
       "format",
@@ -150,6 +151,7 @@
      "spec_keys": [
       "action_level",
       "actions",
+      "bases",
       "cameras",
       "field",
       "format",
@@ -225,6 +227,7 @@
      "spec_keys": [
       "action_level",
       "actions",
+      "bases",
       "cameras",
       "field",
       "format",
