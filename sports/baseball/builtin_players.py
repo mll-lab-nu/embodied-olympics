@@ -47,10 +47,12 @@ CONTACT_X = 0.28                        # m: where a swing's sweet spot meets th
 SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact, at the least and the most (the
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
-MARGIN = (0.02, 0.08)                   # m outside the zone it still swings at (two strikes: the second)
+MARGIN = (-0.08, 0.05)                  # m outside the zone it still swings at (two strikes: the second); before two
+                                        # strikes it takes all but the zone's core (wild pitchers walk or hit it)
 PITCH_SPEEDS = (8.0, 8.5)               # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
-                                        # third of its pitches were strikes, a fifth of its batters walked or were hit)
-PITCH_AIM = (-0.12, 0.53)               # (y, z) at the zone's plane: its middle, 0.12 m away from the batter (who
+                                        # third of its pitches were strikes, a fifth of its batters walked or were hit;
+                                        # the platform's pitch table starts at 8)
+PITCH_AIM = (-0.15, 0.53)               # (y, z) at the zone's plane: its middle, 0.15 m away from the batter (who
                                         # stands close to the plate: 5 cm away hit it in 3-5 of 8 plate appearances)
 DEEP_M = 19.0                           # m from home: a fair ball seen beyond (past second base) sends every runner on
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
@@ -485,7 +487,9 @@ class Reference:
                 self.flights = (self.flights + [hit[0] - self.t_rel])[-10:]
             return
         x, y, h = self.pitched["pelvis"]
-        rel = fl.at(fl.pts[0][0] - 0.02, fit) - np.array([x, y, 0.0])     # the release, a moment before the first
+        rel = fl.at(self.t_rel, fit) - np.array([x, y, 0.0])     # the release: the fitted flight back at its moment
+                                                                 # (the first point was 0.4-2 m on: the truth eye's
+                                                                 # first is at x < 4.8, the aim then 18 deg off)
         c, s = math.cos(h), math.sin(h)
         local = np.array([c * rel[0] + s * rel[1], -s * rel[0] + c * rel[1], rel[2]])
         self.release = 0.7 * self.release + 0.3 * local

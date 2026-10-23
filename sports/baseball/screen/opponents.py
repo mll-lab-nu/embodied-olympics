@@ -39,6 +39,7 @@ from core import local  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 PLUGIN = str(SPORT / "plugin.py")
+PARTS = ("reaches", "eases", "bat", "run", "pitch", "catch", "catcher_up", "field")   # the opponent's timed parts
 
 
 class Idle:
@@ -62,6 +63,20 @@ class Timed:
             m.extra.append(scripted.PeerTeam(m, m.sides[0], self.team_level))
             m.reset()
         act, step, opp, stp = m.scripted.act, m.step, self.opp, self.step
+        parts = self.parts = {}                      # the opponent's parts' compute (max ms, steps over 50 ms)
+        for name in PARTS:
+            f = getattr(m.scripted, name, None)
+            if f is None:
+                continue
+
+            def timed_part(*a, _f=f, _n=name, **kw):
+                t0 = time.perf_counter()
+                out = _f(*a, **kw)
+                dt = 1000.0 * (time.perf_counter() - t0)
+                rec = parts.setdefault(_n, [0.0, 0])
+                rec[0], rec[1] = max(rec[0], round(dt, 1)), rec[1] + (dt > 50.0)
+                return out
+            setattr(m.scripted, name, timed_part)
 
         def timed_act():
             t0 = time.perf_counter()
@@ -108,7 +123,7 @@ def play_match(player: str, level: int, seed: int) -> dict:
             "stats": ff["stats"], "opponent": ff.get("opponent"),
             **({"team": m.extra[0].record()} if m.extra else {}),
             "report": RC._counts(m.pitches, "A"), "umpire_errors": len(ff["umpire_errors"]),
-            "opp_ms": ms(sport.opp), "step_ms": ms(sport.step),
+            "opp_ms": ms(sport.opp), "step_ms": ms(sport.step), "opp_parts_ms": getattr(sport, "parts", {}),
             "power_peak_w": max((v["peak_w"] for v in power.values()), default=0.0),
             "power_sustained_w": max((v["sustained_w"] for v in power.values()), default=0.0),
             "power_over": [x for x in ff["power"]["over"] if x["side"] == opp],

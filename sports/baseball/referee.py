@@ -36,8 +36,8 @@ rules engine's event (rules.py, its module docstring):
   plate (it hinders the swing) is catcher's interference (obstruction of the batter).
 - the ball out of play: past the fence, behind the backstop or into the stands (field.in_play_area) after a throw or a
   pitch: a thrown ball out of play from its release's time (out_of_play "thrown").
-- time (D8, rules.py D6): a fielder holding the ball in the infield (or round the plate) and no runner moving for
-  TIME_S; or no runner moving and the ball not moving (held or still) for STALL_S; or PLAY_S after the release; after
+- time (D8, rules.py D6): a fielder holding the ball in the infield (or round the plate) and no runner moving (none
+  went MOVING over the last TIME_S) for TIME_S; or no runner moving and the ball not moving (held or still) for STALL_S; or PLAY_S after the release; after
   a pitch not put in play, no runner moving for TIME_S after its result (none on the field: EMPTY_S): the runners did
   not try to advance (a steal, a wild pitch), the platform returns the ball to the pitcher. A dead ball is the
   match's to end (match.py: DEAD_S, then time).
@@ -64,7 +64,10 @@ TIME_S = 1.0                           # s: a fielder holding the ball in the in
 STALL_S = 3.0                          # s: no runner moving and the ball not moving: time
 EMPTY_S = 0.5                          # s: with no runner on the field, a pitch not put in play: time
 PLAY_S = 60.0                          # s: the longest play from the release
-MOVING = 0.15                          # m/s: a runner faster than this moves
+MOVING = 0.3                           # m: a runner that went farther than this over the last TIME_S moves (a
+                                       # speed test, 0.15 m/s, took a robot standing on its base on FALCON, which
+                                       # sways and drifts 0.15-0.27 m/s, for one advancing: time came only at PLAY_S,
+                                       # 60 s a pitch with a runner on base)
 STOPPED = 0.05                         # m/s: a ball this slow has stopped
 TAG_M = 0.06                           # m: a tag: the holding hand's box (or glove) this close to the runner's body
 NEAR_M = 1.2                           # m: pelvises nearer than this are checked for a tag
@@ -129,6 +132,7 @@ class Umpire:
         self.overrun = None              # the batter-runner's overrun: "lane" (protected), None
         self.forcing: set = set()        # (fielder, base): holding the ball with a foot on the bag
         self.still_since = None          # control step since which time's conditions hold (TIME_S / STALL_S)
+        self.trail: dict = {}            # rid -> its robot's positions over the last TIME_S (moving: MOVING)
         self.judged_k = None             # control step time's wait began with no runner on the field
         self.over = False
         self.info: dict = {"result": None}   # the pitch's record (match.pitches)
@@ -547,7 +551,12 @@ class Umpire:
                 self.over = True
                 self.report(k, "time")
             return
-        moving = any(math.hypot(*w.team.vel(s)) > MOVING for s in runners.values())
+        trail = self.trail
+        n = round(TIME_S / DT)
+        for rid, s in runners.items():
+            trail[rid] = (trail.get(rid, []) + [tuple(w.team.pos(s))])[-(n + 1):]
+        moving = any(math.dist(trail[r][0], trail[r][-1]) > MOVING or len(trail[r]) <= n and
+                     math.hypot(*w.team.vel(s)) > MOVING / TIME_S for r, s in runners.items())
         holder = w.hands.holder
         held_in = holder is not None and (F.infield(*w.team.pos(holder[0])) or F.near_home(*w.team.pos(holder[0])))
         held_in = held_in or not self.batted            # a pitch not put in play: the runners' choice alone

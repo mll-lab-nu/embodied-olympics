@@ -134,7 +134,7 @@ def test_boss_plays_and_its_privileges_are_wired():
         return orig(i, cmd, k, error)
     m.W.command = command
     play(m, 3000, until=lambda m: len(m.pitches) >= 1)
-    assert m.pitches and errs and all(e == (0.0, 0.0) for e in errs)
+    assert m.pitches and errs and all(np.allclose(e, 0.0) for e in errs)     # (D9: a timing draw, cancelled)
     m2 = single(4, seed=2)
     play(m2, 3, until=lambda m: m.stage == "ready")
     bs = m2.batter_slot()
@@ -181,3 +181,34 @@ def test_world_plain_hold_for_peer_robots():
     a = w.team.arbs[R.PITCHER]
     assert w.settled_key(R.PITCHER, "pitcher") == "pitcher/plain" and type(a).__name__ == "OpenArbiter"
     assert np.allclose(a.ff[:12], 0.0)
+
+
+def test_time_with_a_runner_swaying_on_its_base():
+    """D8 (time) after a pitch not put in play: a runner standing on its base on the walker (it sways and drifts
+    0.15-0.27 m/s, FALCON) is not moving (referee.MOVING over TIME_S): time within a few seconds, not at PLAY_S."""
+    import referee
+    import rules
+    from world import DT
+    m = SPORT.build(MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A",
+                                action_level="high"))
+    t = lambda: round(m.k * DT, 3)                       # noqa: E731
+    for _ in range(4):                                   # a walk: the batter on first (the rules engine)
+        m.report(t(), "pitch_released")
+        m.report(t(), "pitch_result", "ball")
+        m.report(t(), "time")
+    m.end_pitch()
+    m.reset()
+    assert m.game.bases()[0] is not None
+    s = m.slots[m.game.bases()[0]]
+    m.report(t(), "pitch_released")
+    u = m.ump
+    u.released, u.reached, m.stage = m.k, True, "pitch"
+    u._result(m.k, "ball")
+    m.stage = "play"
+    unit, swayed = m.n_unit, 0.0
+    for _ in range(int(3 * referee.TIME_S / DT)):
+        m.step()
+        swayed = max(swayed, float(np.hypot(*m.W.team.vel(s))))
+        if m.n_unit != unit:
+            break
+    assert m.n_unit == unit + 1 and m.game.phase == rules.PITCH, (swayed, m.stage)
