@@ -253,6 +253,47 @@ def test_same_effect_step_is_409_and_the_in_flight_cap_is_429():
         finish(svc)
 
 
+def test_client_wait_false_acts_every_step_and_keeps_request_ids():
+    """core 0.4.4 (the act-latency review, 10-23): ro_client's blocking act returns after the effect, so a loop of
+    blocking acts gets one act per D + 1 steps; Seat.act(..., wait=False) returns at once and, one act sent per control
+    period, gets one act per step, each still taking effect D steps after its receipt; the reply keeps its request id,
+    and the same id again is a duplicate (never a second effect)."""
+    import socket
+    from core import client
+    from core.http import make_server
+    svc, post = service(plugin_with(3), seats=("A",), slowdown=20.0)          # 0.2 s per step, K = 4
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    srv = make_server(svc, ("A",), {}, port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        seat = client.Seat(f"http://127.0.0.1:{port}", "A", timeout=30)
+        next_step(svc, margin=20)
+        blocking = [seat.act(mv(v=0.1)) for _ in range(3)]                      # each reply after its effect
+        assert all("took_effect" in o for o in blocking), blocking
+        gaps = [b["received_step"] - a["received_step"] for a, b in zip(blocking, blocking[1:])]
+        assert all(g >= 4 for g in gaps), gaps                                  # at most one act per D + 1 steps
+        next_step(svc, margin=20)
+        t0 = time.monotonic()
+        futs = []
+        for i in range(6):
+            futs.append(seat.act(mv(v=0.1 + 0.01 * i), wait=False))
+            assert time.monotonic() - t0 < svc.period * (i + 1), "wait=False must not wait for the effect"
+            time.sleep(max(0.0, t0 + (i + 1) * svc.period - time.monotonic()))
+        outs = [f.result(timeout=30) for f in futs]
+        assert all("took_effect" in o and o["request_id"] == f.request_id for o, f in zip(outs, futs)), outs
+        assert all(o["effect_step"] == o["received_step"] + 3 for o in outs), outs
+        rs = [o["received_step"] for o in outs]
+        assert rs == sorted(rs) and len(set(rs)) == 6 and rs[-1] - rs[0] <= 7, rs   # about one act per step
+        again = seat.act(mv(v=0.5), request_id=futs[0].request_id)              # the same id: the first reply
+        assert again.get("duplicate") is True and again["act_id"] == outs[0]["act_id"], again
+        seat.close()
+    finally:
+        srv.shutdown()
+        finish(svc)
+
+
 class SlowPlan:
     """A layer whose planning (prepare, off the lock) takes `secs`: with a small L the effect comes late."""
 

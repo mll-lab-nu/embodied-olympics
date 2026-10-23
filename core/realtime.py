@@ -167,7 +167,11 @@ ARBITRATION = ("every action of a seat, sent by you from your shell (game act) o
                "ro_client do this for you). An act received at step r (the step the world is at when the service "
                "admits it: received_step) takes effect at the control-step boundary e = r + D + L (effect_step; D the "
                "declared reaction delay, L the action layer's planning budget, both in `action`), the same for every "
-               "seat and whatever you had observed; the reply comes once it took effect. Up to in_flight_per_robot "
+               "seat and whatever you had observed; the reply comes once it took effect, after up to D + L + 1 control "
+               "steps ((D + L + 1) x period_s wall seconds), so a program that waits for each reply before its next "
+               "act acts at most once every D + L + 1 steps; to act at every step, send acts without waiting for "
+               "their replies (ro_client: Seat.act(cmd, wait=False); or several connections): the effect step and the "
+               "delay stay the same. Up to in_flight_per_robot "
                "acts per robot may be received and not yet in effect (more: 429 in_flight); a second act for the same "
                "robot with the same effect step, i.e. received at the same step, is refused (409 "
                "effect_step_conflict). At a boundary the platform's own per-step command comes first, then the "
@@ -542,7 +546,16 @@ class RealtimeService(Service):
             st["late"] += 1
             st["late_steps_max"] = max(st["late_steps_max"], late)
 
+    def release_flight(self, item):
+        """With the lock held (core 0.4.4): the act no longer counts against in_flight_per_robot from the boundary
+        where it took effect (or was dropped), not from the moment its request thread wakes after it; so a program
+        that sends one act per robot per control step with K = D + L + 1 in flight never meets 429 in_flight."""
+        open_ = self.flight.get(item["seat"], {}).get(item.get("entity") or "")
+        if open_ and item.get("earliest") in open_:
+            open_.remove(item["earliest"])
+
     def sched_effect(self, item, info):
+        self.release_flight(item)
         st = self.seats[item["seat"]]
         if "rejected" in info:
             st.count("rejected")
@@ -552,6 +565,7 @@ class RealtimeService(Service):
             st.count("late_acts")
 
     def sched_drop(self, item, why):
+        self.release_flight(item)
         if why in ("unit_changed", "unit_over") and item.get("result") is None:
             self.seats[item["seat"]].count("dropped")
         self.dropped(item, item["seat"], why)
