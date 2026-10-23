@@ -104,12 +104,17 @@ affects_result = true
 [[deviations]]
 id = "D12"
 rule = "R5(g), R9(a)"
-text = "a delivery fault removes the delivered stone and moves nothing else: the robot fell before the release, touched the moving stone in the 1 s after it, or the stone never reached the release line (/spec in_play). Officially a stone that has not reached the tee line at the delivery end may be redelivered (R5(g)), and a double touch by the deliverer before the hog line at the delivery end is no violation (R9(a) I); here both remove the stone. The platform's skill made no delivery fault in its feasibility tests (tests/test_delivery.py, tests/test_feasibility.py); a low-level plan can make one"
+text = "a delivery fault removes the delivered stone and moves nothing else: the robot fell before the release, touched the moving stone in the 1 s after it, or the stone never reached the release line (/spec in_play). Officially a stone that has not reached the tee line at the delivery end may be redelivered (R5(g)), and a double touch by the deliverer before the hog line at the delivery end is no violation (R9(a) I); here both remove the stone. The platform's skill made no delivery fault in its feasibility tests (tests/test_delivery.py, tests/test_feasibility.py); a low-level plan can make one. A fall (delivery.py): the pelvis 0.10 m below its height at the push-off, the torso tilted 15 deg (roll or pitch), or a robot body other than the slider soles and the left palm pad (D9) on the ice. This is stricter than the common G1 fall rule (a body other than the feet bearing more than 82 N over 0.1 s, the torso tilted more than 60 deg, or the pelvis below the sport's threshold): the legs are locked in the slide (D7), so the robot cannot recover"
 affects_result = true
 [[deviations]]
 id = "D13"
 rule = "C6 (game timing)"
 text = "each player's chess clock covers the whole match, extra ends included: 3600 s in the match format, 2400 s in the duel (official: 38 minutes of thinking time per team for a 10-end game, 30 minutes for 8 ends, 22 minutes in mixed doubles, and 4 min 30 s more per extra end). The clock is the program's own time on its turn (its computing, its reviews, its practice), so it is longer than the rule's thinking time. The duel's clock is shorter than the match's so that the duel's worst case fits the platform's time limit: the preparation (1800 s) + both clocks (2 x 2400 s) + the platform's work while no clock runs (1100 s, [termination.duel]) = 7700.2 s, its safety cap (+ 5 %) 8086 s, within the verifier's wait of 8100 s (the agent's 7200 s + 300 s + the replay's 600 s). With 3600 s each the duel's cap would be 11131 s (sports/curling's duel, 9451 s, is over the limit too)"
+affects_result = true
+[[deviations]]
+id = "D14"
+rule = "R3, R4 (teams; position of players)"
+text = "the player sees two arena cameras besides the G1's head camera (head_left, 480 x 360, 58 deg): overhead the far house (600 x 1000) and behind the hack (1024 x 576). Officially the deliverer's teammates see this: the skip stands at the far house and gives the target, the sweepers walk beside the stone. Here one robot is the whole team (no sweeping: D3), so the arena cameras show what its teammates would see; from the hack the head camera sees the far house as about 31 x 1 px. The cameras give images only (no stone coordinates)"
 affects_result = true
 
 [formats.match]
