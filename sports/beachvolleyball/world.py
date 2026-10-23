@@ -9,8 +9,9 @@ torque through the library's output stage, bodies/servo.py), by the low level's 
     release    a group back (the legs to FALCON)
     joints     open robot control (the low level of [modes.low] official = "open"; bodies/control/opencontrol.py):
                q (all 29 joint targets, or the 17 of the waist and arms; one row or rows, one per control step),
-               walk (the walking service's command: the legs to the walker) and qd, passed unchanged to the robot's
-               OpenArbiter.command (targets saturated at the ranges and speed limits, the platform's gains)
+               walk (the walking service's command: the legs to the walker), qd, kp / kd (within the [lowlevel] caps)
+               and tau (feed-forward), passed unchanged to the robot's OpenArbiter.command (targets saturated at the
+               ranges and speed limits)
     walk_plan  a walk and a plan together (what the high level lowers to): the walk one of v (a walking command,
                held), v as rows (one per control step, then standing), goal [x, y, speed] with face and hold_face (the
                high level's and the scripted pair's only, never a player's at the low level: the world walks the robot
@@ -69,6 +70,9 @@ POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the w
                 "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets"),
                 "runner": ("action", "hist", "targets")}
+OPEN_ARB = {"gains": "capped", "feedforward": True}   # open robot control (the user's option B, 10-22): the agent's
+                                                       # PD gains per joint within body.toml [lowlevel] kp_max / kd_max,
+                                                       # feed-forward torques (saturated by the motors' curves, efforts)
 WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's weights (FALCON's, the runner's): never
                                                          # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
@@ -136,20 +140,21 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
 
 
 class World:
-    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=()):
-        """open_robots: the robots under open robot control (the low level's players when sport.toml [modes.low]
-        official = "open"): an OpenArbiter at the platform's fixed gains, no feed-forward, the walker
-        spec["open_walker"] (FALCON on the legs only: no wrist residual, the arms wholly the player's); the others
-        (the high level's, the scripted pair) the arbiter with spec["walker"], as before."""
+    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=(), players=None):
+        """open_robots: the robots under open robot control (every robot of a low-level match when sport.toml
+        [modes.low] official = "open": the players' and the scripted pair's, one interface): an OpenArbiter (OPEN_ARB:
+        the agent's gains within the [lowlevel] caps, feed-forward torques), the walker spec["open_walker"] (FALCON on
+        the legs only: no wrist residual, the arms wholly the agent's); the others (the high level's) the arbiter with
+        spec["walker"]. players: the robots no platform walker may be given (give; default open_robots)."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
+        self.players = self.open if players is None else frozenset(int(i) for i in players)
         self.model = m = mujoco.MjModel.from_xml_string(scene_xml(spec, wind_poles, looks, n))
         RB.contact_bits(m, n)
         self.data = mujoco.MjData(m)
         self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
         self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
-        self.arbs = [OpenArbiter(r, gains="fixed", feedforward=False) if i in self.open else Arbiter(r)
-                     for i, r in enumerate(self.rigs)]
+        self.arbs = [OpenArbiter(r, **OPEN_ARB) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
         self.walking = [spec["walking"]] * n              # each robot's walking table and lags for the navigator
         self.lags = [None] * n                            # (None: navigate.LAG, FALCON's)
         self.arm_rest = self.arbs[0].rest[ARM].copy()
@@ -187,7 +192,7 @@ class World:
         arbiter. Only a robot of the platform's (the scripted pair, the upper-bound receivers): runner/ is private,
         imported only here, never a player's walker. Place the robot afterwards (its policy starts fresh at the
         placement)."""
-        if walker not in GIVE or i in self.open:
+        if walker not in GIVE or i in self.players:
             raise ValueError(f"robot {i}: the world gives only {GIVE}, and only to the platform's robots")
         walking, lags = self.spec["walking"], None
         if walker == RUNNER:
@@ -196,7 +201,7 @@ class World:
             walking, lags = RN.WALKING, RN.LAG
         else:
             self.rigs[i] = RB.B.rig(self.model, RB.prefix(i), hand=None, walker=walker)
-            self.arbs[i] = Arbiter(self.rigs[i])
+            self.arbs[i] = OpenArbiter(self.rigs[i], **OPEN_ARB) if i in self.open else Arbiter(self.rigs[i])
         self.walkers[i], self.walking[i], self.lags[i] = walker, walking, lags
 
     def place(self, i, x, y, yaw, arms=None):
@@ -319,7 +324,10 @@ class World:
             for w in (getattr(a.rig.policy, k, None) for k in WEIGHTS):
                 if w is not None:
                     memo[id(w)] = w
-        return copy.deepcopy(self, memo)
+        out = copy.deepcopy(self, memo)
+        for k in [k for k in vars(out) if callable(getattr(World, k, None))]:
+            delattr(out, k)                              # (a method wrapped on this world, b9's contacts: the class's)
+        return out
 
     def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, ball=None, track=None) -> dict:
         """Robot i `steps` control steps after it is sent cmd, `lead` steps from now, if nothing else changes, on a
@@ -400,7 +408,8 @@ class World:
         if not hasattr(_SOLO, "w"):
             _SOLO.w = {}
         if key not in _SOLO.w:
-            _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else ())
+            _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else (),
+                                 players=())
             if self.walkers[i] != _SOLO.w[key].walkers[0]:
                 _SOLO.w[key].give(0, self.walkers[i])
         w, d = _SOLO.w[key], self.data

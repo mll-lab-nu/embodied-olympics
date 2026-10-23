@@ -114,9 +114,10 @@ class Volley(MatchBase):
         self.team = {0: self.order[0], 1: self.order[0], 2: self.order[1], 3: self.order[1]}
         self.practice = dict((cfg.params or {}).get("practice") or {})     # a practice world (D1; core/practice.py)
         self.no_opponent = self.single and self.practice.get("opponent") == "none"   # the launcher only
-        self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
-        players = [i for i in range(4) if self.team[i] != "scripted"] if self.open else []
-        self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, open_robots=players)
+        self.open = cfg.action_level == "low" and OPEN       # open robot control: every robot (the scripted pair's
+        players = [i for i in range(4) if self.team[i] != "scripted"]  # commands through the players' interface)
+        self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES,
+                       open_robots=range(4) if self.open else (), players=players)
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(4, FALL_UP_S)                    # D11
         self.score = {s: 0 for s in self.order[:2]}
@@ -451,8 +452,11 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
               "(the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; the "
               "last row stays the target); walk = the walking service's command [vx, vy, wz] (the legs to the "
               "walker from the next step; with 29 targets their leg values are ignored); qd = optional velocity "
-              "targets (q's shape or one row). Targets are saturated at the joint ranges and speed limits, not "
-              "refused; the PD gains are the platform's (/spec open_control); no feed-forward torques")
+              "targets (q's shape or one row); kp / kd = optional PD gains, one number or one per joint of q, within "
+              "/spec open_control kp_max / kd_max (beyond: refused; without them the platform's, /spec open_control "
+              "kp / kd); tau = optional feed-forward torques (q's shape or one row; with the PD torque saturated by "
+              "the motors' torque-speed curves and efforts). Targets are saturated at the joint ranges and speed "
+              "limits, not refused; no gravity compensation on the joints you command (send it as tau)")
 
 
 def low_schema(entities, open_control: bool = False):
@@ -464,7 +468,10 @@ def low_schema(entities, open_control: bool = False):
     joints = {"joints": {"entity": ent, "q": {"type": "vector or rows", "unit": "rad", "doc": JOINTS_DOC},
                          "walk": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
                                   "doc": "the walking service's command (the legs to the walker)"},
-                         "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets"}}}
+                         "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets"},
+                         "kp": {"type": "number or list", "doc": "optional PD gains within kp_max (/spec open_control)"},
+                         "kd": {"type": "number or list", "doc": "optional PD gains within kd_max (/spec open_control)"},
+                         "tau": {"type": "vector or rows", "unit": "N m", "doc": "optional feed-forward torques"}}}
     return ({**joints} if open_control else {}) | {"walk": {"entity": ent, "v": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
                                           "doc": "FALCON's velocity command [vx forward, vy left, wz] in the robot's "
                                                  "frame, held until replaced; the legs go (back) to FALCON"}},

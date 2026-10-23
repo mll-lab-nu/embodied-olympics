@@ -14,26 +14,27 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "3.1.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "3.2.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out; 3.0.0
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
                                              # level), only FALCON's policy files (AGILE's and Unitree's out), the
                                              # practice client without serve; 3.1.0 (2026-10-22): the practice
                                              # client's opponents npc / self, first and per-seat acts; the toss from
-                                             # the left palm (the two-hand service)
+                                             # the left palm (the two-hand service); 3.2.0 (2026-10-22): robot_sim's
+                                             # OpenArbiter as the match's (gains within the caps, feed-forward)
 sport = "beachvolleyball"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"
+configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains; with walk the legs go to FALCON at once",
+api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, kp, kd (within kp_max / kd_max), tau}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains unless kp / kd are sent, feed-forward tau; with walk the legs go to FALCON at once",
        "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range vx 0.8 m/s, vy 0.5 m/s, wz 1.57 rad/s and rate-limited: body.toml [limits.walk]); the legs go to FALCON at once; optional, its use recorded (walker_usage), not scored",
-       "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd}: the library's arbiter's plan (its refusal checks; the platform's gains)",
+       "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd within the caps are sent)",
        "act walk_plan {entity, v: a walking command (held) or rows of them (one per 10 ms control step, then standing); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is; a goal is refused (no navigation at the low level)",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
        "act toss {entity, height}: the server lets the ball go straight up from its left palm",
@@ -72,7 +73,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "7442fd69997f0ae34a864ce45894c02212f614652ded5356ffc0f9b95dbb5619"
+sha256 = "de3a02bc0f32643a3986e0c12d64ab72b83833c5c342184c9a09d76b1fa1c162"
 version = "1.0.0"
 api = ["RobotSim(x, y, yaw, walker='falcon_legs', legs='walk'): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps)", "command(q, walk, qd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
 

@@ -23,8 +23,8 @@ from court import HALF_L, HALF_W, SERVICE_LINE
 
 BOSS = S.BOSS
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6),
-        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "late": 0.15, "legs": S.LEGS}
-                                                       # (b9.py BEST: the upper bound's, its legs the levels')
+        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "late": 0.15, "legs": "runner"}
+                                                       # (b9.py BEST: the upper bound's, on the platform's runner)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
 GOING_S = 1.0                                          # s: where their robots are going (their walking commands)
 SPOTS = [(SERVICE_LINE + 0.6, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]

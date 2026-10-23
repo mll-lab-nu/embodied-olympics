@@ -401,16 +401,17 @@ def test_exploit_toolkit_is_the_manifest():
 
 
 def test_open_robot_control():
-    """Open robot control ([modes.low] official = "open"): the low level's players' robots on OpenArbiter (fixed gains,
-    no feed-forward, FALCON on the legs only), the scripted pair and the high level unchanged; joints passes the
-    command to the arbiter unchanged (29 targets take the legs, walk gives them back), kp / tau and a kick are refused;
-    the walker's use is recorded over the whole match (final_fields walker_usage)."""
+    """Open robot control ([modes.low] official = "open"): every robot of a low-level match on OpenArbiter (option B:
+    gains within the [lowlevel] caps, feed-forward torques; the players' FALCON on the legs only, the scripted pair's
+    its level's walker), the high level unchanged; joints passes the command to the arbiter unchanged (29 targets take
+    the legs, walk gives them back), kp beyond its cap and a kick are refused, kp within it and tau taken; the walker's
+    use is recorded over the whole match (final_fields walker_usage)."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
     single = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=2)
     m = SPORT.build(single)
-    assert [type(a) for a in m.W.arbs] == [OpenArbiter, OpenArbiter, Arbiter, Arbiter]
+    assert [type(a) for a in m.W.arbs] == [OpenArbiter] * 4 and m.W.arbs[0].gains_mode == "capped"
     assert m.W.walkers == ["falcon_legs", "falcon_legs"] + [scripted.LEVELS[2]["legs"]] * 2     # (the level's legs)
     assert all(type(a) is Arbiter for a in SPORT.build(DUEL_HIGH).W.arbs)
     layer = SPORT.action_layer("low")
@@ -418,8 +419,11 @@ def test_open_robot_control():
     assert m.W.arbs[0].kick(m.W.data).startswith("no skills")
     st = m.observe("A")["robots"]["1"]
     assert {"targets", "owners", "walker", "saturated"} <= set(st)
-    assert "refused" in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": 100.0})
-    assert "refused" in act(m, "A", {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]],
+    cap = m.W.arbs[0].kp_max
+    assert "refused" in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": float(cap.max()) + 1})
+    assert "refused" not in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": 100.0,
+                                         "tau": [0.0] * 29})
+    assert "refused" not in act(m, "A", {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]],
                                      "tau": [[0.0] * 14]})
     assert refused(layer, m, "A", {"type": "joints", "entity": "1"})
     assert act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"]}) == {"effect_step": m.k}

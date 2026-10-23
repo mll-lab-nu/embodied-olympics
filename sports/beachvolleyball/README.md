@@ -30,7 +30,9 @@ open loop, starting 0.2 s after the order: its walk_plan's k0; above 5 m/s a str
 fit study's strokes, optimised and mapped in the match's physics by `strokefit.py`; a still palm a block, the arm
 straight and the wrist's yaw on its stop; the toss an arm plan that lifts the ball off the palm, previewed and aimed). Low (Agent as Robotics Engineer, open
 robot control since 2026-10-18: `[modes.low] official = "open"`): the players' robots run on the robot library's
-`OpenArbiter` at the platform's fixed gains with FALCON on the legs only (`falcon_legs`), an optional walking service;
+`OpenArbiter` (the platform's gains by default; a command's own `kp` / `kd` within the `[lowlevel]` caps and feed-forward
+`tau`: option B, 10-22; the scripted pair's robots on the same interface) with FALCON on the legs only (`falcon_legs`), an
+optional walking service;
 the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
 `plan`, `walk_plan` (walking rows `v`; a goal is refused) and `release`; no skill is given (no `hit`, no kick, no
 walking to a goal, no toss: the server's arm tosses the ball off its palm). FALCON is an optional service: its command clipped to the G1's joystick range, its use recorded

@@ -55,10 +55,8 @@ from tactics import COLS, Flight
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
 RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
-LEGS = "runner"                # every level's legs (world.py World.give: the platform's running policy, runner/; or
-                               # "falcon_legs", FALCON on the legs only, the players' walker): one setting for all
-SERVE_LEGS = "falcon"          # the server's legs in the rallies it serves (prepare): FALCON, which stands still (the
-                               # runner keeps stepping and swaying, 5-14 deg: its tosses scatter); its recipes' walker
+SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
+                               # stands still (the runner keeps stepping and swaying, 5-14 deg: its tosses scatter)
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
                                # of wall time at x20 for its plans, measured: Team.timing)
 SWITCH_S = 0.001               # s: the interpreter's switch interval once the pair's thread plans (the world's thread
@@ -67,13 +65,15 @@ SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PR
                                # cluster A node, 40 control steps at x20; the server stands still meanwhile)
 
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
-# and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse.
+# and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse. legs: each
+# level's walker (World.give; the user's decision of 10-22): L1 FALCON on the legs only (the players' tool), L2 and L3
+# the platform's runner (runner/).
 LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.6, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": LEGS},
+              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "falcon_legs"},
           2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (3.6, 5.6),
-              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": LEGS},
+              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner"},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (3.6, 5.6),
-              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": LEGS}}
+              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner"}}
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
@@ -137,6 +137,8 @@ class Team:
         self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
                        "inline": 0}                     # (adopted)
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
+        self.control = "open" if robots[0] in match.W.open else "arbiter"   # its robots' arbiter: its strokes' table and
+                                                        # its services' recipes measured on it
         self.g = stream(match.cfg, f"scripted/{level}")
         ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
         if self.tech.get("eyes"):                       # a peer: its sight (peer.Eyes), the windsocks, then flights
@@ -590,7 +592,7 @@ class Team:
         walk there in time (about: its walk, the library's windup, HOLD_MIN and LEAD before the contact) and stands no
         nearer the net than NET_CLEAR on our half; its ball crosses into the other half (over); or None."""
         st, lib = self.m.W.robot_state(i), P.library()
-        tab = lib.table("arbiter", "right")
+        tab = lib.table(self.control, "right")
         lead = (tab[:, COLS["k"]] + lib.n_windup + P.HOLD_MIN + P.LEAD) / P.RATE
 
         def can(rows, t, stand):
@@ -626,7 +628,7 @@ class Team:
         W, lib = self.m.W, P.library()
         st = W.ahead(i, start)
         arms = np.asarray(st["arm_targets"], float)
-        tab, vmax = lib.table("arbiter", "right"), self.m.body.vmax
+        tab, vmax = lib.table(self.control, "right"), self.m.body.vmax
         rows, t, B, vo = T.meeting(self.flight, tab, np.array([st["x"], st["y"], st["yaw"]]), path, GAP)
         var, k = tab[rows, COLS["variant"]].astype(int), tab[rows, COLS["k"]].astype(int)
         n_w = np.array([S.windup_steps(lib.params[v], arms, "right", vmax, P.STROKE_SHARE) for v in var])
@@ -719,7 +721,7 @@ class Team:
                 if budget[0] <= 1:
                     break
                 s["tried"].add(j)
-                got = self.serve_stroke(i, recipes()[j], s, budget)
+                got = self.serve_stroke(i, recipes(self.control)[j], s, budget)
                 if got is not None and (best is None or got[0] < best[0]):
                     best = got
                 if best is not None and best[0] == 0:
@@ -759,7 +761,7 @@ class Team:
         i turned to aim each at target (SERVE_TURN at most), or facing yaw (within SERVE_TURN_TOL of the recipe's
         own aim), nearest target first (tactics.recipe_aim): [(recipe, heading)]."""
         st = self.m.W.robot_state(i)
-        return T.recipe_aim(self.flight, recipes(), (st["x"], st["y"]), target, self.legal(h, apex),
+        return T.recipe_aim(self.flight, recipes(self.control), (st["x"], st["y"]), target, self.legal(h, apex),
                             0.0 if h < 0 else math.pi, SERVE_TURN, yaw, SERVE_TURN_TOL)
 
     def serve_stroke(self, i, rec, s, budget):
@@ -983,10 +985,12 @@ def plain(x):
 
 
 @functools.cache
-def recipes() -> list:
-    """The scripted server's two-hand services (servefit.py table: rehearsed on the arbiter, FALCON standing: its
-    SERVE_LEGS): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
-    velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
-    sent out (point, v_out: its mean state just after)."""
-    return [r for r in json.loads((Path(__file__).resolve().parent / "serves.json").read_text())
-            if r["control"] == "arbiter"]
+def recipes(control: str = "arbiter") -> list:
+    """The scripted server's two-hand services (servefit.py table: rehearsed with FALCON standing, on the arbiter,
+    serves.json, or under open control, the oracle's lowlevel/reference/serves.json): the right arm's stroke
+    (strokes.rows params, windup, hold), the left palm's toss (its start, its velocity in the robot's frame), the
+    contact step and the ball's centre then (ball_at: the robot's frame), the ball sent out (point, v_out: its mean
+    state just after)."""
+    here = Path(__file__).resolve().parent
+    path = here / "serves.json" if control == "arbiter" else here / "lowlevel" / "reference" / "serves.json"
+    return [r for r in json.loads(path.read_text()) if r["control"] == control]
