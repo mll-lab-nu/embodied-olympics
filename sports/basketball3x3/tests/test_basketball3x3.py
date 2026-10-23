@@ -82,6 +82,15 @@ def test_exploit_malformed_commands_refused():
         {"type": "release", "group": "head"},
         {"type": "grip"},
         {"type": "grip", "left": "half"},
+        {"type": "walk", "v": [0, 0, 0], "waist": [0.3, 0, 0]},  # low-9: the waist is no longer FALCON's
+        {"type": "joints"},
+        {"type": "joints", "q": [0.0] * 28},
+        {"type": "joints", "q": [[0.0] * 29] * 301},
+        {"type": "joints", "q": [0.0] * 17, "qd": [0.0] * 29},
+        {"type": "joints", "q": [0.0] * 29, "kp": [1.0, 2.0]},
+        {"type": "joints", "q": [float("nan")] * 29},
+        {"type": "joints", "kp": 100.0, "walk": [0.0, 0.0, 0.0]},
+        {"type": "joints", "q": [0.0] * 29, "grip": [[5.0, "right", "open"]]},
     ):
         try:
             layer.parse("A1", body, m, {})
@@ -110,6 +119,7 @@ def test_exploit_real_limits_hold():
         {"type": "plan", "groups": ["arms"], "q": [out_of_range.tolist()]},
         {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": 5000.0},
         {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "tau": [[100.0] * 14]},
+        {"type": "joints", "q": arb.q_b.tolist(), "kp": 5000.0},  # open control: gains above the caps refused
     ]
     for cmd in bad:
         d0 = w.state_sha()
@@ -328,16 +338,18 @@ def test_exploit_toolkit_is_the_manifest():
     assert toolkit.problems(HERE / "seat" / "toolkit.toml", "basketball3x3", "low") == []
     rows = declare.check("basketball3x3", DECL, HERE)
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
-    for f in ("falcon_policy.py", "g1_practice.py", "kinematics.py"):
-        # module-level imports (kinematics.py's export_robot_only, a developer step of the robot library, imports
-        # bodies inside the function; the seat never calls it)
+    for f in ("g1_practice.py", "kinematics.py"):
+        # module-level imports: nothing of the sport's simulator (the practice simulator runs the robot library
+        # itself, shipped in the seat as /opt/ro/bodies; kinematics.py's export_robot_only, a developer step of the
+        # robot library, imports bodies inside the function; the seat never calls it)
         tree = ast.parse((HERE / "seat" / "lib" / f).read_text())
         imps = {a.name.split(".")[0] for n in tree.body if isinstance(n, ast.Import) for a in n.names}
         imps |= {(n.module or "").split(".")[0] for n in tree.body if isinstance(n, ast.ImportFrom)}
-        assert not imps & {"world", "plugin", "court", "falcon", "bodies", "core", "builtin_players", "skill_api"}, (
-            f,
-            imps,
-        )
+        assert not imps & {"world", "plugin", "court", "falcon", "core", "builtin_players", "skill_api"}, (f, imps)
+    seat = DECL["seat"]["low"]["files"]  # the robot library the practice simulator imports is in the seat
+    for f in ("__init__.py", "control/opencontrol.py", "control/arbiter.py", "servo.py", "unitree_g1/body.py",
+              "unitree_g1/falcon.py", "unitree_g1/policy/falcon_g1_29dof.npz"):
+        assert seat.get(f"/opt/ro/bodies/{f}") == f"../../bodies/{f}", f
     tb = _mod(HERE / "toolkit_build.py", "bb3_tkb")
     text, meshes = tb.robot_only_xml()
     assert (HERE / "seat" / "g1_robot_only.xml").read_text() == text
@@ -345,8 +357,8 @@ def test_exploit_toolkit_is_the_manifest():
     assert all((HERE / "seat" / "meshes" / f.name).read_bytes() == f.read_bytes() for f in meshes)
     lic = HERE / "seat" / "LICENSES"
     assert (lic / "LICENSE.unitree_g1").read_bytes() == (tb.ROOT / "bodies" / "unitree_g1" / "LICENSE").read_bytes()
-    for f in ("LICENSE.FALCON", "NOTICE.FALCON.md"):
-        assert (lic / f).read_bytes() == (HERE / "seat" / "lib" / f).read_bytes(), f
+    assert sorted(f.name for f in lic.iterdir()) == ["LICENSE.unitree_g1"]  # FALCON's: the library's copy
+    assert json_load(HERE / "seat" / "lib" / "g1_spec.json") == json_roundtrip(tb.spec())
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     from g1_practice import Practice
 
@@ -381,10 +393,35 @@ def test_exploit_toolkit_is_the_manifest():
         w.advance()
         P.step(1)
     assert w.last_throw is not None and P.release is not None
-    v_w, v_p = np.array(w.d.qvel[w.bv : w.bv + 3]), P.ball()[1]
     assert abs(w.last_throw["speed"] - P.release["speed"]) < 1e-3, (w.last_throw, P.release)  # the world rounds to mm/s
     assert np.allclose(w.d.qpos[w.rigs[0].fqadr : w.rigs[0].fqadr + 3], P.d.qpos[P.fq : P.fq + 3], atol=1e-6)
-    del v_w, v_p
+    w = W.World(mode="solo")  # the joints action and the walker: the same code path (the legs the player's), the
+    w.place("A1", 0.0, 0.0, 0.0)  # ball still held (once loose it touches only the hands here: the documented
+    w.hand_ball("A1")  # difference)
+    P = Practice()
+    for _ in range(10):
+        w.advance()
+    P.step(10)
+    cmd = {"type": "joints", "q": w.arbs[0].q_b.tolist(), "kp": 200.0, "kd": 5.0}
+    assert w.command("A1", cmd) == {} and P.act(cmd) == {}
+    for _ in range(5):
+        w.advance()
+        P.step(1)
+    assert w.arbs[0].owner == P.arb.owner and P.arb.owner["legs"] == "plan"
+    assert np.allclose(w.d.qpos[w.rigs[0].fqadr : w.rigs[0].fqadr + 7], P.d.qpos[P.fq : P.fq + 7], atol=1e-6)
+    assert np.allclose(w.d.qpos[w.arbs[0].qadr], P.d.qpos[P.qadr], atol=1e-6)
+
+
+def json_load(path):
+    import json
+
+    return json.loads(Path(path).read_text())
+
+
+def json_roundtrip(x):
+    import json
+
+    return json.loads(json.dumps(x))
 
 
 def test_exploit_hidden_cases_stay_in_the_simulator():
@@ -434,14 +471,17 @@ def test_exploit_robots_are_solid():
     w.place("A2", 0.0, 2.0, 0.0)
     w.place("B2", 0.9, 2.0, math.pi)
     w.command("A2", {"type": "walk", "v": [0.6, 0.0, 0.0]})
-    touched = False
+    touched, closest = False, 9.0
     for _ in range(150):
         if m.phase().state != "playing":
             break
         m.step()
         touched = touched or any({a, b} == {"A2", "B2"} for _, a, b in w.contacts)
+        closest = min(closest, float(np.hypot(*(w.xy(w.idx["B2"]) - w.xy(w.idx["A2"])))))
     gap = w.xy(w.idx["B2"])[0] - w.xy(w.idx["A2"])[0]
-    assert touched and gap > 0.2, (touched, gap)
+    # A2 pushes B2 back and slides beside it (low-9: the library's FALCON walks with some sideways drift): the pelvises
+    # never closer than 0.15 m, B2 still ahead (passing through would take them to 0 and A2 past it)
+    assert touched and closest > 0.15 and gap > 0.05, (touched, closest, gap)
     # their feet too: a foot's box (the library's kick strike box) touches the other robots' feet, never the floor
     # (without it the feet passed through each other by up to 5 cm: the screening, 2026-10-14)
     m = SPORT.build(TEAM)
@@ -727,6 +767,103 @@ def test_exploit_competition_calls_step_as_the_contract_says():
     assert abs(ts[0] - t0 - dt) < 1e-6 and all(abs(b - a - dt) < 1e-6 for a, b in zip(ts, ts[1:])), ts
     off = [c[2] for c in steps if not c[3]]  # the ball has left the hand (opened 0.7 s after the call + 0.05 s)
     assert len(off) == int(round(S.STEP_AFTER_S / dt)) and ts[-1] == off[-1] and off[0] - t0 < 0.9, (t0, off)
+
+
+# ------------------------------------------------------------------------------------------------ E20 - E22: open control
+def test_exploit_joint_targets_saturated_and_counted():
+    """E20: a joints command's targets beyond a joint's range or faster than its speed limit from the previous step's
+    target are saturated (never applied) and counted: in the observation (robot.saturated) and in the match record
+    (final_fields saturation, per kind and joint, over the whole match); tau is saturated at the URDF effort."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    layer = SPORT.action_layer("low")
+    _run(m, 5)
+    arb = w.arbs[w.idx["A2"]]
+    knee = arb.JOINTS.index("left_knee_joint")
+    q = arb.q_b.copy()
+    q[knee] = arb.hi[knee] + 1.0  # beyond the range, and far beyond one step's speed limit
+    tau = np.zeros(arb.n)
+    tau[knee] = 10.0 * arb.tau_max[knee]
+    cmd = layer.parse("A2", {"type": "joints", "q": q.tolist(), "tau": tau.tolist()}, m, {})
+    prev = float(w.d.qpos[arb.qadr[knee]])  # the legs taken from FALCON: the first row from where the joint is
+    assert m.apply("A2", cmd).get("refused") is None
+    m.step()
+    st = m.observe("A2")["robot"]
+    assert "left_knee_joint" in st["saturated"], st["saturated"]
+    step = arb.speed[knee] * arb.dt * W.ARB_STEPS
+    assert arb.lo[knee] - 1e-9 <= arb.q_b[knee] <= arb.hi[knee] + 1e-9 and arb.q_b[knee] - prev <= step + 1e-9
+    assert abs(arb.ff[knee]) <= arb.tau_max[knee] + 1e-9
+    sat = m.final_fields()["saturation"]["A2"]
+    assert sat["range"]["left_knee_joint"] >= 1 and sat["speed"]["left_knee_joint"] >= 1 and sat["tau"], sat
+    w.place("A2", 0.0, 2.0, 0.0)  # the referee's placement resets the arbiter: the match's count goes on
+    assert m.final_fields()["saturation"]["A2"]["range"]["left_knee_joint"] == sat["range"]["left_knee_joint"]
+
+
+def test_exploit_legs_commandable_walker_recorded():
+    """E21: every joint is the player's, the walker optional: 29 joint targets take the legs from FALCON (which then runs
+    in the shadow, its leg targets in the observation), a walk gives them back at once; the walker's use is recorded per
+    robot over the whole match (final_fields walker_usage), across the referee's placements."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    layer = SPORT.action_layer("low")
+    i = w.idx["A2"]
+    arb = w.arbs[i]
+    _run(m, 5)
+    assert arb.owner == {"legs": "walk", "waist": "hold", "arms": "hold"}
+    m.apply("A2", layer.parse("A2", {"type": "joints", "q": arb.q_b.tolist(), "kp": 300.0, "kd": 6.0}, m, {}))
+    _run(m, 10)
+    st = m.observe("A2")["robot"]
+    assert st["owners"] == {"legs": "plan", "waist": "plan", "arms": "plan"} and not st["walker"]["active"]
+    assert len(st["walker"]["targets"]) == 12 and w.height(i) > 0.6  # the walker in the shadow; standing on our PD
+    m.apply("A2", layer.parse("A2", {"type": "walk", "v": [0.0, 0.0, 0.0]}, m, {}))
+    m.step()
+    assert arb.owner["legs"] == "walk" and m.observe("A2")["robot"]["walker"]["active"]
+    _run(m, 5)
+    u = m.final_fields()["walker_usage"]["A2"]
+    assert u["used"] and u["agent_steps"] == 20 and u["switches"] == 2 and 0 < u["walker_share"] < 1, u
+    steps = u["steps"]
+    w.place("A2", 0.0, 2.0, 0.0)  # a placement resets the arbiter's own log: the match's record keeps it
+    m.step()
+    u2 = m.final_fields()["walker_usage"]["A2"]
+    assert u2["steps"] == steps + W.ARB_STEPS and u2["agent_steps"] == 20, u2
+    assert m.final_fields()["walker_usage"]["B1"]["agent_steps"] == 0
+
+
+def test_exploit_no_ground_truth_at_the_joint_level():
+    """E22: the open control's observation fields (walker, saturated, joint targets, owners) hold only the robot's own
+    sensors and control state: a robot's state is the same whatever the ball and the other robots do (moved here
+    between two observations of the same instant); /spec open_control holds only the interface's numbers."""
+    import json
+
+    import mujoco
+
+    m = SPORT.build(TEAM)
+    _run(m, 20)
+    w = m.w
+    seat = "B2"
+    i = w.idx[seat]
+    mujoco.mj_forward(w.m, w.d)  # the poses of this instant (after mj_step they lag the integrated state)
+    before = json.dumps(m.observe(seat)["robot"], sort_keys=True)
+    st = m.observe(seat)["robot"]
+    assert set(st["walker"]) == {"name", "active", "targets"} and set(st["walk"]) == {"command", "requested"}
+    assert all(isinstance(j, str) and j in w.arbs[i].JOINTS for j in st["saturated"])
+    w.release_all()
+    w.d.qpos[w.bq : w.bq + 3] = (1.0, 1.0, 1.0)
+    for r in w.robots:
+        if r != seat:
+            fq = w.rigs[w.idx[r]].fqadr
+            w.d.qpos[fq : fq + 2] += 0.5
+    mujoco.mj_forward(w.m, w.d)
+    after = m.observe(seat)["robot"]
+    assert after.pop("has_ball") is False and after.pop("ball_hand") is None and after.pop("dribble") is None
+    ref = json.loads(before)
+    for k in ("has_ball", "ball_hand", "dribble"):
+        ref.pop(k)
+    assert json.dumps(after, sort_keys=True) == json.dumps(ref, sort_keys=True)
+    spec = SPORT.spec(TEAM, "A1", m)["open_control"]
+    assert set(spec) >= {"joints", "groups", "range_rad", "speed_rad_s", "effort_nm", "pd", "walker"}
+    flat = json.dumps(spec)
+    assert not any(k in flat for k in ('"ball', "seed", "qpos", "B1", "A2")), flat[:200]
 
 
 # ------------------------------------------------------------------------------------------------ B9
