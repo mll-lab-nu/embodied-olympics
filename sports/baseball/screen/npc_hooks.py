@@ -7,6 +7,7 @@
     format duel, --variant npc:      the partner against itself (both seats)
 
     python3 /tools/play.py --hooks /code/hooks/npc_hooks.py --variant npc --format single --level 1 --seed S --out DIR
+    python3 sports/baseball/screen/npc_hooks.py stage DIR       the simulator and the code for the matches, once
     python3 sports/baseball/screen/npc_hooks.py batch N DIR     match N (1-30) of the grid below in the sport's image
                                                                (cluster A: qsub.sh ... --array 1-30)
     python3 sports/baseball/screen/npc_hooks.py video OUT.mp4 [SEED]   a practice world's match against the partner
@@ -43,23 +44,27 @@ def summary(res, players):
 GRID = [("single", 1), ("single", 3), ("duel", None)]   # x seeds 1-10: match n (1-30) is GRID[(n-1) // 10], seed (n-1) % 10 + 1
 
 
-def batch(n: int, data: str, image: str = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0") -> int:
-    """Match n of the strength grid in the sport's image (tools/screen/batch.py's staging: DIR/sim, DIR/code; the
-    partner's npc/ beside the hooks), its result in DIR/runs/<format>-L<level>/s<seed>/result.json."""
-    import os
+def stage(data: str) -> None:
+    """DIR/sim and DIR/code as tools/screen/batch.py stages them, the partner's npc/ beside the hooks (once, before
+    the matches: a shared file system's locks do not hold across nodes)."""
     import shutil
-    import subprocess
     sys.path.insert(0, str(HERE.parents[2] / "tools" / "screen"))
     import batch as B                                  # tools/screen/batch.py
-    import fcntl
     d = Path(data).resolve()
     d.mkdir(parents=True, exist_ok=True)
-    with open(d / ".lock", "w") as lk:                 # one array task stages, the others wait for it
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        if not (d / ".staged").exists():
-            B.stage("baseball", d, False)
-            shutil.copytree(HERE.parent / "npc", d / "code" / "npc", dirs_exist_ok=True)
-            (d / ".staged").write_text("ok\n")
+    B.stage("baseball", d, True)
+    shutil.copytree(HERE.parent / "npc", d / "code" / "npc", dirs_exist_ok=True)
+    (d / ".staged").write_text("ok\n")
+
+
+def batch(n: int, data: str, image: str = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0") -> int:
+    """Match n of the strength grid in the sport's image (DIR staged by stage()), its result in
+    DIR/runs/<format>-L<level>/s<seed>/result.json."""
+    import os
+    import subprocess
+    d = Path(data).resolve()
+    if not (d / ".staged").exists():
+        raise SystemExit(f"{d} is not staged: npc_hooks.py stage {d}")
     fmt, level = GRID[(n - 1) // 10]
     seed = (n - 1) % 10 + 1
     out = d / "runs" / f"{fmt}-L{level}" / f"s{seed}"
@@ -143,6 +148,8 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["stage"]:
+        sys.exit(stage(sys.argv[2]))
     if sys.argv[1:2] == ["batch"]:
         sys.exit(batch(int(sys.argv[2]), sys.argv[3]))
     if sys.argv[1:2] == ["video"]:
