@@ -63,13 +63,15 @@ GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'        # the robot's body (
 # elliptic friction cones: the same trial in every direction (pyramidal ones favour the axes)
 OPTION = f'<option timestep="{DT}" integrator="implicitfast" cone="elliptic"/>'
 SEAT_MESHES = "bodies/unitree_g1/meshes"  # the seat's models load their meshes from its copy of the robot library
-POWER_CAP_KW = {"peak_10ms": 2.7, "sustained_1s": 1.0}   # the whole-body power cap of our robots (decided 2026-10-23,
-# the same in the five sports): PowerMeter's peak and sustained power. The scripted athletes' and the BOSS's techniques
-# keep under it (sports/_kit_offline/throwing/optimize.py Guard, boss.py table); a player's power is recorded only
+POWER_CAP_KW = {"peak_10ms": 2.7, "sustained_1s": 1.0}   # the G1's whole-body power cap (2026-10-23, shared by our G1
+# sports: baseball, beach volleyball, javelin): PowerMeter's peak and sustained power. Estimates from the G1's battery
+# (13S, 46.8 V nominal, 421 Wh; an assumed high-rate pack gives about 4 kW electric, about 75 % of it mechanical), not
+# Unitree's specifications. The scripted athletes' and the BOSS's techniques keep under it (sports/_kit_offline/
+# throwing/optimize.py Guard, boss.py table); a player's power is audited and recorded only, never enforced
 POWER_WINDOWS_S = {"peak_10ms": 0.01, "sustained_1s": 1.0}
-FALL_RULE = {"load_n": 82.0, "load_window_s": 0.1, "tilt_deg": 60.0, "pelvis_z_m": R.FALL_Z}   # the fall rule of our
-# five sports (decided 2026-10-23; FallWatch), opt-in (a sport's ThrowEvent.fall_rule); without it any part of the robot
-# but its feet touching the ground is a fall
+FALL_RULE = {"load_n": 82.0, "load_window_s": 0.1, "tilt_deg": 60.0, "pelvis_z_m": R.FALL_Z}   # the fall rule our G1
+# sports (baseball, beach volleyball, javelin) share (2026-10-23; FallWatch), opt-in (a sport's ThrowEvent.fall_rule);
+# without it any part of the robot but its feet touching the ground is a fall
 
 
 class PowerMeter:
