@@ -67,7 +67,7 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-1"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-2"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",

@@ -2,21 +2,21 @@
  "boundary": {
   "api_test": {
    "angle_err_deg": {
-    "max": 77.3828,
-    "mean": 59.39913,
-    "median": 56.8318,
-    "p90": 72.9244
+    "max": 24.9474,
+    "mean": 11.19871,
+    "median": 11.201,
+    "p90": 18.2937
    },
    "fouls_total": 0,
    "heading_err_deg": {
-    "max": 29.0759,
-    "mean": 24.24844,
-    "median": 29.0759,
-    "p90": 29.0759
+    "max": 159.0037,
+    "mean": 155.36688,
+    "median": 152.7908,
+    "p90": 159.0037
    },
    "measured": 41,
    "n": 41,
-   "pass_angle_err_deg": 0.0,
+   "pass_angle_err_deg": 0.122,
    "pass_heading_err_deg": 0.0,
    "pass_speed_err_m_s": 0.0,
    "refused_total": 0,
@@ -24,10 +24,10 @@
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_err_m_s": {
-    "max": 16.1838,
-    "mean": 13.58102,
-    "median": 13.3441,
-    "p90": 16.0385
+    "max": 15.2013,
+    "mean": 12.45953,
+    "median": 12.3616,
+    "p90": 15.056
    },
    "success": 0,
    "success_rate": 0.0
@@ -42,13 +42,13 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-17",
+  "date": "2026-10-23",
   "determinism": {
-   "calls": 415,
+   "calls": 436,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "javelin-12",
+  "revision": "javelin-13",
   "skill_sha256": "833c3d106b960a5881ae65b89f71a5d86085c9a256d34e118aced15076a4123e",
   "toolkit": {
    "id": "javelin-g1-low",
@@ -98,12 +98,12 @@
    "success": 8,
    "success_rate": 1.0
   },
-  "date": "2026-10-17",
+  "date": "2026-10-23",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "javelin-12",
+  "revision": "javelin-13",
   "skill_sha256": null,
   "toolkit": {
    "id": "javelin-g1-low",
@@ -113,17 +113,17 @@
  "reference": {
   "api_test": {
    "angle_err_deg": {
-    "max": 2.1709,
-    "mean": 0.23993,
-    "median": 0.073,
-    "p90": 0.1846
+    "max": 2.2328,
+    "mean": 0.18392,
+    "median": 0.0119,
+    "p90": 0.1138
    },
    "fouls_total": 0,
    "heading_err_deg": {
-    "max": 2.4877,
-    "mean": 0.34975,
-    "median": 0.2105,
-    "p90": 0.5576
+    "max": 2.5125,
+    "mean": 0.24357,
+    "median": 0.0089,
+    "p90": 0.7859
    },
    "measured": 41,
    "n": 41,
@@ -135,31 +135,31 @@
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_err_m_s": {
-    "max": 0.659,
-    "mean": 0.04859,
-    "median": 0.0101,
-    "p90": 0.0282
+    "max": 0.6352,
+    "mean": 0.04096,
+    "median": 0.0014,
+    "p90": 0.0185
    },
    "success": 41,
    "success_rate": 1.0
   },
   "competition_test": {
-   "mean_best_m": 18.6225,
+   "mean_best_m": 18.6088,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_valid": 3.625,
+   "mean_valid": 3.5,
    "n": 8,
    "success": 8,
    "success_rate": 1.0
   },
-  "date": "2026-10-17",
+  "date": "2026-10-23",
   "determinism": {
    "calls": 953,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "javelin-12",
+  "revision": "javelin-13",
   "skill_sha256": "52678954b45b123cc198a0ff88040ff94605d425dc6bc84596e2d24bfa4a17b8",
   "toolkit": {
    "id": "javelin-g1-low",
