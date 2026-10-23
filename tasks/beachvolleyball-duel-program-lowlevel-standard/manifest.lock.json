@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b5e2400538ed632f9d578e1af97d0e2691598a9dab39d9ed1713e9a1df87540c",
+   "digest": "sha256:54471f8f1807dd43a21b8fb32f5bd2f42a15985ff8d02cfd45e2254693b856d7",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-13"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:511a1fe239eabe7a6fcd7c8dd5d1c7f8e011b3499c6bc0d0fa5f3a28b6a5b1cc",
+   "digest": "sha256:582f226aee72bf5a139c1ad43fb22e36437ac50698bb7c983a4e587ecd248fc7",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-13"
   },
   "world_decl": {
-   "digest": "sha256:e697374a1914cb1f8adbb459332dd4fda3440d4a06abfde7f6f1ed385a20a881",
+   "digest": "sha256:23fa3d9fd33c8b382dad7af9138c72d0991e33494a2baf74befbefec930caba9",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-13"
   },
   "world_plugin": {
-   "digest": "sha256:3b12143d3ecb3182cfd4be0b6b8df563496fba0094ffb579128baddd9102fe9a",
+   "digest": "sha256:622fed7de5543bdd9f449bbd307f5851e2a4e80207983a064aa4af171ef373f7",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-13"
   }
@@ -91,10 +91,6 @@
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -119,7 +115,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:76c7702d42c3defc7d762a6c861694a48e8a6b2c9950b7b240aede52f7f1459f",
+   "source": "sha256:bfafc39c0c4b4fd027ea612441b17286dc4f06c6dd500e329e9283f2741422de",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -128,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:d5b20ed62418323195e6d5e42502e17db6d2a6e786ca76757081c3154ecc55e3",
+  "digest": "sha256:50e20e8e4bd915afd5bf493fffeb034136b12b64b39b7a532a744dbd6d717a49",
   "path": "taskspec.json"
  }
 }

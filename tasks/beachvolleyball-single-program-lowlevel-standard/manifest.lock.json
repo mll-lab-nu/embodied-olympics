@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0775e715a01186f942c7f4fcccc3a8e16dda96255e05678277054a1aaefa5d21",
+   "digest": "sha256:48fb3c2e5e1f7906b6670f23ad8563a0895b773fe19eeb487514eff3f450db42",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-13"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7efa28fa896ba6666ceb09f6c9638cae7983936ba120c1fc502cc0ab1677b695",
+   "digest": "sha256:40caa69e705fcc17a91a7d63c94e3116e67e932c4e2e2d3d1715657a4c8df842",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-13"
   },
   "world_decl": {
-   "digest": "sha256:71040624ae4472254a37b9357cac972e5117f9ac8dc19cf0735958c8afeebe12",
+   "digest": "sha256:c316a36972b9fce0ed2e522c4fcb576352c4d66fcb58b623bc8c0dc3bca76cb7",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-13"
   },
   "world_plugin": {
-   "digest": "sha256:3b12143d3ecb3182cfd4be0b6b8df563496fba0094ffb579128baddd9102fe9a",
+   "digest": "sha256:622fed7de5543bdd9f449bbd307f5851e2a4e80207983a064aa4af171ef373f7",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-13"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:c850e7b3e91d485137df17c9ada962c66123e182085f92e246fe9a158e26c57d",
+   "digest": "sha256:037aca64fc2e59ed145fa8738170f039725f4334b8d91af96221b457da006621",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -99,10 +99,6 @@
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -127,7 +123,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:76c7702d42c3defc7d762a6c861694a48e8a6b2c9950b7b240aede52f7f1459f",
+   "source": "sha256:bfafc39c0c4b4fd027ea612441b17286dc4f06c6dd500e329e9283f2741422de",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -136,7 +132,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:950b15b9616fe9820c5de073cd59c656e5da6c9dbe2db26e61116e6eb3362821",
+  "digest": "sha256:5b3a59c715083ef5ac35b5c7f4a8a892d1bbbac155f4a034daa4860b9becfb92",
   "path": "taskspec.json"
  }
 }
