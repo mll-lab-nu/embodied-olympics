@@ -31,11 +31,15 @@ Tests (each one result row {name, ok, detail}):
                      forfeit hook may end its world (core 0.2.12: the core decides a forfeit first, whatever the phase)
   seed_private       information (core 0.2.14): where the sport itself shows the seed (observe, /spec, final fields);
                      the core scrubs them in hidden-seed matches
+  world_seed         core 0.4.4: every format and opponent level builds, plays its built-in players and runs at a
+                     keyed world seed (an int64 in [2^62, 2^63), core/seeds.py world_seed), the seed a hidden-seed
+                     match's world plays; a sport whose code takes only 32-bit seeds folds the seed itself
   continuous_score   sport.toml [score] (core 0.2.14): well formed; the values of every no_draw match are finite, within
                      its range and not below the forfeit value; a side that never started gets the forfeit value
 """
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import math
@@ -558,11 +562,38 @@ def t_seed_private(sport, plugin, decl, seed=987123):
                 if where else "the sport shows the seed nowhere")]
 
 
+def t_world_seed(sport, plugin, decl, steps=40):
+    """core 0.4.4 (core/seeds.py world_seed): a hidden-seed match's world plays the keyed world seed, an int64 in
+    [2^62, 2^63). Every format (and opponent level) builds at such a seed, its built-in players start from it, and the
+    world runs `steps` steps; the same seed builds the same world twice (state digest)."""
+    from . import seeds as seeds_mod
+    out = []
+    lv = [int(x) for x in ((decl.get("official") or {}).get("levels") or [])]
+    seed = seeds_mod.world_seed(sport.name, 123456, "0" * 32)
+    for fmt, f in (decl.get("formats") or {}).items():
+        cfg0 = next(c for c in configs(decl, sport, seeds=(seed,)) if c.format == fmt)
+        for level in ([int(x) for x in (f.get("levels") or lv)] if f.get("opponent") or f.get("levels") else [None]):
+            cfg = dataclasses.replace(cfg0, level=level)
+            name = f"world_seed:{fmt}" + (f"/L{level}" if level is not None else "")
+            try:
+                same = sport.build(cfg).state_digest() == sport.build(cfg).state_digest()
+                names = {s: "reference" for s in cfg.seats}
+                try:
+                    players = local.make_players(sport, cfg, names, plugin=plugin)
+                except KeyError:                       # no reference player: the world alone
+                    players = {s: Idle() for s in cfg.seats}
+                r = local.play(sport, cfg, players, plugin=plugin, max_actions=20, max_steps=steps)
+                out.append(row(name, same, {"k": r["k"], "same_build": same}))
+            except Exception:  # noqa: BLE001
+                out.append(row(name, False, traceback.format_exc()[-600:]))
+    return out
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
     for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private):
+              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private, t_world_seed):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)
