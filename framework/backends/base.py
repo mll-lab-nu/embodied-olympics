@@ -222,6 +222,11 @@ class Backend(abc.ABC):
     def descriptor(self) -> dict:
         return {"id": self.backend_id, "kind": self.kind, "version": self.version, "certification": self.certification}
 
+    def executes_here(self) -> bool:
+        """True when the match runs on this machine (its load and GPUs are the Run's admission check,
+        framework/run/admission.py); a backend that runs it on a scheduler's node or a remote host says False."""
+        return True
+
     # ---------------------------------------------------------------- the contract
     @abc.abstractmethod
     def capabilities(self) -> dict: ...
