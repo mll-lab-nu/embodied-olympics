@@ -61,9 +61,15 @@ RACK_JITTER = 0.002                  # rack: each ball displaced by N(0, RACK_JI
 # >>> sandbox-cut: the scripted opponent (private: sport.toml [package]; the practice sandbox has no opponent)
 REACH = None   # billiards_g1: f(cue_xy, phi_deg, balls) -> whether the robot can play that stroke (plugin.py sets
                # skill.reachable: either bridge); the scripted opponent plans only such strokes. None: every stroke
+REFUSED: list = []   # billiards_g1-3: (cue_xy, phi_deg) of the strokes the platform refused at this opponent shot
+REFUSED_NEAR = (0.01, 3.0)   # m, deg: a refused stroke rules out the strokes this near it (Match.decide)
+REDECIDE = 3                 # a level 1-3 opponent's re-decisions after refused strokes, then it plays the last one
 
 
 def reachable(cue, phi: float, balls: dict) -> bool:
+    if any(math.dist(cue, c) < REFUSED_NEAR[0] and abs((phi - a + 180.0) % 360.0 - 180.0) < REFUSED_NEAR[1]
+           for c, a in REFUSED):
+        return False
     return REACH is None or bool(REACH((float(cue[0]), float(cue[1])), float(phi) % 360.0, balls))
 
 
@@ -684,19 +690,31 @@ def place_for_pot(balls: dict, targets, kitchen: bool = False):
 
 
 def safety(cue, balls: dict, targets) -> dict:
-    """No pot: a firm, full hit on the nearest target ball with a clear path (so that a cushion is reached)."""
+    """No pot: a firm hit on the nearest target ball with a clear path (so that a cushion is reached), full if the
+    robot can play it. billiards_g1-3: the first stroke reachable() allows, nearest ball first (the clear ones, then
+    the others), each from the full hit out to a thin one (HIT_CONE); none: the full hit on the nearest clear one."""
     cue = np.asarray(cue, dtype=float)
     obs = {k: np.asarray(v, dtype=float) for k, v in balls.items()}
     order = sorted((t for t in targets if t in obs), key=lambda t: float(np.linalg.norm(obs[t] - cue)))
-    pick = None
-    for t in order:
-        if all(_seg_dist(q, cue, obs[t]) >= 2 * R + 0.002 for oid, q in obs.items() if oid != t):
-            pick = t; break
-    pick = pick or (order[0] if order else None)
-    if pick is None:
+    clear = [t for t in order if all(_seg_dist(q, cue, obs[t]) >= 2 * R + 0.002 for oid, q in obs.items() if oid != t)]
+    if not order:
         return {"phi": 90.0, "V": 2.0, "plan": "no target"}
-    d = obs[pick] - cue
-    return {"phi": math.degrees(math.atan2(d[1], d[0])) % 360.0, "V": 2.2, "plan": f"safety on {pick}", "ball": pick}
+    pick = None
+    for t in clear + [t for t in order if t not in clear]:
+        d = obs[t] - cue
+        full = math.degrees(math.atan2(d[1], d[0]))
+        half = math.degrees(math.asin(min(1.0, 2 * R / max(float(np.linalg.norm(d)), 2 * R))))
+        pick = next(((t, (full + f * half) % 360.0) for f in HIT_CONE if reachable(cue, full + f * half, balls)), None)
+        if pick is not None:
+            break
+    if pick is None:
+        t = (clear or order)[0]
+        pick = (t, math.degrees(math.atan2(obs[t][1] - cue[1], obs[t][0] - cue[0])) % 360.0)
+    return {"phi": pick[1], "V": 2.2, "plan": f"safety on {pick[0]}", "ball": pick[0]}
+
+
+HIT_CONE = (0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75)   # safety(): the aims tried on a ball, in parts of the angle
+                                                        # within which the cue ball still hits it (full to thin)
 
 
 # ----------------------------------------------------------------------------- levels 1-3: a planning opponent
@@ -1299,21 +1317,45 @@ class Match:
         self.opening = self.follow()
 
     MAX_VOIDS = 20                       # consecutive void shots of the opponent (D10) before it is an engine error
+    playable = None   # billiards_g1-3: f(p, table, decision) -> why the platform cannot stroke it (None: it can)
 
     def follow(self) -> list[dict]:
         recs, voids = [], 0
         while not self.g.done and self.g.turn == 1:
             view = view_of(self.g, self.level)
-            d = opponent_decision(view, 1, self.level, np.random.default_rng([self.seed, 104729, self.g.k]))
-            if view is not self.g:                           # a peer: its stroke is planned on the table it sees,
-                d = self.legal(dict(d, view=dict(view.pos)))   # and a placement or call its eyes got wrong falls back
-            elif LEVELS[self.level].get("boss"):
-                d = dict(d, rehearse=LEVELS[self.level].get("rehearse", True))   # (plugin.execute)
+            d = self.decide(view, np.random.default_rng([self.seed, 104729, self.g.k]))
             recs.append(self.g.shoot(1, d))
             voids = voids + 1 if recs[-1].get("void") else 0       # a void shot: a new draw next time (k advanced)
             if voids > self.MAX_VOIDS:
                 raise RuntimeError("the physics engine voided the scripted opponent's shot too many times")
         return recs
+
+    def decide(self, view, rng) -> dict:
+        """The opponent's decision on the table it sees (view). billiards_g1-3, levels 1-3: when the platform cannot
+        stroke it (self.playable says why), the opponent decides again on the same table without that stroke (REFUSED:
+        reachable() rules out the strokes near it, so the planner and level 1's simple safety take their next one),
+        at most REDECIDE times; then it plays the last decision (a shot-clock foul). The BOSS tries its strokes
+        itself (boss_decision). Deterministic: the same rng draws, the same platform plans."""
+        boss = LEVELS[self.level].get("boss")
+        REFUSED.clear()
+        try:
+            for i in range(REDECIDE + 1):
+                d = opponent_decision(view, 1, self.level, rng)
+                if view is not self.g:                       # a peer: its stroke is planned on the table it sees,
+                    d = self.legal(dict(d, view=dict(view.pos)))   # a placement or call its eyes got wrong: legal
+                elif boss:
+                    d = dict(d, rehearse=LEVELS[self.level].get("rehearse", True))   # (plugin.execute)
+                if boss or self.playable is None or i == REDECIDE:
+                    return d
+                seen = dict(d["view"]) if "view" in d else self.g.table_for(d)
+                placed = self.g.placement(d)
+                if placed is not None:                       # (as Game.shoot sees it)
+                    seen["cue"] = (float(placed[0]), float(placed[1]))
+                if "cue" not in seen or self.playable(1, seen, d) is None:
+                    return d
+                REFUSED.append((seen["cue"], float(d["aim_deg"])))
+        finally:
+            REFUSED.clear()
 
     def legal(self, d: dict) -> dict:
         """A peer's decision made legal on the true table: a placement that touches a ball (perception error) gives

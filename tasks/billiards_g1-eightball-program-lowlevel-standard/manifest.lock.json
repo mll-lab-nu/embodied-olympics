@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:8d0ad735ddca470eeb9d4960c46cb973d5a993c6639828ebbdbb62c922b0bf10",
+   "digest": "sha256:4d17d64de6408b7a8bb14327efde0d8d8f29b92c5ce5735a59c02d03bd9ad9c4",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-3"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c367ebe6290dd42eb3c163918204c119f4289a40ef73e5adf0bd48264603108e",
+   "digest": "sha256:389ad6066befb0aff48f672edc39a10d9210a4adc9a868b8e1b269c6fc663aa9",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5c3fe59d9f6c6431a9a0d6f6eb71cddbc5ca1acd1db02b229f2bd006b98f6c07",
+   "digest": "sha256:2031595bb1922ad5541d9cfbee9c388771f759a85659dd62a19d92a3b04327c5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-3"
   },
   "world_decl": {
-   "digest": "sha256:1d60a1098d93e7bffb88f04b4b773aab0753896501098b37570689a928c4b579",
+   "digest": "sha256:0f23c75a4fb4d5a49e36226d202f72fe6237f76f8ab0a6eb654215ef96a9dc2c",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-3"
   },
   "world_plugin": {
-   "digest": "sha256:dc4208d7f250304ef95b31a241d858c35b0efcaa6b4e5eabf22809260dc25036",
+   "digest": "sha256:08820f8451f1b6b9270d00148ee3579e517740480554ed377a5e83a35d7cf447",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-3"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1bc0ad0c47c01a09fd7238e297c19e899d6b535d4a4b7bec0c4983282642812f",
+   "digest": "sha256:cdbb35961922789ee993da37c5317f37ab3d40803014e254b63133802494539e",
    "ref": "private://billiards_g1/opponent"
   }
  },
@@ -126,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:82a1aab1a4b75f66c3f97d00358ecc840d08775ce6b8fee9b62cf50578d1d44d",
+  "digest": "sha256:bc59689957e44496d8a6563425f971f43471239b5a01df0e33a412fa4e7a0156",
   "path": "taskspec.json"
  }
 }

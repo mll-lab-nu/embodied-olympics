@@ -268,6 +268,7 @@ class BilliardsMatch(MatchBase):
             self.mt = E8.Match.__new__(E8.Match)             # eightball.Match with the guarded game
             self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
             self.mt.opening = None                           # follow() below, once execute is wired
+            self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
             self.g = g
             self.player = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
@@ -336,17 +337,8 @@ class BilliardsMatch(MatchBase):
                    *(round(float(dec.get(f, 0.0)), 9) for f in ("aim_deg", "speed", "spin_x", "spin_y")))
             if key in self._strokes:                         # are one deterministic stroke: made once
                 return dict(self._strokes[key])
-        import skill                                         # the platform's stroke skill (private: [package])
-        bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
         seen = dec.get("view") or pos                        # a peer opponent strokes at the table it perceives
-        plan, bridge, why = None, bridges[0], None
-        for b in bridges:
-            d = dec if dec.get("bridge") else dict(dec, speed=min(dec["speed"], skill.max_speed(seen, dec["aim_deg"], b)))
-            try:                                         # (the opponent's speed within what this stroke allows)
-                plan, bridge = self.planned(seen, d, b), b
-                break
-            except skill.Infeasible as exc:
-                why = why or str(exc)
+        plan, bridge, d, why = self.platform_plan(seen, dec)
         if plan is None:
             st = {"contact": False, "bridge": bridge, "infeasible": why}
         else:
@@ -358,6 +350,27 @@ class BilliardsMatch(MatchBase):
             while len(self._strokes) > 16:
                 self._strokes.popitem(last=False)
         return dict(st)
+
+    def platform_plan(self, seen: dict, dec: dict):
+        """The platform skill's stroke for a shot on the table `seen`: (plan, bridge, the request planned, None) or
+        (None, bridge, None, why it cannot). The decision's bridge, else the first that plans it (the scripted
+        opponent's: the speed within what each stroke allows)."""
+        import skill                                         # the platform's stroke skill (private: [package])
+        bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
+        why = None
+        for b in bridges:
+            d = dec if dec.get("bridge") else dict(dec, speed=min(dec["speed"],
+                                                                  skill.max_speed(seen, dec["aim_deg"], b)))
+            try:
+                return self.planned(seen, d, b), b, d, None
+            except skill.Infeasible as exc:
+                why = why or str(exc)
+        return None, bridges[0], None, why
+
+    def playable(self, p: int, seen: dict, dec: dict) -> str | None:
+        """eightball.Match.playable (billiards_g1-3): why the platform cannot stroke the scripted opponent's decision
+        on the table it sees (None: it can). Plans it as execute will (cached: the stroke is planned once)."""
+        return self.platform_plan(seen, dec)[3]
 
     def corrected(self, pos: dict, d: dict, bridge: str, plan: dict) -> dict:
         """The BOSS's privilege: a dry run of the platform's stroke (a fresh plan, so the real one's controller is
