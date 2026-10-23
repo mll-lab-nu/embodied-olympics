@@ -85,7 +85,7 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
     """A practice world against the partner (core/practice.py PracticeWorld, opponent partner: the NPC in this
     process, as core/npc.py's Local), your side played by a second copy of the partner (a stand-in program): the
     broadcast camera beside your robot's head camera (your catcher's while you field, your batter's while you bat),
-    25 frames a second; the `keep` s around the first ball put in play (else the last `keep` s) to an H.264 mp4."""
+    25 frames a second; the `keep` s with the most pitches to an H.264 mp4."""
     import os
     import numpy as np
     from PIL import Image, ImageDraw
@@ -109,7 +109,7 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
     full = str(Path(out).with_suffix(".full.mp4"))
     writer = imageio.get_writer(full, fps=fps, codec="libx264", quality=8, macro_block_size=4,
                                 ffmpeg_params=["-pix_fmt", "yuv420p"])
-    n_frames, put = 0, None
+    n_frames, releases, last_release = 0, [], None
     while m.k * m.dt < seconds and m.phase().state != "finished":
         if m.k % 5 == 0:
             v = w.npc_view("A")
@@ -118,8 +118,9 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
         else:
             acts = []
         w.step({"acts": acts, "n": 1})
-        if put is None and m.pitches and any(p.get("result") == "in_play" for p in m.pitches):
-            put = n_frames
+        if m.ump is not None and m.ump.released is not None and m.ump.released != last_release:
+            last_release = m.ump.released
+            releases.append(n_frames)
         if m.k % every == 0:
             mine = m.on_field(m.side_of_seat("A"))
             head = "catcher" if "catcher" in mine else m.entity_of(m.batter_slot()) if m.batter_slot() is not None \
@@ -138,8 +139,9 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
             n_frames += 1
     w.close()
     writer.close()
-    n = round(keep * fps)
-    start = max(0, min(n_frames - n, (put if put is not None else n_frames) - n // 3))
+    n = round(keep * fps)                             # the window with the most pitches (from 1 s before one)
+    starts = [max(0, min(n_frames - n, r - fps)) for r in releases] or [max(0, n_frames - n)]
+    start = max(starts, key=lambda a: sum(a <= r < a + n for r in releases))
     import imageio_ffmpeg
     subprocess_args = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", f"{start / fps:.2f}",
                        "-i", full, "-t", f"{keep:.2f}", "-c:v", "libx264", "-crf", "27", "-preset", "slow",

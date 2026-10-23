@@ -118,7 +118,7 @@ def test_npc_world_runs():
         r = None
         for _ in range(30):
             r = w.step({"acts": [], "n": 10})
-        assert r["npc"]["acts"] >= 2 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+        assert r["npc"]["acts"] >= 1 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
         assert w.m.ump.released is not None or w.m.pitches, "the partner's pitcher has not pitched"
         view = w.npc_view("B")
         assert "game" in view["state"] and "robots" in view["state"] and view["observation"].get("tiles")

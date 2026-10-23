@@ -17,8 +17,8 @@ offline in the public world).
   pitcher     an underhand pitch from the rubber (motions.json pitch: its table of release timings and waist turns
               against where the ball crosses the plate), aimed at the zone's middle (a little off it with no balls);
               about a second after each placing
-  catcher     its glove up behind the plate at the zone's middle, moved to the predicted crossing once the pitch is
-              seen (standing: the walking policy keeps its legs)
+  catcher     crouched behind the plate as placed, its glove kept where the placing puts it (moved up to a pitch, it
+              met the batter's bat: catcher's interference)
   fielders    the nearest one walks to where the batted ball comes to rest (its predicted stop, else where it was
               last seen); the first baseman covers first; the others hold their stations. It does not pick a ball
               up from the ground: on its own leg joints at the fixed gains a G1 falls getting up from a crouch deep
@@ -365,7 +365,6 @@ class Partner:
         self.swing = mot["swing"]
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
-        self.catcher = mot.get("catcher")
         self.legs = WalkLegs()
         self.key = None
         self.log: list = []
@@ -381,7 +380,6 @@ class Partner:
         self.chaser = None
         self.t_cross = None
         self.crossing = None
-        self.glove_moved = False
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -414,7 +412,7 @@ class Partner:
         return cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds}
 
     def placed(self, g, robots, k) -> list:
-        """A new pitch: the batter to its loaded slot, or the catcher's glove up and the pitch on its way."""
+        """A new pitch: the batter to its loaded slot, or the pitch on its way."""
         out = []
         if g.get("batting") == "you":
             b = g.get("batter")
@@ -424,12 +422,6 @@ class Partner:
                 q = keyrows(start, [(self.swing["slot"], T["load_s"] + 0.15), (self.swing["slot"], 1.0)])
                 out.append({"type": "plan", "entity": b, "groups": ["waist", "arms"], "q": np.round(q, 4).tolist()})
             return out
-        if "catcher" in robots and self.catcher:
-            mid = sum(self.field.zone[:2]) / 2
-            e = min(self.catcher["grid"], key=lambda e: abs(e["held"][1]) + abs(e["held"][2] - mid))
-            start = (robots["catcher"].get("targets") or robots["catcher"]["joints"])[12:]
-            out.append({"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
-                        "q": np.round(keyrows(start, [(e["upper"], 0.6), (e["upper"], 1.0)]), 4).tolist()})
         if "pitcher" in robots:
             out.append(self.pitch_cmd(g, robots["pitcher"], k))
         return out
@@ -658,20 +650,12 @@ class Partner:
     # ------------------------------------------------------------------ fielding
     def fielding(self, g, robots, k, t) -> list:
         out = []
-        if g.get("stage") == "pitch" and self.track is not None and self.t_cross is not None and \
-                "catcher" in robots and self.catcher and not getattr(self, "glove_moved", False):
-            _, p = self.crossing                          # the catcher's glove to the predicted crossing
-            e = min(self.catcher["grid"], key=lambda e: math.hypot(e["held"][1] - p[1], e["held"][2] - p[2]))
-            self.glove_moved = True
-            start = (robots["catcher"].get("targets") or robots["catcher"]["joints"])[12:]
-            out.append({"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
-                        "q": np.round(keyrows(start, [(e["upper"], 0.15), (e["upper"], 1.0)]), 4).tolist()})
         if g.get("batted") is None or g.get("phase") != "live":
             return out
         rest = self.ball_rest()
         if rest is None:
             return out
-        fielders = {e: robots[e] for e in ("first", "short", "centre", "pitcher", "catcher")
+        fielders = {e: robots[e] for e in ("first", "short", "centre", "pitcher")      # (the catcher stays crouched)
                     if e in robots and not robots[e].get("fallen")}
         if not fielders:
             return out

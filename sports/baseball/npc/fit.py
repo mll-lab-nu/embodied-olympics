@@ -1,8 +1,8 @@
 """The practice partner's motions, fitted offline in the public world (world.py, match.py, lowcmd.py: the files a
-seat's practice sandbox holds; never imported by the partner itself): its pitch, its swings and its catcher's glove, each a joint plan of its own design driven through the low level's commands, as a player's.
+seat's practice sandbox holds; never imported by the partner itself): its pitch and its swings, each a joint plan of its own design driven through the low level's commands, as a player's.
 Writes npc/motions.json (the partner reads only that).
 
-    python3 sports/baseball/npc/fit.py pitch|swing|catcher|all [--out npc/motions.json]
+    python3 sports/baseball/npc/fit.py pitch|swing|all [--out npc/motions.json]
 
 Run from the repository root (the sport's directory and framework/ on the path; MuJoCo 3.3.7)."""
 from __future__ import annotations
@@ -366,52 +366,6 @@ def fit_swings(procs=6) -> dict:
             "variants": out}
 
 
-# ------------------------------------------------------------------------------------------------- the catcher
-CATCH_Y = (-0.2, 0.0, 0.15)                          # m: the glove's grid behind the plate (y, z of its pocket; x
-CATCH_Z = (0.35, 0.5, 0.65)                          # CATCH_X), the opening towards the pitcher (the catcher placed
-CATCH_X = -0.2                                       # crouched at x = -0.55, its legs held)
-
-
-def catcher_entry(y, z, seed):
-    """The catcher's waist and arms (standing, the legs on the walking policy) with its pocket at (CATCH_X, y, z)
-    open towards +x: IK, then targets that hold it against gravity (as hold_comp, on the catcher)."""
-    import robots as R
-    sport, m = base("A")
-    i = R.CATCHER
-    b = Body(m, i)
-    tgt = np.array([CATCH_X, y, z])
-
-    def resid(q):
-        b.set(q)
-        pk, Rp = b.pocket_pose()
-        return np.concatenate([(pk - tgt) * 3, (Rp[:, 2] - (1.0, 0.0, 0.0)) * 0.5])
-    q0 = np.array(seed, float)
-    q, err = solve(b, q0, resid, [0] + list(range(3, 10)), iters=100, reg=0.01)
-    q[1:3] = 0.0
-    T = q.copy()
-    for _ in range(3):
-        sport, m = base("A")
-        start = np.array(m.W.team.state(i)["joints"][12:])
-        act(sport, m, "B", {"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
-                            "q": rows([(T, 0.6), (T, 0.6)], start).tolist()})
-        for _ in range(120):
-            m.step()
-        qa = np.array(m.W.team.state(i)["joints"][12:])
-        T = T + 0.8 * (q - qa)
-        T[1:3] = 0.0
-    pk = m.W.data.site_xpos[m.W.model.site(R.prefix(i) + "pocket").id]
-    return {"y": y, "z": z, "upper": np.round(T, 4).tolist(), "ik_err": round(err / 3, 4),
-            "held": np.round(pk, 3).tolist(), "fallen": bool(m.W.fallen(i))}
-
-
-def fit_catcher() -> dict:
-    import robots as R
-    sport, m = base("A")
-    seed = np.array(m.W.team.state(R.CATCHER)["joints"][12:])
-    grid = pool_map(catcher_entry, [(y, z, seed.tolist()) for y in CATCH_Y for z in CATCH_Z], 6)
-    return {"x": CATCH_X, "grid": grid}
-
-
 def main(argv):
     out = HERE / "motions.json"
     if "--out" in argv:
@@ -421,9 +375,6 @@ def main(argv):
     if what in ("pitch", "all"):
         data["pitch"] = fit_pitch()
         print("pitch:", len(data["pitch"]["table"]["rows"]), "entries", flush=True)
-    if what in ("catcher", "all"):
-        data["catcher"] = fit_catcher()
-        print("catcher:", [(g["y"], g["z"], g["held"], g["fallen"]) for g in data["catcher"]["grid"]], flush=True)
     if what in ("swing", "all"):
         data["swing"] = fit_swings()
         print("swings:", len(data["swing"]["variants"]), flush=True)
