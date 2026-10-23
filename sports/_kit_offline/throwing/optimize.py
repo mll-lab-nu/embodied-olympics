@@ -9,7 +9,9 @@ only valid techniques are kept); a fall or a step over the foul line below every
 happens. A technique must also stay valid (by the referee, kit.throwing.sport.judge) under ROBUST: a little slower
 (the reference's tempo varies that much) and with the gripper's timing error of a round (2 ms, one sigma) either way.
 Not in wind: a javelin's short standing throw has little time to turn its nose down, and in a strong head wind it
-lands tail first.
+lands tail first. A search in a given wind (--wind WX WY: every trial and variant in it; --exact: no ROBUST variants,
+for an athlete that knows its wind and timing error) writes only its way (--way): the specialists of a throwing event's
+BOSS (kit_offline.throwing.boss).
 
   python3 -m kit_offline.throwing.optimize sports/discus/plugin.py [--gens 1500] [--workers 30] [--levels 0.6 0.75 0.9]
 writes the sport's techniques.json: "standing", the best found, and "level1", "level2", ... the first technique on the
@@ -26,11 +28,12 @@ import math
 import multiprocessing as mp
 import os
 import re
+import time
 
 import mujoco
 import numpy as np
 
-from kit.throwing import library, robot as R, technique
+from kit.throwing import library, robot as R, style, technique
 from kit.throwing.sport import judge
 from kit.throwing.world import MAX_ROWS, RATE_HZ, World
 
@@ -99,6 +102,8 @@ NOSE_DOWN = 10.0                                          # credit for a javelin
 TAIL_FIRST = 10.0                                         # what a javelin landing tail first costs (m), else valid
 AIM_DEG = 10.0                                            # a valid score falls by 1/e per this many deg off
 LOW_HAND = 50.0                                           # score per m a hand let go below the shoulder (javelin)
+ALIGN_COST = 5.0                                          # a release off the javelin's axis beyond the event's rule
+ALIGN_PER_DEG = 0.5                                       # (kit.throwing.style.Aligned): this, plus this per deg beyond
 IK_STEPS = 6                                              # Gauss-Newton steps of a turn (Pose)
 LONGEST_S = MAX_ROWS / RATE_HZ / ROBUST[0][0] - 0.02      # a technique (at the slowest tempo searched) fits in one plan
 
@@ -217,14 +222,17 @@ class Guard:
 class Search:
     """The search space of one event: x -> a technique; a technique -> its score in the event's world."""
 
-    def __init__(self, ev):
-        self.ev, self.world = ev, World(ev)
+    def __init__(self, ev, wind=(0.0, 0.0), exact: bool = False):
+        self.ev, self.world, self.wind = ev, World(ev), np.array([wind[0], wind[1], 0.0])
+        self.robust = () if exact else ROBUST
         self.guard = Guard(self.world)
         self.pose = Pose(self.world.model, ev.robot)
         keys, times, release, self.facing0 = START[ev.implement.name]
         self.keys, self.times, self.release = np.array([synergies(k) for k in keys]), np.array(times), release
         self.x0, self.xrange = STAND[ev.venue.kind]
         self.size = self.keys.size + len(self.times) + 3                        # + release, stance x, facing
+        rules = getattr(ev.style, "rules", (ev.style,))
+        self.align = next((r.max_deg for r in rules if isinstance(r, style.Aligned)), None)
 
     def technique(self, x) -> technique.Technique:
         nk = len(self.times)
@@ -242,7 +250,7 @@ class Search:
         stance, plan = tech.commands(self.ev.robot)
         start = (stance["x"], stance["y"], math.radians(stance["facing"]))
         self.guard.reset()
-        r = self.world.throw(plan["rows"], plan["release_s"], start, np.zeros(3), jitter_s, qd=plan["qd"])
+        r = self.world.throw(plan["rows"], plan["release_s"], start, self.wind, jitter_s, qd=plan["qd"])
         return {**r, "guard": (self.guard.why(), self.guard.penalty())}
 
     def verdict(self, x) -> tuple[float, str | None]:
@@ -250,13 +258,13 @@ class Search:
         that fails, plus PASSED for each one before it (a way towards robustness). With why it is not valid (the
         failing variant and the referee's reason), or None."""
         tech = self.technique(x)
-        for k, (tempo, jitter) in enumerate(ROBUST):
+        for k, (tempo, jitter) in enumerate(self.robust):
             r = self.trial(tech.at_tempo(tempo), jitter)
             if (why := judge(self.ev, r)[1] or r["guard"][0]) is not None:
                 return (self.rate(tech.at_tempo(tempo), r) + PASSED * k,
                         f"{why}: tempo {tempo}, timing {jitter * 1000:+.0f} ms")
         r = self.trial(tech)
-        return self.rate(tech, r), r["guard"][0]
+        return self.rate(tech, r), judge(self.ev, r)[1] or r["guard"][0]
 
     def rate(self, tech: technique.Technique, r: dict) -> float:
         """A valid trial (by the referee): its distance towards the middle of the sector, less the farther its release
@@ -268,6 +276,8 @@ class Search:
         throwing at all) the better."""
         if r["guard"][0] is not None:                             # beyond what a real G1 can do: below every
             return min(0.0, self.rate(tech, {**r, "guard": (None, 0.0)})) - 10.0 - r["guard"][1]   # valid one
+        if (off := self.off_axis(r)) > 0.0:                       # thrown off the javelin's axis: as if along it, less
+            return self.rate(tech, {**r, "style": {**r["style"], "axis_deg": 0.0}}) - ALIGN_COST - ALIGN_PER_DEG * off
         v = self.ev.venue
         L = r["landing"]
         reach = 0.0 if L is None else math.hypot(L["pos"][0] - v.centre[0], L["pos"][1] - v.centre[1])
@@ -300,6 +310,12 @@ class Search:
         w, x, y, z = r["implement"][3:7]
         return -2.0 * (x * z - w * y)                                  # minus the z of the body's +x (tail to tip)
 
+
+    def off_axis(self, r) -> float:
+        """For an event with the alignment rule (kit.throwing.style.Aligned): how far (deg) beyond it the javelin's axis
+        was off its velocity as the hand let go; else 0."""
+        axis = (r["style"] or {}).get("axis_deg")
+        return 0.0 if self.align is None or axis is None else max(0.0, axis - self.align)
 
     @staticmethod
     def below_shoulder(r) -> float:
@@ -370,10 +386,10 @@ def embed(path: str, t: technique.Technique) -> None:
 _SEARCH = None
 
 
-def _init(plugin):
+def _init(plugin, wind=(0.0, 0.0), exact=False):
     global _SEARCH
     from core.episode import load_plugin
-    _SEARCH = Search(load_plugin(plugin).ev)
+    _SEARCH = Search(load_plugin(plugin).ev, wind, exact)
 
 
 def _score(x) -> tuple[float, bool]:
@@ -386,20 +402,29 @@ BOLD_VALID = 0.5                                          # a level's bold techn
 BOLD_TOP = 0.99                                           # the last level's bold technique: below this of the reference
 
 
-def select(plugin: str, here: str) -> str:
+def select(plugin: str, here: str, axis_margin: float = 0.0) -> str:
     """The reference's technique ("standing" in techniques.json, its builtin TECHNIQUE): the farthest of the search's
     techniques that gives a valid mark in a final at least FINAL_SURE of the time (one of its rounds valid, each as
-    often as library.match_validity says); the scripted athletes' levels stay. Returns the name of the one chosen."""
+    often as library.match_validity says); the scripted athletes' levels stay. With axis_margin (--axis-margin), only
+    one whose release in still air is at least that many deg inside the event's alignment rule (kit.throwing.style
+    .Aligned): the built-in Reference varies its tempo (up to 2 % slower) and its gripper errs, and both turn the
+    release's axis (javelin, 2026-10-22: a standing technique at 29.1 deg broke the 30 deg rule in 28 of 252 trials of
+    42 finals of the Reference). Returns the name of the one chosen."""
     from core.episode import load_plugin
     ev = load_plugin(plugin).ev
     path = os.path.join(here, "techniques.json")
     techs = technique.load(path)
     w = World(ev)
-    marks = {n: judge(ev, w.throw(p["rows"], p["release_s"], (s["x"], s["y"], math.radians(s["facing"])), np.zeros(3),
-                                  qd=p["qd"]))[0] or 0.0 for n, t in techs.items() for s, p in [t.commands(ev.robot)]}
+    marks, axes = {}, {}
+    for n, t in techs.items():
+        s, p = t.commands(ev.robot)
+        r = w.throw(p["rows"], p["release_s"], (s["x"], s["y"], math.radians(s["facing"])), np.zeros(3), qd=p["qd"])
+        marks[n], axes[n] = judge(ev, r)[0] or 0.0, (r["style"] or {}).get("axis_deg")
+    limit = next((r.max_deg for r in getattr(ev.style, "rules", (ev.style,)) if isinstance(r, style.Aligned)), None)
+    inside = {n: limit is None or axes[n] is None or axes[n] <= limit - axis_margin for n in techs}
     rates = {n: library.match_validity(ev, t, world=w) for n, t in techs.items()}
     sure = {n: 1.0 - (1.0 - r) ** ev.rounds for n, r in rates.items()}
-    pick = next((n for n in sorted(techs, key=marks.get, reverse=True) if sure[n] >= FINAL_SURE),
+    pick = next((n for n in sorted(techs, key=marks.get, reverse=True) if sure[n] >= FINAL_SURE and inside[n]),
                 max(techs, key=rates.get))
     print("select:", {n: (round(marks[n], 2), round(rates[n], 2)) for n in techs}, "->", pick)
     if pick != "standing":
@@ -466,12 +491,19 @@ def main():
     ap.add_argument("--way", help="also write every new best valid technique of the search to this file (techniques.json "
                                    "form, keyed w<i>_<metres>; rewritten every 50 generations)")
     ap.add_argument("--start", metavar="FILE:NAME", help="start the search from this technique (x_of) instead of START")
+    ap.add_argument("--hours", type=float, help="stop the search after this many hours (wall clock)")
+    ap.add_argument("--way-only", action="store_true", help="only write the way (--way): no techniques.json, no select")
     ap.add_argument("--from-way", metavar="WAY", help="only write techniques.json from a search's way (a search "
                                                      "stopped early): its last as standing, the levels as a search's")
     ap.add_argument("--bold", metavar="WAY", help="only pick the levels' bold techniques from a search's way (bold), "
                                                    "then select and rebuild throws.json")
+    ap.add_argument("--axis-margin", type=float, default=0.0, help="select: the reference's still-air release at least "
+                                                                       "this many deg inside the alignment rule")
     ap.add_argument("--select", action="store_true", help="only choose the reference's technique (select) and rebuild "
                                                           "throws.json")
+    ap.add_argument("--wind", type=float, nargs=2, metavar=("WX", "WY"), help="search in this wind (m/s, +x down the "
+                    "runway): writes only the way (--way), never techniques.json")
+    ap.add_argument("--exact", action="store_true", help="with --wind: no ROBUST variants (the trial itself only)")
     a = ap.parse_args()
     here = os.path.dirname(os.path.abspath(a.plugin))
     if a.library:
@@ -481,9 +513,12 @@ def main():
     if a.bold:
         bold(a.plugin, here, a.bold)
     if a.select or a.bold:
-        select(a.plugin, here)
+        select(a.plugin, here, a.axis_margin)
         return write_library(a.plugin, here)
-    _init(a.plugin)
+    if a.wind and not a.way:
+        raise SystemExit("--wind writes only the way: give --way FILE")
+    wind = tuple(a.wind or (0.0, 0.0))
+    _init(a.plugin, wind, a.exact)
     x0 = np.zeros(_SEARCH.size)
     if a.start:
         path, name = a.start.rsplit(":", 1)
@@ -491,11 +526,37 @@ def main():
         print("start:", name, "from", path, "| max key error",
               round(float(np.abs(np.asarray(_SEARCH.technique(x0).keys) - np.asarray(technique.load(path)[name].keys)).max()), 4),
               flush=True)
-    es = CMA(x0, a.sigma, 60, a.seed)
-    with mp.Pool(a.workers, initializer=_init, initargs=(a.plugin,)) as pool:
+    way = run(a.plugin, x0, a.gens, a.workers, a.sigma, a.seed, wind, a.way, a.exact, a.hours)
+    if a.wind or a.way_only:
+        return print(f"way: {len(way)} techniques, best {way[-1][0] if way else float('nan'):.2f}")
+    if not way:
+        raise SystemExit("no valid throw found: nothing written")
+    best = way[-1][0]
+    found = {"standing": way[-1]}
+    for k, frac in enumerate(sorted(a.levels), 1):
+        found[f"level{k}"] = next(w for w in way if w[0] >= frac * best)
+    found = {name: (score, _SEARCH.technique(x)) for name, (score, x) in found.items()}
+    technique.dump(os.path.join(here, "techniques.json"), {name: t for name, (_, t) in sorted(found.items())})
+    for name, (score, t) in sorted(found.items()):
+        print(f"{name}: {score:.2f} m, release {_SEARCH.trial(t)['release']}")
+    select(a.plugin, here, a.axis_margin)
+    write_library(a.plugin, here)
+
+
+def run(plugin: str, x0, gens: int, workers: int, sigma: float = 0.3, seed: int = 0, wind=(0.0, 0.0),
+        way_path: str | None = None, exact: bool = False, hours: float | None = None) -> list:
+    """The CMA-ES search from x0 in `wind` (exact: without ROBUST; _init has made this process's Search), for `gens`
+    generations or `hours` of wall clock: its way, every new best valid technique in order, [(score, x)] (also written
+    to way_path every 50 generations and at the end)."""
+    es = CMA(x0, sigma, 60, seed)
+    stop = time.time() + 3600 * hours if hours else math.inf
+    with mp.Pool(workers, initializer=_init, initargs=(plugin, wind, exact)) as pool:
         s0, valid0 = pool.apply(_score, (x0,))
         way = [(s0, x0)] if valid0 else []                     # every new best valid technique: (score, x)
-        for g in range(a.gens):
+        for g in range(gens):
+            if time.time() > stop:
+                print(f"generation {g}: out of time", flush=True)
+                break
             X = es.ask()
             f = pool.map(_score, X)
             es.tell([s for s, _ in f])
@@ -507,22 +568,11 @@ def main():
                 print(f"generation {g}: best valid {way[-1][0] if way else float('nan'):.2f} m; this generation's "
                       f"top {max(s for s, _ in f):.2f} ({_SEARCH.verdict(top)[1] or 'valid'}), sigma {es.sigma:.3f}",
                       flush=True)
-                if a.way:
-                    dump_way(a.way, way)
-    if a.way:
-        dump_way(a.way, way)
-    if not way:
-        raise SystemExit("no valid throw found: nothing written")
-    best = way[-1][0]
-    found = {"standing": way[-1]}
-    for k, frac in enumerate(sorted(a.levels), 1):
-        found[f"level{k}"] = next(w for w in way if w[0] >= frac * best)
-    found = {name: (score, _SEARCH.technique(x)) for name, (score, x) in found.items()}
-    technique.dump(os.path.join(here, "techniques.json"), {name: t for name, (_, t) in sorted(found.items())})
-    for name, (score, t) in sorted(found.items()):
-        print(f"{name}: {score:.2f} m, release {_SEARCH.trial(t)['release']}")
-    select(a.plugin, here)
-    write_library(a.plugin, here)
+                if way_path:
+                    dump_way(way_path, way)
+    if way_path:
+        dump_way(way_path, way)
+    return way
 
 
 def x_of(search, tech: technique.Technique) -> np.ndarray:
