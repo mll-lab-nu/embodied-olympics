@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3784c0343c7006be4076f6bd2f677df37380b8830c136b481b53b15f79b3e11b",
+   "digest": "sha256:2589a3f133fca8d0c8a7d66b36f6e3a05038673f61ec3e329a3b2a4f7aafd725",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.4"
   },
   "judge": {
-   "digest": "sha256:0e3d597d51f74c4a007099901c9d3d0c48b75565de2f2541298e6620c47530e5",
+   "digest": "sha256:401c07ef2c0f324dafac3cf03641b7506ce11773e4b3ae17cd18fa59ca0dcff2",
    "ref": "soccer_hsl-judge@soccer-rc-3+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.4"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:54500025f67c47e4446a2d5a7097fbca6f0f29f424881d156bc649de2fff696d",
+   "digest": "sha256:5c0f5f83c0accbc74c691587d6867d6c3630afd8701b603816c7a05d4302d344",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5c906450eca373924885c55846423225913c56c38af845b164f4e6e14d38a27b",
+  "digest": "sha256:6b3dd280ef7bf29e1b1bde2958cc77b72199bfe02ddbdf9035c64448645c51df",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.4",
   "gaps": [
    {
     "path": "slots.first.meaning",
