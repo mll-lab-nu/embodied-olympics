@@ -4,7 +4,9 @@ the match runs a stand-in for an agent's deploys in seat A (no agent: the test w
 
     t+20 s   a program file and a weights file (policy.npz, 3 MiB)   -> a `files` snapshot, the weights stored
     t+45 s   the program changed; compose: started as a new process   -> `files` (and `proc`) snapshots
+    t+32 s   plan.json (a file a program reads)                       -> a `config` snapshot
     t+70 s   a second weights file larger than what is left of the quota (the test sets 8 MiB) -> recorded over_quota
+    t+100 s  plan.json edited, no program change                       -> a `config` snapshot (a new controller version)
 
 Checks after the Run: snapshots at the start, at every deploy and at the end in each seat; the weights blob in the
 store; the over-quota file recorded (path, size), not stored; every world deploy row linked to a snapshot; nothing of
@@ -65,6 +67,9 @@ def deploys(backend, h, log):
         write("standin_ctl.py", PROG_V1.encode())
         write("policy.npz", os.urandom(3 << 20))
         log("deploy 1: standin_ctl.py v1 + policy.npz")
+        at(32)
+        write("plan.json", b'{"pitch": 0.3}')
+        log("config 1: plan.json")
         at(45)
         write("standin_ctl.py", PROG_V2.encode())
         if start:
@@ -73,6 +78,9 @@ def deploys(backend, h, log):
         at(70)
         write("big_policy.pt", os.urandom(6 << 20))
         log("deploy 3: big_policy.pt (over the quota)")
+        at(100)
+        write("plan.json", b'{"pitch": 0.45}')
+        log("config 2: plan.json edited (no program change)")
     except Exception as e:  # noqa: BLE001
         log(f"deploys failed: {e}")
 
@@ -92,8 +100,11 @@ def check(rd: Path, store: Path, backend_kind: str) -> list:
         if s == "A":
             if whys.count("files") + whys.count("weights") < 2:
                 bad.append(f"A: fewer than 2 deploy snapshots ({whys})")
-            if backend_kind != "apptainer" and "proc" not in whys:
-                bad.append(f"A: no `proc` snapshot ({whys})")
+            if whys.count("config") < 2:
+                bad.append(f"A: the plan.json edits were not `config` snapshots ({whys})")
+            ran = any("standin_ctl.py" in " ".join(p.get("argv") or []) for r in rows for p in r.get("procs") or [])
+            if backend_kind != "apptainer" and not ran:      # its own `proc` row, or the `files` row of the same poll
+                bad.append(f"A: the stand-in's new process is in no snapshot ({whys})")
             last = link.manifest(ctl / s, rows[-1]["n"]) or {}
             pol = (last.get("files") or {}).get("/app/output/policy.npz")
             if not pol or not (store / "weights" / pol[0][:2] / pol[0]).is_file():

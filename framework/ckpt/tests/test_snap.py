@@ -148,6 +148,48 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(m["new_blobs"], 0)
 
 
+class ConfigFiles(Snapshots):
+    """A file the program reads (a jump plan) is part of the controller: editing it is a new version ("config"),
+    distinct from a program change; a file the seat keeps writing (state, logs) never triggers a snapshot."""
+
+    def test_config_change_is_a_version_and_writers_do_not_storm(self):
+        out = self.tmp / "app" / "output"
+        snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 0.0, 0.0
+        (out / "jump.py").write_text("import json; plan = json.load(open('plan.json'))\n")
+        (out / "plan.json").write_text('{"pitch": 0.3}')
+        (out / "tuning.json").write_text('{"kp": 1}')
+        self.sn.poll()                                               # start
+        for i in range(4):                                           # the agent edits the plan the program reads
+            time.sleep(0.01)
+            (out / "plan.json").write_text('{"pitch": %s}' % (0.4 + i / 10))
+            self.sn.poll(), self.sn.poll()
+            snap.NOISY_WINDOW_S = 0.0 if i < 3 else snap.NOISY_WINDOW_S   # edits minutes apart, not a writer
+        rows = self.rows()
+        cfg = [r for r in rows if r["why"] == ["config"]]
+        self.assertEqual(len(cfg), 4, [r["why"] for r in rows])
+        self.assertTrue(all(r["changed"] == {"config": 1} for r in cfg), [r["changed"] for r in cfg])
+        self.assertEqual(len({r["program_sha"] for r in rows}), 1)    # the program never changed ...
+        self.assertEqual(len({r["controller_sha"] for r in rows}), 5)  # ... the controller did, 4 times
+        m = self.man(rows[-1]["n"])
+        self.assertIn("/app/output/plan.json", m["config_files"])
+        self.assertEqual(m["changed"], {"config": ["/app/output/plan.json"]})
+        n0 = len(rows)
+        snap.NOISY_WINDOW_S, snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 300.0, 20.0, 20.0   # the real settings
+        for i in range(12):                                          # the program writes its state every poll
+            time.sleep(0.01)
+            (out / "pose.json").write_text('{"x": %d}' % i)          # a config-like name, written by the seat
+            (out / "run.log").write_text("line %d\n" % i)
+            (out / "status.json").write_text('{"i": %d}' % i)        # a written name: never config
+            self.sn.poll()
+        extra = self.rows()[n0:]
+        self.assertEqual(extra, [])                                  # never settled, then known as written
+        self.assertIn("/app/output/pose.json", self.sn.noisy)
+
+    def tearDown(self):
+        snap.NOISY_WINDOW_S, snap.CONFIG_GAP_S, snap.MAX_SETTLE_S = 300.0, 20.0, 20.0
+        super().tearDown()
+
+
 class Linking(unittest.TestCase):
     rows = [{"n": 1, "k": 0, "output_sha": "s1", "program_sha": "p1", "digest": "d1", "procs": []},
             {"n": 2, "k": 50, "output_sha": "s1", "program_sha": "p1", "digest": "d1",

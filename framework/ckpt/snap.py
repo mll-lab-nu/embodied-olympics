@@ -52,6 +52,15 @@ MEDIA_EXT = ("png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "mp4", "
 LOG_EXT = ("log", "jsonl", "txt", "csv", "tsv", "out", "err")
 PRUNE = ("__pycache__", ".git", "node_modules", ".cache", ".npm", ".nvm", "site-packages", "dist-packages",
          ".mypy_cache", ".pytest_cache", ".ipynb_checkpoints", ".ruff_cache")
+# config / data files a program reads (a jump plan, a gains table, a waypoint list): a change is a new controller
+# version as much as a program change ("config"), unless the file is one the seat keeps writing (a log, a state file)
+CONFIG_EXT = ("json", "csv", "tsv", "txt", "xml", "conf", "env", "properties", "dat")
+CONFIG_MAX = 1 << 20
+WRITTEN_NAMES = ("log", "state", "status", "progress", "metric", "history", "trace", "telemetry", "stats", "heartbeat",
+                 "debug", "result", "record", "event", "cache", "lock", "pid", "tmp", "temp", "summary", "report")
+WRITTEN_DIRS = ("logs", "log", "views", "frames", "snapshots", "runs", "results", "replays", "recordings", "tmp")
+NOISY_N, NOISY_WINDOW_S = 3, 300.0  # a file changed this many times within this window: the seat writes it (state)
+CONFIG_GAP_S = 20.0                 # at most one config-only snapshot per seat this often
 SMALL_MAX = 2 << 20
 DEFAULT_QUOTA = 4 << 30
 POLL_S = 3.0
@@ -85,6 +94,17 @@ def is_program(path):
 
 def is_weights(path):
     return ext_of(path) in WEIGHT_EXT
+
+
+def is_config(path, size=0):
+    """A config / data file a program reads (CONFIG_EXT, small), not by its name or place a file the seat writes."""
+    if ext_of(path) not in CONFIG_EXT or size > CONFIG_MAX:
+        return False
+    parts = path.lower().split("/")
+    stem = parts[-1].rsplit(".", 1)[0]
+    if any(w in stem for w in WRITTEN_NAMES):
+        return False
+    return not any(d in WRITTEN_DIRS for d in parts[:-1])
 
 
 class Rules(object):
@@ -321,6 +341,14 @@ class Snapshotter(object):
         self.last_t = 0.0
         self.last_weights_t = 0.0
         self.last_digest = None
+        self.cfg_seen = {}                          # config path -> mtime token last seen
+        self.cfg_changes = {}                       # config path -> [times it changed]
+        self.noisy = set()                          # config-like files the seat keeps writing (never a trigger)
+        self.prev_cfg_key = None
+        self.taken_cfg_key = None
+        self.cfg_change_at = None
+        self.last_cfg_t = 0.0
+        self.prev_files = {}
         self.dropped = 0
         self.errors = 0
         self.ended = False
@@ -332,6 +360,25 @@ class Snapshotter(object):
             if is_program(p) or is_weights(p):
                 if self.rules.omit(p) is None:
                     rows.append((p, v[0], v[1]))
+        rows.sort()
+        return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+    def _config_key(self, now):
+        """Track the config files' changes (a file changed NOISY_N times within NOISY_WINDOW_S is the seat's own
+        state: dropped from the triggers for the rest of the match) and key the rest."""
+        rows = []
+        for p, v in self.listing.items():
+            if v[3] is not None or not is_config(p, v[0]) or self.rules.omit(p) is not None:
+                continue
+            old = self.cfg_seen.get(p)
+            if old is not None and old != v[1]:
+                t = [x for x in self.cfg_changes.get(p, []) if now - x <= NOISY_WINDOW_S] + [now]
+                self.cfg_changes[p] = t
+                if len(t) >= NOISY_N:
+                    self.noisy.add(p)
+            self.cfg_seen[p] = v[1]
+            if p not in self.noisy:
+                rows.append((p, v[0], v[1]))
         rows.sort()
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
@@ -361,6 +408,14 @@ class Snapshotter(object):
             if settled and (not only_weights or now - self.last_weights_t >= WEIGHTS_GAP_S):
                 why.append("weights" if only_weights else "files")
         self.prev_key = key
+        cfg_key = self._config_key(now)
+        if self.n and cfg_key != self.taken_cfg_key:
+            if self.cfg_change_at is None:
+                self.cfg_change_at = now
+            settled = cfg_key == self.prev_cfg_key or now - self.cfg_change_at >= MAX_SETTLE_S
+            if settled and (why or now - self.last_cfg_t >= CONFIG_GAP_S):
+                why.append("config")                # a config / data file the program reads changed
+        self.prev_cfg_key = cfg_key
         live = set()
         new = []
         for p in program_procs(self.procs, self.rules.markers):
@@ -375,7 +430,7 @@ class Snapshotter(object):
         if new:
             why.append("proc")
         if why and (now - self.last_t >= MIN_GAP_S or "start" in why):
-            self.take(why, key=key, new_procs=new)
+            self.take(why, key=key, new_procs=new, cfg_key=cfg_key)
         return True
 
     def _only_weights_changed(self):
@@ -409,7 +464,7 @@ class Snapshotter(object):
             self.ended = True
 
     # ------------------------------------------------------------------ one snapshot
-    def take(self, why, key=None, new_procs=()):
+    def take(self, why, key=None, new_procs=(), cfg_key=None):
         now = time.time()
         if self.n >= MAX_ROWS:
             self.dropped += 1
@@ -471,6 +526,18 @@ class Snapshotter(object):
             if path not in self.listing:
                 del self.cache[path]
         shas = dict((p, v[0]) for p, v in files.items())
+        cfg = dict((p, v[0]) for p, v in files.items() if is_config(p, v[1]) and p not in self.noisy)
+        changed = {"program": [], "config": [], "weights": [], "state": [], "other": []}
+        cur = dict((p, v[0]) for p, v in files.items())
+        cur.update((p, "unstored:%d" % u["size"]) for p, u in unstored.items())   # an over-quota file changes too
+        for p in sorted(set(cur) | set(self.prev_files)):
+            a, b = cur.get(p), self.prev_files.get(p)
+            if a == b or not self.prev_files and self.n == 0:
+                continue
+            kind = ("program" if is_program(p) else "weights" if files.get(p, [0, 0, 0, ""])[3] == "weights"
+                    or is_weights(p) or p in unstored else "config" if p in cfg or (b and is_config(p) and p not in self.noisy)
+                    else "state" if p in self.noisy else "other")
+            changed[kind].append(p)
         dig = digest_of({"files": dict((p, [v[0], v[2]]) for p, v in files.items()), "links": links,
                          "unstored": dict((p, [u["size"], self.listing.get(p, (0, ""))[1]])
                                           for p, u in unstored.items())})
@@ -502,6 +569,10 @@ class Snapshotter(object):
                "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "k": k, "why": list(why),
                "digest": dig, "same_files_as_previous": dig == self.last_digest,
                "program_sha": program_sha(shas), "output_sha": client_sha(shas),
+               "config_sha": hashlib.sha256("".join(sorted("%s\0%s\n" % (p, d[:16]) for p, d in cfg.items()))
+                                            .encode()).hexdigest()[:16],
+               "config_files": sorted(cfg), "state_files": sorted(p for p in self.noisy if p in files),
+               "changed": dict((k, v) for k, v in changed.items() if v),
                "files": files, "links": links, "unstored": unstored, "omitted": omitted,
                "procs": prow, "procs_all": len(self.procs), "packages": packages, "image": self.image,
                "roots": self.rules.roots,
@@ -513,8 +584,13 @@ class Snapshotter(object):
         with open(tmp, "w") as f:
             json.dump(man, f, sort_keys=True, indent=1)
         os.replace(tmp, os.path.join(self.out, name))
+        man["controller_sha"] = hashlib.sha256(json.dumps(
+            [man["program_sha"], man["config_sha"], sorted((p, v[0]) for p, v in files.items()
+                                                            if v[3] == "weights")]).encode()).hexdigest()[:16]
         row = {"n": self.n, "t": man["t"], "k": k, "why": man["why"], "digest": dig,
-               "program_sha": man["program_sha"], "output_sha": man["output_sha"], "files": len(files),
+               "program_sha": man["program_sha"], "output_sha": man["output_sha"],
+               "config_sha": man["config_sha"], "controller_sha": man["controller_sha"],
+               "changed": dict((k2, len(v)) for k2, v in changed.items() if v), "files": len(files),
                "bytes": sum(v[1] for v in files.values()), "new_blobs": new_blobs, "new_bytes": new_bytes,
                "unstored": len(unstored), "over_quota": len(man["weights"]["over_quota"]),
                "procs": [{"nspid": p["nspid"], "pid": p["pid"], "start": p["start"], "argv": (p["argv"] or [])[:8]}
@@ -528,6 +604,11 @@ class Snapshotter(object):
             self.last_weights_t = now
         self.taken_key = key if key is not None else self._key(self.listing)
         self.change_at = None
+        self.taken_cfg_key = cfg_key if cfg_key is not None else self._config_key(now)
+        self.cfg_change_at = None
+        if "config" in why:
+            self.last_cfg_t = now
+        self.prev_files = cur
         self.last_digest = dig
         self.log("ckpt %s: snapshot %d (%s) %d files, %d new blobs, %d B" % (self.seat, self.n, ",".join(why),
                                                                               len(files), new_blobs, new_bytes))

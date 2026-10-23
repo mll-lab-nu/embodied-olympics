@@ -139,13 +139,19 @@ def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
         summary["seats"][s] = {
             "snapshots": len(rows), "last": last["n"] if last else None,
             "versions": len({r["digest"] for r in rows}),
+            # a controller version = program files + the config / data files it reads + its weights (snap.py)
+            "controller_versions": len({r.get("controller_sha") or r["digest"] for r in rows}),
+            "program_versions": len({r.get("program_sha") for r in rows}),
+            "config_versions": len({r.get("config_sha") for r in rows}),
+            "changes": {k: sum(1 for r in rows if (r.get("changed") or {}).get(k)) for k in
+                        ("program", "config", "weights", "state")},
             "deploys": [{"deploy_n": ln["deploy_n"], "snapshot": ln.get("snapshot"), "by": ln.get("by"),
                          "actor": ln.get("actor")} for ln in mine],
             "snapshot_deploys": {str(k): v for k, v in sorted(by_snap.items())},
             "weights": weights, "over_quota": over, "declared": decl,
             "bytes_new": sum(r.get("new_bytes") or 0 for r in rows),
             "why": {w: sum(1 for r in rows if w in (r.get("why") or [])) for w in
-                    ("start", "files", "weights", "proc", "end")}}
+                    ("start", "files", "config", "weights", "proc", "end")}}
     canon.write_json(out / "deploys.json", {"schema": SCHEMA, "deploys": links,
                                             "deploys_overflow": final.get("deploys_overflow")})
     canon.write_json(out / "summary.json", summary)

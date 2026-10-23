@@ -3,7 +3,8 @@ give its Runs in round order; each Run's fixture says its line and position).
 
     eo controllers RUN_DIR [RUN_DIR ...] [--seat S] [--versions] [--json]
 
---versions keeps one row per distinct controller (the snapshot digest: the same files, links and unstored files) with
+--versions keeps one row per distinct controller (controller_sha: the program files, the config / data files it reads,
+the weights) with
 the snapshots and deploy rows that had it. The rows come from <run>/controllers/ (framework/ckpt): never part of the
 Run's evidence."""
 from __future__ import annotations
@@ -38,15 +39,18 @@ def versions(run_dir: Path, seat: str | None = None, distinct: bool = False) -> 
                          else None, "position": ci.get("position") if isinstance(ci, dict) else None, "seat": s,
                          "n": r["n"], "at": r.get("t"), "k": r.get("k"), "why": r.get("why"), "digest": r["digest"],
                          "output_sha": r.get("output_sha"), "program_sha": r.get("program_sha"),
+                         "config_sha": r.get("config_sha"), "controller_sha": r.get("controller_sha"),
+                         "changed": r.get("changed") or {},
                          "files": r.get("files"), "unstored": r.get("unstored"),
                          "procs": [" ".join(p.get("argv") or []) for p in r.get("procs") or []],
                          "deploys": sd.get(str(r["n"])) or [], "manifest": str(ctl / s / r["manifest"])})
         if distinct:
             seen: dict = {}
-            for r in rows:
-                d = seen.get(r["digest"])
+            for r in rows:                          # a version: program + config / data files + weights
+                key = r.get("controller_sha") or r["digest"]
+                d = seen.get(key)
                 if d is None:
-                    seen[r["digest"]] = dict(r, snapshots=[r["n"]])
+                    seen[key] = dict(r, snapshots=[r["n"]])
                 else:
                     d["snapshots"].append(r["n"])
                     d["deploys"] = sorted(set(d["deploys"]) | set(r["deploys"]))
@@ -69,7 +73,8 @@ def cmd_controllers(a) -> int:
         where = f"{r['line']}#{r['position']} " if r.get("line") else ""
         snaps = f" snapshots {r['snapshots']}" if "snapshots" in r else ""
         print(f"{where}{r['run']} {r['seat']} n={r['n']:<3} k={r['k']!s:<6} {','.join(r['why']):<14} "
-              f"{r['digest'][7:19]} out={r['output_sha']} files={r['files']} deploys={r['deploys']}{snaps} "
+              f"{(r.get('controller_sha') or r['digest'][7:19])[:12]} out={r['output_sha']} cfg={r.get('config_sha')} "
+              f"changed={r.get('changed') or {}} files={r['files']} deploys={r['deploys']}{snaps} "
               f"{'; '.join(r['procs'])[:120]}")
     return 0
 
