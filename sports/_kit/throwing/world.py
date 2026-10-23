@@ -16,11 +16,12 @@ The model: venue (its only solid part: the shot put's stop board) + robot + impl
 head) (+ the visual-only dressing of scene.py), the implement welded to the hand. Collisions by the library's bits:
 the robot's body (contype 4) meets the ground, the stop board and the hammer's head; its feet (contype 1) meet them and
 the implement. The world only reports physical facts (the release state, the first contact, how far beyond the foul
-line the robot touched the ground and which part touched it there first, which part other than its feet touched the
-ground first, the body's sensors, what the event's rule on the throw watches: style.py; whether MuJoCo had to reset a
-blown-up model; the robot's whole-body power, PowerMeter, if on); the referee (venue.py, style.py) judges them. Every
-time limit, and the release's and the fall's time, runs on the trial's own clock (from the whistle, begin(); a stance
-does not reset it). A scripted athlete's trial and the offline search (optimize.py) run the same steps through throw().
+line the robot touched the ground and which part touched it there first, its fall: by the event's fall rule if it
+has one, FallWatch, else which part other than its feet touched the ground first; the body's sensors, what the event's
+rule on the throw watches: style.py; whether MuJoCo had to reset a blown-up model; the robot's whole-body power,
+PowerMeter, if on); the referee (venue.py, style.py) judges them. Every time limit, and the release's and the fall's
+time, runs on the trial's own clock (from the whistle, begin(); a stance does not reset it). A scripted athlete's
+trial and the offline search (optimize.py) run the same steps through throw().
 """
 from __future__ import annotations
 
@@ -66,7 +67,9 @@ POWER_CAP_KW = {"peak_10ms": 2.7, "sustained_1s": 1.0}   # the whole-body power 
 # the same in the five sports): PowerMeter's peak and sustained power. The scripted athletes' and the BOSS's techniques
 # keep under it (sports/_kit_offline/throwing/optimize.py Guard, boss.py table); a player's power is recorded only
 POWER_WINDOWS_S = {"peak_10ms": 0.01, "sustained_1s": 1.0}
-
+FALL_RULE = {"load_n": 82.0, "load_window_s": 0.1, "tilt_deg": 60.0, "pelvis_z_m": R.FALL_Z}   # the fall rule of our
+# five sports (decided 2026-10-23; FallWatch), opt-in (a sport's ThrowEvent.fall_rule); without it any part of the robot
+# but its feet touching the ground is a fall
 
 
 class PowerMeter:
@@ -97,6 +100,42 @@ class PowerMeter:
             n = min(n, len(x))
             out[k + "_kw"] = round(float(((c[n:] - c[:-n]) / n).max()) / 1e3, 3) if n else 0.0
         return out
+
+
+class FallWatch:
+    """The fall rule (FALL_RULE; a sport's ThrowEvent.fall_rule), watched every physics step of a trial: the robot has
+    fallen when its parts other than its feet carry more than load_n of the ground's load (the normal force of their
+    contacts with the ground and the venue's solid parts) on average over load_window_s, when its torso (the z axis of
+    torso_link) tilts more than tilt_deg from vertical, or when its pelvis is lower than pelvis_z_m. A lighter touch is
+    no fall (a touch of the foul line or beyond it is judged apart, at any force: World.stepped)."""
+
+    def __init__(self, model, pelvis: int, rule: dict):
+        self.rule = rule
+        self.load = np.zeros(max(1, round(rule["load_window_s"] / DT)))
+        self.cos = math.cos(math.radians(rule["tilt_deg"]))
+        self.torso, self.pelvis = model.body("torso_link").id, pelvis
+        self.reset()
+
+    def reset(self) -> None:
+        self.load[:] = 0.0
+        self.i, self.part = 0, None
+
+    def __call__(self, d, load: float, part: str | None, t: float) -> dict | None:
+        """One step: the load on the parts other than the feet (N) and the part carrying most of it (None: none
+        touches). The fall (the part, the time, why), or None."""
+        r = self.rule
+        self.load[self.i % len(self.load)] = load
+        self.i += 1
+        self.part = part or self.part
+        if (mean := float(self.load.mean())) > r["load_n"]:
+            return {"part": self.part, "t": t, "why": f"its {self.part} and its other parts but the feet carried "
+                    f"{mean:.0f} N of the ground's load over {r['load_window_s']:g} s (more than {r['load_n']:g} N)"}
+        if (c := float(d.xmat[self.torso][8])) < self.cos:
+            return {"part": "torso_link", "t": t, "why": f"its torso tilted "
+                    f"{math.degrees(math.acos(max(-1.0, c))):.2f} deg from vertical (more than {r['tilt_deg']:g})"}
+        if (z := float(d.xpos[self.pelvis][2])) < r["pelvis_z_m"]:
+            return {"part": "pelvis", "t": t, "why": f"its pelvis was {z:.3f} m high (below {r['pelvis_z_m']:g} m)"}
+        return None
 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
@@ -238,6 +277,8 @@ class World:
         self.robot_geoms = {g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] == self.pelvis
                             and (m.geom_contype[g] or m.geom_conaffinity[g])}
         self.feet = {g for g in self.robot_geoms if m.geom_contype[g] & 1}    # the feet's contact spheres
+        self.falls = FallWatch(m, self.pelvis, ev.fall_rule) if ev.fall_rule else None   # the fall rule, if opt-in
+        self._f6 = np.zeros(6)
         self.on_step = None                                        # called after every physics step of a trial
         self.power = None                                          # the robot's PowerMeter, if on (opt-in: a sport's
                                                                    # ThrowEvent.power_cap; the offline search's guard)
@@ -323,6 +364,8 @@ class World:
             mon.reset()
         if self.power is not None:                                 # and power record
             self.power.reset()
+        if self.falls is not None:
+            self.falls.reset()
         self.moved = False
         self.release_k = self.landed_k = None                      # physics steps (self.k) from the whistle
         self.out = {"release": None, "landing": None, "overstep": -math.inf, "out": None, "fell": None,
@@ -511,10 +554,10 @@ class World:
         return self.out
 
     def watch(self, out: dict) -> None:
-        """The robot's contacts with the ground this step: how far beyond the foul line (rules.overstep) and the first
-        part other than its feet; and a touch of the stop board's top (rules.on_board_top: as if on the line); the
-        first part to touch at or beyond the line."""
-        d = self.data
+        """The robot's contacts with the ground this step: how far beyond the foul line (rules.overstep); a touch of
+        the stop board's top (rules.on_board_top: as if on the line); the first part to touch at or beyond the line;
+        a fall: by the event's fall rule (FallWatch), else the first part other than its feet to touch the ground."""
+        d, load, top = self.data, 0.0, (0.0, None)
         for i in range(d.ncon):
             c = d.contact[i]
             a, b = int(c.geom1), int(c.geom2)
@@ -523,11 +566,18 @@ class World:
                 continue
             if o in self.board and rules.on_board_top(self.ev.venue, c.pos):
                 self.stepped(out, g, 0.0, "board")
+            if self.falls is not None and g not in self.feet and (o == self.ground_id or o in self.board):
+                mujoco.mj_contactForce(self.model, d, i, self._f6)
+                load += self._f6[0]
+                if self._f6[0] > top[0]:
+                    top = (float(self._f6[0]), g)
             if o != self.ground_id:
                 continue
             self.stepped(out, g, rules.overstep(self.ev.venue, c.pos), "line")
-            if g not in self.feet and out["fell"] is None:
+            if self.falls is None and g not in self.feet and out["fell"] is None:
                 out["fell"] = {"part": self.part(g), "t": round(self.k * DT, 4)}
+        if self.falls is not None and out["fell"] is None:
+            out["fell"] = self.falls(d, load, None if top[1] is None else self.part(top[1]), round(self.k * DT, 4))
 
     def stepped(self, out: dict, g: int, over: float, on: str) -> None:
         """A touch of robot geom g `over` m beyond the foul line (0: on it; `on`: "line" or "board", the stop board's
