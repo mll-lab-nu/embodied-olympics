@@ -18,7 +18,8 @@ Several images (fuse()): the detections grouped by where they lie (the best firs
 either one's error on the table: a pixel along and across its line of sight); per group the view where the ball is
 nearest and not occluded (else the one that shows most of it), groups no view shows MIN_SEEN of dropped; then numbers
 by colour (the standard set: 1 / 9 yellow, 2 / 10 blue, 3 / 11 red, 4 / 12 purple, 5 / 13 orange, 6 / 14 green, 7 / 15
-maroon) among the numbers the service lists as on the table. A ball no view shows is not in the result.
+maroon) among the numbers the service lists as on the table only (a group no number on the table is left for is
+not a ball). A ball no view shows is not in the result.
 Measured (docs/screening/billiards_g1/headcam/results.json): random tables 0.4 mm median error; a tight rack hides
 about half its balls.
 """
@@ -45,6 +46,7 @@ NOT_CLOTH = 0.07                  # chromaticity distance from the cloth's (wher
 CHROMA_MIN = 0.25                 # a pixel's colour counts from this share of the cloth's brightness up
 DARK = 0.45                       # darker than this share of the cloth's brightness on the playing surface: a ball
 MIN_PEAK = 0.3                   # a disc's distance-transform peak at least this share of its radius
+KIND_MISS = 0.5                   # fuse(): a solid taken for a stripe (or back) costs this much colour distance
 MIN_SEEN = 0.25                   # a ball whose outline no view shows a quarter of is not taken (not a ball)
 SEEN_CLEAR = 0.4                  # a view showing less of its outline (against the cloth) has it occluded
 CUSHION_TOP = 0.0395              # m above the cloth: a cushion's top (its nose 0.0366)
@@ -309,15 +311,17 @@ def fuse(views: list, on_table=None) -> dict:
     allowed = {str(n) for n in on_table} if on_table else {str(i) for i in range(1, 16)}
     cands = []
     obj = [b for b in best if b is not cue]
-    for i, b in enumerate(obj):
+    for i, b in enumerate(obj):                            # only numbers on the table: an extra group is no ball
         kind = "stripe" if b["kind"] == "cue" else b["kind"]    # a second all-white ball: a stripe seen on its cap
         if kind == "eight":
-            cands.append((0.0, i, "8"))
+            if "8" in allowed:
+                cands.append((0.0, i, "8"))
             continue
         for n, rgb in PALETTE.items():
-            num = n if kind == "solid" else str(int(n) + 8)
             dist = float(np.linalg.norm(_chroma(b["colour"]) - _chroma(rgb))) if b["colour"] is not None else 1.0
-            cands.append((dist + (0 if num in allowed else 1e4), i, num))
+            for num, other in ((n, kind != "solid"), (str(int(n) + 8), kind != "stripe")):
+                if num in allowed:                         # the other kind's number too, after its own (KIND_MISS)
+                    cands.append((dist + (KIND_MISS if other else 0.0), i, num))
     balls, kinds, used, done = {}, {}, set(), set()
     for dist, i, num in sorted(cands):                     # closest colours first
         if i in done or num in used:

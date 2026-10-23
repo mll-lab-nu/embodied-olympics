@@ -48,7 +48,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-3"
   },
   "world_plugin": {
-   "digest": "sha256:08820f8451f1b6b9270d00148ee3579e517740480554ed377a5e83a35d7cf447",
+   "digest": "sha256:8fd63689263a4076024a9f0df4842e85506d797b96a6d4dc991a48053244be29",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-3"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:cdbb35961922789ee993da37c5317f37ab3d40803014e254b63133802494539e",
+   "digest": "sha256:a15c4897edb8f5d9bcab99387153e92ad3df936d9b2f039c169fe1f7cb19b02a",
    "ref": "private://billiards_g1/opponent"
   }
  },

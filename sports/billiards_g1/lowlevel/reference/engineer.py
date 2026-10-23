@@ -87,6 +87,9 @@ def stroke(SK, pos: dict, aim_deg, speed, spin_x, spin_y, bridge):
         else:
             cmd[c + "_z"] = Z.encode(v, Z.SCALES[c])
             sent[c] = Z.decode(cmd[c + "_z"], Z.SCALES[c])
+    if SK.ST.check_plan(bridge, run["stance"], sent["rows"], sent["qd"], sent["kp"], sent["kd"], tau=sent["tau"],
+                        grip_m=run["grip_m"], ext_m=run["ext_m"]):
+        return None, None                            # the service would refuse it (the stance as sent, the rows)
     st = SK.ST.run(run["pos"], bridge, run["stance"], sent["rows"], qd=sent["qd"], kp=sent["kp"], kd=sent["kd"],
                    cap_s=STROKE_S, tau=sent["tau"], grip_m=run["grip_m"], ext_m=run["ext_m"])
     if st["refused"]:
@@ -94,7 +97,9 @@ def stroke(SK, pos: dict, aim_deg, speed, spin_x, spin_y, bridge):
     return cmd, st
 
 
-def hold(spec, bridge) -> dict:
-    """A stroke that never reaches the cue ball (the carry posture held at a legal stance): the shot when no stroke is
-    found (a shot-clock foul, never a stalled match)."""
-    return {"type": "stroke", "stance": list(HOLD_STANCE), "bridge": bridge, "rows": [spec["robot"]["carry"][bridge]]}
+def hold(spec, bridge, break_shot: bool = False) -> dict:
+    """A stroke that never reaches the cue ball (the carry posture held at a legal stance), called safety after the
+    break, no cue placement: the shot when no stroke is found or the service keeps refusing (a shot-clock foul the
+    rules always accept, never a stalled match)."""
+    return {"type": "stroke", "stance": list(HOLD_STANCE), "bridge": bridge, "rows": [spec["robot"]["carry"][bridge]],
+            **({} if break_shot else {"call": "safety"})}

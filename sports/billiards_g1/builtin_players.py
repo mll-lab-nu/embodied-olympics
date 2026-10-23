@@ -930,11 +930,15 @@ class Lowered:
     toolkit only (lowlevel/reference/engineer.py, a task's solution/skill: the platform's planning, copied, on the table
     the player sees: perceived in its four looks, view["truth"] for a TRUTH variant, only its perceived cue ball
     for Random and Fixed; the stroke rehearsed in the toolkit's stroke stage with its closed loop; sent as the rows and
-    the plan updates). A decision the library finds no stroke for counts as refused (the player decides again, as after
-    a refusal); after TRIES of them the shot is the carry posture held at a legal stance (a shot-clock foul), so a
-    match never stalls. lowered(cls) makes the class."""
+    the plan updates). A decision the library finds no stroke for, or whose command the service would refuse
+    (stage.check_plan), counts as refused (the player decides again, as after a refusal); after TRIES of them, or
+    after the service refused SENT commands at the shot, the shot is the hold (engineer.hold: the carry posture at a
+    legal stance, called safety, no placement: a shot-clock foul the rules accept), so a match never stalls.
+    lowered(cls) makes the class."""
     TRIES = 12
+    SENT = 3                                         # commands the service may refuse at a shot before the hold
     seen = None                                      # the table the player decided on (camera or truth players)
+    sent = (None, 0)                                 # (shot number, commands sent at it)
 
     def __init__(self, spec, seat, seed=0, skill_dir=None):
         super().__init__(spec, seat, seed)
@@ -947,6 +951,12 @@ class Lowered:
         return self.seen
 
     def act(self, view):
+        st = view["state"]
+        n = st.get("shot_number")
+        k = self.sent[1] + 1 if self.sent[0] == n else 1
+        self.sent = (n, k)
+        if k > self.SENT:                            # refused SENT times at this shot: the hold, which is accepted
+            return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
         body = None
         for _ in range(self.TRIES):
             body = super().act(view)                 # the same shot asked again counts the last one as refused
@@ -961,8 +971,7 @@ class Lowered:
             if cmd is not None:
                 return {**cmd, **shot}
             REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the player decides again without it
-        return {**self.eng.hold(self.spec, body["bridge"]), **{k: body[k] for k in ("cue_x", "cue_y", "call")
-                                                                 if k in body}}
+        return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
 
 
 def lowered(cls, name=None):
