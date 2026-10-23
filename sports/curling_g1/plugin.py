@@ -7,10 +7,11 @@ guard zone (five-rock rule), DigitalCurling's FCV1 ice model with impulse collis
 the stone's release on.
 
 The files: curling.py (ice, collisions, rules, scripted team, curling.Match), duel_core.py (duel_core.Duel =
-curling.Match with two seats), render.py (the MuJoCo scene and the two camera poses), delivery.py (the G1's slide
-delivery: push-off out of the hack, locked legs, the plan's upper-body rows, the release at curling.RELEASE_Y),
-skill.py (the platform's delivery skill: a throw at the release line -> a deliver command). The ice's deceleration
-scale kd (ice_kd below) is drawn per seed and never shown; the scripted team plays on the true ice (deviation D8).
+curling.Match with two seats), render.py (the MuJoCo scene, the arena cameras' poses and the G1's head camera),
+delivery.py (the G1's slide delivery: push-off out of the hack, locked legs, the plan's upper-body rows, the release at
+curling.RELEASE_Y), skill.py (the platform's delivery skill: a throw at the release line -> a deliver command). The
+ice's deceleration scale kd (ice_kd below) is drawn per seed and never shown; the scripted team plays on the true
+ice (deviation D8).
 The four groups of contract ②:
   world        CurlingMatch wraps curling.Match (match) or duel_core.Duel (duel); state_digest = their state_sha(). Every
                real throw of both teams is the G1's delivery (make_deliver: MuJoCo, one model per process); the
@@ -29,9 +30,9 @@ The four groups of contract ②:
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
                ice hears, no coordinates; a summary of your last delivery) + cameras (house: top-down over the far
-               house; hack: behind the hack), drawn by the task's renderer from scene() and render_state() (the G1
-               stands ready at the side of the sheet, outside both views; the replay video adds every delivery:
-               spectator_frames); the reply
+               house; hack: behind the hack; head: the G1's own head camera, curling_g1-8), drawn by the task's
+               renderer from scene() and render_state() (the G1 stands ready in the hack, below the hack camera's
+               view; the replay video adds every delivery: spectator_frames); the reply
                to a throw adds the robot's sensors of its delivery (robot_record: cut before the release, E7)
 The execution noise (revision curling-2, 2026-10-08): each team its own stream, numpy default_rng([seed, end, stream,
 n]) for its n-th stone of the end (match: the player 1, the scripted team 2; duel: the first player 1, the other 2, so
@@ -55,12 +56,13 @@ from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
-REVISION = "curling_g1-7"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-8"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,
                                         # boss.py), the rules review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
-                                        # player's; curling: 2 noise streams, 3 hidden ice kd and
+                                        # player's; 8: the G1's head camera in the observation, the robot waits in
+                                        # the hack; curling: 2 noise streams, 3 hidden ice kd and
                                         # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in
@@ -426,10 +428,14 @@ class CurlingMatch(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        return CAMERAS
+        """The arena cameras (house, hack) and the robot's head camera (render.head_camera: where it stands ready in
+        the hack; the user's decision of 10-22: every sport gives the player the G1's head camera). The arena cameras
+        stay: in curling the skip at the far end reads the house; from the hack the far house is about 31 x 1 px in
+        the head camera and a stone 2-3 px wide."""
+        return CAMERAS + [render.head_camera()]
 
     def render_state(self, stones=None):
-        """The stones (unused ones wait off the sheet) and the robot ready at the side of the sheet (render.state)."""
+        """The stones (unused ones wait off the sheet) and the robot ready in the hack (render.state)."""
         return render.state([(s["id"], s.get("team"), s["x"], s["y"], s["a"])
                              for s in (self.g.sheet.stones if stones is None else stones)])
 

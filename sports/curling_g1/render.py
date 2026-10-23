@@ -8,12 +8,15 @@ a lit truss ceiling; the only words are "CURLING").
 The robot: the delivery's Unitree G1 (bodies/unitree_g1 via G1Body.mount, the players' level of detail "25k"; a team
 top: the torso navy with chest stripes in both teams' colours, titanium shells, graphite joints), drawn only (no
 physics here). Between throws it
-stands ready on the ice at the left side of the sheet, level with the near house (READY_QPOS), outside both cameras'
-fields of view (tests). The replay videos also draw every delivery (Recorder: the robot's and the stone's poses from
-delivery.Delivery.run's frames), the robot in its slide pose with the stone in its hand.
-Two pinhole cameras (world poses and intrinsics in CAMERAS, also served by `game spec`):
+stands ready in the hack facing down the sheet, as a thrower before a delivery (READY_QPOS), below the hack camera's
+field of view and far from the house camera's (tests). The replay videos also draw every delivery (Recorder: the
+robot's and the stone's poses from delivery.Delivery.run's frames), the robot in its slide pose with the stone in its
+hand.
+Two pinhole arena cameras (world poses and intrinsics in CAMERAS, also served by `game spec`):
   house : straight down onto the far house from 20 m, image up = +y (towards the back line), image right = +x.
   hack  : an elevated end camera behind the hack looking down the sheet at the far house.
+and the robot's own head camera (head_camera(): the library's head_left, one eye of the D435i stand-in, on the sport's
+mount tilt HEAD_PITCH) where the robot stands ready.
 Two scenes: the match's (scene_xml(): the players' images and the core's replay video) and this module's replay
 videos' (scene_xml(spectators=True), Renderer: the same, the ice reflecting the hall; a CPU renderer draws the scene a
 second time for it). These videos add a chase view of the delivery and a travel view of the stone (Renderer.chase,
@@ -43,12 +46,20 @@ YELLOW = "0.96 0.80 0.08 1"
 RED = "0.85 0.10 0.10 1"
 OFF_SHEET = lambda i: [20.0 + i, -20.0, 0.0]            # noqa: E731  (where an unused stone slot waits)
 
-# the robot between throws: standing ready on the ice at the left side of the sheet, beside the near house (2.2 m
-# from the hack), facing down the sheet (real curlers wait at the side): 2 m left of the centre line, clear of every delivery
-# (|x| < 1 m up to the hog line), below the hack camera's view (it sees the ice from y = 22 m on) and far from the house
-# camera's (y = 31 .. 41 m)
+# the robot between throws (curling_g1-8): standing ready in the hack (its pelvis over the hack point), facing down
+# the sheet, as a thrower before a delivery, so its head camera sees what the thrower sees; below the hack camera's
+# view (its lowest ray passes 4.4 m above the hack; it sees the ice from y = 22 m on) and far from the house camera's
+# (y = 31 .. 41 m). Until curling_g1-7 it waited at the side of the sheet (-2.0, 2.2), outside every view
 ROBOT_LOD = "25k"                                       # the players' level of detail (bodies/unitree_g1 body.toml)
-READY_XY, READY_YAW = (-2.0, 2.2), math.pi / 2
+READY_XY, READY_YAW = (0.0, 0.0), math.pi / 2
+HEAD_PITCH = 0.2                                        # rad: the head camera's tilt, a mount parameter of
+                                                        # bodies/unitree_g1 (as basketball3x3's 0.3, beachvolleyball's
+                                                        # -0.12): from the hack the sheet from the near house to the far
+                                                        # end (the far house in the upper third); the library's 0.6 would
+                                                        # see only the ice within 13 m. Drawn only: the delivery's model
+                                                        # and the low level's toolkit keep the library's mount (the camera
+                                                        # has no mass), as basketball3x3's seat model does
+HEAD = {"name": "head", "width": 480, "height": 360}    # the head camera's image (basketball3x3, soccer: 480 x 360)
 READY_Z = STAND_Z - 0.0088                              # m: the pelvis; the feet's contact spheres touch the ice (tests)
 READY_JOINTS = {**dict(zip(DV.LEGS, DV.DECL["walk"]["default_angles"])),          # the policy's stance
                 "waist_yaw_joint": DV.DECL["rest"]["waist"][1], "waist_roll_joint": 0.0,
@@ -168,13 +179,14 @@ STRIPES = (("0.93 0.74 0.1 1", 0.262), ("0.8 0.07 0.09 1", 0.244))     # its che
 
 
 def _robot(xml: str) -> str:
-    """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount), a team top (the torso
+    """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount; its head camera on the
+    sport's tilt HEAD_PITCH), a team top (the torso
     navy with two thin chest stripes in the teams' colours, the maker's mark covered in navy), the shells satin
     titanium and the joints graphite; its pelvis free (render states pose it: READY_QPOS, or a delivery's frame); no
     motors, no self-collision pairs."""
     root = ET.fromstring(xml)
     DV.BODY.mount(root, "", (READY_XY[0], READY_XY[1], 0.0), READY_YAW, hand=None, arm="right", lod=ROBOT_LOD,
-                  self_collision=False, accent=ROBOT_ACCENT)
+                  self_collision=False, accent=ROBOT_ACCENT, head_pitch=HEAD_PITCH)
     root.remove(root.find("actuator"))
     for mt in root.iter("material"):
         if mt.get("name") in ROBOT_LOOK:
@@ -205,6 +217,23 @@ def state(stones=(), robot=None, held=None) -> dict:
         sid, q = held
         pos[sid], quat[sid] = [float(v) for v in q[:3]], [float(v) for v in q[3:7]]
     return {"qpos": list(READY_QPOS if robot is None else robot), "mocap_pos": pos, "mocap_quat": quat}
+
+
+@functools.lru_cache(maxsize=1)
+def head_camera() -> dict:
+    """The robot's head camera where it stands ready (READY_QPOS) as a renderer camera definition: the scene's
+    head_left camera (the library's, the D435i stand-in, on HEAD_PITCH) after mj_kinematics, size HEAD. The robot is
+    always ready when a player observes, so this pose is the same in every observation."""
+    m = mujoco.MjModel.from_xml_string(scene_xml())
+    d = mujoco.MjData(m)
+    d.qpos[:] = READY_QPOS
+    mujoco.mj_kinematics(m, d)
+    mujoco.mj_camlight(m, d)
+    c = m.camera("head_left").id
+    pos, R = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
+    r6 = lambda v: [round(float(x), 6) for x in v]    # noqa: E731
+    return {"name": HEAD["name"], "pos": r6(pos), "lookat": r6(pos - R[:, 2]), "up": r6(R[:, 1]),
+            "fovy_deg": float(m.cam_fovy[c]), "width": HEAD["width"], "height": HEAD["height"]}
 
 
 def delivery_states(before, sid: int, frames, hold: int = HOLD_FRAMES) -> list[dict]:
