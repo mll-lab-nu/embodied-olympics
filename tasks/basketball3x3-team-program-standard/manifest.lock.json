@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:001122159312e6198ed52a13ce6ea54d5e0e7dfa56d5675a0ad5552d5ed401f9",
+   "digest": "sha256:039c5ea931fa2dc7bde4dfc6e8785b92f62f2ece6f4e0edf70244e5e40057c5c",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:962e31dbd9b9aee25f9bdfe0fa6c4f9a927627ee9aa8727a25d6d2412328345d",
+   "digest": "sha256:16f68de73f53c5ef82917978c0c7f79d7da35161b4b7c5bf3359db83b4737aa9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b06f3beae362aab9594f5b4230f0d59c16b85e5c5882aa382195dad8f4cc7862",
+   "digest": "sha256:785e596e8c49a3bb58f5aa31a0dd1f5a1f37a50a56a6e649b21979f8e7bb586d",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f0fd45e8c5cfba5880ccb8f6f55494c741db58b1b3793521d9c9de5e052a347b",
+  "digest": "sha256:6cf10228f2424bcd2145de8b146b064195a61628476003f1d0110ecd23bd405c",
   "path": "instruction.md"
  },
  "private": {

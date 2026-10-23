@@ -80,15 +80,26 @@ def kind_of(cfg) -> str:
     return k
 
 
+MATCH_COURSE = {1: 1, 2: 3, 3: 3}   # format match (revision 10): the circuit each opponent level flies (L2, L3: level 3)
+
+
 def level_of(cfg) -> int:
-    """The course level: duel and race always fly level 2 (race.DUEL_LEVEL); racing and match the task's (1-3)."""
+    """The course (circuit) level: duel and race always fly level 2 (race.DUEL_LEVEL); racing the task's (1-3);
+    match the opponent level's circuit (MATCH_COURSE: L1 the level-1 circuit, L2 and L3 the level-3 circuit)."""
     if kind_of(cfg) in ("duel", "race"):
         pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
         return int(pr["level"]) if pr.get("level") in R.LEVELS else R.DUEL_LEVEL   # a practice world: its scene level
     lv = int(cfg.level or 1)
+    if kind_of(cfg) == "match" and lv in MATCH_COURSE:
+        return MATCH_COURSE[lv]
     if lv not in R.LEVELS:
         raise ValueError("level must be 1, 2 or 3")
     return lv
+
+
+def opponent_level_of(cfg) -> int:
+    """Format match: the opponent's level (1-3; its circuit: MATCH_COURSE)."""
+    return int(cfg.level or 1)
 
 
 def low_action(cmd) -> dict:
@@ -106,11 +117,13 @@ class Drone(MatchBase):
         self.shared = self.kind != "single"
         self.level = level_of(cfg)
         npc = None
+        self.opponent_level = None
         self.D = int(((_decl().get("timing") or {}).get("reaction_delay_steps")) or 0)
         if self.kind == "match":
             import npc as NPCMOD
-            npc = (NPCMOD.PeerPilot(self.level, cfg.action_level, int(cfg.seed)) if self.level in NPCMOD.PEER
-                   else NPCMOD.ScriptedPilot(self.level))
+            self.opponent_level = opponent_level_of(cfg)
+            npc = (NPCMOD.PeerPilot(self.opponent_level, cfg.action_level, int(cfg.seed))
+                   if self.opponent_level in NPCMOD.PEER else NPCMOD.ScriptedPilot(self.level))
         self.drill = os.environ.get("RCB_DRILL") or None   # a training-ground drill (drill.py), never a match
         if self.drill:
             import drill
@@ -568,8 +581,27 @@ def sides_of(cfg):
     return tuple(cfg.seats) + ((R.NPC,) if k == "match" else ())
 
 
+OPPONENT_TEXT = {
+    1: "L1 (seat 'opponent', yellow LEDs) on the level-1 circuit: the platform's camera reference program with your "
+       "observation (its own telemetry and FPV image), your action level and your reaction delay, no course or drone "
+       "position; it maps the circuit on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most "
+       "5 m/s, leaving the start line 10 s late; it keeps clear of the drones it sees ahead (sport.toml D11)",
+    2: "L2 (seat 'opponent', yellow LEDs) on the level-3 circuit: the platform's camera reference program with your "
+       "observation, action level and reaction delay at the reference's own pace (at most 25 m/s, 0.5 s late); one "
+       "declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping "
+       "it; it sees your drone only through its camera and keeps clear of the drones it sees ahead (sport.toml D11)",
+    3: "L3 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement learning "
+       "in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies the "
+       "engineer interface at either action level: acro commands (throttle and body rates within the flight "
+       "controller's limits, 0.05 s each), one decision every 3 control steps taking effect 3 steps after the state "
+       "it answers, from a process of its own. Declared asymmetries (sport.toml D11): it reads the true world state "
+       "instead of a camera: its own drone's state, the true course (gates, panels, each heat's shutter timing) and "
+       "your drone's true position and velocity (it passes and keeps clear of you); it leaves the start line at once",
+}
+
+
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-9+core-0.2", [HERE], ("render",)
+    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-10+core-0.2", [HERE], ("render",)
 
     def build(self, cfg):
         return Drone(cfg)
@@ -620,18 +652,14 @@ class DroneSport:
                                    "start_slots": "heat 1 in seat order (A leftmost), heat 2 swapped, then a seeded lot",
                                    "airspace": shared}
             if match.kind == "match":
-                lv = {"level": match.level}
+                olv = match.opponent_level or match.level
+                lv = {"level": olv, "circuit_level": match.level}
                 try:
                     import npc as NPCMOD
-                    lv.update(NPCMOD.PEER.get(match.level, {}))
+                    lv.update({k: v for k, v in NPCMOD.PEER.get(olv, {}).items() if k != "weights"})
                 except ImportError:                       # (the practice sandbox has no npc.py)
                     pass
-                out["event_format"]["opponent"] = (
-                    "the peer pilot (seat 'opponent', yellow LEDs) of this level: the platform's camera reference "
-                    "program with your observation (its own telemetry and FPV image), your action level and your "
-                    "reaction delay, no course or drone position; it maps the circuit on lap 1 and flies a racing "
-                    "line at a level-set pace; it keeps clear of the drones it sees ahead; L3 flies with "
-                    "knowledge of the true course; L1 and L2 see only what a player sees (sport.toml D11)")
+                out["event_format"]["opponent"] = OPPONENT_TEXT.get(olv, OPPONENT_TEXT[1])
                 out["event_format"]["opponent_level"] = lv
         elif match.kind == "race":
             out["event_format"] = {"kind": "race", "heats": R.RACE_HEATS, "points": "F9U C.6.5.3: 1, 2, 3, 4 per "
