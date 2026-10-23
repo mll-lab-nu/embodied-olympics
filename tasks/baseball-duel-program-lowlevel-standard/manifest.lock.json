@@ -19,7 +19,7 @@
    "ref": "baseball-practice@baseball-g1-4+core-0.4"
   },
   "practice_npc": {
-   "digest": "sha256:46282c6cb3b9f08817c41db313a76fe6f97f2b9b5d56fe7585e600e58f6fd209",
+   "digest": "sha256:42897aaaf6b4368b3d07c851b88b3b2d0f0e837deb60869bd9fa0a1425980876",
    "in": "official_runtime",
    "ref": "baseball-practice-npc@baseball-g1-4+core-0.4"
   },
@@ -48,7 +48,7 @@
    "ref": "baseball-toolkit@baseball-g1-4+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:4e442c73724084f90165a4415acae93c3ee8571118ed1648a63c1dd2b0c8c63a",
+   "digest": "sha256:a16267191ec273bc63dd15f8ffd21c712a4e34802dd09caf2f8943551f4745ad",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-4+core-0.4"
   },
@@ -120,8 +120,8 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:b0ea78208f1c719d42349916dcb43caba25a93b6d4a3b419a05421322309a00a",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:481f06a0a416cf9ea3bf11fc1d16dbe6ff63b5e8215d22b8ed64b93c8a88e1cc",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-4+core-0.4"
