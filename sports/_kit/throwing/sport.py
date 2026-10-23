@@ -14,7 +14,9 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                high (HighLayer): a throw: the release the planner makes with the nearest throw of the event's library
                (library.py), from that throw's own stance (turned for the heading), one per trial
   referee      venue.py judges each trial (stepped out, fell, sector, tip first, measure); series.py ranks; tiebreaks;
-               after a player's trial the world freezes for that player's review
+               after a player's trial the world freezes for that player's review; if the event declares a power
+               cap (ThrowEvent.power_cap, opt-in) its robot's whole-body power in each trial is recorded with it
+               (world.PowerMeter; final.json power, not in the state digest): audited, never enforced
   observation  observe: the series (standings by bib, round, order), the trial (yours or not, its time, moving,
                released), the robot's own sensors during your trial (World.sensors: encoders, IMU, fallen, holding,
                who controls each joint group), your last release;
@@ -44,8 +46,8 @@ from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase,
 from kit import timeline, wind as windmod
 from kit.throwing import field as fieldmod, library, robot as R, scene, venue as rules
 from kit.throwing.series import Series, compare
-from kit.throwing.world import (GROUPS, HIDDEN, MAX_ROWS, RATE_HZ, READY_GAINS, TRIAL_CAP_S, WALKER, WALKERS, World, player_model,
-                                world_xml)
+from kit.throwing.world import (GROUPS, HIDDEN, MAX_ROWS, RATE_HZ, READY_GAINS, TRIAL_CAP_S, WALKER, WALKERS, PowerMeter,
+                                World, player_model, world_xml)
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELD = "field"
@@ -62,6 +64,9 @@ class Throws(MatchBase):
     def __init__(self, ev, cfg):
         self.ev, self.cfg, self.k = ev, cfg, 0
         self.W = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene))
+        if ev.power_cap:                              # the players' robot's power, metered (recorded only)
+            self.W.power = PowerMeter(self.W.vadr)
+        self.power_log: dict = {}                     # side -> its trials' power (the match record, not the digest)
         sides = cfg.side_list()
         self.single = len(sides) == 1 and not (cfg.params or {}).get(ALONE)    # alone: practice, no field
         if self.single:
@@ -175,6 +180,8 @@ class Throws(MatchBase):
                "self_collision": {k: {f: v[f] for f in SELF_FIELDS} for k, v in (r.get("self_collision") or {}).items()},
                **(how or {})}
         self.trials.append(rec)
+        if self.W.power is not None and self.who[bib] != FIELD:     # a player's trial (the field's: their own world)
+            self.power_log.setdefault(self.who[bib], []).append(self.W.power.summary())
         return rec
 
     def resume(self):
@@ -306,7 +313,21 @@ class Throws(MatchBase):
                 "winds": [[round(float(w[0]), 3), round(float(w[1]), 3)] for w in self.winds],
                 "release_jitter_s": {b: [round(j, 5) for j in js] for b, js in self.jitters.items()},
                 **({"field_level": int(self.cfg.level or 1)} if self.single else {}), "reference_m": self.ev.reference_m,
-                "self_collision": {s: self_collision([t for t in self.trials if t["bib"] == b]) for s, b in self.bib.items()}}
+                "self_collision": {s: self_collision([t for t in self.trials if t["bib"] == b]) for s, b in self.bib.items()},
+                **({"power": self.power_record()} if self.W.power is not None else {})}
+
+    def power_record(self) -> dict:
+        """Per side, its robot's whole-body power in each of its trials (world.PowerMeter: the largest 10 ms and 1 s
+        means of the positive mechanical power, kW), the largest of them, the event's cap (ThrowEvent.power_cap) and
+        how many trials went over it: audited, not enforced."""
+        cap = self.ev.power_cap
+        out = {}
+        for s in self.bib:
+            t = self.power_log.get(s, [])
+            top = {k: max((x[k + "_kw"] for x in t), default=0.0) for k in cap}
+            out[s] = {"cap_kw": dict(cap), **{k + "_kw": v for k, v in top.items()},
+                      "over_cap": sum(any(x[k + "_kw"] > cap[k] for k in cap) for x in t), "trials": t}
+        return out
 
 
 SELF_FIELDS = ("events", "warnings", "peak_force_10ms_n", "max_depth_m")   # a trial's self-collision record (kept)

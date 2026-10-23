@@ -107,6 +107,9 @@ class ThrowEvent:
                                       # set from sport.toml [observation] scene (sport.ThrowSport); visual only
     boss: object = None               # ev -> the BOSS of a boss level (field.Field; None: the sport has none): the
                                       # sport's own, e.g. its plugin's lazy import of a private module
+    power_cap: dict | None = None     # {peak_10ms, sustained_1s} kW (world.POWER_CAP_KW), opt-in (the plugin, from
+                                      # sport.toml): the robot's whole-body power metered in each player's trials
+                                      # (world.PowerMeter) and recorded with the cap (final.json power), not enforced
     robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
                                       # [observation] robot_cameras, each {camera = a camera of the robot library's
                                       # model, name, width, height}; set by sport.ThrowSport); none by default
