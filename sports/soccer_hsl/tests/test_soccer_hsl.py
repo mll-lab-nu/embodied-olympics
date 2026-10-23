@@ -263,14 +263,72 @@ def test_exploit_game_stuck_and_ball_out():
     w.place_ball(0.0, 3.0)
     run_steps(w, int(31 / S.CONTROL_DT))
     assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    # local game stuck (world soccer-rc-3: the autoreferee's numbers, distances from the robot's edge): a robot 0.7 m
+    # from a still ball (edge 0.5 m + 0.2 m) is not near it; one 0.45 m from it is removed after 10 s
     w = world()
     w.ko, w.ready = None, None
     w.state = "play"
-    w.place("A1", -0.6, 0.0, 0.0)
+    w.place("A1", 0.3 - (S.ROBOT_R + S.LOCAL_STUCK_NEAR_M + 0.05), 0.0, 0.0)
+    w.place_ball(0.3, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.LOCAL_STUCK_S + 1) / S.CONTROL_DT))
+    assert not w.penalty["A1"] and not w.stops     # (within 1 m of it from its edge: no global game stuck either)
+    w = world()
+    w.ko, w.ready = None, None
+    w.state = "play"
+    w.place("A1", -0.15, 0.0, 0.0)
     w.place_ball(0.3, 0.0)
     mujoco.mj_forward(w.m, w.d)
     run_steps(w, int((S.LOCAL_STUCK_S + 1) / S.CONTROL_DT))
     assert (w.penalty["A1"] or {}).get("why") == "local game stuck"
+
+
+def test_exploit_wedged_ball_is_cleared():
+    """E30: a ball stuck between a robot's legs is placed in front of it after 1 s (Clear Ball, HSL Law 12.5; the
+    autoreferee's clear_ball) and two opponents locked together on the ball are separated after 3 s (Untangling, Law
+    12.8), without penalties. The touches are the referee's input here (set each step: a standing robot's feet leave a
+    ball between them untouched, and a ball pressed into the legs knocks the robot over)."""
+    w = world()
+    w.ko, w.ready, w.state = None, None, "play"
+    w.place("A1", -2.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    for _ in range(int(0.6 / S.CONTROL_DT)):     # the ball settles between its feet (E3's placement, re-placed)
+        x, y = w.rob["A1"].xy(w.d)
+        yaw = w.rob["A1"].yaw(w.d)
+        w.place_ball(x + HOLD_AHEAD * math.cos(yaw), y + HOLD_AHEAD * math.sin(yaw))
+        w.advance()
+    run_steps(w, int(1.5 / S.CONTROL_DT))
+    assert float(np.hypot(*(w.ball_xy() - w.rob["A1"].xy(w.d)))) < S.ROBOT_R
+    assert not [e for e in w.events if e["ev"] == "clear_ball"]     # between its feet, untouched: no Clear Ball
+
+    def touch(w, i):
+        w.ball_contact["A1"] = w.k
+    run_steps(w, int((S.CLEAR_BALL_S + 0.2) / S.CONTROL_DT), touch)
+    ev = [e for e in w.events if e["ev"] == "clear_ball"]
+    assert ev and ev[0]["robot"] == "A1" and not w.penalty["A1"]
+    rel = w.ball_xy() - w.rob["A1"].xy(w.d)
+    yaw = w.rob["A1"].yaw(w.d)
+    ahead = float(rel[0] * math.cos(yaw) + rel[1] * math.sin(yaw))
+    assert abs(ahead - (S.ROBOT_R + S.BALL_R + S.CLEAR_BALL_M)) < 0.05, ahead
+    w = world()                                   # two opponents on the ball from both sides
+    w.ko, w.ready, w.state = None, None, "play"
+    w.place("A2", -0.3, -2.0, 0.0)
+    w.place("B2", 0.3, -2.0, math.pi)
+    w.place_ball(0.0, -2.0)
+    mujoco.mj_forward(w.m, w.d)
+    for i in range(int((S.UNTANGLE_S + 0.5) / S.CONTROL_DT)):
+        w.ball_contact["A2"] = w.ball_contact["B2"] = w.k
+        w.advance()
+        if [e for e in w.events if e["ev"] == "untangled"]:
+            break
+    ev = [e for e in w.events if e["ev"] == "untangled"]
+    assert ev and ev[0]["robots"] == ["A2", "B2"], w.events[-5:]
+    assert S.UNTANGLE_S - 0.1 <= w.k * S.CONTROL_DT <= S.UNTANGLE_S + 0.3
+    b = w.ball_xy()
+    for r in ("A2", "B2"):
+        assert float(np.hypot(*(w.rob[r].xy(w.d) - b))) - S.ROBOT_R >= S.UNTANGLE_BALL_M - 1e-6
+        assert not w.penalty[r]
+    assert abs(w.rob["A2"].yaw(w.d)) < 0.2 and abs(abs(w.rob["B2"].yaw(w.d)) - math.pi) < 0.2   # headings kept
 
 
 def test_exploit_keeper_off_line_concedes():
