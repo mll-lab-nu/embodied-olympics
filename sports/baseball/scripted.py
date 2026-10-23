@@ -1,6 +1,12 @@
-"""The scripted team of the single format (levels 1-3), part of the world: it reads the true state and plays through
-the high level's skills (skills.lower -> match.do; not logged, as every scripted opponent). A minimal team for the
-5-a-side game (the peer-level opponents are a later step): every role, the simplest plays.
+"""The official opponent of the single format (sport.toml [formats.single] levels 1-4, D13, D14), part of the world (not
+logged, as every scripted opponent); make() builds it by level:
+  Team      the platform's team: every role through the high level's skills (skills.lower -> Team.do -> match.do),
+            knowing the world's true state through a few methods (ball, pitch_seen, ball_landed, ball_free_deep,
+            runner_xy); its tactics and execution by level (LEVELS, RUNNER). The base of both:
+  PeerTeam  levels 1-3, peers of a player (D13): those methods answered by its sight (Sight, Track) and the referee's
+            information, its commands through the players' interface (SideLayer) on the open-control arbiter;
+  Boss      level 4, the BOSS (D14): Team's true state plus its privileges (your commands read, its scatter cancelled).
+The rest of this text is Team's play.
 
 Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1 the zone's quadrants, level 3 its
 edges and corners and, ahead in the count, low and away below it), missed by the level's spread, aimed with the
@@ -31,10 +37,12 @@ import numpy as np
 
 import ball as BL
 import batting
+import builtin_players as BP
 import catching
 import field as F
 import fielding
 import hands
+import lowcmd
 import poses
 import robots as R
 import rules
@@ -42,7 +50,9 @@ import skills
 import tactics
 import throwing
 from core.rng import stream
-from match import LINEUP, POS_ROBOT
+from core.sport import Refused
+from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT
+from renderers.base import CameraDef
 from world import DT
 
 AWAY = -0.12                                    # m: the pitcher's spots centred this far to the outside (the batter
@@ -69,28 +79,45 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
         "dh": 0.01, "swing": (0.95, 0.1), "learn": 1, "extra": True},
     3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
         "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True},
+    4: {"delay": 1.0, "speeds": (10.5,), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
+        "dh": 0.0, "swing": (1.0, 0.0), "learn": 0, "extra": True},     # the BOSS (Boss): no error of its own; its
+    #          scatter cancelled, it pitches at the fastest calibrated speed (the batter's least time)
 }
-RUNNER_POLICY = "runner.runner"                 # the scripted team's running policy: the module with Runner and install
-                                                # (runner/runner.py: v1, beach volleyball's; v2 replaces it here, its
-                                                # caps below re-measured)
+RUNNER_POLICY = "runner.runner"                 # the official opponent's running policy: the module with Runner, install
+                                                # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
+                                                # pelvis height command; the coordinator's switch of 2026-10-23)
 RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
-# the legs by level (the user's decision 2026-10-22): the platform's runner (runner/runner.py, beach volleyball's) at
-# these caps, forward and sideways (m/s), turning (rad/s); level 4 for the strongest level (BOSS) to come
-RUNNER_ACCEL = (6.0, 6.0, 12.0)                 # the runner's command rate limit (vx, vy, wz per s: the runner study's)
-RUNNER_LAG = (0.3, 0.3, 0.2)                    # s: the navigator's model of it (navigate.py: speeding up, slowing
-                                                # down, sideways; the runner study's, _local/bbfeas/runner)
+# the legs by level (the user's decision 2026-10-22): the platform's runner at these caps, forward and sideways (m/s),
+# turning (rad/s), each within the policy's validated envelope (runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0,
+# turn 1.57 rad/s: L3's and L4's turn 1.57); level 4 the BOSS's (Boss)
+RUNNER_ACCEL = (5.0, 5.0, 10.0)                 # the runner's command rate limit (vx, vy, wz per s: v2's runner.ACCEL)
+RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it (navigate.py: speeding up, slowing
+                                                # down, sideways; beach volleyball's navcal.py fit of v2)
+LOWER_H, LOWER_S = 0.55, 0.5                    # m, s: v2's pelvis height before a scoop's crouch (the runner study,
+                                                # _local/bbfeas/runner tests2.py "h55": 30 of 30 scoops, no fall, no
+                                                # FALCON squaring; v1 needed the squaring) and the time it takes
 REPLAN = 10                                     # control steps between fielding plans
 FIELD_ROLES = ("pitcher", "first", "short", "centre", "catcher")
 R_OF = POS_ROBOT
 ROLE_OF = R.POSITIONS
 
 
-def runner_legs(level: int) -> tuple:
-    """The scripted team's legs at `level` for g1team.Players.set_control: (key, install, walking): install(arb) puts
-    the platform's runner on the arbiter's legs with the level's caps (backwards at most 1.5 m/s), walking its limits
-    for the navigator."""
+def runner_caps(level: int) -> tuple:
+    """The runner's command caps at `level` (forward, backward, sideways m/s, turn rad/s): RUNNER's within the policy's
+    validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap)."""
+    import importlib
     f, side, turn = RUNNER[level]
     cap = (f, min(f, 1.5), side, turn)
+    env = getattr(importlib.import_module(RUNNER_POLICY), "CAP", None)
+    return cap if env is None else tuple(min(a, b) for a, b in zip(cap, env))
+
+
+def runner_legs(level: int) -> tuple:
+    """The scripted team's legs at `level` for g1team.Players.set_control: (key, install, walking): install(arb) puts
+    the platform's runner on the arbiter's legs with the level's caps (runner_caps), walking its limits for the
+    navigator."""
+    cap = runner_caps(level)
+    f, _, side, turn = cap
     walking = {"vx_max_m_s": f, "vy_max_m_s": side, "wz_max_rad_s": turn, "accel_m_s2": 4.0, "vy_gain": 0.93,
                "min_speed_m_s": 0.3, "min_turn_rad_s": min(0.9, turn), "heading_gain_1_s": 3.0, "lag": RUNNER_LAG}
 
@@ -101,12 +128,13 @@ def runner_legs(level: int) -> tuple:
     return f"{RUNNER_POLICY}-L{level}", install, walking
 
 
-def warm():
+def warm(control: str = "plain"):
     """What the scripted team's first acts would compute at the world's step, done before the match: its pitcher's
-    releases' crossings at its settled place (throwing.crossings_at), the throw tables' stacks (throwing.stacked), the
-    catcher's planner and data (catching.planner, catching.data)."""
-    if "pitcher/plain" in R.SETTLED and throwing.TABLES["hand"]:
-        x, y, h = R.settled_pose("pitcher/plain", *F.MOUND)
+    releases' crossings at its settled place (control: its arbiter, plain or open; throwing.crossings_at), the throw
+    tables' stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data)."""
+    key = f"pitcher/{control}"
+    if key in R.SETTLED and throwing.TABLES["hand"]:
+        x, y, h = R.settled_pose(key, *F.MOUND)
         throwing.crossings_at((x, y), h)
     for T in throwing.TABLES.values():
         if T:
@@ -115,7 +143,28 @@ def warm():
     catching.data()
 
 
+class _Own:
+    """An open team's glove's reach's view of its robots (fielding.Reacher reads its own robots' state and gravity
+    model, as a player's program has them) and its plans sent as its commands (Team.do: PeerTeam's through the
+    players' interface)."""
+
+    def __init__(self, team):
+        self.team = team
+
+    def __getattr__(self, name):
+        if name == "team" or name.startswith("__"):      # (a copy being built has no team yet)
+            raise AttributeError(name)
+        return getattr(self.team.m.W.team, name)
+
+    def command(self, i, cmd):
+        info = self.team.do({**cmd, "entity": self.team.m.entity_of(i)}, reach=True)
+        return info.get("rejected")
+
+
 class Team:
+    OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Boss): its
+                                                # glove's reach its own (the world's refuses an open-control robot)
+
     def __init__(self, match, side: str, level: int):
         self.m, self.side, self.lv, self.level = match, side, LEVELS[level], level
         self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
@@ -124,13 +173,19 @@ class Team:
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
         self.unit = None
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
-        warm()
+        if self.OPEN:
+            self.reach = fielding.Reacher()     # its glove's reaches, in its program (fielding.Reacher's IK)
+            self.own = _Own(self)
+            self.holding = None                 # its robot holding the ball last step
+        warm("open" if self.OPEN else "plain")
 
     # ------------------------------------------------------------------ each control step
     def act(self):
         m = self.m
         if m.stage == "over" or m.review:
             return
+        if self.OPEN:
+            self.reaches()
         if m.n_unit != self.unit:                       # a new pitch: nothing done, sent or under way
             self.unit, self.done, self.sent, self.moves = m.n_unit, set(), {}, {}
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
@@ -140,6 +195,8 @@ class Team:
             self.moved = {}                            # role -> the control step of its last move sent
             self.racing = False                        # the holder walks the ball to the bag (it is there first)
             self.targets = {}                          # runner -> the base it runs to
+            self.ease_due = {}                         # role -> the step by which its throw's rows have begun
+        self.eases()
         if self.side == m.batting():
             self.bat()
             if m.stage == "play" and m.k % REPLAN == 0:
@@ -159,10 +216,85 @@ class Team:
         if old == cmd or cmd["type"] == "glove" == (old or {}).get("type") and \
                 math.dist((old["x"], old["y"], old["z"]), (cmd["x"], cmd["y"], cmd["z"])) < GLOVE_TOL:
             return
+        if cmd["type"] == "lower":                      # the runner's pelvis height (v2): its walking service's input
+            self.runner_height(cmd["entity"], cmd["height"])
+            self.sent[key] = cmd
+            return
         low, _ = skills.lower(self.m, self.side, cmd)
         if low["type"] != "noop":
-            self.m.do(self.side, low)
+            self.do(low)
             self.sent[key] = cmd
+
+    def do(self, low, reach: bool = False) -> dict:
+        """One of its low-level commands now (a batch's each, through apply). On the open-control arbiter (OPEN) a
+        reach starts its own (fielding.Reacher) and an upper-body command of a robot, not its reach's own, ends it."""
+        m, kind = self.m, low["type"]
+        if kind == "noop":
+            return {}
+        if kind == "batch":
+            infos = [self.do(c, reach) for c in low["cmds"]]
+            bad = [x["rejected"] for x in infos if "rejected" in x]
+            return {"rejected": "; ".join(bad)} if bad else {}
+        if self.OPEN and kind == "reach":
+            i = m.robot_of(self.side, low["entity"])
+            if i is None:
+                return {"rejected": "not on the field"}
+            self.reach.start(i, (low["x"], low["y"], low["z"]), low["s"], max(m.k, low.get("k0") or m.k),
+                             low.get("face"))
+            return {}
+        if self.OPEN and not reach and low.get("q") is not None and low.get("entity") in m.roles_of(self.side):
+            i = m.robot_of(self.side, low["entity"])
+            if i is not None and (kind != "plan" or set(low["groups"]) & {"waist", "arms"}):
+                self.reach.stop(i)
+        return self.apply(low)
+
+    def apply(self, low) -> dict:
+        """One low-level command to the match (match.do; PeerTeam: through the players' interface; Boss: its scatter
+        cancelled)."""
+        return self.m.do(self.side, low)
+
+    def reaches(self):
+        """Its own reaches each control step (OPEN): a robot of its that has just caught the ball in its glove brings its
+        arms to rest (Reacher.hold), every reach due a solve sends its plan."""
+        m = self.m
+        h = m.W.hands.holder                    # its own robots' holding (the observation's robots: holding)
+        mine = h if h is not None and m.entity_of(h[0]) in m.roles_of(self.side) else None
+        if mine is not None and mine != self.holding and mine[1] == "glove":
+            self.reach.hold(self.own, mine[0], m.k)
+        self.holding = mine
+        self.reach.step(self.own, m.W.data, m.k)
+
+    # ------------------------------------------------------------------ what it knows (the platform's team: the
+    # world's true state; PeerTeam overrides each with what their sight and the referee tell them)
+    def ball(self) -> tuple:
+        """The ball now: (position, velocity, spin)."""
+        W = self.m.W
+        return W.ball_pos(), W.ball_vel(), W.ball_spin()
+
+    def pitch_seen(self):
+        """The pitch's flight now, (position, velocity, spin), once known well enough to swing at or catch; or None."""
+        return self.ball()
+
+    def ball_landed(self) -> bool:
+        """Has the batted ball touched the ground, the fence, the net or a robot?"""
+        return bool(self.m.ump.touched)
+
+    def ball_free_deep(self) -> bool:
+        """Is the ball loose (no fielder holds it) beyond the infield (3 m round it)?"""
+        W = self.m.W
+        p = W.ball_pos()
+        return W.hands.holder is None and not F.infield(p[0], p[1], margin=3.0)
+
+    def runner_xy(self, slot) -> tuple:
+        """Where the other side's robot in offence slot `slot` (a runner) is."""
+        return tuple(self.m.W.team.pos(slot))
+
+    def heard(self, side, cmd, k: int):
+        """The other side's command that took effect at step k (the BOSS reads them: Boss.heard); nothing here."""
+
+    def record(self) -> dict:
+        """final.json opponent: what it is (its level, its kind)."""
+        return {"level": self.level, "kind": "platform"}
 
     # ------------------------------------------------------------------ pitching and catching
     def pitch(self):
@@ -181,15 +313,20 @@ class Team:
             speed = min(speeds, key=lambda s: (lambda r: r[1] / r[0] if r[0] else 0.5)(self.memory.get(s, [0, 0])))
         else:
             speed = speeds[int(self.rng.integers(len(speeds)))]
-        spots = SPOTS[self.lv["spots"]]
-        balls, strikes, _ = g.count()
-        ahead = strikes > balls and self.rng.random() < self.lv["chase"]
-        y, z = CHASE if ahead else spots[int(self.rng.integers(len(spots)))]
+        y, z = self.spot(g)
         target = (float(self.rng.normal(y, self.lv["spread"])), float(self.rng.normal(z, self.lv["spread"])))
         team = m.W.team
         el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(R.PITCHER), team.heading(R.PITCHER))
         self.last_speed = speed
         self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
+
+    def spot(self, g) -> tuple:
+        """Where its pitch aims at the zone's plane (y, z), before its spread: ahead in the count, at its level's share,
+        the chase spot (low and away below the zone), else one of its level's spots."""
+        spots = SPOTS[self.lv["spots"]]
+        balls, strikes, _ = g.count()
+        ahead = strikes > balls and self.rng.random() < self.lv["chase"]
+        return CHASE if ahead else spots[int(self.rng.integers(len(spots)))]
 
     def learned(self, on_base: bool):
         """A plate appearance's end: the batter's record against the last speed (the levels that learn)."""
@@ -208,25 +345,31 @@ class Team:
                 (holder == (R.CATCHER, "glove") or m.k >= self.busy.get("catcher", 0)):   # caught, or gone by: the arm
             self.done.add("in")                                                         # in (left out, it tipped over)
             cmd = catching.bring_in(W)
-            if "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+            if "rejected" not in self.do({**cmd, "entity": "catcher"}):
                 self.busy["catcher"] = m.k + len(cmd["q"])
             return
         if m.stage != "pitch" or "catch" in self.done or holder is not None or \
                 (m.k - m.ump.released) * DT <= hands.CLEAR_S:
             return
+        seen = self.pitch_seen()                    # the pitch's flight as the team knows it (None: not yet)
+        if seen is None:
+            return
         self.done.add("catch")
-        cmd, info = catching.catch(W)
-        if cmd is not None and "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+        cmd, info = catching.catch(W, ball=seen)
+        if cmd is not None and "rejected" not in self.do({**cmd, "entity": "catcher"}):
             self.busy["catcher"] = m.k + math.ceil((info["t"] + CATCHER_WAIT) / DT)   # (none: it waits)
 
     # ------------------------------------------------------------------ batting and running
     def bat(self):
-        m, W = self.m, self.m.W
+        m = self.m
         b = m.game.batter
         if b is None or m.stage != "pitch" or "swing" in self.done or (m.k - m.ump.released) * DT <= hands.CLEAR_S:
             return
-        self.done.add("swing")                                           # (the release's scatter turned the ball)
-        p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()               # its spin's lift too (without it the
+        seen = self.pitch_seen()                                         # (the release's scatter turned the ball)
+        if seen is None:                                                 # not known well enough yet
+            return
+        self.done.add("swing")
+        p, v, w = seen                                                   # its spin's lift too (without it the
         hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])   # swings missed)
         if hit is None:
             return
@@ -248,8 +391,7 @@ class Team:
         if g.phase != rules.LIVE:
             return
         state = g.play.get("batted")
-        p = W.ball_pos()
-        free_deep = state == "fair" and W.hands.holder is None and not F.infield(p[0], p[1], margin=3.0)
+        free_deep = state == "fair" and self.ball_free_deep()
         for r in g.runners():
             rid, base, start = r["rid"], r["base"], r["start"]
             if base >= rules.HOME or rid not in m.slots:
@@ -266,7 +408,7 @@ class Team:
             target = self.targets.get(rid, base)          # hold the base it last touched (back to it if off)
             if r["must_retouch"] or state == "caught":
                 target = start                               # a caught fly: back to tag up
-            elif r["forced"] and (state == "fair" or state == "air" and m.ump.touched or g.play.get("k_run")):
+            elif r["forced"] and (state == "fair" or state == "air" and self.ball_landed() or g.play.get("k_run")):
                 target = max(target, start + 1)              # forced: on once the batted ball is on the ground
             elif self.lv["extra"] and free_deep and base == target and r["on_base"]:
                 target = min(rules.HOME, base + 1)
@@ -294,9 +436,10 @@ class Team:
                 d.pop(r, None)
         if holder is None:
             if self.thrown:                                  # our throw on its way: the coverer's glove to it
-                self.send(meet(geo, W, self.cover))
+                self.send(meet(geo, W, self.cover, ball=self.ball()))
                 return
-            track = tactics.path(geo, W.ball_pos(), W.ball_vel())
+            bp, bv, _ = self.ball()
+            track = tactics.path(geo, bp, bv)
             near_plate = math.hypot(*track[-1][1:3]) < CATCHER_FIELDS if track else False
             free = {r: pos[r] for r in (only or FIELD_ROLES) if r not in fallen and (r not in busy or r in self.down)
                     and (r != "catcher" or near_plate or only)}
@@ -327,18 +470,20 @@ class Team:
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
             on_runner = W.team.walker_on[R_OF[chaser]] is not None      # the runner's legs: still and square to
             if near is not None and math.dist(near[1:], reach) <= IN_REACH and (chaser in self.down or in_time) and (
-                    chaser in self.down or not moving or not on_runner and np.linalg.norm(W.ball_vel()) > SLOW_BALL
+                    chaser in self.down or not moving or not on_runner and np.linalg.norm(bv) > SLOW_BALL
                     and speed < SCOOP_V):                                            # crouch (moving, it fell)
                 if chaser not in self.down and self.stagger(chaser):
-                    if near[0] >= geo["scoop_s"] + SQUARE_S:
-                        self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # square, then scoop
-                    return                                                   # staggered without the time: no crouch
+                    act, secs = self.prep(chaser)
+                    if near[0] >= geo["scoop_s"] + secs:
+                        self.act_for(chaser, act, secs)                      # lowered or squared, then the scoop
+                    return                                                   # not ready without the time: no crouch
                 _, xc, yc = near
                 if chaser not in self.down:
                     self.move(chaser, pos[chaser], W.team.heading(R_OF[chaser]))      # stop where it is
                     self.to_bag = True
                     self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xc), "y": float(yc)},
                                  geo["scoop_s"])
+                    self.runner_height(chaser)               # the crouch has the legs: the runner's height back
                     self.down[chaser] = (xc, yc)
                 elif math.dist(self.down[chaser], (xc, yc)) > TRACK_TOL:          # the way moved: the glove after it
                     self.send({"type": "scoop", "entity": chaser, "x": float(xc), "y": float(yc)})
@@ -351,7 +496,7 @@ class Team:
                 self.chaser = None
                 return
             t, (x, y, z), low = plans[chaser]
-            face, head_on, v = None, False, W.ball_vel()
+            face, head_on, v = None, False, bv
             rolling = math.hypot(v[0], v[1]) > SLOW_BALL
             if self.approach is not None and math.dist(self.approach[0], (x, y)) < APPROACH_KEEP and (
                     rolling or not self.approach[2]):
@@ -367,14 +512,15 @@ class Team:
             reach = self.scoop_reach(chaser)                 # the ball's way nearest the scoop's reach
             xr, yr = min(((q[1], q[2]) for q in track), key=lambda q: math.dist(q, reach))
             if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and \
-                    t > geo["scoop_s"] + SQUARE_S and self.stagger(chaser):
-                self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # its feet squared first
+                    t > geo["scoop_s"] + self.prep(chaser)[1] and self.stagger(chaser):
+                self.act_for(chaser, *self.prep(chaser))     # lowered (v2) or its feet squared (v1) first
                 return
             if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and t <= geo["scoop_s"] + 0.2 \
                     and math.dist((xr, yr), reach) <= IN_REACH and not self.stagger(chaser):
                 self.to_bag = True
                 self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xr), "y": float(yr)},
                              geo["scoop_s"])
+                self.runner_height(chaser)
                 return
             if self.low(chaser, lambda z: z < LOW_Z) and (
                     math.dist(pos[chaser], (sx, sy)) > FINE_TOL[0] or not facing):
@@ -384,7 +530,7 @@ class Team:
             self.move(chaser, (sx, sy), face, CHASE_TOL if far else FINE_TOL if low else MOVE_TOL, hold_face=True)
             if not low and t <= 0.4:
                 self.to_bag = True
-                self.send(glove(chaser, (x, y, z), -W.ball_vel()))
+                self.send(glove(chaser, (x, y, z), -bv))
             return
         role = ROLE_OF[holder[0]]
         if self.held != holder:                              # a new catch froze its arms where they were: its next
@@ -406,7 +552,7 @@ class Team:
                 self.move(role, pos[role], None)
             return
         self.thrown = False                                  # caught (or the throw never left): no throw on its way
-        runner = W.team.pos(br[1])
+        runner = self.runner_xy(br[1])
         if self.racing or math.dist(pos[role], bag) + RACE_M < math.dist(runner, bag):
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
@@ -447,16 +593,42 @@ class Team:
         sp, el, az = throw
         d = math.dist(to, pos[role])
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
+        self.ease_due[role] = m.k + round(THROW_S / DT) + 100       # its arms back to the ready pose after it
         self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
 
-    def stagger(self, role) -> bool:
-        """Is role's stance staggered (the runner's stop: a foot more than STAGGER_M ahead of the other) with its legs on
-        the runner? The platform's crouch from there falls about half the time: the scoop squares it first (FALCON)."""
+    def runner(self, role):
+        """role's runner policy while it has the legs, or None."""
         i = R_OF[role]
         team = self.m.W.team
-        return team.walker_on[i] == "run" and team.arbs[i].owner["legs"] == "walk" and \
-            abs(team.staggered(i)) > STAGGER_M
+        return team.arbs[i].rig.policy if team.walker_on[i] == "run" and team.arbs[i].owner["legs"] == "walk" else None
+
+    def stagger(self, role) -> bool:
+        """Is role not ready to crouch for a scoop from the runner? v2 (a height command): its pelvis not yet lowered
+        to LOWER_H (the scoop lowers it first: prep); v1: its stance staggered (the runner's stop: a foot more than
+        STAGGER_M ahead of the other; the platform's crouch from there fell about half the time: the scoop squares it
+        first with FALCON)."""
+        pol = self.runner(role)
+        if pol is None:
+            return False
+        if getattr(pol, "height_nominal", None) is not None:
+            return pol.height > LOWER_H + 1e-6
+        return abs(self.m.W.team.staggered(R_OF[role])) > STAGGER_M
+
+    def prep(self, role) -> tuple[dict, float]:
+        """The act readying role for a scoop's crouch and its time (stagger): v2 lower, v1 square."""
+        pol = self.runner(role)
+        if pol is not None and getattr(pol, "height_nominal", None) is not None:
+            return {"type": "lower", "entity": role, "height": LOWER_H}, LOWER_S
+        return {"type": "square", "entity": role}, SQUARE_S
+
+    def runner_height(self, role, h=None):
+        """role's runner's pelvis height command (v2; None: the nominal walking height)."""
+        team = self.m.W.team
+        i = R_OF[role]
+        pol = team.arbs[i].rig.policy if team.walker_on[i] == "run" else None
+        if pol is not None and getattr(pol, "height_nominal", None) is not None:
+            pol.set_height(pol.height_nominal if h is None else h)
 
     def first_taken(self, bag) -> bool:
         """Is a runner of the other side still at first base, or the batter-runner about to reach it with no throw
@@ -464,7 +636,7 @@ class Team:
         m = self.m
         starts = {r["rid"]: r["start"] for r in m.game.runners()}
         for rid, s in m.slots.items():
-            d = math.dist(m.W.team.pos(s), bag)
+            d = math.dist(self.runner_xy(s), bag)
             if starts.get(rid, 0) >= 1 and d < FIRST_TAKEN or starts.get(rid) == 0 and d < RUNNER_CLOSE and \
                     not self.thrown:
                 return True
@@ -497,7 +669,7 @@ class Team:
             return
         self.done.add("rise")
         cmd = catching.to_crouch(m.W)
-        if "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+        if "rejected" not in self.do({**cmd, "entity": "catcher"}):
             self.busy["catcher"] = m.k + len(cmd["q"])
 
     def batter_runner(self):
@@ -549,6 +721,27 @@ class Team:
         f, s = self.geo["scoop_reach"]
         return x + f * math.cos(h) - s * math.sin(h), y + f * math.sin(h) + s * math.cos(h)
 
+    def eases(self):
+        """A thrower's waist and arms eased back to the ready pose over EASE_S from its throw's last row (a fielder's
+        throw stands on the walker; left at the throw's finish, across the body, runner v2 fell standing in 9 of 240
+        throws, eased in 1: screen/throwfall.py): sent once its throw's rows are under way, to start at their end."""
+        m = self.m
+        for role, by in list(self.ease_due.items()):
+            i = R_OF[role]
+            end = skills.motion_end(m.W.team, i)
+            if end is None:
+                if m.k > by or m.W.fallen(i):
+                    del self.ease_due[role]
+                continue
+            k_end, q_end = end
+            if k_end - m.k > 2:
+                continue
+            del self.ease_due[role]
+            rows = fielding.ease(np.asarray(q_end, float), np.asarray(R.READY[R.PITCHER], float), EASE_S)[1:]
+            low = m.W.team.lower(i, {"goal": None, "face": None, "wait": False, "rows": rows, "k0": int(k_end),
+                                     "now": q_end})
+            self.do({**low, "entity": role})
+
     def act_for(self, role, cmd, seconds: float):
         """A skill that takes `seconds` (a scoop, a throw): sent, the role left alone meanwhile."""
         self.send(cmd)
@@ -565,6 +758,8 @@ class Team:
                 abs((face - last[1] + math.pi) % (2 * math.pi) - math.pi) < tol[1]):
             return
         self.moves[role], self.moved[role] = (tuple(xy), face), self.m.k
+        if math.dist(self.m.W.team.pos(R_OF[role]) if role in R_OF else xy, xy) > NEAR_SPOT:
+            self.runner_height(role)                     # a walk: the runner's walking height (v2)
         self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face,
                    "speed": RUNNER[self.level][0],
                    "hold_face": hold_face and face is not None})
@@ -608,10 +803,11 @@ def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     return el, math.degrees(az)
 
 
-def meet(geo, W, role, low: float | None = None, x_max: float | None = None) -> dict | None:
+def meet(geo, W, role, low: float | None = None, x_max: float | None = None, ball=None) -> dict | None:
     """The glove act meeting a ball in the air (a throw, a pitch): role's pocket to the point of its flight (ball.track,
     with its spin: the throw's lift moves it by a pocket's size) within its standing reach (down to `low` if given)
-    nearest its ready pocket, open against the ball; with x_max (the catcher: behind the swing) only points with x
+    nearest its ready pocket, open against the ball (ball: its (position, velocity, spin) as known, default the
+    world's); with x_max (the catcher: behind the swing) only points with x
     up to it, and None if there is none."""
     lo, hi = geo["pocket_stand"]
     lo = lo if low is None else low
@@ -619,12 +815,13 @@ def meet(geo, W, role, low: float | None = None, x_max: float | None = None) -> 
     (cx, cy), h = W.team.pos(i), W.team.heading(i)
     fx, fy, fz = poses.READY["pocket"]
     ready = (cx + fx * math.cos(h) - fy * math.sin(h), cy + fx * math.sin(h) + fy * math.cos(h), fz)
-    pts = [(x, y, z) for _, x, y, z in BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=-5.0)
+    p, v, w = ball if ball is not None else (W.ball_pos(), W.ball_vel(), W.ball_spin())
+    pts = [(x, y, z) for _, x, y, z in BL.track(p, v, w, x_end=-5.0)
            if lo <= z <= hi and math.dist((x, y), (cx, cy)) <= geo["reach"] and (x_max is None or x <= x_max)]
     if not pts and x_max is not None:
         return None
     x, y, z = min(pts, key=lambda q: math.dist(q, ready), default=ready)
-    return glove(role, (x, y, z), -W.ball_vel())
+    return glove(role, (x, y, z), -np.asarray(v, float))
 
 
 ARRIVE = 0.25                                   # m: a chaser this near its spot is there
@@ -637,6 +834,7 @@ FINE_TOL = (0.05, 0.1)                          # m, rad: a chaser near its spot
                                                 # into the scoop's reach) moves again for this much
 CHASE_TOL, NEAR_SPOT = (0.5, 0.6), 1.0          # m, rad; m: a chaser farther than NEAR_SPOT from its spot moves again
                                                 # only for a change this large (each move restarts the walk)
+EASE_S = 0.8                                    # s: a thrower's waist and arms back to the ready pose (eases)
 STAND_BUSY = fielding.STAND_S + fielding.STAND_HOLD_S + 0.1   # s: a stand and its legs' release (a walk sent with it
                                                                # is refused)
 TURN_POS_TOL = 0.5                              # m: a holder turning in place is not walked back for its drift
@@ -676,3 +874,348 @@ FIRST_TAKEN = 1.2                               # m: a runner this near the cove
 RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
                                                 # the coverer steps off the bag
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only
+
+
+# ============================================================================================ levels 1-3: the peers
+LOOK = 5                        # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
+LAT = 3                         # control steps a look is old (a seat's frame drawn in ~156 ms of wall time at x5)
+SIGMA_PX = 0.6                  # px: an image point's error at L3 (fitted: screen/fit_sight.py)
+MISS = 0.12                     # a camera's look missed by chance (fitted: the reference saw 77 % of a pitch's looks)
+Z_BIAS = 0.013                  # m: a look's centre this high (fitted: the reference's spot is the ball's lit top)
+OUTLIER, OUTLIER_M = 0.01, 0.5  # a look's chance of a gross error (another white spot) and its size per axis (m)
+MIN_PX = 1.6                    # px: a ball smaller across than this is not seen (builtin_players BLOB_PX: 2 px)
+SIGHT = {1: 3.0, 2: 1.8, 3: 1.0}        # the noise's scale by level (L3: the camera reference's)
+NEED = {1: 5, 2: 4, 3: 3}               # looks of a pitch before its swing or catch is decided (fewer when late)
+SWING_LATE = 0.50               # s: a pitch this near its contact is decided on what has been seen (2 looks at least)
+RUNNER_GUESS = 0.8              # m/s: the other side's runners' speed it assumes (the players' walker's top speed)
+JUMP = 0.25                     # m: a look this far off the ball's fitted way starts a new one (a bounce, a catch,
+                                # a throw) once the next look agrees with it
+GROUND = BL.RADIUS + 0.06       # m: a ball seen this low is on the ground
+RECENT = 6                      # looks: the ball in play's fit over at most these
+PITCH_BOX = ((2.5, BP.Eye.FIRST_X), (-1.2, 1.2), (0.3, 2.2))   # a pitch's first look (clear of the pitcher's hand)
+
+
+def camera(c: dict) -> BP.Cam:
+    """A fixed camera as /spec describes it (its pose and intrinsics: renderers.base.CameraDef)."""
+    return BP.Cam({**c, **CameraDef.from_dict(c).intrinsics()})
+
+
+class Sight:
+    """The peer levels' looks at the ball (PeerTeam): the only reader of the ball's true state. record() each control
+    step (the world's ball); look() its look now at the ball LAT steps before."""
+
+    def __init__(self, level: int, rng):
+        self.cams = [(camera(c), c["width"], c["height"]) for c in (BROADCAST, CENTREFIELD)]
+        self.scale, self.rng = SIGHT[level], rng
+        self.ring: list = []                    # the ball's true centre over the last LAT + 1 control steps
+
+    def record(self, p):
+        self.ring = (self.ring + [np.asarray(p, float)])[-(LAT + 1):]
+
+    def look(self, flight: bool):
+        """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet."""
+        if not self.ring:
+            return None
+        p, rng = self.ring[0], self.rng
+        noise, miss, gross = rng.normal(0.0, SIGMA_PX * self.scale, (2, 2)), rng.random(2), rng.random()
+        off = rng.normal(0.0, OUTLIER_M, 3)
+        rays = []
+        for (cam, w, h), e, u in zip(self.cams, noise, miss):
+            uv = cam.project(p)
+            depth = float((p - cam.pos) @ cam.fw)
+            if uv is None or depth <= 0 or 2 * cam.f * BL.RADIUS / depth < MIN_PX or u < MISS or \
+                    not (0 <= uv[0] < w and 0 <= uv[1] < h):
+                rays.append(None)
+                continue
+            rays.append(cam.ray(uv[0] + e[0], uv[1] + e[1]))
+        (a, _, _), (b, _, _) = self.cams
+        out = None
+        if rays[0] is not None and rays[1] is not None:
+            q, gap = BP.closest(a.pos, rays[0], b.pos, rays[1])
+            if q is not None and gap < (BP.PAIR_FLIGHT if flight else BP.PAIR_M):
+                out = q
+        if out is None and not flight and rays[0] is not None and rays[0][2] < -1e-6:
+            out = a.pos + rays[0] * (BL.RADIUS - a.pos[2]) / rays[0][2]      # one camera: on the ground
+        if out is not None:
+            out = out + (0.0, 0.0, Z_BIAS) + (off if gross < OUTLIER else 0.0)
+        return out
+
+
+class Track:
+    """Its own fits of the ball's way from its looks (t, point): a pitch's (kind "pitch": builtin_players.Flight under
+    gravity from its first look clear of the pitcher's hand) or the ball in play's (kind "play": its latest looks, a
+    new way from a look JUMP off once the next agrees)."""
+
+    def __init__(self, kind: str):
+        self.kind, self.pts, self.pending = kind, [], None
+        self.fl = BP.Flight()
+        self.landed = False                     # a look of the ball in play on the ground
+
+    def add(self, t, p):
+        if p is None:
+            return
+        p = np.asarray(p, float)
+        if self.kind == "pitch":
+            if not self.fl.pts:
+                if all(lo < x < hi for x, (lo, hi) in zip(p, PITCH_BOX)):
+                    self.fl.add(t, p)
+                return
+            if len(self.fl.pts) == 1:
+                t0, q = self.fl.pts[0]
+                if all(lo < x < hi for x, (lo, hi) in zip((p - q) / max(t - t0, 1e-6), BP.PITCH_V)):
+                    self.fl.add(t, p)
+                return
+            if np.linalg.norm(p - self.fl.at(t)) < BP.GATE:
+                self.fl.add(t, p)
+            return
+        if p[2] < GROUND:
+            self.landed = True
+        guess = self.at(t)
+        if guess is None or np.linalg.norm(p - guess[0]) < JUMP:
+            self.pts = (self.pts + [(t, p)])[-RECENT:]
+            self.pending = None
+        elif self.pending is not None and np.linalg.norm(p - self.pending[1]) < JUMP + 2.0 * (t - self.pending[0]) * \
+                max(1.0, float(np.linalg.norm(self.velocity()))):
+            self.pts, self.pending = [self.pending, (t, p)], None              # a new way (the last two agree)
+        else:
+            self.pending = (t, p)
+
+    def n(self) -> int:
+        return len(self.fl.pts) if self.kind == "pitch" else len(self.pts)
+
+    def velocity(self):
+        got = self.at(self.pts[-1][0]) if self.pts else None
+        return np.zeros(3) if got is None else got[1]
+
+    def at(self, t):
+        """(position, velocity) at time t from its fit, or None."""
+        if self.kind == "pitch":
+            fit = self.fl.fit()
+            if fit is None:
+                return None
+            t0, p0, v, a = fit
+            return self.fl.at(t, fit), v + a * (t - t0)
+        if not self.pts:
+            return None
+        if len(self.pts) == 1:
+            return self.pts[0][1].copy(), np.zeros(3)
+        T = np.array([q[0] for q in self.pts])
+        P = np.array([q[1] for q in self.pts])
+        t0 = T[-1]
+        s = T - t0
+        A = np.stack([np.ones_like(s), s], 1)
+        if P[-1][2] < GROUND and P[-2][2] < GROUND:            # rolling: on the ground
+            (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
+            p0[2], v[2] = BL.RADIUS, 0.0
+            dt = t - t0
+            return p0 + v * dt, v
+        P = P.copy()
+        P[:, 2] += 0.5 * BP.G * s * s                           # in the air: under gravity
+        (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
+        dt = t - t0
+        return p0 + v * dt - np.array([0.0, 0.0, 0.5 * BP.G * dt * dt]), v - np.array([0.0, 0.0, BP.G * dt])
+
+
+class SideLayer(lowcmd.PlanLayer):
+    """The players' low-level interface for a side: lowcmd.PlanLayer's parse and checks, for the robots that side
+    commands now (the open-control schema, joints included)."""
+
+    def schema(self, match, side):
+        return lowcmd.schema(match.roles_of(side), True)
+
+
+
+
+class PeerTeam(Team):
+    """Levels 1-3 of the official opponent, peers of a player (sport.toml D13; the release rules: the same observation,
+    delays and joint interface as a player's program): Team's tactics and the platform's calibrated motions, computed
+    in its own program, with only what a player has.
+      sight     Sight (information-equivalent to the camera reference's; no image drawn: the frame budget): a look every
+                LOOK control steps at the ball as it was LAT steps before, its centre projected into the broadcast and
+                centre-field cameras (their /spec poses and intrinsics), each image point moved by SIGHT[level] x
+                SIGMA_PX px of Gaussian noise, lost outside the image, under MIN_PX across or by chance (MISS), then
+                triangulated as the camera reference's eye does (builtin_players.Eye: two rays within PAIR_FLIGHT in a
+                pitch's flight, PAIR_M after; else, after the pitch, the broadcast ray's point on the ground), Z_BIAS
+                high (the ball's lit top), OUTLIER of the looks a white spot taken for the ball. Fitted to the camera
+                reference's looks at pitches (screen/fit_sight.py); after the contact the cameras' geometry only (the
+                reference's own eye, which looks for new white spots, sees a batted ball in 3-47 % of its looks). Its
+                fits of the flight are its own (Track).
+      referee   the observation's game and its own robots' state; never the other side's robots (a runner where the
+                referee's bases put it, assumed RUNNER_GUESS m/s along its way from the contact).
+      commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
+                at once (D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward
+                torques); its glove's reach its own (fielding.Reacher's IK in its program, each solution a plan through
+                that interface). Exceptions (the user's decisions of 2026-10-22): its legs on the platform's runner at
+                its level's caps (RUNNER), FALCON squaring the runner's stop before a scoop (a release naming the
+                walker), and its batter, pitcher and catcher placed held as the platform's are (match.hand_over
+                plain_hold: the stance its motions were calibrated in).
+    The levels differ in sight (SIGHT), the looks of a pitch before its swing or catch (NEED) and Team's tactics and
+    execution (LEVELS, RUNNER).
+    """
+    OPEN = True
+
+    def __init__(self, match, side: str, level: int):
+        super().__init__(match, side, level)
+        self.sight = Sight(level, stream(match.cfg, f"sight/{side}"))
+        self.need = NEED[level]
+        self.layer = SideLayer()
+        self.track, self.track_key = Track("play"), None
+        self.k_play = None                      # the step its play began (the stage turned to play)
+        self.refused: dict = {}                 # its commands the interface refused (why -> count): none expected
+
+    # ------------------------------------------------------------------ each control step
+    def act(self):
+        m = self.m
+        self.sight.record(m.W.ball_pos())       # the world's ball, for its sight only
+        key = (m.n_unit, m.stage == "pitch" or m.stage == "ready")
+        if key != self.track_key:               # a new pitch, or its play: a new way to follow
+            self.track_key = key
+            self.track = Track("pitch" if key[1] else "play")
+            self.k_play = m.k if m.stage == "play" else None
+        if m.stage in ("pitch", "play") and m.k % LOOK == 0:
+            self.track.add((m.k - LAT) * DT, self.sight.look(m.stage == "pitch"))
+        super().act()
+
+    # ------------------------------------------------------------------ what it knows (sight and referee)
+    def ball(self) -> tuple:
+        got = self.track.at(self.m.k * DT)
+        if got is None:
+            p = self.track.pts[-1][1] if self.track.kind == "play" and self.track.pts else np.array([F.PITCH, 0, 1.0])
+            return np.asarray(p, float), np.zeros(3), np.zeros(3)
+        return got[0], got[1], np.zeros(3)
+
+    def pitch_seen(self):
+        tr = self.track
+        if tr.kind != "pitch" or tr.n() < 2:
+            return None
+        p, v, w = self.ball()
+        if tr.n() < self.need:
+            hit = BL.fly_to_x(p, v, w, x_stop=F.ZONE_X)
+            if hit is not None and hit[0] > SWING_LATE:
+                return None                     # another look still leaves the time
+        return p, v, w
+
+    def ball_landed(self) -> bool:
+        return self.track.kind == "play" and self.track.landed
+
+    def ball_free_deep(self) -> bool:
+        p, _, _ = self.ball()
+        return p[2] < 0.15 and not F.infield(p[0], p[1], margin=3.0)
+
+    def runner_xy(self, slot) -> tuple:
+        m = self.m
+        rid = next((r for r, s in m.slots.items() if s == slot), None)
+        r = next((r for r in m.game.runners() if r["rid"] == rid), None)
+        if r is None:
+            return F.base_xy(0)
+        if r["on_base"] or r["base"] >= rules.HOME:
+            return F.base_xy(min(r["base"], rules.HOME))
+        run = RUNNER_GUESS * max(0.0, (m.k - (self.k_play or m.k)) * DT)
+        (x0, y0), (x1, y1) = F.base_xy(r["base"]), F.base_xy(r["base"] + 1)
+        f = min(1.0, run / max(1e-6, math.dist((x0, y0), (x1, y1))))
+        return x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+
+    def record(self) -> dict:
+        return {"level": self.level, "kind": "peer", "refused": dict(sorted(self.refused.items()))}
+
+    # ------------------------------------------------------------------ its commands: the players' interface
+    def apply(self, low) -> dict:
+        """One of its commands (a skill's lowering, its catcher's plan, its reach's plan) through the players'
+        low-level interface (SideLayer.parse, then match.do as a seat's); a release naming the walker switches the
+        legs' walking service (the user's exception)."""
+        m = self.m
+        if low["type"] == "release" and "walker" in low:
+            return m.do(self.side, low)
+        try:
+            cmd = self.layer.parse(self.side, low, m, {})
+        except Refused as e:
+            why = str(e)
+            self.refused[why[:100]] = self.refused.get(why[:100], 0) + 1
+            return {"rejected": why}
+        info = m.do(self.side, cmd)
+        if "rejected" in info:
+            why = str(info["rejected"])
+            self.refused[why[:100]] = self.refused.get(why[:100], 0) + 1
+        return info
+
+
+# ============================================================================================ level 4: the BOSS
+SWING_YAW = 0.5                 # rad: rows turning the batter's waist this much are a swing
+AHEAD = 10                      # control steps: rows running on this far past the pitch's time are committed
+
+
+class Boss(Team):
+    """Level 4, the BOSS: the official opponent's strongest level, a privileged world plugin, not a peer (sport.toml
+    D14; the release rules: the BOSS may use the true state and more compute, every asymmetry declared). Team with
+    every advantage it has over a player:
+      truth      the ball's true state (position, velocity, spin) and every robot's, its own and yours (Team's);
+      commands   your commands as they take effect (match.do -> heard): your batter's joint rows sent before its pitch
+                 that run on past it and turn the waist SWING_YAW are a committed swing, and it then throws its chase
+                 pitch (CHASE: low and away, under the zone);
+      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact); its batter without timing or
+                 height error, swinging at every strike it reads and at no ball (LEVELS[4]);
+      legs       the platform's runner at RUNNER[4] (2.5 m/s forward, 1.0 sideways, 2.3 rad/s);
+      skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'
+                 interface, on the same open-control arbiter as yours (OPEN; placed held as the platform's are).
+    Its physics are the levels': the same G1 model, limits and servo, the power audit; no GPU-trained part yet.
+    """
+
+    OPEN = True
+
+    def __init__(self, match, side: str, level: int = 4):
+        super().__init__(match, side, 4)
+        self.cmds: dict = {}                    # the other side's robot -> (step, command) of its latest command
+        self.reads = {"commands": 0, "committed_swings": 0}
+
+    def apply(self, low) -> dict:
+        return self.m.do(self.side, low, exact=True)        # its release scatter drawn and cancelled
+
+    def heard(self, side, cmd, k: int):
+        """Your command that took effect at step k (each of a batch's): kept per robot."""
+        for c in (cmd["cmds"] if cmd.get("type") == "batch" else [cmd]):
+            ent = c.get("entity")
+            if ent is None:
+                continue
+            i = self.m.robot_of(side, ent) if ent in self.m.roles_of(side) else None
+            if i is not None:
+                self.cmds[i] = (k, c)
+                self.reads["commands"] += 1
+
+    def committed_swing(self) -> bool:
+        """Has your batter's latest command rows that run on past now + AHEAD and turn its waist SWING_YAW (a swing
+        sent before the pitch)?"""
+        b = self.m.batter_slot()
+        got = self.cmds.get(b) if b is not None else None
+        if got is None:
+            return False
+        k, c = got
+        q = c.get("q")
+        if q is None or c.get("type") not in ("plan", "walk_plan", "joints"):
+            return False
+        Q = np.atleast_2d(np.asarray(q, float))
+        k0 = int(c.get("k0", k))
+        if k0 + len(Q) < self.m.k + AHEAD:
+            return False
+        if c["type"] == "joints":
+            col = 12 if Q.shape[1] == 29 else 0          # all 29 joints, or the 17 of the waist and arms
+        else:
+            groups = c.get("groups") or []
+            if "waist" not in groups:
+                return False
+            col = 12 if "legs" in groups else 0
+        yaw = Q[max(0, self.m.k - k0):, col]
+        return yaw.size > 0 and float(yaw.max() - yaw.min()) >= SWING_YAW
+
+    def record(self) -> dict:
+        return {"level": 4, "kind": "boss", "reads": dict(self.reads)}
+
+    def spot(self, g) -> tuple:
+        if self.committed_swing():
+            self.reads["committed_swings"] += 1
+            return CHASE
+        return super().spot(g)
+
+
+def make(match, side: str, level: int):
+    """The single format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
+    return Boss(match, side, level) if level >= 4 else PeerTeam(match, side, level)

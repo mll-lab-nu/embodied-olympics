@@ -39,10 +39,16 @@ UPPER_KP = [500.0] * 3 + [400.0] * 14              # the high level's waist and 
 UPPER_KD = [15.0] * 3 + [10.0] * 14
 LEGS_KP, LEGS_KD = [1000.0] * 12, [20.0] * 12        # legs held where they are (a throw's stance): the arbiter's caps
 JOIN = 0.8                                           # rows joining a plan to the targets: this share of the speed limit
+HANDOFF_TILT = 0.30                                  # rad: a platform team's robot (held_plain) gives its legs to its
+HANDOFF_OMEGA = 1.0                                  # walker (the open-control arbiter's walk: at once, no blend and no
+HANDOFF_STEPS = 3                                    # gate, as a player's) once its pelvis tilts less than this and
+HANDOFF_TIMEOUT = 100                                # turns slower (rad/s) for this many control steps running, or
+                                                     # this many steps after it asked (the runner v2's own standing:
+                                                     # tilt p95 0.27 rad, turn p99 0.79 rad/s; screen/handoff.py)
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
 POLICY_STATE = {"Falcon": ("action", "history", "heading", "targets"),
-                "Runner": ("action", "hist", "targets")}       # and the walking policy's (by its class)
+                "Runner": ("action", "hist", "targets", "height")}   # and the walking policy's (by its class; v2 the height)
 KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
               "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
               "dof": ("cdof", "cdof_dot", "qfrc_bias")}   # the last step's poses and bias: what the navigator, the
@@ -118,6 +124,8 @@ class Players:
         self.walker_on: list = [None] * n                # "stand": FALCON) and the one on the legs (swap)
         self.control = [("plain", None)] * n             # per player: its arbiter and legs (set_control)
         self.open: set = set()                           # the robots under open robot control (set_control)
+        self.held_plain: set = set()                     # of those, the ones placed held as the platform's are (a
+                                                         # peer level's: set_control plain_hold)
         self.owner_logs: list = [[] for _ in range(n)]   # an open robot's owner log before its placements (the
         self.log_from = [0] * n                          # arbiter's restarts at each), and where its arbiter's
                                                          # own log is still to be taken from (take_log)
@@ -133,6 +141,9 @@ class Players:
         self.pending: list = [None] * n                  # per player: (k0, a plan due) its arbiter takes later
         self.waiting = [Waiting() for _ in range(n)]     # per player: the commands waiting for their step (k0)
         self.refused: list = [None] * n                  # per player: (step, why) of its latest command refused late
+        self.handoff: list = [None] * n                  # per gated robot: [step asked, walking command, steady steps]
+        self.handoff_log: list = []                      # each gated hand-off: (robot, step asked, steps waited,
+                                                         # timed out, tilt and turn rate when asked)
         grav = {r: Gravity(r) for r in {R.role(i) for i in range(n)}}
         self.gravity = [grav[R.role(i)] for i in range(n)]   # one per role (a pure function of the joints)
         self.parked: dict = {}                            # robot -> (qpos indices, qpos, dof indices): parked
@@ -141,13 +152,15 @@ class Players:
         self.k = 0                                        # the control step (the world advances it)
 
     # ------------------------------------------------------------------ open robot control
-    def set_control(self, i, on: bool, legs=None):
+    def set_control(self, i, on: bool, legs=None, plain_hold: bool = False):
         """Robot i from its next placement (place) on: under open robot control (on: a low-level player's robot; an
         OpenArbiter, the player's gains within body.toml [lowlevel] caps and feed-forward torques, FALCON on the legs
         an optional service) or on the plain arbiter (the high level's, an idle robot's: FALCON on the legs; the
         scripted team's: legs = (key, install, walking): install(arb) puts the platform's runner on the legs, walking
-        its limits for the navigator). Its rig is kept (its self-collision record), its owner log so far too
-        (take_log)."""
+        its limits for the navigator). plain_hold (a peer level's robot under open control): placed in a held stance
+        as the plain arbiter's are (stance_hold: the legs held at their angles at the caps). Its rig is kept (its
+        self-collision record), its owner log so far too (take_log)."""
+        (self.held_plain.add if on and plain_hold else self.held_plain.discard)(i)
         key = ("open" if on else "plain", None if legs is None else legs[0])
         if key == self.control[i]:
             return
@@ -255,7 +268,7 @@ class Players:
         self.owner_logs[i] += self._new_log(i)
         arb.reset(d)
         self.log_from[i] = 0
-        self.plans[i] = self.pending[i] = self.refused[i] = None
+        self.plans[i] = self.pending[i] = self.refused[i] = self.handoff[i] = None
         self.waiting[i] = Waiting()
         self.parked.pop(i, None)
         mujoco.mj_kinematics(self.m, d)
@@ -426,15 +439,55 @@ class Players:
     def _send(self, i, cmd) -> str | None:
         arb, d = self.arbs[i], self.data
         if cmd["type"] == "walk":
-            return arb.walk(d, cmd["v"])
+            return self.legs_to_walker(i, cmd["v"])
         if cmd["type"] == "release":
             walker = cmd.get("walker") or ("run" if self.walker_on[i] == "stand" else None)   # FALCON only stands
             if walker is not None and cmd["group"] == "legs" and walker != self.walker_on[i]:  # it square: any other
                 why = self.swap(i, walker)                                                    # release, the runner
                 if why:
                     return why
+            if cmd["group"] == "legs" and i in self.held_plain:
+                return self.legs_to_walker(i, (0.0, 0.0, 0.0))
             return arb.release(d, cmd["group"])
+        if "legs" in cmd["groups"]:
+            self.handoff[i] = None                       # the legs planned again: no hand-off waits
         return arb.plan(d, cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
+
+    def legs_to_walker(self, i, v) -> str | None:
+        """Robot i's legs to its walking policy with the walking command v. A platform team's robot under open control
+        (held_plain: the peers', the BOSS's) uses the open-control arbiter's walk, a player's path (at once: no blend,
+        no stability gate; bodies/control/opencontrol.py walk) once it is steady (steady: HANDOFF_STEPS steps
+        running; at most HANDOFF_TIMEOUT steps after it asked), its legs held meanwhile; the plain arbiter's walk
+        (its blend and stability gate) for every other robot, or legs already walking."""
+        arb = self.arbs[i]
+        if i not in self.held_plain or arb.owner["legs"] == "walk":
+            self.handoff[i] = None
+            return arb.walk(self.data, v)
+        if self.handoff[i] is None:
+            self.handoff[i] = [self.k, tuple(float(x) for x in v), 0, *self.steadiness(i)]
+        else:
+            self.handoff[i][1] = tuple(float(x) for x in v)
+        return None
+
+    def steadiness(self, i) -> tuple[float, float]:
+        """Robot i's pelvis tilt from upright (rad) and its turn rate (rad/s)."""
+        r, d = self.rigs[i], self.data
+        tilt = math.acos(max(-1.0, min(1.0, float(d.xmat[r.base_body][8]))))
+        return tilt, float(np.linalg.norm(d.qvel[r.fvadr + 3:r.fvadr + 6]))
+
+    def _handoffs(self):
+        """Each control step: the gated hand-offs waiting (legs_to_walker) whose robot is steady, or waited long
+        enough, given to the walker now."""
+        for i, h in enumerate(self.handoff):
+            if h is None or i in self.parked:
+                continue
+            tilt, om = self.steadiness(i)
+            h[2] = h[2] + 1 if tilt < HANDOFF_TILT and om < HANDOFF_OMEGA else 0
+            late = self.k - h[0] >= HANDOFF_TIMEOUT
+            if h[2] >= HANDOFF_STEPS or late:
+                self.handoff[i] = None
+                self.arbs[i].walk(self.data, h[1])
+                self.handoff_log.append((i, h[0], self.k - h[0], late, round(h[3], 3), round(h[4], 3)))
 
     def _walk_plan(self, i, cmd, k0) -> str | None:
         """A walk_plan taking over player i now (its k0 now or past): its arm part to the arbiter now (rows of steps
@@ -475,7 +528,7 @@ class Players:
         v = wp.command(self.k, {"x": q[0], "y": q[1], "yaw": yaw_of(q[3:7]), "vx": v[0], "vy": v[1],
                                 "walk": self.arbs[i].cmd})
         if wp.walking:
-            self.arbs[i].walk(d, v)
+            self.legs_to_walker(i, v)
         if wp.due(self.k):
             plan = wp.plan(self.k)
             why = "every row is of a step already past" if plan is None else self._send(i, {"type": "plan", **plan})
@@ -567,8 +620,10 @@ class Players:
         until its next command: under open robot control its legs are the player's (owner plan) at the stance's
         joint targets with the kp / kd caps (body.toml [lowlevel]) and the stance's static leg torques fed forward
         (robots.stance_torques: it stands still; a LowCmd held, the player's own commands replace it), its waist and
-        arms held by the body at their placed pose; on the plain arbiter its legs held at their angles (hold_legs)."""
-        if i not in self.open:
+        arms held by the body at their placed pose; on the plain arbiter (and a peer level's robot: held_plain) its
+        legs held at their angles (hold_legs: the stance the platform's pitches, swings and catches were calibrated
+        in)."""
+        if i not in self.open or i in self.held_plain:
             return self.hold_legs(i)
         arb = self.arbs[i]
         L = arb.GROUPS["legs"]
@@ -601,6 +656,7 @@ class Players:
                  self.waiting[i].memory(),
                  None if self.route[i] is None else [None if x is None else [float(c) for c in x]
                                                      for x in self.route[i][:2]] + [self.route[i][2]]]
+                + ([[self.handoff[i][0], list(self.handoff[i][1]), self.handoff[i][2]]] if self.handoff[i] else [])
                 for i in range(self.n)]
 
     # ------------------------------------------------------------------ one control step
@@ -609,6 +665,7 @@ class Players:
         20 ms, is tried again the next step, its rows of steps past skipped; another refusal is kept for the
         observation), the walk_plans' walking and arm parts, then each arbiter's step."""
         d = self.data
+        self._handoffs()
         for i in range(self.n):
             if i in self.parked:
                 continue

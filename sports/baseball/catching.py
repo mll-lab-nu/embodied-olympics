@@ -461,14 +461,17 @@ def base(W, i: int = R.CATCHER) -> tuple[np.ndarray, np.ndarray]:
     return W.data.qpos[a:a + 3].copy(), W.data.qpos[a + 3:a + 7].copy()
 
 
-def catch(W, i: int = R.CATCHER) -> tuple[dict | None, dict]:
-    """The catch of the ball in flight (its true state) in world W by robot i (in its stance, at its ready pose): its
-    low-level plan (Planner.command) or None, and what was planned (t: s from now to the catch, pt, T; or why not)."""
+def catch(W, i: int = R.CATCHER, ball=None) -> tuple[dict | None, dict]:
+    """The catch of the ball in flight in world W by robot i (in its stance, at its ready pose): its low-level plan
+    (Planner.command) or None, and what was planned (t: s from now to the catch, pt, T; or why not). ball: the
+    flight's (position, velocity, spin) now as the catcher's side knows it (the peer levels: their sight), default
+    the ball's true state."""
     P = planner()
     arb = W.team.arbs[i]
     bp, bq = base(W, i)
     q29 = arb.target()
-    tr = BL.track(W.ball_pos(), W.ball_vel(), W.ball_spin(), x_end=bp[0] - 0.2, h=0.002)
+    p, v, w = ball if ball is not None else (W.ball_pos(), W.ball_vel(), W.ball_spin())
+    tr = BL.track(p, v, w, x_end=bp[0] - 0.2, h=0.002)
     cross = crossing(tr, F.ZONE_X)
     swing = None if cross is None else (swing_for(cross[1], cross[2]), cross[0])
     got = P.plan(tr, bp, bq, q29, swing)

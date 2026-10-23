@@ -159,9 +159,10 @@ class World:
         (g1team.Players.set_open)."""
         self.team.set_open(i, on)
 
-    def set_control(self, i: int, on: bool, legs=None):
-        """g1team.Players.set_control: open robot control, or the plain arbiter with FALCON or (legs) the runner."""
-        self.team.set_control(i, on, legs)
+    def set_control(self, i: int, on: bool, legs=None, plain_hold: bool = False):
+        """g1team.Players.set_control: open robot control, or the plain arbiter with FALCON or (legs) the runner;
+        plain_hold: an open robot placed held as the plain arbiter's (a peer level's)."""
+        self.team.set_control(i, on, legs, plain_hold)
 
     def is_open(self, i: int) -> bool:
         return i in self.team.open
@@ -283,8 +284,9 @@ class World:
         mujoco.mj_forward(self.model, self.data)
 
     def settled_key(self, i: int, name: str) -> str:
-        """robots.SETTLED's key of robot i held in stance `name`: name/open or name/plain (its arbiter)."""
-        return f"{name}/{'open' if self.is_open(i) else 'plain'}"
+        """robots.SETTLED's key of robot i held in stance `name`: name/open or name/plain (its hold:
+        Players.stance_hold)."""
+        return f"{name}/{'open' if self.is_open(i) and i not in self.team.held_plain else 'plain'}"
 
     def state_of(self, i: int) -> dict:
         """Robot i's state relative to where it was placed (place's x, y, yaw): its pelvis's position (ahead, left,

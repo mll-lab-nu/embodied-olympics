@@ -29,7 +29,7 @@ swing rig.
 | `skills.py`, `lowcmd.py`, `avoid.py` | actions | the high level's skills and their lowering; the low level's commands; walking around the other robots |
 | `batting.py`, `throwing.py`, `fielding.py` | actions | the platform's swing, throws (the pitcher's and a fielder's, from the set position) and fielding moves (reach, crouch and scoop; calibrated tables) |
 | `calibrate.py`, `poses.py` | developer tools | the CMA-ES calibrations in the world (`swings.json`, `throws.json`, `throws_fielder.json`; the open reference's tables, `lowlevel/reference/tables.json.gz`); the ready, set and crouch poses |
-| `scripted.py`, `tactics.py` | scripted team | the single format's opponent (levels 1-3) on the true state: a minimal team in every role |
+| `scripted.py`, `tactics.py` | official opponent | the single format's opponent (`scripted.make`): levels 1-3 peers (`PeerTeam`: the camera reference's sight, your interface; D13), level 4 the BOSS (`Boss`: privileged; D14); their tactics; `screen/opponents.py` (strength, integrity, power, videos), `screen/fit_sight.py` (the sight's fit) |
 | `b9.py` | B9 | the upper-bound pitcher and batter (robot and mode rule 2); the match's pitch scatter (D9) |
 | `skill_api.py` | contracts | the skills' contracts (`[modes.high]`; the low level implements `pitch` and `swing`) |
 | `builtin_players.py`, `reference_check.py` | players | the camera-only reference (and the low level's oracle, `OpenReference`: its decisions as raw commands) and a random check player; tools/check stage 5's reference check (the reference with the cameras or the ball's true position) |

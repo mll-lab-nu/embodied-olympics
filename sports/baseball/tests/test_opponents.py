@@ -1,0 +1,183 @@
+"""baseball's official opponent (format single, sport.toml D13, D14; scripted.py): levels 1-3 the peers (PeerTeam),
+level 4 the BOSS (Boss). Each level plays a short match; the peers get no truth (their only read of the ball's true state is their
+sight's; never your robots) and send every command through the players' interface on the open-control arbiter; the
+BOSS's privileges are wired (its scatter cancelled, your commands read) and declared. Run alone: PYTHONPATH=framework
+python -m pytest sports/baseball/tests/test_opponents.py."""
+import sys
+import tomllib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from core.episode import load_plugin
+from core.sport import MatchConfig
+
+HERE = Path(__file__).resolve().parents[1]
+SPORT = load_plugin(str(HERE / "plugin.py"))
+DECL = tomllib.loads((HERE / "sport.toml").read_text())
+
+import robots as R  # noqa: E402
+import scripted  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
+from world import World  # noqa: E402
+
+TEAM_FILES = ("scripted.py", "catching.py", "tactics.py", "fielding.py", "skills.py", "batting.py",
+              "throwing.py")                         # what the opponent's decisions run
+
+
+def single(level, seed=1, first=None):
+    return SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, level=level,
+                                   action_level="low", **({"first": first} if first else {})))
+
+
+def play(m, steps, until=None):
+    for _ in range(steps):
+        if m.review:
+            m.resume()
+        m.step()
+        if until is not None and until(m):
+            return
+
+
+def opponents(m) -> list:
+    """The opponent's robots on the field now."""
+    return list(m.on_field(m.scripted.side).values())
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_peer_level_plays_a_short_match(level):
+    """A peer level pitches to your idle batter (you bat first) and its catcher catches: its robots on the players'
+    open-control arbiter with the runner on the legs at its caps, every command through the players' interface (none
+    refused but a fallen robot's), no umpire error."""
+    m = single(level)
+    assert isinstance(m.scripted, scripted.PeerTeam) and m.fielding() == "opponent"
+    for i in opponents(m):
+        a = m.W.team.arbs[i]
+        assert m.W.is_open(i) and type(a).__name__ == "OpenArbiter" and type(a.rig.policy).__name__ == "Runner"
+        c = scripted.runner_caps(level)                  # RUNNER within the policy's envelope
+        assert np.allclose(a.cmd_max, (c[0], c[2], c[3]))
+    play(m, 4000, until=lambda m: len(m.pitches) >= 2)
+    assert len(m.pitches) >= 2 and not m.errors
+    rec = m.final_fields()["opponent"]
+    assert rec["kind"] == "peer" and rec["level"] == level
+    assert not {k: n for k, n in rec["refused"].items() if "down" not in k}
+
+
+def test_peers_get_no_truth():
+    """While a peer level pitches and fields, the ball's true state is read only by its sight (Sight.record, from its
+    act), never by its decisions (Team's, PeerTeam's, catching.py, ...); its decisions never read your robots."""
+    m = single(3)
+    callers, theirs = [], []
+    W = m.W
+    mine = set(R.DEFENCE)                              # the opponent fields first (you bat first)
+
+    def guard(fn):
+        def wrapped(*a, **kw):
+            f = sys._getframe(1)
+            callers.append((Path(f.f_code.co_filename).name, f.f_code.co_qualname))
+            return fn(*a, **kw)
+        return wrapped
+    for name in ("ball_pos", "ball_vel", "ball_spin"):
+        setattr(W, name, guard(getattr(W, name)))
+    pos = W.team.pos
+
+    def pos_guard(i):
+        f = sys._getframe(1)
+        if Path(f.f_code.co_filename).name in TEAM_FILES and i not in mine:
+            theirs.append((f.f_code.co_name, i))
+        return pos(i)
+    W.team.pos = pos_guard
+    play(m, 3000, until=lambda m: len(m.pitches) >= 2)
+    assert len(m.pitches) >= 2
+    team = [c for c in callers if c[0] in TEAM_FILES]
+    assert team and set(team) == {("scripted.py", "PeerTeam.act")}, sorted(set(team))
+    assert not theirs, theirs
+    # the sight is the cameras': a pitch's look near the truth, none behind the broadcast camera
+    S = scripted.Sight(3, np.random.default_rng(0))
+    S.record(np.array([3.0, 0.0, 1.0]))
+    got = [S.look(True) for _ in range(200)]
+    seen = [g for g in got if g is not None]
+    err = [np.linalg.norm(g - (3.0, 0.0, 1.0 + scripted.Z_BIAS)) for g in seen]
+    assert 0.6 < len(seen) / 200 < 0.95 and np.median(err) < 0.03 and np.mean(np.array(err) < 0.1) > 0.9
+    S.ring = [np.array([-6.0, 0.0, 1.0])]
+    assert all(S.look(False) is None for _ in range(20))
+
+
+def test_peer_commands_go_through_the_players_interface():
+    """The peer's commands are the players' (SideLayer refuses a platform reach or an unknown field); its reach is
+    its own plans."""
+    m = single(2)
+    t = m.scripted
+    info = t.do({"type": "plan", "entity": "first", "groups": ["arms"], "q": [[0.0] * 14], "bogus": 1})
+    assert "rejected" in info
+    t.do({"type": "reach", "entity": "first", "x": 12.0, "y": -2.0, "z": 1.0, "s": 0.3})
+    assert m.robot_of(t.side, "first") in t.reach.jobs and not m.W.reacher.jobs
+    assert m.W.command(m.robot_of(t.side, "first"), {"type": "reach", "x": 1, "y": 1, "z": 1, "s": 0.3}, m.k)
+
+
+def test_boss_plays_and_its_privileges_are_wired():
+    """Level 4 is the BOSS (the open-control arbiter, its own reach, the runner at its caps): it pitches; its release
+    scatter is drawn and cancelled; it reads your commands as they take effect (a committed swing gets the chase
+    pitch)."""
+    m = single(4)
+    b = m.scripted
+    assert isinstance(b, scripted.Boss) and b.OPEN and scripted.RUNNER[4] == (2.5, 1.0, 2.3)
+    i = opponents(m)[0]
+    c = scripted.runner_caps(4)
+    assert m.W.is_open(i) and np.allclose(m.W.team.arbs[i].cmd_max, (c[0], c[2], c[3]))
+    errs = []
+    orig = m.W.command
+
+    def command(i, cmd, k, error=lambda: (0.0, 0.0)):
+        if "open" in cmd:
+            errs.append(error())
+        return orig(i, cmd, k, error)
+    m.W.command = command
+    play(m, 3000, until=lambda m: len(m.pitches) >= 1)
+    assert m.pitches and errs and all(e == (0.0, 0.0) for e in errs)
+    m2 = single(4, seed=2)
+    play(m2, 3, until=lambda m: m.stage == "ready")
+    bs = m2.batter_slot()
+    assert bs is not None and not m2.scripted.committed_swing()
+    q = m2.W.team.arbs[bs].target()[12:29]
+    rows = np.repeat(q[None], 60, axis=0)
+    rows[30:, 0] += np.linspace(0.0, 0.9, 30)              # the waist turns 0.9 rad: a swing
+    assert "rejected" not in m2.apply("A", {"type": "plan", "entity": m2.entity_of(bs), "groups": ["waist", "arms"],
+                                            "q": rows.tolist(), "k0": m2.k + 1})
+    assert m2.scripted.committed_swing() and m2.scripted.spot(m2.game) == scripted.CHASE
+    assert m2.scripted.record()["reads"]["commands"] >= 1
+
+
+def test_levels_and_boss_declared():
+    """sport.toml: official levels 1-4 offered by the single format, D13 (the peers) and D14 (the BOSS: every
+    privilege Boss has), the parameter table matches the code."""
+    f = DECL["formats"]["single"]
+    assert f["levels"] == [1, 2, 3, 4] == DECL["official"]["levels"] and f["boss"] == 4
+    devs = {d["id"]: d["text"] for d in DECL["deviations"]}
+    for word in ("true state", "your commands", "scatter", "2.5 m/s", "open-control arbiter"):
+        assert word in devs["D14"], word
+    for word in ("camera reference", "open-control arbiter", "runner", "never your robots"):
+        assert word in devs["D13"], word
+    P = f["level_params"]
+    for lv in (1, 2, 3):
+        p, L = P[f"L{lv}"], scripted.LEVELS[lv]
+        assert abs(p["sight_noise_px"] - scripted.SIGHT[lv] * scripted.SIGMA_PX) < 1e-9 and p["pitch_looks"] == scripted.NEED[lv]
+    for lv in (1, 2, 3, 4):
+        p, L = P[f"L{lv}"], scripted.LEVELS[lv]
+        assert tuple(p["pitch_speeds_m_s"]) == L["speeds"] and p["aim_spread_m"] == L["spread"]
+        c = scripted.runner_caps(lv)
+        assert tuple(p["swings_at"]) == L["swing"] and tuple(p["runner_caps"]) == (c[0], c[2], c[3])
+        assert p["swing_time_err_s"] == L["dt"] and p["swing_height_err_m"] == L["dh"]
+
+
+def test_world_plain_hold_for_peer_robots():
+    """A peer's held stances are the platform's (the legs at their angles at the caps), on the open arbiter."""
+    w = World(2, looks=False)
+    w.set_control(R.PITCHER, True, scripted.runner_legs(2), plain_hold=True)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0)
+    w.settle()
+    w.stand_ready()
+    a = w.team.arbs[R.PITCHER]
+    assert w.settled_key(R.PITCHER, "pitcher") == "pitcher/plain" and type(a).__name__ == "OpenArbiter"
+    assert np.allclose(a.ff[:12], 0.0)

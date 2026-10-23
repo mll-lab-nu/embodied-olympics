@@ -504,7 +504,8 @@ def test_bad_actions_are_refused():
 def test_open_robot_control():
     """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at
     a pitch are on OpenArbiter (the player's gains within body.toml [lowlevel] caps, feed-forward torques, FALCON on
-    the legs), the scripted team's on the plain arbiter with the platform's runner on the legs, the high level's on
+    the legs), a peer level's on it too with the platform's runner on the legs (the BOSS's on the plain arbiter:
+    test_opponents.py), the high level's on
     the plain arbiter with FALCON, set at each placement; the batter, the pitcher and the catcher are placed with
     their legs the player's, held at the stance with the caps' gains and the static torques fed forward (they stand
     still); joints passes the command to the arbiter unchanged (gains within the caps and torques taken, gains beyond
@@ -519,8 +520,8 @@ def test_open_robot_control():
     a = m.W.team.arbs[s]
     assert m.batting() == "A" and type(a) is OpenArbiter and (a.gains_mode, a.feedforward) == ("capped", True)
     assert a.rig.walker == "falcon_legs" and type(a.rig.policy).__name__ == "Falcon"
-    assert all(type(m.W.team.arbs[i]) is Arbiter and type(m.W.team.arbs[i].rig.policy).__name__ == "Runner"
-               for i in R.DEFENCE)
+    assert all(type(m.W.team.arbs[i]) is OpenArbiter and type(m.W.team.arbs[i].rig.policy).__name__ == "Runner"
+               for i in R.DEFENCE)                  # level 1, a peer: the players' arbiter, the runner's legs
     assert all(type(match(DUEL).W.team.arbs[i]) is OpenArbiter for i in R.DEFENCE)
     assert all(type(a) is Arbiter and type(a.rig.policy).__name__ == "Falcon" for a in match(HIGH).W.team.arbs)
     layer = SPORT.action_layer("low")

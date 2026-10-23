@@ -14,8 +14,9 @@ are placed there (D8, D11), the default stations otherwise. Fallen robots are st
 (world.py).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
 commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
-feed-forward torques, FALCON on the legs), the scripted team's on the plain arbiter with the platform's runner on the
-legs (scripted.runner_legs: its level's speed caps), every other robot on the plain arbiter with FALCON; whether the
+feed-forward torques, FALCON on the legs); the official opponent's (format single: scripted.make, levels 1-3 the peers
+on the same OpenArbiter, 4 the BOSS on the plain arbiter) with the platform's runner on the legs
+(scripted.runner_legs: its level's speed caps), every other robot on the plain arbiter with FALCON; whether the
 players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
 """
 from __future__ import annotations
@@ -113,12 +114,14 @@ class Baseball(MatchBase):
         self.power: dict = {}                                # (side, entity) -> [peak W, max 1 s mean W] (meter)
         self.pitches: list = []                              # one record per pitch (the umpire's info)
         self.errors: list = []                               # events the rules engine refused (none expected)
-        self.scripted = None
+        self.scripted = None                                 # the official opponent (format single)
+        self.extra: list = []                                # screening only (screen/opponents.py): a platform team
+                                                             # playing seat A's side (the BOSS against a level)
         self.platform_legs: dict = {}                        # side -> the platform's legs for its robots (a tool's
                                                              # world: b9.py), besides the scripted team's (legs_for)
-        if self.single:
+        if self.single:                                      # the official opponent: levels 1-3 peers, 4 the BOSS
             import scripted
-            self.scripted = scripted.Team(self, self.sides[1], int(cfg.level or 1))
+            self.scripted = scripted.make(self, self.sides[1], int(cfg.level or 1))
         self.reset()
 
     # ------------------------------------------------------------------ sides and robots
@@ -242,22 +245,30 @@ class Baseball(MatchBase):
 
     def hand_over(self):
         """Before a pitch's placing, each robot's control (g1team.Players.set_control): the robots a player's side
-        commands now at the low level under open control (its five fielders, or its lineup members on the field), the
-        scripted team's on the plain arbiter with the platform's runner on the legs at its level's caps, the others
-        (the high level's, the parked) on the plain arbiter with FALCON."""
+        commands now at the low level under open control (its five fielders, or its lineup members on the field) and
+        a peer level's (scripted.PeerTeam: placed held as the platform's, plain_hold) on the OpenArbiter, the official
+        opponent's with the platform's runner on the legs at its level's caps (the BOSS's on the plain arbiter), the
+        others (the high level's, the parked) on the plain arbiter with FALCON."""
         for i in range(R.N):
             ent = self.entity_of(i)
             side = self.fielding() if i in R.DEFENCE else self.batting()
             self.commander[i] = (side, ent) if self.open and ent is not None and side in self.seat_sides else None
+            team = self.platform_team(side)
+            peer = team is not None and team.OPEN
             if ent is not None:
-                self.W.set_control(i, self.commander[i] is not None, self.legs_for(side))
+                self.W.set_control(i, self.commander[i] is not None or peer, self.legs_for(side), plain_hold=peer)
 
     def legs_for(self, side):
         """The platform's legs for side's robots (g1team.Players.set_control): the scripted team's runner, or None
         (FALCON)."""
         if side in self.platform_legs:
             return self.platform_legs[side]
-        return self.scripted.legs if self.scripted is not None and side == self.scripted.side else None
+        team = self.platform_team(side)
+        return team.legs if team is not None else None
+
+    def platform_team(self, side):
+        """The platform's team playing `side` (the official opponent, or a screening team), or None."""
+        return next((t for t in (self.scripted, *self.extra) if t is not None and t.side == side), None)
 
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player
@@ -310,6 +321,8 @@ class Baseball(MatchBase):
         self.time_limit()
         if self.scripted is not None:
             self.scripted.act()
+        for team in self.extra:
+            team.act()
         if self.drop_at is not None and self.drop_at <= self.k:          # the batter's hands let the bat go
             self.drop_at = None
             if self.W.bat_held():
@@ -500,7 +513,7 @@ class Baseball(MatchBase):
     def final_fields(self):
         return {"runs": self.scores(), "game": self.game.state(log=False), "decisions": self.game.log,
                 "pitches": self.pitches, "stats": self.stats(), "umpire_errors": self.errors,
-                **({"level": int(self.cfg.level or 1)} if self.single else {}),
+                **({"level": int(self.cfg.level or 1), "opponent": self.scripted.record()} if self.single else {}),
                 "self_collision": {str(i): self.W.team.self_collisions(i) for i in range(R.N)},
                 "power": self.power_record(),
                 **({"walker_usage": self.walker_usage()} if self.open else {})}
@@ -513,12 +526,13 @@ class Baseball(MatchBase):
     def apply(self, seat, cmd):
         return self.do(self.side_of_seat(seat), cmd)
 
-    def do(self, side, cmd):
-        """Side's low-level command now (a seat's, or the scripted team's: not logged, part of the world)."""
+    def do(self, side, cmd, exact: bool = False):
+        """Side's low-level command now (a seat's, or the scripted team's: not logged, part of the world). exact: the
+        release scatter drawn from the side's stream and cancelled (the BOSS's, D14)."""
         if cmd["type"] == "noop":
             return {}
         if cmd["type"] == "batch":
-            infos = [self.do(side, c) for c in cmd["cmds"]]
+            infos = [self.do(side, c, exact) for c in cmd["cmds"]]
             bad = [i["rejected"] for i in infos if "rejected" in i]
             return {"rejected": "; ".join(bad)} if bad else {}
         if cmd["type"] == "align":
@@ -536,5 +550,8 @@ class Baseball(MatchBase):
             if why is None:
                 self.drop_at = max(self.k, cmd.get("k0") or self.k)
         else:
-            why = self.W.command(i, cmd, self.k, lambda: tuple(self.scatter[side].normal(size=2).tolist()))
+            draw = lambda: tuple(self.scatter[side].normal(size=2).tolist())          # noqa: E731
+            why = self.W.command(i, cmd, self.k, (lambda: (draw(), (0.0, 0.0))[1]) if exact else draw)
+        if not why and self.scripted is not None and side != self.scripted.side:
+            self.scripted.heard(side, cmd, self.k)        # the BOSS reads your commands as they take effect (D14)
         return {"rejected": why} if why else {"effect_step": cmd.get("k0", self.k)}

@@ -48,8 +48,11 @@ SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact,
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
 MARGIN = (0.02, 0.08)                   # m outside the zone it still swings at (two strikes: the second)
-PITCH_SPEEDS = (9.0, 10.0)              # m/s (from the 6.5 m rubber)
-PITCH_AIM = (-0.05, 0.53)               # (y, z) at the zone's plane: its middle, a little away from the batter
+PITCH_SPEEDS = (8.0, 8.5)               # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
+                                        # third of its pitches were strikes, a fifth of its batters walked or were hit)
+PITCH_AIM = (-0.12, 0.53)               # (y, z) at the zone's plane: its middle, 0.12 m away from the batter (who
+                                        # stands close to the plate: 5 cm away hit it in 3-5 of 8 plate appearances)
+DEEP_M = 19.0                           # m from home: a fair ball seen beyond (past second base) sends every runner on
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
 GAIN = 0.5                              # of a pitch's seen miss corrected in the next aim
 SEEN_MIN = 6                            # points: a pitch seen at fewer teaches nothing (a flight glimpsed at 4 fitted a
@@ -317,11 +320,12 @@ def path(p0, speed, el, az, t):
 # ------------------------------------------------------------------------------------------- the reference player
 def base_path(spec):
     """/spec bases -> first base, the base after each (a forced runner's: 1 second, 2 third, 3 home: the plate's
-    middle), the coverer's spot (inside the bag) and the batter-runner's (through the bag)."""
+    middle), the coverer's spot (inside the bag) and the batter-runner's (on the bag's foul half: it stops there; a
+    spot past the bag led the platform's walk round a coverer standing by it, so the runner missed the bag)."""
     b = spec["bases"]
     first = np.array(b["first"], float)
     after = {1: tuple(b["second"]), 2: tuple(b["third"]), 3: (ZONE_X, 0.0)}
-    return first, after, first + 0.6 * FAIR, first + 1.5 * LINE - 0.3 * FAIR
+    return first, after, first + 0.6 * FAIR, first - 0.12 * FAIR
 
 
 class Reference:
@@ -435,12 +439,15 @@ class Reference:
                 y, z = float(meet[1][1]), float(meet[1][2])
             return {"type": "swing", "t": round(float(t_c), 3), "height": float(np.clip(z, 0.3, 0.8)),
                     "y": float(np.clip(y, -0.4, 0.4))}
-        if stage == "play":                 # the runners: the batter-runner through first, a forced runner on
+        if stage == "play":                 # the runners: the batter-runner to first, a forced runner on, every
+            ball = self.eye.last            # runner on a fair ball seen deep (beyond DEEP_M from home)
+            deep = g.get("batted") == "fair" and ball is not None and float(np.hypot(ball[0], ball[1])) > DEEP_M
             for r in g.get("runners") or []:
                 if r["base"] == 0 and not self.sent.get(("run", r["name"])):
                     self.sent[("run", r["name"])] = True
                     return move(r["name"], self.run_to, -math.pi / 4)
-                if r["forced"] and 1 <= r["base"] <= 3 and not self.sent.get(("run", r["name"])):
+                if (r["forced"] or deep and r["on_base"]) and 1 <= r["base"] <= 3 and \
+                        not self.sent.get(("run", r["name"])):
                     self.sent[("run", r["name"])] = True
                     return move(r["name"], self.bases[r["base"]])
         return None
