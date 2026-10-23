@@ -7,7 +7,8 @@ Platform side only: screen/ is never in the sim, a seat or the partner's contain
             generations): far, scored in still air, until its way reaches FAR_M; safe, which must also stay valid in a
             tail wind of 2.5 m/s, 601 generations; then pick
   pick      from the searches' ways (every new best valid technique): far = the first whose still-air mark reaches
-            FAR_M, safe = the farthest valid in a tail wind of PICK_TAIL m/s (of both ways), and the partner's
+            FAR_M, safe = the farthest valid in a tail wind of PICK_TAIL m/s (of both ways) and no farther than far in
+            still air (the fallback; 10-23: a safe search started from the earlier safe one went past far), and the partner's
             switch (tail_m_s: the tail wind the far one stands, less READ_SHORT); writes npc/technique.json (with
             each one's still-air mark and its valid share in a match's winds)
   strength  the partner as the player of the official single format against level L's scripted robots (core/local.py
@@ -96,8 +97,9 @@ def search_class():
     return Windy
 
 
-def run_search(name: str, workers: int, out: str, lam: int = LAM, **over) -> str:
-    """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start, its way written to
+def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | None = None, **over) -> str:
+    """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start (or from the
+    partner's technique `start` of npc/technique.json: a warm start, optimize.x_of), its way written to
     out/way_<name>.json every 10 generations; it stops early once a valid technique scores `until` (its still-air
     mark is at least that)."""
     from kit.throwing import technique
@@ -105,10 +107,17 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, **over) -> str
     cfg = {**SEARCHES[name], **{k: v for k, v in over.items() if v is not None}}
     _init(cfg["tail"])
     way_path = os.path.join(out, f"way_{name}.json")
-    es = optimize.CMA(np.zeros(_S.size), cfg["sigma"], lam, cfg["seed"])
-    way = []
+    x0 = np.zeros(_S.size)
+    if start:
+        with open(OUT) as f:
+            t = json.load(f)[start]
+        x0 = optimize.x_of(_S, technique.Technique(tuple(map(tuple, t["keys"])), tuple(t["times"]), t["release_s"],
+                                                   t["x"], t["y"], t["facing"]))
+    es = optimize.CMA(x0, cfg["sigma"], lam, cfg["seed"])
     with mp.Pool(workers, initializer=_init, initargs=(cfg["tail"],)) as pool:
-        gens = cfg["gens"]
+        s0, valid0 = pool.apply(_score, (x0,))
+        way = [(s0, x0)] if start and valid0 else []      # a valid warm start is on its way (as optimize.run)
+        gens = cfg["gens"] if not way or way[-1][0] < cfg.get("until", math.inf) else 0
         for g in range(gens):
             X = es.ask()
             f = pool.map(_score, X)
@@ -123,6 +132,7 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, **over) -> str
                 technique.dump(way_path, {f"w{i:03d}_{s:.2f}": _S.technique(x) for i, (s, x) in enumerate(way)})
             if done:
                 break
+    technique.dump(way_path, {f"w{i:03d}_{s:.2f}": _S.technique(x) for i, (s, x) in enumerate(way)})
     return way_path
 
 
@@ -147,8 +157,8 @@ def pick(out: str) -> dict:
     far = next(((k, n) for (k, n), m in still.items() if k == "far" and m >= FAR_M), None)
     if far is None:
         far = max((x for x in still if x[0] == "far"), key=still.get)
-    safe = next(((k, n) for k, n in sorted(still, key=still.get, reverse=True)
-                 if mark(ways[k][n], (PICK_TAIL, 0.0))), None)
+    safe = next(((k, n) for k, n in sorted(still, key=still.get, reverse=True)       # no farther than far: the
+                 if still[(k, n)] <= still[far] and mark(ways[k][n], (PICK_TAIL, 0.0))), None)   # fallback (10-23)
     if safe is None:
         raise SystemExit(f"no technique on the ways stays valid in a {PICK_TAIL} m/s tail wind")
     stands = 0.0                                       # the tail wind the far technique stands, by TAIL_STEP
@@ -229,6 +239,8 @@ def main():
     ap.add_argument("--only", choices=tuple(SEARCHES), help="make: this search only (pick once both ways exist)")
     ap.add_argument("--seed", type=int, help="make --only: another seed for that search (try several)")
     ap.add_argument("--sigma", type=float, help="make --only: another initial step size")
+    ap.add_argument("--start", choices=("far", "safe"), help="make --only: start from this technique of "
+                                                              "npc/technique.json (a warm start) instead of the kit's")
     ap.add_argument("--level", type=int, default=1)
     ap.add_argument("--seeds", type=int, default=10)
     a = ap.parse_args()
@@ -237,7 +249,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     if a.cmd == "make":
         for name in ([a.only] if a.only else SEARCHES):
-            run_search(name, a.workers, a.out, a.lam, seed=a.seed, sigma=a.sigma, gens=a.gens)
+            run_search(name, a.workers, a.out, a.lam, a.start, seed=a.seed, sigma=a.sigma, gens=a.gens)
     if all(os.path.exists(os.path.join(a.out, f"way_{k}.json")) for k in SEARCHES):
         pick(a.out)
 
