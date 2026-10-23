@@ -16,11 +16,13 @@ the dribbler's motor and the kicker's break beam run every 1 ms physics step (th
 `step` runs once per 10 ms control step. A world that cannot call substep gets a coarse fallback (see Rig.step).
 
 The robot: a cylinder of 178 x 148 mm cut flat at the front (S1, S5), a dribbler opening in the front with a 14 mm
-TPU bar (S3) on a damped hinged carrier (S2) above a chip shovel that stops the ball at 19.8 % coverage (S1, S7), a
-break beam across the opening (S1 2.3), the SSL vision pattern on top (S7 3.2.5). Planar joints: x, y (world axes)
-and yaw; qpos of these three joints IS the robot's world pose (x, y, yaw), its qpos0 the mount pose. The base is
-driven through bodies/servo.py (PlanarBase setpoints at body.toml [limits.base], PD + inertia feed-forward, the
-output stage at the drive force caps), the dribbler's motor through bodies/servo.py Actuators at its torque limit.
+TPU bar (S3) on a damped hinged carrier (S2), the kicker below it (two solenoid-driven parts on slide joints that push
+the ball through contact: a flat-kick plunger whose face stops the ball at 19.8 % coverage (S1, S7) and a 45 deg chip
+shovel; kicker.py), a break beam across the opening (S1 2.3), the SSL vision pattern on top (S7 3.2.5). Planar
+joints: x, y (world axes) and yaw; qpos of these three joints IS the robot's world pose (x, y, yaw), its qpos0 the
+mount pose. The base is driven through bodies/servo.py (PlanarBase setpoints at body.toml [limits.base], PD + inertia
+feed-forward, the output stage at the drive force caps), the dribbler's motor through bodies/servo.py Actuators at
+its torque limit, the kicker's coils by kicker.py (motor actuators on the parts' joints).
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ import numpy as np
 
 from .. import servo as SV
 from .assist import Assist
-from .kicker import Kicker
+from .kicker import Kicker, Part
 from .trajectory import Plan2D
 
 HERE = Path(__file__).resolve().parent
@@ -157,8 +159,8 @@ class Handles:
     dribbler_hinge: str                         # the damped carrier's hinge
     roller_body: str
     roller_joint: str
-    actuators: dict                             # x, y, yaw, roller
-    geoms: dict                                 # hull (list), roller, shovel, carrier, pattern (list)
+    actuators: dict                             # x, y, yaw, roller, plunger, chip (the kicker's coils)
+    geoms: dict                                 # hull (list), roller, plunger, shovel (the chip's), carrier, pattern
     sites: dict                                 # beam_a, beam_b (the break beam), kick (the ball's resting point), top
     pattern: str                                # the four dots (FL FR BL BR)
     extra: dict = field(default_factory=dict)
@@ -198,7 +200,8 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
         j.armature = 0.0
         j.damping = 0.0
     m_carrier, m_bar = 0.10, 0.012                           # ESTIMATE (README): the dribbler module and the bar
-    m_chassis = float(D["body"]["mass_kg"]) - m_carrier - m_bar
+    m_chassis = float(D["body"]["mass_kg"]) - m_carrier - m_bar - float(D["kicker_model"]["plunger_mass_kg"]) \
+        - float(D["kicker_model"]["chip_mass_kg"])
     R, H = G["radius"], G["height"]
     body.explicitinertial = True
     body.mass = m_chassis
@@ -222,14 +225,54 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
         g.solref = [-20000.0, -50.0]                          # restitution about 0.6 with the ball (S10)
         g.condim = 3
         hull.append(g.name)
-    # the chip shovel / kicker plunger face: stops the ball at the rules' coverage (S1 19.8 %, S7)
-    xs, w = Lg["x_shovel"], G["cavity_half_width"]
-    sh = body.add_geom(name=p + "shovel", type=mj.mjtGeom.mjGEOM_BOX,
-                       size=[(xs - Lg["x_cav"]) / 2, w - 0.001, (G["shovel_height"] - G["ground_clearance"]) / 2],
-                       pos=[(xs + Lg["x_cav"]) / 2, 0.0, (G["shovel_height"] + G["ground_clearance"]) / 2],
-                       material=mat("metal", (0.55, 0.55, 0.58, 1.0)), mass=0.0, density=0.0)
-    sh.priority, sh.friction, sh.condim = 2, [0.3, 0.005, 0.0001], 3
-    sh.solref = list(D.get("dribbler_model", {}).get("shovel_solref", [0.004, 1.0]))   # the plunger's dampers (S1 2.2)
+    # the kicker (README "Kicker", body.toml [kicker_model]): two solenoid-driven parts on slide joints, each pushed by
+    # its coil (a motor actuator on the joint), held at its rear end stop by a return spring (damped end stops: joint
+    # limits). The flat kick's plunger: a face square to the heading at the ball's centre height; at rest it is the
+    # kicker face that stops the ball at the rules' coverage (S1 19.8 %, S7). The chip shovel: a wedge under the
+    # ball's lower back whose face and slide are at the chip angle (S5 45 deg), so it pushes the ball up and away from
+    # the dribbling bar; at rest chip_clearance_m behind a ball pressed against the plunger.
+    K = D["kicker_model"]
+    w = G["cavity_half_width"]
+    metal = mat("metal", (0.55, 0.55, 0.58, 1.0))
+
+    def kick_part(key, axis, stroke, mass, geom_kw):
+        b = body.add_body(name=p + key, pos=[0.0, 0.0, 0.0])
+        j = b.add_joint(name=p + key, type=mj.mjtJoint.mjJNT_SLIDE, axis=list(axis))
+        j.range, j.limited = [0.0, float(stroke)], 1
+        j.stiffness = float(K["return_stiffness_n_m"])
+        j.damping = float(K["return_damping_n_s_m"])
+        j.solref_limit = list(K["stop_solref"])
+        j.armature = 0.0
+        geom_kw.setdefault("type", mj.mjtGeom.mjGEOM_BOX)
+        g = b.add_geom(name=p + key, material=metal, mass=float(mass), group=2, **geom_kw)
+        g.priority, g.condim = 2, 3
+        g.friction, g.solref, g.solimp = list(K["face_friction"]), list(K["face_solref"]), list(K["face_solimp"])
+        a = spec.add_actuator(name=p + "m_" + key, target=p + key, trntype=mj.mjtTrn.mjTRN_JOINT)
+        a.set_to_motor()
+        a.ctrlrange, a.ctrllimited = [0.0, float(K["force_max_n"])], 1
+        return j
+
+    z0, z1 = K["plunger_face_z"]
+    dp = float(K["plunger_depth_m"])
+    xs = Lg["x_shovel"]                                        # the face at rest: the coverage stop
+    kick_part("plunger", (1.0, 0.0, 0.0), K["plunger_stroke_m"], K["plunger_mass_kg"],
+              dict(size=[dp / 2, w - 0.001, (z1 - z0) / 2], pos=[xs - dp / 2, 0.0, (z0 + z1) / 2]))
+    # the chip shovel: a wedge (a convex mesh) whose face lies on the plane n . x = c (n at the chip angle in the x-z
+    # plane) chip_clearance_m behind a ball pressed against the plunger's face, from chip_face_z[0] (just above the
+    # carpet: the face still spans the ball's contact point after the travel to a held ball) up to chip_face_z[1]
+    ca = math.radians(float(D["limits"]["kicker"]["chip_angle_deg"]))
+    n_ = (math.cos(ca), math.sin(ca))
+    cz0, cz1 = K["chip_face_z"]
+    c_ = n_[0] * Lg["x_ball_min"] + n_[1] * BALL_R - BALL_R - float(K["chip_clearance_m"])
+    xa, xb = (c_ - n_[1] * cz0) / n_[0], (c_ - n_[1] * cz1) / n_[0]   # the face's bottom and top edges
+    yw = w - 0.001
+    wedge = [v for y in (-yw, yw) for v in (xa, y, cz0, xb, y, cz1, xb, y, cz0)]
+    spec.add_mesh(name=p + "mesh_chip", uservert=wedge)
+    cj = kick_part("chip", (n_[0], 0.0, n_[1]), K["chip_stroke_m"], K["chip_mass_kg"],
+                   dict(type=mj.mjtGeom.mjGEOM_MESH, meshname=p + "mesh_chip"))
+    # the chip's return spring carries its weight at its rear stop (no preload: the stop is not an active constraint
+    # while the robot stands)
+    cj.springref = float(K["chip_mass_kg"]) * 9.81 * n_[1] / float(K["return_stiffness_n_m"])
     # the vision pattern (S7 3.2.5): visual only
     top = H + 0.0005
     pats = []
@@ -279,7 +322,10 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
     rg.solref = list(D_.get("bar_solref", [0.004, 1.0]))
     rg.solimp = list(D_.get("bar_solimp", [0.9, 0.95, 0.001, 0.5, 2.0]))
     rg.condim = int(D_.get("bar_condim", 6))
-    for a, b_ in ((p + "robot", p + "dribbler"), (p + "robot", p + "roller")):
+    for a, b_ in ((p + "robot", p + "dribbler"), (p + "robot", p + "roller"), (p + "robot", p + "plunger"),
+                  (p + "robot", p + "chip"), (p + "plunger", p + "chip"), (p + "plunger", p + "dribbler"),
+                  (p + "plunger", p + "roller"), (p + "chip", p + "dribbler"), (p + "chip", p + "roller"),
+                  ("world", p + "plunger"), ("world", p + "chip")):   # the carpet, walls: never in reach (cost)
         spec.add_exclude(bodyname1=a, bodyname2=b_)
     acts = {}
     for key, j, lim in (("x", p + "x", Lb["drive_force_n"]), ("y", p + "y", Lb["drive_force_n"]),
@@ -291,8 +337,10 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
         acts[key] = a.name
     return Handles(name=name, team=team, number=int(number), pose=(x0, y0, yaw0), body=p + "robot",
                    joints=(p + "x", p + "y", p + "yaw"), dribbler_body=p + "dribbler", dribbler_hinge=p + "dribbler_hinge",
-                   roller_body=p + "roller", roller_joint=p + "roller", actuators=acts,
-                   geoms=dict(hull=hull, outer=outer_name, side_band=band["geoms"], shovel=p + "shovel", roller=p + "roller", carrier=p + "carrier", pattern=pats),
+                   roller_body=p + "roller", roller_joint=p + "roller",
+                   actuators=dict(acts, plunger=p + "m_plunger", chip=p + "m_chip"),
+                   geoms=dict(hull=hull, outer=outer_name, side_band=band["geoms"], plunger=p + "plunger",
+                              shovel=p + "chip", roller=p + "roller", carrier=p + "carrier", pattern=pats),
                    sites=dict(beam_a=p + "beam_a", beam_b=p + "beam_b", kick=p + "kick", top=p + "top"),
                    pattern=code, extra=dict(layout=Lg, side_band_share=band["share"]))
 
@@ -327,6 +375,30 @@ class RatePlanarBase(SV.PlanarBase):
     ratio KP / KV = 1 / 5 as in the library): no chatter, no overshoot, the same time to the goal (2.01 s for
     1.7 m and 2.5 rad, against 2.04 s for the 1 kHz generator). The limits are clipped exactly as before."""
     KP, KV = 10.0, 50.0
+
+    def step_vel(self, vb, w):
+        """The velocity mode (Rig.set_base_velocity: the firmware's velocity interface): one step towards the
+        body-frame velocity vb = (vx forward, vy left) and the yaw rate w with no position goal. It IS the library's
+        step(): the reference moves at the commanded velocity and is placed where the cascade's position term
+        vanishes (the error left once the acceleration has ramped to zero, PlanarBase._axis), so the step is the
+        library's velocity -> acceleration -> jerk laws at the same limits (the speed held at the guarded limit)."""
+        L = self.lim
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        vb = np.asarray(vb, float)
+        rd = np.array([c * vb[0] - s * vb[1], s * vb[0] + c * vb[1], float(w)])
+        J = L.jerk
+        if self.norm:
+            na = float(np.linalg.norm(self.a))
+            t = na / float(J)
+            e = ((self.v - vb) * t + 0.5 * self.a * t * t - self.a / na * float(J) * t ** 3 / 6.0) if na > 0.0 \
+                else np.zeros(2)
+        else:
+            t = np.abs(self.a) / J
+            e = (self.v - vb) * t + 0.5 * self.a * t * t - np.sign(self.a) * J * t ** 3 / 6.0
+        tw = abs(self.wd) / L.yaw_jerk
+        ew = (self.w - float(w)) * tw + 0.5 * self.wd * tw * tw - math.copysign(1.0, self.wd) * L.yaw_jerk * tw ** 3 / 6.0
+        r = np.array([self.p[0] + c * e[0] - s * e[1], self.p[1] + s * e[0] + c * e[1], self.yaw + ew])
+        return self.step(r, rd)
 
 
 class Rig:
@@ -396,7 +468,18 @@ class Rig:
                        and model.jnt_type[model.body_jntadr[b]] == mj.mjtJoint.mjJNT_FREE]
         self.site_a = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, h.sites["beam_a"])
         self.site_b = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, h.sites["beam_b"])
-        self.kicker = Kicker(L["kicker"], np.random.default_rng(seed))
+        self.kicker = Kicker(L["kicker"], np.random.default_rng(seed), D["kicker_model"])
+        self.kicker.dt = self.pdt
+        K = D["kicker_model"]
+        self.kicker.parts = dict(
+            flat=Part(model, h.name + "_plunger", h.actuators["plunger"], h.geoms["plunger"], K["plunger_stroke_m"]),
+            chip=Part(model, h.name + "_chip", h.actuators["chip"], h.geoms["shovel"], K["chip_stroke_m"]))
+        self._kick_q = [P.qadr for P in self.kicker.parts.values()]
+        self._kick_v = [P.vadr for P in self.kicker.parts.values()]
+        self.kicker.balls = tuple((int(g), b) for b in self._balls for g in range(model.ngeom)
+                                  if model.geom_bodyid[g] == b)
+        # the beam does not see the robot's own moving parts (geom group 2: the plunger, the chip shovel)
+        self._ray_groups = np.array([1, 1, 0, 1, 1, 1], np.uint8)
         self.events: list = []
         self.beam = (False, -1)
         self.resync_m = float(C["resync_m"])
@@ -404,6 +487,14 @@ class Rig:
         self.target = None
         self.plan = None
         self._spin = None
+        self.vel_cmd = None                                  # the velocity mode's command (set_base_velocity)
+        Dr = D.get("drive") or {}
+        self.cmd_timeout = float(Dr.get("command_timeout_s", 0.1))
+        if Dr:                                               # the wheels' map: wheel speeds (rad/s) = W @ (vx, vy, w)
+            a = np.radians(np.asarray(Dr["wheel_angles_deg"], float))
+            R, r = float(Dr["wheel_distance_m"]), float(Dr["wheel_radius_m"])
+            self.W = np.stack([-np.sin(a), np.cos(a), np.full_like(a, R)], 1) / r
+            self.W_pinv = np.linalg.pinv(self.W)
         self.sync(data)
 
     # ------------------------------------------------------------------ state
@@ -426,7 +517,11 @@ class Rig:
         """teleport (between steps, e.g. a restart): at rest at (x, y, yaw); the target becomes that pose"""
         d.qpos[self.qadr] = (x, y, yaw)
         d.qvel[self.vadr] = 0.0
+        self.kicker.cancel(self.m, d)                        # the kicker's parts at rest
+        d.qpos[self._kick_q] = 0.0
+        d.qvel[self._kick_v] = 0.0
         self.target = None
+        self.vel_cmd = None
         self.sync(d)
         self._hold = np.array([x, y, yaw], float)
 
@@ -446,6 +541,7 @@ class Rig:
             vend *= self.base_lim.speed / sp
             status = "clipped"
         self.target = dict(p=np.array(vals[0:2]), yaw=vals[2], t=None if t is None else float(t), v_end=vend)
+        self.vel_cmd = None                                   # a pose target ends the velocity mode
         self._t_cmd = None
         plan = self._replan(float(self.d.time))
         eta = plan["eta"]
@@ -453,7 +549,53 @@ class Rig:
             status = "late"
         return {"status": status, "eta": round(eta, 3)}
 
-    PLAN_ACCEL = 0.8      # the reference's share of the acceleration limit: PlanarBase follows it with a lag and
+    def set_base_velocity(self, vx, vy, w, hold_s=None):
+        """The velocity mode (the robot's firmware interface): follow the body-frame velocity (vx forward, vy left,
+        m/s) and the yaw rate w (rad/s, counter-clockwise) through RatePlanarBase.step_vel at the base's limits (speed,
+        acceleration = braking, jerk; yaw rate, acceleration, jerk), with no position goal. The command holds for
+        hold_s seconds (None: body.toml [drive] command_timeout_s); if no new command comes by then the setpoint
+        brakes to rest at the limits (the firmware's command timeout; event base_timeout) and the robot holds that
+        pose. A pose target (set_base_target) ends the velocity mode, as a new velocity command ends a pose target.
+        Returns {"status": "ok" | "clipped", "until": the time the command lapses} (clipped: |(vx, vy)| beyond the
+        speed limit or |w| beyond the yaw rate limit, held at the limit)."""
+        vals = [float(v) for v in (vx, vy, w)]
+        hold = self.cmd_timeout if hold_s is None else float(hold_s)
+        if not all(math.isfinite(v) for v in vals + [hold]) or hold < 0.0:
+            raise ValueError("set_base_velocity: finite numbers, hold_s >= 0")
+        v = np.array(vals[0:2])
+        sp, status = float(np.linalg.norm(v)), "ok"
+        if sp > self.base_lim.speed:
+            v *= self.base_lim.speed / sp
+            status = "clipped"
+        wz = vals[2]
+        if abs(wz) > self.base_lim.yaw_rate:
+            wz = math.copysign(self.base_lim.yaw_rate, wz)
+            status = "clipped"
+        now = float(self.d.time)
+        self.target, self.plan, self._spin = None, None, None
+        self.vel_cmd = dict(v=v, w=wz, until=now + hold, lapsed=False)
+        return {"status": status, "until": round(now + hold, 4)}
+
+    def set_wheel_speeds(self, speeds, hold_s=None):
+        """The four wheel speeds (rad/s, body.toml [drive] wheel_order; positive = the wheel drives the robot
+        counter-clockwise around its centre) as a velocity command: the model has no wheels, so the base follows the
+        body velocity that fits the four speeds best (least squares; four wheels over-determine three velocities and
+        the part that does not fit, `slip_rad_s` per wheel, is what real wheels would lose to slip). Returns the
+        set_base_velocity reply with the body velocity used (vel_body) and the slip."""
+        s = np.asarray([float(x) for x in speeds], float)
+        if s.shape != (4,) or not np.all(np.isfinite(s)):
+            raise ValueError("set_wheel_speeds: four finite wheel speeds")
+        vb = self.W_pinv @ s
+        res = self.set_base_velocity(vb[0], vb[1], vb[2], hold_s)
+        res["vel_body"] = [round(float(x), 4) for x in vb]
+        res["slip_rad_s"] = [round(float(x), 3) for x in s - self.W @ vb]
+        return res
+
+    def wheel_speeds(self, vb):
+        """the four wheel speeds (rad/s) of a body velocity (vx, vy, w) (the inverse of set_wheel_speeds' map)"""
+        return self.W @ np.asarray(vb, float)
+
+    PLAN_ACCEL = 0.8     # the reference's share of the acceleration limit: PlanarBase follows it with a lag and
     PLAN_LEAD = 0.03      # overshoots a reference planned at the full limit (README "Base"); the lead (s) offsets the lag
     ETA_ACCEL = 0.75      # a direct move (PlanarBase to the goal, braking at BRAKE x A) takes about as long as a
                           # bang-bang profile at this share of A (measured: README "Base")
@@ -545,7 +687,22 @@ class Rig:
                 self._replan(t)
             self.knots = [self.pb.state()]
         start = self.knots[-1]
-        if self._idle(start):                                # at rest on the goal: the generator would not move
+        vc = self.vel_cmd
+        if vc is not None:                                   # the velocity mode
+            if not vc["lapsed"] and t >= vc["until"] - 1e-9:  # the command timeout: brake to rest at the limits
+                vc["lapsed"] = True
+                if np.any(vc["v"]) or vc["w"]:
+                    self.events.append(dict(event="base_timeout", t=round(t, 4)))
+            _, qd0, qdd0 = start
+            if vc["lapsed"] and np.all(np.abs(qd0) < 1e-4) and np.all(np.abs(qdd0) < 1e-3):
+                self.vel_cmd = vc = None                     # at rest: hold this pose (the position loop)
+                self._hold = np.array(start[0], float)
+        if vc is not None:
+            self.knots = [start]
+            v, w = (vc["v"], vc["w"]) if not vc["lapsed"] else (np.zeros(2), 0.0)
+            for k in range(1, self.n_sp + 1):
+                self.knots.append(self.pb.step_vel(v, w))     # PlanarBase's step: the same limits and laws
+        elif self._idle(start):                              # at rest on the goal: the generator would not move
             self.knots = [start, start]
         else:
             self.knots = [start]
@@ -599,28 +756,30 @@ class Rig:
         k = self.kicker
         k.charge_step(self.pdt)
         if (self.w_target > 0.0 or k.armed is not None or k.pending is not None or self.assist.ball >= 0) \
-                and self._ball_near(data):
+                and k.active is None and self._ball_near(data):
             self.beam = self._beam(data)
         else:
             self.beam = (False, -1)                          # read on demand (state()) when nothing uses it
         self.assist.step(model, data, self.body_id, data.qpos[self.qadr], data.qvel[self.vadr], self.beam,
                          self.w_target > 0.0, self.assist_on)
         fire = None
-        if k.pending is not None:
-            fire, k.pending = k.pending, None
-        elif k.armed is not None:
-            if t > k.armed["until"]:
-                self.events.append(dict(event="kick_expired", t=round(t, 4), mode=k.armed["mode"]))
-                k.armed = None
-            elif self.beam[0]:
+        if k.armed is not None and t > k.armed["until"]:
+            self.events.append(dict(event="kick_expired", t=round(t, 4), mode=k.armed["mode"]))
+            k.armed = None
+        if k.active is None:                                 # one discharge at a time
+            if k.pending is not None:
+                fire, k.pending = k.pending, None
+            elif k.armed is not None and self.beam[0]:
                 fire, k.armed = k.armed, None
         if fire is not None:
             self.assist.release("kick")
             self.assist.step(model, data, self.body_id, data.qpos[self.qadr], data.qvel[self.vadr], (False, -1),
                              False, False)
-            yaw = float(data.qpos[self.qadr[2]])
-            info = k.fire(model, data, self.body_id, self.beam[1], yaw, fire["speed"], fire["mode"])
-            self.events.append(dict(event="kicked", t=round(t, 4), **info))
+            k.fire(model, data, self.beam[1], fire["speed"], fire["mode"], t)
+        if k.active is not None:
+            info = k.drive(model, data, t)
+            if info is not None:
+                self.events.append(dict(event="kicked", **info))
         self._substeps_seen += 1
 
     def _ball_near(self, d, r2=0.15 ** 2):
@@ -638,7 +797,7 @@ class Rig:
         a, b = d.site_xpos[self.site_a], d.site_xpos[self.site_b]
         vec = b - a
         gid = np.zeros(1, np.int32)
-        x = self.mj.mj_ray(self.m, d, a, vec, None, 1, self.body_id, gid)
+        x = self.mj.mj_ray(self.m, d, a, vec, self._ray_groups, 1, self.body_id, gid)
         if 0.0 <= x <= 1.0:
             return True, int(self.m.geom_bodyid[gid[0]])
         return False, -1
@@ -670,6 +829,9 @@ class Rig:
                                                          yaw=self.target["yaw"], t=self.target["t"],
                                                          v_end=self.target["v_end"].tolist()),
             eta=None if self.plan is None else round(self.plan["eta"], 3),
+            base_cmd=None if self.vel_cmd is None else dict(
+                vel_body=[float(self.vel_cmd["v"][0]), float(self.vel_cmd["v"][1]), float(self.vel_cmd["w"])],
+                until=round(self.vel_cmd["until"], 4), lapsed=bool(self.vel_cmd["lapsed"])),
         )
 
     def take_events(self) -> list:
