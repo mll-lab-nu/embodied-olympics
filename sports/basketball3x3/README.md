@@ -38,9 +38,13 @@ separately, never scored.
   with `walk`) gives it the legs at once, 29 joint targets take them back, and while the player has them it runs in
   the shadow (its leg targets in the observation). Its use is recorded per robot over the match (`final_fields`
   `walker_usage`, E21), not scored. low-8 ran the sport's own FALCON port (`falcon.py`, `seat/lib/falcon_policy.py`,
-  removed) on the legs and the waist, with a heading hold at gain 3 and the history filled with the first frame: the
-  library's (gain 0.5, zero history after a reset) lets a standing robot with its right arm in the carry pose turn
-  about 0.11 rad in its first second after a placement and 0.19 rad in 4 s (arms at rest: 0.07 and 0.09 rad).
+  removed) on the legs and the waist, with a heading hold at gain 3 and the history filled with the first frame. The
+  library's starts from a zero observation history at every reset, which turned a robot placed in the carry pose
+  about 0.11 rad in its first second (0.19 rad in 4 s) and spoilt the check-ball throw (undefended check-ball shots,
+  seeds 1-12: 5/12, low-8 9/12; with the warm start 7/12): the sport warm-starts it at every referee placement (`world.RobotArbiter`,
+  `[modes.low] walker_warm_start`: its history filled with the placed robot's first frame, as if it had stood
+  there; 0.02 rad in 1 s). Walking straight it holds its heading less well than low-8's port (0.13-0.19 rad over 4 s
+  at 0.3-0.6 m/s against 0.01-0.03); its steady speed for a command is the same (0.47 m/s for 0.5).
 * **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
   for, but its fingers are not simulated: the library's G1 keeps its rubber hand (the 0.71 kg is not added) with a
   massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
@@ -115,10 +119,12 @@ itself from `state["t"]`, never by counting calls; against our reference team), 
   at shoulder speed w with the hand opening at the requested elevation; the legs back to FALCON 0.1 s after the
   release (at once: open control has no blend); the reference player turns the waist back to straight afterwards.
   Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9 waist angles x 30 shoulder speeds, twice:
-  0.2 s after the robot is placed, and after it stood 3 s; recalibrated for low-9 on the open-control path: no fall in
-  the swings, 64 slips, where low-8's fresh table had 53 falls), then refined per request by rehearsals in the
-  practice simulator synced to the robot's state (at most five). Hidden API requests (low-9): the table alone 11/12
-  within the tolerances, the rehearsed throw 6/6 (low-8's table on the low-9 path: 1/6, azimuth +1.5 to +6.9°).
+  0.2 s after the robot is placed, and after it stood 3 s; recalibrated for low-9 on the open-control path with the
+  warm-started walker: no fall in the swings, 64-68 slips, where low-8's fresh table had 53 falls), then refined per
+  request by rehearsals in the practice simulator synced to the robot's state (at most five). Hidden API requests
+  (low-9, 12): the table alone 7/12 within the tolerances, the rehearsed throw 5/6; the misses are mostly the release
+  point (0.051-0.060 m from the contract's point, measured on low-8's throw; 0.05 m allowed). low-8's table on the
+  low-9 path: 1/6 (azimuth +1.5 to +6.9°).
 * **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
   hand opened when it gets there: no swing.
 * **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`): an upper-bound shooter (the true ring position, our
@@ -149,9 +155,8 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
   interface (open control, the library's walker) and has not been screened again.
 * **The library's FALCON after a placement** (low-9): the robot library's walker starts from a zero observation
-  history at every reset (FALCON's deployment script does; low-8's own port filled it with the first frame), so a robot
-  the referee places (every check ball, every get-up) turns about 0.1 rad in its first second standing in the carry
-  pose (0.02 rad with the history filled; measured in the solo world). A library matter (the maintainers).
+  history at every reset (FALCON's deployment script does); the sport works around it with its warm start (above)
+  until the library offers one (the maintainers).
 * **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
   4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
   s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,
