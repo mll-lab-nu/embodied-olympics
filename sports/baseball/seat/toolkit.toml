@@ -5,17 +5,18 @@
 # robot models of the two roles (the batter with its bat, a fielder with its glove and hand), the robot library's own
 # code as the simulator runs it under /opt/robot (the model's meshes beside it; the IK library and the open-control
 # arbiter), FALCON on the legs (an optional walking service) and robot-only physics
-# (lib/robot_sim.py: one robot of a role alone on flat ground, with the sport's robot model sim/robot_model.py). No world (the
-# field, the ball, the hands' holds, the other robots: the simulator's, never in the seat) and no task skill: the
-# platform's pitch, swing and throw (throwing.py, batting.py, their calibrations), its reach (fielding.py) and its
-# strategy are not given, nor the library's kick (OpenArbiter refuses it). The seat has this file as
-# /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's revision, refresh the
-# sha256 (python3 -m framework.skilleval.toolkit check sports/baseball/seat/toolkit.toml --fix) and re-run the
-# evaluations (tools/check baseball --stages 6).
+# (lib/robot_sim.py: one robot of a role alone on flat ground, with the sport's robot model sim/robot_model.py and the
+# field's geometry sim/field.py, constants only). No world (the simulated field, the ball, the hands' holds, the other
+# robots: the simulator's, never in the seat) and no task skill: the platform's pitch, swing and throw (throwing.py,
+# batting.py, their calibrations), its reach (fielding.py) and its strategy are not given, nor the library's kick
+# (OpenArbiter refuses it). The seat has this file as /opt/ro/toolkit.toml. Changing it changes the task: bump
+# [toolkit] version and the sport's revision, refresh the sha256 (python3 -m framework.skilleval.toolkit check
+# sports/baseball/seat/toolkit.toml --fix) and re-run the evaluations (tools/check baseball --stages 6).
 
 [toolkit]
 id = "baseball-g1-low"
-version = "4.0.0"                            # 4.0.0 (baseball-g1-4): your gains within the caps and feed-forward
+version = "4.1.0"                            # 4.1.0: the field's geometry (sim/field.py; robot_sim's places from it);
+                                             # 4.0.0 (baseball-g1-4): your gains within the caps and feed-forward
                                              # torques (joints / plan kp, kd, tau); FALCON on the legs (AGILE and
                                              # Unitree's policy out of the seat); robot_sim's catcher place, FOOT_Z
                                              # 0.035; robot_model.static_leg_torques; 3.0.1: the looks (sleeves, bat, glove colours); 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
@@ -80,7 +81,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "eb822ca4c61e3d7753f7d762377494d6e9a27aa8cc67540e6b76ef98d5d7ded5"
+sha256 = "8050beb291afc1b2704979b1e91adcb21cab1970617d073f52e900d5d300548a"
 version = "3.0.0"
 api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, walker='falcon_legs', legs='walk', joints=None): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the walking policy's stance with the rest pose, or placed with the 29 joints given (its soles' sites FOOT_Z = 0.035 m above the ground); robot-only physics: the robot library's rig, walker, OpenArbiter with your gains within the caps and feed-forward torques, the servo, the match's steps; no ball", "command(q, walk, qd, tau, kp, kd): as the joints action", "plan(groups, Q, QD, TAU, kp, kd): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
 
@@ -92,6 +93,15 @@ source = "robot_model.py"
 sha256 = "5c7dbf39a3c2a191151e41790ee36c0019d7188f3d80520b164150518a70d004"
 version = "2.0.0"
 api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models), static_leg_torques(role, q) (a flat-footed stance's static leg torques: the match's placing feeds them forward)"]
+
+[[tools]]
+name = "sim_field"
+kind = "library"
+file = "/opt/ro/sim/field.py"
+source = "field.py"
+sha256 = "0f1b392e495f7dcb6debd5ae02d6e2541414c0f9a845e573afb73eaeda6465cf"
+version = "1.0.0"
+api = ["the field's geometry (/spec field, constants only, no simulator): BASE (the base path), base_xy(b), PITCH, MOUND, CATCHER, BATTER_SPOT, the plate and the strike zone (ZONE_X, ZONE_LO, ZONE_HI, ZONE_HALF, in_zone), the boxes, FENCE, BACKSTOP, fair(x, y), station_problem(x, y), default_stations(), infield(x, y)"]
 
 [[tools]]
 name = "bodies_package"

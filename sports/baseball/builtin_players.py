@@ -1,8 +1,8 @@
 """baseball's built-in players (the same action interface as a model's program; core/client.py plays them over HTTP).
 
   Reference  the camera-only reference player: the ball from the broadcast and centre-field cameras (their documented
-             poses and intrinsics: /spec cameras), the rules' field and strike zone, the referee's information and its
-             own robots' poses. No simulator, no hidden state.
+             poses and intrinsics: /spec cameras), the rules' field (/spec bases) and strike zone, the referee's
+             information and its own robots' poses. No simulator, no hidden state.
              batting   from the pitch's release (the stage turns to "pitch") it triangulates the ball in every view,
                        fits its flight under gravity and swings when the crossing it predicts is in the zone, at the
                        last view that still leaves the swing its time; with no fit by then it swings at a guess only
@@ -38,7 +38,6 @@ ZONE_X = 0.2155                         # the strike zone's plane (the plate's m
 ZONE_Y = 0.216 + R_BALL                 # |y| within it
 ZONE_Z = (0.356 - R_BALL, 0.706 + R_BALL)
 RUBBER_X = 6.5                          # the pitcher's plate's front edge
-FIRST = np.array([8.485, -8.216])
 LINE, FAIR = np.array([1.0, -1.0]) / math.sqrt(2), np.array([1.0, 1.0]) / math.sqrt(2)   # along the first-base line
 FIELDERS = ("pitcher", "first", "short", "centre")   # the catcher stays in its box
 
@@ -65,9 +64,6 @@ THROW_AZ = 36.0                         # deg: a 9 m/s throw's heading left of t
 RUN_BAG = 2.5                           # m: a holder this near first runs the ball there
 THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
 THROW_FACE = 0.25                       # rad: the holder faces the coverer within this before it throws
-BASES = {1: (16.971, 0.0), 2: (8.485, 8.216), 3: (0.2155, 0.0)}   # the base after 1st, 2nd, 3rd (a forced runner's)
-COVER = FIRST + 0.6 * FAIR              # the coverer's spot (inside the bag); the runner's: through the bag
-RUN_TO = FIRST + 1.5 * LINE - 0.3 * FAIR
 RESEND = 0.3                            # m: a move or scoop target that moved this much is sent again
 
 # ------------------------------------------------------------------------------------------- perception
@@ -319,10 +315,20 @@ def path(p0, speed, el, az, t):
 
 
 # ------------------------------------------------------------------------------------------- the reference player
+def base_path(spec):
+    """/spec bases -> first base, the base after each (a forced runner's: 1 second, 2 third, 3 home: the plate's
+    middle), the coverer's spot (inside the bag) and the batter-runner's (through the bag)."""
+    b = spec["bases"]
+    first = np.array(b["first"], float)
+    after = {1: tuple(b["second"]), 2: tuple(b["third"]), 3: (ZONE_X, 0.0)}
+    return first, after, first + 0.6 * FAIR, first + 1.5 * LINE - 0.3 * FAIR
+
+
 class Reference:
     def __init__(self, spec, seat, seed=0, eye=None):
         self.high = spec.get("action_level", "high") == "high"
         self.eye = eye or Eye(spec)     # another eye: tools/check's truth perception (reference_check.py)
+        self.first, self.bases, self.cover, self.run_to = base_path(spec)
         self.rng = np.random.default_rng(int(seed) * 7919 + 3)
         self.flights = []               # seen flight times of the opponent's pitches (s)
         self.release = RELEASE0.copy()  # the pitcher's release from its pelvis, as seen
@@ -433,10 +439,10 @@ class Reference:
             for r in g.get("runners") or []:
                 if r["base"] == 0 and not self.sent.get(("run", r["name"])):
                     self.sent[("run", r["name"])] = True
-                    return move(r["name"], RUN_TO, -math.pi / 4)
+                    return move(r["name"], self.run_to, -math.pi / 4)
                 if r["forced"] and 1 <= r["base"] <= 3 and not self.sent.get(("run", r["name"])):
                     self.sent[("run", r["name"])] = True
-                    return move(r["name"], BASES[r["base"]])
+                    return move(r["name"], self.bases[r["base"]])
         return None
 
     # ------------------------------------------------------------------ pitching
@@ -488,11 +494,11 @@ class Reference:
         want = {}
         if not self.roles:              # the coverer: the fielder nearest first; the chaser: the nearest the ball
             near = sorted((r for r in FIELDERS[1:] if r in robots),
-                          key=lambda r: np.hypot(robots[r]["x"] - COVER[0], robots[r]["y"] - COVER[1]))
+                          key=lambda r: np.hypot(robots[r]["x"] - self.cover[0], robots[r]["y"] - self.cover[1]))
             self.roles["cover"] = near[0] if near else None
         cover = self.roles["cover"]
         if cover:
-            want[cover] = move(cover, COVER)
+            want[cover] = move(cover, self.cover)
         if holder:
             want.update(self.holder_cmds(holder, cover, robots, t))
         elif ball is not None:
@@ -526,9 +532,9 @@ class Reference:
         if holder in self.down:         # up first, the ball in its glove
             self.down.discard(holder)
             return {holder: {"type": "stand", "entity": holder}}
-        d = float(np.hypot(me["x"] - FIRST[0], me["y"] - FIRST[1]))
+        d = float(np.hypot(me["x"] - self.first[0], me["y"] - self.first[1]))
         if d < RUN_BAG or not cover or holder == cover:
-            return {holder: move(holder, FIRST)}
+            return {holder: move(holder, self.first)}
         if self.throw is not None and self.throw["by"] == holder:
             return {}
         c = robots[cover]

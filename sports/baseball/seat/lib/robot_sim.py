@@ -40,13 +40,22 @@ for d in (HERE.parent / "sim", Path("/opt/robot")) if SEAT else (HERE.parents[1]
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
+import field as F  # noqa: E402
 import robot_model as R  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 from bodies.unitree_g1.body import STAND_Z  # noqa: E402
 
 ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "catcher": R.CATCHER, "fielder": R.FIELDERS[0]}
-PLACES = {"batter": (0.15, 0.47, -math.pi / 2), "pitcher": (6.75, 0.0, math.pi), "catcher": (-0.55, -0.45, 0.0),
-          "fielder": (10.47, -7.69, 2.508)}           # the match's places (field.py; the first baseman's station)
+
+
+def first_station() -> tuple[float, float, float]:
+    """The first baseman's default station (field.default_stations), facing the plate's middle (match.facing_home)."""
+    x, y = F.default_stations()[0]
+    return x, y, math.atan2(-y, F.PLATE_FRONT / 2 - x)
+
+
+PLACES = {"batter": F.BATTER_SPOT, "pitcher": F.MOUND, "catcher": F.CATCHER,
+          "fielder": first_station()}                 # the match's places (field.py: the seat's /opt/ro/sim/field.py)
 WALKER = "falcon_legs"                               # the match's ([modes.low] walker): FALCON on the legs only
 FOOT_Z = 0.035                                       # m: the soles' sites above the ground when placed with joints
                                                      # (the sites sit 3.5 cm above the soles' contact spheres' bottom)

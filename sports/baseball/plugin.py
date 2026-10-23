@@ -101,9 +101,12 @@ class BaseballSport:
         return Scene(xml=scene_xml(), assets={})
 
     def spec(self, cfg, seat, match):
+        import field as F                               # bases: their centres (m, to the mm as [spec] field states them)
+        bases = {n: [round(v, 3) for v in F.base_xy(b)] for b, n in ((1, "first"), (2, "second"), (3, "third"))}
         if cfg.action_level == "high":
-            return {"skill_contract": {k: CONTRACTS[k].describe() for k in DECL["modes"]["high"]["skills"]}}
-        out = {"skill_contract": skill_spec()["skill_contract"]}
+            return {"skill_contract": {k: CONTRACTS[k].describe() for k in DECL["modes"]["high"]["skills"]},
+                    "bases": bases}
+        out = {"skill_contract": skill_spec()["skill_contract"], "bases": bases}
         lo = DECL["modes"]["low"]
         out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                           "tools": lo["tools"], "forbidden": lo["forbidden"]}
