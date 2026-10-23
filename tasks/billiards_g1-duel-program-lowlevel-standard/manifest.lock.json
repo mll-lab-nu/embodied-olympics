@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:2d08a8aadbfb632ae180570d78ba6f015300d336c0caa1db89965fd87ed2a185",
+   "digest": "sha256:b2d29bb138dabc86c38d08c5a6ca411c489aa277fc827458fffbcb03adca5b07",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-3"
   },
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-3"
   },
   "world_decl": {
-   "digest": "sha256:a7f89477c32aaa23c5c83ce10c9f867aba9071b486f2920ea1adceb196696581",
+   "digest": "sha256:5c9f377ad37f797317b6c06122434c66e27bacf0444bf433229ea7fe55fb509c",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-3"
   },
   "world_plugin": {
-   "digest": "sha256:df5fb5a43c01b5bdd17e46c5a70c2f8eeb0cbfbbcc7bf0c1bc73ca9df22fb815",
+   "digest": "sha256:c3dbbf5c14f8979bed00dc2f4e26c1f22490eb0787f1a0b7448af1f312a5b162",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-3"
   }
@@ -69,10 +69,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "sensors.cameras[top].rate_hz",
@@ -121,7 +117,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:f392593cc5c7f11f53256019727c280719646b0411d0a2dc94c08bc69204e443",
+  "digest": "sha256:88c5d4db6f9bcbe9e6460a1ef762aa6c4b78581af20366d2ae57031d343b652c",
   "path": "taskspec.json"
  }
 }

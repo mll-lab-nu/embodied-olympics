@@ -287,11 +287,11 @@ digest = "sha256:4a6c2abfd86ebb6e606f2f17781940d59bd1d639cd0682dd80606522e56466a
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-duel-program-lowlevel-standard"
-digest = "sha256:6dbfdf2b4c4de30282b012a0a3898d15f145bde49fa226b53eea7726cc6c911d"
+digest = "sha256:a4d3d37d3021dd07687553528e330ac5b03c1ec73bc64677aae01a247906cb92"
 
 [[tasks]]
 name = "robot-coding-bench/billiards_g1-eightball-program-lowlevel-standard"
-digest = "sha256:fae6362bd0e9bf4454388cdcbf9aa1fe803f581ca7bdf98ad57eb2157f12a809"
+digest = "sha256:ccd222a19ba6c733cc1e4e36ebc2ba1d96e2147f7bd740bafdb766d496876baa"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-lowlevel-standard"

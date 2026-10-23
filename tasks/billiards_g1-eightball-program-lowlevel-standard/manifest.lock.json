@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:e7f83cf869c3e4db88841b6a8d4384098ca4a36b92e8273edeab8a8f93bfc411",
+   "digest": "sha256:67f6d9ec819c577fd573e659dfd24372b5f06622119e511e2ade23f493bb3781",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-3"
   },
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-3"
   },
   "world_decl": {
-   "digest": "sha256:62da8a155060e690661f814f395e84b5e602a08f73e8d41348b1ada479f79f18",
+   "digest": "sha256:24ae4f3e16fc84d479e219ee7501a7324cdf86d045df0a650d060b77560902c9",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-3"
   },
   "world_plugin": {
-   "digest": "sha256:df5fb5a43c01b5bdd17e46c5a70c2f8eeb0cbfbbcc7bf0c1bc73ca9df22fb815",
+   "digest": "sha256:c3dbbf5c14f8979bed00dc2f4e26c1f22490eb0787f1a0b7448af1f312a5b162",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-3"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:643a0f9335950441f1dbe424cbb578c0cfd35f9683449e8a15f4663691e25dbd",
+   "digest": "sha256:0c3350d1f553ce17b88def1ea403cf0c636bc13f0d4590e295b2d17b4ce6ce88",
    "ref": "private://billiards_g1/opponent"
   }
  },
@@ -74,10 +74,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "sensors.cameras[top].rate_hz",
@@ -126,7 +122,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:bc59689957e44496d8a6563425f971f43471239b5a01df0e33a412fa4e7a0156",
+  "digest": "sha256:3a1261e982c3bb66a5581c5791174b27778f17c297a8694685a27d7c70076d59",
   "path": "taskspec.json"
  }
 }
