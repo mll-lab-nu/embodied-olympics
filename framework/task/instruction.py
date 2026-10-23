@@ -22,9 +22,17 @@ NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "s
 TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robot's model",
              "robot_meshes": "its meshes", "ik_library": "an inverse-kinematics library",
              "servo_model": "a model of your robot's servo", "kinematics": "a kinematics library",
-             "practice_cases": "practice cases"}
+             "practice_cases": "practice cases", "robot_sim": "a one-robot simulator with the match's execution chain",
+             "motor_model": "the motor model", "walking_policy": "a released walking policy (optional)",
+             "walking_policy_weights": None, "motor_model_limits": None, "motor_model_sources": None,
+             "robot_limits": "the robot's limits"}
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
+# A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
+# when it exits (one widely used harness SIGKILLs them all); a process in a session of its own is out of its reach.
+# Shell only: setsid and nohup are in every seat image (Debian / Ubuntu bases); tested against such a harness in
+# framework/backends/tests/test_harness_exit.py.
+DETACH = "setsid nohup {command} > {log} 2>&1 < /dev/null &"
 
 
 def num(n: int) -> str:
@@ -150,8 +158,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   "recorded, and your clock runs until then.")
     end = (f"- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may "
            "resign with `game resign` (your side loses).")
-    stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running: programs "
-            "you started keep playing.")
+    stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
+            "keeps playing after your session ends when you start it in a session of its own: "
+            f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
+            "holds (a command it is still running, or one put in the background with `&` alone) can end with it.")
 
     # Your robot and interface
     robot = (f"Your robot{', ' + body + ',' if body else ''} is held to the real robot's limits; `game spec` lists "
@@ -164,6 +174,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         tools = ctx.get("toolkit") or []
         given = [TOOL_TEXT.get(x, x.replace("_", " ")) for x in tools if x != "joint_interface"]
+        given = [g for g in given if g]                    # (None: a tool another one's text covers)
         acts = ctx.get("actions") or []
         track = ("- You are the engineer: the platform gives you no skill. You drive the robot with joint-level "
                  "(actuator) commands" + (f" ({', '.join(f'`{a}`' for a in acts)})" if acts else "") + ". Provided toolkit: "
@@ -282,6 +293,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         ref.append("practice: `game practice`")
     if ctx.get("robot_model"):
         ref.append(f"your robot's model: `{ctx['robot_model']}`")
+    if ctx.get("toolkit_path"):
+        ref.append(f"your toolkit: `{ctx['toolkit_path']}`")
 
     out = [title, "", "## Goal", *goal, "", "## How the match runs", prep, play, review, end, stay, "",
            "## Your robot and interface", robot, track, control, see, "",
