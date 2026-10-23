@@ -88,6 +88,24 @@ def size_text(n: int) -> str:
     return f"{n}B"
 
 
+
+LIST_SUMMARY_EVERY_S = 30.0      # a mid-match summary's percentiles are recomputed at most this often (its n is current)
+
+
+def summarize_list(v: list) -> dict:
+    """A mid-match final.json's stand-in for a per-request list of numbers (core: the reporter's cost): its length and
+    p50 / p99 / max (the graded final.json writes the list itself)."""
+    import numpy as np
+    n = len(v)
+    if not n:
+        return {"n": 0, "summary": True}
+    try:
+        x = np.asarray(v, dtype=float)
+    except (TypeError, ValueError):
+        return {"n": n, "summary": True}
+    return {"n": n, "p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
+            "max": round(float(x.max()), 4), "summary": True}
+
 class Later:
     """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
     function runs on copies taken under the lock (the reaction report over every command row, percentiles, the
@@ -586,8 +604,20 @@ class Service(Views, PhaseRules):
         self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
                             "proxy_error": any(v["proxy_error"].values())}
         sport = self.m.final_fields()
-        seats = {s: {k: (list(v) if isinstance(v, list) else v) for k, v in st.stats.items()}   # copies (the
-                 for s, st in self.seats.items()}                    # file is written after the lock is released)
+        # copies (the file is written after the lock is released). Mid-match (not graded; the realtime reporter's
+        # rewrite every second) each per-request list (act_s, obs_age_s, ...) is written as its summary
+        # (summarize_list): copying and serializing the whole lists every second grew with the match and held the GIL
+        # off the world thread (an 11 v 11 match: 24 ms at 1.56 MB). The graded final.json keeps the full lists.
+        now = time.monotonic()
+        cache = self.__dict__.setdefault("list_summaries", {})
+
+        def summary(s, k, v):                    # mid-match: recomputed at most every LIST_SUMMARY_EVERY_S
+            c = cache.get((s, k))
+            if c is None or now - c[0] >= LIST_SUMMARY_EVERY_S:
+                c = cache[(s, k)] = (now, summarize_list(v))
+            return dict(c[1], n=len(v))
+        seats = {s: {k: ((list(v) if graded else summary(s, k, v)) if isinstance(v, list) else v)
+                     for k, v in st.stats.items()} for s, st in self.seats.items()}
         for s, extra in (sport.pop("seats", None) or {}).items():
             seats.setdefault(s, {}).update(extra)
         final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
