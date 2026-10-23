@@ -18,9 +18,9 @@ the robot's body (contype 4) meets the ground, the stop board and the hammer's h
 the implement. The world only reports physical facts (the release state, the first contact, how far beyond the foul
 line the robot touched the ground and which part touched it there first, which part other than its feet touched the
 ground first, the body's sensors, what the event's rule on the throw watches: style.py; whether MuJoCo had to reset a
-blown-up model); the referee (venue.py, style.py) judges them. Every time limit, and the release's and the fall's time,
-runs on the trial's own clock (from the whistle, begin(); a stance does not reset it). A scripted athlete's trial and
-the offline search (optimize.py) run the same steps through throw().
+blown-up model; the robot's whole-body power, PowerMeter, if on); the referee (venue.py, style.py) judges them. Every
+time limit, and the release's and the fall's time, runs on the trial's own clock (from the whistle, begin(); a stance
+does not reset it). A scripted athlete's trial and the offline search (optimize.py) run the same steps through throw().
 """
 from __future__ import annotations
 
@@ -62,6 +62,41 @@ GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'        # the robot's body (
 # elliptic friction cones: the same trial in every direction (pyramidal ones favour the axes)
 OPTION = f'<option timestep="{DT}" integrator="implicitfast" cone="elliptic"/>'
 SEAT_MESHES = "bodies/unitree_g1/meshes"  # the seat's models load their meshes from its copy of the robot library
+POWER_CAP_KW = {"peak_10ms": 2.7, "sustained_1s": 1.0}   # the whole-body power cap of our robots (decided 2026-10-23,
+# the same in the five sports): PowerMeter's peak and sustained power. The scripted athletes' and the BOSS's techniques
+# keep under it (sports/_kit_offline/throwing/optimize.py Guard, boss.py table); a player's power is recorded only
+POWER_WINDOWS_S = {"peak_10ms": 0.01, "sustained_1s": 1.0}
+
+
+
+class PowerMeter:
+    """The robot's whole-body mechanical power over a trial (recorded only, never enforced): every physics step the
+    positive power P+ = sum over its motor joints of max(tau * qdot, 0), tau = the joint's actuator force
+    (qfrc_actuator: the servo's torque) and qdot its speed after the step (implicitfast: the step's work is
+    tau . qvel_new * dt); regenerative (negative) power is not counted. summary(): the largest mean of P+ over
+    POWER_WINDOWS_S (any window of physics steps in the trial; a trial shorter than a window: its mean), in kW."""
+
+    def __init__(self, vadr):
+        self.vadr = np.asarray(vadr)
+        self.n = {k: max(1, round(s / DT)) for k, s in POWER_WINDOWS_S.items()}
+        self.reset()
+
+    def reset(self) -> None:
+        self.p: list[float] = []
+
+    def update(self, d) -> None:
+        p = d.qfrc_actuator[self.vadr] * d.qvel[self.vadr]
+        self.p.append(float(p[p > 0.0].sum()))
+
+    def summary(self) -> dict:
+        """{peak_10ms, sustained_1s: the largest window mean of P+ in kW (3 decimals)}; 0 for a trial of no step."""
+        x = np.asarray(self.p)
+        c = np.concatenate([[0.0], np.cumsum(x)])
+        out = {}
+        for k, n in self.n.items():
+            n = min(n, len(x))
+            out[k + "_kw"] = round(float(((c[n:] - c[:-n]) / n).max()) / 1e3, 3) if n else 0.0
+        return out
 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
@@ -204,6 +239,8 @@ class World:
                             and (m.geom_contype[g] or m.geom_conaffinity[g])}
         self.feet = {g for g in self.robot_geoms if m.geom_contype[g] & 1}    # the feet's contact spheres
         self.on_step = None                                        # called after every physics step of a trial
+        self.power = None                                          # the robot's PowerMeter, if on (opt-in: a sport's
+                                                                   # ThrowEvent.power_cap; the offline search's guard)
         warn = BODY.decl["self_collision"].get("warn_force_n")
         self.monitors = {"robot": self.rig.selfcol, "implement": SC.Monitor(m, HELD, warn)}   # recorded only
         self.ready = self.stand()
@@ -284,6 +321,8 @@ class World:
         self.gains = (READY_GAINS[0].copy(), READY_GAINS[1].copy())
         for mon in self.monitors.values():                         # the trial's own self-collision record
             mon.reset()
+        if self.power is not None:                                 # and power record
+            self.power.reset()
         self.moved = False
         self.release_k = self.landed_k = None                      # physics steps (self.k) from the whistle
         self.out = {"release": None, "landing": None, "overstep": -math.inf, "out": None, "fell": None,
@@ -408,6 +447,8 @@ class World:
             mujoco.mj_step(m, d)
             for mon in self.monitors.values():       # the Arbiter does not feed the rig's monitor (main 81922dd; once
                 mon.update(d)                        # PR #78 is in, it does: then only the implement's one here)
+            if self.power is not None:
+                self.power.update(d)
             self.k += 1
             if any(d.warning[w].number for w in BLOWUP):          # MuJoCo reset the blown-up model
                 out["unstable"] = True

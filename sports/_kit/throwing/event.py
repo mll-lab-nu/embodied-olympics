@@ -107,6 +107,9 @@ class ThrowEvent:
                                       # (sports/javelin/boss.py, private_official), the plugin's lazy import
     scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
                                       # set from sport.toml [observation] scene (sport.ThrowSport); visual only
+    power_cap: dict | None = None     # {peak_10ms, sustained_1s} kW (world.POWER_CAP_KW), opt-in (the plugin, from
+                                      # sport.toml): the robot's whole-body power metered in each player's trials
+                                      # (world.PowerMeter) and recorded with the cap (final.json power), not enforced
     robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
                                       # [observation] robot_cameras, each {camera = a camera of the robot library's
                                       # model, name, width, height}; set by sport.ThrowSport); none by default
