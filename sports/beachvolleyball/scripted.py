@@ -55,7 +55,8 @@ from tactics import COLS, Flight
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
 RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
-                               # stands still (the runner keeps stepping and swaying, 5-14 deg: its tosses scatter)
+                               # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
+                               # 0 of 4 services legal, 7 of 8 on FALCON)
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
                                # of wall time at x20 for its plans, measured: Team.timing)
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
@@ -63,10 +64,10 @@ SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PR
 
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse. legs: each
-# level's walker (World.give; the user's decision of 10-22): L1 FALCON on the legs only (the players' tool), L2 and L3
-# the platform's runner (runner/).
+# level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
+# the players; the server on SERVE_LEGS while it serves).
 LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.6, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "falcon_legs"},
+              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner"},
           2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (3.6, 5.6),
               "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner"},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (3.6, 5.6),
