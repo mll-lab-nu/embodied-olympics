@@ -2,18 +2,18 @@
 
 ## Goal
 You control five robots, each a legged humanoid (Unitree G1, 29 DOF), from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
-The winner: more runs; level after the extra innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws.
+The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws.
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
-- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
-- Reviews: after every scoring unit, the world freezes for up to 600 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
+- Play: the world runs on its own clock at 1/5 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
+- Reviews: after every scoring unit, the world freezes for up to 120 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`align`, `batch`, `drop_bat`, `joints`, `plan`, `release`, `walk`, `walk_plan`). Provided toolkit: the joint interface, robot model batter, robot model fielder, an inverse-kinematics library, robot sim, sim robots, bodies package, bodies limits, bodies servo, bodies selfcollision, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy config, unitree policy license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`align`, `batch`, `drop_bat`, `joints`, `plan`, `release`, `walk`, `walk_plan`). Provided toolkit: the joint interface, robot model batter, robot model fielder, an inverse-kinematics library, robot sim, sim robots, bodies package, bodies limits, bodies servo, bodies selfcollision, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
 - Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
 - What you see: three cameras (`b1`, `broadcast`, `centrefield`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
@@ -26,7 +26,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
 
 ## Rules
-- Winner: more runs; level after the extra innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game.
+- Winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game.
 - The pitcher has 15 s from its placing to release the ball with the bases empty, 18 s with a runner on base (the 2026 pitch timer), else a ball; a pitch released with the pitcher's pelvis more than 0.6 m from the rubber is a ball (an illegal pitch; no balks, rules.py D12: Little League Majors' sources conflict and the G1 makes no deceptive motions)
 - Full rules and every deviation from the MLB Official Baseball Rules (OBR): `game rules`.
 

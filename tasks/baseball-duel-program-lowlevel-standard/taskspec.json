@@ -66,7 +66,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 600.0
+  "window_s": 120.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -244,14 +244,14 @@
  "sport": "baseball",
  "task_key": "baseball-duel-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 1144.0,
+  "max_unit_sim_s": 286.0,
+  "max_units": 4,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-3+core-0.4",
-   "text": "The winner: more runs; level after the extra innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
+   "ref": "baseball/duel@baseball-g1-4+core-0.4",
+   "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 8000.2
  },
  "timing": {
   "clock_s": null,
@@ -260,14 +260,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.05,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 5.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 8401.0
  },
  "title": "Robot baseball · Duel · Engineer",
  "tools": {

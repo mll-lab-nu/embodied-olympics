@@ -70,6 +70,9 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
     3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
         "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True},
 }
+RUNNER_POLICY = "runner.runner"                 # the scripted team's running policy: the module with Runner and install
+                                                # (runner/runner.py: v1, beach volleyball's; v2 replaces it here, its
+                                                # caps below re-measured)
 RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
 # the legs by level (the user's decision 2026-10-22): the platform's runner (runner/runner.py, beach volleyball's) at
 # these caps, forward and sideways (m/s), turning (rad/s); level 4 for the strongest level (BOSS) to come
@@ -92,9 +95,10 @@ def runner_legs(level: int) -> tuple:
                "min_speed_m_s": 0.3, "min_turn_rad_s": min(0.9, turn), "heading_gain_1_s": 3.0, "lag": RUNNER_LAG}
 
     def install(arb):
-        from runner.runner import Runner, install as put
-        put(arb, Runner(), cap=cap, accel=RUNNER_ACCEL)
-    return f"runner-L{level}", install, walking
+        import importlib
+        mod = importlib.import_module(RUNNER_POLICY)
+        mod.install(arb, mod.Runner(), cap=cap, accel=RUNNER_ACCEL)
+    return f"{RUNNER_POLICY}-L{level}", install, walking
 
 
 class Team:
