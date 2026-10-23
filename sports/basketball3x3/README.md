@@ -1,13 +1,40 @@
 # basketball3x3 (Engineer track)
 
-FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`), one coding agent
-per robot (the `team` format: seats A1-A3 against B1-B3, teammates talk only through the core's team channel). One
-track is published, the **Engineer track** with **open robot control** (`[modes.low] official = "open"`, low-9): every
+FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`). The official
+formats are the coach formats (the owner, 2026-10-22): `match` (one seat commands team A's three robots against the
+platform's scripted team, levels 1-3) and `duel` (two such seats); `team` (one coding agent per robot, seats A1-A3
+against B1-B3, teammates talk only through the core's team channel) is a preview. One track is published, the **Engineer track** with **open robot control** (`[modes.low] official = "open"`, low-9): every
 joint of a player's robot, legs included, through the robot library's open-control arbiter with the real limits;
 FALCON's released walking policy is an optional walking service whose use is recorded; a public toolkit (the robot
 library itself, an IK library, a practice simulator). No skill is given. A throw of the player's own
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
+
+## Formats, termination and the safe action (low-9)
+
+* **Coach formats** (`[formats.match]`, `[formats.duel]`): a coach seat commands its team's three robots; every act
+  names its robot (`"entity": "1" | "2" | "3"`, `"robot"` as an alias; the core keeps one act in flight per robot and
+  takes batches); its observation holds each robot's own state (`robots`) and its image one head-camera tile per
+  robot (`head1`-`head3`, `[observation] columns = 3`). One review per side; the platform side has none. Tests E22.
+* **The scripted team** (`coach.py`, private; format `match`, the side `opponent`, team B): each of its robots is
+  played by its own player on what a team-format seat of that robot gets and that robot's head camera, through the
+  entrant's action layer. It plans off the world thread (`Match.platform_commands`: snapshots handed to its own
+  process, `python3 coach.py peer`), every 5 world steps; its commands take effect D + 3 steps after their snapshot
+  and are recorded, so a replay applies them without planning (E23). The levels are **placeholders** of 2026-10-22:
+  L1 `shootnow` (the holder shoots at once, the others stand), L2 `reflex` (L1, the others chase a ball they see), L3
+  the camera reference team; default level 2 when `RO_LEVEL` is empty.
+* **The reference on a coach seat**: `builtin_players.Reference` given a coach seat's /spec is a `CoachReference` (a
+  Reference per robot on its part of the observation and its tile; one act per call: the holder first, then the robot
+  that has waited longest), so every entry naming `builtin_players:Reference` plays every format.
+* **Termination** (D23, `[termination]` max_units 41, max_unit_sim_s 480, max_sim_s 480): at most 40 reviewed
+  stoppages (reviews of 120 s); every later stoppage restarts at once inside its world step (its check ball, the ball
+  to the team its rule names; events `stoppage`, `restart`; referee `reviews_left`); the match ends at 480 s of world
+  time (referee `world_time_left_s`): more points wins, if level the seeded coin toss. Worst case 1800 + 41 x 120 +
+  480 x 10 = 11,520 s of wall time. Tests E20.
+* **The safe action** (`[safe_action.engineer]`, `plugin.SILENCE_S`): a seat silent for 2 s of world time has each
+  robot finish the rows of its legs and waist (a plan's or a joints command's) and then stand on the walker (walk 0;
+  the waist and the arms hold their targets, the hands are kept); a side that leaves stands at once
+  (`Match.failsafe` park), never zero torque. Tests E21.
 
 ## The robot and its control (B0: the real limits)
 
@@ -78,7 +105,7 @@ separately, never scored.
   the hand reaches 0.12 m; whole-body plans that bend lower fall), so a loose ball below 0.40 m for 1 s is a held
   ball, the defence's.
 
-## The joint interface (per robot)
+## The joint interface (per robot; a coach seat's act names its robot, `entity`)
 
 `joints {q, walk, qd, tau, kp, kd, grip}` (OpenArbiter.command: 29 targets or the 17 of the waist and arms, one row or
 up to 300, saturated and counted) | `walk {v}` (FALCON, optional) | `plan {groups, q, qd, tau, kp, kd, grip}` (rows of
@@ -151,6 +178,14 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
 
 ## Known issues
 
+* **The scripted team's levels are placeholders** (coach.py, 2026-10-22), not calibrated against the entrant's oracle;
+  their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency) and act D + 3 steps after
+  it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
+  `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
+* **The reference's throw on low-9 is less accurate in matches** than on low-8 (reference vs reference, seeds 3-8:
+  field goals 57/150 = 38 % against 51/91 = 56 %; undefended check-ball shots 7/12 against 9/12; the throw starts at
+  the placement, and the library walker's heading hold is weaker). Not tuned: the court changes in a later revision,
+  which rebuilds the throw.
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
   interface (open control, the library's walker) and has not been screened again.
