@@ -343,8 +343,22 @@ def test_exploit_no_draw():
 def test_exploit_toolkit_is_the_manifest():
     from skilleval import declare, toolkit
 
-    assert toolkit.problems(HERE / "seat" / "toolkit.toml", "basketball3x3", "low") == []
+    import bodies
+
+    man = HERE / "seat" / "toolkit.toml"
+    probs = toolkit.problems(man, "basketball3x3", "low")
     rows = declare.check("basketball3x3", DECL, HERE)
+    if not (HERE.parents[1] / "bodies").is_dir():  # the sport's image (/srv/sport): the robot library the seat gets
+        lib = Path(bodies.__file__).resolve().parent  # ("../../bodies/...") is the simulator's own, /srv/bodies
+        lib_missing = set()
+        for t in toolkit.load(man)["tools"]:
+            src = str(t.get("source", ""))
+            if src.startswith("../../bodies/"):
+                assert toolkit.digest(lib / src[len("../../bodies/") :]) == t["sha256"], t["name"]
+                lib_missing.add(f"tool {t['name']}: source {src} missing")
+        probs = [p for p in probs if p not in lib_missing]
+        rows = [r for r in rows if not (r[0].startswith("toolkit manifest") and set(r[2].split("; ")) <= lib_missing)]
+    assert probs == [], probs
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     for f in ("g1_practice.py", "kinematics.py"):
         # module-level imports: nothing of the sport's simulator (the practice simulator runs the robot library
