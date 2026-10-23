@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:eaf20a8570719e3d0e6003c0c2623db6e065b1b402ed1ef074315cceee73f129",
+ "source": "sha256:1f46afd95b8699f08b74cf78206c19496ee183dc51bff757d48a9807107a7cd7",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-15",
+   "revision": "javelin-16",
    "seats": {
     "A": {
      "actions": [
@@ -55,6 +55,7 @@
       "arc_radius_m",
       "body",
       "cameras",
+      "fall_rule",
       "field",
       "field_levels",
       "flight",
@@ -66,6 +67,8 @@
       "measuring",
       "plan",
       "play",
+      "power",
+      "power_cap_kw",
       "practice",
       "protocol",
       "reference_m",
