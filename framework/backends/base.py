@@ -552,9 +552,18 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     credential paths and without what the harness reinstalls (skip: its program, package caches), size-capped, into
     the content-addressed store; carry/<seat>.out.json and the manifest as evidence. Shared by ComposeBackend and
     HarborBackend."""
+    return snapshot_streams(plan, events, seat, container_streams(cid, include), include, exclude, home, run_dir,
+                            skip=skip)
+
+
+def snapshot_streams(plan: Plan, events: EventLog, seat: str, streams: list, include: list, exclude: list, home: str,
+                     run_dir: Path, skip: list | None = None) -> dict:
+    """snapshot_seat from the seat's root streams [(seat path, tar bytes or binary file of `docker cp <path> -`)]
+    however the backend read them (ApptainerBackend: packed on the node, framework/backends/apptainer_node/
+    carry_node.py)."""
     from framework.run import carry  # noqa: PLC0415
     tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
-    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
+    man = carry.build(streams, exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
     plan.snapshot_store.put(tmp, man, plan.run_id, seat)        # taken over the cap too (kept, never carried)
