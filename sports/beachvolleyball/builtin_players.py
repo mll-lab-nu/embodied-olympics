@@ -216,6 +216,11 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
     """The walking policy's commands for the next `steps` control steps of a walk with `nav` from `state` (x, y, yaw,
     vx, vy, walk), the robot moving as the lag model says (nav.lag; sideways it reaches vy_gain of the command): a
     prediction for planning, `nav` itself untouched."""
+    return predict(nav, state, steps)[0]
+
+
+def predict(nav: Navigator, state: dict, steps: int):
+    """(rows, the robot's (x, y) at their end)."""
     nav, w, lag = nav.twin(), nav.w, nav.lag
     p, h = np.array([state["x"], state["y"]], float), float(state["yaw"])
     act = rz(-h) @ np.array([state["vx"], state["vy"]], float)        # the robot's velocity, its frame
@@ -230,7 +235,7 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
                               (b[1] - act[1]) / (lag[2] * RATE)])
         p = p + rz(h) @ act / RATE
         h += cmd[2] / RATE
-    return out
+    return out, p
 
 
 # ------------------------------------------------------------------------------------------------ copied from plan.py
