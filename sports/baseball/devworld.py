@@ -12,7 +12,7 @@ two sides and no scripted team, at the world seed 1 000 000 + S.
   you         your task's seat (format single: side A); scene {first: you | opponent} (self: A | B): who bats first
               (the visitors), default you (self: A)
   /set        between pitches (the stage `ready`): {situation?, pitch?}
-              situation  {batting: you | opponent, inning: 1-5, outs: 0-2, balls: 0-3, strikes: 0-2,
+              situation  {batting: you | opponent, inning: 1-2, outs: 0-2, balls: 0-3, strikes: 0-2,
                          bases: [first, second, third] (each true / false: a runner of the batting side there),
                          batter: b1-b5}: the game moved there, every robot placed again for a new pitch (the pitch
                          timer restarts; runs and hits unchanged; omitted fields keep their value)
@@ -132,7 +132,7 @@ def situation(m, seat, s) -> dict:
             g.on_field, g.play = [], g._new_play()
             g.batter = None
     if "inning" in s:
-        g.inning = _int(s["inning"], 1, g.innings + g.max_extra, "inning")
+        g.inning = _int(s["inning"], 1, g.innings, "inning")
     for k, hi in (("outs", 2), ("balls", 3), ("strikes", 2)):
         if k in s:
             setattr(g, k, _int(s[k], 0, hi, k))
