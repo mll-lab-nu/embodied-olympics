@@ -1231,7 +1231,9 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     "roll": dict(H=6.0, v_up=7.3, roll=("right", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
     "roll_left": dict(H=6.0, v_up=7.3, roll=("left", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
     "yaw180": dict(H=6.0, v_up=7.3, roll=None, yaw=1.2, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
-    "roll2": dict(H=9.0, v_up=12.0, roll=("right", 2.0, 1.8, 11.5), yaw=None, land=dict(sink=0.9, v_down=8.0, decel=6.0), t_air=4.0),
+    # roll2 (10-23 sweep, L2 seeds 1-2 x 32 plans): a lower, slower double roll lands some runs (up to 31.5 points);
+    # the former plan (H 9 m, v_up 12, 1.8 s, v_down 8) never landed (E 0, ~32 g). Not in the event plans.
+    "roll2": dict(H=7.0, v_up=10.5, roll=("right", 2.0, 2.0, 8.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=4.0),
 }
 S6 = dict(v0=4.0, v_to=15.0, a_burn=8.0, post_throttle=0.2, post_s=1.3, H=6.0, v_up=7.3, F_main=84e3)
 

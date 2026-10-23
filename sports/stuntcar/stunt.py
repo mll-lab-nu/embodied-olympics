@@ -45,7 +45,7 @@ import os
 import mujoco
 import numpy as np
 
-VERSION = "stuntcar/1.2"
+VERSION = "stuntcar/1.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DT = 0.01                    # control step (s)
 SUB = 10                     # physics substeps per control step (1 kHz)
@@ -605,23 +605,27 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
              dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
              jump_min_air_s=0.3, jump_min_rise_m=0.5,      # gen-2 flat formats (10-22): shorter / lower hops are no jump
-             # gen-2 trick show (provisional 10-22): the open, measured degree of difficulty (trick_difficulty)
-             rot_unit=0.6, rot_full_units=2, rot_tail=0.5, rot_max_units=6, rot_tol_deg=30.0,
-             air_from_s=1.5, air_per_s=0.2, air_knee_s=2.0, air_cap_s=4.0,              # A: max 0.6 (airtime >= 5.5 s)
-             height_from_m=3.0, height_per_m=0.3, height_knee_m=4.0, height_cap_m=6.0)  # H: max 1.5 (CG rise >= 9 m)
-# The trick show's degree of difficulty (gen-2, provisional 10-22; published in /spec scoring and RULES):
-#   D = 1.0 + row + sum over the body axes of V(n_axis) + A(airtime) + H(peak height)
+             # gen-2 trick show (Chi 10-23: harder tricks pay, height and airtime only enable them; modelled on the
+             # diving DD table, World Aquatics Competition Regulations Part Four, Appendix 8): trick_difficulty
+             rot_unit=dict(roll=0.8, pitch=1.0, yaw=0.4), rot_growth=0.25, rot_max_units=6, rot_tol_deg=30.0,
+             combo_per_axis=0.4,
+             air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
+             height_from_m=4.0, height_per_m=0.1, height_max=0.3)    # H: max 0.3 (CG rise >= 7 m)
+# The trick show's degree of difficulty (gen-2, 10-23; published in /spec scoring and RULES):
+#   D = 1.0 + row + sum over the body axes of V(n_axis) + combo + A(airtime) + H(peak height)
 #   n_axis = completed units of rotation about that body axis, measured as the integral of the body rate from lift-off
 #            to touchdown: full turns (360 deg) for roll and pitch, half turns (180 deg) for yaw; a unit counts when the
 #            total is within rot_tol_deg of the unit's multiple (else the completed units below it)
-#   V(n) = rot_unit x (min(n, 2) + rot_tail x (min(n, 6) - 2 if n > 2)): the first two units of an axis count fully,
-#          the next four at half value, nothing beyond six (diminishing returns: one element cannot be farmed)
-#   A(T) = 0.2 x S(T - 1.5 s; knee 2 s, cap 4 s), H(h) = 0.3 x S(h - 3 m; knee 4 m, cap 6 m) (h = the CG's rise), with
-#   S(x; k, c) = min(x, k) + 0.5 x (min(x, c) - k when x > k), x >= 0: full rate to the knee, half rate to the cap,
-#   then flat (10-22, Chi: higher caps; calibrated so the reference's boosted 66-77 m jump scores about a single roll's
-#   former ~20 points; no distance term)
+#   V(n) = u_axis x (n + rot_growth x n (n - 1) / 2), n <= 6: the k-th unit of an axis is worth u_axis x (1 + 0.25 (k - 1)),
+#          so every further unit is worth more than the one before (diving: the somersault value rises with every
+#          somersault, the twist value with every twist); u = 0.8 per full roll, 1.0 per full flip (pitch: the larger
+#          inertia, a blind landing), 0.4 per yaw half turn; nothing beyond six units of one axis (a guard)
+#   combo = 0.4 per rotation axis beyond the first with a completed unit (a roll + a flip, a roll + an air 180: the
+#          twisting somersault of diving, the off-axis spin of big air, gymnastics' connection value)
+#   A(T) = 0.1 per s of airtime above 2 s, at most 0.2; H(h) = 0.1 per m of CG rise above 4 m, at most 0.3 (10-23: the
+#          height and the airtime only make room for the rotation; a straight hop at any height stays the easiest jump)
 #   row = 0.1 per vehicle beyond two + 0.3 over a truck (every vehicle of the row must be cleared)
-# The trick's signature (for the best-two-different rule) = its rotation units with their directions, e.g.
+# The trick's signature (for the different-tricks rule) = its rotation units with their directions, e.g.
 # (("roll", -1, 1),) for one roll to the right; a jump without a completed unit is ("straight",).
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
@@ -646,10 +650,10 @@ def conditions(rng, level, fmt=None):
                 y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
 
 
-def _sat(x, knee, cap):
-    """Full rate to the knee, half rate from the knee to the cap, then flat (x < 0 counts 0)."""
-    x = max(float(x), 0.0)
-    return min(x, knee) + 0.5 * max(0.0, min(x, cap) - knee)
+def rotation_value(axis, n):
+    """V(n) of one body axis (see SCORE): u x (n + growth x n (n - 1) / 2) for n <= rot_max_units."""
+    n = min(max(int(n), 0), SCORE["rot_max_units"])
+    return SCORE["rot_unit"][axis] * (n + SCORE["rot_growth"] * n * (n - 1) / 2)
 
 
 def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
@@ -662,18 +666,15 @@ def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
         n = round(a / unit)
         if abs(a - n * unit) > sc["rot_tol_deg"]:
             n = int(a // unit)
-        if ax == "roll" or ax == "pitch":
-            n = int(n)
         units[ax] = int(n)
         if n > 0:
             sig.append((ax, 1 if rot_deg[k] > 0 else -1, int(n)))
-        full = min(n, sc["rot_full_units"])
-        tail = max(0, min(n, sc["rot_max_units"]) - sc["rot_full_units"])
-        terms[ax] = round(sc["rot_unit"] * (full + sc["rot_tail"] * tail), 4)
+        terms[ax] = round(rotation_value(ax, n), 4)
+    terms["combo"] = round(sc["combo_per_axis"] * max(0, sum(1 for ax in AXES if units[ax] > 0) - 1), 4)
     row = j["row"]
     terms["row"] = round(0.1 * max(0, len(row) - 2) + (sc["dd_truck"] if any(v["kind"] == "truck" for v in row) else 0.0), 4)
-    terms["airtime"] = round(sc["air_per_s"] * _sat(airtime_s - sc["air_from_s"], sc["air_knee_s"], sc["air_cap_s"]), 4)
-    terms["height"] = round(sc["height_per_m"] * _sat(rise_m - sc["height_from_m"], sc["height_knee_m"], sc["height_cap_m"]), 4)
+    terms["airtime"] = round(min(sc["air_max"], sc["air_per_s"] * max(0.0, float(airtime_s) - sc["air_from_s"])), 4)
+    terms["height"] = round(min(sc["height_max"], sc["height_per_m"] * max(0.0, float(rise_m) - sc["height_from_m"])), 4)
     D = 1.0 + sum(terms.values())
     return round(D, 4), terms, units, (tuple(sig) if sig else ("straight",))
 
@@ -1211,11 +1212,12 @@ class Event:
 
 
 TRICKOPEN_SIGNATURES = 3
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 50.0, "longjump": 55.0, "trickopen": 70.0}   # trick, longjump
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 40.0, "longjump": 55.0, "trickopen": 50.0}   # trick, longjump
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
-# (gen-2, provisional): from the reference program (builtin_players.FlatReference), L1-L3 x seeds 1-8: trick 22/24 events
-# >= 50 (medians 64.1 / 63.7 / 66.4, A/H of 10-22), longjump 24/24 >= 55 m (medians 70.2 / 76.1 / 70.2 m); sport.toml
+# (gen-2, provisional): from the reference program (builtin_players.FlatReference), scoring of 10-23, L1-L3 x seeds 1-20:
+# trickopen 58/60 events >= 50 (medians 59.2 / 61.8 / 66.1), trick 53/60 >= 40 (medians 45.3 / 47.3 / 48.6); longjump
+# 24/24 >= 55 m at L1-L3 x seeds 1-8 (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
 
 def public_spec(course):

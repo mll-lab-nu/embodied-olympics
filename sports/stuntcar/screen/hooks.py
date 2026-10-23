@@ -41,6 +41,7 @@ SENSITIVITY = {"A2": ["a2_e13", "a2_e16"], "A4": ["a4_c20", "a4_c40"], "B2": ["b
 CONTROLS = ["ref_oracle", "ref_p4", "low_ref"]
 PARAMS = {"ref_oracle": {"reveal_errors": 1}, "ref_p0": {"practice_runs": 0}, "ref_p4": {"practice_runs": 4}}
 ACTION_LEVELS = {"low_ref": "low", "low_nolat": "low", "low_nolead": "low", "flat_ref": "low", "reference_low": "low"}
+ACTION_LEVELS.update({f"flat_{p}": "low" for p in ("straight", "roll", "roll_left", "yaw180", "roll2")})   # one trick per run
 TRUTH: list = []
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs] + CONTROLS
 

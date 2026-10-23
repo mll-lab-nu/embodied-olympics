@@ -138,26 +138,36 @@ def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, l
 
 
 def test_exploit_trick_measured_and_diverse():
-    """E6: the trick show's difficulty is measured (completed units only, diminishing returns) and the total takes
+    """E6: the trick show's difficulty is measured (completed units only; every further unit of an axis is worth more,
+    up to six; a second axis adds a combination value; airtime and height add little: Chi 10-23) and the total takes
     the best run plus the best run of another signature."""
     ev = S.Event(3, 1, "trick")
     run = ev.run
     one = run.judge_jump(_flat_jump(ev, [-362.0, 1.0, 2.0]))
     part = run.judge_jump(_flat_jump(ev, [-300.0, 1.0, 2.0]))
     yaw = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 170.0]))
+    two = run.judge_jump(_flat_jump(ev, [720.0, 0.0, 0.0]))
+    flip = run.judge_jump(_flat_jump(ev, [0.0, -360.0, 0.0]))
+    combo = run.judge_jump(_flat_jump(ev, [360.0, 360.0, 0.0]))
     six = run.judge_jump(_flat_jump(ev, [6 * 360.0, 0.0, 0.0]))
     ten = run.judge_jump(_flat_jump(ev, [10 * 360.0, 0.0, 0.0]))
-    assert one["units"]["roll"] == 1 and one["trick"] == "roll_right_1" and one["dd_terms"]["roll"] == 0.6
+    assert one["units"]["roll"] == 1 and one["trick"] == "roll_right_1" and one["dd_terms"]["roll"] == 0.8
     assert part["units"]["roll"] == 0 and part["trick"] == "straight"          # 300 deg is no completed turn
-    assert yaw["units"]["yaw"] == 1 and yaw["dd_terms"]["yaw"] == 0.6           # an air 180 counts like one roll
-    assert six["dd_terms"]["roll"] == 0.6 * (2 + 0.5 * 4) and ten["dd_terms"]["roll"] == six["dd_terms"]["roll"]
+    assert yaw["units"]["yaw"] == 1 and yaw["dd_terms"]["yaw"] == 0.4           # an air 180: half a roll
+    assert two["dd_terms"]["roll"] == 1.8 and two["dd_terms"]["roll"] > 2 * one["dd_terms"]["roll"]   # rising, not halved
+    assert flip["dd_terms"]["pitch"] == 1.0 and flip["trick"] == "pitch_front_1"
+    assert combo["dd_terms"]["combo"] == 0.4 and one["dd_terms"]["combo"] == 0.0   # two axes in one jump
+    assert abs(combo["dd"] - (1.0 + 0.8 + 1.0 + 0.4 + combo["dd_terms"]["row"] + combo["dd_terms"]["airtime"]
+                              + combo["dd_terms"]["height"])) < 1e-6
+    assert abs(six["dd_terms"]["roll"] - 0.8 * (6 + 0.25 * 15)) < 1e-9 and ten["dd_terms"]["roll"] == six["dd_terms"]["roll"]
     assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-6
     big = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=20.0, rise=30.0))
-    assert big["dd_terms"]["airtime"] == 0.6 and big["dd_terms"]["height"] == 1.5     # A and H flatten at their caps
+    assert big["dd_terms"]["airtime"] == 0.2 and big["dd_terms"]["height"] == 0.3     # A and H flatten at their caps
+    assert big["dd"] < one["dd"] - 0.4      # a single roll at a modest height beats the highest straight hop clearly
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
     assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0             # no hard g line (Chi 10-22): it deducts
-    mid = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=3.5, rise=7.0))
-    assert abs(mid["dd_terms"]["airtime"] - 0.4) < 1e-9 and abs(mid["dd_terms"]["height"] - 1.2) < 1e-9   # the knees
+    mid = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=3.0, rise=6.0))
+    assert abs(mid["dd_terms"]["airtime"] - 0.1) < 1e-9 and abs(mid["dd_terms"]["height"] - 0.2) < 1e-9
     base = dict(run=0, practice=False, end="stopped", fail=None, execution=10.0, turns=0)
     ev.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=19.0, trick="roll_right_1"),
                   dict(base, run=5, points=12.0, trick="straight")]
