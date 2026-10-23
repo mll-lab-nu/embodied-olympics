@@ -360,7 +360,7 @@ class Partner:
         self.batted = None               # the batted ball: [(t, point)] estimates
         self.btrack = None
         self.swung = None                # (variant index, k0) of the swing sent
-        self.goals: dict = {}            # robot -> its walk goal sent
+        self.goals: dict = {}            # robot -> (x, y, what): where it walks (steer)
         self.chaser = None
         self.t_cross = None
         self.crossing = None
@@ -388,6 +388,7 @@ class Partner:
             rays = self.eyes.rays(view)
             self.see(g, robots, rays, t)
             cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else self.fielding(g, robots, k, t))
+            cmds += self.steer(robots)
         elif g.get("stage") == "ready":
             self.eyes.rays(view)                         # the fixed cameras' history (the static whites)
         cmds = [c for c in cmds if c is not None][:9]
@@ -620,11 +621,10 @@ class Partner:
                 goal = base
             elif live and (r.get("forced") or base == 0) and g.get("batted") != "caught" and base < 4:
                 goal = base + 1
-            if goal is None or self.goals.get(name) == goal:
+            if goal is None or self.goals.get(name, (None,))[-1] == goal:
                 continue
-            self.goals[name] = goal
             x, y = BASES[goal]
-            out.append({"type": "walk_plan", "entity": name, "goal": [x, y, self.SPEED]})
+            self.goals[name] = (x, y, goal)
         return out
 
     # ------------------------------------------------------------------ fielding
@@ -656,15 +656,33 @@ class Partner:
             dx, dy = rest[0] - st["x"], rest[1] - st["y"]
             dist = math.hypot(dx, dy)
             goal = (rest[0] - 0.45 * dx / max(dist, 1e-6), rest[1] - 0.45 * dy / max(dist, 1e-6))
-            old = self.goals.get(ch)
-            if dist > 0.5 and (old is None or math.hypot(goal[0] - old[0], goal[1] - old[1]) > 0.4):
-                self.goals[ch] = goal
-                out.append({"type": "walk_plan", "entity": ch, "goal": [goal[0], goal[1], self.SPEED],
-                            "face": math.atan2(dy, dx)})
+            if dist > 0.5:
+                self.goals[ch] = (goal[0], goal[1], "ball")
         if ch != "first" and "first" in fielders and "first" not in self.goals:
             x, y = BASES[1]
-            self.goals["first"] = (x, y)
-            out.append({"type": "walk_plan", "entity": "first", "goal": [x + 0.3, y + 0.3, self.SPEED]})
+            self.goals["first"] = (x + 0.4, y + 0.4, "cover")
+        return out
+
+    def steer(self, robots) -> list:
+        """Every robot with a goal walks there by the walking service's velocity command, steered each observation
+        (turn towards it, then straight on, slowing within a metre), and stops there."""
+        out = []
+        for name, (gx, gy, _) in list(self.goals.items()):
+            st = robots.get(name)
+            if st is None or st.get("fallen"):
+                continue
+            dx, dy = gx - st["x"], gy - st["y"]
+            dist = math.hypot(dx, dy)
+            if dist < 0.12:
+                if any(abs(x) > 1e-3 for x in st.get("walk") or [0.0]):
+                    out.append({"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]})
+                continue
+            err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
+            if abs(err) > 0.6:
+                v = [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
+            else:
+                v = [min(self.SPEED, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
+            out.append({"type": "walk", "entity": name, "v": [round(x, 3) for x in v]})
         return out
 
 
