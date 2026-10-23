@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:21d35c0416b08c398f97456f242d74c98cebd126eb4e096b139b3dd3aafd6fb4",
+ "source": "sha256:d8c8352d876785e61d0d6c838a5ba03cb85d7e4dd7cca48e70468ce7bd924b0c",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-team-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-8+core-0.2",
+   "revision": "basketball3x3-low-9+core-0.2",
    "seats": {
     "A1": {
      "actions": null,
@@ -41,6 +41,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -89,6 +90,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -137,6 +139,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -185,6 +188,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -233,6 +237,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
@@ -281,6 +286,7 @@
       "match",
       "mode",
       "observation",
+      "open_control",
       "play",
       "protocol",
       "revision",
