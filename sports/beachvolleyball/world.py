@@ -86,6 +86,46 @@ KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com",
                                                  # policy before the next step
 _SOLO = threading.local()                        # World.solo's single-robot world, one a thread (the seats of the team
                                                  # format prepare their swings at once)
+POWER_PEAK_W, POWER_SUSTAINED_W = 2700.0, 1000.0   # W: a whole robot's positive mechanical power, audited, not enforced
+POWER_WINDOW_S = 1.0                               # (the user's decision of 2026-10-22 for every G1 sport, as baseball's
+                                                   # robots.py): its 10 ms mean and its POWER_WINDOW_S moving mean
+
+
+class PowerMeter:
+    """Each robot's positive mechanical power, recorded only (final.json power): the sum over its 29 joints of
+    max(0, tau qd) after every physics step (tau the torque applied, after the motors' curves: the actuators' ctrl; qd
+    the joint's speed), its mean over each control step (the peak, and the steps above POWER_PEAK_W) and its moving
+    mean over the last POWER_WINDOW_S (the peak, and the windows above POWER_SUSTAINED_W: one ends at each control
+    step), each peak with its game time. Vector operations on the world thread (a few microseconds a physics step)."""
+
+    def __init__(self, arbs):
+        n = len(arbs)
+        self.aid, self.vadr = np.array([a.aid for a in arbs]), np.array([a.vadr for a in arbs])
+        self.acc, self.ring, self.j = np.zeros(n), np.zeros((n, round(POWER_WINDOW_S / DT))), 0
+        self.limit = np.array([[POWER_PEAK_W], [POWER_SUSTAINED_W]])
+        self.peak, self.peak_t = np.zeros((2, n)), np.zeros((2, n))   # rows: the 10 ms mean, the 1 s mean
+        self.over = np.zeros((2, n), int)
+
+    def add(self, d):
+        """After a physics step."""
+        self.acc += np.maximum(d.ctrl[self.aid] * d.qvel[self.vadr], 0.0).sum(axis=1)
+
+    def close(self, t: float):
+        """After a control step of SUB physics steps that ended at game time t."""
+        p, self.acc = self.acc / SUB, np.zeros_like(self.acc)
+        self.ring[:, self.j] = p
+        self.j = (self.j + 1) % self.ring.shape[1]
+        now = np.vstack([p, self.ring.mean(axis=1)])
+        up = now > self.peak
+        self.peak[up], self.peak_t[up] = now[up], t
+        self.over += now > self.limit
+
+    def record(self, i: int) -> dict:
+        """Robot i's: peak_w / sustained_w (W) at peak_t / sustained_t (s of game time), and over_peak (control steps
+        above POWER_PEAK_W) / over_sustained (1 s windows above POWER_SUSTAINED_W)."""
+        (pk, sus), (pt, st), (op, os_) = self.peak[:, i], self.peak_t[:, i], self.over[:, i]
+        return {"peak_w": round(float(pk), 1), "peak_t": round(float(pt), 2), "sustained_w": round(float(sus), 1),
+                "sustained_t": round(float(st), 2), "over_peak": int(op), "over_sustained": int(os_)}
 
 
 def arm_plan(arms_now, rows, speed) -> dict:
@@ -182,6 +222,7 @@ class World:
         self.placed = [0] * n                             # times each robot has been placed (a planner's cue)
         self.owner_logs = [[] for _ in range(n)]          # open robots: the arbiter's owner log before each placement
                                                           # (its reset starts a new one): the match's, for walker_usage
+        self.power = PowerMeter(self.arbs)                # the power audit (solo copies none)
         self.k = 0
 
     # ------------------------------------------------------------------ robots
@@ -410,6 +451,7 @@ class World:
         if key not in _SOLO.w:
             _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else (),
                                  players=())
+            _SOLO.w[key].power = None
             if self.walkers[i] != _SOLO.w[key].walkers[0]:
                 _SOLO.w[key].give(0, self.walkers[i])
         w, d = _SOLO.w[key], self.data
@@ -473,7 +515,7 @@ class World:
     # ------------------------------------------------------------------ one control step
     def step(self) -> list[dict]:
         """Advance one control step; the events of the ball and the net."""
-        d, events = self.data, []
+        d, events, pm = self.data, [], self.power
         for i, arb in enumerate(self.arbs):
             for c in self.waiting[i].due(self.k):             # the commands whose step has come
                 self.refused[i] = self.take(i, c)
@@ -493,9 +535,13 @@ class World:
             for arb in self.arbs:
                 arb.apply(d, sub)
             mujoco.mj_step(self.model, d)
+            if pm is not None:
+                pm.add(d)
             self.self_contacts()
             events += self.net_touches()
             events += self.ball_step()
+        if pm is not None:
+            pm.close(float(d.time))
         self.k += 1
         d.mocap_pos[self.ball_mocap] = self.ball.p
         return events

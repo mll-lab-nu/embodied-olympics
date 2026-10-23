@@ -9,6 +9,14 @@ step 2). Over the goldens' replays (golden/*/episode.jsonl.gz, in this process):
                                        against the joint's speed and torque limits
     python3 audit.py ball              the ball's speed right after each touch, by the part that played it
 
+and over new low-level matches (the Engineer release's audit, docs/screening/beachvolleyball.md):
+
+    python3 audit.py matches LEVEL SEED...   the low level's oracle (builtin_players.OpenReference seeing the true
+                                       ball and wind, nothing rendered) against the scripted pair at LEVEL (1-3; 4 the
+                                       BOSS) in this process, every robot audited (Probe): one JSON line a match
+    python3 audit.py summary FILE...   those lines per role (the oracle, the level) against the limits (LIMITS): a
+                                       Markdown table, a flag (!) on every number over its limit
+
 Run in the sport's directory with the repository on the path; prints one JSON report."""
 from __future__ import annotations
 
@@ -23,6 +31,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
+import impact  # noqa: E402
 import robot as RB  # noqa: E402
 import world as W  # noqa: E402
 from core.episode import load_plugin, replay  # noqa: E402
@@ -185,8 +194,274 @@ def ball() -> dict:
         v, 90)), 2), "max_m_s": round(float(np.max(v)), 2)} for part, v in speeds.items()}
 
 
+SELF_N = 500.0                  # N: a self-collision event whose 10 ms mean force is above this is counted
+CONTACT_S = 0.01                # s: a ball's contact time, to turn a stop's impulse into a torque (an estimate: a
+                                # volleyball on a hand 10-20 ms; the shorter, the larger the torque)
+LIMITS = {"peak_w": W.POWER_PEAK_W, "sustained_w": W.POWER_SUSTAINED_W, "self_over": 0, "stop_over": 0,
+          "ball_stop_over": 0, "speed_share": 0.0, "foot_bw": 3.0}   # foot_bw: no published limit; a human runner's
+                                                                       # 2-3 body weights as the reference
+LIMIT_JOINT = mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT
+
+
+class Probe:
+    """Every robot of a match audited at every physics step (the world's own records left as they are): self-collision
+    events above SELF_N (its own Monitor per robot: a platform robot's rig is new at each change of walker), the joint
+    stops (MuJoCo's limit force against the motor's effort: events above it, the peak share), the ball's impulses
+    carried by locked stops (impact.effective_mass; the impulse over CONTACT_S against the effort), joint speeds over
+    the limit (the share of steps), the feet's ground force (body weights), falls, and the steps with a torque cut by
+    the motors' curves or efforts (legs, waist, arms: the walking policies' and the arm plans' demand)."""
+
+    def __init__(self, match):
+        from bodies import selfcollision as SC
+        from bodies import servo as SV
+        self.W = Wd = match.W
+        m, n = Wd.model, Wd.n
+        self.mons = [SC.Monitor(m, a.rig.selfcol.tag, SELF_N) for a in Wd.arbs]
+        self.vadr = np.array([a.vadr for a in Wd.arbs])
+        self.speed = np.array([a.speed for a in Wd.arbs])
+        self.effort = np.array([a.tau_max for a in Wd.arbs])
+        self.names = list(RB.JOINTS)
+        self.jmap = np.full(m.njnt, -1)                  # joint id -> robot x 29 + its index
+        for i, a in enumerate(Wd.arbs):
+            self.jmap[m.dof_jntid[a.vadr]] = i * 29 + np.arange(29)
+        self.floor = m.geom("floor").id
+        self.foot = np.full(m.ngeom, -1)                 # geom -> robot x 2 + foot (0 left, 1 right)
+        for g, i in Wd.owner.items():
+            name = m.body(m.geom_bodyid[g]).name
+            if name.endswith("ankle_roll_link"):
+                self.foot[g] = 2 * i + (0 if "left" in name else 1)
+        self.bw = float(m.body_subtreemass[Wd.pelvis[0]]) * 9.81
+        self.aid0 = {int(a.aid[0]): i for i, a in enumerate(Wd.arbs)}
+        self.steps = 0
+        self.stop_on, self.stop_n, self.stop_peak = (np.zeros((n, 29), bool), np.zeros((n, 29), int), np.zeros((n, 29)))
+        self.ball_n, self.ball_peak, self.ball_over = np.zeros(n, int), np.zeros((n, 29)), np.zeros(n, int)
+        self.fast, self.speed_peak = np.zeros(n, int), np.zeros((n, 29))
+        self.foot_peak, self.feet_peak = np.zeros(2 * n), np.zeros(n)
+        self.down, self.falls = [False] * n, np.zeros(n, int)
+        self.clip = np.zeros((n, 3), int)
+        self._f = np.zeros(6)
+        sc, contact, step, write = Wd.self_contacts, Wd.contact, match.step, SV.Actuators.write
+
+        def physics():
+            sc()
+            self.physics_step()
+        Wd.self_contacts = physics
+
+        def ball_contact(g, hit, e):
+            v0 = Wd.ball.v.copy()
+            ok = contact(g, hit, e)
+            if ok:
+                self.ball_stops(g, hit, float(Wd.ball.m * (Wd.ball.v - v0) @ hit[1]))
+            return ok
+        Wd.contact = ball_contact
+
+        def control_step():
+            out = step()
+            for i in range(n):
+                f = Wd.fallen(i)
+                self.falls[i] += f and not self.down[i]
+                self.down[i] = f
+            return out
+        match.step = control_step
+
+        def written(act, d, tau):
+            t = write(act, d, tau)
+            i = self.aid0.get(int(act.aid[0])) if d is Wd.data else None     # (not a preview's world)
+            if i is not None:
+                cut = np.abs(t) < np.abs(np.asarray(tau, float)) - 1e-9
+                self.clip[i] += (cut[:12].any(), cut[12:15].any(), cut[15:].any())
+            return t
+        SV.Actuators.write = written
+        self.restore = lambda: setattr(SV.Actuators, "write", write)
+
+    def physics_step(self):
+        Wd, d = self.W, self.W.data
+        self.steps += 1
+        for mon in self.mons:
+            mon.update(d)
+        qd = np.abs(d.qvel[self.vadr])
+        over = qd > self.speed
+        self.fast += over.any(axis=1)
+        self.speed_peak = np.maximum(self.speed_peak, qd / self.speed)
+        k = d.efc_type[:d.nefc] == LIMIT_JOINT
+        on = np.zeros_like(self.stop_on)
+        for j, f in zip(self.jmap[d.efc_id[:d.nefc][k]], np.abs(d.efc_force[:d.nefc][k])):
+            if j >= 0:
+                i, c = divmod(int(j), 29)
+                share = f / self.effort[i, c]
+                self.stop_peak[i, c] = max(self.stop_peak[i, c], share)
+                on[i, c] = share > 1.0
+        self.stop_n += on & ~self.stop_on
+        self.stop_on = on
+        g = d.contact.geom[:d.ncon]
+        feet = np.zeros(len(self.foot_peak))
+        for c in np.flatnonzero((g == self.floor).any(axis=1)):
+            ft = self.foot[g[c, 0] + g[c, 1] - self.floor]
+            if ft >= 0:
+                mujoco.mj_contactForce(Wd.model, d, int(c), self._f)
+                feet[ft] += abs(self._f[0])
+        self.foot_peak = np.maximum(self.foot_peak, feet / self.bw)
+        self.feet_peak = np.maximum(self.feet_peak, feet.reshape(-1, 2).sum(axis=1) / self.bw)
+
+    def ball_stops(self, g, hit, P):
+        """The impulse each locked stop carried in this contact (P: the ball's impulse along n, N s): with the reaction
+        -P J^T n and the locked joints' velocities kept, a stop's impulse is P (J_l^T n - M_lf M_ff^-1 J_f^T n)."""
+        Wd = self.W
+        m, d, i = Wd.model, Wd.data, Wd.owner[g]
+        _, n, point = hit
+        body = m.geom_bodyid[g]
+        jac, M = np.zeros((3, m.nv)), np.zeros((m.nv, m.nv))
+        mujoco.mj_jac(m, d, jac, None, np.asarray(point, float), int(body))
+        mujoco.mj_fullM(m, M, d.qM)
+        jn = jac.T @ np.asarray(n, float)
+        free, locked = list(Wd.dofs[i]), []
+        while True:                                       # (impact.effective_mass's rounds)
+            dq = np.linalg.solve(M[np.ix_(free, free)], jn[free])
+            react = dict(zip(free, -dq))
+            push = [a for a, adr, lo, hi in Wd.stops[i] if a in react and (
+                d.qpos[adr] >= hi - impact.STOP_TOL and react[a] > 0 or d.qpos[adr] <= lo + impact.STOP_TOL and
+                react[a] < 0)]
+            if not push:
+                break
+            locked += push
+            free = [a for a in free if a not in push]
+        if not locked:
+            return
+        lam = np.abs(P * (jn[locked] - M[np.ix_(locked, free)] @ dq))
+        col = {int(a): c for c, a in enumerate(self.vadr[i])}
+        self.ball_n[i] += 1
+        over = False
+        for a, x in zip(locked, lam):
+            c = col[int(a)]
+            share = x / CONTACT_S / self.effort[i, c]
+            self.ball_peak[i, c] = max(self.ball_peak[i, c], share)
+            over |= share > 1.0
+        self.ball_over[i] += over
+
+    def report(self, final: dict) -> list[dict]:
+        """Per robot (its side and entity, as final.json power)."""
+        out, Wd = [], self.W
+        sides = final["power"]["sides"]
+        ents = [(s, e) for s in sides for e in sides[s]]
+        top = lambda row: (self.names[int(np.argmax(row))], round(float(np.max(row)), 3))
+        for i in range(Wd.n):
+            side, ent = ents[i]
+            s = self.mons[i].summary()
+            out.append({"side": side, "entity": ent, "power": sides[side][ent],
+                        "self": {"over": s["warnings"], "peak_n": s["peak_force_n"],
+                                 "peak_10ms_n": s["peak_force_10ms_n"]},
+                        "stops": {"over": int(self.stop_n[i].sum()), "peak": top(self.stop_peak[i]),
+                                  "over_by_joint": {self.names[c]: int(x) for c, x in enumerate(self.stop_n[i]) if x}},
+                        "ball_stops": {"contacts": int(self.ball_n[i]), "over": int(self.ball_over[i]),
+                                       "peak": top(self.ball_peak[i])},
+                        "speed": {"share": round(float(self.fast[i] / max(self.steps, 1)), 5),
+                                  "peak": top(self.speed_peak[i])},
+                        "feet": {"foot_bw": round(float(self.foot_peak[2 * i:2 * i + 2].max()), 2),
+                                 "both_bw": round(float(self.feet_peak[i]), 2)},
+                        "falls": int(self.falls[i]),
+                        "clip": dict(zip(("legs", "waist", "arms"),
+                                         (round(float(x / max(self.steps, 1)), 4) for x in self.clip[i])))})
+        return out
+
+
+def match_audit(level: int, seed: int) -> dict:
+    """One single-format low-level match, the oracle against LEVEL, audited (Probe)."""
+    import time
+    import builtin_players as bp
+    import fast
+    from core import local
+    from core.sport import MatchConfig
+    plugin = str(HERE / "plugin.py")
+    sport = load_plugin(plugin)
+    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+                      action_level="low", level=level)
+    built, build = [], sport.build
+
+    def probed(c):
+        m = build(c)
+        built.append((m, Probe(m)))
+        return m
+    sport.build = probed
+    player = fast.truth(bp.OpenReference)(local.seat_spec(sport, cfg, "A", plugin=plugin), "A", seed)
+    player.world = lambda: built[-1][0].W
+    t0 = time.time()
+    try:
+        r = local.play(sport, cfg, {"A": player}, plugin=plugin, render=False)
+    finally:
+        for _, p in built:
+            p.restore()
+    m, probe = built[-1]
+    return {"level": level, "seed": seed, "winner": r["winner"], "score": [m.score["A"], m.score["scripted"]],
+            "steps": m.k, "wall_s": round(time.time() - t0, 1), "robots": probe.report(m.final_fields())}
+
+
+def summary(paths) -> str:
+    """The match lines per role (the oracle; L1-L3, BOSS) as a Markdown table: the worst match's peaks, the counts
+    summed, the shares over all steps; ! on a number over LIMITS."""
+    rows: dict = {}
+    for p in paths:
+        for line in Path(p).read_text().splitlines():
+            if not line.startswith("{"):
+                continue
+            r = json.loads(line)
+            for rb in r["robots"]:
+                role = "oracle" if rb["side"] == "A" else ("BOSS" if r["level"] == 4 else f"L{r['level']}")
+                a = rows.setdefault(role, {"matches": set(), "robots": 0, "peak_w": 0.0, "peak_t": None,
+                                           "sustained_w": 0.0, "over_peak": 0, "over_sustained": 0, "self_over": 0,
+                                           "self_peak": 0.0, "stop_over": 0, "stop_peak": (None, 0.0),
+                                           "ball_stop_over": 0, "ball_contacts": 0, "ball_peak": (None, 0.0),
+                                           "speed": [], "speed_peak": (None, 0.0), "foot_bw": 0.0, "falls": 0,
+                                           "clip_legs": [], "clip_arms": []})
+                a["matches"].add((r["level"], r["seed"]))
+                a["robots"] += 1
+                pw = rb["power"]
+                if pw["peak_w"] > a["peak_w"]:
+                    a["peak_w"], a["peak_t"] = pw["peak_w"], (r["level"], r["seed"], pw["peak_t"])
+                a["sustained_w"] = max(a["sustained_w"], pw["sustained_w"])
+                a["over_peak"] += pw["over_peak"]
+                a["over_sustained"] += pw["over_sustained"]
+                a["self_over"] += rb["self"]["over"]
+                a["self_peak"] = max(a["self_peak"], rb["self"]["peak_10ms_n"])
+                a["stop_over"] += rb["stops"]["over"]
+                a["stop_peak"] = max(a["stop_peak"], tuple(rb["stops"]["peak"]), key=lambda x: x[1])
+                a["ball_stop_over"] += rb["ball_stops"]["over"]
+                a["ball_contacts"] += rb["ball_stops"]["contacts"]
+                a["ball_peak"] = max(a["ball_peak"], tuple(rb["ball_stops"]["peak"]), key=lambda x: x[1])
+                a["speed"].append(rb["speed"]["share"])
+                a["speed_peak"] = max(a["speed_peak"], tuple(rb["speed"]["peak"]), key=lambda x: x[1])
+                a["foot_bw"] = max(a["foot_bw"], rb["feet"]["foot_bw"])
+                a["falls"] += rb["falls"]
+                a["clip_legs"].append(rb["clip"]["legs"])
+                a["clip_arms"].append(rb["clip"]["arms"])
+    flag = lambda v, key: f"{v} !" if v > LIMITS[key] else f"{v}"
+    head = ("| role | matches | power peak 10 ms (W) | windows > 2.7 kW | power peak 1 s (W) | windows > 1 kW | "
+            "self > 500 N (peak 10 ms N) | stop torque > effort (peak share) | ball on a stop > effort (contacts; "
+            "peak share) | speed over limit (steps; peak share) | foot peak (BW) | falls | torque cut legs / arms "
+            "(steps) |")
+    out = [head, "|" + "---|" * (head.count("|") - 1)]
+    for role in sorted(rows, key=lambda k: (k != "oracle", k)):
+        a = rows[role]
+        sp = float(np.mean(a["speed"]))
+        out.append(f"| {role} | {len(a['matches'])} | {flag(a['peak_w'], 'peak_w')} | {a['over_peak']} | "
+                   f"{flag(a['sustained_w'], 'sustained_w')} | {a['over_sustained']} | "
+                   f"{flag(a['self_over'], 'self_over')} ({a['self_peak']:.0f}) | "
+                   f"{flag(a['stop_over'], 'stop_over')} ({a['stop_peak'][0]} {a['stop_peak'][1]:.2f}) | "
+                   f"{flag(a['ball_stop_over'], 'ball_stop_over')} ({a['ball_contacts']}; {a['ball_peak'][0]} "
+                   f"{a['ball_peak'][1]:.1f}) | {flag(round(sp, 5), 'speed_share')} ({a['speed_peak'][0]} "
+                   f"{a['speed_peak'][1]:.2f}) | {flag(a['foot_bw'], 'foot_bw')} | {a['falls']} | "
+                   f"{np.mean(a['clip_legs']):.3f} / {np.mean(a['clip_arms']):.3f} |")
+    return "\n".join(out)
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "penetration"
+    if what == "matches":
+        for s in sys.argv[3:]:
+            print(json.dumps(match_audit(int(sys.argv[2]), int(s))), flush=True)
+        sys.exit(0)
+    if what == "summary":
+        print(summary(sys.argv[2:]))
+        sys.exit(0)
     report = {"penetration": lambda: penetration(int(sys.argv[2]) if len(sys.argv) > 2 else 1000),
               "derivatives": derivatives, "ball": ball}[what]()
     print(json.dumps(report, indent=1))

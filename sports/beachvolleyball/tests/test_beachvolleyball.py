@@ -765,3 +765,62 @@ def test_stroke_library_rows_and_blocks():
     _, nn, o, _ = body.fk(np.zeros(3), np.eye(3), "right", q)
     assert abs(q[6] - body.lo[13]) < 1e-9 and abs(q[3] - P.ELBOW_STRAIGHT) < 1e-9
     assert (o[4] - o[3]) / np.linalg.norm(o[4] - o[3]) @ n > 0.999 and abs(nn @ n) > 0.999
+
+
+def test_termination_bounds_follow_the_rules():
+    """sport.toml [termination] (the TaskSpec's finite bounds) from the rules: the set ends at the latest at 22:21 (D1:
+    the next point at 21-all), a point is at most two rallies (D10: a first service that faults is served again), a
+    rally ends by its cap from the whistle (D6; the 5 s service clock inside it). The declared delays: D = 0, the
+    levels' looks as late as a player's frames (the camera latency); a safe action per track."""
+    import tomllib
+    d = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
+    t, cap = d["termination"], S["rally_cap_s"]
+    rallies = 2 * (2 * S["cap_points"] + 1)
+    assert t["max_units"] == rallies
+    assert R.SERVE_S < cap < t["max_unit_sim_s"] <= cap + 1
+    assert rallies * (cap + 2 * world.DT) <= t["max_sim_s"] <= rallies * t["max_unit_sim_s"]
+    assert R.rally_clock(R.Rally(0, -1, 0.0), cap + world.DT, cap) is not None
+    m = SPORT.build(DUEL)
+    a, b = m.order[:2]
+    for score, over in (({a: 20, b: 20}, False), ({a: 21, b: 21}, True)):
+        m.over, m.attempt, m.rally.received, m.score = False, 1, True, dict(score)
+        m.end_rally(m.half[a], "8.3", "in")
+        assert m.over is over and m.score[a] == score[a] + 1
+    m.over, m.attempt, m.rally.received = False, 1, False                  # a first service that faults: no point
+    m.end_rally(-m.half[m.serving], "12.4.4", "late")
+    assert m.attempt == 2 and m.score == {a: 22, b: 21}
+    assert d["timing"]["reaction_delay_steps"] == 0 and scripted.LATENCY == d["observation"]["latency_steps"] == 6
+    for track in ("athlete", "engineer"):
+        sa = d["safe_action"][track]
+        assert sa["on_silence"] == "hold_last" and sa["on_exit"] == "stop" and "5 s" in sa["text"]
+
+
+def test_power_audit_recorded():
+    """The power audit (world.PowerMeter; final.json power, recorded only): per robot the mean over each control step
+    of sum_j max(0, tau_j qd_j) after every physics step (tau the applied torque, after the motors' curves), the mean
+    of the last second's control steps, their peaks with the game time, the steps / windows above the limits."""
+    m = SPORT.build(DUEL)
+    W = m.W
+    W.power.limit = np.array([[300.0], [30.0]])                         # low limits: the counts are exercised
+    acc, own, sc = np.zeros(4), [], W.self_contacts
+
+    def probe():
+        sc()
+        for i, a in enumerate(W.arbs):
+            acc[i] += sum(max(0.0, float(W.data.ctrl[a.aid[j]] * W.data.qvel[a.vadr[j]])) for j in range(29))
+    W.self_contacts = probe
+    for _ in range(130):
+        acc[:] = 0.0
+        m.step()
+        own.append(acc / world.SUB)
+    own = np.array(own)
+    sus = np.array([own[max(0, k - 99):k + 1].sum(axis=0) / 100 for k in range(len(own))])
+    rec = m.final_fields()["power"]
+    assert rec["cap_w"] == {"peak": 2700.0, "sustained": 1000.0, "window_s": 1.0}
+    for i in range(4):
+        r = rec["sides"][m.team[i]][str(i % 2 + 1)]
+        assert abs(r["peak_w"] - own[:, i].max()) < 0.06 and abs(r["sustained_w"] - sus[:, i].max()) < 0.06
+        assert r["peak_t"] == round((int(np.argmax(own[:, i])) + 1) * world.DT, 2)
+        assert r["over_peak"] == int((own[:, i] > 300.0).sum()) and r["over_sustained"] == int((sus[:, i] > 30.0).sum())
+    assert len(rec["over"]) == sum(1 for i in range(4) if (own[:, i] > 300).any() or (sus[:, i] > 30).any())
+    assert W.solo(0).power is None

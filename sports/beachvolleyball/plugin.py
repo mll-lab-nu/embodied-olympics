@@ -33,6 +33,7 @@ from court import HALF_L
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from skill_api import HIT
+import world as WD
 from world import DT, World, scene_xml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -377,9 +378,25 @@ class Volley(MatchBase):
         return {"points": self.points, "serve_faults": self.serve_faults, "order": self.order[:2],
                 "wind": [round(float(x), 3) for x in self.W.wind[:2]],
                 "self_collision": {RB.prefix(i).rstrip("_"): a.rig.selfcol.summary() for i, a in enumerate(self.W.arbs)},
+                "power": self.power_record(),
                 **({"walker_usage": self.walker_usage()} if self.W.open else {}),
                 **({"level": int(self.cfg.level or 1)} if self.single else {}),
                 **({"scripted_timing": self.scripted.timing_report()} if self.scripted else {})}
+
+    def power_record(self) -> dict:
+        """The power audit (world.PowerMeter; recorded only, not enforced; baseball's final.json power): the limits,
+        per side (the scripted pair's too) and robot (its entity) the peak 10 ms and 1 s means of its positive
+        mechanical power with their game times and the steps / windows above the limits, and the robots over one."""
+        out = {"cap_w": {"peak": WD.POWER_PEAK_W, "sustained": WD.POWER_SUSTAINED_W, "window_s": WD.POWER_WINDOW_S},
+               "sides": {}, "over": []}
+        for i in range(4):
+            side = self.team[i]
+            ent = str(sum(1 for j in range(i) if self.team[j] == side) + 1)
+            rec = out["sides"].setdefault(side, {})[ent] = self.W.power.record(i)
+            if rec["over_peak"] or rec["over_sustained"]:
+                out["over"].append({"side": side, "entity": ent, "peak_w": rec["peak_w"],
+                                    "sustained_w": rec["sustained_w"]})
+        return out
 
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player used

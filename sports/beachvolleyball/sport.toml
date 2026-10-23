@@ -234,6 +234,29 @@ replay_timeout_s = 3600               # the fresh-process replay after the match
 prepare_timeout_s = 1800              # D2 (pilots 10-18, N9): first ready within 30 min of the task start, the same moment for every seat
 failure_rule = "If your program stops sending commands, each robot keeps its last command: a walk velocity stays in force, a finished joint plan holds its last row, a walk_plan or goal ends standing; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
 
+[termination]                         # finite bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py), from the rules
+                                      # (test_termination_bounds_follow_the_rules): one set to 15 with a 2-point lead, the next
+                                      # point at 21-all (D1), so at most 22 + 21 = 43 points; a point is at most two rallies (a
+                                      # first service that faults is served again, D10); a rally ends by its 60 s cap from the
+                                      # whistle (D6; the 5 s service clock runs inside it); game time stands still in each
+                                      # debrief (D13). Worst case at x20 (the TaskSpec's wall_bound_s): 1800 s preparation + 86 x
+                                      # 300 s debriefs + 5162 s x 20 = 130,840 s (36.3 h; the safety cap, +5 %: 137,383 s); the
+                                      # low-level goldens took 133-411 s of game time (0.7-2.3 h at x20)
+max_units = 86                        # rallies, each a unit with its debrief (the last ends the match without one: the wall
+                                      # bound, which counts every unit's review window, overstates by one 300 s window)
+max_unit_sim_s = 61                   # a rally: its 60 s cap and the step that ends it
+max_sim_s = 5162                      # 86 x 60.02 s (two control steps of rounding a rally)
+
+[safe_action.athlete]                 # what the robots do when the seat sends nothing / after its side has left (eo-taskspec/1
+                                      # action.safe_action; framework/task/spec.py safe_action_of)
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot keeps its last intent: a move walks on to its goal and the robot then stands there, a hit or a toss runs to its end and the arms then hold their last targets; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 60 s. A side that does not send game ready within 300 s after a rally, or leaves, forfeits: the match ends."
+[safe_action.engineer]
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot keeps its last command: the last row of a joints command or a plan stays the target (at the gains it set; a joint no command took is held by the body's servo), a walk command stays in force (FALCON walks on at that velocity), a walk_plan's walking rows end standing; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies, its plan dropped). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 60 s. A side that does not send game ready within 300 s after a rally, or leaves, forfeits: the match ends."
+
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
 cpus = 6
 memory = "16g"
