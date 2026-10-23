@@ -114,6 +114,9 @@ def main():
     if not os.path.isdir(OUT):
         os.makedirs(OUT)
     store = snap.Store(os.path.join(OUT, "store"))
+    for d in ("blobs", "weights"):                      # there even when no seat ever has a file to store
+        if not os.path.isdir(os.path.join(OUT, "store", d)):
+            os.makedirs(os.path.join(OUT, "store", d))
     seats = {}
     for s, c in sorted((CK.get("seats") or {}).items()):
         rules = snap.Rules(c["roots"], exclude=c.get("exclude") or [], skip=c.get("skip") or [],

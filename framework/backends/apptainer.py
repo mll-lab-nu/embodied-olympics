@@ -459,9 +459,11 @@ class ApptainerBackend(Backend):
         if not cfg or not (h.bundle and h.bundle.job.get("ckpt")):
             return
         try:
-            self.tr.get(f"{h.rdir}/ckpt/store", Path(cfg["store"]), delete=False, extra=("--ignore-existing",))
+            if self.tr.exists(f"{h.rdir}/ckpt/store"):
+                self.tr.get(f"{h.rdir}/ckpt/store", Path(cfg["store"]), delete=False, extra=("--ignore-existing",))
             for s in h.plan.entries:
-                self.tr.get(f"{h.rdir}/ckpt/{s}", run_dir / "controllers" / s)
+                if self.tr.exists(f"{h.rdir}/ckpt/{s}"):
+                    self.tr.get(f"{h.rdir}/ckpt/{s}", run_dir / "controllers" / s)
             b = self.tr.read(f"{h.rdir}/status/ckpt.log")
             if b:
                 (run_dir / "controllers" / "node.log").write_bytes(b[-200000:])
