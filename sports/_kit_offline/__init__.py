@@ -7,6 +7,7 @@ simulator directory, so nothing here reaches a simulator, a seat or a practice s
 screen/ may).
 
   throwing/optimize.py  the technique search (CMA-ES): the scripted athletes' techniques.json and throws.json
+  throwing/boss.py      the BOSS's table and wind specialists: boss.json and boss_techniques.json
 
 Run from the repository with the kit and this directory under their import names, as a simulator has kit/:
 
