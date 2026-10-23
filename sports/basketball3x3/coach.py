@@ -62,6 +62,9 @@ class ShootNow(BP.Reference):
         if st.get("has_ball") or self.mode == "throw":
             return super().act(view)
         self.perceive(view, st, t)
+        home = self.waist_home(st)  # open control: the waist stays where the throw aimed it; turned back to straight
+        if home is not None:
+            return home
         bxy = None if self.ball is None or t - self.ball[1] > 2.0 else self.ball[0]
         if self.reflex and bxy is not None:
             return self.chase(st, bxy)
