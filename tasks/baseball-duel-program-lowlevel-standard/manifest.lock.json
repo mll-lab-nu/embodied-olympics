@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:38c71bfe0222047a340b560be9105c78c0f036c7bf1135c95c0c78c661265c13",
+   "digest": "sha256:88235ee992908db14f41c5ef616cc927c996bb9dc5c35d8c9e1774668155058a",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-4+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b3cd7bf9054dabf4c00b9a30c03944057360733ea2d5c8648f8fb58231ddc823",
+   "digest": "sha256:2a776cbebb9e5bb889923ca17b7c6457053c0c83c3071aee36161ddc7fe88d34",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "baseball-world-decl@baseball-g1-4+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:b212c79afbabf8a41c5c370606ce7b47f46961c56963707c8c2d87de47dbe9b5",
+   "digest": "sha256:3a339affa95060d68101d2f869a80b13c39e565412146f373ae10d4752076331",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-4+core-0.4"
   }

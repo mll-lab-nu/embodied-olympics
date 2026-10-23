@@ -769,8 +769,9 @@ def test_half_inning_time_limit():
     assert m.game.outs == 0 and m.game.runs == runs and outs == 0       # the next half began; no out was made
     k_end = m.half_k0 + int(round(M.HALF_S / DT))
     while not m.review:
-        assert m.k <= k_end
+        assert m.k < k_end
         m.step()
+    assert m.k - m.half_k0 <= int(round(M.HALF_S / DT))     # the half's steps (with the review's) within HALF_S
     T = M.DECL["termination"]
     assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
     assert M.DECL["timing"]["slowdown"] == 5 and M.DECL["timing"]["ready_timeout_s"] == 120

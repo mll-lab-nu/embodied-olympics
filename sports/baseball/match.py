@@ -302,8 +302,8 @@ class Baseball(MatchBase):
     def dead(self):
         """A dead ball's result shown DEAD_S (a half's last one within the half's time limit, HALF_S)."""
         self.stage, self.dead_until = "dead", self.k + round(DEAD_S / DT)
-        if self.half_over:
-            self.dead_until = min(self.dead_until, self.half_k0 + round(HALF_S / DT))
+        if self.half_over:                         # the review from the half's HALF_S / DT-th step on, at most
+            self.dead_until = min(self.dead_until, self.half_k0 + round(HALF_S / DT) - 1)
 
     def step(self):
         self.time_limit()
