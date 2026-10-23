@@ -5,12 +5,15 @@ Platform side only: screen/ is never in the sim, a seat or the partner's contain
             (kit_offline.throwing.optimize: CMA-ES over its synergies from its hand-made start, scored in the event's world),
             its own seeds and settings (SEARCHES; the kit's own run: seed 0, sigma 0.3, 60 candidates, 1500
             generations): far, scored in still air, until its way reaches FAR_M; safe, which must also stay valid in a
-            tail wind of 2.5 m/s, 601 generations; then pick
+            tail wind of 2.5 m/s, in each of optimize.ROBUST's variants too (10-23: the far technique's timing error
+            is what fails it in a tail wind), 601 generations (from the kit's start it needs far more than that: from
+            the far one, --start far, 300-400 generations, sigma 0.05-0.1, several seeds in parallel); then pick
   pick      from the searches' ways (every new best valid technique): far = the first whose still-air mark reaches
-            FAR_M, safe = the farthest valid in a tail wind of PICK_TAIL m/s (of both ways) and no farther than far in
-            still air (the fallback; 10-23: a safe search started from the earlier safe one went past far), and the partner's
-            switch (tail_m_s: the tail wind the far one stands, less READ_SHORT); writes npc/technique.json (with
-            each one's still-air mark and its valid share in a match's winds)
+            FAR_M, safe = the farthest of the other techniques (of both ways) no farther than far in still air that
+            stays valid in a tail wind of PICK_TAIL m/s, also with a little slower tempo and the gripper's timing error
+            of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds, and the partner's switch (tail_m_s: the
+            tail wind the far one stands in those variants, less READ_SHORT); writes npc/technique.json (with each
+            one's still-air mark and its valid share in a match's winds)
   strength  the partner as the player of the official single format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
@@ -43,7 +46,9 @@ OUT = os.path.join(SPORT, "npc", "technique.json")
 LAM = 48                          # candidates per generation (the kit's: 60)
 FAR_M = 12.3                      # the far technique: the first on its way to reach this in still air (about the
                                   # L1 robots' best marks in a final, 12.35 m on average with the 10-22 technique set)
-PICK_TAIL = 3.0                   # the safe technique: the farthest valid in this tail wind (m/s down the runway)
+PICK_TAIL = 3.0                   # the safe technique: must stand this tail wind (m/s down the runway) ...
+SAFE_VALID = 0.95                 # ... and be valid in this share of a match's rounds (library.match_validity), the
+SAFE_TOP = 8                      # farthest of the SAFE_TOP farthest that stand the tail wind (each costs 30 throws)
 TAIL_STEP = 0.25                  # the far technique's tail-wind tolerance, measured in these steps (m/s)
 READ_SHORT = 0.4                  # the partner reads a tail wind about this much short (median, 40 rendered rounds)
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
@@ -78,11 +83,12 @@ def search_class():
             super().__init__(ev)
             self.tail = float(tail)
 
-        def windy(self, tech) -> dict:
-            stance, plan = tech.commands(self.ev.robot)
+        def windy(self, tech, tempo: float = 1.0, jitter_s: float = 0.0) -> dict:
+            stance, plan = tech.at_tempo(tempo).commands(self.ev.robot)
             self.guard.reset()
             r = self.world.throw(plan["rows"], plan["release_s"], (stance["x"], stance["y"],
-                                 math.radians(stance["facing"])), np.array([self.tail, 0.0, 0.0]), qd=plan["qd"])
+                                 math.radians(stance["facing"])), np.array([self.tail, 0.0, 0.0]), jitter_s,
+                                 qd=plan["qd"])
             return {**r, "guard": (self.guard.why(), self.guard.penalty())}
 
         def verdict(self, x):
@@ -90,16 +96,17 @@ def search_class():
             if why is not None or self.tail <= 0:
                 return score, why
             tech = self.technique(x)
-            r = self.windy(tech)
-            if (why := judge(self.ev, r)[1] or r["guard"][0]) is not None:
-                return min(score, self.rate(tech, r)), f"{why}: tail wind {self.tail} m/s"
+            for tempo, jitter in ((1.0, 0.0),) + tuple(self.robust):          # the tail wind in the match's variants
+                r = self.windy(tech, tempo, jitter)
+                if (why := judge(self.ev, r)[1] or r["guard"][0]) is not None:
+                    return min(score, self.rate(tech, r)), f"{why}: tail wind {self.tail} m/s, timing {jitter * 1000:+.0f} ms"
             return score, None
     return Windy
 
 
 def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | None = None, **over) -> str:
     """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start (or from the
-    partner's technique `start` of npc/technique.json: a warm start, optimize.x_of), its way written to
+    technique `start` (a key of npc/technique.json, or FILE:KEY): a warm start, optimize.x_of), its way written to
     out/way_<name>.json every 10 generations; it stops early once a valid technique scores `until` (its still-air
     mark is at least that)."""
     from kit.throwing import technique
@@ -109,8 +116,9 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | N
     way_path = os.path.join(out, f"way_{name}.json")
     x0 = np.zeros(_S.size)
     if start:
-        with open(OUT) as f:
-            t = json.load(f)[start]
+        path, _, key = start.rpartition(":")
+        with open(path or OUT) as f:
+            t = json.load(f)[key]
         x0 = optimize.x_of(_S, technique.Technique(tuple(map(tuple, t["keys"])), tuple(t["times"]), t["release_s"],
                                                    t["x"], t["y"], t["facing"]))
     es = optimize.CMA(x0, cfg["sigma"], lam, cfg["seed"])
@@ -143,13 +151,18 @@ def pick(out: str) -> dict:
     from kit.throwing import library, technique
     from kit.throwing.sport import judge
     from kit.throwing.world import World
+    from kit_offline.throwing import optimize
     ev = load_plugin(PLUGIN).ev
     w = World(ev)
 
-    def mark(t, wind=(0.0, 0.0)):
-        s, p = t.commands(ev.robot)
+    def mark(t, wind=(0.0, 0.0), tempo=1.0, jitter=0.0):
+        s, p = t.at_tempo(tempo).commands(ev.robot)
         return judge(ev, w.throw(p["rows"], p["release_s"], (s["x"], s["y"], math.radians(s["facing"])),
-                                 np.array([*wind, 0.0]), qd=p["qd"]))[0]
+                                 np.array([*wind, 0.0]), jitter, qd=p["qd"]))[0]
+
+    def stands(t, tail):
+        """Valid in this tail wind, nominal and in the variants a technique must stay valid in (optimize.ROBUST)."""
+        return all(mark(t, (tail, 0.0), tempo, jitter) for tempo, jitter in ((1.0, 0.0),) + tuple(optimize.ROBUST))
     ways = {k: technique.load(os.path.join(out, f"way_{k}.json")) for k in SEARCHES}
     still = {(k, n): mark(t) or 0.0 for k, way in ways.items() for n, t in way.items()}
     if not ways["far"]:
@@ -157,18 +170,21 @@ def pick(out: str) -> dict:
     far = next(((k, n) for (k, n), m in still.items() if k == "far" and m >= FAR_M), None)
     if far is None:
         far = max((x for x in still if x[0] == "far"), key=still.get)
-    safe = next(((k, n) for k, n in sorted(still, key=still.get, reverse=True)       # no farther than far: the
-                 if still[(k, n)] <= still[far] and mark(ways[k][n], (PICK_TAIL, 0.0))), None)   # fallback (10-23)
+    cands = sorted((c for c in still if c != far and still[c] <= still[far] and stands(ways[c[0]][c[1]], PICK_TAIL)),
+                   key=still.get, reverse=True)[:SAFE_TOP]
+    share = {c: library.match_validity(ev, ways[c[0]][c[1]], world=w) for c in cands}
+    safe = max((c for c in cands if share[c] >= SAFE_VALID), key=lambda c: (still[c], share[c]), default=None)
     if safe is None:
-        raise SystemExit(f"no technique on the ways stays valid in a {PICK_TAIL} m/s tail wind")
-    stands = 0.0                                       # the tail wind the far technique stands, by TAIL_STEP
-    while stands < PICK_TAIL and mark(ways[far[0]][far[1]], (stands + TAIL_STEP, 0.0)):
-        stands += TAIL_STEP
+        raise SystemExit(f"no technique on the ways other than far stays valid in a {PICK_TAIL} m/s tail wind and in "
+                         f"{SAFE_VALID:.0%} of a match's rounds")
+    stands_to = 0.0                                    # the tail wind the far technique stands, by TAIL_STEP
+    while stands_to < PICK_TAIL and stands(ways[far[0]][far[1]], stands_to + TAIL_STEP):
+        stands_to += TAIL_STEP
     data = {"about": "the practice partner's techniques (npc/partner.py): found by its own searches with the kit's "
                      "optimizer (sports/javelin/screen/npc.py make); key poses (the /spec robot.joints order), their "
                      "times (s), the release time (s), the stance (x, y, facing); tail_m_s: the tail wind, as it "
                      "reads it, from which it throws the safe one (what the far one stands, less READ_SHORT)",
-            "tail_m_s": round(max(0.0, stands - READ_SHORT), 2)}
+            "tail_m_s": round(max(0.0, stands_to - READ_SHORT), 2)}
     for name, (k, n) in (("far", far), ("safe", safe)):
         t = ways[k][n]
         data[name] = {"search": f"{k} {n}", "still_air_m": round(still[(k, n)], 2),
@@ -239,8 +255,8 @@ def main():
     ap.add_argument("--only", choices=tuple(SEARCHES), help="make: this search only (pick once both ways exist)")
     ap.add_argument("--seed", type=int, help="make --only: another seed for that search (try several)")
     ap.add_argument("--sigma", type=float, help="make --only: another initial step size")
-    ap.add_argument("--start", choices=("far", "safe"), help="make --only: start from this technique of "
-                                                              "npc/technique.json (a warm start) instead of the kit's")
+    ap.add_argument("--start", help="make --only: start from this technique (a warm start) instead of the kit's: a "
+                                    "key of npc/technique.json (far, safe) or FILE:KEY")
     ap.add_argument("--level", type=int, default=1)
     ap.add_argument("--seeds", type=int, default=10)
     a = ap.parse_args()
