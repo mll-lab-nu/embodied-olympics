@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program stops sending commands, each robot keeps its last command: a move runs to its target (and keeps v_end if one was given), an armed kick stays armed until its time runs out, the dribbler keeps its speed; nothing else happens to the robots; the game and its clock go on (the referee may call fouls, place the ball against you after failed placements, and the match ends as the rules say)"
   }
  },
  "action_layer": "skill",
@@ -36,17 +36,20 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
    "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "self"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -62,7 +65,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 600.0
+  "window_s": 300.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -101,40 +104,7 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam0",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam1",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam2",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   },
-   {
-    "height": 600,
-    "history": 1,
-    "id": "ssl_cam3",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 800
-   }
-  ],
+  "cameras": [],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -192,6 +162,54 @@
    {
     "body": "ssl_robot",
     "id": "r10"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r11"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r12"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r13"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r14"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r15"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r16"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r17"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r18"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r19"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r20"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r21"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r22"
    }
   ],
   "sides": [
@@ -203,7 +221,13 @@
      "r2",
      "r3",
      "r4",
-     "r5"
+     "r5",
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10",
+     "r11"
     ],
     "seats": [
      {
@@ -213,7 +237,13 @@
        "r2",
        "r3",
        "r4",
-       "r5"
+       "r5",
+       "r6",
+       "r7",
+       "r8",
+       "r9",
+       "r10",
+       "r11"
       ]
      }
     ],
@@ -223,21 +253,33 @@
     "id": "B",
     "kind": "entrant",
     "robots": [
-     "r6",
-     "r7",
-     "r8",
-     "r9",
-     "r10"
+     "r12",
+     "r13",
+     "r14",
+     "r15",
+     "r16",
+     "r17",
+     "r18",
+     "r19",
+     "r20",
+     "r21",
+     "r22"
     ],
     "seats": [
      {
       "id": "B",
       "robots": [
-       "r6",
-       "r7",
-       "r8",
-       "r9",
-       "r10"
+       "r12",
+       "r13",
+       "r14",
+       "r15",
+       "r16",
+       "r17",
+       "r18",
+       "r19",
+       "r20",
+       "r21",
+       "r22"
       ]
      }
     ],
@@ -248,14 +290,14 @@
  "sport": "soccer_ssl",
  "task_key": "soccer-ssl-duel-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 3600,
+  "max_unit_sim_s": 3600,
+  "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/duel@soccer_ssl-1",
+   "ref": "soccer_ssl/duel@soccer_ssl-3",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 22800.2
  },
  "timing": {
   "clock_s": null,
@@ -264,16 +306,16 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.05,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 5.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 14400.0
+  "wall_cap_s": 23941.0
  },
- "title": "Wheeled robot soccer 5 v 5 (RoboCup SSL Division B) · Duel · Athlete",
+ "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Athlete",
  "tools": {
   "tier": "baseline"
  },
