@@ -57,6 +57,7 @@ TASK_ID = "BV-Runner-G1"                     # phase 2 (fine-tuning: runner_g1.n
 TASK_ID_PHASE1 = "BV-Runner-G1-Phase1"       # phase 1 (from scratch, iterations 0-3800)
 TASK_ID_PHASE3 = "BV-Runner-G1-Phase3"       # phase 3 (fine-tuning with the legs' self-collision)
 TASK_ID_PHASE4 = "BV-Runner-G1-Phase4"       # phase 4 (phase 3 with more turning)
+TASK_ID_PHASE5 = "BV-Runner-G1-Phase5"       # phase 5 (phase 4 without leaning on the range stops)
 
 SIDES = ("left", "right")
 LEG = ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
@@ -394,6 +395,23 @@ def leg_crossing(env, min_dist: float = 0.12):
     return torch.relu(min_dist - dfoot) + torch.relu(min_dist - dknee)
 
 
+def limit_proximity(env, margin: float = 0.05):
+    """The legs' joints near their hard range stops: sum of (1 - distance / margin)^2 within margin (rad) of a stop
+    (more beyond it): a policy must not lean on a stop (the solver's stop torque is not a motor's)."""
+    robot = env.scene["robot"]
+    ids, _ = robot.find_joints(tuple(LEGS), preserve_order=True)
+    q = robot.data.joint_pos[:, ids]
+    lim = robot.data.joint_pos_limits[:, ids]
+    d = torch.minimum(q - lim[..., 0], lim[..., 1] - q)
+    return torch.sum(torch.square(torch.relu(margin - d) / margin), dim=1)
+
+
+def foot_force_over(env, sensor_name: str, body_weight_n: float = 327.0, limit_bw: float = 3.0):
+    """Each foot's ground force above limit_bw body weights (in body weights), summed over the feet."""
+    f = torch.norm(env.scene[sensor_name].data.force, dim=-1) / body_weight_n      # [B, 2]
+    return torch.sum(torch.relu(f - limit_bw), dim=1)
+
+
 def leg_contact(env, sensor_name: str):
     """Contacts between the legs over the last policy step: the peak force / 100 N (capped at 20) plus half the
     number of physics steps in contact."""
@@ -531,6 +549,10 @@ def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
 
     if phase >= 3:                                       # the legs must not hit each other
         cfg.rewards["leg_contact"] = RewardTermCfg(func=leg_contact, weight=-1.0, params={"sensor_name": "leg_leg"})
+    if phase >= 5:                                       # no leaning on the range stops (2026-10-23)
+        cfg.rewards["limit_proximity"] = RewardTermCfg(func=limit_proximity, weight=-10.0, params={"margin": 0.05})
+        cfg.rewards["foot_force"] = RewardTermCfg(func=foot_force_over, weight=-1.0,
+                                                  params={"sensor_name": "feet_ground_contact"})
     if phase >= 4:                                       # more turning (on the spot too)
         cfg.commands["twist"].probs = (0.10, 0.25, 0.10, 0.12, 0.25, 0.06, 0.12)
         cfg.commands["twist"].turn_in_place = 0.6
@@ -680,4 +702,6 @@ register_mjlab_task(task_id=TASK_ID_PHASE1, env_cfg=runner_env_cfg(phase=1), pla
 register_mjlab_task(task_id=TASK_ID_PHASE3, env_cfg=runner_env_cfg(phase=3), play_env_cfg=runner_env_cfg(play=True, phase=3),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)
 register_mjlab_task(task_id=TASK_ID_PHASE4, env_cfg=runner_env_cfg(phase=4), play_env_cfg=runner_env_cfg(play=True, phase=4),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE5, env_cfg=runner_env_cfg(phase=5), play_env_cfg=runner_env_cfg(play=True, phase=5),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)
