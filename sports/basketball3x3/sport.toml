@@ -11,7 +11,7 @@ name = "basketball3x3"
 title = "Robot basketball 3x3"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
 protocol = "realtime"
-revision = "basketball3x3-low-8+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4))
+revision = "basketball3x3-low-9+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4); low-9 (the owner, 2026-10-22): the termination rule D23, at most 40 reviewed stoppages (every later one restarts at once), a world-time cap of 480 s, reviews of 120 s instead of 300 s)
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -97,6 +97,11 @@ id = "D22"
 rule = "Art. 12 (held ball), the ball on the floor"
 text = "the G1 cannot take a ball off the floor (B9: FALCON's lowest palm is about 0.29 m above the floor, the hand reaches 0.12 m, a ball on the floor needs 0.19 m; whole-body plans that bend lower fall): a loose ball whose centre stays below 0.40 m for 1 s is dead, a held ball, the defence's ball (FIBA 3x3: a held ball goes to the defence) with a check ball; after a made basket see D5"
 affects_result = true
+[[deviations]]
+id = "D23"
+rule = "Art. 6 (playing time), the stoppages (D2, D21)"
+text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the check ball beyond the arc, the ball to the team the rule names, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level the seeded coin toss. FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the worst case is now 1800 s of preparation + 41 x 120 s of reviews + 480 s x 10 = 11520 s of wall time (3.2 h)"
+affects_result = true
 
 [formats.team]                        # one player per robot, sides = the teams
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
@@ -147,9 +152,16 @@ pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the 
 [timing]
 slowdown = 10
 start_timeout_s = 1800
-ready_timeout_s = 300
+ready_timeout_s = 120                 # every review (the owner 2026-10-22: 300 -> 120 s; D23: at most 40 reviews a match)
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step; declared for the
                                       # freeze, the same as before and as screen/hooks.py DELAY = 0
+
+[termination]                         # finite bounds (fwspec C7; D23; derived from world.py MAX_REVIEWED_STOPS, TIME_CAP_S,
+                                      # test_termination_bounds_follow_the_rules): every format the same
+max_units = 41                        # the 40 reviewed stoppages + the end (a stoppage after the 40th restarts inside its
+                                      # world step: no unit end; the wall bound counts 41 review windows, one too many)
+max_unit_sim_s = 480                  # one unit can last the whole match (no stoppage until the cap)
+max_sim_s = 480                       # the world-time cap: 24000 world steps of 20 ms
 
 [observation]
 fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
@@ -167,12 +179,12 @@ actions = "for your robot: walk v = [vx, vy, wz] (FALCON's velocity command in t
 observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage); its own state (exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
 scoring = "a basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
 team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession"
-stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (300 s of real time; a robot whose ready has not come by then loses the match for its team, ready_timeout); play resumes with a check ball, live 0.5 s after the placement. A made basket does not stop play: the other team takes the ball under the ring (D5)"
+stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (120 s of real time; a review whose ready has not come by then resumes without it, review_missing); play resumes with a check ball, live 0.5 s after the placement. Only the first 40 stoppages are reviewed (D23): every later one restarts at once with its check ball, the world does not freeze (events stoppage and restart; referee reviews_left). The match ends at 480 s of world time (D23; referee world_time_left_s): more points wins, if level the seeded coin toss. A made basket does not stop play: the other team takes the ball under the ring (D5)"
 skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test). Our strategy aims every shot from one release point: the ball's centre 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading (the pelvis' yaw at the throw() call + azimuth_deg; from where the pelvis was at the call), 0.64 + 0.0032 x elevation_deg m above the floor; the API test requires the ball to leave the hand within 0.05 m of it (/spec skill_contract, notes: release_point). The API test calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick): a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs, and the simulation itself takes most of it (1,100-1,500 s for a deliverable that only looks up a table, on a loaded machine; 1,196-1,347 s for our platform and reference rows, which rehearse at most five swings per throw): step() has little time for the practice simulator (screening step 5: a deliverable that rehearsed dozens of swings per throw exceeded the limit twice; an evaluation over the limit has no result)"
 
 [tiebreaks]
 order = ["points", "overtime", "coin_toss"]
-text = "more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed"
+text = "more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match that reaches 480 s of world time ends there (D23): more points wins, if level the coin toss"
 last_resort_in_prompt = true
 
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
@@ -263,6 +275,11 @@ test = "test_exploit_release_point_measured"
 id = "E19"
 text = "the competition test calls the evaluated skill as the contract says: step() every 0.1 s (each team-program tick) after throw(), until 0.5 s after the ball leaves the hand, or 2.5 s without that, whatever the strategy does meanwhile, with state['t'] the world's clock; each of team A's robots has its own instance (process) of the skill"
 test = "test_exploit_competition_calls_step_as_the_contract_says"
+
+[[exploits]]
+id = "E20"
+text = "the match ends within the declared [termination] bounds whatever the players do (D23): at most 40 reviews (every later stoppage restarts at once in the same world step, no unit end, no review), at most 41 units (the reviewed stoppages and the end), at most 480 s of world time (more points wins, if level the seeded coin toss)"
+test = "test_termination_bounds_follow_the_rules"
 
 [players]
 reference = "reference"

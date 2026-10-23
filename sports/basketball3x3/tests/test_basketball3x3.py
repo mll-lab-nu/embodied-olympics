@@ -763,6 +763,68 @@ def _shoot(x, y, elevation, dv, ev, bp, spec):
     return False
 
 
+# ------------------------------------------------------------------------------------------------ E20 (D23)
+def _ball_out(w):
+    """A stoppage at the next world step: the ball, loose and still, on the floor beside the court (as E6's)."""
+    w.release_all()
+    w.d.qpos[w.bq : w.bq + 3] = (1.0, W.C.HALF_W + 0.3, W.C.BALL_R)
+    w.d.qvel[w.bv : w.bv + 6] = 0.0
+
+
+def test_termination_bounds_follow_the_rules():
+    """E20 (D23): sport.toml [termination] is what world.py's caps give (41 units: the 40 reviewed stoppages and the
+    end; 480 s of world time; reviews of 120 s), and the world keeps them: a match driven past 40 stoppages restarts
+    every later one inside its world step (no unit end, no review, its check ball), and the world-time cap ends the
+    match by points, if level by the seeded coin toss (the world steps before the cap are skipped by setting the step
+    counter: the cap is a rule on that counter)."""
+    tb = DECL["termination"]
+    assert (W.MAX_REVIEWED_STOPS, W.TIME_CAP_S, W.UNREVIEWED_RESTART) == (40, 480.0, "in_step")
+    assert DECL["timing"]["ready_timeout_s"] == 120
+    assert tb["max_units"] == W.MAX_REVIEWED_STOPS + 1
+    assert tb["max_sim_s"] >= W.TIME_CAP_K * W.CONTROL_DT - 1e-9 and tb["max_unit_sim_s"] >= tb["max_sim_s"]
+    assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
+    wall = 1800 + 0.2 + tb["max_units"] * DECL["timing"]["ready_timeout_s"] + tb["max_sim_s"] * DECL["timing"]["slowdown"]
+    assert abs(wall - 11520.2) < 1e-6, wall  # the owner's worst case (2026-10-22): 3.2 h
+    m = SPORT.build(TEAM)
+    w = m.w
+    for i in range(W.MAX_REVIEWED_STOPS + 4):
+        _ball_out(w)
+        m.step()
+        st = w.stops[-1]
+        assert st["kind"] == "out_of_bounds" and st["reviewed"] == (i < W.MAX_REVIEWED_STOPS), (i, st)
+        if i < W.MAX_REVIEWED_STOPS:
+            ph = m.phase()
+            assert ph.state == "unit_over" and ph.review == TEAM.seats and m.unit() == i + 1, (i, ph, m.unit())
+            m.resume()
+        else:  # restarted inside the step: play goes on, the check ball to the team the rule names
+            assert m.phase().state == "playing" and w.stopped is None and m.unit() == W.MAX_REVIEWED_STOPS
+            assert w.holder == W.TEAM_ROBOTS[st["restart"]][0] and w.k < w.live_k, (w.holder, st)
+            ev = m.observe("A1")
+            assert ev["stoppages"] == i + 1 and ev["referee"]["reviews_left"] == 0
+            assert any(e["ev"] == "restart" and e["reviewed"] is False for e in ev["events"]), ev["events"][-3:]
+    m.w.stopped = dict(kind="foul", restart="A", reviewed=False)  # the switch "unit": a unit end nobody reviews
+    assert m.phase().review == ()
+    m.w.stopped = None
+    w.score = {"A": 3, "B": 1}
+    w.k = W.TIME_CAP_K - 2  # the cap: more points wins
+    _run(m, 5)
+    assert w.done and w.end_reason == "time_cap" and w.winner == "A" and w.k == W.TIME_CAP_K, (w.end_reason, w.k)
+    assert m.unit() == W.MAX_REVIEWED_STOPS + 1 == tb["max_units"] and m.phase().state == "finished"
+    assert dict(m.tiebreaks())["points"](m) == "A"
+    winners = set()
+    for seed in (1, 2, 3, 4, 5, 6):  # level at the cap: the seeded coin toss (a stoppage in the cap's step is moot)
+        c = MatchConfig(**{**TEAM.to_json(), "seed": seed, "seats": TEAM.seats, "sides": dict(F["sides"])})
+        m = SPORT.build(c)
+        w = m.w
+        w.k = W.TIME_CAP_K - 1
+        _ball_out(w)
+        m.step()
+        assert w.done and w.end_reason == "coin_toss" and w.stopped is None and w.k == W.TIME_CAP_K
+        assert m.phase().state == "finished" and dict(m.tiebreaks())["coin_toss"](m) == w.winner
+        winners.add(w.winner)
+    assert winners == {"A", "B"}
+
+
 def test_b9_shots_feasible_under_the_real_limits():
     """Robot and mode rule 2 (B9): the upper-bound shooter (the true ring position, our throw from the toolkit, a
     search over the elevation and a small speed correction) makes a basket from at least 90 % of 16 legal spots

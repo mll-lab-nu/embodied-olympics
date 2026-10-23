@@ -22,7 +22,8 @@ no-charge semicircle; if nobody takes it within TAKE_S or it dies on the floor, 
 team's robot nearest the ring, D5); the ball cleared beyond the arc after a change of possession; shot clock;
 walking with the ball is dribbling, a dribbled ball can be stolen by an opponent's closed hand, a second dribble is
 travelling (D19); out of bounds; pushing fouls; held ball, and a ball dead on the floor (D22); game time, the winning
-score, overtime. A stoppage freezes the world for the reviews; play resumes with a check ball at the top of the arc.
+score, overtime. A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at
+once, D23); play resumes with a check ball at the top of the arc. The world ends at TIME_CAP_S of world time (D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
@@ -70,6 +71,19 @@ DEAD_Z, DEAD_S = 0.40, 1.0  # a loose ball whose centre stays below DEAD_Z for D
 TAKE_S = 4.0  # after a made basket the other team takes the ball under the ring within this time, or the referee
 # hands it to that team's robot nearest the ring (D5)
 PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
+# The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
+# these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
+# freeze the world for a review; every later one restarts at once (its game rules still apply: the check ball, the
+# ball to the team the rule names); the world ends at TIME_CAP_S of world time (every 20 ms world step, the check
+# ball's 0.5 s before it is live included): more points wins, if level the seeded coin toss.
+MAX_REVIEWED_STOPS = 40
+TIME_CAP_S = 480.0
+TIME_CAP_K = int(round(TIME_CAP_S / CONTROL_DT))  # the world step at which the cap ends the match
+# a stoppage after the cap: "in_step" (default) = restarted inside the world step that stopped (no unit end, so the
+# core counts at most MAX_REVIEWED_STOPS + 1 units); "unit" = a unit end that nobody reviews (soccer_hsl's shoot-out
+# kicks: the core resumes after its barrier lead, acts in flight are dropped; the units are then bounded only by the
+# world-time cap, so [termination] max_units would have to be re-derived)
+UNREVIEWED_RESTART = "in_step"
 CHECK = dict(
     holder_r=(2.70, 3.00),  # the holder's spot: this far from the ring's centre (outside the arc, 2.53 m) ...
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
@@ -315,6 +329,7 @@ class World:
         self.period, self.period_k = "regulation", 0
         self.score = {"A": 0, "B": 0}
         self.acts, self.events, self.stops = [], [], []
+        self.reviewed, self.units = 0, 0  # stoppages reviewed so far (D23); units ended (the reviewed ones + the end)
         self.stopped, self.done, self.winner, self.end_reason = None, False, None, None
         self.fallen = {r: None for r in self.robots}
         self.hands = np.zeros((len(self.robots), 2), bool)  # closed?
@@ -803,7 +818,26 @@ class World:
             self.period_k += 1
         if not (self.stopped or self.done):
             self._after_step(touched)
+        self._termination()
         self.snap()
+
+    def _termination(self):
+        """D23 after every world step of a game: a stoppage beyond MAX_REVIEWED_STOPS restarts at once (its check ball,
+        to the team its rule names; UNREVIEWED_RESTART "in_step"), and at TIME_CAP_K world steps the match ends: more
+        points wins, if level the seeded coin toss (a stoppage of this very step is moot)."""
+        if not self.game or self.done:
+            return
+        st = self.stopped
+        if st is not None and not st["reviewed"] and UNREVIEWED_RESTART == "in_step":
+            self.event("restart", kind=st["kind"], team=st["restart"], reviewed=False)
+            self.resume()
+        if self.k >= TIME_CAP_K:
+            self.stopped = None
+            a, b = self.score["A"], self.score["B"]
+            if a != b:
+                self._finish("time_cap", winner="A" if a > b else "B")
+            else:
+                self._finish("coin_toss", winner="A" if self.stream("coin_toss").uniform() < 0.5 else "B")
 
     def _grip_events(self):
         n = self.n
@@ -1078,15 +1112,26 @@ class World:
         self._stop("out_of_bounds", restart=team, why=why, robot=last)
 
     def _stop(self, kind, restart, **info):
+        """A stoppage: the first MAX_REVIEWED_STOPS freeze the world for a review (a unit end), every later one is
+        restarted at once (D23: _termination)."""
         self.release_all()
-        self.stopped = dict(kind=kind, restart=restart, score=dict(self.score), k=self.k, **info)
-        self.stops.append(dict(self.stopped))
+        reviewed = self.reviewed < MAX_REVIEWED_STOPS
+        unit = reviewed or UNREVIEWED_RESTART == "unit"
+        self.reviewed += int(reviewed)
+        self.units += int(unit)
+        self.stopped = dict(kind=kind, restart=restart, score=dict(self.score), k=self.k, reviewed=reviewed, **info)
+        self.stops.append(dict(self.stopped, unit=unit))
         self.event("stoppage", **{k: v for k, v in self.stopped.items() if k != "k"})
+
+    def unit_stops(self):
+        """The stoppages that ended a unit (the reviewed ones; UNREVIEWED_RESTART "unit": every one) and the end."""
+        return [s for s in self.stops if s.get("unit", True)]
 
     def _finish(self, how, winner):
         self.release_all()
         self.done, self.winner, self.end_reason = True, winner, how
-        self.stops.append(dict(kind="end", how=how, winner=winner, score=dict(self.score), k=self.k))
+        self.units += 1
+        self.stops.append(dict(kind="end", how=how, winner=winner, score=dict(self.score), k=self.k, unit=True))
         self.event("end", how=how, winner=winner, score=dict(self.score))
 
     def resume(self):
@@ -1200,6 +1245,8 @@ class World:
                 target=OT_TARGET, us=self.score[team] - self.ot_start[team], them=self.score[o] - self.ot_start[o]
             ),
             last_release=last,
+            reviews_left=max(0, MAX_REVIEWED_STOPS - self.reviewed),  # D23: later stoppages restart at once
+            world_time_left_s=round(max(0, TIME_CAP_K - self.k) * CONTROL_DT, 2),  # D23: the match ends at 0
             done=self.done,
         )
 

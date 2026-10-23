@@ -186,15 +186,16 @@ class BasketballMatch(MatchBase):
         w = self.w
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
-        if w.stopped:
-            return Phase(UNIT_OVER, review=tuple(self.cfg.seats), reason=w.stopped["kind"])
+        if w.stopped:  # D23: a stoppage beyond the reviewed ones (world.UNREVIEWED_RESTART "unit") has no review
+            review = tuple(self.cfg.seats) if w.stopped.get("reviewed", True) else ()
+            return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
         return Phase(PLAYING)
 
     def resume(self):
         self.w.resume()
 
     def unit(self):
-        return len(self.w.stops)
+        return self.w.units
 
     def forfeit(self, seat, why):
         self.forfeited = (seat, why)
@@ -204,14 +205,15 @@ class BasketballMatch(MatchBase):
         return {self.side_of_team(t): self.w.score[t] for t in W.TEAMS}
 
     def tiebreaks(self):
-        """The world's winner rule, named: more points (in regulation, or the score limit) -> overtime (the first to
-        score 2 points, or more points when its time runs out) -> the seeded coin toss (the last resort)."""
+        """The world's winner rule, named: more points (in regulation, the score limit, or at the world-time cap of
+        D23) -> overtime (the first to score 2 points, or more points when its time runs out) -> the seeded coin toss
+        (the last resort: overtime level, or the cap reached level)."""
 
         def by(*hows):
             return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows else None
 
         return [
-            ("points", by("regulation", "score_limit")),
+            ("points", by("regulation", "score_limit", "time_cap")),
             ("overtime", by("overtime")),
             ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done else None),
         ]
@@ -230,7 +232,9 @@ class BasketballMatch(MatchBase):
         """The referee's events of the current unit as the team sees them: its own robots' private events only;
         robots as us1 / them2, teams as us / them."""
         w = self.w
-        stops = w.stops[:-1] if (w.stopped or w.done) else w.stops
+        stops = w.unit_stops()  # D23: a stoppage restarted at once does not end the unit
+        if w.stopped or w.done:  # the unit that just ended (a stoppage and the cap's end in one step: one unit)
+            stops = [s for s in stops[:-1] if s["k"] < stops[-1]["k"]]
         k0 = stops[-1]["k"] if stops else -1
         out = []
         for e in w.events:
@@ -492,6 +496,8 @@ class Basketball3x3:
                 "shot_clock_s": W.SHOT_CLOCK_S,
                 "check_ball_live_s": W.CHECK["live_s"],
                 "overtime": {"target_points": W.OT_TARGET, "max_s": W.OT_MAX_S},
+                "reviewed_stoppages_max": W.MAX_REVIEWED_STOPS,  # D23: every later stoppage restarts at once
+                "world_time_cap_s": W.TIME_CAP_S,  # D23: the match ends here (points, then the coin toss)
                 "first_possession": "us" if m.first == team else "them",
                 "opponent": "another team of players",
                 "world_step_s": W.CONTROL_DT,
