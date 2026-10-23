@@ -29,7 +29,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 
 | File | What it is |
 |---|---|
-| `sport.toml` | declarations: deviations D1-D13, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors, delays), exploits E1-E24, the practice world (`[devworld]`: opponents none and self; `[package]`: the public files), the bounds (`[termination]`, `[timing]` failure_rule), tasks |
+| `sport.toml` | declarations: deviations D1-D14, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors, delays), exploits E1-E24, the practice world (`[devworld]`: opponents none and self; `[package]`: the public files), the bounds (`[termination]`, `[timing]` failure_rule), tasks |
 | `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release); the practice world (`practice_config`: opponent none = `EmptySheet`, self = a duel world; `place_stones`; `practice_truth`) |
 | `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`planned_release_s`, `cut_s`) |
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check); private (`[package] private_official`): never in a seat or a practice tree |
