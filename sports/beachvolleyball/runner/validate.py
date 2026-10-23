@@ -502,6 +502,105 @@ def run_legs(args):
             "events": out, "monitor_legs": st["selfcol_legs"], "monitor_legs_peak_n": st["selfcol_legs_peak_n"]}
 
 
+def run_stops(args):
+    """Range stops and foot forces in an episode of the robust mix (arms random, palm impulses): per joint the 1 ms
+    steps at a range stop (a joint-limit constraint of the solver), the stop events (entries) and their peak
+    constraint torque (efc_force: the stop's, not the motor's); each foot's contact force (cfrc_ext after
+    mj_rnePostConstraint) in body weights, the peak of every 10 ms; after a fall the episode runs 1 s more (events
+    within 1 s of the fall are the fall's)."""
+    env, seed, walker, weights, seconds = args
+    s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
+    s.arms_random()
+    s.impulses()
+    cmd_fn, state = command_mix(ENVELOPES[env], np.random.default_rng(7000 + seed), s.pol)
+    m, d, arb = s.m, s.d, s.arb
+    jidx = np.full(m.njnt, -1)
+    for k, j in enumerate(arb.JOINTS):
+        jidx[m.joint(RB.prefix(0) + j).id] = k
+    LIMIT = int(mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT)
+    feet = [arb.foot_body["left"], arb.foot_body["right"]]
+    bw = float(m.body_subtreemass[s.pelvis]) * 9.81
+    prev = np.zeros(29, bool)
+    cur_peak = np.zeros(29)
+    cur_t = np.zeros(29)
+    events, ms_in = [], np.zeros(29, int)
+    foot10, buf = [], np.zeros(2)
+
+    def on_ms():
+        nonlocal prev, buf
+        f = np.zeros(29)
+        n = d.nefc
+        if n:
+            t = d.efc_type[:n]
+            sel = t == LIMIT
+            if sel.any():
+                k = jidx[d.efc_id[:n][sel]]
+                ok = k >= 0
+                np.maximum.at(f, k[ok], np.abs(d.efc_force[:n][sel][ok]))
+        now = f > 0.0
+        ms_in[now] += 1
+        start = now & ~prev
+        cur_peak[start], cur_t[start] = 0.0, s.t
+        cur_peak[now] = np.maximum(cur_peak[now], f[now])
+        for j in np.nonzero(prev & ~now)[0]:
+            events.append((float(cur_t[j]), int(j), float(cur_peak[j]), state["mode"]))
+        prev = now
+        mujoco.mj_rnePostConstraint(m, d)
+        buf = np.maximum(buf, [np.linalg.norm(d.cfrc_ext[b, 3:]) / bw for b in feet])
+        if s.n_ms % 10 == 0:
+            foot10.append((float(s.t), float(buf[0]), float(buf[1])))
+            buf = np.zeros(2)
+    s.on_ms = on_ms
+    fall = None
+    for _ in range(int(round(seconds / DT))):
+        c = cmd_fn(s.t)
+        if c is not None:
+            s.walk(c)
+        if s.step() and fall is None:
+            fall = s.t
+        if fall is not None and s.t >= fall + 1.0:
+            break
+    for j in np.nonzero(prev)[0]:
+        events.append((float(cur_t[j]), int(j), float(cur_peak[j]), state["mode"]))
+    cut = (fall - 1.0) if fall is not None else math.inf
+    F = np.array(foot10) if foot10 else np.zeros((1, 3))
+    normal = F[F[:, 0] < cut]
+    return {"kind": "stops", "env": env, "seed": seed, "fell": fall, "sim_s": float(s.t),
+            "normal_s": float(min(cut, s.t)), "events": [e + (bool(e[0] >= cut),) for e in events],
+            "ms_in_stop": ms_in.tolist(), "rated_nm": arb.tau_max.tolist(),
+            "foot_peak_bw_normal": float(normal[:, 1:].max()) if len(normal) else 0.0,
+            "foot_p999_bw_normal": float(np.percentile(normal[:, 1:], 99.9)) if len(normal) else 0.0,
+            "foot_peak_bw_fall": float(F[F[:, 0] >= cut][:, 1:].max()) if fall is not None and (F[:, 0] >= cut).any()
+            else None}
+
+
+def stops_report(results, names):
+    lines = ["range stops (robust mix, arms random + 5 N s palm impulses; normal = not within 1 s of a fall):"]
+    for env in ("safe", "control", "v2"):
+        R = [r for r in results if r["kind"] == "stops" and r["env"] == env]
+        if not R:
+            continue
+        mins = sum(r["normal_s"] for r in R) / 60.0
+        rated = np.array(R[0]["rated_nm"])
+        ev = [e for r in R for e in r["events"]]
+        falls = sum(r["fell"] is not None for r in R)
+        lines.append(f"{env}: {mins:.1f} min normal, {falls} falls; foot force peak {max(r['foot_peak_bw_normal'] for r in R):.2f} "
+                     f"BW (99.9 %: {np.percentile([r['foot_p999_bw_normal'] for r in R], 95):.2f} BW, the 95th "
+                     f"percentile over episodes); in falls {max([r['foot_peak_bw_fall'] or 0 for r in R]):.2f} BW")
+        lines.append("  | joint | events normal | per min | ms at the stop | peak stop torque N m (normal) | rated N m | "
+                     "events > rated | events in falls, peak |")
+        for j in range(29):
+            nm = [e for e in ev if e[1] == j and not e[4]]
+            fl = [e for e in ev if e[1] == j and e[4]]
+            if not nm and not fl:
+                continue
+            pk = max([e[2] for e in nm] or [0.0])
+            lines.append(f"  | {names[j]} | {len(nm)} | {len(nm) / max(mins, 1e-9):.2f} | "
+                         f"{sum(r['ms_in_stop'][j] for r in R)} | {pk:.0f} | {rated[j]:.0f} | "
+                         f"{sum(e[2] > rated[j] for e in nm)} | {len(fl)}, {max([e[2] for e in fl] or [0]):.0f} |")
+    return "\n".join(lines)
+
+
 def legs_report(results):
     lines = ["leg-leg contacts (robust mix, arms random + 5 N s palm impulses; fall: within 1 s of a fall):",
              "| mix | normal min | events normal | per min | peak 1 ms N (max / p95) | peak 10 ms N (max) | "
@@ -697,7 +796,18 @@ def main():
     p.add_argument("--out", default=None)
     p.add_argument("--legs", type=float, default=0.0, help="only the leg-leg contact study: minutes per mix")
     p.add_argument("--mixes", default="safe,control", help="the leg-contact study's command mixes (safe, control, v2)")
+    p.add_argument("--stops", type=float, default=0.0, help="only the range-stop / foot-force study: minutes per mix")
     a = p.parse_args()
+    if a.stops > 0:
+        n = int(math.ceil(a.stops * 60 / 20.0))
+        jobs = [(run_stops, (env, k, a.walker, a.weights, 20.0)) for env in a.mixes.split(",") for k in range(n)]
+        with Pool(a.jobs) as pool:
+            res = pool.map(_call, jobs, chunksize=1)
+        from bodies.control.arbiter import layout
+        print(stops_report(res, layout(RB.B)[0]))
+        if a.out:
+            Path(a.out).write_text(json.dumps({"weights": a.weights, "results": res}))
+        return
     if a.legs > 0:
         n = int(math.ceil(a.legs * 60 / 20.0))
         jobs = [(run_legs, (env, k, a.walker, a.weights, 20.0)) for env in a.mixes.split(",") for k in range(n)]
