@@ -219,19 +219,25 @@ def pool_map(fn, args, procs=6):
         return pool.starmap(fn, args)
 
 
-def fit_pitch(procs=6) -> dict:
+WAISTS = (0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10)   # rad: the waist's turn (the heading: about 7 m of the
+                                                     # crossing's y per rad; a scan of -0.1 to 0.25 found the zone here)
+
+
+def fit_pitch(procs=7) -> dict:
     """The pitch table: every (waist, swing_s, t_open) of a grid with its release (speed) and its crossing of the
     plate's middle plane (no scatter); the partner aims by the nearest entry."""
-    grid = [(round(w, 3), t / 1000, round(s, 3)) for w in (-0.13, -0.11, -0.09, -0.07, -0.05)
-            for s in (0.240, 0.242, 0.244, 0.246, 0.248, 0.250) for t in range(801, 809)]
-    res = [r for r in pool_map(pitch_trial, grid, procs) if r and r.get("cross") and not r["fallen"]]
+    grid = [(round(w, 3), t / 1000, round(s, 3)) for w in WAISTS for s in (0.240, 0.244, 0.248) for t in range(786, 803)]
+    res = [r for r in pool_map(pitch_trial, grid, procs) if r and r.get("cross") and not r["fallen"]
+           and abs(r["cross"][0]) < 0.8 and 0.0 < r["cross"][1] < 1.2]
     rows_ = [[r["waist"], r["swing_s"], r["t_open"], r["speed"], r["cross"][0], r["cross"][1]] for r in res]
     return {"arm": PITCH_ARM, "back": PITCH_BACK, "fwd": PITCH_FWD, "times": list(PITCH_T),
             "table": {"columns": ["waist", "swing_s", "t_open", "speed", "y", "z"], "rows": rows_}}
 
 
 # ------------------------------------------------------------------------------------------------- the swings
-SWING = {"back": 1.2, "follow": 1.2, "load_s": 0.25, "turn_s": 0.25, "hold_s": 0.3}
+SWING = {"back": 1.2, "follow": 1.2, "load_s": 0.25, "turn_s": 0.25, "hold_s": 0.3, "x": 0.3}
+CLEAR = 0.06                                         # m: a swing keeps the bat this far from the placed catcher
+                                                     # (touching it before the pitch arrives: catcher's interference)
 
 
 def batter_plan(m, q):
@@ -240,14 +246,13 @@ def batter_plan(m, q):
 
 
 def swing_pose(h: float, th: float, seeds) -> tuple[np.ndarray, float]:
-    """The batter's contact pose (waist yaw th, waist roll and pitch 0: the walking policy keeps its balance only
-    with an upright trunk): the sweet spot at (0.3, 0, h), the bat's heading along -y, the right palm on the handle,
+    """The batter's contact pose (waist yaw th, waist roll and pitch 0: an upright trunk keeps the robot's balance
+    whatever holds its legs): the sweet spot at (0.3, 0, h), the bat's heading along -y, the right palm on the handle,
     the arms and the bat clear of the body (IK on the world's model)."""
-    import robots as R
     sport, m = base("A")
     b = Body(m, m.batter_slot())
     arm, body, bat = b.geoms("shoulder_yaw", "elbow", "wrist"), b.geoms("pelvis", "torso", "hip", "knee"), b.geoms("bat_")
-    tgt = np.array([0.3, 0.0, h])
+    tgt = np.array([SWING["x"], 0.0, h])
 
     def resid(q):
         q2 = q.copy()
@@ -302,12 +307,22 @@ def swing_record(S0, T, th, turn_s) -> dict:
     """A swing from the held slot S0: the turn (the waist through th to the follow-through, the arms to T) and the
     hold; the bat each control step from row 0 in the batter's frame at the turn's start (x forward, y left, z up
     from its pelvis on the ground)."""
+    import mujoco
+    import robots as R
     sport, m = base("A")
     i = m.batter_slot()
+    W = m.W
+    bat = [W.model.geom(f"{R.BAT_P}bat_{n}").id for n in R.BAT["s"]]
+    them = list(W.body_geoms[R.CATCHER]) + [W.model.geom(R.prefix(R.CATCHER) + g).id for g in R.GLOVE_GEOMS]
+
+    def clearance():                                 # the bat's distance from the placed catcher (its body, glove)
+        return min(mujoco.mj_geomDistance(W.model, W.data, a, b, 0.5, None) for a in bat for b in them)
     pre = load_rows(S0)
     act(sport, m, "A", batter_plan(m, pre))
+    clear = 0.5
     for _ in range(len(pre)):
         m.step()
+        clear = min(clear, clearance())
     st = m.W.team.state(i)
     x0, y0, yaw0 = st["x"], st["y"], st["yaw"]
     c, s = math.cos(yaw0), math.sin(yaw0)
@@ -316,12 +331,13 @@ def swing_record(S0, T, th, turn_s) -> dict:
     traj = []
     for _ in range(len(q)):
         m.step()
+        clear = min(clear, clearance())
         kn, a = m.W.bat_axis()
         d = kn - (x0, y0, 0.0)
         traj.append([round(float(c * d[0] + s * d[1]), 4), round(float(-s * d[0] + c * d[1]), 4), round(float(d[2]), 4),
                      round(float(c * a[0] + s * a[1]), 4), round(float(-s * a[0] + c * a[1]), 4), round(float(a[2]), 4)])
     return {"rows": np.round(q, 4).tolist(), "traj": traj, "fallen": bool(m.W.fallen(i)),
-            "start": [x0, y0, yaw0]}
+            "start": [x0, y0, yaw0], "catcher_clear": round(float(clear), 3)}
 
 
 def swing_variant(h, th, turn_s, S0):
@@ -345,15 +361,15 @@ def fit_swings(procs=6) -> dict:
     S0 = T.copy()
     S0[0] = 0.4 - SWING["back"]
     grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6) for ts in (0.22, 0.28)]
-    out = [v for v in pool_map(swing_variant, grid, procs) if not v["fallen"]]
+    out = [v for v in pool_map(swing_variant, grid, procs) if not v["fallen"] and v["catcher_clear"] >= CLEAR]
     return {"times": SWING, "slot": np.round(S0, 4).tolist(), "load": np.round(load_rows(S0), 4).tolist(),
             "variants": out}
 
 
 # ------------------------------------------------------------------------------------------------- the catcher
-CATCH_Y = (-0.2, 0.0, 0.2)                           # m: the glove's grid behind the plate (y, z of its pocket; x
-CATCH_Z = (0.4, 0.55, 0.7)                           # CATCH_X), the opening towards the pitcher
-CATCH_X = -0.45
+CATCH_Y = (-0.2, 0.0, 0.15)                          # m: the glove's grid behind the plate (y, z of its pocket; x
+CATCH_Z = (0.35, 0.5, 0.65)                          # CATCH_X), the opening towards the pitcher (the catcher placed
+CATCH_X = -0.2                                       # crouched at x = -0.55, its legs held)
 
 
 def catcher_entry(y, z, seed):

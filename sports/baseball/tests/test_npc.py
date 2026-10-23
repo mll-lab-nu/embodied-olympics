@@ -158,3 +158,31 @@ def test_machine_aim_solver():
         v = devworld.aim(p0, speed, y, z)
         assert abs(np.linalg.norm(v) - speed) < 1e-6
         assert np.abs(devworld.cross(p0, v) - (y, z)).max() < 1e-3
+
+
+def test_partner_reads_field_from_spec():
+    """The partner takes every field dimension from /spec (field, zone), none of its own: with the bases 10 m apart
+    (and the plate's plane moved) its runners head for the new bases and its pitch corridor and zone follow."""
+    sys.path.insert(0, str(HERE / "npc"))
+    import partner
+    spec = {"field": DECL["spec"]["field"], "zone": DECL["spec"]["zone"], "cameras": []}
+    p = partner.Partner(spec, "A", 1)
+    import field as F
+    assert np.allclose(p.field.bases[1], F.base_xy(1), atol=1e-3) and abs(p.field.zone_x - F.ZONE_X) < 1e-9
+    assert abs(p.field.mound[0] - F.MOUND[0]) < 1e-9 and abs(p.field.zone[1] - F.ZONE_HI) < 1e-9
+    moved = spec["field"]
+    for a, b in (("first (8.485, -8.216)", "first (7.071, -6.802)"), ("second (16.971, 0)", "second (14.142, 0)"),
+                 ("third (8.485, 8.216)", "third (7.071, 6.802)"), ("at x = 0.2155", "at x = 0.25"),
+                 ("placed at x = 6.75", "placed at x = 6.0")):
+        assert a in moved, a
+        moved = moved.replace(a, b)
+    q = partner.Partner({**spec, "field": moved}, "A", 1)
+    assert q.field.bases[1] == (7.071, -6.802) and q.field.bases[2] == (14.142, 0.0) and q.field.zone_x == 0.25
+    assert q.field.mound == (6.0, 0.0) and q.field.bases[4] == (0.25, 0.0)
+    g = {"phase": "live", "batted": "air", "runners": [{"name": "b1", "base": 0, "forced": True, "on_base": False,
+                                                        "must_retouch": False}]}
+    robots = {"b1": {"x": 0.15, "y": 0.47, "yaw": -1.57, "fallen": False, "walk": [0.0, 0.0, 0.0]}}
+    q.running(g, robots)
+    assert q.goals["b1"][:2] == (7.071, -6.802)
+    act = q.steer(robots)[0]
+    assert act["type"] == "walk" and act["entity"] == "b1"
