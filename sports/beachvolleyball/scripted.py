@@ -27,7 +27,8 @@ players lose to each and L2, L3 beat L1 (docs/screening/beachvolleyball.md).
 Planning off the world thread (core 0.4.1, Match.platform_commands): in a match the pair's plays that plan (a block,
 an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
-in the pair's own thread from a snapshot (Ahead: the world copied at step k and stepped on PLAN_LEAD steps, SERVE_LEAD
+in the pair's own process (planproc: a thread of the world's process held its GIL and stalled the world's steps) from
+a snapshot (Ahead: the world copied at step k, pickled, and stepped on PLAN_LEAD steps, SERVE_LEAD
 for a service's stroke, RX_LEAD for a touch's first receive play, with the commands in force; a peer's rally as of
 the snapshot), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
@@ -42,7 +43,6 @@ import functools
 import json
 import math
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -51,6 +51,7 @@ import court
 import navigate as NV
 import peer
 import plan as P
+import planproc
 import referee as REF
 import strokes as S
 import tactics as T
@@ -212,7 +213,7 @@ class Team:
         if p and self.served_to is not None and p["server"] in self.robots and p["winner"] == self.m.team[p["server"]]:
             self.misses[self.served_to] = self.misses.get(self.served_to, 0) + 1   # did not return it
         self.served_to = None
-        if self.job is not None:                                 # a play of the last rally: dropped (its thread
+        if self.job is not None:                                 # a play of the last rally: dropped (its process
             self.job["fut"].cancel()                             # finishes unused)
         self.job, self.ready = None, []
         self.planned, self.wait, self.block = None, int(self.tech["react"]), None
@@ -226,7 +227,7 @@ class Team:
     def act(self):
         """The pair's part of control step k (Volley.control, before the world steps): lead 0, its play at once; else,
         while no play is being planned, its play if it plans nothing (its commands into rows due at k + 1), or the
-        play of step k + lead planned in the pair's thread from a snapshot now (think)."""
+        play of step k + lead planned in the pair's process from a snapshot now (think)."""
         m = self.m
         if self.peer() and not m.k % peer.EVERY and (self.planning or not self.lead):
             self.look()
@@ -257,33 +258,21 @@ class Team:
         return out
 
     def submit(self, saved, gate=None):
-        """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,
-        under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
+        """The play of step k + lead planned in the pair's process (planproc) from the match now (Ahead: its world
+        pickled here, under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
         m = self.m
         lead = SERVE_LEAD if gate == "serve" else RX_LEAD if gate == "receive" and self.lead else self.lead
         self.n_jobs += 1
         if self.pool is None:
-            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
+            self.pool = planproc.Worker(m.W.xml, m.W.n)
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
-        self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m, referee=not self.peer()), lead, gate)
-
-    def think(self, saved, ahead, lead, gate=None):
-        """(In the pair's thread.) The match `lead` steps on (ahead.run), the play of that step by a pair of memory
-        `saved`: (its memory after it, the commands it sent, the seconds it took)."""
-        t0 = time.perf_counter()
-        ahead.run(lead)
-        other = object.__new__(type(self))
-        other.__dict__.update(saved)
-        other.m, other.lead, other.outbox, other.defer, other.passed = ahead, self.lead, [], False, gate
-        if other.peer():                                # (its previews fly a ball in its own reading of the wind)
-            ahead.W.wind = other.flight.wind.copy()
-        other.play()
-        return ({k: v for k, v in other.__dict__.items() if k not in VOLATILE}, other.outbox,
-                time.perf_counter() - t0)
+        ahead = Ahead(m, referee=not self.peer())
+        self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate),
+                                           shared=[*m.W.weights(), m.body, m.W.xml])
 
     def due(self, k: int, wait: bool = True) -> list:
         """The pair's command rows that take effect at the boundary before step k (Volley.platform_commands): the rows
-        of plays made on the world thread, then the play planned in its thread once its step has come and the plan is
+        of plays made on the world thread, then the play planned in its process once its step has come and the plan is
         done (wait: no wall clock, waited for; else a plan not done comes at a later boundary, with its late_steps). A
         late service starts its rows then (the server stands still: its toss and stroke only move on)."""
         self.planning = True
@@ -1198,15 +1187,29 @@ def team(match, robots, level, **kw) -> Team:
     return Team(match, robots, level, **kw)
 
 
+def think(cls, pair_lead, saved, ahead, lead, gate=None):
+    """(In the pair's process: planproc.) The match `lead` steps on (ahead.run), the play of that step by a pair (a
+    `cls`, its lead `pair_lead`) of memory `saved`: (its memory after it, the commands it sent, the seconds it took)."""
+    t0 = time.perf_counter()
+    ahead.run(lead)
+    other = object.__new__(cls)
+    other.__dict__.update(saved)
+    other.m, other.lead, other.outbox, other.defer, other.passed = ahead, pair_lead, [], False, gate
+    if other.peer():                                    # (its previews fly a ball in its own reading of the wind)
+        ahead.W.wind = other.flight.wind.copy()
+    other.play()
+    return ({k: v for k, v in other.__dict__.items() if k not in VOLATILE}, other.outbox, time.perf_counter() - t0)
+
+
 class Ahead:
     """What the pair reads of the match `steps` control steps on (think: a play planned off the world thread): the
-    world copied at the snapshot (World.copy, under the world's lock) and stepped on with the commands in force (the
-    other side's too: it does not know their next ones), the rally fed the world's events by the referee (referee;
+    world copied at the snapshot (pickled under the world's lock: Team.submit) and stepped on with the commands in force
+    (the other side's too: it does not know their next ones), the rally fed the world's events by the referee (referee;
     a peer's: the rally as of the snapshot, which its sight then has: no touch of the next steps foretold), the time.
     The play's commands go to this world (send: its later previews see them)."""
 
     def __init__(self, m, referee=True):
-        self.W, self.rally, self.points = m.W.copy(), copy.deepcopy(m.rally), list(m.points)
+        self.W, self.rally, self.points = m.W, m.rally, m.points          # (the match's own: the pickle is the copy)
         self.referee = referee
         self.k, self.server, self.team, self.half = m.k, m.server, m.team, dict(m.half)
         self.body, self.robot_spec, self.cfg = m.body, m.robot_spec, m.cfg

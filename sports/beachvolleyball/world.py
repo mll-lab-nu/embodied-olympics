@@ -189,7 +189,8 @@ class World:
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
         self.players = self.open if players is None else frozenset(int(i) for i in players)
-        self.model = m = mujoco.MjModel.from_xml_string(scene_xml(spec, wind_poles, looks, n))
+        self.xml = scene_xml(spec, wind_poles, looks, n)   # (planproc: the scripted pair's planner compiles it too)
+        self.model = m = mujoco.MjModel.from_xml_string(self.xml)
         RB.contact_bits(m, n)
         self.data = mujoco.MjData(m)
         self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
@@ -361,14 +362,17 @@ class World:
         memo = {id(m): m for m in list(sys.modules.values()) if m is not None}
         memo[id(self.model)] = self.model
         memo[id(self.data)] = copy.copy(self.data)
-        for a in self.arbs:                              # (the walking policies' weights: read only, shared)
-            for w in (getattr(a.rig.policy, k, None) for k in WEIGHTS):
-                if w is not None:
-                    memo[id(w)] = w
-        out = copy.deepcopy(self, memo)
-        for k in [k for k in vars(out) if callable(getattr(World, k, None))]:
-            delattr(out, k)                              # (a method wrapped on this world, b9's contacts: the class's)
-        return out
+        for w in self.weights():
+            memo[id(w)] = w
+        return copy.deepcopy(self, memo)
+
+    def __getstate__(self) -> dict:
+        """What a copy or a pickle (planproc) carries: not a method wrapped on this world (b9's contacts: the class's)."""
+        return {k: v for k, v in vars(self).items() if not callable(getattr(World, k, None))}
+
+    def weights(self) -> list:
+        """The walking policies' weights (read only: shared by a copy, sent once to the planner process)."""
+        return [w for a in self.arbs for w in (getattr(a.rig.policy, k, None) for k in WEIGHTS) if w is not None]
 
     def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, ball=None, track=None) -> dict:
         """Robot i `steps` control steps after it is sent cmd, `lead` steps from now, if nothing else changes, on a
