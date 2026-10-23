@@ -2,7 +2,8 @@
 (/opt/ro/g1_robot_only.xml) standing on a floor, with the ball, driven by the same joint-level commands as in the match
 and executed by the same code: the robot library itself (/opt/ro/bodies: the rig, the open-control arbiter
 bodies/control/opencontrol.py with the match's gains mode, FALCON on the legs as the optional walking service, the
-motor curves of bodies/servo.py), with this sport's hands and ball (the numbers: /opt/ro/lib/g1_spec.json, also in the
+motor curves of bodies/servo.py; the walker's warm start after a placement as the match's referee does it: _Arbiter),
+with this sport's hands and ball (the numbers: /opt/ro/lib/g1_spec.json, also in the
 game's /spec). It is not the match's simulator: no court, no hoop, no other robot, no referee. Deterministic.
 
     from g1_practice import Practice
@@ -56,6 +57,32 @@ from bodies import load_body  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 
 GROUP_ORDER = ("legs", "waist", "arms")
+
+
+class _Arbiter(OpenArbiter):
+    """The match's arbiter: OpenArbiter with the walker's warm start after a placement (g1_spec.json open_control
+    walker_warm_start; the match's world.RobotArbiter): the walker's first step after a reset fills its observation
+    history with that step's frame, as if the robot had stood there (without it the zero history of a fresh start
+    turns a standing robot by about 0.1 rad in its first second)."""
+
+    def __init__(self, rig, gains, feedforward, warm_start):
+        self.warm_start, self._warm = bool(warm_start), False
+        super().__init__(rig, gains=gains, feedforward=feedforward)
+
+    def reset(self, d, legs="walk"):
+        super().reset(d, legs)
+        self._warm = self.warm_start
+
+    def _walk_targets(self, d):
+        if self._warm and self.k_walk % 2 == 0:
+            self._warm = False
+            pol, rig, G = self.rig.policy, self.rig, self.GROUPS
+            if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):
+                j, v = rig.fqadr, rig.fvadr
+                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                                 self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
+                pol.history = np.tile(f, pol.history_len)
+        super()._walk_targets(d)
 
 
 class Practice:
@@ -123,7 +150,7 @@ class Practice:
         self.G = {g: np.array(ix) for g, ix in S["groups"].items()}
         O = S["open_control"]
         self.rig = load_body("unitree_g1").rig(m, "", hand=None, walker=O["walker"])
-        self.arb = OpenArbiter(self.rig, gains=O["gains"], feedforward=O["feedforward"])
+        self.arb = _Arbiter(self.rig, O["gains"], O["feedforward"], O.get("walker_warm_start", False))
         assert list(self.arb.JOINTS) == list(self.joints)
         self.qadr, self.vadr, self.aid = self.arb.qadr, self.arb.vadr, self.arb.aid
         self.per_world = int(round(S["physics"]["world_step_s"] / S["physics"]["control_dt_s"]))

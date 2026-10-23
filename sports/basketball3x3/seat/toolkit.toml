@@ -66,7 +66,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "c40e63d900cfd636a7c8253d239fcff2dfe054fa6756680e50280f7ac21ffaff"
+sha256 = "37e25babdcd61d97b5e28db0992d9656f106f3c179fca10b9a46b14c7c937223"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, open_control (OpenArbiter.spec(): the PD law, the platform's gains, the caps, the walker; gains mode, feed-forward, walker), the walker's gains and command limits, the handover's stand gains, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -85,7 +85,7 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "84c864b0069e85b84b64905d3d3767ae5795d0047e775be2fa4abea485a4f413"
+sha256 = "b32888a59d93cd98419ccf973b30cc748dbaa89e61e1a595e1cccefe36a2ffc7"
 version = "2.0.0"
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand, placed as the match's referee places it (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (joints, walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "sync(state): set to an observed state", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()", "arb, rig, m, d: the arbiter (OpenArbiter), the rig, the MuJoCo model and data"]
 notes = "built only from this toolkit's files (the robot model, the robot library under /opt/ro/bodies, robot_spec) and numpy + mujoco: the match's own arbiter, walker and servo code with this sport's hands and ball; it reproduces the match's robot alone (tests: the same release and the same pelvis from the same commands); no court, hoop, other robots or referee"

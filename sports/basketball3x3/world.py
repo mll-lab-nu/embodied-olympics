@@ -145,14 +145,42 @@ _LOW = tomllib.loads((Path(__file__).resolve().parent / "sport.toml").read_text(
 WALKER = _LOW.get("walker", "falcon_legs")  # the optional walking service: FALCON on the legs only (the library's)
 GAINS = _LOW.get("gains", "capped")  # "capped": the player's kp / kd within body.toml [lowlevel]; "fixed": the platform's
 FEEDFORWARD = bool(_LOW.get("feedforward", True))  # feed-forward torques (Unitree's LowCmd tau) allowed
+WARM_START = bool(_LOW.get("walker_warm_start", True))  # the walker's observation history filled at a placement
 LIMP_KD = 2.0  # a fallen robot's joints: no stiffness, this damping (N m s / rad)
 N_JOINTS = 29  # the G1's actuated joints (the arbiter's order: legs 12, waist 3, arms 14)
 
 
 class RobotArbiter(OpenArbiter):
     """The library's open-control arbiter (bodies/control/opencontrol.py, its control logic unchanged) with the
-    referee's two physical states of this sport: limp (a fallen robot, D20) and hold_arms (the check ball's carry
-    pose, placed by the referee)."""
+    referee's physical states of this sport: limp (a fallen robot, D20), hold_arms (the check ball's carry pose, placed
+    by the referee) and the walker's warm start after a placement.
+
+    Warm start ([modes.low] walker_warm_start): the referee's placement is a teleport, after which the library's
+    walker starts from a zero observation history (as FALCON's deployment script boots), and that transient turns a
+    standing robot by about 0.1 rad in its first second (0.19 rad in 4 s in the carry pose; 2026-10-22). With the warm
+    start the walker's first step after a reset fills its history with that step's observation frame (the robot
+    standing there, as if it had stood there all along: low-8's own FALCON port did the same): 0.02 rad in 1 s. Only at a
+    reset: the walker keeps its own history when it takes the legs back from the player (it runs in the shadow)."""
+
+    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START):
+        self.warm_start = bool(warm_start)
+        self._warm = False
+        super().__init__(rig, gains=gains, feedforward=feedforward)
+
+    def reset(self, d, legs="walk"):
+        super().reset(d, legs)
+        self._warm = self.warm_start
+
+    def _walk_targets(self, d):
+        if self._warm and self.k_walk % 2 == 0:  # the walker's first policy step after the reset
+            self._warm = False
+            pol, rig, G = self.rig.policy, self.rig, self.GROUPS
+            if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):  # FALCON (bodies/unitree_g1/falcon.py)
+                j, v = rig.fqadr, rig.fvadr
+                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                                 self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
+                pol.history = np.tile(f, pol.history_len)
+        super()._walk_targets(d)
 
     def limp(self, d):
         """A fallen robot: every joint at zero stiffness and light damping, held by the body (owner hold: neither the

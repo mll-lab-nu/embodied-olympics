@@ -869,6 +869,24 @@ def test_exploit_no_ground_truth_at_the_joint_level():
     assert not any(k in flat for k in ('"ball', "seed", "qpos", "B1", "A2")), flat[:200]
 
 
+def test_walker_warm_start_after_a_placement():
+    """The referee's placement (a teleport) warm-starts the walker ([modes.low] walker_warm_start): its observation
+    history is filled with the placed robot's state, so a robot placed with the ball in the carry pose stands still
+    (its heading within 0.05 rad over 1 s; with the library's zero history it turned about 0.11 rad)."""
+    w = W.World(mode="solo")
+    w.place("A1", 0.0, 0.0, 0.0)
+    w.hand_ball("A1")
+    pol = w.rigs[0].policy
+    assert w.arbs[0].warm_start == W.WARM_START and W.WARM_START
+    yaw0 = w.yaw(0)
+    w.advance()
+    hist = pol.history.reshape(pol.history_len, -1)
+    assert np.allclose(hist[:-1], hist[0]), "the history was not filled at the first step"
+    for _ in range(49):
+        w.advance()
+    assert abs(w.yaw(0) - yaw0) < 0.05 and w.holder == "A1", (w.yaw(0) - yaw0)
+
+
 # ------------------------------------------------------------------------------------------------ B9
 B9_SPOTS = [(2.9, 0.0)] + [
     (r * math.cos(a), r * math.sin(a)) for r in (2.0, 2.4, 2.8) for a in (-0.9, -0.45, 0.0, 0.45, 0.9)

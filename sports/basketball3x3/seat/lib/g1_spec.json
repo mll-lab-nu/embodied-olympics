@@ -1019,7 +1019,8 @@
    ]
   },
   "gains": "capped",
-  "feedforward": true
+  "feedforward": true,
+  "walker_warm_start": true
  },
  "walker": {
   "name": "falcon_legs",

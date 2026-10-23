@@ -107,7 +107,7 @@ def spec() -> dict:
     LL = D["lowlevel"]
     F = D["walk"]["falcon"]
     oc = arb.spec()
-    oc.update(walker=W.WALKER, gains=W.GAINS, feedforward=W.FEEDFORWARD)
+    oc.update(walker=W.WALKER, gains=W.GAINS, feedforward=W.FEEDFORWARD, walker_warm_start=W.WARM_START)
 
     return {
         "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision " + W.B.revision + ")",
