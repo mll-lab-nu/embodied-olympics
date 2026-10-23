@@ -126,6 +126,8 @@
    "sports/baseball/lowlevel/reference/tables.json.gz",
    "sports/baseball/lowlevel/reference_results.json",
    "sports/baseball/poses.py",
+   "sports/baseball/receiver.npz",
+   "sports/baseball/receiving.py",
    "sports/baseball/reference_check.py",
    "sports/baseball/runner/__init__.py",
    "sports/baseball/runner/runner.py",
