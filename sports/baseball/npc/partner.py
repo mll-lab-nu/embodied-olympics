@@ -350,6 +350,7 @@ class Partner:
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
         self.catcher = mot.get("catcher")
+        self.legs = WalkLegs()
         self.key = None
         self.log: list = []
         self.reset()
@@ -664,26 +665,36 @@ class Partner:
         return out
 
     def steer(self, robots) -> list:
-        """Every robot with a goal walks there by the walking service's velocity command, steered each observation
-        (turn towards it, then straight on, slowing within a metre), and stops there."""
+        """Every robot with a goal goes there by its legs (self.legs), and stops there."""
         out = []
         for name, (gx, gy, _) in list(self.goals.items()):
             st = robots.get(name)
-            if st is None or st.get("fallen"):
-                continue
-            dx, dy = gx - st["x"], gy - st["y"]
-            dist = math.hypot(dx, dy)
-            if dist < 0.12:
-                if any(abs(x) > 1e-3 for x in st.get("walk") or [0.0]):
-                    out.append({"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]})
-                continue
-            err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
-            if abs(err) > 0.6:
-                v = [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
-            else:
-                v = [min(self.SPEED, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
-            out.append({"type": "walk", "entity": name, "v": [round(x, 3) for x in v]})
+            if st is not None and not st.get("fallen"):
+                out.append(self.legs.go(name, st, gx, gy))
         return out
+
+
+class WalkLegs:
+    """The partner's locomotion: a robot to (x, y) by the walking service's velocity command (`walk`: the walker a
+    practice world gives every seat), steered each observation (turn towards it, then straight on, slowing within a
+    metre), stopped there. The interface a joints-driven leg policy would replace: go(name, state, x, y) -> one act
+    body for that robot or None (such a policy would observe every 2 control steps, sport.toml [devworld.npc]
+    every, and send its 12 leg targets with `joints`)."""
+    SPEED = Partner.SPEED
+
+    def go(self, name, st, gx, gy) -> dict | None:
+        dx, dy = gx - st["x"], gy - st["y"]
+        dist = math.hypot(dx, dy)
+        if dist < 0.12:
+            if any(abs(x) > 1e-3 for x in st.get("walk") or [0.0]):
+                return {"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]}
+            return None
+        err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
+        if abs(err) > 0.6:
+            v = [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
+        else:
+            v = [min(self.SPEED, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
+        return {"type": "walk", "entity": name, "v": [round(x, 3) for x in v]}
 
 
 def corridor(r) -> bool:
