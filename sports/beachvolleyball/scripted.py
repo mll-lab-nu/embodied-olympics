@@ -36,7 +36,6 @@ import copy
 import functools
 import json
 import math
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -59,8 +58,6 @@ SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (pre
                                # stands still (the runner keeps stepping and swaying, 5-14 deg: its tosses scatter)
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 4 s
                                # of wall time at x20 for its plans, measured: Team.timing)
-SWITCH_S = 0.001               # s: the interpreter's switch interval once the pair's thread plans (the world's thread
-                               # waits at most this long for the lock it shares with it; Python's default 5 ms)
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
                                # cluster A node, 40 control steps at x20; the server stands still meanwhile)
 
@@ -218,7 +215,6 @@ class Team:
         self.n_jobs += 1
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
-            sys.setswitchinterval(min(sys.getswitchinterval(), SWITCH_S))
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
         self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m), lead, gate)
 
