@@ -91,6 +91,8 @@ def video(out: str, seed: int = 4, seconds: float = 150.0, keep: float = 50.0, f
     from PIL import Image, ImageDraw
     repo = HERE.parents[2]
     sys.path[:0] = [str(repo), str(repo / "framework")]
+    os.environ["PYTHONPATH"] = os.pathsep.join([str(repo), str(repo / "framework"), str(HERE.parent / "npc"),
+                                                os.environ.get("PYTHONPATH", "")])   # the render workers too
     os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
     from core import practice, taskspec
     from core.observe import CameraWorker, players_scene
