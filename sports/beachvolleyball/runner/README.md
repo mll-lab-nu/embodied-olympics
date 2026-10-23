@@ -6,7 +6,7 @@ waist and the arms. It is pure numpy at run time and has the API of `bodies/unit
 
 **Status (2026-10-23).** `runner_g1.npz` is v1 after the range-stop fine-tune (phase 5, iteration 8699): the official
 robots' legs (the feasibility test chose v1: 73 % against v2's 50 % on the main serve set). v1 before the fix, v2 and
-its fix are kept outside the repository (`/data/user/home/work/roboolympics/runner/`); v2-fixed goes to the
+its fix are kept outside the repository (the training host's runner directory); v2-fixed goes to the
 practice NPC with the NPC's own loader.
 
 ## Result: v1 before and after the range-stop fine-tune
@@ -96,10 +96,10 @@ python3 runner/navcal.py fit /tmp/nav.json                         # the lags th
 ## Validation (validate.py)
 
 ```bash
-/data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
-/data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --walker falcon_legs   # baseline
-/data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --stops 30 --jobs 32   # range stops, foot forces
-/data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --legs 150 --jobs 32      # leg contacts
+python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
+python sports/beachvolleyball/runner/validate.py --walker falcon_legs   # baseline
+python sports/beachvolleyball/runner/validate.py --stops 30 --jobs 32   # range stops, foot forces
+python sports/beachvolleyball/runner/validate.py --legs 150 --jobs 32      # leg contacts
 python -m pytest sports/beachvolleyball/runner/test_runner.py -q
 ```
 

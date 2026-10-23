@@ -513,13 +513,10 @@ def test_practice_partner_plays_the_practice_world():
 
 def test_practice_partner_is_a_program_of_its_own():
     """The practice NPC holds no official file and imports no official module (framework/task/practice.py npc_problems:
-    the scripted pair, the reference, the platform's planner and stroke library); its player imports nothing but numpy,
-    Pillow, the standard library and its own modules (no simulator: it runs in its own container)."""
+    the scripted pair, the reference, the platform's planner and stroke library: the release check, `python3 -m
+    framework.task.practice check`, outside the sport); its player imports nothing but numpy, Pillow, the standard
+    library and its own modules (no simulator: it runs in its own container)."""
     import ast
-    import tomllib
-    from framework.task import practice as task_practice
-    decl = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
-    assert task_practice.npc_problems("beachvolleyball", decl) == []
     allowed = {"__future__", "base64", "io", "json", "math", "pathlib", "numpy", "PIL", "partner_body", "partner_eyes"}
     for f in sorted((Path(PLUGIN).parent / "npc").glob("*.py")):
         for node in ast.walk(ast.parse(f.read_text())):

@@ -211,11 +211,11 @@ class Probe:
     stops (MuJoCo's limit force against the motor's effort: events above it, the peak share), the ball's impulses
     carried by locked stops (impact.effective_mass; the impulse over CONTACT_S against the effort), joint speeds over
     the limit (the share of steps), the feet's ground force (body weights), falls, and the steps with a torque cut by
-    the motors' curves or efforts (legs, waist, arms: the walking policies' and the arm plans' demand)."""
+    the motors' curves or efforts (the motor stage's own counters, bodies/servo.py Actuators.stats: the walking
+    policies' and the arm plans' demand; a new rig's counters carried on)."""
 
     def __init__(self, match):
         from bodies import selfcollision as SC
-        from bodies import servo as SV
         self.W = Wd = match.W
         m, n = Wd.model, Wd.n
         self.mons = [SC.Monitor(m, a.rig.selfcol.tag, SELF_N) for a in Wd.arbs]
@@ -233,16 +233,15 @@ class Probe:
             if name.endswith("ankle_roll_link"):
                 self.foot[g] = 2 * i + (0 if "left" in name else 1)
         self.bw = float(m.body_subtreemass[Wd.pelvis[0]]) * 9.81
-        self.aid0 = {int(a.aid[0]): i for i, a in enumerate(Wd.arbs)}
         self.steps = 0
         self.stop_on, self.stop_n, self.stop_peak = (np.zeros((n, 29), bool), np.zeros((n, 29), int), np.zeros((n, 29)))
         self.ball_n, self.ball_peak, self.ball_over = np.zeros(n, int), np.zeros((n, 29)), np.zeros(n, int)
         self.fast, self.speed_peak = np.zeros(n, int), np.zeros((n, 29))
         self.foot_peak, self.feet_peak = np.zeros(2 * n), np.zeros(n)
         self.down, self.falls = [False] * n, np.zeros(n, int)
-        self.clip = np.zeros((n, 3), int)
+        self.acts, self.cut, self.cut0 = [None] * n, np.zeros(n, int), np.zeros(n, int)
         self._f = np.zeros(6)
-        sc, contact, step, write = Wd.self_contacts, Wd.contact, match.step, SV.Actuators.write
+        sc, contact, step = Wd.self_contacts, Wd.contact, match.step
 
         def physics():
             sc()
@@ -268,21 +267,16 @@ class Probe:
         match.step = control_step
         self.serves, self.srv = [], [None]
 
-        def written(act, d, tau):
-            t = write(act, d, tau)
-            i = self.aid0.get(int(act.aid[0])) if d is Wd.data else None     # (not a preview's world)
-            if i is not None:
-                cut = np.abs(t) < np.abs(np.asarray(tau, float)) - 1e-9
-                self.clip[i] += (cut[:12].any(), cut[12:15].any(), cut[15:].any())
-            return t
-        SV.Actuators.write = written
-        self.restore = lambda: setattr(SV.Actuators, "write", write)
-
     def physics_step(self):
         Wd, d = self.W, self.W.data
         self.steps += 1
         for mon in self.mons:
             mon.update(d)
+        for i, a in enumerate(Wd.arbs):                  # the steps with a torque cut (the motor stage's counters)
+            n = a.act.stats["envelope_clipped"] + a.act.stats["torque_clipped"]
+            if a.act is not self.acts[i]:
+                self.acts[i], self.cut0[i] = a.act, self.cut[i] - n
+            self.cut[i] = self.cut0[i] + n
         qd = np.abs(d.qvel[self.vadr])
         over = qd > self.speed
         self.fast += over.any(axis=1)
@@ -377,8 +371,7 @@ class Probe:
                         "feet": {"foot_bw": round(float(self.foot_peak[2 * i:2 * i + 2].max()), 2),
                                  "both_bw": round(float(self.feet_peak[i]), 2)},
                         "falls": int(self.falls[i]),
-                        "clip": dict(zip(("legs", "waist", "arms"),
-                                         (round(float(x / max(self.steps, 1)), 4) for x in self.clip[i])))})
+                        "clip": round(float(self.cut[i] / max(self.steps, 1)), 4)})
         return out
 
 
@@ -414,11 +407,7 @@ def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
     player = fast.truth(bp.OpenReference)(local.seat_spec(sport, cfg, "A", plugin=plugin), "A", seed)
     player.world = lambda: built[-1][0].W
     t0 = time.time()
-    try:
-        r = local.play(sport, cfg, {"A": player}, plugin=plugin, render=False)
-    finally:
-        for _, p in built:
-            p.restore()
+    r = local.play(sport, cfg, {"A": player}, plugin=plugin, render=False)
     m, probe = built[-1]
     return {"level": level, "seed": seed, "winner": r["winner"], "score": [m.score["A"], m.score["scripted"]],
             "steps": m.k, "wall_s": round(time.time() - t0, 1), "robots": probe.report(m.final_fields()),
@@ -447,7 +436,7 @@ def summary(paths) -> str:
                                            "self_peak": 0.0, "stop_over": 0, "stop_peak": (None, 0.0),
                                            "ball_stop_over": 0, "ball_contacts": 0, "ball_peak": (None, 0.0),
                                            "speed": [], "speed_peak": (None, 0.0), "foot_bw": 0.0, "falls": 0,
-                                           "clip_legs": [], "clip_arms": []})
+                                           "clip": []})
                 a["matches"].add((r["level"], r["seed"]))
                 a["robots"] += 1
                 pw = rb["power"]
@@ -467,12 +456,12 @@ def summary(paths) -> str:
                 a["speed_peak"] = max(a["speed_peak"], tuple(rb["speed"]["peak"]), key=lambda x: x[1])
                 a["foot_bw"] = max(a["foot_bw"], rb["feet"]["foot_bw"])
                 a["falls"] += rb["falls"]
-                a["clip_legs"].append(rb["clip"]["legs"])
-                a["clip_arms"].append(rb["clip"]["arms"])
+                c = rb["clip"]
+                a["clip"].append(c if not isinstance(c, dict) else max(c.values()))   # (older lines: per group)
     flag = lambda v, key: f"{v} !" if v > LIMITS[key] else f"{v}"
     head = ("| role | matches | power peak 10 ms (W) | windows > 2.7 kW | power peak 1 s (W) | windows > 1 kW | "
             "self > 500 N (peak 10 ms N) | stop torque > effort (peak share) | ball on a stop > effort (contacts; "
-            "peak share) | speed over limit (steps; peak share) | foot peak (BW) | falls | torque cut legs / arms "
+            "peak share) | speed over limit (steps; peak share) | foot peak (BW) | falls | torque cut "
             "(steps) |")
     out = [head, "|" + "---|" * (head.count("|") - 1)]
     for role in sorted(rows, key=lambda k: (k != "oracle", k)):
@@ -485,7 +474,7 @@ def summary(paths) -> str:
                    f"{flag(a['ball_stop_over'], 'ball_stop_over')} ({a['ball_contacts']}; {a['ball_peak'][0]} "
                    f"{a['ball_peak'][1]:.1f}) | {flag(round(sp, 5), 'speed_share')} ({a['speed_peak'][0]} "
                    f"{a['speed_peak'][1]:.2f}) | {flag(a['foot_bw'], 'foot_bw')} | {a['falls']} | "
-                   f"{np.mean(a['clip_legs']):.3f} / {np.mean(a['clip_arms']):.3f} |")
+                   f"{np.mean(a['clip']):.3f} |")
     out += ["", "| server | services | stroke power peak 10 ms: median / max (W) | over 2.7 kW |", "|---|---|---|---|"]
     for role in sorted(serves, key=lambda k: (k != "oracle", k)):
         v = np.array(serves[role])

@@ -3,7 +3,7 @@
 by the robot library's Arbiter (bodies/control/arbiter.py: the legs' PD at 1 kHz, every motor through Unitree's
 torque-speed curve and the URDF effort; the waist and arms on the body's servo and the arbiter's plans).
 
-    /data/user/envs/ro337/bin/python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
+    python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
     (options: --weights runner_g1.npz, --walker falcon_legs for the FALCON baseline, --quick;
      --legs 60: only the leg-leg contact study, 60 min of each command mix)
 
