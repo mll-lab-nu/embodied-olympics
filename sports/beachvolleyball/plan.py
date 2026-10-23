@@ -406,6 +406,53 @@ def toss_step(tries, t: float):
     return v + miss / g
 
 
+SERVE_KP, SERVE_KD = 400.0, 10.0                 # a service's arm gains under open control (the [lowlevel] caps:
+                                                 # kp_max, kd_max of the arms): its rows tracked closely, with
+                                                 # their feed-forward torques (serve_tau)
+
+
+def serve_tau(kin, state, Q, QD) -> np.ndarray:
+    """The feed-forward torques of a service's arm rows (Q, QD: 14 targets and rates each): what gravity and the rows'
+    speeds and accelerations need of the arm motors (the robot model's bias forces and mass matrix along the rows, the
+    trunk as it is in state: its pelvis's height from the trunk's; kin: the toolkit's Kinematics of the robot)."""
+    q, quat, z = np.asarray(state["joints"], float), np.asarray(state["pelvis_quat"], float), 0.75
+    for _ in range(2):
+        kin.set_state([state["x"], state["y"], z], quat, q)
+        z += state["z"] - kin.body_pose("torso_link")[0][2]
+    arm, Q, QD = np.arange(15, 29), np.asarray(Q, float), np.asarray(QD, float)
+    acc = np.gradient(QD, 1.0 / RATE, axis=0) if len(QD) > 1 else np.zeros_like(QD)
+    out, f, a = [], np.zeros(kin.m.nv), np.zeros(kin.m.nv)
+    for row, rate, ac in zip(Q, QD, acc):
+        qq, dq = q.copy(), np.zeros(len(q))
+        qq[arm], dq[arm] = row, rate
+        kin.set_state([state["x"], state["y"], z], quat, qq, dq=dq)
+        a[:] = 0.0
+        a[kin.vadr[arm]] = ac
+        kin.mj.mj_mulM(kin.m, kin.d, f, a)
+        out.append(kin.bias(arm) + f[kin.vadr[arm]])
+    return np.array(out)
+
+
+def serve_joints(kin, state, Q, QD, waist, kp_waist, kd_waist) -> dict:
+    """A service's arm rows as open control's joints command (17 columns: the waist held at `waist`, at its gains
+    kp_waist, kd_waist; the arms at SERVE_KP, SERVE_KD with their feed-forward torques, serve_tau)."""
+    n, tau = len(Q), serve_tau(kin, state, Q, QD)
+    return {"type": "joints", "q": np.c_[np.tile(waist, (n, 1)), Q].round(4).tolist(),
+            "qd": np.c_[np.zeros((n, 3)), QD].round(3).tolist(),
+            "kp": np.r_[kp_waist, np.full(14, SERVE_KP)].tolist(),
+            "kd": np.r_[kd_waist, np.full(14, SERVE_KD)].tolist(),
+            "tau": np.c_[np.zeros((n, 3)), tau].round(3).tolist()}
+
+
+@functools.cache
+def kinematics():
+    """The platform's own copy of the toolkit's Kinematics (the robot model a player gets: seat/g1_robot_only.xml)."""
+    from pathlib import Path
+
+    from bodies.control.kinematics import Kinematics
+    return Kinematics(Path(__file__).resolve().with_name("seat") / "g1_robot_only.xml")
+
+
 def serve_gains(arb):
     """(kp, kd) of a service's arm rows (serve_rows) on the arbiter: the left arm's toss at the arm plan's gains (as
     toss_of previews it), the right arm's stroke at the body's servo gains (as the library measured it)."""

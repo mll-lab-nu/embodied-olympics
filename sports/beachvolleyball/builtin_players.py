@@ -1287,9 +1287,8 @@ SERVE_COLUMN = ((-0.6, 0.5), (-0.7, 0.1), (0.7, 1.45))   # where our service's s
                                                  # the ball (the robot's frame)
 TOSS = 1.15                                      # m: our toss
 SERVE_TURN = 0.7                                 # rad: the server turns at most this far off facing the net
-SERVE_TOL = 0.3                                  # rad: low level, the two-hand service facing the net, of the recipes
-                                                 # aimed within this of it (their open rows were rehearsed so: after a
-                                                 # turn the stance has moved and they miss)
+SERVE_AT_S = 1.5                                 # s: low level, a two-hand service's rows this long after the
+                                                 # whistle (as its recipes were rehearsed: servefit.SETTLES)
 
 
 class Reference:
@@ -1795,31 +1794,34 @@ class Reference:
 
     def serve_two(self, st, e, h, t):
         """Low level, our service with two hands (a recipe of our own: servefit.py, rehearsed under open control): the
-        wind read first and the robots settled; the server turns to aim the recipe whose ball our model sends nearest
-        our aim (recipe_aim); then the recipe's rows as one arm plan, open loop (serve_rows: the left palm's toss, its
-        velocity made up for the wind's drift until the contact, while the right arm winds up and strikes)."""
+        wind read first; of the recipes whose ball our model sends in from where the server stands, facing as it does
+        (recipe_aim: a turn on its feet would change how the stroke meets the ball), the most robust (the share of
+        legal services in its rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (as rehearsed:
+        FALCON's stance settled) its rows as one arm plan, open loop (serve_rows: the left palm's toss, its velocity
+        made up for the wind's drift until the contact, while the right arm winds up and strikes)."""
         rob = st["robots"][e]
         if self.key == "serve" or not (rob["holding_ball"] and rob["tossed_s"] is None):
             return
-        if self.wind.heads < WIND_READS and st["service_clock_s"] > 2.0 or st["service_clock_s"] > 4.5:
+        clock = st["service_clock_s"]                                  # (counts down from 5 s at the whistle)
+        if self.wind.heads < WIND_READS and clock > 5.0 - SERVE_AT_S or clock > 4.5:
             return
         judge = lambda land, top, cross: legal_service(land, top, cross, h, COURT, self.flight.r, SERVE_IN,  # noqa
                                                        SERVE_APEX + SERVE_IN[1])
-        if self.key is None:                                           # where to aim, the heading
+        if self.key is None:                                           # the recipe
             g = np.random.default_rng([self.seed, *self.points, 0])
-            aim = np.array([-h * float(g.uniform(3.8, 5.0)), float(g.uniform(-1.5, 1.5))])
+            aim = np.array([-h * float(g.uniform(3.0, 5.0)), float(g.uniform(-1.5, 1.5))])
             got = recipe_aim(self.flight, self.serves, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0), judge,
-                             0.0 if h < 0 else math.pi, SERVE_TURN, rob["yaw"], SERVE_TOL)   # (as it faces now)
+                             0.0 if h < 0 else math.pi, SERVE_TURN, rob["yaw"], math.pi)   # (as it faces now)
             if not got:
                 return
-            self.key, self.serving = "turn", {"aim": aim, "yaw": got[0][1], "rec": got[0][0]}
-            return                                                     # (no move: its stance stays the rehearsed one)
+            j = max(got, key=lambda x: round(self.serves[x[0]].get("robust", 0.0), 2))[0]
+            self.key, self.serving = "turn", {"aim": aim, "yaw": rob["yaw"], "rec": j}
         s = self.serving
-        if abs(rob["wz"]) > 0.1:
-            return                                                     # (turning)
         if abs((rob["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) > 0.03:
-            self.key = None                                            # (it has turned since: aimed again)
+            self.key = None                                            # (it has turned since: chosen again)
             return
+        if clock > 5.0 - SERVE_AT_S + 0.005:
+            return                                                     # (its rows at SERVE_AT_S)
         rec, R = self.serves[s["rec"]], rot_z(rob["yaw"])
         v, T = R @ np.array(rec["v_toss"]), (rec["k_c"] - rec["k_toss"]) / RATE - 0.1
         p0 = self.held(rob)[1] + [0.0, 0.0, 0.1]                       # (about where and when the ball leaves)

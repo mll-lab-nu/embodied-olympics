@@ -69,11 +69,13 @@ SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PR
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
 LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner"},
+              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",)},
           2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (2.0, 5.6),
-              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner"},
+              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
+              "families": ("mid", "short", "deep")},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
-              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner"}}
+              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner",
+              "families": ("mid", "short", "deep")}}
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
@@ -84,7 +86,11 @@ DEFEND = 4.0                                           # m off the net: where th
 GIVE = 0.8                                             # m: the partner keeps at least this far from where the hitter
                                                        # stands (two robots after one ball meet arm to arm)
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
-SERVE_TURN = 0.7                                       # rad: the server turns at most this far off facing the net
+SERVE_TURN = 0.7                                       # rad: the server faces at most this far off the net
+SERVE_AT = 150                                         # control steps from the whistle to a service's rows: as its
+                                                       # recipes were rehearsed (servefit.SETTLES), FALCON's stance
+                                                       # settled; the server serves facing as it stands (a turn on its
+                                                       # feet changes how its stroke meets the ball)
 SERVE_TRIES = 4                                        # recipes (their tosses aimed) tried at one heading
 SERVE_PREVIEWS = 16                                    # previews one service's search makes at most (its cost bounded:
                                                        # SERVE_LEAD); none legal: the best of them is served
@@ -692,14 +698,13 @@ class Team:
 
     # ------------------------------------------------------------------ serving
     def serve(self):
-        """Our service, step by step: the robots settle; the server turns to aim a recipe (serve_plan); then its
-        two-hand service by the recipes aimed from that heading (serve_stroke), the first whose preview's ball is a
-        legal service; none: another heading (the recipes tried left out)."""
+        """Our service, step by step: the robots settle; the aim and the recipes for it (serve_plan); at SERVE_AT the
+        two-hand service by them, facing as the server stands (serve_stroke), the first whose preview's ball is a
+        legal service; none: planned again (the recipes tried left out)."""
         m = self.m
         i = m.server
-        st = m.W.robot_state(i)
         if self.serving is None:                                  # (the robots settle on their feet after a placement)
-            self.serving = {"step": "settle", "until": m.k + SETTLE, "tried": set()}
+            self.serving = {"step": "settle", "until": m.k + SETTLE, "at": m.k + SERVE_AT, "tried": set()}
         s = self.serving
         if s["step"] == "settle":
             if m.k < s["until"]:
@@ -708,16 +713,13 @@ class Team:
             if plan is None:                                      # (none: looked for again 0.1 s later)
                 s["until"] = m.k + 10
                 return
-            self.serving = s = dict(plan, tried=s["tried"])
-            self.intent(i, {"type": "move", "x": st["x"], "y": st["y"], "yaw": s["yaw"]})
+            self.serving = s = dict(plan, step="ready", at=s["at"], tried=s["tried"])
             return
-        if s["step"] == "turn":                                   # turned: the service
-            if not self.gate("serve", abs((st["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) <= 0.03 and
-                             abs(st["wz"]) <= 0.1):
+        if s["step"] == "ready":                                  # its rows from SERVE_AT (planned SERVE_LEAD before)
+            if not self.gate("serve", m.k >= s["at"] - SERVE_LEAD):
                 return
             self.plans("serve")
-            todo = [x[0] for x in self.serve_recipes(i, s["target"], s["h"], s["apex"], st["yaw"])
-                    if x[0] not in s["tried"]]
+            todo = [x[0] for x in self.serve_recipes(i, s["target"], s["h"], s["apex"]) if x[0] not in s["tried"]]
             budget, best = [SERVE_PREVIEWS], None
             for j in todo[:SERVE_TRIES]:
                 if budget[0] <= 1:
@@ -731,12 +733,12 @@ class Team:
             if best is not None and self.together(i, best[1]):
                 s["step"], self.aimed = "served", (s["h"], s["aim"])
                 return
-            self.serving = {"step": "settle", "until": m.k, "tried": s["tried"]}
+            self.serving = {"step": "settle", "until": m.k, "at": m.k + SERVE_LEAD, "tried": s["tried"]}
 
     def serve_plan(self, i, tried=()):
-        """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and the
-        heading to turn to: that of the recipe nearest it (serve_recipes; not one of `tried`); or None. A search (20 ms
-        of flights): planned off the world thread."""
+        """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and its
+        apex (as high as the level likes if a recipe can, else any legal service), if a recipe reaches it
+        (serve_recipes; not one of `tried`); or None. A search (20 ms of flights): planned off the world thread."""
         self.plans()
         h = self.m.side_of_robot(i)
         aim = self.serve_aim(i, h)
@@ -745,7 +747,7 @@ class Team:
             got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
             if got:
                 break
-        return {"step": "turn", "h": h, "aim": aim, "target": target, "yaw": got[0][1], "apex": apex} if got else None
+        return {"h": h, "aim": aim, "target": target, "apex": apex} if got else None
 
     def serve_aim(self, i, h) -> np.ndarray:
         """Where our service from half h should come down (the level's spread, at the worse receiver: target), and
@@ -760,13 +762,19 @@ class Team:
         ty = float(np.clip(y0 + self.g.normal(0, self.tech["serve_aim_m"]), -HALF_W + 0.2, HALF_W - 0.2))
         return np.array([tx, ty])
 
-    def serve_recipes(self, i, target, h, apex, yaw=None):
-        """The service recipes (serves.json: servefit.py) whose ball the model sends in as a legal service from robot
-        i turned to aim each at target (SERVE_TURN at most), or facing yaw (within SERVE_TURN_TOL of the recipe's
-        own aim), nearest target first (tactics.recipe_aim): [(recipe, heading)]."""
-        st = self.m.W.robot_state(i)
-        return T.recipe_aim(self.flight, recipes(self.control), (st["x"], st["y"]), target, self.legal(h, apex),
-                            0.0 if h < 0 else math.pi, SERVE_TURN, yaw, SERVE_TURN_TOL)
+    def serve_recipes(self, i, target, h, apex, near=None):
+        """The service recipes of the level's families (serves.json: servefit.py) whose ball the model sends in as a
+        legal service from robot i facing as it stands, nearest target first (tactics.recipe_aim; within `near` m of
+        it if given): [(recipe, heading)]."""
+        st, recs, fam = self.m.W.robot_state(i), recipes(self.control), self.tech.get("families")
+        got = [x for x in T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, self.legal(h, apex),
+                                       0.0 if h < 0 else math.pi, SERVE_TURN, st["yaw"], math.pi)
+               if fam is None or recs[x[0]].get("family") in fam]
+        if near is None:
+            return got
+        R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
+        land = [self.flight.fly(o + R @ recs[j]["point"], (R @ recs[j]["v_out"])[None])[0][0] for j, _ in got]
+        return [x for x, p in zip(got, land) if math.hypot(*(p[:2] - target)) <= near]
 
     def serve_stroke(self, i, rec, s, budget):
         """Our two-hand service by a recipe (serves.json), the robot as it stands: its rows (plan.serve_rows), the toss
@@ -783,7 +791,7 @@ class Team:
         st = W.robot_state(i)
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
         B, k_c, v = o + R @ np.array(rec["ball_at"]), rec["k_c"], R @ np.array(rec["v_toss"])
-        kp, kd = (x.tolist() for x in P.serve_gains(W.arbs[i]))
+        gains = {} if i in W.open else dict(zip(("kp", "kd"), (x.tolist() for x in P.serve_gains(W.arbs[i]))))
         judge, close = self.legal(s["h"], s["apex"]), self.legal(s["h"], s["apex"], (0.0, 0.0))
         T_ = (k_c - rec["k_toss"]) / P.RATE - 0.1                # (about: from the release to the contact)
         p0, calm = W.ball.p + [0.0, 0.0, 0.1], copy.copy(self.flight)
@@ -794,7 +802,7 @@ class Team:
             steps = int(math.floor(d * P.RATE + 1e-9))
             Q, QD, why = P.serve_rows(S, body, st, st["arm_targets"], np.array(rec["params"]), rec["n_windup"],
                                       rec["n_hold"] + steps, rec["k_toss"], v, body.vmax, d - steps / P.RATE)
-            return None if why else dict(P.stroke_cmd(Q, QD), kp=kp, kd=kd)
+            return None if why else dict(P.stroke_cmd(Q, QD), **gains)
 
         def rank(land, top, cross):
             far = np.hypot(*(land[:, :2] - s["target"]).T)
@@ -847,7 +855,7 @@ class Team:
                                                                  # ball's impulse may then push a joint faster)
             got = float(rank(*self.flight.fly(touch[-1][2], touch[-1][3][None]))[0])
             if best is None or got < best[0]:
-                best = (got, [{"type": "stroke", "q": c["q"], "qd": c["qd"], "kp": kp, "kd": kd, "k0": W.k}])
+                best = (got, [{"type": "stroke", "q": c["q"], "qd": c["qd"], **gains, "k0": W.k}])
             if got == 0.0:
                 break
             bias = touch[-1][3] - vc[j]
@@ -990,11 +998,10 @@ def plain(x):
 
 @functools.cache
 def recipes(control: str = "arbiter") -> list:
-    """The scripted server's two-hand services (servefit.py table: rehearsed with FALCON standing, on the arbiter,
-    serves.json, or under open control, the oracle's lowlevel/reference/serves.json): the right arm's stroke
-    (strokes.rows params, windup, hold), the left palm's toss (its start, its velocity in the robot's frame), the
-    contact step and the ball's centre then (ball_at: the robot's frame), the ball sent out (point, v_out: its mean
-    state just after)."""
-    here = Path(__file__).resolve().parent
-    path = here / "serves.json" if control == "arbiter" else here / "lowlevel" / "reference" / "serves.json"
-    return [r for r in json.loads(path.read_text()) if r["control"] == control]
+    """The platform's two-hand services of a control (serves.json, servefit.py table: rehearsed with FALCON on the
+    legs, the server standing servefit.SETTLES; "open": the low level's, every robot of its matches; "arbiter": the
+    high level's): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
+    velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
+    sent out (point, v_out: its state just after), its family (mid, short, deep) and how robust it is."""
+    return [r for r in json.loads((Path(__file__).resolve().parent / "serves.json").read_text())
+            if r["control"] == control]

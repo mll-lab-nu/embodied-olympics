@@ -5,7 +5,7 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on a 12 x 6 m court (the 2.24 m net, the official ball): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-12"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+revision = "beachvolleyball-13"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
                                       # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up;
                                       # 6 (2026-10-18, open robot control, the user's decision; low tasks only): the low
                                       # level's players' robots on OpenArbiter at the platform's fixed gains with FALCON on
@@ -41,7 +41,12 @@ revision = "beachvolleyball-12"        # bump on any change that alters play (4:
                                       # service line; D12 a note); open control with the agent's gains within the caps
                                       # and feed-forward torques (option B), the scripted pair on the same interface
                                       # and planned off the world thread (its plays lead_steps on), the peer levels
-                                      # L1-L3 (fitted sight, the runner), the BOSS (level 4)
+                                      # L1-L3 (fitted sight, the runner), the BOSS (level 4);
+                                      # 13 (2026-10-22, low level): the two-hand services refitted on open control for
+                                      # the official rule (servefit.py: safe, short and deep families, rehearsed in the
+                                      # wind and from the server's stance 1.5 s after the whistle); the levels, the
+                                      # BOSS and the reference serve then, facing as they stand (L1 safe, L2 and L3
+                                      # mixed, the BOSS at the receivers' weak spots, the reference its most robust)
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, FALCON an optional service); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
