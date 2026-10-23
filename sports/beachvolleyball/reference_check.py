@@ -1,8 +1,10 @@
 """The reference check's match (sport.toml [reference] match; docs/screening/README.md "Reference check", tools/check
-stage 5): the reference player (builtin_players.Reference, the platform's skills only) against the scripted pair at a
-level, in this process. perception "camera": the player unchanged (camera images); "truth": the same player seeing the
-true ball and wind (fast.truth), nothing rendered. action_level "low": the low level's reference, the Engineer tasks'
-oracle (builtin_players.OpenReference: the same decisions as raw commands, its hits by its own skill). Its report:
+stage 5): the reference player against the scripted pair at a level, in this process. action_level "low" (the
+default, what stage 5 checks: only the Engineer track is released): the low level's reference, the Engineer tasks'
+oracle (builtin_players.OpenReference: the reference's decisions as raw commands, its hits by its own skill); "high":
+builtin_players.Reference on the platform's skills (the Athlete track, not released: kept, not checked). perception
+"camera": the player unchanged (camera images); "truth": the same player seeing the true ball and wind (fast.truth),
+nothing rendered. Its report:
 legal returns (a hit of ours after which the ball crosses the net inside, before our next touch) of its hits, and the
 services of either side and how many were legal (not a service fault).
 
@@ -24,7 +26,7 @@ from core.sport import MatchConfig  # noqa: E402
 PLUGIN = str(HERE / "plugin.py")
 
 
-def reference_match(format="single", level=1, seed=1, perception="truth", action_level="high") -> dict:
+def reference_match(format="single", level=1, seed=1, perception="truth", action_level="low") -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
                       action_level=action_level, level=level)

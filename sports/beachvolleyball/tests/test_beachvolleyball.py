@@ -649,6 +649,41 @@ def test_walk_goes_around_other_robots():
 
 
 
+def test_fall_rule():
+    """D11, the G1 fall rule: fallen when the pelvis is below 0.45 m, the trunk tilts more than 60 deg, or the parts
+    other than the feet carry more than 82 N on average over 0.1 s (100 physics steps); the feet's load never counts;
+    a robot held without feedback falls, lies on non-foot parts (load over 82 N), and every fall is one of the three."""
+    w = world.World(S, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,))
+    w.place(0, -3.0, 0.0, 0.0)
+    d, fq = w.data, w.rigs[0].fqadr
+
+    def pose(z, tilt_deg):
+        a = math.radians(tilt_deg) / 2
+        d.qpos[fq:fq + 7] = [-3.0, 0.0, z, math.cos(a), math.sin(a), 0.0, 0.0]
+        mujoco.mj_kinematics(w.model, d)
+        return w.fallen(0)
+    assert not pose(1.0, 55.0) and pose(1.0, 65.0)                     # the trunk's tilt (pelvis high)
+    assert not pose(0.47, 0.0) and pose(0.44, 0.0)                     # the pelvis's height (upright)
+    w.place(0, -3.0, 0.0, 0.0)
+    for _ in range(20):                                                 # standing on its feet: no load counted
+        w.step()
+        assert w.load_peak[0] == 0.0 and not w.fallen(0)
+    for n, want in ((8, False), (9, True)):                             # 0.1 s window: 8 or 9 ms of 1000 N
+        w.load[0], w.load_k, w.load_peak[0] = 0.0, 50, 0.0
+        w.load[0, :n] = 1000.0
+        w.ground_load()                                                 # (this physics step: the feet only, 0 N)
+        assert w.fallen(0) == want and abs(w.load_peak[0] - 10.0 * n) < 1e-9
+    w.place(0, -3.0, 0.0, 0.0)
+    w.command(0, {"type": "joints", "q": w.robot_state(0)["joints"]})   # held without feedback: it falls
+    peak = 0.0
+    for _ in range(300):
+        w.step()
+        z, cos_t = float(d.xpos[w.pelvis[0]][2]), float(d.xmat[w.torso[0]][8])
+        assert w.fallen(0) == (z < 0.45 or cos_t < 0.5 or w.load_peak[0] > 82.0)
+        peak = max(peak, float(w.load_peak[0]))
+    assert w.fallen(0) and peak > 82.0, peak
+
+
 def test_runner_walks_only_the_platforms_robots():
     """The running policy (runner/, private) is a walker the world gives only to the platform's own robots (never a
     player's under open control); the navigator walks a robot given it 2 m in 2 s (FALCON: about 3.8 s)."""

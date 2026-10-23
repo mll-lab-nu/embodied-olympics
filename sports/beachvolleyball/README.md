@@ -25,8 +25,9 @@ crossing space, in and out, the 5 s service from the service zone (one service a
 order; a service is legal as in the official rule (over the net inside the antennae, in the court: no apex minimum, no
 service line; D12 a note). One set to 15 (2
 ahead), sides switched every 5 points, at 16-all the next point wins (at most 17:16); a rally lasts at most 15 s
-from the whistle (D6); after each rally a 25 s debrief (D13). Real time at slowdown 10. Falls (D11): no fault; a
-robot not up within 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
+from the whistle (D6); after each rally a 25 s debrief (D13). Real time at slowdown 10. Falls (D11, the G1 fall rule:
+the pelvis below 0.45 m, the trunk tilted over 60°, or over 82 N on the parts other than the feet over 0.1 s): no
+fault; a robot not up within 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
 1-3, peers: sport.toml `peer_text`; level 4 the BOSS, non-peer: `boss_text`). Duel: two coaches. Team: one seat per robot with a team channel.
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks

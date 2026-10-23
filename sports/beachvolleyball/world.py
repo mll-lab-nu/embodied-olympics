@@ -89,6 +89,11 @@ _SOLO = threading.local()                        # World.solo's single-robot wor
 POWER_PEAK_W, POWER_SUSTAINED_W = 2700.0, 1000.0   # W: a whole robot's positive mechanical power, audited, not enforced
 POWER_WINDOW_S = 1.0                               # (the user's decision of 2026-10-22 for every G1 sport, as baseball's
                                                    # robots.py): its 10 ms mean and its POWER_WINDOW_S moving mean
+FALL_TILT = math.radians(60)                       # D11, the G1 fall rule (the user's decision of 2026-10-23 for every
+FALL_LOAD_N, FALL_LOAD_S = 82.0, 0.1               # G1 sport; World.fallen): the pelvis below RB.FALL_Z (0.45 m), the
+                                                   # trunk tilted more than FALL_TILT from vertical, or the parts other
+                                                   # than the feet carrying more than FALL_LOAD_N of the sand's and the
+                                                   # net's load on average over FALL_LOAD_S
 
 
 class PowerMeter:
@@ -211,6 +216,15 @@ class World:
                        if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE and m.jnt_limited[j] and m.jnt_dofadr[j] in dofs]
                       for dofs in self.dofs]           # (dof, qpos address, lo, hi) of each robot's limited joints
         self.netg, self.ballg = m.geom("net").id, m.geom("ball").id
+        self.solid = np.zeros(m.ngeom, bool)              # D11: the sand and the net carry a fallen robot's load
+        self.solid[[m.geom("floor").id, self.netg]] = True
+        self.not_feet = np.full(m.ngeom, -1)              # geom -> its robot, the feet's geoms (ankle_roll_link) left out
+        for g, i in self.owner.items():
+            if not m.body(m.geom_bodyid[g]).name.endswith("ankle_roll_link"):
+                self.not_feet[g] = i
+        self.load = np.zeros((n, max(1, round(FALL_LOAD_S / H))))   # each robot's load per physics step (N), the
+        self.load_k, self.load_peak = 0, np.zeros(n)                     # last FALL_LOAD_S; the mean's peak this step
+        self._f6 = np.zeros(6)
         self.ball_mocap = m.body_mocapid[m.body("ball").id]
         self.ball = court.Ball(spec)
         self.palm_v, self.lifted = None, None             # the carrying palm's face velocity at the last step; when
@@ -257,6 +271,7 @@ class World:
         arb.reset(d)
         self.rows[i] = self.goals[i] = self.pending[i] = self.refused[i] = None
         self.waiting[i] = waiting.Waiting()
+        self.load[i], self.load_peak[i] = 0.0, 0.0           # (D11: standing, no load left from before)
         self.placed[i] += 1
         mujoco.mj_kinematics(self.model, d)                  # its pose now (for the referee and the observation)
 
@@ -265,7 +280,7 @@ class World:
         policy and the IMU ride on), its trunk's height and lean (z, roll, pitch: torso_link; the trunk's own heading
         is yaw plus the waist's yaw joint), the pelvis's velocity in the world (vx, vy, wz); its own sensors (the 29
         joints' angles and speeds in the arbiter's order, the pelvis's IMU); where its arm servos are being sent now,
-        the walking command under way; whether it is down (the pelvis below FALL_Z)."""
+        the walking command under way; whether it is down (fallen: D11)."""
         d, arb = self.data, self.arbs[i]
         P, T = d.xmat[self.pelvis[i]].reshape(3, 3), d.xmat[self.torso[i]].reshape(3, 3)
         p, z = d.xpos[self.pelvis[i]], d.xpos[self.torso[i]][2]
@@ -302,7 +317,28 @@ class World:
                 "saturated": sorted({j for j, _ in a.saturated})}
 
     def fallen(self, i) -> bool:
-        return bool(self.data.xpos[self.pelvis[i]][2] < RB.FALL_Z)
+        """D11, the G1 fall rule: the pelvis below FALL_Z, the trunk (torso_link's z axis) tilted more than FALL_TILT
+        from vertical, or the parts other than the feet carrying more than FALL_LOAD_N of the sand's and the net's
+        load on average over FALL_LOAD_S (at any physics step of the last control step)."""
+        d = self.data
+        return bool(d.xpos[self.pelvis[i]][2] < RB.FALL_Z or d.xmat[self.torso[i]][8] < math.cos(FALL_TILT)
+                    or self.load_peak[i] > FALL_LOAD_N)
+
+    def ground_load(self):
+        """After a physics step (D11): each robot's load on its parts other than the feet (the normal force of their
+        contacts with the sand and the net) into the FALL_LOAD_S window; load_peak keeps the window mean's peak over
+        the control step."""
+        d, load = self.data, np.zeros(self.n)
+        g = d.contact.geom[:d.ncon]
+        if len(g):
+            who = np.where(self.solid[g[:, 0]], self.not_feet[g[:, 1]],
+                           np.where(self.solid[g[:, 1]], self.not_feet[g[:, 0]], -1))
+            for c in np.flatnonzero(who >= 0):
+                mujoco.mj_contactForce(self.model, d, int(c), self._f6)
+                load[who[c]] += self._f6[0]
+        self.load[:, self.load_k % self.load.shape[1]] = load
+        self.load_k += 1
+        np.maximum(self.load_peak, self.load.mean(axis=1), out=self.load_peak)
 
     def upright(self, i) -> bool:
         """Standing or walking again (RoboCup's 'standing or walking posture'): the pelvis high, the trunk upright."""
@@ -471,6 +507,7 @@ class World:
             for name in names:
                 getattr(sd, name)[dst[kind]] = getattr(d, name)[src[kind]]
         sd.time, w.k, w.wind = d.time, self.k, self.wind
+        w.load[0], w.load_k, w.load_peak[0] = self.load[i], self.load_k, self.load_peak[i]   # (D11's load window)
         for k in ARBITER_STATE + (OPEN_STATE if is_open else ()):
             setattr(sa, k, copy.deepcopy(getattr(a, k)))
         sa.act.tau = a.act.tau.copy()
@@ -535,12 +572,14 @@ class World:
                 if j >= len(w):
                     self.rows[i] = None
             arb.begin_step(d)
+        self.load_peak[:] = 0.0
         for sub in range(1, SUB + 1):
             for arb in self.arbs:
                 arb.apply(d, sub)
             mujoco.mj_step(self.model, d)
             if pm is not None:
                 pm.add(d)
+            self.ground_load()
             self.self_contacts()
             events += self.net_touches()
             events += self.ball_step()
