@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1c55cc768028ebb3c8a184baa64e48d2caecf5b31726e803da79f7c0631d6202",
+   "digest": "sha256:4571088a5f311729a1123458ee411bd71aef2dbc7415c5ada2912966ff4e2740",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-14"
   },
@@ -39,21 +39,21 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:53114b4ae7b90a4daeed9bf4584d422e0d51aa19289e46f64d2e05b9e71e9565",
+   "digest": "sha256:00c2a487d4cc92ef88ff77d79eddefd8fdd0b3d8b1867dcd7fb9a0f2e7ed1a11",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:e3f012e21947197b93e5b06a2d22e61e747edef9b7a0ce0977e4b4b79da2accc",
+   "digest": "sha256:5b93031070601c187551f08d9a0eaff3cd785e2be53d214b0d628572816ac2b6",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-14"
   },
   "world_decl": {
-   "digest": "sha256:f67848f8ef2326d6bf9b810c5d8784bae176f373055ea991973bfcda75482d3e",
+   "digest": "sha256:830732bc30ef0cbb5e29015860407bbe6efb8d2a8ed541296be8bcbb546e8a97",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-14"
   },
   "world_plugin": {
-   "digest": "sha256:124881e19f154b6f38c6cbd0d4c13020f1f2248d0405feda8573d9e14623be2a",
+   "digest": "sha256:76492d98050e96a630b6502203c873d2b85c978a19d78ee9876bf10fe5765ac2",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-14"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3d4346c13fc239e4ef31ada3346b913865630342ef471c7d47cd3c6a1bdf816d",
+  "digest": "sha256:a6464f6cf6ef0afdd635745408dacb5eb983b7832fe53901f6f462d5350de5dc",
   "path": "instruction.md"
  },
  "private": {
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:4ade6341bccb15cf82b82b3e059945b49b1b2d12addd166731cae897d45390b7",
+   "source": "sha256:0122e0f43f479e0cd74fa8f3a3bf4ed427b9426e8e69808969d433f464c5e28c",
    "stale": null
   },
   "resolver": "framework.task.lock",
