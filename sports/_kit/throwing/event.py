@@ -103,3 +103,5 @@ class ThrowEvent:
     reference_m: float = 0.0          # the reference's technique in still air (sport.toml [spec]): the score's unit
     rig: object = None                # model -> the robot library's rig of the robot (the sport's plugin): its servo,
                                       # limits and self-collision drive every torque (world.World)
+    scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
+                                      # set from sport.toml [observation] scene (sport.ThrowSport); visual only
