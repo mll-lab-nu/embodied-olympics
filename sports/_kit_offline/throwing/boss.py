@@ -32,7 +32,8 @@ GRID = {"wind_x": tuple(x / 2 for x in range(-10, 11)),            # m/s along t
         "wind_y": (-5.0, 0.0, 5.0)}                                # across it (little effect)
 SIGMA = 0.08                              # a specialist's search: CMA-ES step from its start (a local refinement)
 SPECIALISTS = {                           # name: (wind along the runway m/s, start: a technique, its release shift ms)
-    "still_standing": (0.0, "standing", 0), "still_level3_bold": (0.0, "level3_bold", 0),
+    "still_standing": (0.0, "standing", 0), "still_level3": (0.0, "level3", 0),   # (standing is level3_bold since
+    # 10-22: still_level3_bold started where still_standing does and found the same technique; 10-23: from level3)
     "head1.25": (-1.25, "standing", 0), "head2.5": (-2.5, "standing", 0), "head3.5": (-3.5, "standing", 0),
     "head4.5": (-4.5, "standing", 0), "head5.0": (-5.0, "standing", 0),
     "tail0.75": (0.75, "level3", 10), "tail1.5": (1.5, "level3", 10), "tail2.25": (2.25, "level3", 15),
