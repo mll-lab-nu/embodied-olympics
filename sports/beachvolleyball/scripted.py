@@ -110,6 +110,8 @@ BEST_FIX = (0.4, 0.25)                                 # s before the contact: t
 BEST_ITERS = 200                                       # rounds of its arm's posture (plan.block_arm; the levels' 60);
 BEST_AIM = 2                                           # times its walk's goal is moved by where a preview stops it;
 BEST_PREVIEWS = 2                                      # times its arm is planned again on a preview's trunk;
+                                                       # (a tech may bound the search: tries, iters, aims, previews and
+                                                       # normals, plan.block_meet's; the BOSS's, in real time)
 BEST_TILT, BEST_WAIST = math.radians(5.0), 0.35        # rad: a trunk leaning more is turned back by the waist (its roll
                                                        # and pitch at most this far)
 
@@ -434,7 +436,7 @@ class Team:
 
         def plan(arm, az, stand_trunk):
             got = P.block_plan(m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], stand_trunk,
-                               self.role(nxt) == 3, RISE, az, BEST_ITERS)
+                               self.role(nxt) == 3, RISE, az, self.tech.get("iters", BEST_ITERS))
             return None if got is None or got[0] < 0.3 else got
 
         def walk(i, stand, yaw):
@@ -448,14 +450,14 @@ class Team:
                     cands.append((math.hypot(*(np.array(self.pos(i)) - got[3])), i, arm, az, got))
         best = None
         cands.sort(key=lambda c: c[0] + BEST_AZ_COST * c[3])
-        for _, i, arm, az, (t, _, _, stand, yaw) in cands[:BEST_TRIES]:
+        for _, i, arm, az, (t, _, _, stand, yaw) in cands[:self.tech.get("tries", BEST_TRIES)]:
             tp, tR, v = W.preview(i, walk(i, stand, yaw), int(round(t * P.RATE)))["trunk"]
             got = plan(arm, az, float(tp[2]))                  # (the trunk's height the runner has then)
             if got is None:
                 continue
             t, centre, n, stand, yaw = got
             goal = np.asarray(stand, float)
-            for _ in range(BEST_AIM):                          # its goal moved by where the preview stops it
+            for _ in range(self.tech.get("aims", BEST_AIM)):  # its goal moved by where the preview stops it
                 goal = goal + stand - tp[:2]
                 tp, tR, v = W.preview(i, walk(i, goal, yaw), int(round(t * P.RATE)))["trunk"]
             st = W.robot_state(i)
@@ -524,7 +526,7 @@ class Team:
         m, W = self.m, self.m.W
         h, side, best = m.side_of_robot(who), 0 if arm == "left" else 1, None
         waist = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
-        for _ in range(BEST_PREVIEWS + 1):
+        for _ in range(self.tech.get("previews", BEST_PREVIEWS) + 1):
             tp, tR = (np.asarray(x, float) for x in trunk)
             z = tR[:, 2]
             lean = math.acos(max(-1.0, min(1.0, float(z[2]))))
@@ -534,7 +536,8 @@ class Team:
                 waist = waist + np.r_[0.0, turn]
                 tR = tR @ P.axis_mat((1.0, 0.0, 0.0), turn[0]) @ P.axis_mat((0.0, 1.0, 0.0), turn[1])
             got = P.block_meet(m.body, self.flight, now["arm_targets"], arm, n, (tp, tR), path, h,
-                               (h * SET[0], SET[1]), COURT[:4], RISE, BEST_ITERS, np.r_[v[:2], 0.0])
+                               (h * SET[0], SET[1]), COURT[:4], RISE, self.tech.get("iters", BEST_ITERS),
+                               np.r_[v[:2], 0.0], self.tech.get("normals"))
             rows = None if got is None else rows_of(got[0], got[1])
             if rows is None:
                 break

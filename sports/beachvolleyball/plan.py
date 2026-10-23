@@ -563,8 +563,9 @@ BLOCK_TURN = np.radians(np.arange(-12.0, 12.1, 3.0))   # rad: a late block's nor
 
 
 def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, target, court, rise: float,
-               iters: int = 200, v_s=None):
-    """A block on `trunk` (the trunk at the contact) by `arm`: of the normals BLOCK_TURN off n (nearest n first), the
+               iters: int = 200, v_s=None, normals: int | None = None):
+    """A block on `trunk` (the trunk at the contact) by `arm`: of the normals BLOCK_TURN off n (nearest n first; the
+    first `normals` of them, all if None: the search's cost bounded), the
     first whose straight arm (block_posture), or that arm reaching across to it (the palm's centre moved by the miss:
     the forearm a few degrees off the normal), puts its palm's heel on the ball's path (tactics.Flight.path rows: the
     time from now, its centre, its velocity; within 1.5 cm) and whose ball is still a pass there (Flight.block_aim with
@@ -584,7 +585,8 @@ def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, t
         near = P_[:-1] + s[:, None] * d
         k = int(np.argmin(np.linalg.norm(near - ball, axis=1)))
         return k, s[k], near[k], near[k] - ball, c
-    for de, da in sorted(((de, da) for de in BLOCK_TURN for da in BLOCK_TURN), key=lambda x: x[0] ** 2 + x[1] ** 2):
+    for de, da in sorted(((de, da) for de in BLOCK_TURN for da in BLOCK_TURN),
+                         key=lambda x: x[0] ** 2 + x[1] ** 2)[:normals]:
         el, az = el0 + de, az0 + da
         m = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
         q = block_posture(body, arm, tR.T @ m, arms_now, iters=iters)
