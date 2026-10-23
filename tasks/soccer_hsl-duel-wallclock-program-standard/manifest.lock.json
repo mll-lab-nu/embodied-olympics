@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:746db03f135ef932e830ba1ec109b7c6a2dd8614ab4d66b119fedb93393fffcc",
+   "digest": "sha256:3bb60b174425ebaa3e488c0ca603cbc4b607ffe8c7a55c28b25a3949755086f2",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:3920449bf90e313b9cc4dcb0728792b74c1fd43078554719a657d3ca08b8f7a6",
-   "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
+   "digest": "sha256:d8b2feea2a6eb4725a6297d62215091a1f0cb5d3bf53375f20615ce023453a16",
+   "ref": "soccer_hsl-judge@soccer-rc-3+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:7f50b245bd2c554513f0e47440767d21895bcf2beb03110f030650890cf70f1c",
+   "digest": "sha256:340651aef8ab4aeb45a861b27cbfbc8707cec5aab2c80c76cc87098e034504d0",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9fc1d519781f0579ef11ad697d3efde065bddd2c72371e376be221eff5a236b1",
+   "digest": "sha256:0411d86b3a90cafcf9429df74351c52fec98eaf48a74ecd7e9719472c6ad1d5a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c9857845ef2b7f9d80516efca98d60232719abea29a2fe41e455a278f061a247",
+   "digest": "sha256:f5062dfee2df2e6cce66338067da3a8fd11afd4518525a441b26577c04c24d86",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-3+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3a3a8e7f7a375d80266c1102a24ea1678f1ee9a2c3f31593fa1943efde38deef",
+   "digest": "sha256:14b0342c7d3947a0485468fbc3a2565dbfe0b3e0c939faec4b94884ae04d9edf",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-3+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b8c3143cd2e14aea8e5de494fe77ca93045794b742f2d6d1108a243a38f9eee6",
+  "digest": "sha256:74253a69e75d3815e2c4e76db23e240b6ae54fb2c86ac1e9359efe52121c1991",
   "path": "instruction.md"
  },
  "private": {
@@ -79,26 +79,6 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[robot3].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -128,16 +108,16 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6fe939adc0abfd796de5714794edb0f963ebd87e77039e3a88601fa598fa2821",
+   "source": "sha256:19bae087cd2c4c68d79727855e3e88ededa12fe4c0ffefcdfdba02269615638f",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-1+core-0.2"
+  "sport_revision": "soccer-rc-3+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1c4118ea8f2c291e44020327453d1b52da9a6487d555362ec25acb6a93a764cd",
+  "digest": "sha256:ce8457c71ac63db58480bd7bd850053d48cedc853d69e3e1fd834edd2631ca8d",
   "path": "taskspec.json"
  }
 }

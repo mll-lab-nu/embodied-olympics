@@ -26,7 +26,9 @@ same field; the tasks are 3 v 3. Four tasks:
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations D1-D15, `[legs]` (booster_t1), formats (`team` with `sides`; `team_match`, preview), `[team_channel]`, modes, timing, observation whitelist, rule constants, tiebreaks, exploits E1-E22, players, fairness, official configurations, tasks, capabilities |
 | `plugin.py` | world, actions, referee, observation | `SoccerMatch` (MatchBase) around `soccer.World`; `RobotLayer` (the one action level, one entity per robot); `Soccer.scene()` (soccer_scene's MJCF + the T1 meshes + the ball texture for the renderers); the game spec (`/spec`: pitch, states, restarts, penalties) |
-| `soccer.py`, `soccer_scene.py`, `models/` | world | the world (the real T1 limits through `bodies/servo.py`), the walking policy batch, the kick skills, the referee and GameController, the scripted coach; the scene, the soft nets and the head camera; the walking policy (MIT); `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
+| `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the real T1 limits through `bodies/servo.py`), the walking policy batch, the kick skills, the referee and GameController; the scene, the soft nets and the head camera; the walking policy (MIT); `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
+| `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
+| `npc/team.py` | the practice NPC (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.npc]`; never in the sim, a seat or the practice sandbox |
 | `swing_kick.py`, `step_kick.py` | world | the swing-leg kick (style `swing`) and the in-walk kick (style `step`) |
 | `../../bodies/booster_t1/body.toml` | world (robot library) | the T1's leg limits with their sources, a limits-only legged entry (`bodies/__init__.py` LEGS, `sport.toml [legs] body`); enforced by the library's `bodies/servo.py` `Actuators` (motor curves `[motors]`, torque limit) and `WalkCommand` (the generator copies them into the sim) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
@@ -36,6 +38,41 @@ same field; the tasks are 3 v 3. Four tasks:
 
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
+
+## Engineer track (joint level, 2026-10-21)
+
+Chi's decision of 2026-10-21 ("ENGINEER MODE FIRST"): the Engineer seat gets the joint interface of each T1 (the real
+limits of bodies/booster_t1, self-collision on), no platform skill; the released walking policy is offered as a tool
+and the player is free to train its own gaits; the observation is the cameras, the own robots' state and the referee,
+**no ground truth** (sports/soccer's pilot switch `RCB_SOCCER_FULLSTATE` does not exist here; exploit E23).
+
+| task | format | seats |
+|---|---|---|
+| `soccer_hsl-match-wallclock-program-lowlevel-standard` | `match` (coach format, fixed opponent) | A (the three robots of team A) against the scripted team B |
+| `soccer_hsl-duel-wallclock-program-lowlevel-standard` | `duel` (coach format) | A against B |
+| `soccer_hsl-team-wallclock-program-lowlevel-standard` | `team` (decentralized 3 v 3, PREVIEW) | A1-A3 against B1-B3, one robot each, the team channel (HSL Law 3.9: 512 bytes, one message per robot every 0.2 s) |
+
+- **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level): per robot `joints` (12 targets for the next 20 ms
+  control step), `traj` (up to 50 rows), `hold`; a batch takes effect at one step. Each row is clipped to the joint
+  ranges and to URDF speed x 20 ms from the row before, then PD every 2 ms at Booster's deployment gains, then the motor
+  model of `bodies/servo.py`. After every placement the referee holds the trunk 1 s while the rows already act.
+- **Toolkit** (`seat/toolkit.toml`, at `/opt/robot` in the seat; exploit E25): `t1_robot_only.xml` (the match robot
+  without visual meshes: `seat/make_robot_only.py`), `lib/t1_sim.py` (one robot under the match's execution chain: a
+  walk of the released policy here and in the match world ends within millimetres), `lib/bodies` (the motor model: the
+  robot library's own servo.py, limits.py, sources.py and booster_t1/body.toml), `lib/t1_walk.py` + `lib/t1_walk_policy.npz` (the released Booster
+  policy in NumPy, `models/make_walk_npz.py`; max |numpy - torch| 1.7e-6; optional). No walk / stand / kick skill.
+- **Reference program** (`builtin_players.JointReference`, the oracle of the low tasks, `[modes.low] oracle_class`):
+  the camera reference's decisions executed at the joint level with the toolkit: the walking policy every control step,
+  and its own in-walk kick (`JointKick`: the robot-only kinematics, the policy keeping the support leg with its gait
+  clock held; drill: the ball off at 3.2-4.2 m/s, no fall). Over HTTP it runs its own loop (`play`: `status` every
+  control step, `observe` in a second thread; core/client.py calls a player's `play` when it has one).
+- **Evidence**: `tests/test_soccer_hsl.py` `test_b9_joint_level_feasibility` (a T1 at the joint level drives the ball
+  from midfield into the attacking third without a fall), `screen/joint_match.py` (in-process joint-level matches with
+  the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
+  in `docs/screening/soccer_hsl.md`.
+- **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 41 units, 651 s per unit, 2141 s of
+  simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`); wall bound 28 130 s at x10 with
+  120 s reviews (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a T1 left alone falls and is stood up 3 s later).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 
@@ -108,10 +145,10 @@ no limit loosened (all torques through `bodies/servo.py` as before):
 
 | change | before -> after | evidence | where |
 |---|---|---|---|
-| the ball bounces (priority-1 contact solref [0.01, 0.15]) | 2 m drop rebounds 0.01 -> 0.81 m; off a post 0.11 -> 0.73 of its speed | FIFA turf 0.60-1.00 m; a FIFA ball on a hard surface about 0.82-0.88 | `soccer_scene.BALL_SOLREF` |
+| the ball bounces (priority-1 contact solref [0.03, 0.14], world soccer-rc-2; [0.01, 0.15] before) | 2 m drop rebounds 0.80-0.98 m (depending on where the contact starts within the 2 ms step; before 0.56-1.89 m); vertical restitution 0.63-0.73 at every impact speed 0.5-20 m/s, at most 0.79 at 15 degrees (before 0.52-1.20: a bounce could gain energy); 50 km/h at 15 degrees keeps 75 % of the horizontal speed; off a post 0.63-0.70 of its speed (before 0.51-0.97) | FIFA turf 0.60-1.00 m, angled ball 45-80 % (Quality Pro 45-70 %); a FIFA ball on a hard surface about 0.82-0.88 | `soccer_scene.BALL_SOLREF`; exploit E29 |
 | the ball is a shell (inertia 2/3 m R^2) | a centre-struck ball rolls on at 3/5 of its speed (5/7) | a size 5 ball is a pressurised shell | `soccer_scene.BALL_SHELL` |
 | rolling deceleration | 0.15 -> 0.52 m/s^2 (the FIFA roll test from a 1 m ramp: 9.8 m) | FIFA Quality 4-10 m = 0.51-1.28 m/s^2; B-Human's ball model 0.30; grass 0.45-1.5 | `soccer.ROLL_DECEL` |
-| **in-walk kick** `kick style step`: the walking policy walks on and keeps the support leg; the first lift-off of the kicking foot with the ball within a step's reach replaces that foot's swing by a kick (wind-up 0.08 s, minimum-jerk swing, 0.08 s back, the policy puts the foot down; the policy's gait clock waits meanwhile) | contact 0.5-1.5 s after the command (swing kick 2.4-2.9 s); ball off at 2.7-3.9 m/s | the real T1's learned kick "integrated into the final step of the approach gait" (about 1.5 s from 1.5 m away), B-Human's T1 in-walk kicks; drill (720 commands, 4 walking speeds, both feet, aims 0 / +-0.3): 300 kicks, 3 falls (all at power 0), 420 called off (no step reached the ball: safe) | `step_kick.py`, `soccer.World` (`_set_prog`, `_cmd_now`, `_physics_tick`, `_step_over`), `plugin.py` schema `style step`, `v`, `/spec robot.kick.step`, `strike_zone.step`; exploit E19 |
+| **in-walk kick** `kick style step`: the walking policy walks on and keeps the support leg; the first lift-off of the kicking foot with the ball within a step's reach replaces that foot's swing by a kick (wind-up 0.08 s, minimum-jerk swing, 0.08 s back, the policy puts the foot down; the policy's gait clock waits meanwhile) | contact 0.5-1.5 s after the command (swing kick 2.4-2.9 s); ball off at 2.4-4.2 m/s (world soccer-rc-2; 2.7-3.9 before) | the real T1's learned kick "integrated into the final step of the approach gait" (about 1.5 s from 1.5 m away), B-Human's T1 in-walk kicks; drill (720 commands, 4 walking speeds, both feet, aims 0 / +-0.3): 300 kicks, 3 falls (all at power 0), 420 called off (no step reached the ball: safe) | `step_kick.py`, `soccer.World` (`_set_prog`, `_cmd_now`, `_physics_tick`, `_step_over`), `plugin.py` schema `style step`, `v`, `/spec robot.kick.step`, `strike_zone.step`; exploit E19 |
 | the scripted coach can use it (`lv["step"]`, off for levels 1-2 and ref by default); the power tables are the ball's rolling speed after its skid (`KICK_V`, `KICK_V_STEP`); scripted shots only from where a full kick still arrives (`shoot_m()`) | | the drills | `soccer.py` |
 
 ## Passing skills (soccer-2v2-7 / soccer-5v5-2, 2026-10-11)

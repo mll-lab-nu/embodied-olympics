@@ -1,4 +1,4 @@
-"""Overhead cameras of the wheeled 5 v 5 soccer (RoboCup SSL division B), C line of the SSL build
+"""Overhead cameras of the wheeled robot soccer (RoboCup SSL; Division A the main field, B the previews), C line of the SSL build
 (interfaces: review-notes/screening/soccer_ssl_interfaces_zh.md §5, outside the repository).
 
 Real setup: the SSL shared vision looks at the field from a camera bar 4 m above the playing surface, four cameras
@@ -10,11 +10,12 @@ carry the standard vision pattern (rules §3.2.5, `PATTERN` below): a 50 mm blue
 
 Layouts (all cameras look straight down; image right = world +x, image up = world +y, so every tile is a plain map
 of its part of the field; both teams get the same images, as with the shared SSL vision):
-    ssl4    four cameras over the four quadrants, 4.0 m up (the real division B bar)        default
+    ssl4    four cameras over the four quadrants, 4.0 m up (the real division B bar; on the Division A field the same
+            four cameras with wider lenses, about 8.4 mm per pixel: ESTIMATE, deviation S2)     default
     ssl2    two cameras over the two halves, 4.0 m up (SSL-Vision 2009 style, wider lenses)
     single  one camera over the whole field, 4.0 m up (a very wide lens; the cheapest picture)
-Each camera covers its part of the walled area (|x| <= 4.8, |y| <= 3.3 m: the 9 x 6 m playing area plus the 0.3 m
-division B margin) at robot-top height 0.15 m, plus OVERLAP beyond the centre lines, so a robot on a seam is whole in
+Each camera covers its part of the walled area (Division A |x| <= 6.6, |y| <= 4.8 m: the 12 x 9 m playing area plus
+the 0.6 / 0.3 m margins; B |x| <= 4.8, |y| <= 3.3 m; configure()) at robot-top height 0.15 m, plus OVERLAP beyond the centre lines, so a robot on a seam is whole in
 at least one tile.
 
 API (interfaces §5):
@@ -34,7 +35,8 @@ import numpy as np
 CAMERA_HEIGHT = 4.0          # m above the carpet (RoboCup 2022 SSL page; SSL-Vision tuned for ~4 m)
 ROBOT_TOP = 0.15             # m: the robots' tops (rules §3.2.2: at most 0.15 m high); coverage is checked at this height
 OVERLAP = 0.10               # m: each camera sees this far past the centre line(s) at robot-top height (estimate)
-WALL_HALF = (4.8, 3.3)       # m: half extents of the walled area, division B (9 x 6 m + 0.3 m margin, rules §2.1.2)
+WALL_HALF = (6.6, 4.8)       # m: half extents of the walled area (configure(): Division A 12 x 9 m + 0.6 / 0.3 m
+                             # margins, B 9 x 6 m + 0.3 m; rules §2.1.2)
 DEFAULT_LAYOUT = "ssl4"
 DEFAULT_SIZE = {"ssl4": (800, 600), "ssl2": (600, 800), "single": (1200, 840)}   # (width, height) per tile
 NAME = "ssl_cam"
@@ -52,10 +54,16 @@ PATTERN = {
 }
 
 
+def configure(d: dict):
+    """The walled area of one division (sim/division.py)."""
+    global WALL_HALF
+    WALL_HALF = (d["field_length"] / 2 + d["margin_goal"], d["field_width"] / 2 + d["margin_touch"])
+
+
 # ------------------------------------------------------------------------------------------------- layouts
 def _wall_half(field_handles):
     """(wall_x, wall_y) from the field handles (B's field.build_scene: handles["field"]["wall_x" / "wall_y"], or the
-    field dict itself, or {"wall_half": (x, y)}); the division B default otherwise."""
+    field dict itself, or {"wall_half": (x, y)}); the configured division's walls otherwise."""
     fh = field_handles or {}
     if isinstance(fh, dict) and isinstance(fh.get("field"), dict):
         fh = fh["field"]

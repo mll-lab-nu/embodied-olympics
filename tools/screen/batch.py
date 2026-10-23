@@ -7,7 +7,8 @@
 DIR/sim          the simulator directory (tools/sportlib.assemble_sim, as a generated task gets it), assembled once
                  (DIR/sim/STAMP holds the commit it came from; --fresh-sim re-assembles it). Every match of a batch
                  runs the same frozen copy, so editing the checkout while a batch runs changes nothing.
-DIR/code         a copy of tools/screen/play.py and sports/SPORT/screen/ (the hooks)
+DIR/code         a copy of tools/screen/play.py and sports/SPORT/screen/ (the hooks; --hooks picks the file, default
+                 hooks.py), and sports/SPORT/npc/ (the practice NPC, for its strength hooks) when the sport has one
 DIR/runs/<variant>/L<level>_s<seed>/result.json   one match (skipped when it exists; a run.log without a result
                  means a match is running or failed: delete the directory to run it again)
 
@@ -65,6 +66,8 @@ def stage(sport: str, data: Path, fresh: bool) -> None:
     code.mkdir(parents=True)
     shutil.copy2(REPO / "tools" / "screen" / "play.py", code / "play.py")
     shutil.copytree(REPO / "sports" / sport / "screen", code / "hooks", ignore=sportlib.IGNORE)
+    if (REPO / "sports" / sport / "npc").is_dir():       # the practice NPC (never in the sim): its strength hooks
+        shutil.copytree(REPO / "sports" / sport / "npc", code / "npc", ignore=sportlib.IGNORE)   # import ../npc
 
 
 def load1() -> float:
@@ -91,6 +94,7 @@ def main(argv=None):
     ap.add_argument("--opt", action="append", default=[])
     ap.add_argument("--fresh-sim", action="store_true")
     ap.add_argument("--image", default=None)
+    ap.add_argument("--hooks", default="hooks.py", help="the hooks file in sports/SPORT/screen/ (e.g. hooks_low.py)")
     ap.add_argument("--format", default=None, help="the format (default: the hooks' FORMAT); duel: both seats play")
     ap.add_argument("--firsts", default="", help="format duel: first movers to play, e.g. A,B (the fairness check)")
     ap.add_argument("--every", type=int, default=None, help="observation period without a delay (play.py --every)")
@@ -127,7 +131,7 @@ def main(argv=None):
             v, lv, s, d, fi = todo.pop(0)
             d.mkdir(parents=True, exist_ok=True)
             name = f"{a.name_prefix}-{a.sport}-{v.replace('_', '')}-L{lv}-" + (f"F{fi}-" if fi else "") + f"s{s}"
-            args = ["--hooks", "/code/hooks/hooks.py", "--variant", v, "--seed", str(s), "--out", "/out"]
+            args = ["--hooks", f"/code/hooks/{a.hooks}", "--variant", v, "--seed", str(s), "--out", "/out"]
             if lv is not None:
                 args += ["--level", str(lv)]
             if a.delay is not None:
