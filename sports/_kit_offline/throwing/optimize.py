@@ -6,8 +6,9 @@ throw: crouch, sway, shift and the hips' turn; waist; both arms), from a hand-ma
 time, where the robot stands (front to back) and the facing. A trial scores its distance towards the middle of the
 sector; a javelin landing tail first as if TAIL_FIRST shorter (the search passes through such throws to faster ones;
 only valid techniques are kept); a fall or a step over the foul line below every valid trial, less so the later it
-happens. A technique must also stay valid (by the referee, kit.throwing.sport.judge) under ROBUST: a little slower
-(the reference's tempo varies that much) and with the gripper's timing error of a round (2 ms, one sigma) either way.
+happens. A technique must also stay valid (by the referee, kit.throwing.sport.judge, and within what a real G1 can do,
+Guard: joint speeds, hard hits on itself, the whole-body power cap) under ROBUST: a little slower (the reference's tempo
+varies that much) and with the gripper's timing error of a round (2 ms, one sigma) either way.
 Not in wind: a javelin's short standing throw has little time to turn its nose down, and in a strong head wind it
 lands tail first. A search in a given wind (--wind WX WY: every trial and variant in it; --exact: no ROBUST variants,
 for an athlete that knows its wind and timing error) writes only its way (--way): the specialists of a throwing event's
@@ -35,7 +36,7 @@ import numpy as np
 
 from kit.throwing import library, robot as R, style, technique
 from kit.throwing.sport import judge
-from kit.throwing.world import MAX_ROWS, RATE_HZ, World
+from kit.throwing.world import MAX_ROWS, POWER_CAP_KW, RATE_HZ, PowerMeter, World
 
 LEGS = ("crouch", "shift", "sway", "turn")
 JOINTS = ("waist_yaw", "waist_roll", "waist_pitch",
@@ -105,6 +106,8 @@ LOW_HAND = 50.0                                           # score per m a hand l
 ALIGN_COST = 5.0                                          # a release off the javelin's axis beyond the event's rule
 ALIGN_PER_DEG = 0.5                                       # (kit.throwing.style.Aligned): this, plus this per deg beyond
 IK_STEPS = 6                                              # Gauss-Newton steps of a turn (Pose)
+POWER_MARGIN_KW = 0.1                                     # the guard: a trial's power within this of the cap (world.
+POWER_COST = 20.0                                         # POWER_CAP_KW) scores this less per kW (2.6-2.7 kW peak)
 LONGEST_S = MAX_ROWS / RATE_HZ / ROBUST[0][0] - 0.02      # a technique (at the slowest tempo searched) fits in one plan
 
 
@@ -184,16 +187,21 @@ def synergies(d: dict) -> np.ndarray:
 class Guard:
     """What the robot library's G1 lets through but a real one would not, watched during a trial: a joint driven
     past its speed limit by the rest of the body (its motor gives no torque beyond its no-load speed and nothing brakes
-    it), and a hard hit of the robot on itself or of the implement on the robot (the trial's self-collision record,
+    it), a hard hit of the robot on itself or of the implement on the robot (the trial's self-collision record,
     bodies/selfcollision.py: a warning is a 10 ms mean contact force above warn_force_n; the contacts block, the record
-    says how hard). A technique that does either is no technique (2026-10-09: the unguarded discus whipped its wrist to
-    1.74 x its limit; 2026-10-10: with the library's self-collision, techniques found without it drove the shoulders
-    into the torso at up to 3 kN)."""
+    says how hard), and whole-body power over the cap (world.POWER_CAP_KW, measured by world.PowerMeter: the largest
+    10 ms mean of the positive mechanical power at most 2.7 kW, the largest 1 s mean 1.0 kW). A technique that does
+    any of them is no technique (2026-10-09: the unguarded discus whipped its wrist to 1.74 x its limit; 2026-10-10:
+    with the library's self-collision, techniques found without it drove the shoulders into the torso at up to 3 kN;
+    2026-10-23: the javelin's farthest techniques peaked at 2.8-2.9 kW, the BOSS's specialists at 3.5-5.6 kW). A trial
+    under the cap but within POWER_MARGIN_KW of it scores POWER_COST less per kW above the cap less the margin (the
+    tempo and the timing error of a match move the power a little)."""
 
     def __init__(self, world):
         self.w, self.limit = world, np.array([j.speed for j in world.ev.robot.joints])
         self.warn = float(R.BODY.decl["self_collision"]["warn_force_n"])
         world.on_step = self
+        self.meter = world.power = PowerMeter(world.vadr)
         self.reset()
 
     def reset(self) -> None:
@@ -208,15 +216,25 @@ class Guard:
         rec = self.w.contacts().values()
         return sum(r["warnings"] for r in rec), max(r["peak_force_10ms_n"] for r in rec)
 
+    def power(self) -> dict:
+        """The trial's power (world.PowerMeter: peak_10ms_kw, sustained_1s_kw)."""
+        return self.meter.summary()
+
     def why(self) -> str | None:
         if self.speed > 1.0 + 1e-6:
             return f"a joint at {self.speed:.2f} x its speed limit"
         n, f = self.hits()
-        return f"{n} hard hit(s) on the robot itself ({f:.0f} N over 10 ms)" if n else None
+        if n:
+            return f"{n} hard hit(s) on the robot itself ({f:.0f} N over 10 ms)"
+        p = self.power()
+        over = [f"{k} {p[k + '_kw']:.2f} kW" for k, cap in POWER_CAP_KW.items() if p[k + "_kw"] > cap]
+        return f"power over the cap ({', '.join(over)})" if over else None
 
     def penalty(self) -> float:
         n, f = self.hits()
-        return 30.0 * max(0.0, self.speed - 1.0) + (0.01 * max(0.0, f - self.warn) if n else 0.0)
+        p = self.power()
+        return (30.0 * max(0.0, self.speed - 1.0) + (0.01 * max(0.0, f - self.warn) if n else 0.0)
+                + POWER_COST * sum(max(0.0, p[k + "_kw"] - cap + POWER_MARGIN_KW) for k, cap in POWER_CAP_KW.items()))
 
 
 class Search:
@@ -276,6 +294,8 @@ class Search:
         throwing at all) the better."""
         if r["guard"][0] is not None:                             # beyond what a real G1 can do: below every
             return min(0.0, self.rate(tech, {**r, "guard": (None, 0.0)})) - 10.0 - r["guard"][1]   # valid one
+        if r["guard"][1] > 0.0:                                   # under the power cap, within its margin
+            return self.rate(tech, {**r, "guard": (None, 0.0)}) - r["guard"][1]
         if (off := self.off_axis(r)) > 0.0:                       # thrown off the javelin's axis: as if along it, less
             return self.rate(tech, {**r, "style": {**r["style"], "axis_deg": 0.0}}) - ALIGN_COST - ALIGN_PER_DEG * off
         v = self.ev.venue
