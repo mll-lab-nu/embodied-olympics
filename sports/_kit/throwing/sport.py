@@ -25,8 +25,8 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                cameras the event declares (opt-in, sport.toml [observation] robot_cameras: e.g. the G1's head camera,
                where the robot's head is in the state drawn). No wind number, no coordinate of a landing. /spec: the
                robot (joints, limits, MJCF), the cameras (a robot camera: its mount on its link, it moves with it).
-Formats: single = the player + 7 scripted athletes (field.py, its levels; the BOSS: the sport's own, ThrowEvent.boss;
-success = winning the final), duel and multi = players only (multi ranks every side).
+Formats: single = the player + 7 scripted athletes (field.py, its levels; a boss level: the sport's own BOSS,
+ThrowEvent.boss; success = winning the final), duel and multi = players only (multi ranks every side).
 Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
 Opponent none = the player's final alone (cfg.params alone = true: one seat, no scripted athlete; its marks, no
 winner); the sport's practice NPC ([devworld.npc]) = a final of two seats, the player's and the NPC's (the players-only
@@ -168,6 +168,8 @@ class Throws(MatchBase):
         return [{"kind": "trial", **public(rec)}]
 
     def record(self, nx, r, how: dict | None = None) -> dict:
+        """The trial of turn nx with the world's result r, and what the record adds (field.Field.throw: a scripted
+        athlete's bold technique, the BOSS's choice)."""
         rnd, bib = nx
         mark, foul = judge(self.ev, r)
         self.series.record(bib, mark)
@@ -628,6 +630,29 @@ class ThrowSport:
         people and gear (scene._crew: spectators only, the players' images stay light)."""
         return self.scene(cfg, crew=True)
 
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """A practice world's cfg (core/practice.py hook; sport.toml [devworld]); no scripted athlete in either, so an
+        official opponent never enters practice. none: the player's final alone (cfg.params alone); the sport's practice
+        NPC ([devworld.npc] name): a final of two seats, yours and the NPC's ("B", or "A" if yours is B), you bib 1
+        unless first = "opponent". No scene. core/practice.py sets the seed (1 000 000 + S)."""
+        npc = (self.decl.get("devworld") or {}).get("npc")
+        npc = npc.get("name", "npc") if isinstance(npc, dict) else None
+        if scene:
+            raise Refused("scene: this sport takes none (first: you | opponent, with the practice partner)")
+        params = {k: v for k, v in (cfg.params or {}).items() if k != ALONE}
+        base = dict(sides=None, level=None, platform=None)            # no platform side (the field) in practice
+        if opponent == "none":
+            if first not in (None, "you"):
+                raise Refused("first: with opponent none you throw alone")
+            return dataclasses.replace(cfg, seats=(seat,), first=seat, params={**params, ALONE: True}, **base)
+        if npc is not None and opponent == npc:
+            if first not in (None, "you", "opponent"):
+                raise Refused("first must be you or opponent (who throws first in rounds 1-3)")
+            other = "A" if seat == "B" else "B"
+            return dataclasses.replace(cfg, format="duel", seats=(seat, other), first=other if first == "opponent"
+                                       else seat, params=params, **base)
+        raise Refused(f"opponent must be none{' or ' + npc if npc else ''}: an official opponent never enters practice")
+
     def spec(self, cfg, seat, match):
         """The structured part of /spec: the cameras (pose and intrinsics), the windsocks' mouths, the robot (joints,
         limits, geometry, home, the hold of the implement, and its MJCF standing on flat ground), the venue, the high
@@ -650,30 +675,6 @@ class ThrowSport:
     def players(self):
         import builtin_players as bp
         return {"reference": bp.Reference, "random": bp.Random}
-
-    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
-        """A practice world's cfg (core/practice.py hook; sport.toml [devworld]); no scripted athlete in either, so an
-        official opponent never enters practice. none: the player's final alone (cfg.params alone); the sport's practice
-        NPC ([devworld.npc] name): a final of two seats, yours and the NPC's ("B", or "A" if yours is B), you bib 1
-        unless first = "opponent". No scene. core/practice.py sets the seed (1 000 000 + S)."""
-        import dataclasses
-        npc = (self.decl.get("devworld") or {}).get("npc")
-        npc = npc.get("name", "npc") if isinstance(npc, dict) else None
-        if scene:
-            raise Refused("scene: this sport takes none (first: you | opponent, with the practice partner)")
-        params = {k: v for k, v in (cfg.params or {}).items() if k != ALONE}
-        base = dict(sides=None, level=None, platform=None)            # no platform side (the field) in practice
-        if opponent == "none":
-            if first not in (None, "you"):
-                raise Refused("first: with opponent none you throw alone")
-            return dataclasses.replace(cfg, seats=(seat,), first=seat, params={**params, ALONE: True}, **base)
-        if npc is not None and opponent == npc:
-            if first not in (None, "you", "opponent"):
-                raise Refused("first must be you or opponent (who throws first in rounds 1-3)")
-            other = "A" if seat == "B" else "B"
-            return dataclasses.replace(cfg, format="duel", seats=(seat, other), first=other if first == "opponent"
-                                       else seat, params=params, **base)
-        raise Refused(f"opponent must be none{' or ' + npc if npc else ''}: an official opponent never enters practice")
 
 
 PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); every 1 ms a planned joint's motor torque "

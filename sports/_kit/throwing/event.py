@@ -103,10 +103,10 @@ class ThrowEvent:
     reference_m: float = 0.0          # the reference's technique in still air (sport.toml [spec]): the score's unit
     rig: object = None                # model -> the robot library's rig of the robot (the sport's plugin): its servo,
                                       # limits and self-collision drive every torque (world.World)
-    boss: object = None               # ev -> the BOSS of a boss level (field.Field), if it has one: the sport's own
-                                      # (sports/javelin/boss.py, private_official), the plugin's lazy import
     scene: str = ""                   # the venue's look by default (kit.throwing.scene VARIANTS; "": the kit's DEFAULT),
                                       # set from sport.toml [observation] scene (sport.ThrowSport); visual only
+    boss: object = None               # ev -> the BOSS of a boss level (field.Field; None: the sport has none): the
+                                      # sport's own, e.g. its plugin's lazy import of a private module
     fall_rule: dict | None = None     # when the robot has fallen (world.FALL_RULE: load_n, load_window_s, tilt_deg,
                                       # pelvis_z_m; world.FallWatch), opt-in (the plugin, from sport.toml); None: any
                                       # part but its feet touching the ground

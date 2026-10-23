@@ -16,6 +16,12 @@ if SPORT_DIR not in sys.path:
 
 import mujoco  # noqa: E402
 
+from sim import division as DIV  # noqa: E402
+
+# The rule tests of soccer_ssl-1 are written on the Division B field (their positions are B's); they test the referee
+# logic both divisions share. Division A's own rules: tests/test_division_a.py (it switches to A itself).
+DIV.use(os.environ.get("SSL_TEST_DIVISION", "B"))
+
 from sim import field as F  # noqa: E402,F401
 from sim.world import CONTROL_DT, World  # noqa: E402
 

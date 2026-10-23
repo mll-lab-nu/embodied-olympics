@@ -5,7 +5,7 @@ CURRENT core and sport code must reproduce the recorded result exactly (state ha
     python3 tools/golden.py replay SPORT [--external DIR]    replay sports/SPORT/golden/*/ (+ converted episodes of
                                                               the golden-data store DIR, if the sport has a converter)
     python3 tools/golden.py record SPORT CASE --format F --seed N [--first S] [--action-level high|low]
-                                   [--opponent-level N] [--players a,b]
+                                   [--opponent-level N] [--players a,b] [--params JSON]
                                                               record a new golden case with built-in players
                                                               (--level = --action-level; --opponent-level = the
                                                               scripted opponent's level, MatchConfig.level, of a
@@ -103,7 +103,7 @@ def opponent_levels(d: dict, fmt: str) -> list | None:
     return sorted(f["levels"]) if f.get("levels") else None
 
 
-def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
+def record(sport, case, fmt, seed, first, level, players, opponent_level=None, params=None):
     """Record a golden case with built-in players in-process (core/local.py), then replay it once to fix expected.
     `level` is the action level (high | low); `opponent_level` the scripted opponent's level (MatchConfig.level; None =
     the sport's default), any playable level of the format (opponent_levels), warm-up levels included."""
@@ -126,6 +126,8 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
     cfg = dict(sport=sport, format=fmt, seats=seats, seed=seed, first=first, action_level=level, sides=f.get("sides"))
     if opponent_level is not None:
         cfg["level"] = opponent_level
+    if params:
+        cfg["params"] = dict(params)                    # MatchConfig.params (e.g. a shorter game; the header has it)
     code = ("import json, sys\nsys.path.insert(0, '/srv')\nfrom core.episode import load_plugin\n"
             "from core.sport import MatchConfig\nfrom core import local\nP = '/srv/sport/plugin.py'\n"
             f"S = load_plugin(P)\ncfg = MatchConfig.from_json({cfg!r})\n"
@@ -167,12 +169,14 @@ def main(argv):
                     help="high | low (the action level, not the opponent level: see --opponent-level)")
     ap.add_argument("--opponent-level", type=int, help="the scripted opponent's level (MatchConfig.level)")
     ap.add_argument("--players", default="")
+    ap.add_argument("--params", default="", help="MatchConfig.params as JSON (the sport's own parameters, e.g. a "
+                    "shorter game); recorded in the episode header")
     a = ap.parse_args(argv)
     if a.cmd == "record":
         if not a.case:
             ap.error("record needs CASE")
         print(json.dumps(record(a.sport, a.case, a.format, a.seed, a.first, a.action_level, a.players,
-                                a.opponent_level)))
+                                a.opponent_level, json.loads(a.params) if a.params else None)))
         return 0
     res = replay(a.sport, a.external)
     for r in res:

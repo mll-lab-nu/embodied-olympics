@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -71,7 +72,10 @@ def within_speed(q: np.ndarray, start: np.ndarray, speed: np.ndarray) -> np.ndar
 
 
 def load(path: str) -> dict[str, Technique]:
-    """The techniques of an event, by name, from its JSON file."""
+    """The techniques of an event, by name, from its JSON file ({} without it: a tree without the sport's private files,
+    e.g. a practice tree; field.Field then refuses its levels)."""
+    if not os.path.exists(path):
+        return {}
     with open(path) as f:
         return {name: Technique(tuple(map(tuple, t["keys"])), tuple(t["times"]), t["release_s"], t["x"], t["y"],
                                 t["facing"]) for name, t in json.load(f).items()}

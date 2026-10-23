@@ -59,7 +59,7 @@ EVENT = throwing.ThrowEvent(
                                IMP["head_length_m"], IMP["pitch_inertia_kg_m2"],
                                aero.Slender(IMP["length_m"], IMP["diameter_m"], **S["aero"])),
     venue=throwing.Venue("arc", S["arc_radius_m"], S["sector_deg"], S["runway_width_m"]),
-    robot=robot.thrower("javelin"),
+    robot=robot.thrower("javelin_fist"),
     wind_max=S["wind_max_m_s"],
     jitter_s=S["release_jitter_s"],
     rounds=S["rounds"],

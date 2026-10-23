@@ -18,7 +18,7 @@ from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
-from kit.throwing import field, library, seat, sport as throwing_sport, venue, world
+from kit.throwing import field, library, robot, seat, sport as throwing_sport, style, venue, world
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -331,6 +331,34 @@ def test_exploit_over_the_shoulder():
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
 
 
+def test_kit_fist_hold_and_aligned_rule():
+    """The kit's opt-ins, both javelin's (D10 and its fist hold): the fist hold (robot.thrower("javelin_fist"), HOLDS
+    and ARMS) stands the robot with its own throwing arm, upright, the javelin off the ground; style.Aligned (here in
+    style.Rules after OverShoulder) fails a release whose velocity is more than max_deg off the javelin's axis."""
+    assert SPORT.ev.robot == robot.thrower("javelin_fist") and SPORT.ev.robot.home != robot.home()   # the fist hold
+    fist = robot.thrower("javelin_fist")
+    assert fist.home[:-7] == robot.home()[:-7] and fist.home[-7:] == robot.ARMS["javelin_fist"]
+    rule = style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1]), style.Aligned(30.0)))
+    w = world.World(dataclasses.replace(SPORT.ev, robot=fist, style=rule))
+    d = w.data                                                          # standing ready, holding it (World.stand)
+    assert np.array_equal(w.home, fist.home) and d.xpos[w.pelvis][2] > robot.FALL_Z
+    touching = {g for i in range(d.ncon) for g in (d.contact[i].geom1, d.contact[i].geom2)
+                if w.ground_id in (d.contact[i].geom1, d.contact[i].geom2)}
+    assert not touching & set(w.mine), "the javelin touches the ground at the stand"
+    axis = d.xmat[w.body].reshape(3, 3)[:, 0]
+    side = np.cross(axis, [0.0, 0.0, 1.0])
+    side /= np.linalg.norm(side)
+    for deg in (0.0, 10.0, 90.0):                                       # the velocity this far off the axis
+        d.qvel[w.dof:w.dof + 3] = 20.0 * (math.cos(math.radians(deg)) * axis + math.sin(math.radians(deg)) * side)
+        f = rule.facts()
+        w.style.release(d, f)
+        assert set(f) == {"above", "axis_deg"} and abs(f["axis_deg"] - deg) < 0.1, f
+        why = rule.rules[1].judge(f)
+        assert (why is None) == (deg <= 30.0), (deg, why)
+        assert rule.judge(f) == (rule.rules[0].judge(f) or why)         # the first rule broken is the reason
+    assert why == "the javelin was not thrown along its axis (90 deg off its flight)"
+
+
 def players():
     spec = importlib.util.spec_from_file_location("bp", HERE / "builtin_players.py")
     bp = importlib.util.module_from_spec(spec)
@@ -356,6 +384,25 @@ def test_reference_sends_its_technique_in_parts():
     one = {"type": "plan", "rows": [r for p in plans for r in p["rows"]], "qd": [r for p in plans for r in p["qd"]],
            "release_s": round(rel, 4)}
     assert throw(parts, STANCE, *plans) == throw(whole, STANCE, one)
+
+
+def test_a_plan_sent_ahead_waits_at_the_stand():
+    """A plan sent ahead (k0 later than the next step, as the reference's first part is) holds the stand's targets
+    until its first row, and the robot does not sink while it waits. Before 2026-10-22 the waiting rows held the
+    measured joint angles, sagged under gravity, which take the servo's support away: over a 1 s wait the targets were
+    up to 0.023 rad off the stand and the pelvis sank 1.0 mm, and a throw sent ahead differed from the same throw sent
+    at once (42 finals of the reference on the javelin's 2026-10-22 technique set: 88.9 % of its trials valid with
+    this fix, 60.7 % and 57 falls in 252 trials without it)."""
+    w = world.World(SPORT.ev)
+    w.begin(throwing_sport.start(STANCE), np.zeros(3))
+    z0, wait = float(w.data.xpos[w.pelvis][2]), 100
+    assert w.set_plan([w.home], None, delay=wait) is None
+    off, sank = 0.0, 0.0
+    for _ in range(wait):
+        w.step()
+        off = max(off, float(np.abs(w.arb.q_b - w.home).max()))
+        sank = max(sank, z0 - float(w.data.xpos[w.pelvis][2]))
+    assert off < 1e-9 and sank < 2e-4, (off, sank)
 
 
 def test_reference_throws_back_to_back_trials():
@@ -482,6 +529,39 @@ def test_scripted_athletes_react_to_the_standings():
             assert not t.get("bold")
         best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
     assert switched > 0
+
+
+def test_kit_practice_and_boss_hooks():
+    """The kit's opt-in hooks (javelin's: [devworld], level 4 the BOSS): practice_config's opponent none is the player's
+    final alone (no field, no platform side, no tiebreak), an official level is refused; a level whose data is absent is
+    refused; a boss level ({boss = true}) is ThrowEvent.boss's, whose throw and record entry stand."""
+    def fails(exc, fn, *args):
+        try:
+            fn(*args)
+        except exc:
+            return True
+        return False
+
+    alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
+    assert alone.seats == ("A",) and alone.platform is None and alone.level is None
+    m = SPORT.build(alone)
+    assert m.who == {1: "A"} and m.field is None and m.F is None and not m.scripted and not m.single
+    assert m.tiebreaks() == [] and len(m.observe("A")["standings"]) == 1 and m.on_turn("A")
+    assert all(fails(Refused, SPORT.practice_config, SINGLE, "A", opp, 3, None) for opp in ("L1", "self"))
+    assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
+    assert fails(RuntimeError, field.Field, dataclasses.replace(SPORT.ev, techniques={}), 1)   # no level's technique
+
+    class Boss:
+        def __init__(self, ev):
+            self.ev = ev
+
+        def throw(self, world, i, n, wind, jitter_s):
+            return {"world": world}, {"boss": [i, n, wind, jitter_s]}
+    ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}}, boss=None)
+    assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
+    f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
+    assert f.boss.ev.boss is Boss
+    assert f.throw("w", 2, True, 0.5, 0.001) == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001]})
 
 
 def test_reference_mark_is_the_score_unit():

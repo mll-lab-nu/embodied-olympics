@@ -76,7 +76,8 @@ import declare as skilleval_declare  # noqa: E402  (framework/skilleval/declare.
 FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
-                       "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
+                       "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__",
+                       "threading"}   # threading: a player with its own loop (control and perception apart)
 
 
 def registry() -> dict:

@@ -3,7 +3,7 @@ stadium: grass with mowing stripes, a red 8-lane 400 m track around the infield 
 bowl of stands all round (a seated crowd with aisles, textures.py) behind a front wall of LED boards, two video boards
 at the ends; the boards show the event's name only (spectators' renders may add the marks: dressing(marks=)). In
 the kit's default scene ("arena") inside a hall (one tier, walls, a dark roof with trusses and light panels, no sky);
-in the variant "stadium" (dressing(variant=), the sport's sport.toml [observation] scene - the javelin's - or
+in the variant "stadium" (dressing(variant=), a sport's sport.toml [observation] scene, or
 $RO_THROWS_SCENE) in the open: two tiers, a ring roof with floodlights along its edge, a city's towers in the haze, a
 sky with clouds (a cube texture), for spectators also the competition's people and gear (_crew: judges with flags, the
 EDM, broadcast camera rigs). On the infield the throwing circle (concrete, white rim, the white lines that mark its
@@ -105,7 +105,7 @@ def poles(venue) -> list[list[float]]:
 
 VARIANTS = ("arena", "stadium")         # the scene: an indoor hall or the open stadium
 DEFAULT = "arena"                       # the throws' scene (Chi, 10-16) unless the sport declares its own (sport.toml
-                                        # [observation] scene: the javelin's is the open stadium, the user 10-22)
+                                        # [observation] scene, sport.ThrowSport)
 VARIANT_ENV = "RO_THROWS_SCENE"         # selects a variant (visual only: robustness tests); unset: the sport's
 TITLES = {"shot": "SHOT PUT", "shotput": "SHOT PUT", "shot_put": "SHOT PUT"}   # else "<EVENT> THROW"
 # the stands: tiers (the concourse's rise before it, rows, tread, rise per row), the roof ring (from, to beyond the
