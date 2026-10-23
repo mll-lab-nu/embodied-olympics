@@ -6,7 +6,10 @@ candidates, shifted, trial), so the table holds exactly what the BOSS throws.
     python3 -m kit_offline.throwing.boss sports/<event>/plugin.py all --ways DIR [--gens G] [--workers N]
 does it all (hours): every SPECIALISTS search, one after the other (`search NAME --ways DIR` runs one, to run them
 apart), then `table --ways DIR`: the specialists (DIR/<name>.json: each search's way, its last technique) into
-boss_techniques.json and the table of every candidate into boss.json (`table` alone keeps boss_techniques.json). After a
+boss_techniques.json and the table of every candidate into boss.json (`table` alone keeps boss_techniques.json). The
+searches keep under the whole-body power cap (optimize.Guard); the table leaves out every candidate (a technique with
+its release shifted) whose trial goes over it (kit.throwing.world.POWER_CAP_KW: a shift moves the power a little; the
+power does not depend on the wind, and the BOSS lets go exactly when it plans), so the BOSS never throws one. After a
 change of the techniques or the rules: `all`; the sport's test test_boss_table_is_the_simulators says when.
 Offline tooling: never in a simulator, a seat or a practice sandbox (sports/_kit_offline/__init__.py has the run line).
 """
@@ -50,22 +53,27 @@ _W = _EV = _CANDS = _B = None
 def _init(plugin: str, data: dict) -> None:
     global _W, _EV, _CANDS, _B
     from core.episode import load_plugin
-    from kit.throwing.world import World
+    from kit.throwing.world import PowerMeter, World
     _EV = load_plugin(plugin).ev
     _W = World(_EV)
+    _W.power = PowerMeter(_W.vadr)
     _B = runtime(plugin)
     _CANDS = [_B.shifted(t, s).commands(_EV.robot) for _, s, t in _B.candidates(_EV, data)]
 
 
-def _mark(job) -> float:
+def _mark(job) -> tuple[float, bool]:
+    """A candidate's mark in a wind (0: not valid) and whether its trial went over the power cap."""
     from kit.throwing.sport import judge
+    from kit.throwing.world import POWER_CAP_KW
     c, wx, wy = job
-    return judge(_EV, _B.trial(_W, *_CANDS[c], (wx, wy, 0.0), 0.0))[0] or 0.0
+    mark = judge(_EV, _B.trial(_W, *_CANDS[c], (wx, wy, 0.0), 0.0))[0] or 0.0
+    p = _W.power.summary()
+    return mark, any(p[k + "_kw"] > cap for k, cap in POWER_CAP_KW.items())
 
 
 def table(plugin: str, workers: int, ways: str | None = None) -> None:
     """The specialists from the ways in `ways` (if given) into boss_techniques.json; every candidate's mark over the
-    grid (0: not valid) into boss.json."""
+    grid (0: not valid) into boss.json, but the candidates over the power cap (left out)."""
     from core.episode import load_plugin
     here, b = os.path.dirname(os.path.abspath(plugin)), runtime(plugin)
     spec = os.path.join(here, b.SPECIALIST_FILE)
@@ -87,8 +95,14 @@ def table(plugin: str, workers: int, ways: str | None = None) -> None:
     grid = list(itertools.product(GRID["wind_x"], GRID["wind_y"]))
     jobs = [(c, *g) for c in range(len(data["candidates"])) for g in grid]
     with mp.Pool(workers, initializer=_init, initargs=(plugin, data)) as pool:
-        marks = pool.map(_mark, jobs, chunksize=4)
-    rows = [marks[i:i + len(grid)] for i in range(0, len(marks), len(grid))]
+        res = pool.map(_mark, jobs, chunksize=4)
+    over = {c for (c, _, _), (_, o) in zip(jobs, res) if o}
+    if over:
+        print(f"over the power cap, left out: {len(over)} of {len(data['candidates'])} candidates:",
+              " ".join(f"{n}{s:+d}" for n, s in (data["candidates"][c] for c in sorted(over))))
+    keep = [c for c in range(len(data["candidates"])) if c not in over]
+    data["candidates"] = [data["candidates"][c] for c in keep]
+    rows = [[m for m, _ in res[c * len(grid):(c + 1) * len(grid)]] for c in keep]
     head = {"command": f"python3 -m kit_offline.throwing.boss sports/{ev.name}/plugin.py table", "grid": GRID,
             "candidates": data["candidates"]}
     with open(os.path.join(here, b.TABLE), "w") as f:      # one candidate's marks per line
@@ -100,9 +114,9 @@ def table(plugin: str, workers: int, ways: str | None = None) -> None:
           + " ".join(f"{wx:+g}:{m:.1f}" for (wx, wy), m in zip(grid, best) if wy == 0.0))
 
 
-def search(plugin: str, name: str, ways: str, gens: int, workers: int) -> None:
+def search(plugin: str, name: str, ways: str, gens: int, workers: int, hours: float | None = None) -> None:
     """One SPECIALISTS search (optimize.py --wind WX 0 --exact --sigma SIGMA from its start), its way written to
-    ways/<name>.json."""
+    ways/<name>.json; `gens` generations or `hours` of wall clock."""
     from kit_offline.throwing import optimize
     wx, start, shift = SPECIALISTS[name]
     here = os.path.dirname(os.path.abspath(plugin))
@@ -111,7 +125,7 @@ def search(plugin: str, name: str, ways: str, gens: int, workers: int) -> None:
     tech = technique.load(os.path.join(here, "techniques.json"))[start]
     x0 = optimize.x_of(optimize._SEARCH, runtime(plugin).shifted(tech, shift))
     way = optimize.run(plugin, x0, gens, workers, SIGMA, wind=(wx, 0.0), way_path=os.path.join(ways, name + ".json"),
-                       exact=True)
+                       exact=True, hours=hours)
     print(f"{name}: {way[-1][0]:.2f} m" if way else f"{name}: no valid technique")
 
 
@@ -123,11 +137,12 @@ def main():
     ap.add_argument("--ways", help="the searches' ways (DIR/<name>.json)")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--gens", type=int, default=1500)
+    ap.add_argument("--hours", type=float, help="search: stop each search after this many hours (wall clock)")
     a = ap.parse_args()
     if a.what in ("all", "search") and not a.ways:
         raise SystemExit("--ways DIR: where the searches write their ways")
     for name in (SPECIALISTS if a.what == "all" else [a.name] if a.what == "search" else []):
-        search(a.plugin, name, a.ways, a.gens, a.workers)
+        search(a.plugin, name, a.ways, a.gens, a.workers, a.hours)
     if a.what != "search":
         table(a.plugin, a.workers, a.ways)
 
