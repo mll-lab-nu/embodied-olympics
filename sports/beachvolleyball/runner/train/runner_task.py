@@ -1,6 +1,5 @@
-"""mjlab task "BV-Runner-G1-v2": the runner v2, a legs-only running policy with a height command for the beach
-volleyball G1 (training side; needs mjlab 1.6.0, torch, a CUDA GPU). The deployed policy is pure numpy (../runner.py);
-export.py turns a checkpoint into its npz.
+"""mjlab task "BV-Runner-G1": a legs-only running policy for the beach volleyball G1 (training side; needs mjlab 1.6.0,
+torch, a CUDA GPU). The deployed policy is pure numpy (../runner.py); export.py turns a checkpoint into its npz.
 
 What matches the match (sports/beachvolleyball: the robot library's G1 through bodies/control/arbiter.py):
   model      g1_runner_train.xml (prep_model.py): the match's robot without meshes (same bodies, inertias, joints,
@@ -12,9 +11,7 @@ What matches the match (sports/beachvolleyball: the robot library's G1 through b
   upper body the waist and arms on the body's servo gains (body.toml [controller]) with targets moving at random
              (UpperBodyDisturbance: the player's swings, raised arms, sudden motions up to the joint speed limits)
   sensing    the actor sees only what the robot measures: pelvis gyro, gravity in the pelvis frame (IMU), the 29
-             joint positions and speeds, its last action, the command (vx, vy, wz, pelvis height); 5 frames
-  legs       the left and right legs touch each other (capsules around the thighs, shins, ankles; the feet), penalised
-  power      the legs' positive mechanical power: its 10 ms mean and its 1 s mean penalised above 2.3 / 0.9 kW
+             joint positions and speeds, its last action, the command; 5 frames (runner.py builds the same)
 Physics: 2 ms steps (the match: 1 ms), implicitfast, Newton, pyramidal cones; the sim-to-sim check (../validate.py)
 runs the policy in the match's own stack.
 """
@@ -56,7 +53,11 @@ import mujoco
 HERE = Path(__file__).resolve().parent
 BODY_TOML = HERE.parents[3] / "bodies" / "unitree_g1" / "body.toml"
 DECL = tomllib.loads(BODY_TOML.read_text())
-TASK_ID = "BV-Runner-G1-v2"
+TASK_ID = "BV-Runner-G1"                     # phase 2 (fine-tuning: runner_g1.npz came from it)
+TASK_ID_PHASE1 = "BV-Runner-G1-Phase1"       # phase 1 (from scratch, iterations 0-3800)
+TASK_ID_PHASE3 = "BV-Runner-G1-Phase3"       # phase 3 (fine-tuning with the legs' self-collision)
+TASK_ID_PHASE4 = "BV-Runner-G1-Phase4"       # phase 4 (phase 3 with more turning)
+TASK_ID_PHASE5 = "BV-Runner-G1-Phase5"       # phase 5 (phase 4 without leaning on the range stops)
 
 SIDES = ("left", "right")
 LEG = ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
@@ -144,7 +145,7 @@ LEG_CAPS = r"^(left|right)_.*_leg_collision$"
 
 
 def robot_cfg(leg_collision: bool = False) -> EntityCfg:
-    """leg_collision: the left leg's capsules and feet touch the right leg's (bits 2 / 4; the feet also the
+    """leg_collision (phase 3): the left leg's capsules and feet touch the right leg's (bits 2 / 4; the feet also the
     ground, bit 1), as the match's self-collision pairs do; the capsules do not touch the ground."""
     init = {f".*_{k}_joint": v for k, v in STANCE.items()}
     init.update({k: v for k, v in REST.items()})
@@ -247,81 +248,12 @@ class UpperBodyDisturbance(ActionTerm):
         self.timer[env_ids] = torch.empty_like(self.timer[env_ids]).uniform_(0.2, 1.5)
 
 
-# ---------------------------------------------------------------------------------------------------- power
-@dataclass(kw_only=True)
-class PowerMeterCfg(ActionTermCfg):
-    """The joints' positive mechanical power, sum over joints of max(tau qd, 0), every physics step: the legs' (what
-    the policy drives) and the whole robot's; per policy step the peak of its 10 ms mean and its 1 s mean (EMA)."""
-    window_s: float = 0.010
-    tau_s: float = 1.0
-
-    def build(self, env):
-        return PowerMeter(self, env)
-
-
-class PowerMeter(ActionTerm):
-    def __init__(self, cfg: PowerMeterCfg, env):
-        super().__init__(cfg, env)
-        ids, _ = self._entity.find_joints(tuple(JOINTS), preserve_order=True)
-        self.ids = torch.tensor(ids, device=self.device, dtype=torch.long)
-        n, dev = self.num_envs, self.device
-        self.dt = env.physics_dt
-        self.w = max(1, int(round(cfg.window_s / self.dt)))
-        self.ring = torch.zeros(n, self.w, device=dev)          # the legs' power, the last w physics steps
-        self.k = 0
-        self.peak10 = torch.zeros(n, device=dev)                # this policy step's peak 10 ms mean (legs)
-        self.ema = torch.zeros(n, device=dev)                   # 1 s mean (legs)
-        self.peak10_all = torch.zeros(n, device=dev)
-        self.ring_all = torch.zeros(n, self.w, device=dev)
-        self.ema_all = torch.zeros(n, device=dev)
-        self._raw = torch.zeros(n, 0, device=dev)
-
-    @property
-    def action_dim(self) -> int:
-        return 0
-
-    @property
-    def raw_action(self) -> torch.Tensor:
-        return self._raw
-
-    def process_actions(self, actions):
-        self.peak10.zero_()
-        self.peak10_all.zero_()
-
-    def apply_actions(self):
-        d = self._entity.data
-        p = torch.relu(d.qfrc_actuator[:, self.ids] * d.joint_vel[:, self.ids])
-        pl, pa = p[:, :12].sum(dim=1), p.sum(dim=1)
-        i = self.k % self.w
-        self.ring[:, i], self.ring_all[:, i] = pl, pa
-        self.k += 1
-        self.peak10 = torch.maximum(self.peak10, self.ring.mean(dim=1))
-        self.peak10_all = torch.maximum(self.peak10_all, self.ring_all.mean(dim=1))
-        a = self.dt / self.cfg.tau_s
-        self.ema += a * (pl - self.ema)
-        self.ema_all += a * (pa - self.ema_all)
-
-    def reset(self, env_ids=None):
-        if env_ids is None:
-            env_ids = slice(None)
-        for t in (self.ring, self.ring_all):
-            t[env_ids] = 0.0
-        for t in (self.peak10, self.ema, self.peak10_all, self.ema_all):
-            t[env_ids] = 0.0
-
-
 # ---------------------------------------------------------------------------------------------------- commands
 @dataclass(kw_only=True)
 class RunnerCommandCfg(CommandTermCfg):
     """Body-frame (vx, vy, wz) commands: modes (stand, run forward, back, sideways, turn, mixed), applied as a step or
     ramped at a random rate (the world rate-limits its command); vx_max etc. grow with the curriculum."""
     entity_name: str = "robot"
-    h_min: float = 0.70                           # the pelvis height command (m): [h_min, h_max]; at a speed above
-    h_max: float = 0.80                           # 0.8 m/s at least h_min + 0.15 per m/s more, up to the nominal
-                                                  # height; above 2 m/s the nominal height (no crouch at a run)
-    h_nominal: float = 0.78                       # the walking height (the match's stand_trunk_m)
-    p_height: float = 0.5                         # a height other than the nominal one
-    h_rate: tuple[float, float] = (0.5, 3.0)      # m/s for a ramped height change (or a step, p_step)
     vx_max: float = 1.5
     vx_min: float = -0.8
     vy_max: float = 0.6
@@ -344,12 +276,9 @@ class RunnerCommand(CommandTerm):
         super().__init__(cfg, env)
         self.robot = env.scene[cfg.entity_name]
         n, dev = self.num_envs, self.device
-        self.cmd = torch.zeros(n, 4, device=dev)
-        self.cmd[:, 3] = cfg.h_nominal
-        self.target = self.cmd.clone()
+        self.cmd = torch.zeros(n, 3, device=dev)
+        self.target = torch.zeros(n, 3, device=dev)
         self.rate = torch.zeros(n, device=dev)
-        self.hrate = torch.zeros(n, device=dev)
-        self.metrics["error_height"] = torch.zeros(n, device=dev)
         self.metrics["error_vel_xy"] = torch.zeros(n, device=dev)
         self.metrics["error_vel_yaw"] = torch.zeros(n, device=dev)
         self.metrics["cmd_speed"] = torch.zeros(n, device=dev)
@@ -364,7 +293,6 @@ class RunnerCommand(CommandTerm):
         self.metrics["error_vel_xy"] += torch.norm(self.cmd[:, :2] - v[:, :2], dim=-1) / steps
         self.metrics["error_vel_yaw"] += torch.abs(self.cmd[:, 2] - self.robot.data.root_link_ang_vel_w[:, 2]) / steps
         self.metrics["cmd_speed"] += torch.abs(self.cmd[:, 0]) / steps
-        self.metrics["error_height"] += torch.abs(self.cmd[:, 3] - self.robot.data.root_link_pos_w[:, 2]) / steps
 
     def _resample_command(self, env_ids):
         c, k, dev = self.cfg, len(env_ids), self.device
@@ -392,29 +320,20 @@ class RunnerCommand(CommandTerm):
         diag = mode == 6
         t[diag, 0] = U(c.vx_min, 0.7 * c.vx_max)[diag]
         t[diag, 1] = U(-c.vy_max, c.vy_max)[diag]
-        speed = torch.norm(t[:, :2], dim=1)
-        floor = torch.clamp(c.h_min + 0.15 * torch.relu(speed - 0.8), max=c.h_nominal)
-        top = torch.where(speed > 2.0, torch.full_like(floor, c.h_nominal), torch.full_like(floor, c.h_max))
-        low = torch.rand(k, device=dev) < c.p_height
-        h = torch.where(low, floor + (top - floor) * U(0.0, 1.0), torch.full_like(floor, c.h_nominal))
-        self.target[env_ids] = torch.cat([t, h[:, None]], dim=1)
+        self.target[env_ids] = t
         step = torch.rand(k, device=dev) < c.p_step
         self.rate[env_ids] = torch.where(step, torch.full((k,), 1e3, device=dev), U(*c.accel))
-        hstep = torch.rand(k, device=dev) < c.p_step
-        self.hrate[env_ids] = torch.where(hstep, torch.full((k,), 1e3, device=dev), U(*c.h_rate))
 
     def reset(self, env_ids):
         extras = super().reset(env_ids)
-        self.cmd[env_ids, :3] = 0.0
-        self.cmd[env_ids, 3] = self.cfg.h_nominal
+        self.cmd[env_ids] = 0.0
         return extras
 
     def _update_command(self, env_ids):
         if env_ids is not None:
             return
         dt = self._env.step_dt
-        d = torch.cat([(self.rate * dt)[:, None] * torch.tensor([1.0, 1.0, 2.0], device=self.device),
-                       (self.hrate * dt)[:, None]], dim=1)
+        d = (self.rate * dt)[:, None] * torch.tensor([1.0, 1.0, 2.0], device=self.device)
         self.cmd = self.cmd + torch.clamp(self.target - self.cmd, -d, d)
 
 
@@ -426,7 +345,7 @@ def command_stages(env, env_ids, command_name: str, stages: list):
             for k, v in st.items():
                 if k != "step":
                     setattr(term.cfg, k, v)
-    return {"vx_max": term.cfg.vx_max, "h_min": term.cfg.h_min}
+    return {"vx_max": term.cfg.vx_max}
 
 
 def disturbance_stages(env, env_ids, action_name: str, stages: list):
@@ -451,7 +370,7 @@ def stand_still(env, command_name: str):
     """With a zero command: the pelvis's horizontal speed and yaw rate (stop still where sent: then it hits)."""
     robot = env.scene["robot"]
     cmd = env.command_manager.get_command(command_name)
-    still = (torch.norm(cmd[:, :3], dim=1) < 0.05).float()
+    still = (torch.norm(cmd, dim=1) < 0.05).float()
     v = robot.data.root_link_lin_vel_w
     return still * (torch.norm(v[:, :2], dim=1) + 0.2 * torch.abs(robot.data.root_link_ang_vel_w[:, 2]))
 
@@ -476,6 +395,23 @@ def leg_crossing(env, min_dist: float = 0.12):
     return torch.relu(min_dist - dfoot) + torch.relu(min_dist - dknee)
 
 
+def limit_proximity(env, margin: float = 0.05):
+    """The legs' joints near their hard range stops: sum of (1 - distance / margin)^2 within margin (rad) of a stop
+    (more beyond it): a policy must not lean on a stop (the solver's stop torque is not a motor's)."""
+    robot = env.scene["robot"]
+    ids, _ = robot.find_joints(tuple(LEGS), preserve_order=True)
+    q = robot.data.joint_pos[:, ids]
+    lim = robot.data.joint_pos_limits[:, ids]
+    d = torch.minimum(q - lim[..., 0], lim[..., 1] - q)
+    return torch.sum(torch.square(torch.relu(margin - d) / margin), dim=1)
+
+
+def foot_force_over(env, sensor_name: str, body_weight_n: float = 327.0, limit_bw: float = 3.0):
+    """Each foot's ground force above limit_bw body weights (in body weights), summed over the feet."""
+    f = torch.norm(env.scene[sensor_name].data.force, dim=-1) / body_weight_n      # [B, 2]
+    return torch.sum(torch.relu(f - limit_bw), dim=1)
+
+
 def leg_contact(env, sensor_name: str):
     """Contacts between the legs over the last policy step: the peak force / 100 N (capped at 20) plus half the
     number of physics steps in contact."""
@@ -493,38 +429,17 @@ def pelvis_upright(env, std: float):
 def leg_torques_l2(env):
     robot = env.scene["robot"]
     ids, _ = robot.find_joints(tuple(LEGS), preserve_order=True)
-    return torch.sum(torch.square(robot.data.qfrc_actuator[:, ids]), dim=1)
-
-
-def track_height(env, command_name: str, std: float, std_per_mps: float = 0.06):
-    """exp(-(h_cmd - pelvis height)^2 / s^2) (flat ground at z = 0), s = std + std_per_mps |v_cmd above 0.5 m/s|: a
-    running pelvis bobs and sinks (a strict height at a run made the policy stop running: iteration 4200)."""
-    robot = env.scene["robot"]
-    cmd = env.command_manager.get_command(command_name)
-    s = std + std_per_mps * torch.relu(torch.norm(cmd[:, :2], dim=1) - 0.5)
-    return torch.exp(-torch.square(cmd[:, 3] - robot.data.root_link_pos_w[:, 2]) / s**2)
-
-
-def power_over(env, action_name: str, which: str, limit_w: float):
-    """How far the legs' power is above limit_w (kW): which = "peak10" (this step's peak 10 ms mean) or "ema" (1 s)."""
-    term = env.action_manager.get_term(action_name)
-    env.extras["log"]["Metrics/power_peak10_kw"] = term.peak10.mean() / 1000.0
-    env.extras["log"]["Metrics/power_ema_kw"] = term.ema.mean() / 1000.0
-    return torch.relu(getattr(term, which) - limit_w) / 1000.0
-
-
-def power_mean(env, action_name: str):
-    """The legs' power, 1 s mean (kW): a small energy cost."""
-    return env.action_manager.get_term(action_name).ema / 1000.0
+    return torch.sum(torch.square(robot.data.actuator_force[:, ids]), dim=1)
 
 
 # ---------------------------------------------------------------------------------------------------- the env
-def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
-    """From scratch: the legs' self-collision and the power terms from the start; the command ranges, the height range
-    and the upper body's disturbance grow with the curriculum; from iteration 2000 the commands switch to starts and
-    stops from standing in every direction (shorter, more steps, turns on the spot, diagonals)."""
+def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
+    """phase 1 (from scratch): longer commands, fewer stops; phase 2 (fine-tuning): more starts and stops from standing
+    in every direction (diagonals too), coarse tracking terms (a gradient while far from the command: accelerate), a
+    mild stand-still term, tighter yaw tracking. (A first phase 2 with a strong stand-still term, -2, and tight speed
+    tracking, std 0.3, unlearnt forward starts from standing within 1000 iterations: it stood still.)"""
     cfg = make_velocity_env_cfg()
-    cfg.scene.entities = {"robot": robot_cfg(leg_collision=True)}
+    cfg.scene.entities = {"robot": robot_cfg(leg_collision=phase >= 3)}
     cfg.scene.terrain.terrain_type = "plane"
     cfg.scene.terrain.terrain_generator = None
     cfg.scene.sensors = tuple(s for s in (cfg.scene.sensors or ()) if s.name != "terrain_scan")
@@ -538,8 +453,8 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         secondary=ContactMatch(mode="body", pattern="terrain"), fields=("found", "force"), reduce="netforce",
         num_slots=1, track_air_time=True)
     cfg.scene.sensors = tuple(cfg.scene.sensors) + (feet,)
-    cfg.scene.sensors += (                               # contacts between the legs, every physics step
-        ContactSensorCfg(
+    if phase >= 3:                                       # contacts between the legs, every physics step
+        cfg.scene.sensors += (ContactSensorCfg(
             name="leg_leg", primary=ContactMatch(mode="subtree", pattern=r"^left_hip_yaw_link$", entity="robot"),
             secondary=ContactMatch(mode="subtree", pattern="right_hip_yaw_link", entity="robot"),
             fields=("found", "force"), reduce="netforce", num_slots=1, history_length=10),)
@@ -558,13 +473,12 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "legs": JointPositionActionCfg(entity_name="robot", actuator_names=tuple(LEGS), scale=ACTION_SCALE,
                                        use_default_offset=True, preserve_order=True),
         "upper": UpperBodyDisturbanceCfg(entity_name="robot", amplitude=0.3),
-        "power": PowerMeterCfg(entity_name="robot"),
     }
-    long_cmds = dict(resampling_time_range=(1.0, 5.0), p_step=0.35, accel=(1.5, 8.0),
-                     probs=(0.10, 0.40, 0.12, 0.13, 0.10, 0.15, 0.0), turn_in_place=0.0)
-    start_stop = dict(resampling_time_range=(0.5, 4.0), p_step=0.5, accel=(2.5, 10.0),
-                      probs=(0.12, 0.22, 0.13, 0.18, 0.17, 0.06, 0.12), turn_in_place=0.5)
-    cfg.commands = {"twist": RunnerCommandCfg(debug_vis=False, **(start_stop if play else long_cmds))}
+    cfg.commands = {"twist": RunnerCommandCfg(resampling_time_range=(0.5, 4.0), debug_vis=False)}
+    if phase == 1:
+        cfg.commands = {"twist": RunnerCommandCfg(resampling_time_range=(1.0, 5.0), debug_vis=False, p_step=0.35,
+                                                  accel=(1.5, 8.0), probs=(0.10, 0.40, 0.12, 0.13, 0.10, 0.15, 0.0),
+                                                  turn_in_place=0.0)}
 
     # observations: the actor's are what runner.py builds (5 frames, term-major, oldest first)
     H = 5
@@ -591,12 +505,12 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     # rewards
     legs = SceneEntityCfg("robot", joint_names=tuple(LEGS))
-    side_joints = SceneEntityCfg("robot", joint_names=tuple(f"{s}_{j}_joint" for s in SIDES
-                                                            for j in ("hip_roll", "hip_yaw", "ankle_roll")))
     sites = SceneEntityCfg("robot", site_names=("left_foot", "right_foot"))
-    std_stand = {".*": 0.05}                             # the pose term: the sideways joints only (the pitch joints
-    std_walk = {r".*hip_roll.*": 0.15, r".*hip_yaw.*": 0.3, r".*ankle_roll.*": 0.1}       # bend for the height)
-    std_run = {r".*hip_roll.*": 0.2, r".*hip_yaw.*": 0.35, r".*ankle_roll.*": 0.15}
+    std_stand = {".*": 0.05}
+    std_walk = {r".*hip_pitch.*": 0.3, r".*hip_roll.*": 0.15, r".*hip_yaw.*": 0.15, r".*knee.*": 0.35,
+                r".*ankle_pitch.*": 0.25, r".*ankle_roll.*": 0.1}
+    std_run = {r".*hip_pitch.*": 0.6, r".*hip_roll.*": 0.2, r".*hip_yaw.*": 0.2, r".*knee.*": 0.7,
+               r".*ankle_pitch.*": 0.4, r".*ankle_roll.*": 0.15}
     cfg.rewards = {
         "track_lin_vel": RewardTermCfg(func=track_lin_vel_yaw, weight=3.0,
                                        params={"command_name": "twist", "std": 0.4, "std_per_mps": 0.1}),
@@ -607,7 +521,7 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "track_yaw_coarse": RewardTermCfg(func=track_yaw_rate, weight=1.0, params={"command_name": "twist", "std": 1.5}),
         "upright": RewardTermCfg(func=pelvis_upright, weight=0.5, params={"std": math.sqrt(0.3)}),
         "pose": RewardTermCfg(func=mdp.variable_posture, weight=0.5,
-                              params={"asset_cfg": side_joints, "command_name": "twist", "std_standing": std_stand,
+                              params={"asset_cfg": legs, "command_name": "twist", "std_standing": std_stand,
                                       "std_walking": std_walk, "std_running": std_run, "walking_threshold": 0.1,
                                       "running_threshold": 1.5}),
         "body_ang_vel": RewardTermCfg(func=mdp.body_angular_velocity_penalty, weight=-0.05,
@@ -631,16 +545,25 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
                                       params={"sensor_name": "feet_ground_contact", "command_name": "twist",
                                               "command_threshold": 0.05}),
         "terminated": RewardTermCfg(func=mdp.is_terminated, weight=-50.0),
-        "leg_contact": RewardTermCfg(func=leg_contact, weight=-1.0, params={"sensor_name": "leg_leg"}),
-        "track_height": RewardTermCfg(func=track_height, weight=2.0, params={"command_name": "twist", "std": 0.05}),
-        "track_height_coarse": RewardTermCfg(func=track_height, weight=0.5, params={"command_name": "twist",
-                                                                                     "std": 0.15}),
-        "power_peak": RewardTermCfg(func=power_over, weight=-6.0, params={"action_name": "power", "which": "peak10",
-                                                                         "limit_w": 2300.0}),
-        "power_avg": RewardTermCfg(func=power_over, weight=-5.0, params={"action_name": "power", "which": "ema",
-                                                                        "limit_w": 900.0}),
-        "power_mean": RewardTermCfg(func=power_mean, weight=-0.1, params={"action_name": "power"}),
     }
+
+    if phase >= 3:                                       # the legs must not hit each other
+        cfg.rewards["leg_contact"] = RewardTermCfg(func=leg_contact, weight=-1.0, params={"sensor_name": "leg_leg"})
+    if phase >= 5:                                       # no leaning on the range stops (2026-10-23)
+        cfg.rewards["limit_proximity"] = RewardTermCfg(func=limit_proximity, weight=-10.0, params={"margin": 0.05})
+        cfg.rewards["foot_force"] = RewardTermCfg(func=foot_force_over, weight=-1.0,
+                                                  params={"sensor_name": "feet_ground_contact"})
+    if phase >= 4:                                       # more turning (on the spot too)
+        cfg.commands["twist"].probs = (0.10, 0.25, 0.10, 0.12, 0.25, 0.06, 0.12)
+        cfg.commands["twist"].turn_in_place = 0.6
+        cfg.rewards["track_yaw_rate"].weight = 4.0
+    if phase >= 2:                                       # turning: the hips may yaw more
+        cfg.rewards["pose"].params["std_walking"][r".*hip_yaw.*"] = 0.3
+        cfg.rewards["pose"].params["std_running"][r".*hip_yaw.*"] = 0.35
+    if phase == 1:
+        cfg.rewards["track_yaw_rate"].weight, cfg.rewards["track_yaw_rate"].params["std"] = 1.5, 0.7
+        for k in ("stand_still", "track_lin_vel_coarse", "track_yaw_coarse"):
+            del cfg.rewards[k]
 
     # events / domain randomisation
     cfg.events = {
@@ -677,16 +600,15 @@ def runner_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.terminations = {
         "time_out": TerminationTermCfg(func=mdp.time_out, time_out=True),
         "fell_over": TerminationTermCfg(func=mdp.bad_orientation, params={"limit_angle": math.radians(60.0)}),
-        "low_pelvis": TerminationTermCfg(func=mdp.root_height_below_minimum, params={"minimum_height": 0.40}),
+        "low_pelvis": TerminationTermCfg(func=mdp.root_height_below_minimum, params={"minimum_height": 0.5}),
     }
     it = 24                                              # env steps per iteration
     cfg.curriculum = {
         "command_vel": CurriculumTermCfg(func=command_stages, params={"command_name": "twist", "stages": [
-            {"step": 0, "vx_max": 1.5, "vx_min": -0.8, "vy_max": 0.6, "wz_max": 1.5, "h_min": 0.70},
-            {"step": 1000 * it, "vx_max": 2.2, "vx_min": -1.1, "vy_max": 0.9, "wz_max": 2.0, "h_min": 0.63},
-            {"step": 2000 * it, "vx_max": 2.8, "vx_min": -1.4, "vy_max": 1.2, "wz_max": 2.5, "h_min": 0.55,
-             **start_stop},
-            {"step": 3000 * it, "vx_max": 3.3, "vx_min": -1.6, "vy_max": 1.4, "wz_max": 2.5, "h_min": 0.55},
+            {"step": 0, "vx_max": 1.5, "vx_min": -0.8, "vy_max": 0.6, "wz_max": 1.5},
+            {"step": 1000 * it, "vx_max": 2.2, "vx_min": -1.0, "vy_max": 0.8, "wz_max": 2.0},
+            {"step": 2000 * it, "vx_max": 2.8, "vx_min": -1.3, "vy_max": 1.0, "wz_max": 2.5},
+            {"step": 3000 * it, "vx_max": 3.5, "vx_min": -1.5, "vy_max": 1.2, "wz_max": 2.5},
         ]}),
         "disturbance": CurriculumTermCfg(func=disturbance_stages, params={"action_name": "upper", "stages": [
             {"step": 0, "amplitude": 0.3}, {"step": 800 * it, "amplitude": 0.6}, {"step": 1600 * it, "amplitude": 1.0},
@@ -707,7 +629,7 @@ ARM_SIGN = [1.0, -1.0, -1.0, 1.0, -1.0, 1.0, -1.0]
 J_PERM = list(range(6, 12)) + list(range(6)) + [12, 13, 14] + list(range(22, 29)) + list(range(15, 22))
 J_SIGN = LEG_SIGN * 2 + [-1.0, -1.0, 1.0] + ARM_SIGN * 2
 MIRROR = {"base_ang_vel": ([0, 1, 2], [-1, 1, -1]), "projected_gravity": ([0, 1, 2], [1, -1, 1]),
-          "command": ([0, 1, 2, 3], [1, -1, -1, 1]), "base_lin_vel": ([0, 1, 2], [1, -1, 1]),
+          "command": ([0, 1, 2], [1, -1, -1]), "base_lin_vel": ([0, 1, 2], [1, -1, 1]),
           "joint_pos": (J_PERM, J_SIGN), "joint_vel": (J_PERM, J_SIGN), "actions": (J_PERM[:12], J_SIGN[:12]),
           "foot_height": ([1, 0], [1, 1]), "foot_air_time": ([1, 0], [1, 1]), "foot_contact": ([1, 0], [1, 1]),
           "foot_contact_forces": ([3, 4, 5, 0, 1, 2], [1, -1, 1, 1, -1, 1])}
@@ -774,4 +696,12 @@ def runner_ppo_cfg() -> RslRlOnPolicyRunnerCfg:
 
 
 register_mjlab_task(task_id=TASK_ID, env_cfg=runner_env_cfg(), play_env_cfg=runner_env_cfg(play=True),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE1, env_cfg=runner_env_cfg(phase=1), play_env_cfg=runner_env_cfg(play=True, phase=1),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE3, env_cfg=runner_env_cfg(phase=3), play_env_cfg=runner_env_cfg(play=True, phase=3),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE4, env_cfg=runner_env_cfg(phase=4), play_env_cfg=runner_env_cfg(play=True, phase=4),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE5, env_cfg=runner_env_cfg(phase=5), play_env_cfg=runner_env_cfg(play=True, phase=5),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)

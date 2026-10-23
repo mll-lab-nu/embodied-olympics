@@ -1,39 +1,35 @@
-"""The beach volleyball runner (v2): a legs-only walking-and-running policy for the G1 (29 DOF) with a pelvis height
-command (crouch to 0.55 m: low digs), pure numpy at run time, with the walker API of bodies/unitree_g1/falcon.py and
-agile.py, so a rig or an arbiter can drive the legs with it:
+"""The beach volleyball runner: a legs-only walking-and-running policy for the G1 (29 DOF), pure numpy at run time,
+with the walker API of bodies/unitree_g1/falcon.py and agile.py, so a rig or an arbiter can drive the legs with it:
 
     from sports.beachvolleyball.runner.runner import Runner, install
     pol = Runner()                                  # runner_g1.npz beside this file
     install(arb, pol, cap=(2.0, 0.8, 0.5, 1.57), accel=(2.0, 2.0, 4.0))   # on an Arbiter / OpenArbiter (see install)
-    pol.set_height(0.60)                            # the pelvis height command (m, 0.55-0.80), held until changed
-    targets = pol.step(quat, gyro, q, dq, cmd)      # every 20 ms: the 12 leg targets (Unitree's order); cmd (vx, vy,
-                                                    # wz) or (vx, vy, wz, height)
+    targets = pol.step(quat, gyro, q, dq, cmd)      # every 20 ms: the 12 leg targets (Unitree's order); cmd (vx, vy, wz)
 
 Trained in mjlab (MuJoCo Warp, PPO; the recipe and the numbers: README.md) on the match's robot model (train/prep_model.py):
 the legs on PD at Unitree's deployment walking gains (body.toml [walk] kp / kd), every torque through Unitree's
 torque-speed curves ([motors]) and the URDF effort, the waist and arms moved at random by a stand-in player
-(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes, the legs'
-self-collision on (capsules around the thighs, shins and ankles) and penalised, the legs' positive mechanical power
-penalised above 2.3 kW (10 ms mean) and 0.9 kW (1 s mean).
+(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes; then with the
+legs' self-collision on (capsules around the thighs, shins and ankles) and penalised; last (2026-10-23) with the legs'
+joints near their hard range stops and foot forces above 3 body weights penalised (it had leaned on the right
+ankle-pitch stop).
 
 The observation is what the robot measures, the last 5 frames of each term (oldest first), terms in this order:
     pelvis angular velocity (rad/s, pelvis frame: the IMU gyro)      3
     gravity (0, 0, -1) in the pelvis frame                           3
-    command (vx, vy m/s; wz rad/s; robot frame; pelvis height m)    4
+    command (vx, vy m/s; wz rad/s; robot frame)                      3
     q - default (29 joints, Unitree's motor order)                   29
     joint speeds (rad/s)                                             29
     last action (12)                                                 12
 normalised by the training's running mean and standard deviation ((x - mean) / (std + 0.01)), then an MLP
-400 -> 512 -> 256 -> 128 (ELU) -> 12; leg targets = stance + 0.25 x action. The first frame after reset() fills the
+395 -> 512 -> 256 -> 128 (ELU) -> 12; leg targets = stance + 0.25 x action. The first frame after reset() fills the
 history (as mjlab's history buffer after a reset). The waist and arm targets are not inputs (the policy reads the
 measured joints); step() accepts falcon.py's arms / waist_yaw arguments and ignores them.
 
 The command cap is a parameter (cap: forward, backward, sideways, turn): the command is clipped to it here; the world's
-rate limit (accel) lives in the arbiter (install). The training range: forward 3.3 m/s, back 1.6, sideways 1.4,
-turn 2.5 rad/s, pelvis height 0.55-0.80 m (at a speed above 0.8 m/s at least 0.55 + 0.15 per m/s more, above 2 m/s
-the nominal 0.78).
-The height is not in the arbiter's walking command: set Runner.height (or pass a 4th command value). Deterministic:
-plain float64 numpy.
+rate limit (accel) lives in the arbiter (install). The training range: forward 3.5 m/s, back 1.5, sideways 1.2,
+turn 2.5 rad/s. Weights with a pelvis height input (a 4th command value; set_height) work too; these have none.
+Deterministic: plain float64 numpy.
 """
 from __future__ import annotations
 
@@ -48,13 +44,12 @@ N_LEG, N_JOINT = 12, 29
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
-CAP = (3.0, 1.2, 1.0, 1.57)                         # v2: validate.py's v2 envelope (no fall in 80 x 20 s); the
+CAP = (3.0, 1.0, 1.0, 1.57)                         # validate.py's CONTROL envelope (no fall in 80 x 20 s); the
 ACCEL = (5.0, 5.0, 10.0)                            # navigator caps forward and backward apart (vx_back_max_m_s)
-WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.2, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
+WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
            "stand_trunk_m": 0.78, "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
            "heading_gain_1_s": 3.0}
 LAG = (0.2, 0.3, 0.25)                              # s: speeding up forwards, slowing down (or backwards), sideways
-                                                    # (v1's; navcal.py fit on v2: 0.45 / 0.65 / 0.3, slower to 20 cm)
 HEIGHT_RANGE = (0.55, 0.80)                         # m: the pelvis height command (v2), its training range
 HEIGHT_NOMINAL = 0.78                               # m: the walking height (the match's stand_trunk_m)
 
