@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:989ad0adfd29c14b1728d7ef1a0eb9ef143060e04de04b77ba350d5d0b4aaca0",
+ "source": "sha256:51d0d7dc0ad4de012b40782c285085f42f88b05978cfb9a1391bd93373bb1af2",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-4+core-0.4",
+   "revision": "baseball-g1-5+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -65,6 +65,7 @@
       "match",
       "observation",
       "open_control",
+      "opponent",
       "play",
       "power",
       "protocol",
@@ -158,6 +159,7 @@
       "match",
       "observation",
       "open_control",
+      "opponent",
       "play",
       "power",
       "protocol",
@@ -180,7 +182,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-4+core-0.4",
+   "revision": "baseball-g1-5+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -234,6 +236,7 @@
       "match",
       "observation",
       "open_control",
+      "opponent",
       "play",
       "power",
       "protocol",

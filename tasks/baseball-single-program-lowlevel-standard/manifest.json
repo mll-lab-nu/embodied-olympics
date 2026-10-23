@@ -141,7 +141,8 @@
    "sports/baseball/tactics.py",
    "sports/baseball/throwing.py",
    "sports/baseball/throws.json",
-   "sports/baseball/throws_fielder.json"
+   "sports/baseball/throws_fielder.json",
+   "sports/baseball/throws_quick.json"
   ]
  },
  "schema": "eo-task-manifest/1",
