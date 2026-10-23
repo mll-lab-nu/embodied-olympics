@@ -217,8 +217,6 @@ class Team:
         m = self.m
         if m.stage == "over" or m.review:
             return
-        if self.OPEN:
-            self.reaches()
         if m.n_unit != self.unit:                       # a new pitch: nothing done, sent or under way
             self.unit, self.done, self.sent, self.moves = m.n_unit, set(), {}, {}
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
@@ -230,6 +228,10 @@ class Team:
             self.targets = {}                          # runner -> the base it runs to
             self.ease_due = {}                         # role -> the step by which its throw's rows have begun
             self.quick = {}                            # role -> its quick throw under way (throwing.QuickThrow)
+            if self.OPEN:                              # its own reaches end with the play (the world's: match.reset);
+                self.reach.jobs.clear()                # one left on moved a placed pitcher's arms: it fell
+        if self.OPEN:
+            self.reaches()
         self.eases()
         self.quick_steps()
         if self.side == m.batting():
