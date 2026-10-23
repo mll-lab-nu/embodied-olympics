@@ -19,7 +19,8 @@ after they are taken (`[observation] latency_steps`, measured in live duels).
 **Rules** (FIVB Official Beach Volleyball Rules 2025-2028, with the deviations D1-D12 of `sport.toml`). Three hits a
 side, no double contact, no blocking the service, no reaching over before the opponent's attack hit, net touch, the
 crossing space, in and out, the 5 s service from the service zone (a second service after a fault, D10), the service
-order; a service rises at least 4 m and comes down past the service line, 3 m from the net (D12). One set to 15 (2
+order; a service is legal as in the official rule (over the net inside the antennae, in the court: no apex minimum, no
+service line; D12 a note). One set to 15 (2
 ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11): no fault; a robot not up within
 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
 1-3, peers: sport.toml `peer_text`; level 4 the BOSS, non-peer: `boss_text`). Duel: two coaches. Team: one seat per robot with a team channel.

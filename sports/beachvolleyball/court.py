@@ -1,7 +1,7 @@
 """The beach volleyball court and the ball's flight (physics facts only; referee.py judges them).
 
 The court (sport.toml D7): 12 x 6 m (the official 16 x 8 m, scaled to what two G1s receive), x from -6 to 6 (the net
-at x = 0), y from -3 to 3; the lines belong to the court; the service lines 3 m from the net (D12). Net 8.5 m long,
+at x = 0), y from -3 to 3; the lines belong to the court; no service line (the official rule). Net 8.5 m long,
 its top 2.24 m up (the women's beach net), 1 m deep; antennae at y = +-3 (the sidelines), 0.8 m above the net. The
 ball is the official one, a point of mass and size (0.27 kg, 0.213 m) under gravity and drag in the match's wind
 (aero.Ball); it meets palms (the robots' hands), robot bodies and the net by the impulse law of impact.py, without
@@ -18,8 +18,9 @@ import aero
 import impact
 
 HALF_L, HALF_W = 6.0, 3.0                         # D7
-SERVICE_LINE, SERVICE_APEX = 3.0, 4.0             # D12: a service comes down beyond the line (m from the net), its
-                                                  # ball's centre rising at least SERVICE_APEX m
+SERVICE_LINE, SERVICE_APEX = 0.0, 0.0             # the official service rule (the user's decision of 10-22; D12 a note):
+                                                  # no service line, no apex minimum (0: the tools that judge a legal
+                                                  # service, servefit.py, b9.py, keep working)
 NET_TOP, NET_DEPTH, NET_HALF = 2.24, 1.0, 4.25
 ANTENNA_Y, ANTENNA_TOP, ANTENNA_R = 3.0, 2.24 + 0.8, 0.005
 G = np.array([0.0, 0.0, -9.81])

@@ -199,7 +199,7 @@ def over(land, top, cross, h: int, court, r: float, margin):
 
 
 def legal_service(land, top, cross, h: int, court, r: float, margin, apex: float):
-    """over, and a legal service (D12): rising to apex at least, coming down margin[0] past the service line."""
+    """over, and a legal service: rising to apex at least, coming down margin[0] past court[4] from the net."""
     return over(land, top, cross, h, court, r, margin) & (top >= apex) & (-h * land[:, 0] > court[4] + margin[0])
 
 

@@ -9,8 +9,8 @@ what no player knows:
                   the ball before the ball is hit, and it aims where their walking commands take their robots
 Its play: B9's upper-bound receive (scripted.py block_best: a stance by preview on the runner, the arm planned again
 until 0.15 s before the contact, the waist turning the trunk upright), its stance taken early for a ball it foresees;
-a pass and an attack (two touches); its services at the receivers' weak spots (just past the service line, or a deep
-corner: the spot farthest from both receivers), as low as legal; its attacks to the open space (the point of the
+a pass and an attack (two touches); its services at the receivers' weak spots (short, just behind the net: the hardest
+to receive; or a deep corner: the spot farthest from both receivers), as low as legal; its attacks to the open space (the point of the
 other half farthest from where their robots are going)."""
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import math
 import numpy as np
 
 import scripted as S
-from court import HALF_L, HALF_W, SERVICE_LINE
+from court import HALF_L, HALF_W
 
 BOSS = S.BOSS
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6),
@@ -27,9 +27,10 @@ TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, 
                                                        # (b9.py BEST: the upper bound's, on the platform's runner)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
 GOING_S = 1.0                                          # s: where their robots are going (their walking commands)
-SPOTS = [(SERVICE_LINE + 0.6, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
+SPOTS = [(1.2, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
                                                        # (m from the net, y): its services' spots (the receivers'
-                                                       # weak spots: b9's services, 12 x 6 m)
+                                                       # weak spots: b9's services, 12 x 6 m; short ones just behind
+                                                       # the net received in 0-26 %)
 BACKUP = [(x, y) for x in (4.2, 5.0) for y in (-1.5, 0.0, 1.5)]   # (m from the net, y): where no spot can be reached
 OPEN = [(x, y) for x in np.arange(1.5, HALF_L - 0.45, 0.5) for y in np.arange(-HALF_W + 0.5, HALF_W - 0.45, 0.5)]
                                                        # (m from the net, y): the points its attacks may aim at
@@ -78,7 +79,7 @@ class Boss(S.Team):
         the world thread. As the levels' (scripted.py serve_plan), or None."""
         self.plans()
         h, them = self.m.side_of_robot(i), self.them()
-        apex = S.SERVICE_APEX + self.tech["serve_high"]
+        apex = self.tech["serve_high"]                    # (as low as legal: no apex minimum)
         aims = sorted((np.array([-h * x, y]) for x, y in SPOTS + BACKUP),
                       key=lambda a: -min(math.dist(a, self.pos(j)) for j in them))
         for aim in aims:

@@ -255,10 +255,9 @@ def print_on(q, material, P, u0, u1, w, z0, z1, uv=None):
 
 # ------------------------------------------------------------------------------------------------ the court
 def tapes(b: Batch):
-    """The court's boundary tapes (6 cm, blue) and its service lines (D12), on the sand."""
-    L, W, S, t = court.HALF_L, court.HALF_W, court.SERVICE_LINE, 0.03
-    for x, y, sx, sy in ((0, W, L + t, t), (0, -W, L + t, t), (L, 0, t, W), (-L, 0, t, W), (S, 0, t, W),
-                         (-S, 0, t, W)):
+    """The court's boundary tapes (6 cm, blue) on the sand (no service line: the official rule)."""
+    L, W, t = court.HALF_L, court.HALF_W, 0.03
+    for x, y, sx, sy in ((0, W, L + t, t), (0, -W, L + t, t), (L, 0, t, W), (-L, 0, t, W)):
         b.box(TAPE, (x, y, 0.003), (sx, sy, 0.003))
 
 
@@ -667,7 +666,7 @@ def build(v: str, dims: tuple):
 
 
 def court_dims() -> tuple:
-    return (court.HALF_L, court.HALF_W, court.SERVICE_LINE, court.NET_TOP, court.NET_DEPTH, court.NET_HALF,
+    return (court.HALF_L, court.HALF_W, court.NET_TOP, court.NET_DEPTH, court.NET_HALF,
             court.ANTENNA_Y, court.ANTENNA_TOP)
 
 

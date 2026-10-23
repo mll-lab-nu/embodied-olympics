@@ -48,11 +48,13 @@ import referee as REF
 import strokes as S
 import tactics as T
 from core.rng import stream
-from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SERVICE_APEX, SERVICE_LINE
+from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SERVICE_LINE
 from referee import in_service_flight
 from tactics import COLS, Flight
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
+HIGH = 4.0                     # m: the levels' services rise their serve_high above this if a recipe can (a style: no
+                               # apex minimum in the official rule)
 RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
@@ -66,11 +68,11 @@ SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PR
 # and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse. legs: each
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
-LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.6, 4.6),
+LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0, 4.6),
               "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner"},
-          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (3.6, 5.6),
+          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (2.0, 5.6),
               "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner"},
-          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (3.6, 5.6),
+          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner"}}
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
@@ -734,7 +736,7 @@ class Team:
         h = self.m.side_of_robot(i)
         aim = self.serve_aim(i, h)
         target = aim - self.serve_err.get(h, np.zeros(2))
-        for apex in (SERVICE_APEX + self.tech["serve_high"], SERVICE_APEX + MARGIN[1]):   # as high as the level likes
+        for apex in (HIGH + self.tech["serve_high"], 0.0):    # as high as the level likes, else any legal service
             got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
             if got:
                 break

@@ -24,7 +24,7 @@ arms, walk for FALCON on the legs). No ground truth, no simulator import.
   serve     its own underhand serve with the left arm (the ball rests on the left palm): the palm, the ball on it,
             moves to where its recipe starts, raises the ball and brakes (the ball lifts off), the arm winds up and
             swings through it (a recipe searched in the physics with the right arm, mirrored, so that the service
-            rises over 4 m and comes down beyond the service line, D12)
+            rises over 4 m and comes down beyond 3 m: its recipe's, safe under any service rule)
 
     Partner(spec, seat, seed=0, lead=None).act(view) -> one low-level command or None   (core/local.py's interface)
 

@@ -3,9 +3,9 @@
 [sport]
 name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
-summary = "two Unitree G1 humanoids a side on sand, on a 12 x 6 m court (the 2.24 m net, the official ball, high services past a service line): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
+summary = "two Unitree G1 humanoids a side on sand, on a 12 x 6 m court (the 2.24 m net, the official ball): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-11"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+revision = "beachvolleyball-12"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
                                       # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up;
                                       # 6 (2026-10-18, open robot control, the user's decision; low tasks only): the low
                                       # level's players' robots on OpenArbiter at the platform's fixed gains with FALCON on
@@ -36,7 +36,12 @@ revision = "beachvolleyball-11"        # bump on any change that alters play (4:
                                       # end_cameras) and the camera latency (6 control steps); the practice partner
                                       # (practice opponents none / npc / self; its serve with the left arm); the
                                       # platform's running policy for its own robots (World.give; the scripted pair off,
-                                      # the upper-bound receivers of b9.py on), the upper bound's block (b9.py BEST)
+                                      # the upper-bound receivers of b9.py on), the upper bound's block (b9.py BEST);
+                                      # 12 (2026-10-22, both levels): the official service rule (no apex minimum, no
+                                      # service line; D12 a note); open control with the agent's gains within the caps
+                                      # and feed-forward torques (option B), the scripted pair on the same interface
+                                      # and planned off the world thread (its plays lead_steps on), the peer levels
+                                      # L1-L3 (fitted sight, the runner), the BOSS (level 4)
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, FALCON an optional service); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -105,7 +110,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "12.4, 12.6, 12.7"
-text = "a second service: a service fault (any fault of the serving side before the receiving side has touched the ball: no service within 5 s, a touch before the service hit, the ball off the server's palm (tossed, or dropped) and not served, the server outside the service zone, and a served ball that goes into or under the net, outside the antennae, out, lands on the server's own half, touches a player of the serving team, or breaks D12: too low, short of the service line) is served again once by the same server, with no point and no side switch (as children's mini-volleyball allows a second attempt); a fault on the second attempt loses the point"
+text = "a second service: a service fault (any fault of the serving side before the receiving side has touched the ball: no service within 5 s, a touch before the service hit, the ball off the server's palm (tossed, or dropped) and not served, the server outside the service zone, and a served ball that goes into or under the net, outside the antennae, out, lands on the server's own half, or touches a player of the serving team) is served again once by the same server, with no point and no side switch (as children's mini-volleyball allows a second attempt); a fault on the second attempt loses the point"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -115,8 +120,8 @@ affects_result = true
 [[deviations]]
 id = "D12"
 rule = "12.4, 12.6"
-text = "a service rises at least 4 m (the ball's centre) before the receiving side touches it or it lands, and comes down beyond the receiving side's service line, 3 m from the net (a quarter of the court's length, drawn on the sand); a lower service, or one coming down between the net and that line, is a service fault (D10). Without the line, short services just behind the net are received in 0-26 % of cases on courts of 12 m and longer (D7, b9.py)"
-affects_result = true
+text = "a note, no deviation: no service restriction beyond the official rule (the user's decision of 10-22): a service is legal when it crosses the net inside the crossing space and lands in the receiving court; no apex minimum, no service line (the 4 m apex and the 3 m line of revisions 8-11 are gone)"
+affects_result = false
 [[deviations]]
 id = "D13"
 rule = "- (the match protocol)"
@@ -130,7 +135,7 @@ levels = [1, 2, 3]
 boss = 4                              # the BOSS (boss.py): a level a single match may name; not in levels nor [official]
                                       # levels yet (outside the tasks and the official checks)
 peer_text = "Levels 1-3 are peers, information-equivalent to a player (scripted.py, peer.py). No image is drawn; each level sees the ball as the camera reference does: its true position plus Gaussian noise per axis, sigma = s x C x (d / 10 m)^Q (d: the ball's distance to the end camera behind its half; C = 0.010, 0.004, 0.022 m for x along the court, y, z; Q = 2, 1, 1), a share s x 0.02 of the looks off by N(0, 0.5 m) more (misdetections), a look every 20 ms missed as often as the reference's (10-28 %), each usable 6 control steps late (the camera latency); its own least-squares fit of the flight filters them. The wind: the windsocks read with an error N(0, s x (0.10, 0.13) m/s), then the winds its flights measured. It never sees the other side's robots (the receivers where the rules put them). Its robots: their own state as a player observes it; its commands rows of joint targets (with gains within the same caps, feed-forward torques) through the same open-control arbiter as a player's, at the same 10 ms step; its legs: the platform's runner (every level and the BOSS; only the players are limited to FALCON: the user's decisions of 10-22), the server on FALCON on the legs only while it serves (on the runner the trunk sways 5-14 deg as it stands: 0 of 4 services legal, 7 of 8 on FALCON). s = 4, 2, 1 for L1, L2, L3 (L3: the reference's own perception); the levels also differ in reaction (1.0, 0.15, 0.15 s), aim error (3.0, 1.2, 0.6 m) and tactics (L1 one touch). Measured and fitted (fit_eyes.py): the camera reference's estimate at every look (50 Hz, its end camera) of 240 legal services in any wind up to 5 m/s (screen/settle.py log=1); C and the misdetection share fitted on a grid so that the model's estimate error per axis and its landing prediction error (median, p90) over the time since the hit match the reference's: median landing error 0.33 / 0.19 / 0.15 / 0.13 / 0.04 m (reference) vs 0.49 / 0.19 / 0.12 / 0.07 / 0.04 m (model) at 0.1 / 0.3 / 0.5 / 1.15 / 1.5 s. Precedent: sports/tabletennis/sim/opponent.py:12-13 (truth plus Gaussian noise per axis, no camera), its LEVELS at :60-72, _measure at :583-589."
-boss_text = "Level 4, the BOSS, is not a peer (boss.py): it knows the ball's and the wind's true state and the other side's robots' (where they stand, how they move), and it reads the other side's commands in force (joint rows, walking commands): it plays the world on from its snapshot with them, so it sees where a hit already under way sends the ball before the ball is hit, and it aims where their walking commands take their robots. Its physics are the levels': the same G1 model and limits, the platform's runner on the legs (its server on FALCON on the legs only), the impulse law at every contact, its strokes and blocks as rows of joint targets through the same open-control arbiter as a player's (gains within the same caps), planned off the world thread. It receives as B9's upper bound (stance by preview, the arm planned again until 0.15 s before the contact, the waist turning the trunk upright), serves at the receivers' weak spots (just past the service line or a deep corner, the one farthest from both receivers) and attacks the open space."
+boss_text = "Level 4, the BOSS, is not a peer (boss.py): it knows the ball's and the wind's true state and the other side's robots' (where they stand, how they move), and it reads the other side's commands in force (joint rows, walking commands): it plays the world on from its snapshot with them, so it sees where a hit already under way sends the ball before the ball is hit, and it aims where their walking commands take their robots. Its physics are the levels': the same G1 model and limits, the platform's runner on the legs (its server on FALCON on the legs only), the impulse law at every contact, its strokes and blocks as rows of joint targets through the same open-control arbiter as a player's (gains within the same caps), planned off the world thread. It receives as B9's upper bound (stance by preview, the arm planned again until 0.15 s before the contact, the waist turning the trunk upright), serves at the receivers' weak spots (short, just behind the net, the hardest to receive, or a deep corner: the one farthest from both receivers) and attacks the open space."
 [formats.duel]                        # two coaches: each commands its side's two robots
 seats = ["A", "B"]
 first = ["A", "B"]                    # who serves first (and starts on the half x < 0)
@@ -252,7 +257,7 @@ latency_steps = 6                     # the camera latency the Host keeps (core 
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
 world = { origin = "the middle of the court, on the sand, under the net", "+x" = "across the net", "+y" = "left, seen from the half x < 0", "+z" = "up" }
-court = "12 x 6 m: x from -6 to 6 (the net at x = 0), y from -3 to 3; the lines belong to the court; the service lines at x = -3 and 3 (D12); the free zone to the boards 3.5 m beyond the end lines and 3 m beyond the sidelines"
+court = "12 x 6 m: x from -6 to 6 (the net at x = 0), y from -3 to 3; the lines belong to the court; no service line; the free zone to the boards 3.5 m beyond the end lines and 3 m beyond the sidelines"
 net = "8.5 m long, its top 2.24 m up, 1 m deep (from 1.24 m); antennae at y = +-3 (over the sidelines), up to 0.8 m above the net; posts at y = +-4.75; a robot's body collides with the net"
 ball = { diameter_m = 0.213, mass_kg = 0.27, cd = 0.47, restitution_hand = 0.6, restitution_body = 0.3, restitution_net = 0.1 }
 air_density_kg_m3 = 1.2

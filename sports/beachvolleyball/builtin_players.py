@@ -825,7 +825,7 @@ def over(land, top, cross, h: int, court, r: float, margin):
 
 
 def legal_service(land, top, cross, h: int, court, r: float, margin, apex: float):
-    """over, and a legal service (D12): rising to apex at least, coming down margin[0] past the service line."""
+    """over, and a legal service: rising to apex at least, coming down margin[0] past court[4] from the net."""
     return over(land, top, cross, h, court, r, margin) & (top >= apex) & (-h * land[:, 0] > court[4] + margin[0])
 
 
@@ -937,8 +937,8 @@ def meeting(flight, tab, pose, path, gap: float):
 
 # ------------------------------------------------------------------------------------------------ seeing the ball
 NEAR = 0.9                                       # m: a ball closer to a camera is not used
-RECEIVE_X = 4.2                                  # m off the net: where our receivers wait for a service (the middle of
-                                                 # where one may come down: past the service line, 3 m, to the end line)
+RECEIVE_X = 4.2                                  # m off the net: where our receivers wait for a service (deep: a short
+                                                 # service is a high ball they walk forward to)
 DEFEND_X = 4.0                                   # m off the net: where our robots wait for the opponent's attack
 HIDE = 0.9                                       # m: a ball this close to one of our trunks is not used (our arms)
 
@@ -1258,8 +1258,7 @@ def image_of(view):
 
 
 # ------------------------------------------------------------------------------------------------ the players
-D12_APEX = 4.0                                   # m: a service rises at least this high (/spec service, D12)
-SERVE_APEX = D12_APEX + 0.3                      # m: our services rise at least this high
+SERVE_APEX = 0.0                                 # m: no apex minimum (the official service rule)
 SERVE_IN = (0.15, 0.1)                           # m: a two-hand service's ball lands this far inside the lines, passes
                                                  # this far above the net and the apex in our model (its recipes')
 REFRESH = (0.35, 0.45)                           # s before a contact: the hit is planned again from the body now
@@ -1268,7 +1267,7 @@ CORRECT = (0.4, 0.035)                           # s before a contact: low level
 CORRECT_EVERY = 0.04                             # now, every this many s (the arbiter takes a plan per 20 ms)
 WIND_READS = 4                                   # head-camera views of the windsocks before the server tosses
 HALF_L, HALF_W = 6.0, 3.0                        # /spec court
-COURT = (HALF_L, HALF_W, 2.24, 3.0, 3.0)         # /spec court and net: half length and width, the net's top, the
+COURT = (HALF_L, HALF_W, 2.24, 3.0, 0.0)         # /spec court and net: half length and width, the net's top, the
                                                  # antennae's y, the service line's distance from the net
 SPOT_Y = 1.5                                     # m: our two robots' spots either side of the middle
 LET_GO = 0.3                                     # m: the opponents' ball coming down out by more: let it
@@ -1805,7 +1804,7 @@ class Reference:
         if self.wind.heads < WIND_READS and st["service_clock_s"] > 2.0 or st["service_clock_s"] > 4.5:
             return
         judge = lambda land, top, cross: legal_service(land, top, cross, h, COURT, self.flight.r, SERVE_IN,  # noqa
-                                                       D12_APEX + SERVE_IN[1])
+                                                       SERVE_APEX + SERVE_IN[1])
         if self.key is None:                                           # where to aim, the heading
             g = np.random.default_rng([self.seed, *self.points, 0])
             aim = np.array([-h * float(g.uniform(3.8, 5.0)), float(g.uniform(-1.5, 1.5))])

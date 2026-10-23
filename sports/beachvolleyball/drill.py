@@ -20,7 +20,7 @@ to land in your court clear of the lines, and to be received by the upper-bound 
 at BEST, true state, waiting where your robots stand) without wind.
 
 Drill `serve`: SERVES units; your robots serve in turn (robot 1 first) as in the match (12.4: a toss, the hit within
-5 s, from the service zone; D12: up at least 4 m, past the service line); nobody receives; a fault ends the unit (no
+5 s, from the service zone; over the net inside the antennae, in the court); nobody receives; a fault ends the unit (no
 second service: each attempt is a unit).
 
 Seeds: the ball set is the same for every program; RCB_SEED only draws the machine's scatter (each launch's speed off by

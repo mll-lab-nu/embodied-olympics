@@ -238,7 +238,7 @@ class Volley(MatchBase):
     def launch(self, p, v):
         """Practice without an opponent (D1 /set): the ball in flight from p at v now, as the opposing side's ball
         just played over (any rally under way ends without a point: a new rally from this ball). The referee rules
-        it as a ball coming over (not a service: D12 does not apply), your side's hits and the landing as in a match."""
+        it as a ball coming over (not a service), your side's hits and the landing as in a match."""
         W, t = self.W, float(self.W.data.time)
         opp_half = -self.half[self.order[0]]
         r = R.Rally(next(i for i in range(4) if self.team[i] == self.order[1]), opp_half, t)

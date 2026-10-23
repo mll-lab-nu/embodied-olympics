@@ -244,12 +244,10 @@ def test_exploit_faults():
     assert R.decide(r, {"kind": "land", "t": 3.0, "point": [6.5, 0.0], "top": 3.0})[:2] == (1, "8.4.1")   # out:
     assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-5.9, 2.9], "top": 4.5})[:2] == (1, "8.3")  # last
     assert court.in_court([6.0, 3.0]) and not court.in_court([6.01, 0.0]) and not court.in_court([0.0, 3.01])  # in
-    for ev, rule in (({"kind": "land", "t": 3.0, "point": [-2.9, 0.0], "top": 4.5}, "D12"),    # D12: short of the line
-                     ({"kind": "land", "t": 3.0, "point": [-3.1, 0.0], "top": 4.5}, "8.3"),
-                     ({"kind": "land", "t": 3.0, "point": [-4.0, 0.0], "top": 3.9}, "D12"),    # too low
-                     (touch(0, -1, 2.0, top=3.9), "D12")):
-        got = R.decide(served(), ev)
-        assert got and got[:2] == ((-1, rule) if rule == "D12" else (1, rule)), (ev, got)
+    for ev in ({"kind": "land", "t": 3.0, "point": [-0.5, 0.0], "top": 2.6},    # the official rule: a short, low
+               {"kind": "land", "t": 3.0, "point": [-4.0, 0.0], "top": 3.0}):   # service in the court is in
+        assert R.decide(served(), ev)[:2] == (1, "8.3"), ev
+    assert R.decide(served(), touch(0, -1, 2.0, top=2.6)) is None               # (and a low one is played)
     r = served()                                                         # a low ball after the receivers' touch: play
     assert R.decide(r, touch(0, -1, 2.0)) is None and R.decide(r, touch(1, -1, 2.5, top=2.0)) is None
     assert R.decide(served(), touch(3, 1, 1.5))[:2] == (-1, "12.7.2")   # the serving team touches its own service
@@ -279,7 +277,7 @@ def test_exploit_spec_matches_the_simulator():
     assert (b.e_hand, b.e_body, b.e_net) == (S["ball"]["restitution_hand"], S["ball"]["restitution_body"],
                                              S["ball"]["restitution_net"])
     assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (2.24, 12.0, 6.0, 8.5)
-    assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (3.0, 4.0, court.HALF_W)
+    assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (0.0, 0.0, court.HALF_W)   # (official)
     assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 21 and S["switch_every"] == 5
     assert S["air_density_kg_m3"] == aero.RHO
     arb, F = m.W.arbs[0], RB.B.decl["walk"]["falcon"]

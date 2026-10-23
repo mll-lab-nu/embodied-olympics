@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from court import HALF_L, HALF_W, NET_TOP, SERVICE_APEX, SERVICE_LINE, in_court
+from court import HALF_L, HALF_W, NET_TOP, in_court
 
 ONE_ACTION_S = 0.08              # contacts of one robot this close in time are one hit (9.2.2.1-2, the two palms)
 SERVE_S = 5.0                    # 12.4.4
@@ -54,7 +54,7 @@ def decide(r: Rally, ev: dict):
     if kind == "touch" and service_hit(r, ev):
         return serve_position(r, ev) or start_play(r, ev)
     if kind == "touch":
-        return (touch_before_serve(r, ev) or service_low(r, ev) or block_on_serve(r, ev) or reach_over(r, ev)
+        return (touch_before_serve(r, ev) or block_on_serve(r, ev) or reach_over(r, ev)
                 or count_hit(r, ev))
     if kind == "net":
         return net_touch(r, ev)
@@ -65,7 +65,7 @@ def decide(r: Rally, ev: dict):
     if kind == "antenna":
         return fault(r, r.last_side or r.serving_side, "8.4.3", "the ball touched an antenna")
     if kind == "land":
-        return service_low(r, ev) or service_short(r, ev) or landing(r, ev)
+        return landing(r, ev)
     return None
 
 
@@ -112,22 +112,6 @@ def start_play(r: Rally, ev):
 def in_service_flight(r: Rally) -> bool:
     """The ball is on its way from the service hit, untouched since."""
     return r.served and not r.received and bool(r.last) and r.last.get("kind") == "serve"
-
-
-def service_low(r: Rally, ev):
-    """D12: the service's ball rises at least SERVICE_APEX m (its centre) before it is played or lands."""
-    if in_service_flight(r) and ev.get("top", SERVICE_APEX) < SERVICE_APEX:
-        return fault(r, r.serving_side, "D12", f"the service rose to {ev['top']:.2f} m, below {SERVICE_APEX:g} m")
-    return None
-
-
-def service_short(r: Rally, ev):
-    """D12: a service coming down in the receiving court between the net and the service line is a fault (as out)."""
-    x = ev["point"][0]
-    if in_service_flight(r) and x * r.serving_side < 0 and abs(x) < SERVICE_LINE and in_court(ev["point"]):
-        return fault(r, r.serving_side, "D12", f"the service came down {abs(x):.2f} m from the net, short of the "
-                                               f"service line ({SERVICE_LINE:g} m)")
-    return None
 
 
 def touch_before_serve(r: Rally, ev):
