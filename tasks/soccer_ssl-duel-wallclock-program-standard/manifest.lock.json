@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:aba58dfb5c5f29137263ffb1e76126312fd92bf76d2edd48a86ff118b8978c04",
+   "digest": "sha256:3b12a83bd81aa14f20d02a23d8696fbfe0abbc468b5a1e7787b08fa7fa19f1b9",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.4.3"
   },
   "robot_assets": {
-   "digest": "sha256:19fb6bd817db5c625c5d40fba812abae1d5f8ec2b7d01292e0dca1767da81d44",
+   "digest": "sha256:cf261337fa2e684938c02174ea1499e9f68ee99f5264e8f8f95728cf88f2feb4",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0a0ec8f43ed30949bc3a67f89143558ddbce2af7ca9402d2d0e2f903ff7dc45d",
+  "digest": "sha256:428cb0dc675c18b06fe410c64cdfc2afa65ae8155ffe3362aca9d0ed5600a3cc",
   "path": "instruction.md"
  },
  "private": {
