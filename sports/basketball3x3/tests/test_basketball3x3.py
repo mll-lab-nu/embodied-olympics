@@ -131,13 +131,21 @@ def test_exploit_real_limits_hold():
     rows = _arms_rows(w, "A1", goal, rate=37.0)
     tau = [[0.0] * 7 + [-25.0] + [0.0] * 6 for _ in rows]
     assert w.command("A1", {"type": "plan", "groups": ["arms"], "q": rows, "tau": tau, "kp": 400.0, "kd": 10.0}) == {}
+    written = []  # every motor torque the output stage writes, with the joint speeds it was limited at
+    write = arb.act.write
+
+    def recording(d, t):
+        write(d, t)
+        written.append((d.qvel[arb.vadr].copy(), d.ctrl[arb.aid].copy()))
+
+    arb.act.write = recording
     for _ in range(40):
         w.advance()
-        qd = w.d.qvel[arb.vadr]
-        f = w.d.actuator_force[arb.aid]
+    for qd, f in written:
         along, against = arb.act.limit(qd)
         lim = np.where(f * qd > 0, along, against)
         assert np.all(np.abs(f) <= lim + 1e-6), (np.abs(f) - lim).max()
+    assert len(written) == 40 * W.ARB_STEPS * W.B.substeps
 
 
 def test_exploit_fallen_commands_refused():
