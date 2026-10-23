@@ -111,6 +111,11 @@ class ApptainerBackend(Backend):
         d["site"] = self.site.describe()
         return d
 
+    def executes_here(self) -> bool:
+        """The local scheduler on this machine runs the match here; a Slurm job (or a site reached over ssh) runs it on
+        the allocated node, whose load the job controller records (status/node.json)."""
+        return self.site.scheduler == "local" and not self.site.ssh
+
     # ------------------------------------------------------------------ capabilities and check
     def shape(self) -> dict:
         if self._shape is None:
@@ -952,7 +957,7 @@ class ApptainerBackend(Backend):
         steps = {st["name"]: st for st in h.bundle.steps}
         w = view(res("world"), steps["world"])
         out = {"world": {**w, "host": node.get("host")}, "seats": {}, "node": {k: node.get(k) for k in (
-            "host", "job", "scheduler", "apptainer", "cpu_model", "python")}}
+            "host", "job", "scheduler", "apptainer", "cpu_model", "python", "load_1m")}}
         for s in h.plan.entries:
             pool = view(res(f"seat_{s}"), steps[f"seat_{s}"])
             others = {n: view(res(n), st) for n, st in steps.items() if st.get("seat") == s and n != f"seat_{s}"}

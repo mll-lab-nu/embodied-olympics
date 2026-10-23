@@ -101,48 +101,72 @@ def test_exploit_stalling_and_leaving_lose():
     assert r.reason in ("collision", "out_of_bounds") and r.passed == 0
 
 
-def test_exploit_review_stalling_forfeits():
-    """Both seats dive (a tied heat 1, review due); A reviews, B does not: B loses by ready_timeout (valid)."""
+def test_exploit_review_stalling_gains_nothing():
+    """Both seats dive or fall silent (a tied heat 1, review due); A reviews, B does not. Since core 0.4.0 a missing review never
+    loses (core/realtime.py timeout): it is recorded (final.json review_missing) and the world runs on when the
+    window closes, so B gains nothing by stalling: the match goes on to match_over, valid and deterministic. The
+    service is aborted in any case before the test returns, so a failure never leaves its threads running."""
     from core.realtime import RealtimeService
     env = {"READY_TIMEOUT_S": "1.0", "START_TIMEOUT_S": "30", "BARRIER_LEAD_S": "0.05", "RCB_ACT_RULE": "program",
            "PLAYER_MODE_A": "oracle", "PLAYER_MODE_B": "oracle", "RCB_BROADCAST": "0"}
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
+    d, svc = None, None
     try:
         cfg = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A",
                           action_level="low", slowdown=0.05)
         with tempfile.TemporaryDirectory() as tmp:
-            svc = RealtimeService(SPORT, PLUGIN, cfg, Path(tmp))
-            threading.Thread(target=svc.loop, daemon=True).start()
-            post = svc.routes(True)
-            th = [threading.Thread(target=post["start"], args=(s, {}), daemon=True) for s in "AB"]
-            for t in th:
-                t.start()
-            for t in th:
-                t.join(30)
-            t0 = time.time()                     # start returns at once (D2): the world runs after the barrier
-            while svc.phase != "running" and time.time() - t0 < 30:
-                time.sleep(0.01)
-            for s in "AB":
-                assert post["act"](s, DOWN)[0] == 200
-            t0 = time.time()
-            while svc.phase != "review" and time.time() - t0 < 120:
-                time.sleep(0.05)
-            assert svc.phase == "review" and svc.m.ev.closed[0]["winner"] is None, svc.phase
-            assert post["act"]("A", DOWN)[0] == 409                      # frozen during the review
-            threading.Thread(target=post["ready"], args=("A", {"why": "w", "plan": "p"}), daemon=True).start()
-            t0 = time.time()
-            while not svc.finalized and time.time() - t0 < 120:
-                time.sleep(0.1)
-            d = json.loads((Path(tmp) / "final.json").read_text())
+            try:
+                svc = RealtimeService(SPORT, PLUGIN, cfg, Path(tmp))
+                threading.Thread(target=svc.loop, daemon=True).start()
+                post = svc.routes(True)
+                th = [threading.Thread(target=post["start"], args=(s, {}), daemon=True) for s in "AB"]
+                for t in th:
+                    t.start()
+                for t in th:
+                    t.join(30)
+                t0 = time.time()                 # start returns at once (D2): the world runs after the barrier
+                while svc.phase != "running" and time.time() - t0 < 30:
+                    time.sleep(0.01)
+                for s in "AB":                   # both dive; at slowdown 0.05 the heat may already be over (both
+                    code, body = post["act"](s, DOWN)     # silent drones disarmed by the failsafe): a tied heat too
+                    assert code in (200, 409), (s, code, body.get("code"), body.get("error"))   # 409: already frozen
+                t0 = time.time()
+                while svc.phase != "review" and time.time() - t0 < 120:
+                    time.sleep(0.05)
+                assert svc.phase == "review" and svc.m.ev.closed[0]["winner"] is None, svc.phase
+                assert post["act"]("A", DOWN)[0] == 409                  # frozen during the review
+                threading.Thread(target=post["ready"], args=("A", {"why": "w", "plan": "p"}), daemon=True).start()
+                t0 = time.time()
+                while not svc.finalized and time.time() - t0 < 300:
+                    time.sleep(0.1)
+                assert svc.finalized, f"the match did not end (phase {svc.phase})"
+                d = json.loads((Path(tmp) / "final.json").read_text())
+            finally:
+                _stop_service(svc)
     finally:
         for k, v in old.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-    assert d["reason"] == "ready_timeout" and d["forfeiting"] == "B" and d["match_winner"] == "A", d["reason"]
+    missing = [(r["seat"], r["after_unit"]) for r in d["review_missing"]]
+    first = min(u for _, u in missing) if missing else None
+    assert ("B", first) in missing and ("A", first) not in missing, d["review_missing"]   # B's review recorded missing
+    assert d["reason"] == "match_over" and not d.get("forfeiting"), (d["reason"], d.get("forfeiting"))
     assert d["valid_trial"] and d["deterministic"], d["errors"]
+
+
+def _stop_service(svc, wait_s=60.0):
+    """A test's service down for good: aborted when it still runs (a platform fault, void), then waited for until its
+    final.json is written (the replay subprocess and the workers finish), so no thread outlives the test."""
+    if svc is None:
+        return
+    if not getattr(svc, "finalizing", False):
+        svc.abort("test cleanup")
+    t0 = time.time()
+    while not getattr(svc, "finalized", False) and time.time() - t0 < wait_s:
+        time.sleep(0.1)
 
 
 def test_exploit_bad_and_frozen_actions_are_refused():

@@ -66,11 +66,20 @@ BOARD_T, BOARD_H = 0.05, 0.30       # board thickness and height (outside the li
 PLAY_X, PLAY_Y = HALF_L + BORDER, HALF_W + BORDER
 BALL_R, BALL_DENSITY = 0.11, 81.0   # FIFA size 5 (sai-mujoco's ball: 0.452 kg)
 # The ball's contacts (soccer-2v2-8; before: MuJoCo's default critically damped contact, a 2 m drop rebounded 0.01 m):
-# priority 1, so every contact of the ball (turf, robots, posts, boards) uses its solref; [0.01, 0.15] rebounds a 2 m
-# drop on the turf 0.81 m (FIFA Quality Programme for Football Turf: 0.60-1.00 m) and comes off a post at 0.73 of its
-# speed (a FIFA ball on a hard surface: about 0.82-0.88). A size 5 ball is a thin shell: moment of inertia 2/3 m R^2
-# (a solid sphere's 2/5 before), so a ball struck at its centre keeps 3/5 of its speed once it rolls (5/7 before).
-BALL_SOLREF = (0.01, 0.15)
+# priority 1, so every contact of the ball (turf, robots, posts, boards) uses its solref. [0.03, 0.14] (world
+# soccer-rc-2): a 30 ms time constant and a damping ratio of 0.14, i.e. a contact stiffness of 1 / (dmax tc dr)^2 ->
+# about 250 rad/s, a contact of about 12 ms (6 physics steps). A 2 m drop on the turf rebounds 0.79-0.98 m (0.82 m
+# from 2 m exactly; FIFA Quality Programme for Football Turf: 0.60-1.00 m); the vertical coefficient of restitution is
+# 0.63-0.73 for a vertical impact at every speed 0.5-20 m/s, at most 0.79 at shallow angles (15 degrees; the spread:
+# where the contact starts within the 2 ms step); a ball arriving at 50 km/h at 15 degrees keeps 75 % of its horizontal speed (FIFA: 45-80 %, Quality Pro
+# 45-70 %); off a post 0.63-0.70 of its speed. Up to soccer-rc-1 [0.01, 0.15] (stiffness about 700 rad/s: the
+# contact was over within one 2 ms step, so its outcome depended on where it started in the step): the restitution
+# jumped between 0.52 and 1.20 (a bounce could gain energy: 10.0 m/s in, 11.9 m/s out in a match), and so did a
+# kick's launch (ball speed / foot speed 1.10-1.58 for the same strike; now 1.19-1.25, the same mean).
+# tests/test_soccer_hsl.py test_exploit_ball_bounce_never_gains_energy sweeps it. A size 5 ball is a thin shell:
+# moment of inertia 2/3 m R^2 (a solid sphere's 2/5 before), so a ball struck at its centre keeps 3/5 of its speed once
+# it rolls (5/7 before).
+BALL_SOLREF = (0.03, 0.14)
 BALL_SHELL = True
 BALL_RGBA = (1.0, 1.0, 1.0, 1.0)    # soccer-rc-1: the classic white ball with 12 black pentagons (the texture; orange
 BALL_TEXTURE = "ball_texture.png"   # up to soccer-2v2-11); models/make_ball_texture.py makes the cube texture
