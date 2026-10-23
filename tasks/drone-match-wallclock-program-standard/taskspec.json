@@ -6,9 +6,9 @@
   "limits": "derived",
   "reaction_delay_steps": 3,
   "safe_action": {
-   "on_exit": "stop",
-   "on_silence": "hold_last",
-   "text": "If your program stops sending commands, your last acro command runs to the end of its duration (at most 1 s); then the body rates are 0 and the throttle stays, so the drone keeps its tilt and throttle and drifts until it crashes, leaves the arena or reaches the 180 s limit."
+   "on_exit": "park",
+   "on_silence": "brake_hold",
+   "text": "If your program stops sending fly commands, the platform's velocity controller brakes the drone to zero velocity after the last fly's duration and holds its heading (it does not hold a position: wind and gusts move it). A side that leaves an event that goes on (format race) has its drone disarmed and taken off the course."
   }
  },
  "action_layer": "skill",
@@ -36,17 +36,20 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_npc",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "npc"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -106,7 +109,7 @@
     "height": 240,
     "history": 1,
     "id": "fpv",
-    "latency_steps": 0,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 320
    }
@@ -177,14 +180,14 @@
  "sport": "drone",
  "task_key": "drone-match-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 1800,
+  "max_unit_sim_s": 180,
+  "max_units": 10,
   "rule": {
-   "ref": "drone/match@drone-race-8+core-0.2",
+   "ref": "drone/match@drone-race-10+core-0.2",
    "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 22800.2
  },
  "timing": {
   "clock_s": null,
@@ -200,7 +203,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 23941.0
  },
  "title": "Drone racing · Fixed opponent · Athlete",
  "tools": {

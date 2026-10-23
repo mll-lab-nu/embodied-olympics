@@ -30,7 +30,9 @@ import numpy as np
 
 import mujoco
 
-T1_ASSETS = os.environ.get("RCB_T1_ASSETS", "/opt/sai_t1")
+T1_ASSETS = os.environ.get("RCB_T1_ASSETS") or next(        # the simulator image's copy, else the sport's own
+    (p for p in ("/opt/sai_t1", os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "t1"))
+     if os.path.isfile(os.path.join(p, "v1", "robot_lower.xml"))), "/opt/sai_t1")
 TEAM_SIZE = int(os.environ.get("SOCCER_TEAM_SIZE", "3"))
 # The pitch (soccer-rc-1, RoboCup HSL Rule Book 2026 v1.1.1; lines are part of the area they bound): the Booster T1
 # (1.18 m, about 30 kg) is in the Large division (Law 3.5: Middle <= 25 kg), which plays on the M-Field or the L-Field

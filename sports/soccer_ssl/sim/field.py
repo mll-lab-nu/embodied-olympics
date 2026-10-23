@@ -1,19 +1,27 @@
-"""The Division B field of the SSL rulebook (RoboCup SSL rules, 2026-09-19, ssl-rules commit 2ff4be0c), its geometry
-helpers for the referee, and `build_scene()` that puts the field, the ball and the robots into a mujoco.MjSpec.
+"""The field of the SSL rulebook (RoboCup SSL rules, 2026-09-19, ssl-rules commit 2ff4be0c) for one division
+(sim/division.py: Division A, the main configuration, or Division B, a preview), its geometry helpers for the
+referee, and `build_scene()` that puts the field, the ball and the robots into a mujoco.MjSpec.
 
-Dimensions (rulebook §2.1, figures 2 and 4; line-centre distances, lines 0.01 m wide, a line belongs to the areas it
+Dimensions (rulebook §2.1, figures 1-4; line-centre distances, lines 0.01 m wide, a line belongs to the areas it
 bounds, §2.1.3):
-- field of play 9 x 6 m (§2.1.1, Division B), the halfway line x = 0, the goal-to-goal line y = 0;
-- field margin 0.3 m on all sides from the field lines to the surrounding walls (§2.1.2, Division B); the carpet
-  continues at least 0.7 m beyond the field lines (10.4 x 7.4 m, §2.1.1-2.1.2);
+- field of play 12 x 9 m (A) / 9 x 6 m (B) (§2.1.1), the halfway line x = 0, the goal-to-goal line y = 0;
+- field margin from the field lines to the surrounding walls: 0.3 m along the touch lines and 0.6 m behind the goal
+  lines (A) / 0.3 m on all sides (B) (§2.1.2); the carpet continues at least 0.7 m beyond the field lines (13.4 x
+  10.4 m / 10.4 x 7.4 m, §2.1.1-2.1.2);
 - walls 0.1 m high: the rulebook before 2026-02-25 (ssl-rules commit db471f1^, §2.1.2: "a 0.1 meters tall black wall");
   the current text keeps the walls and no longer gives the height. Thickness 0.05 m: ESTIMATE (outside the margin, it
   touches nothing in play);
-- centre circle diameter 1 m (§2.1.3.4); defense areas 2 m (along the goal line) x 1 m (deep) (§2.1.3.5);
-  penalty marks 6 m from the opponent goal centre, on the goal-to-goal line (§2.1.3.6), i.e. x = -+1.5;
-- goals (§2.1.4, figure 4): inner width 1 m, inner depth 0.18 m, walls 0.16 m high and 0.02 m thick, touching the goal
-  line from outside (from x = 4.505); the side walls extend to the outside wall; inner faces white and covered with an
-  energy absorbing material (here an over-damped contact, solref (-5000, -300): a 3 m/s ball rebounds at about 5 %, a 6.5 m/s ball at about 14 % and sinks 1.4 cm into the 2 cm wall; ESTIMATE, no published value), outer faces black;
+- centre circle diameter 1 m (§2.1.3.4); defense areas 3.6 m x 1.8 m (A) / 2 m x 1 m (B) (along the goal line x deep)
+  (§2.1.3.5); penalty marks 8 m (A) / 6 m (B) from the opponent goal centre, on the goal-to-goal line (§2.1.3.6),
+  i.e. x = -+2.0 (A) / -+1.5 (B);
+- goals (§2.1.4, figures 3-4): inner width 1.8 m (A) / 1 m (B), inner depth 0.18 m, walls 0.16 m high and 0.02 m
+  thick, touching the goal line from outside; the side walls extend to the outside wall; inner faces white and covered
+  with an energy absorbing material (here an over-damped contact, solref (-5000, -300): a 3 m/s ball rebounds at about
+  5 %, a 6.5 m/s ball at about 14 % and sinks 1.4 cm into the 2 cm wall; ESTIMATE, no published value), outer faces
+  black;
+- the goal substitution area (Division A, §9.1.1): the robot at least 0.3 m outside the field behind its own goal line
+  (the game controller: its centre within 0.3 m - its radius of the wall behind the goal line, engine/common.go
+  NumTeamRobotsExcludingSubstitutionZone);
 - carpet: green felt (§2.1.2); its contact with the ball is the ball's (ball.py).
 
 Coordinates: world frame of frames.py (origin at the centre, x along the length).
@@ -28,30 +36,61 @@ import sys
 from . import ball as B
 
 # ------------------------------------------------------------------------------------------------- dimensions
-FIELD_LENGTH, FIELD_WIDTH = 9.0, 6.0
-HALF_L, HALF_W = FIELD_LENGTH / 2, FIELD_WIDTH / 2
+# Module globals, set by configure() for one division (sim/division.py; Division A at import). Everything below reads
+# them at call time (F.HALF_L, ...), so a process plays the division it was configured for.
 LINE_W = 0.01
-MARGIN = 0.3  # field line -> wall (inner face), Division B
-WALL_X, WALL_Y = HALF_L + MARGIN, HALF_W + MARGIN  # 4.8, 3.3
 WALL_H, WALL_T = 0.10, 0.05
-CARPET_X, CARPET_Y = HALF_L + 0.7, HALF_W + 0.7  # 5.2, 3.7 (10.4 x 7.4)
 CENTER_R = 0.5
-DA_DEPTH, DA_WIDTH = 1.0, 2.0
-PENALTY_DIST = 6.0
-GOAL_W, GOAL_D, GOAL_H, GOAL_T = 1.0, 0.18, 0.16, 0.02
-GOAL_X0 = HALF_L + LINE_W / 2  # 4.505: the goal walls touch the line from outside
+GOAL_D, GOAL_H, GOAL_T = 0.18, 0.16, 0.02
 FOAM_T = 0.005  # the inner foam layer (inside the 0.02 m walls)
 ROBOT_R = 0.09  # §2.1.3: distances from a robot use an assumed radius of 0.09 m
 BALL_R = B.RADIUS
+GOAL_SUB_DEPTH = 0.3  # §9.1.1 (Division A): the goal substitution area, GC goal-substitution-area-width
 
-# The ball has fully crossed a field line when its centre is beyond the line's outer edge by a radius (§6, "fully
-# crossing the field line"; lines belong to the field, §2.1.3).
-OUT_X = HALF_L + LINE_W / 2 + BALL_R  # 4.5265
-OUT_Y = HALF_W + LINE_W / 2 + BALL_R  # 3.0265
+
+def configure(d: dict):
+    """Set the field of one division (sim/division.py DIVISIONS): the field, margins, defense areas, penalty marks,
+    goals; the derived lines (OUT_X, ...)."""
+    g = globals()
+    g["DIVISION"] = d["name"]
+    g["FIELD_LENGTH"], g["FIELD_WIDTH"] = float(d["field_length"]), float(d["field_width"])
+    g["HALF_L"], g["HALF_W"] = FIELD_LENGTH / 2, FIELD_WIDTH / 2
+    g["MARGIN_X"], g["MARGIN_Y"] = float(d["margin_goal"]), float(d["margin_touch"])  # field line -> wall (inner face)
+    g["MARGIN"] = MARGIN_Y  # the touch-line margin (the substitution area, the parking spots)
+    g["WALL_X"], g["WALL_Y"] = HALF_L + MARGIN_X, HALF_W + MARGIN_Y  # A: 6.6, 4.8; B: 4.8, 3.3
+    g["CARPET_X"], g["CARPET_Y"] = HALF_L + 0.7, HALF_W + 0.7  # A: 13.4 x 10.4; B: 10.4 x 7.4 (§2.1.1-2.1.2)
+    g["DA_DEPTH"], g["DA_WIDTH"] = float(d["da_depth"]), float(d["da_width"])
+    g["PENALTY_DIST"] = float(d["penalty_dist"])
+    g["GOAL_W"] = float(d["goal_width"])
+    g["GOAL_X0"] = HALF_L + LINE_W / 2  # the goal walls touch the line from outside
+    # The ball has fully crossed a field line when its centre is beyond the line's outer edge by a radius (§6, "fully
+    # crossing the field line"; lines belong to the field, §2.1.3).
+    g["OUT_X"] = HALF_L + LINE_W / 2 + BALL_R
+    g["OUT_Y"] = HALF_W + LINE_W / 2 + BALL_R
+    g["GOAL_SUB"] = bool(d.get("goal_substitution_area"))
+
+
+def geometry() -> dict:
+    """the field of the configured division as numbers (team frame = world frame shapes; /spec field_geometry and the
+    built-in players): metres."""
+    return dict(
+        division=DIVISION,
+        half_length=HALF_L,
+        half_width=HALF_W,
+        wall_x=WALL_X,
+        wall_y=WALL_Y,
+        goal_width=GOAL_W,
+        goal_depth=GOAL_D,
+        defense_area_depth=DA_DEPTH,
+        defense_area_width=DA_WIDTH,
+        penalty_mark_x=round(HALF_L - PENALTY_DIST, 4),
+        center_radius=CENTER_R,
+        goal_substitution_area=GOAL_SUB,
+    )
 
 
 def defense_area(side: int):
-    """the defense area at the goal x = side * 4.5 as (xmin, xmax, ymin, ymax), its lines included (§2.1.3)."""
+    """the defense area at the goal x = side * HALF_L as (xmin, xmax, ymin, ymax), its lines included (§2.1.3)."""
     a, b = side * (HALF_L - DA_DEPTH), side * HALF_L
     h = LINE_W / 2
     return (min(a, b) - h, max(a, b) + h, -DA_WIDTH / 2 - h, DA_WIDTH / 2 + h)
@@ -77,13 +116,21 @@ def robot_touches_rect(x: float, y: float, r, radius: float = ROBOT_R) -> bool:
     return dist_to_rect(x, y, r) <= radius
 
 
+def in_goal_substitution_area(x: float, y: float, own_goal_sign: int) -> bool:
+    """§9.1.1 (Division A only): a robot whose centre is at least 0.3 m - its radius inside the wall behind its own goal
+    line (own_goal_sign: +1 / -1, the side of the team's own goal), across the whole margin (GC engine/common.go)."""
+    if not GOAL_SUB:
+        return False
+    return x * own_goal_sign >= WALL_X - GOAL_SUB_DEPTH + ROBOT_R and abs(y) <= WALL_Y
+
+
 def penalty_mark(attack: int):
-    """the penalty mark from which a team attacking `attack` (+1 / -1) shoots: 6 m from the goal it attacks."""
+    """the penalty mark from which a team attacking `attack` (+1 / -1) shoots: PENALTY_DIST from the goal it attacks."""
     return (attack * (HALF_L - PENALTY_DIST), 0.0)
 
 
 def in_goal(x: float, y: float, z: float):
-    """+1 / -1 if the ball has fully entered the goal at x = +-4.5 between the posts (§7), else 0."""
+    """+1 / -1 if the ball has fully entered the goal at x = +-HALF_L between the posts (§7), else 0."""
     if abs(x) > OUT_X and abs(y) < GOAL_W / 2 and z < GOAL_H and abs(x) < GOAL_X0 + GOAL_D:
         return 1 if x > 0 else -1
     return 0
@@ -100,7 +147,7 @@ def beyond_boundary(x: float, y: float) -> bool:
 
 # --------------------------------------------------------------------------------- free-kick placement positions
 # Ported from the ssl-game-controller (internal/app/statemachine/placementPos.go, commit 45e4b3d, 2026-10-05) with its
-# Division B geometry (internal/app/config/config.go): placement offsets 0.2 m from the touch and goal lines, 1.0 m from
+# per-division geometry (internal/app/config/config.go): placement offsets 0.2 m from the touch and goal lines, 1.0 m from
 # the goal line for a goal kick, 1.0 m from the defense area (rulebook §5.3.3: a free-kick position is valid with
 # >= 0.2 m to all field lines and >= 1 m to either defense area; §6.1.1, §6.2.1-6.2.2).
 PLACE_OFF_LINE, PLACE_OFF_GOALKICK, PLACE_OFF_DA = 0.2, 1.0, 1.0
@@ -248,7 +295,7 @@ def _lines(wb):
         seg(f"line_da_front_{tag}", xf, -DA_WIDTH / 2, xf, DA_WIDTH / 2)
         seg(f"line_da_left_{tag}", xf, DA_WIDTH / 2, s * HALF_L, DA_WIDTH / 2)
         seg(f"line_da_right_{tag}", xf, -DA_WIDTH / 2, s * HALF_L, -DA_WIDTH / 2)
-        px, _ = penalty_mark(-s)  # the mark from which the goal at s * 4.5 is attacked
+        px, _ = penalty_mark(-s)  # the mark from which the goal at s * HALF_L is attacked
         seg(f"line_penalty_mark_{tag}", px - 0.01, 0, px + 0.01, 0)
     return names
 
@@ -376,6 +423,7 @@ def build_scene(n_per_team: int = 5, seed: int = 0, body=None, poses=None, lod: 
     for (team, number), pose in sorted(poses.items()):
         robots[(team, number)] = body.mount(spec, f"{team}{number}", team, number, tuple(pose), lod=lod)
     field = dict(
+        division=DIVISION,
         carpet="carpet",
         lines=lines,
         walls=walls,
@@ -390,5 +438,11 @@ def build_scene(n_per_team: int = 5, seed: int = 0, body=None, poses=None, lod: 
         goal_height=GOAL_H,
         defense_area=(DA_DEPTH, DA_WIDTH),
         center_radius=CENTER_R,
+        margin=(MARGIN_X, MARGIN_Y),
     )
     return spec, dict(field=field, ball=ball_h, robots=robots, body=body)
+
+
+from .division import DEFAULT as _DEFAULT, DIVISIONS as _DIVISIONS  # noqa: E402
+
+configure(_DIVISIONS[_DEFAULT])

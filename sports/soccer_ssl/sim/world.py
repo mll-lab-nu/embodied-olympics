@@ -1,5 +1,5 @@
-"""The world of wheeled 5 v 5 soccer (SSL Division B): field + ball + 2 x n robots in one MuJoCo model, the skills'
-entry point, and the automatic referee (referee.py).
+"""The world of wheeled robot soccer (SSL Division A 11 v 11; Division B 5 v 5 as a preview; sim/division.py): field +
+ball + 2 x n robots in one MuJoCo model, the skills' entry point, and the automatic referee (referee.py).
 
 Time (interfaces v1 §2): 1 ms physics steps; one control step = 10 ms = 10 physics steps. `apply()` queues a skill
 command; it takes effect at the start of the next control step. `step()` advances one control step:
@@ -40,10 +40,11 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-1"  # world-1: World.execute (feedback at once), substitute, vision delay, truth views
+REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-COMMANDS = SKILLS + ("substitute",)
+FIRMWARE = ("vel", "wheels")  # the low level's base commands (the Engineer track, lowlevel_api.py): the robot's own frame
+COMMANDS = SKILLS + FIRMWARE + ("substitute",)
 VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
 # 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
 # own robot events a player may see (bodies/ssl_robot Rig events) and the fields of each (the rest is truth: the
@@ -54,19 +55,49 @@ OWN_EVENT_FIELDS = {
     "kicker_not_ready": ("t", "wait_s", "charge"),
     "kick_clipped": ("t", "mode", "speed"),
     "base_resync": ("t", "err_m"),
+    "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
+N_DEFAULT = 11  # robots per team of the configured division (configure())
+
+
+def configure(d: dict):
+    """The parking and substitution spots and the team size of one division (sim/division.py; field.configure first)."""
+    global PARK_Y, SUB_Y, N_DEFAULT
+    PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)
+    SUB_Y = -(F.HALF_W + F.MARGIN / 2)
+    N_DEFAULT = int(d["robots"])
 
 
 # ----------------------------------------------------------------------------------------------- formations
+# Division A (11 per team, 12 x 9 m): keeper in front of its goal, a kicker at the ball, a front line just outside the
+# centre circle, two wings, a midfield, four defenders outside the 3.6 x 1.8 m defense area
+_SPOTS_A_KICK = [(-5.6, 0.0), (-0.25, 0.0), (-1.0, 1.4), (-1.0, -1.4), (-1.3, 3.0), (-1.3, -3.0), (-2.6, 0.0),
+                 (-3.2, 2.2), (-3.2, -2.2), (-3.8, 0.9), (-3.8, -0.9)]
+_SPOTS_A_DEF = [(-5.6, 0.0), (-0.9, 0.0), (-1.0, 1.4), (-1.0, -1.4), (-1.3, 3.0), (-1.3, -3.0), (-2.6, 0.0),
+                (-3.2, 2.2), (-3.2, -2.2), (-3.8, 0.9), (-3.8, -0.9)]
+
+
 def _team_spots(n, kicking: bool):
     """team-frame spots for a kick-off (§5.3.2: own half, outside the centre circle; the kicker inside it)."""
+    if F.DIVISION == "A":
+        return (_SPOTS_A_KICK if kicking else _SPOTS_A_DEF)[:n]
     if kicking:
         spots = [(-4.2, 0.0), (-0.25, 0.0), (-1.2, 1.5), (-1.2, -1.5), (-2.8, 0.0), (-2.2, 2.4)]
     else:
         spots = [(-4.2, 0.0), (-0.9, 0.0), (-1.2, 1.5), (-1.2, -1.5), (-2.8, 0.0), (-2.2, -2.4)]
     return spots[:n]
+
+
+def _penalty_slots(bx):
+    """the spots of the robots that wait 1 m behind the ball (§5.3.5): one row 1.25 m behind it (Division B: the
+    eight spots of soccer_ssl-1), two rows across the field in Division A."""
+    if F.DIVISION != "A":
+        return [(bx - 1.25, y) for y in (-2.6, -1.95, -1.3, -0.65, 0.65, 1.3, 1.95, 2.6)]
+    ys = [round(-4.0 + 0.8 * i, 3) for i in range(11)]  # -4.0 .. 4.0
+    ys = [y for y in ys if abs(y) > 0.3]
+    return [(bx - 1.25, y) for y in ys] + [(bx - 1.75, y + 0.4) for y in ys if abs(y + 0.4) <= 4.2]
 
 
 def kickoff_formation(n, seed, half=1, kicking="blue"):
@@ -91,7 +122,7 @@ def penalty_formation(n, half, kicking, ball):
     s = attack_sign(kicking, half)
     bx = ball[0] * s  # the ball in the kicking team's frame
     out = {}
-    slots = [(bx - 1.25, y) for y in (-2.6, -1.95, -1.3, -0.65, 0.65, 1.3, 1.95, 2.6)]
+    slots = _penalty_slots(bx)
     k = 0
     for team in TEAMS:
         for num in range(n):
@@ -100,7 +131,7 @@ def penalty_formation(n, half, kicking, ball):
             elif team != kicking and num == KEEPER:
                 x, y, yaw = F.HALF_L - 0.05, 0.0, math.pi
             elif team == kicking and num == KEEPER:
-                x, y, yaw = -4.2, 0.0, 0.0
+                x, y, yaw = -(F.HALF_L - 0.3), 0.0, 0.0
             else:
                 x, y = slots[k % len(slots)]
                 yaw = 0.0 if team == kicking else math.pi
@@ -123,7 +154,8 @@ def shootout_formation(n, kicking, kicker_number, half=2):
 
 
 def park_pose(team, number):
-    x = (-4.6 + 0.3 * number) if team == "blue" else (4.6 - 0.3 * number)
+    x0 = F.HALF_L + 0.1
+    x = (-x0 + 0.3 * number) if team == "blue" else (x0 - 0.3 * number)
     return (x, PARK_Y, math.pi / 2)
 
 
@@ -194,7 +226,7 @@ class World:
         self,
         seed: int = 0,
         level=None,
-        n_per_team: int = 5,
+        n_per_team: int | None = None,
         body=None,
         first_kickoff: str = "blue",
         half_s: float = 300.0,
@@ -203,10 +235,13 @@ class World:
         vision_delay_steps: int = VISION_DELAY_STEPS,
         vision_period: int = 1,
         onboard: bool = False,
+        ssl_vision: bool = False,
     ):
         import mujoco
 
-        self.seed, self.level, self.n = int(seed), level, int(n_per_team)
+        self.seed, self.level = int(seed), level
+        self.n = int(n_per_team if n_per_team is not None else N_DEFAULT)
+        self.division = F.DIVISION
         cfg = SimpleNamespace(sport=SPORT, seed=self.seed)
         self.cfg = cfg
         poses = kickoff_formation(self.n, self.seed, half=1, kicking=first_kickoff)
@@ -256,7 +291,12 @@ class World:
         self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
         self.referee = Referee(
-            self.n, first_kickoff=first_kickoff, seed=self.seed, half_s=half_s, rng=RNG.stream(cfg, "coin")
+            self.n,
+            first_kickoff=first_kickoff,
+            seed=self.seed,
+            half_s=half_s,
+            rng=RNG.stream(cfg, "coin"),
+            placement_rng=RNG.stream(cfg, "placement"),
         )
         self.queue: list = []
         self.events: list = []
@@ -271,6 +311,14 @@ class World:
         # the onboard perception mode (formats *_onboard): each robot's wheel odometry and gyro (sim/odometry.py) and
         # the poses the robot handlers told it (start of each half, every move by the referee); none otherwise
         self.onboard = bool(onboard)
+        # SSL-Vision's detection frames for the players (the main perception of Division A, sim/vision.py); the noise
+        # comes from its own stream: the physics never depends on it
+        self.ssl_vision = None
+        if ssl_vision:
+            from .vision import Vision
+
+            self.ssl_vision = Vision(RNG.stream(cfg, "vision"))
+            self.ssl_vision.capture(self)
         self.odo, self.odo_vb, self.told = {}, {}, {}
         # teams whose move targets are true team-frame poses even in the onboard mode: a scripted team reads the
         # truth (World.truth_view) and has no odometry frame of its own (set by the plugin / the screening harness)
@@ -363,7 +411,7 @@ class World:
             return dict(status="refused", reason="no_such_robot")
         if not self.on_field[rid]:
             return dict(status="refused", reason="robot_off_field")
-        if skill not in SKILLS:
+        if skill not in SKILLS + FIRMWARE:
             return dict(status="refused", reason="unknown_skill")
         args = dict(args or {})
         for k, v in args.items():
@@ -447,6 +495,12 @@ class World:
             else:
                 tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
                 res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
+        elif skill == "vel":  # the robot's own frame: no team / world frame change, no odometry frame
+            r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
+            res["status"], res["until"] = r["status"], r["until"]
+        elif skill == "wheels":
+            r = rig.set_wheel_speeds([float(x) for x in a["rad_s"]], a.get("hold_s"))
+            res.update({k: r[k] for k in ("status", "until", "vel_body", "slip_rad_s")})
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -556,6 +610,8 @@ class World:
             self._ev_seen = len(ev)
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
+        if self.ssl_vision is not None:
+            self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
 
@@ -708,6 +764,10 @@ class World:
             )
         if st.get("eta") is not None:
             out["eta"] = st["eta"]
+        if st.get("base_cmd") is not None:  # the velocity command in force (the low level)
+            bc = st["base_cmd"]
+            out["base_cmd"] = dict(vel_body=[round(float(x), 4) for x in bc["vel_body"]], until=bc["until"],
+                                   lapsed=bc["lapsed"])
         return out
 
     def own_event(self, e: dict, team: str):
@@ -785,6 +845,9 @@ class World:
                 "them": sum(1 for r in self.ids if r[0] != team and self.on_field[r]),
             },
             placement=[round(px, 4), round(py, 4)],
+            placement_time_left=st["placement_time_left"],  # BALL_PLACEMENT (Division A): seconds left to place
+            placement_failures={"us": st["placement_failures"][team], "them": st["placement_failures"][other(team)]},
+            robot_placement=st["robot_placement"],  # Division A: the robots place the ball (B: the referee)
             keeper=st["keeper"],
             attack_sign=s,
             winner=who.get(st["winner"]),
