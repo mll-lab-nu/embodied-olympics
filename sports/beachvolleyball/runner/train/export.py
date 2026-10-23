@@ -54,7 +54,8 @@ def main():
     out.update(n_layers=len(layers), obs_mean=mean.astype(np.float32), obs_std=std.astype(np.float32), obs_eps=1e-2,
                default_q=default, kp=np.array(T.RUNNER_KP[:12]), kd=np.array(T.RUNNER_KD[:12]),
                action_scale=T.ACTION_SCALE, history=5,
-               command_min=np.array([-1.5, -1.2, -2.5]), command_max=np.array([3.5, 1.2, 2.5]),
+               command_min=np.array([-1.6, -1.4, -2.5, 0.55]), command_max=np.array([3.3, 1.4, 2.5, 0.80]),
+               height_nominal=0.78, version=2,
                parity_obs=obs, parity_action=ref, source=str(Path(a.ckpt).resolve()),
                iteration=int(ck.get("iter", -1)))
     np.savez_compressed(a.out, **out)

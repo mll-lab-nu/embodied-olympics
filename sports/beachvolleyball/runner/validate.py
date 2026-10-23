@@ -55,6 +55,8 @@ SUB, DT = 10, 0.01
 TRAIN_CAP = (3.5, 1.5, 1.2, 2.5)                       # forward, backward, sideways, turn (the training range)
 SAFE = dict(fwd=2.0, back=0.8, side=0.5, turn=1.57)     # the coordinator's envelopes (2026-10-21)
 CONTROL = dict(fwd=3.0, back=1.0, side=1.0, turn=1.57)
+V2 = dict(fwd=3.0, back=1.2, side=1.0, turn=1.57)         # the runner v2's targets (2026-10-23)
+ENVELOPES = {"safe": SAFE, "control": CONTROL, "v2": V2}
 LEG_SPEED = None                                        # filled from body.toml at Sim()
 
 UB_RANGE = {"waist_yaw_joint": (-0.8, 0.8), "waist_roll_joint": (-0.25, 0.25), "waist_pitch_joint": (-0.3, 0.45)}
@@ -77,7 +79,8 @@ class Sim:
         self.arb = arb = Arbiter(rig)
         self.walker = walker
         if walker == "runner":
-            self.pol = install(arb, Runner(weights) if weights else Runner(), cap=cap, accel=accel)
+            self.pol = Runner(weights) if weights else Runner()
+            install(arb, self.pol, cap=cap, accel=accel)
         else:                                                # FALCON: its joystick caps, the given rate limit
             self.pol = None
             arb.cmd_step = np.asarray(accel, float) * arb.dt
@@ -105,6 +108,9 @@ class Sim:
         self.peak_ratio = 0.0
         self.peak_tau_ratio = np.zeros(12)
         self.slip = []
+        self.pw = np.zeros((1000, 2))                        # the last 1 s of positive mechanical power (legs, all)
+        self.pw_sum10, self.pw_sum1s = np.zeros(2), np.zeros(2)
+        self.pw_peak10, self.pw_peak1s = np.zeros(2), np.zeros(2)
         orig = arb.act.write
 
         def write(dd, tau, _orig=orig):
@@ -204,6 +210,15 @@ class Sim:
         self.over_speed += bool((r > 1.0).any())
         self.peak_ratio = max(self.peak_ratio, float(r.max()))
         self.peak_tau_ratio = np.maximum(self.peak_tau_ratio, np.abs(d.ctrl[arb.aid[:12]]) / self.tau_max)
+        p = np.maximum(d.ctrl[arb.aid] * d.qvel[arb.vadr], 0.0)          # W per motor (gear 1)
+        P = np.array([p[:12].sum(), p.sum()])
+        i = self.n_ms % 1000
+        self.pw_sum10 += P - self.pw[(i - 10) % 1000]
+        self.pw_sum1s += P - self.pw[i]
+        self.pw[i] = P
+        self.pw_peak10 = np.maximum(self.pw_peak10, self.pw_sum10 / 10.0)
+        if self.n_ms >= 1000:
+            self.pw_peak1s = np.maximum(self.pw_peak1s, self.pw_sum1s / 1000.0)
         if self.n_ms % 5 == 0:                               # foot slip, sampled every 5 ms
             for i in range(d.ncon):
                 c = d.contact[i]
@@ -233,7 +248,8 @@ class Sim:
                 "ms": self.n_ms, "clip_any": self.clip_any, "clip_joint": self.clip_joint.tolist(),
                 "over_speed": self.over_speed, "peak_speed_ratio": self.peak_ratio,
                 "peak_tau_ratio": self.peak_tau_ratio.tolist(), "slip": self.slip,
-                "selfcol_events": sc.get("events", 0), "selfcol_worst": sc.get("worst", sc.get("pairs_top", None))}
+                "selfcol_events": sc.get("events", 0), "selfcol_worst": sc.get("worst", sc.get("pairs_top", None)),
+                "power_peak10_w": self.pw_peak10.tolist(), "power_peak1s_w": self.pw_peak1s.tolist()}
 
 
 def _arr(log):
@@ -349,9 +365,17 @@ def run_dash(args):
 MODES = ("stand", "forward", "back", "side", "mixed")
 
 
-def command_mix(E, rng):
-    """A random command every 0.5-3 s inside the envelope E (the robust and leg-contact runs): (cmd_fn, state)."""
-    state = {"next": 0.0, "mode": "stand", "cmd": np.zeros(3)}
+def height_floor(c) -> float:
+    """The lowest height command the runner v2 trained with at the command c (runner.py height_floor)."""
+    from runner.runner import height_floor as floor
+    return floor(math.hypot(c[0], c[1]))
+
+
+def command_mix(E, rng, pol=None):
+    """A random command every 0.5-3 s inside the envelope E (the robust and leg-contact runs): (cmd_fn, state); with
+    a runner that has a height input (pol), 40 % of the commands also crouch (a height down to the trained floor)."""
+    state = {"next": 0.0, "mode": "stand", "cmd": np.zeros(3), "h": None}
+    heights = pol is not None and pol.height is not None
 
     def cmd_fn(t):
         if t < state["next"]:
@@ -372,17 +396,43 @@ def command_mix(E, rng):
             c[1] = rng.uniform(-E["side"], E["side"])
             c[2] = rng.uniform(-E["turn"], E["turn"])
         state["mode"], state["cmd"] = MODES[mode], c
+        if heights:
+            top = pol.height_nominal if math.hypot(c[0], c[1]) > 2.0 else 0.80
+            pol.set_height(rng.uniform(height_floor(c), top) if rng.random() < 0.4 else pol.height_nominal)
+            state["h"] = pol.height
         return c
     return cmd_fn, state
 
 
+def run_height(args):
+    """The height command (runner v2): from standing at the nominal height, the height h and the command c at t = 0
+    (a step; the height ramp of the policy itself), 6 s: the pelvis height and speed over the last 3 s, the time until
+    the pelvis is within 3 cm of h."""
+    h, c, disturbed, walker, weights, seed = args
+    s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
+    if disturbed:
+        s.arms_random()
+        s.impulses()
+    s.pol.set_height(h)
+    fell = s.run(6.0, lambda t: c if t < DT else None)
+    L = _arr(s.log)
+    out = {"kind": "height", "h": h, "cmd": list(c), "disturbed": disturbed, "fell": fell}
+    if fell is None:
+        tail = L[L[:, 0] > 3.0]
+        near = np.nonzero(np.abs(L[:, 3] - h) < 0.03)[0]
+        out.update(z=float(tail[:, 3].mean()), z_std=float(tail[:, 3].std()), vx=float(tail[:, 5].mean()),
+                   vy=float(tail[:, 6].mean()), t_reach=float(L[near[0], 0]) if len(near) else None)
+    out["stats"] = s.stats()
+    return out
+
+
 def run_robust(args):
     env, seed, walker, weights, seconds = args
-    E = SAFE if env == "safe" else CONTROL
+    E = ENVELOPES[env]
     s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
     s.arms_random()
     s.impulses()
-    cmd_fn, _ = command_mix(E, np.random.default_rng(1000 + seed))
+    cmd_fn, _ = command_mix(E, np.random.default_rng(1000 + seed), s.pol)
     fell = s.run(seconds, cmd_fn)
     return {"kind": "robust", "env": env, "seed": seed, "fell": fell, "stats": s.stats()}
 
@@ -392,11 +442,11 @@ def run_legs(args):
     geoms (the robot's self-collision pairs: left x right leg, shin x foot), merged into events (gaps < 5 ms), with
     the peak normal force (1 ms), the peak 10 ms mean, the command in force; after a fall the episode runs 1 s more."""
     env, seed, walker, weights, seconds = args
-    E = SAFE if env == "safe" else CONTROL
+    E = ENVELOPES[env]
     s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
     s.arms_random()
     s.impulses()
-    cmd_fn, state = command_mix(E, np.random.default_rng(5000 + seed))
+    cmd_fn, state = command_mix(E, np.random.default_rng(5000 + seed), s.pol)
     m, d = s.m, s.d
     pre = RB.prefix(0)
     side = {}
@@ -456,7 +506,7 @@ def legs_report(results):
     lines = ["leg-leg contacts (robust mix, arms random + 5 N s palm impulses; fall: within 1 s of a fall):",
              "| mix | normal min | events normal | per min | peak 1 ms N (max / p95) | peak 10 ms N (max) | "
              "> 500 N (1 ms / 10 ms) | falls | events in falls | fall peak 1 ms N |", "|---|" + "---|" * 9]
-    for env in ("safe", "control"):
+    for env in ("safe", "control", "v2"):
         R = [r for r in results if r["kind"] == "legs" and r["env"] == env]
         if not R:
             continue
@@ -503,7 +553,7 @@ def plan_runs(walker, weights, quick):
     runs = []
     add = lambda f, *a: runs.append((f, a + (len(runs),)))
     if walker == "runner":
-        fwd, back, side = [1.0, 2.0, 2.5, 3.0, 3.3], [-0.5, -0.9, -1.2, -1.5], [0.5, 0.75, 1.0, 1.2]
+        fwd, back, side = [1.0, 2.0, 2.5, 3.0, 3.3], [-0.5, -0.9, -1.2, -1.5], [0.5, 0.75, 1.0, 1.2, 1.4]
         turn = [1.0, 1.57, 2.3, 2.5]
     else:
         fwd, back, side, turn = [0.5, 0.8], [-0.5, -0.8], [0.3, 0.5], [1.0, 1.57]
@@ -513,8 +563,8 @@ def plan_runs(walker, weights, quick):
         for dist in (False, True):
             add(run_track, c, dist, walker, weights)
     if walker == "runner":
-        steps = [(2.0, 0, 0), (2.5, 0, 0), (3.0, 0, 0), (-0.9, 0, 0), (-1.5, 0, 0), (0, 0.75, 0), (0, -0.75, 0),
-                 (0, 1.0, 0), (1.5, 0.75, 0), (-0.8, 0.75, 0), (0, 0, 2.3)]
+        steps = [(2.0, 0, 0), (2.5, 0, 0), (3.0, 0, 0), (-0.9, 0, 0), (-1.2, 0, 0), (-1.5, 0, 0), (0, 0.75, 0),
+                 (0, -0.75, 0), (0, 1.0, 0), (0, -1.0, 0), (1.5, 0.75, 0), (-0.8, 0.75, 0), (0, 0, 2.3)]
         accels, walking = (50.0, 3.0), RUNNER_WALKING
     else:                                     # FALCON at its own limits (the match's [walking.falcon], navigate.LAG)
         steps = [(0.8, 0, 0), (-0.8, 0, 0), (0, 0.5, 0), (0, 0, 1.57)]
@@ -526,8 +576,18 @@ def plan_runs(walker, weights, quick):
         for ang in (0.0, 45.0, 90.0, -90.0, 135.0, 180.0):
             for dist in (False, True):
                 add(run_dash, dist_m, math.radians(ang), dist, walker, weights, walking)
-    n = 4 if quick else 20
-    for env in ("safe", "control"):
+    if walker == "runner" and (Runner(weights) if weights else Runner()).height is not None:     # v2: height
+        for h in (0.55, 0.60, 0.65, 0.70, 0.78):
+            for dist in (False, True):
+                add(run_height, h, (0.0, 0.0, 0.0), dist, walker, weights)
+        for h, c in ((0.60, (0.5, 0.0, 0.0)), (0.60, (0.0, 0.5, 0.0)), (0.60, (-0.5, 0.0, 0.0)), (0.65, (1.0, 0.0, 0.0)),
+                     (0.67, (0.0, 0.0, 1.0)), (0.70, (1.5, 0.0, 0.0)), (0.75, (2.5, 0.0, 0.0))):
+            for dist in (False, True):
+                add(run_height, h, c, dist, walker, weights)
+        envs = (("v2", 4 if quick else 80),)
+    else:
+        envs = (("safe", 4 if quick else 20), ("control", 4 if quick else 20))
+    for env, n in envs:
         for k in range(n):
             runs.append((run_robust, (env, k, walker, weights, 20.0)))
     return runs
@@ -553,6 +613,11 @@ def summarize(results):
         agg["selfcol_events"] += s["selfcol_events"]
         agg["selfcol_legs"] = agg.get("selfcol_legs", 0) + s["selfcol_legs"]
         agg["selfcol_legs_peak_n"] = max(agg.get("selfcol_legs_peak_n", 0.0), s["selfcol_legs_peak_n"])
+        agg["p10"] = np.maximum(agg.get("p10", np.zeros(2)), s["power_peak10_w"])
+        agg["p1s"] = np.maximum(agg.get("p1s", np.zeros(2)), s["power_peak1s_w"])
+        if r["kind"] == "robust":
+            agg.setdefault("p10_robust", []).append(s["power_peak10_w"])
+            agg.setdefault("p1s_robust", []).append(s["power_peak1s_w"])
     slip = np.array(agg["slip"]) if agg["slip"] else np.zeros(1)
     legs = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"]
     per = agg["clip_joint"] / max(agg["ms"], 1)
@@ -565,7 +630,11 @@ def summarize(results):
                                         for i, s in enumerate(("L", "R")) for k, j in enumerate(legs)},
               "foot_slip_mean_m_s": float(slip.mean()), "foot_slip_p95_m_s": float(np.percentile(slip, 95)),
               "selfcol_events": agg["selfcol_events"], "selfcol_legs_events": agg.get("selfcol_legs", 0),
-              "selfcol_legs_peak_n": agg.get("selfcol_legs_peak_n", 0.0), "physics_ms": agg["ms"]}
+              "selfcol_legs_peak_n": agg.get("selfcol_legs_peak_n", 0.0), "physics_ms": agg["ms"],
+              "power_peak10_w_legs_all": agg.get("p10", np.zeros(2)).tolist(),
+              "power_peak1s_w_legs_all": agg.get("p1s", np.zeros(2)).tolist(),
+              "power_robust_p95_peak10_legs_all": np.percentile(agg.get("p10_robust", [[0, 0]]), 95, axis=0).tolist(),
+              "power_robust_p95_peak1s_legs_all": np.percentile(agg.get("p1s_robust", [[0, 0]]), 95, axis=0).tolist()}
     return motors
 
 
@@ -600,8 +669,16 @@ def report(results, motors):
             lines.append(head + (f"FALL at {r['fell']:.2f}s" if r["fell"] is not None else
                                  f"{f(r['t20cm'])} {f(r['t10cm'])} {f(r['arrive_s'])} s | {r['overshoot_m']:.2f} m | "
                                  f"{f(r.get('drift_2s_m'))} m"))
+    hh = [r for r in results if r["kind"] == "height"]
+    if hh:
+        lines.append("height (command h, cmd, disturbed): pelvis z mean / std over the last 3 s | speed | time to 3 cm")
+        for r in hh:
+            head = f"  h {r['h']:.2f} {tuple(r['cmd'])} {'D' if r['disturbed'] else '-'}: "
+            lines.append(head + (f"FALL at {r['fell']:.2f}s" if r["fell"] is not None else
+                                 f"{r['z']:.3f} / {r['z_std']:.3f} | vx {r['vx']:.2f} vy {r['vy']:.2f} | "
+                                 f"{f(r['t_reach'])} s"))
     rb = [r for r in results if r["kind"] == "robust"]
-    for env in ("safe", "control"):
+    for env in ("safe", "control", "v2"):
         x = [r for r in rb if r["env"] == env]
         if x:
             falls = [r["fell"] for r in x if r["fell"] is not None]
@@ -619,10 +696,11 @@ def main():
     p.add_argument("--quick", action="store_true")
     p.add_argument("--out", default=None)
     p.add_argument("--legs", type=float, default=0.0, help="only the leg-leg contact study: minutes per mix")
+    p.add_argument("--mixes", default="safe,control", help="the leg-contact study's command mixes (safe, control, v2)")
     a = p.parse_args()
     if a.legs > 0:
         n = int(math.ceil(a.legs * 60 / 20.0))
-        jobs = [(run_legs, (env, k, a.walker, a.weights, 20.0)) for env in ("safe", "control") for k in range(n)]
+        jobs = [(run_legs, (env, k, a.walker, a.weights, 20.0)) for env in a.mixes.split(",") for k in range(n)]
         with Pool(a.jobs) as pool:
             res = pool.map(_call, jobs, chunksize=1)
         print(legs_report(res))

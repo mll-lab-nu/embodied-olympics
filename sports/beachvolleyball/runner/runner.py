@@ -1,32 +1,39 @@
-"""The beach volleyball runner: a legs-only walking-and-running policy for the G1 (29 DOF), pure numpy at run time, with
-the walker API of bodies/unitree_g1/falcon.py and agile.py, so a rig or an arbiter can drive the legs with it:
+"""The beach volleyball runner (v2): a legs-only walking-and-running policy for the G1 (29 DOF) with a pelvis height
+command (crouch to 0.55 m: low digs), pure numpy at run time, with the walker API of bodies/unitree_g1/falcon.py and
+agile.py, so a rig or an arbiter can drive the legs with it:
 
     from sports.beachvolleyball.runner.runner import Runner, install
     pol = Runner()                                  # runner_g1.npz beside this file
     install(arb, pol, cap=(2.0, 0.8, 0.5, 1.57), accel=(2.0, 2.0, 4.0))   # on an Arbiter / OpenArbiter (see install)
-    targets = pol.step(quat, gyro, q, dq, cmd)      # every 20 ms: the 12 leg targets (Unitree's order)
+    pol.set_height(0.60)                            # the pelvis height command (m, 0.55-0.80), held until changed
+    targets = pol.step(quat, gyro, q, dq, cmd)      # every 20 ms: the 12 leg targets (Unitree's order); cmd (vx, vy,
+                                                    # wz) or (vx, vy, wz, height)
 
 Trained in mjlab (MuJoCo Warp, PPO; the recipe and the numbers: README.md) on the match's robot model (train/prep_model.py):
 the legs on PD at Unitree's deployment walking gains (body.toml [walk] kp / kd), every torque through Unitree's
 torque-speed curves ([motors]) and the URDF effort, the waist and arms moved at random by a stand-in player
-(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes; at the end with the
-legs' self-collision on (capsules around the thighs, shins and ankles) and penalised, so the legs do not hit each other.
+(swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes, the legs'
+self-collision on (capsules around the thighs, shins and ankles) and penalised, the legs' positive mechanical power
+penalised above 2.3 kW (10 ms mean) and 0.9 kW (1 s mean).
 
 The observation is what the robot measures, the last 5 frames of each term (oldest first), terms in this order:
     pelvis angular velocity (rad/s, pelvis frame: the IMU gyro)      3
     gravity (0, 0, -1) in the pelvis frame                           3
-    command (vx, vy m/s; wz rad/s; robot frame)                      3
+    command (vx, vy m/s; wz rad/s; robot frame; pelvis height m)    4
     q - default (29 joints, Unitree's motor order)                   29
     joint speeds (rad/s)                                             29
     last action (12)                                                 12
 normalised by the training's running mean and standard deviation ((x - mean) / (std + 0.01)), then an MLP
-395 -> 512 -> 256 -> 128 (ELU) -> 12; leg targets = stance + 0.25 x action. The first frame after reset() fills the
+400 -> 512 -> 256 -> 128 (ELU) -> 12; leg targets = stance + 0.25 x action. The first frame after reset() fills the
 history (as mjlab's history buffer after a reset). The waist and arm targets are not inputs (the policy reads the
 measured joints); step() accepts falcon.py's arms / waist_yaw arguments and ignores them.
 
 The command cap is a parameter (cap: forward, backward, sideways, turn): the command is clipped to it here; the world's
-rate limit (accel) lives in the arbiter (install). The training range: forward 3.5 m/s, back 1.5, sideways 1.2,
-turn 2.5 rad/s. Deterministic: plain float64 numpy.
+rate limit (accel) lives in the arbiter (install). The training range: forward 3.3 m/s, back 1.6, sideways 1.4,
+turn 2.5 rad/s, pelvis height 0.55-0.80 m (at a speed above 0.8 m/s at least 0.55 + 0.15 per m/s more, above 2 m/s
+the nominal 0.78).
+The height is not in the arbiter's walking command: set Runner.height (or pass a 4th command value). Deterministic:
+plain float64 numpy.
 """
 from __future__ import annotations
 
@@ -37,17 +44,25 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 WEIGHTS = HERE / "runner_g1.npz"
 N_LEG, N_JOINT = 12, 29
-TERMS = (3, 3, 3, N_JOINT, N_JOINT, N_LEG)          # one frame of each term (see the module docstring)
 # The platform's use (world.py World.give: the scripted pair, the upper-bound receivers; never a player's robot): the
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
-CAP = (3.0, 1.0, 1.0, 1.57)                         # validate.py's CONTROL envelope (no fall in 80 x 20 s); the
+CAP = (3.0, 1.2, 1.0, 1.57)                         # v2: validate.py's v2 envelope (no fall in 80 x 20 s); the
 ACCEL = (5.0, 5.0, 10.0)                            # navigator caps forward and backward apart (vx_back_max_m_s)
-WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
+WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.2, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
            "stand_trunk_m": 0.78, "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
            "heading_gain_1_s": 3.0}
 LAG = (0.2, 0.3, 0.25)                              # s: speeding up forwards, slowing down (or backwards), sideways
+                                                    # (v1's; navcal.py fit on v2: 0.45 / 0.65 / 0.3, slower to 20 cm)
+HEIGHT_RANGE = (0.55, 0.80)                         # m: the pelvis height command (v2), its training range
+HEIGHT_NOMINAL = 0.78                               # m: the walking height (the match's stand_trunk_m)
+
+
+def height_floor(speed: float) -> float:
+    """The lowest pelvis height the runner trained with at a walking speed |(vx, vy)| (m/s): 0.55 up to 0.8 m/s, then
+    0.15 m higher per m/s, the nominal height from 2.3 m/s (above 2 m/s it only trained at the nominal height)."""
+    return min(HEIGHT_NOMINAL, HEIGHT_RANGE[0] + 0.15 * max(0.0, float(speed) - 0.8))
 
 
 def mlp(layers, x):
@@ -81,6 +96,9 @@ class Runner:
         self.scale = float(z["action_scale"])
         self.history_len = int(z["history"])
         self.cmd_lo, self.cmd_hi = z["command_min"].astype(float), z["command_max"].astype(float)   # training
+        self.terms = (3, 3, len(self.cmd_lo), N_JOINT, N_JOINT, N_LEG)    # one frame of each term (docstring)
+        self.height_nominal = float(z["height_nominal"]) if "height_nominal" in z.files else None
+        self.height = self.height_nominal
         self.fixture = (z["parity_obs"], z["parity_action"]) if "parity_obs" in z.files else None
         self.set_cap(cap)
         self.reset()
@@ -92,8 +110,18 @@ class Runner:
             self.lo, self.hi = self.cmd_lo.copy(), self.cmd_hi.copy()
             return
         f, b, s, t = (float(x) for x in cap)
-        self.lo = np.maximum(self.cmd_lo, [-b, -s, -t])
-        self.hi = np.minimum(self.cmd_hi, [f, s, t])
+        self.lo, self.hi = self.cmd_lo.copy(), self.cmd_hi.copy()
+        self.lo[:3] = np.maximum(self.cmd_lo[:3], [-b, -s, -t])
+        self.hi[:3] = np.minimum(self.cmd_hi[:3], [f, s, t])
+
+    def set_height(self, h: float) -> float:
+        """The pelvis height command (m; HEIGHT_RANGE, held until changed): crouch for low balls (a planner on the
+        platform reaches it as arb.rig.policy.set_height(h)). Keep it at or above height_floor(speed) while walking.
+        Returns the height in force (clipped to the training range); a runner without a height input (v1) ignores it."""
+        if self.height_nominal is None:
+            return None
+        self.height = float(np.clip(h, self.cmd_lo[3], self.cmd_hi[3]))
+        return self.height
 
     def reset(self):
         self.action = np.zeros(N_LEG)
@@ -101,7 +129,13 @@ class Runner:
         self.targets = self.default.copy()
 
     def command(self, cmd):
-        return np.clip(np.asarray(cmd, float)[:3], self.lo, self.hi)
+        """The command as the policy sees it: (vx, vy, wz) and, with a height input, the height (cmd's 4th value or
+        Runner.height), clipped to the cap and the training range."""
+        c = np.asarray(cmd, float)
+        if len(self.lo) == 3:
+            return np.clip(c[:3], self.lo, self.hi)
+        h = c[3] if c.size > 3 else self.height
+        return np.clip(np.r_[c[:3], h], self.lo, self.hi)
 
     def frame(self, quat, gyro, q, dq, cmd):
         return (np.asarray(gyro, float), gravity_in(quat), self.command(cmd),
@@ -120,8 +154,8 @@ class Runner:
 
     def step(self, quat, gyro, q, dq, cmd, arms=None, waist_yaw=None):
         """One policy tick. quat (w, x, y, z) and gyro (pelvis frame) of the pelvis; q, dq: the 29 joints in Unitree's
-        motor order (legs, waist yaw / roll / pitch, left arm, right arm); cmd: vx, vy, wz (robot frame). arms,
-        waist_yaw: not used. Returns the 12 leg targets."""
+        motor order (legs, waist yaw / roll / pitch, left arm, right arm); cmd: vx, vy, wz (robot frame), optionally
+        the height. arms, waist_yaw: not used. Returns the 12 leg targets."""
         obs = self.observation(self.frame(quat, gyro, q, dq, cmd))
         self.action = self.forward(obs)
         self.targets = self.default + self.scale * self.action
@@ -133,8 +167,9 @@ class Runner:
 
     def state(self):
         """The policy's memory (last action, history): for hashing and copying."""
-        h = np.zeros(self.history_len * sum(TERMS)) if self.hist is None else np.concatenate([x.ravel() for x in self.hist])
-        return np.r_[self.action, h, self.hist is None]
+        h = np.zeros(self.history_len * sum(self.terms)) if self.hist is None else \
+            np.concatenate([x.ravel() for x in self.hist])
+        return np.r_[self.action, h, self.hist is None, self.height or 0.0]
 
     def parity(self):
         """max |this port - torch| over the fixture stored with the weights (train/export.py)."""

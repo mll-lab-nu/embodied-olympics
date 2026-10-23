@@ -1,8 +1,7 @@
-"""Train the runner with mjlab (rsl_rl PPO) on one GPU.
+"""Train the runner v2 with mjlab (rsl_rl PPO) on one GPU.
 
-    python train.py --phase 1 --num-envs 4096 --iters 6000 --run-name q1 --log-root logs          # from scratch
-    python train.py --phase 2 --num-envs 4096 --iters 2500 --run-name q3 --log-root logs \
-        --resume <q1 run dir> --ckpt model_3500.pt --final-stage                                   # fine-tuning
+    python train.py --num-envs 4096 --iters 6000 --run-name v2 --seed 2026 --log-root logs
+    python train.py ... --resume <run dir name> --ckpt model_<N>.pt [--final-stage]     # continue / fine-tune
 
 Logs and checkpoints: <log-root>/bv_runner_g1/<date>_<run-name>/model_<iter>.pt (tensorboard events beside them).
 """
@@ -25,16 +24,13 @@ def main():
     p.add_argument("--iters", type=int, default=8000)
     p.add_argument("--run-name", default="")
     p.add_argument("--log-root", default="logs")
-    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--seed", type=int, default=2026)
     p.add_argument("--resume", default=None, help="run directory name under <log-root>/bv_runner_g1")
     p.add_argument("--ckpt", default="model_.*.pt")
     p.add_argument("--final-stage", action="store_true", help="the curricula at their last stage (fine-tuning)")
-    p.add_argument("--phase", type=int, default=2, choices=(1, 2, 3, 4),
-                   help="1: from scratch; 2: fine-tuning; 3: + the legs' self-collision; 4: + more turning (README)")
     p.add_argument("--symmetry", action="store_true", help="left-right mirrored samples in every mini-batch")
     a = p.parse_args()
-    task = {1: runner_task.TASK_ID_PHASE1, 2: runner_task.TASK_ID, 3: runner_task.TASK_ID_PHASE3,
-            4: runner_task.TASK_ID_PHASE4}[a.phase]
+    task = runner_task.TASK_ID
     cfg = TrainConfig.from_task(task)
     cfg.env.scene.num_envs = a.num_envs
     cfg.agent.max_iterations = a.iters

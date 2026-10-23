@@ -23,7 +23,8 @@ def test_api_shapes_and_cap():
     q = np.r_[pol.default_all]
     t = pol.step((1.0, 0.0, 0.0, 0.0), np.zeros(3), q, np.zeros(29), (5.0, -3.0, 9.0))
     assert t.shape == (12,) and np.all(np.isfinite(t))
-    assert np.allclose(pol.hist[2][-1], [2.0, -0.5, 1.57])      # the command clipped to the cap
+    assert np.allclose(pol.hist[2][-1][:3], [2.0, -0.5, 1.57])  # the command clipped to the cap
+    assert np.isclose(pol.hist[2][-1][3], pol.height_nominal)   # the height command (v2): the nominal height
     n = pol.state().size
     pol.reset()
     assert pol.state().size == n
@@ -37,3 +38,12 @@ def test_stands_and_runs_in_the_match_stack():
     vx = np.array(s.log)[-100:, 5].mean()
     assert vx > 1.6, vx
     assert not math.isnan(vx)
+
+
+def test_crouches_in_the_match_stack():
+    from runner import validate as V
+    s = V.Sim("runner", seed=0, accel=(3.0, 3.0, 6.0))
+    assert s.pol.set_height(0.60) == 0.60
+    assert s.run(4.0, lambda t: (0.0, 0.0, 0.0)) is None
+    z = np.array(s.log)[-100:, 3].mean()
+    assert abs(z - 0.60) < 0.04, z
