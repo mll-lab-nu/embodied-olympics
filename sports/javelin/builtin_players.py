@@ -4,7 +4,7 @@
              of PART rows with their joint speeds (a request stays under the server's 64 KiB; a plan with the rows
              still to come before it, under 300), the first one LEAD steps ahead and each one at the control step
              where the one before ends (k0: they join exactly, whenever they arrive) (TECHNIQUE, key
-             poses found offline for this robot by sports/_kit/throwing/optimize.py; the same as techniques.json "standing"),
+             poses found offline for this robot by sports/_kit_offline/throwing/optimize.py; the same as techniques.json "standing"),
              and turns its stance by the heading of the release its robot measured last
              time (observation body.last_release), so the next one leaves towards the middle of the sector. A small
              personal variation of the tempo, drawn from the seed and its bib (never the seat), keeps two references

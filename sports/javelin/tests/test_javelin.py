@@ -18,7 +18,6 @@ from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
 from kit.throwing import field, library, seat, sport as throwing_sport, venue, world
-from kit.throwing import optimize
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -337,12 +336,12 @@ def test_b9_valid_marks_and_every_request_feasible():
     """Robot and mode rule 2 (B9) for javelin x the G1: an upper-bound player (the platform: it knows the true state)
     does the event's basic action under the real limits. (1) Its safest technique of the event's library, thrown from
     its stance in library.MATCH_ROUNDS rounds' conditions drawn as a match draws them (wind, the gripper's timing error),
-    gives a valid mark at least optimize.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
+    gives a valid mark at least library.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
     contract's tolerances. A run-up or a turn is no part of the bar, and nothing stops one
     (test_running_up_the_runway_is_allowed)."""
     w = world.World(SPORT.ev)
     rates = {n: library.match_validity(SPORT.ev, t, world=w) for n, t in SPORT.ev.techniques.items()}
-    assert max(rates.values()) >= optimize.B9_VALID, rates
+    assert max(rates.values()) >= library.B9_VALID, rates
     ev = Evaluation(HERE)
     for case in skilleval_cases.load(HERE / "lowlevel" / "cases" / "hidden.jsonl"):
         got = ev.api_case(case, ev.platform_skill())

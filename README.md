@@ -47,7 +47,7 @@ Setup, every command and how to add a sport: **[docs/QUICKSTART.md](docs/QUICKST
 |---|---|
 | `framework/` | the framework packages: `task/`, `run/`, `backends/`, `judge/`, `competition/` (the `eo-*` schemas in `competition/fwspec/`), `skilleval/` (the skill-evaluation library of the two tracks), `cli.py` (`./eo`) |
 | `core/` | the Host: player protocol, real-time and turn services, episode log and bit-exact replay, the World plugin contract; names no sport and no harness |
-| `sports/` | one directory per sport (`sport.toml`, `plugin.py`, simulator, built-in players, tests, golden replays); `sports/hello/` is the template; `sports/_kit/` is physics several sports share (imported as `kit`) |
+| `sports/` | one directory per sport (`sport.toml`, `plugin.py`, simulator, built-in players, tests, golden replays); `sports/hello/` is the template; `sports/_kit/` is physics several sports share (imported as `kit`), `sports/_kit_offline/` its offline tooling (never in a simulator) |
 | `bodies/` | the robot library: models, real actuator limits, controllers |
 | `players/` | Entries (`players.toml`, `adapters.toml`), the Harbor harness adapters (`harnesses/`), the metering proxy (`metering/`) |
 | `renderers/` | camera renderers: MuJoCo (default), MuJoCo showcase, Cycles, Isaac |
