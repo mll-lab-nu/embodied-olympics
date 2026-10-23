@@ -65,7 +65,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 300.0
+  "window_s": 25.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -215,14 +215,14 @@
  "sport": "beachvolleyball",
  "task_key": "beachvolleyball-single-engineer",
  "termination": {
-  "max_sim_s": 5162,
-  "max_unit_sim_s": 61,
-  "max_units": 86,
+  "max_sim_s": 495.66,
+  "max_unit_sim_s": 15.02,
+  "max_units": 33,
   "rule": {
-   "ref": "beachvolleyball/single@beachvolleyball-13",
-   "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws."
+   "ref": "beachvolleyball/single@beachvolleyball-14",
+   "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
-  "wall_bound_s": 130840.2
+  "wall_bound_s": 7581.8
  },
  "timing": {
   "clock_s": null,
@@ -231,14 +231,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
+  "period_s": 0.1,
   "prepare_s": 1800.0,
-  "slowdown": 20.0,
+  "slowdown": 10.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 137383.0
+  "wall_cap_s": 7961.0
  },
  "title": "Beach volleyball 2 v 2 · Fixed opponent · Engineer",
  "tools": {
