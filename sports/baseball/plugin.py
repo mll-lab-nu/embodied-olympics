@@ -3,7 +3,7 @@
                bat, the gloves (hands.py), the ball (ball.py) in MuJoCo on a field scaled to the G1 (field.py, scene.py)
   actions      low: open robot control (sport.toml [modes.low] official = "open", the user's decision of 2026-10-18):
                the arbiter's commands, walk_plan and joints (lowcmd.py) for robots on the library's OpenArbiter (the
-               platform's fixed gains, no feed-forward, AGILE an optional walking service), no skill; the skill in the
+               player's gains within the caps, feed-forward torques, FALCON an optional walking service), no skill; the skill in the
                loop (inloop_layer: the pitches and swings by the player's own pitch.py) only as a diagnostic, not
                wired; high: the skills (skills.py), lowered to the arbiter's commands
   referee      referee.py turns each pitch and its play into the rules engine's events; rules.py (Little League
@@ -116,9 +116,11 @@ class BaseballSport:
                                "walk = the walker, plan = yours, hold = the body holds them), walker (name, active: it "
                                "has the legs, targets: its latest 12 leg targets, computed in the shadow while you "
                                "have the legs) and saturated (the joints whose targets were saturated this step)",
-                "placing": "at every pitch your robots are placed in their role's stance with the legs on the walker "
-                           "(AGILE standing) and the waist and arms held by the body at the role's ready pose (the "
-                           "pitcher's set position) until you command them",
+                "placing": PLACING,
+                "stances": {name: {"legs_q": R.STANDS[name]["legs"], "legs_kp": arb.kp_max[:12].tolist(),
+                                   "legs_kd": arb.kd_max[:12].tolist(),
+                                   "legs_tau": list(R.stance_torques(name, tuple(R.placed_pose(i))))}
+                            for name, i in (("batter", R.BATTER), ("pitcher", R.PITCHER), ("catcher", R.CATCHER))},
                 "walker_usage": "whether you used the walking policy for the legs is recorded per side and role (the "
                                 "match record, final.json walker_usage); it is not scored",
                 "skills": "none: no pitch, swing, throw or reach (the platform's IK); the walker is an optional "
@@ -130,6 +132,15 @@ class BaseballSport:
         return {"reference": BP.Reference, "random": BP.Random, "skill_reference": BP.SkillReference,
                 "open_reference": BP.OpenReference}
 
+
+PLACING = ("at every pitch your batter (in the box with the bat), pitcher (behind the rubber at the set position, the "
+           "ball in its hand) and catcher (crouched: crouch_low) are placed in their stance (stances: legs_q) with their "
+           "legs yours (owners legs = plan): held at the stance's joint targets with the kp / kd caps and the stance's "
+           "static leg torques fed forward (legs_kp, legs_kd, legs_tau: robot_model.static_leg_torques; observation "
+           "robots[R] gains and tau_ff show the command in force), so they stand still until your own command "
+           "replaces it; your other robots (the fielders, the runners) are placed in the walker's own stance with their "
+           "legs on the walker (FALCON, standing); every robot's waist and arms are held by the body at its role's "
+           "ready pose (the pitcher's set position, the catcher's ready arms) until you command them")
 
 SPORT = BaseballSport()
 

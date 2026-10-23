@@ -45,10 +45,11 @@ BOX_IN, BOX_OUT = PLATE_W / 2 + 0.152, PLATE_W / 2 + 0.152 + 1.219      # its li
 BOX_X = (PLATE_FRONT / 2 - 0.914, PLATE_FRONT / 2 + 0.914)              # its lines' x
 BATTER_SPOT = (0.15, 0.47, -math.pi / 2)        # the batter's pelvis (x, y, facing): its swings' contacts over the plate
 MOUND = (PITCH + 0.25, 0.0, math.pi)            # the pitcher's pelvis: just behind the rubber, facing home
-CATCHER = (-0.85, -0.35, 0.0)                   # the catcher's pelvis: in the catcher's box (OBR 5.02(a)) on its
-                                                # first-base side, clear of the right-handed batter's swing (the
-                                                # platform's swings sweep the bat to x = -0.63 at y = 0.1-0.5), its
-                                                # glove (left) hand towards the plate's line, facing the pitcher
+CATCHER = (-0.55, -0.45, 0.0)                   # the catcher's pelvis: forward of the catcher's box (D11: the box
+                                                # moved forward by the pitch's speed ratio; OBR 5.02(a): its feet in
+                                                # the box, the pelvis at x <= -0.89) on its first-base side, 0.12 m
+                                                # clear of every platform swing (at -0.50: 12 % of the pitches met the
+                                                # bat), facing the pitcher (_local/bbfeas/catcher)
 CATCHER_BOX = (-PLATE_FRONT / 2 - 2.438, BOX_X[0], 0.546)   # its x from, x to (the batter's box's back line) and half
                                                 # width (OBR 2.01: 43 in wide, 8 ft from the plate's middle)
 

@@ -106,7 +106,8 @@ def _from(legs_now, upper_now, lo, hi):
 
 def crouch(legs_now, upper_now, lo, hi) -> dict:
     """Down to the crouch from where the legs are (measured) and the upper body's targets: one plan of every group
-    (lo, hi: the arbiter's joint ranges)."""
+    (lo, hi: the arbiter's joint ranges). From a square stance (the scripted team's runner stops staggered: its scoop
+    squares it first, skills square)."""
     q0 = _from(legs_now, upper_now, lo, hi)
     Q = ease(q0, np.r_[CROUCH_LEGS, CROUCH_UPPER], CROUCH_S)
     return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": np.clip(Q, lo, hi).tolist(), "kp": KP, "kd": KD}

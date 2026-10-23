@@ -42,9 +42,9 @@ ROLE = {"batter": R.BATTER, "pitcher": R.PITCHER}
 
 
 class Practice:
-    def __init__(self, role: str, open: bool = False, walker: str | None = None):
+    def __init__(self, role: str, open: bool = False):
         self.you = ROLE[role]
-        self.w = W.World(2, looks=False, open_walker=walker)    # the field's looks are visual only
+        self.w = W.World(2, looks=False)                        # the field's looks are visual only
         for i in ROLE.values():
             self.w.set_open(i, open)
         self.place()

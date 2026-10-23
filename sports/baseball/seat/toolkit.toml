@@ -4,7 +4,7 @@
 # framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the
 # robot models of the two roles (the batter with its bat, a fielder with its glove and hand), the robot library's own
 # code as the simulator runs it under /opt/robot (the model's meshes beside it; the IK library and the open-control
-# arbiter), AGILE (an optional walking service; FALCON's and Unitree's files ship too) and robot-only physics
+# arbiter), FALCON on the legs (an optional walking service) and robot-only physics
 # (lib/robot_sim.py: one robot of a role alone on flat ground, with the sport's robot model sim/robot_model.py). No world (the
 # field, the ball, the hands' holds, the other robots: the simulator's, never in the seat) and no task skill: the
 # platform's pitch, swing and throw (throwing.py, batting.py, their calibrations), its reach (fielding.py) and its
@@ -15,7 +15,10 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "3.0.1"                            # 3.0.1: the looks (sleeves, bat, glove colours); 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
+version = "4.0.0"                            # 4.0.0 (baseball-g1-4): your gains within the caps and feed-forward
+                                             # torques (joints / plan kp, kd, tau); FALCON on the legs (AGILE and
+                                             # Unitree's policy out of the seat); robot_sim's catcher place, FOOT_Z
+                                             # 0.035; robot_model.static_leg_torques; 3.0.1: the looks (sleeves, bat, glove colours); 3.0.0 (baseball-g1-3): the 5-a-side game (robot_model.py: nine
                                              # slots, the bat for any offence slot; the model only, the platform's
                                              # stances and ready poses no longer in the seat; robot_sim.py: the
                                              # catcher, the new places, placed in the walker's stance or your joints);
@@ -24,28 +27,28 @@ version = "3.0.1"                            # 3.0.1: the looks (sleeves, bat, g
                                              # modules, lowcmd.py) and g1_kick out; reach is not a low-level command
 sport = "baseball"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter at the platform's fixed gains, no feed-forward; AGILE on the legs (rig walker='agile'), an optional walking service + kinematics"
+configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robot_model.py) + arbiter + opencontrol: OpenArbiter with the player's gains within body.toml [lowlevel] caps and feed-forward torques (gains='capped', feedforward=True); FALCON on the legs (rig walker='falcon_legs'), an optional walking service + kinematics"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control, 2026-10-18"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, open}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains; with walk the legs go to AGILE at once; open: the hand lets the ball go that long after the next step starts",
-       "act walk {entity, v: [vx, vy, wz]}: AGILE's velocity command in the robot's frame (held; at most 0.8 / 0.5 m/s, 1.0 rad/s, rate-limited); the legs go to AGILE at once",
-       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, k0, open}: the library's arbiter's plan (its refusal checks; the platform's gains); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 1 ms resolution; the direction scattered 20 ms later, D9)",
-       "act release {entity, group, k0}: legs back to AGILE (a walk of 0), waist / arms held by the body",
-       "act walk_plan {entity, v (held, or rows of it) or goal [x, y, speed] with face, hold_face, wait (the world walks the robot there with AGILE: its navigation); optionally an upper-body part: groups (some of waist, arms), q, qd, k0, open}",
+api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, tau, kp, kd, open}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits; kp / kd one number or one per joint within the caps (refused beyond), default the platform's; tau fed forward (clipped to the effort); with walk the legs go to FALCON at once; open: the hand lets the ball go that long after the next step starts",
+       "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; at most 0.8 / 0.5 m/s, 1.0 rad/s, rate-limited); the legs go to FALCON at once",
+       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter's plan (its refusal checks; kp / kd within the caps, default the platform's); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 1 ms resolution; the direction scattered 20 ms later, D9)",
+       "act release {entity, group, k0}: legs back to FALCON (a walk of 0), waist / arms held by the body",
+       "act walk_plan {entity, v (held, or rows of it) or goal [x, y, speed] with face, hold_face, wait (the world walks the robot there with FALCON: its navigation); optionally an upper-body part: groups (some of waist, arms), q, qd, tau, kp, kd, k0, open}",
        "act drop_bat {entity, k0}: the batter's hands let the bat go",
        "act align {stations}: fielder1-3's stations from the next pitch on (D11)",
        "act batch {cmds}: up to 4 of these at one step, in order",
-       "observe: your robots (pose, velocity, joints, IMU, the 29 targets in force, the groups' owners, the walker's state and its shadow leg targets, saturations, what it holds, the batter's bat, fallen), the referee's information (+ the cameras)"]
+       "observe: your robots (pose, velocity, joints, IMU, the 29 targets, gains and feed-forward torques in force, the groups' owners, the walker's state and its shadow leg targets, saturations, what it holds, the batter's bat, fallen), the referee's information (+ the cameras)"]
 rate = "commands take effect at the next 10 ms control step (a plan: from k0); rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
-          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group taken from AGILE); at most 300 rows; a plan of past steps only is refused",
-          "gains: the platform's (fixed): kp / kd / tau refused",
+          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON); at most 300 rows; a plan of past steps only is refused",
+          "gains: kp / kd within body.toml [lowlevel] kp_max / kd_max (legs 1000 / 20, waist 500 / 15, arms 400 / 10; refused beyond), tau clipped to the URDF effort",
           "walk_plan: exactly one of v and goal; its upper-body part checked as a plan"]
-servo = "tau = kp (q_target - q) + kd (qd_target - qd) at the platform's gains (the legs: Unitree's walking PD, body.toml [walk]; the waist and arms: the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); AGILE's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); FALCON's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model_batter"
@@ -77,18 +80,18 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "cb7e84f62b91391ba66a1e86743a4575c4ef14a16201b953da0e41c2b841106f"
-version = "2.0.0"
-api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, walker='agile', legs='walk', joints=None): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the walking policy's stance with the rest pose, or placed with the 29 joints given (its feet on the ground); robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps; no ball", "command(q, walk, qd): as the joints action", "plan(groups, Q, QD): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
+sha256 = "eb822ca4c61e3d7753f7d762377494d6e9a27aa8cc67540e6b76ef98d5d7ded5"
+version = "3.0.0"
+api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, walker='falcon_legs', legs='walk', joints=None): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the walking policy's stance with the rest pose, or placed with the 29 joints given (its soles' sites FOOT_Z = 0.035 m above the ground); robot-only physics: the robot library's rig, walker, OpenArbiter with your gains within the caps and feed-forward torques, the servo, the match's steps; no ball", "command(q, walk, qd, tau, kp, kd): as the joints action", "plan(groups, Q, QD, TAU, kp, kd): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
 
 [[tools]]
 name = "sim_robots"
 kind = "library"
 file = "/opt/ro/sim/robot_model.py"
 source = "robot_model.py"
-sha256 = "7d076695229e9d77b2940a1c39df5c9ed1038d6bb0c7cb155bebf9a33bda8b0e"
+sha256 = "5c7dbf39a3c2a191151e41790ee36c0019d7188f3d80520b164150518a70d004"
 version = "2.0.0"
-api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models)"]
+api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models), static_leg_torques(role, q) (a flat-footed stance's static leg torques: the match's placing feeds them forward)"]
 
 [[tools]]
 name = "bodies_package"
@@ -177,7 +180,7 @@ file = "/opt/robot/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
 sha256 = "2907528088986fefafe127654c8d3ea60cdc4e3e000b89cd12cf3563f5a5d283"
 version = "g1-4"
-api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
+api = ["OpenArbiter(rig, gains='capped', feedforward=True): the match's joint interface itself (open robot control): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 
 [[tools]]
 name = "g1_package"
@@ -195,7 +198,7 @@ file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
 sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
 version = "g1-4"
-api = ["G1Body: mount, rig (walker='agile'), robot_only_xml; G1Rig: place, the legs' policy"]
+api = ["G1Body: mount, rig (walker='falcon_legs'), robot_only_xml; G1Rig: place, the legs' policy"]
 
 [[tools]]
 name = "g1_declaration"
@@ -203,7 +206,7 @@ kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
 sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
-api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon], [walk.agile]), the plan rules ([lowlevel]) and their sources"]
+api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 
 [[tools]]
 name = "falcon_policy"
@@ -212,7 +215,7 @@ file = "/opt/robot/bodies/unitree_g1/falcon.py"
 source = "../../bodies/unitree_g1/falcon.py"
 sha256 = "54766d6d95c115b6123b57ff2e47c400b500d83c7e4f6a3e3e5c87313ac5a392"
 version = "g1-4"
-api = ["Falcon(decl): FALCON's released G1 walking and balance policy in numpy (step every 20 ms: the 15 leg + waist targets; wrist_torque); the walker of this sport's FALCON version; agile.py uses its mlp"]
+api = ["Falcon(decl): FALCON's released G1 walking and balance policy in numpy (step every 20 ms: the 15 leg + waist targets; wrist_torque); the walker of this sport (walker 'falcon_legs': its legs only, no wrist residual)"]
 
 [[tools]]
 name = "falcon_weights"
@@ -229,55 +232,6 @@ file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon"
 source = "../../bodies/unitree_g1/policy/LICENSE.falcon"
 sha256 = "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
 api = ["MIT, Copyright (c) 2025 Yuanhang Zhang"]
-
-[[tools]]
-name = "agile_policy"
-kind = "policy"
-file = "/opt/robot/bodies/unitree_g1/agile.py"
-source = "../../bodies/unitree_g1/agile.py"
-sha256 = "34f2ba002a957f4a833479c8aeb0f161f3b00b019d0361ca58c5ffa7c42275a8"
-version = "g1-4"
-api = ["Agile(decl): NVIDIA WBC-AGILE's released G1 velocity-height walking policy in numpy (step every 20 ms: the 12 leg targets; it reads the 29 joints' measured state); the same file the simulator runs (it uses falcon.py's mlp)"]
-
-[[tools]]
-name = "agile_weights"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz"
-source = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz"
-sha256 = "e4b2c05ed1cfce8c4b679fabdc7b4368f4e3022389a3c494adf07d1294eda4ee"
-api = ["the released AGILE G1 weights and their parity fixture"]
-
-[[tools]]
-name = "agile_license"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile"
-source = "../../bodies/unitree_g1/policy/LICENSE.agile"
-sha256 = "4caef0669933cc8d61e8a724482ce0c146b1f88b9fe821f8902d17a93ed4d357"
-api = ["Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES"]
-
-[[tools]]
-name = "unitree_policy"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/motion.npz"
-source = "../../bodies/unitree_g1/policy/motion.npz"
-sha256 = "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
-api = ["Unitree's walking policy's weights (the library's default walker)"]
-
-[[tools]]
-name = "unitree_policy_config"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml"
-source = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml"
-sha256 = "73044e7d355c61915695c16d6e09eb3efef46eec1e3d708fd3eb9157dfe3bbbb"
-api = ["Unitree's deployment configuration"]
-
-[[tools]]
-name = "unitree_policy_license"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-source = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
-api = ["BSD-3-Clause"]
 
 [[tools]]
 name = "g1_model"

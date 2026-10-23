@@ -8,12 +8,15 @@ with the bat, the pitcher on the rubber with a new ball, the catcher in its box,
 stations; the pitch timer running) -> the pitch and its play (referee.Umpire reports every event to the rules engine,
 whose decisions park the robots that are out or scored and drop the bat of a batter who runs) -> time (the umpire's,
 or a dead ball shown DEAD_S) -> the next pitch, or (the half over) a review between half-innings, the sides changing
-roles. The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
+roles. A half-inning also ends at its time limit (HALF_S of the match's time from its first pitch's placing, the last
+result's display included: rules.py D13, sport.toml [termination] max_unit_sim_s). The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
 are placed there (D8, D11), the default stations otherwise. Fallen robots are stood up GETUP_S later where they are
 (world.py).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
-commands at a pitch are on the library's OpenArbiter (set at each placing), the scripted team's on the plain arbiter;
-whether the players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
+commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
+feed-forward torques, FALCON on the legs), the scripted team's on the plain arbiter with the platform's runner on the
+legs (scripted.runner_legs: its level's speed caps), every other robot on the plain arbiter with FALCON; whether the
+players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
 """
 from __future__ import annotations
 
@@ -41,14 +44,12 @@ DECL = load(os.path.dirname(os.path.abspath(__file__)))
 BROADCAST = {"name": "broadcast", **{k: v for k, v in DECL["broadcast"]["camera"].items() if k != "name"}}
 LOW = DECL["modes"]["low"]
 OPEN = LOW.get("official", "skill") == "open"   # the low level is open robot control (the user's decision, 2026-10-18)
-OPEN_WALKER = LOW.get("walker") if OPEN else None   # its players' robots' walker ([modes.low] walker)
+assert LOW.get("walker") == R.WALKER, "[modes.low] walker is robots.WALKER (FALCON on the legs)"
+HALF_S = float(DECL["termination"]["max_unit_sim_s"])   # s: a half-inning's time limit, its last result shown (D13)
 CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lookat": [0.2, 0.3, 0.6],
                "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher (a G1 has no neck:
                                                                 # the batter's head camera faces the plate)
 HEAD = {"fovy_deg": 80.0, "width": 320, "height": 240}
-CATCHER_HEIGHT = 0.4                            # m: the walking policy's height command (AGILE, a velocity-height
-                                                # policy) for a catcher not under open control: it squats, the pelvis
-                                                # at about 0.53 m (measured: stands; a held deep crouch fell in 2 s)
 HEAD_POS, HEAD_DOWN = (0.08, 0.0, 0.42), 0.3     # the head camera from (x, y, z) by the trunk's heading, looking down
 WAIST_YAW = R.JOINTS.index("waist_yaw_joint")
 LAST = 8                                        # the latest decisions in the observation
@@ -100,7 +101,7 @@ class Baseball(MatchBase):
         self.game = rules.Game(first="A" if first == self.sides[0] else "B", seed=cfg.seed)
         self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
         self.seat_sides = set(sides)                         # the sides a seat plays (single: not the scripted team)
-        self.W = World(open_walker=OPEN_WALKER)
+        self.W = World()
         self.slots: dict = {}                                # the batting side's lineup id -> its offence slot
         self.commander: list = [None] * R.N                  # open control: (side, entity) commanding each robot
         self.usage: dict = {}                                # (side, entity) -> its robots' owner log (walker_usage)
@@ -108,9 +109,13 @@ class Baseball(MatchBase):
         self.stations = {s: [list(x) for x in F.default_stations()] for s in self.sides}
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", None, None, None
         self.n_unit, self.review, self.half_over = 0, False, False
+        self.half_k0 = 0                                     # the control step the half-inning's first pitch began
+        self.power: dict = {}                                # (side, entity) -> [peak W, max 1 s mean W] (meter)
         self.pitches: list = []                              # one record per pitch (the umpire's info)
         self.errors: list = []                               # events the rules engine refused (none expected)
         self.scripted = None
+        self.platform_legs: dict = {}                        # side -> the platform's legs for its robots (a tool's
+                                                             # world: b9.py), besides the scripted team's (legs_for)
         if self.single:
             import scripted
             self.scripted = scripted.Team(self, self.sides[1], int(cfg.level or 1))
@@ -235,18 +240,23 @@ class Baseball(MatchBase):
                 self.usage.setdefault(self.commander[i], []).extend(log)
 
     def hand_over(self):
-        """Open control, before a pitch's placing: the robots a player's side commands now under open control (its
-        five fielders, or its lineup members on the field), the others not."""
+        """Before a pitch's placing, each robot's control (g1team.Players.set_control): the robots a player's side
+        commands now at the low level under open control (its five fielders, or its lineup members on the field), the
+        scripted team's on the plain arbiter with the platform's runner on the legs at its level's caps, the others
+        (the high level's, the parked) on the plain arbiter with FALCON."""
         for i in range(R.N):
             ent = self.entity_of(i)
             side = self.fielding() if i in R.DEFENCE else self.batting()
             self.commander[i] = (side, ent) if self.open and ent is not None and side in self.seat_sides else None
             if ent is not None:
-                self.W.set_open(i, self.commander[i] is not None)
-        policy = self.W.team.arbs[R.CATCHER].rig.policy          # the catcher's squat: the platform's (the high
-        if hasattr(policy, "height"):                            # level, the scripted team), not open control's
-            policy.height = float(R.B.decl["walk"]["agile"]["base_height_m"]) if self.commander[R.CATCHER] else \
-                CATCHER_HEIGHT
+                self.W.set_control(i, self.commander[i] is not None, self.legs_for(side))
+
+    def legs_for(self, side):
+        """The platform's legs for side's robots (g1team.Players.set_control): the scripted team's runner, or None
+        (FALCON)."""
+        if side in self.platform_legs:
+            return self.platform_legs[side]
+        return self.scripted.legs if self.scripted is not None and side == self.scripted.side else None
 
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player
@@ -278,7 +288,25 @@ class Baseball(MatchBase):
         return None
 
     # ------------------------------------------------------------------ one control step
+    def time_limit(self):
+        """The half-inning's time limit (D13): HALF_S of the match's time from its first pitch's placing, less the last
+        result's display (DEAD_S): the ball dead at once, the runners holding, the half over (rules.Game.time_limit)."""
+        if self.stage == "over" or self.review or self.half_over or self.game.over or \
+                (self.k - self.half_k0) * DT < HALF_S - DEAD_S - 1e-9:
+            return
+        self.report(round(self.k * DT, 3), "time_limit")
+        if self.half_over or self.game.over:
+            self.end_pitch()
+            self.dead()
+
+    def dead(self):
+        """A dead ball's result shown DEAD_S (a half's last one within the half's time limit, HALF_S)."""
+        self.stage, self.dead_until = "dead", self.k + round(DEAD_S / DT)
+        if self.half_over:
+            self.dead_until = min(self.dead_until, self.half_k0 + round(HALF_S / DT))
+
     def step(self):
+        self.time_limit()
         if self.scripted is not None:
             self.scripted.act()
         if self.drop_at is not None and self.drop_at <= self.k:          # the batter's hands let the bat go
@@ -286,6 +314,7 @@ class Baseball(MatchBase):
             if self.W.bat_held():
                 self.W.drop_bat()
         events = self.W.step()
+        self.meter()
         g = self.game
         if self.stage in ("ready", "pitch", "play"):
             ump = self.ump
@@ -300,7 +329,7 @@ class Baseball(MatchBase):
                 self.stage = "play"
             if g.over or g.phase == rules.DEAD:
                 self.end_pitch()
-                self.stage, self.dead_until = "dead", self.k + round(DEAD_S / DT)
+                self.dead()
             elif g.phase == rules.PITCH and ump.over:
                 self.end_pitch()
                 self.reset()
@@ -314,9 +343,34 @@ class Baseball(MatchBase):
                 if g.phase == rules.PITCH:
                     self.reset()
                 else:                                                     # the play's end made the third out
-                    self.dead_until = self.k + round(DEAD_S / DT)
+                    self.dead()
         self.k += 1
         return compact(events)
+
+    def meter(self):
+        """The power meter's readings (world.World.meter_power) kept per side and entity: the peak of a control
+        step's mean and the largest 1 s mean of each robot while it played that part (final.json power; audited
+        against robots.POWER_PEAK_W, POWER_SUSTAINED_W, not enforced)."""
+        W, p1 = self.W, self.W.power_1s()
+        for i in range(R.N):
+            if W.parked(i):
+                continue
+            ent = self.entity_of(i)
+            if ent is None:
+                continue
+            rec = self.power.setdefault((self.fielding() if i in R.DEFENCE else self.batting(), ent), [0.0, 0.0])
+            rec[0], rec[1] = max(rec[0], float(W.power[i])), max(rec[1], float(p1[i]))
+
+    def power_record(self) -> dict:
+        """final.json power: per side and entity the peak and sustained positive mechanical power (W), the caps, and
+        the parts over a cap."""
+        out = {"cap_w": {"peak": R.POWER_PEAK_W, "sustained": R.POWER_SUSTAINED_W, "window_s": R.POWER_WINDOW_S},
+               "sides": {}, "over": []}
+        for (side, ent), (pk, sus) in sorted(self.power.items()):
+            out["sides"].setdefault(side, {})[ent] = {"peak_w": round(pk, 1), "sustained_w": round(sus, 1)}
+            if pk > R.POWER_PEAK_W or sus > R.POWER_SUSTAINED_W:
+                out["over"].append({"side": side, "entity": ent, "peak_w": round(pk, 1), "sustained_w": round(sus, 1)})
+        return out
 
     def end_pitch(self):
         """The pitch's record (the umpire's info) once its play is over."""
@@ -329,6 +383,7 @@ class Baseball(MatchBase):
         """After the review between half-innings: the sides changed roles; the next pitch."""
         self.review = False
         self.report(round(self.k * DT, 3), "time")
+        self.half_k0 = self.k
         self.reset()
 
     # ------------------------------------------------------------------ the core's hooks
@@ -359,7 +414,8 @@ class Baseball(MatchBase):
                          "q": [round(float(x), 6) for x in d.qpos], "v": [round(float(x), 6) for x in d.qvel],
                          "control": self.W.team.memory(), "hands": self.W.hands.memory(),
                          "reach": self.W.reacher.memory(), "stations": self.stations, "drop_at": self.drop_at,
-                         "slots": sorted(self.slots.items()), "pitches": self.pitches, "errors": self.errors})
+                         "slots": sorted(self.slots.items()), "pitches": self.pitches, "errors": self.errors,
+                         "half_k0": self.half_k0, "support": [round(float(x), 3) for x in self.W.support.ravel()]})
 
     # ------------------------------------------------------------------ observation
     def decision_view(self, d: dict, side) -> dict:
@@ -445,6 +501,7 @@ class Baseball(MatchBase):
                 "pitches": self.pitches, "stats": self.stats(), "umpire_errors": self.errors,
                 **({"level": int(self.cfg.level or 1)} if self.single else {}),
                 "self_collision": {str(i): self.W.team.self_collisions(i) for i in range(R.N)},
+                "power": self.power_record(),
                 **({"walker_usage": self.walker_usage()} if self.open else {})}
 
     # ------------------------------------------------------------------ actions

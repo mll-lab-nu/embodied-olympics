@@ -5,8 +5,11 @@
     python3 calibrate.py throws hand|fielder [WORKERS]             # its grid (the pitcher's, a fielder's)
     python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
     python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
-    python3 calibrate.py stands                                    # the placed robots' stances (robots.STANDS)
+    python3 calibrate.py swings-check [WORKERS]                    # swings.json's swings run again in today's world
+    python3 calibrate.py throws-check hand PART PARTS WORKERS OUT  # a part of throws.json's cells run again (an array)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
+    python3 calibrate.py catcher [WORKERS]                         # the scripted catcher's data (catcher.npz:
+                                                                   # catching.py; rerun after swings.json changes)
 
 A swing: the batter alone in the world (World(1)) in the box, at its load (robots.READY), then rows of the waist and
 the arms lowered exactly as the high level lowers them (Players.lower) and run by the arbiter. For the waist's yaw and
@@ -56,14 +59,7 @@ THROW_POST = 500                                # control steps standing after a
                                                 # a fall up to 3 s later counts)
 POST = 250                                      # control steps standing after the swing's rows (before them:
                                                 # World.stand_ready)
-SETTLE = 100                                    # control steps a thrower stands after its walk; a placed robot
-STANDING = 50                                   # stands on the walking policy before its stance is recorded (stands):
-                                                # the knees at about 0.65 rad, a batter's and a pitcher's stance (it
-                                                # sinks on: 1.26 rad by 400 steps, and the legs' hand-back from
-                                                # there throws the robot up 13 cm)
-FIELDER_STANDING = 400                          # a fielder's: its ready crouch, the knees about 1.26 rad (on the
-                                                # walking policy, never held: the glove reaches 0.45 m; shallower, a
-                                                # coverer cannot reach low throws)
+SETTLE = 100                                    # control steps a thrower stands after its walk
 WALKED = 350                                    # control steps for a thrower's turn in place and its stop (SIDES)
 KEEP_SPREAD = (0.4, 4.0, 4.0)                   # m/s, deg, deg: a release's speed, elevation and azimuth agreeing
                                                 # this well in every stance (Thrower)
@@ -74,6 +70,16 @@ SPEED_KEEP = 0.97                               # a swing's search keeps its joi
                                                 # the batter over: the low inside swing)
 SETTLED_TURN, SETTLED = 5.0, 50                 # deg, steps: and turning at most this over POST's last steps: still
 STAND = F.BATTER_SPOT                                # the batter's place in the box
+
+
+def platform_world(n: int) -> World:
+    """A world of n robots as the scripted team has them (the platform's skills' user): the plain arbiter with the
+    platform's runner on the legs (scripted.runner_legs, level 3's caps; standing, every level's runner is the same)."""
+    import scripted
+    w = World(n)
+    for i in range(n):
+        w.set_control(i, False, scripted.runner_legs(3))
+    return w
 
 
 class Planner:
@@ -125,7 +131,7 @@ class Swing:
         self.P = Planner()
         self.load = np.array(R.READY[R.BATTER], float)
         self.contact = np.array(poses.contact(height, y)[0], float)
-        w = self.base = World(1)
+        w = self.base = platform_world(1)
         w.place(R.BATTER, *STAND)
         w.settle()
         w.stand_ready()
@@ -280,7 +286,7 @@ class Thrower:
         self.bases = [self._stance(turn, at) for turn in SIDES[side]["walk"] or (None,) for at in SIDES[side]["at"]]
 
     def _stance(self, turn, at) -> World:
-        w = World(2)
+        w = platform_world(2)
         w.place(R.BATTER, *self.PARK)
         if SIDES[self.side].get("fielder"):           # a fielder standing ready, the ball in its glove
             w.place(R.PITCHER, *at, 0.0, upper=R.READY[R.PITCHER], stand=False)
@@ -550,32 +556,6 @@ SAMPLE_EVERY, KEEP_SPEED, KEEP_EL = 2, 4.5, (-10.0, 40.0)   # a cell's releases 
 _T = None
 
 
-def stands() -> dict:
-    """Each stance (robots.STANDS): placed in the walking policy's and standing STANDING steps, the batter with its
-    bat and the pitcher at the set position with the ball in its hand; a fielder's, that robot standing on to
-    FIELDER_STANDING (at its ready pose instead, the stance its crouches and reaches fall from): its legs' joints, its
-    pelvis's height and tilt (its quaternion without the yaw), and where it has moved: x, y (its frame) and its
-    heading."""
-    w = World(2)
-    for i in (R.BATTER, R.PITCHER):
-        w.place(i, 0.0, 3.0 * i, 0.0, stand=False)
-    w.settle()
-    w.hands.give(R.PITCHER, "hand")
-    out, rig, d = {}, w.team.rigs, w.data
-    for k in range(1, max(STANDING, FIELDER_STANDING) + 1):
-        w.step()
-        for name, i, at in (("batter", R.BATTER, STANDING), ("pitcher", R.PITCHER, STANDING),
-                            ("fielder", R.PITCHER, FIELDER_STANDING)):
-            if k == at:
-                tilt, quat = np.zeros(4), d.qpos[rig[i].fqadr + 3:rig[i].fqadr + 7]
-                mujoco.mju_mulQuat(tilt, np.array(quat_z(-w.team.heading(i))), quat)
-                x, y = d.qpos[rig[i].fqadr:rig[i].fqadr + 2] - (0.0, 3.0 * i)   # placed facing +x: the frames agree
-                out[name] = {"legs": [round(float(q), 4) for q in d.qpos[rig[i].lqadr]],
-                             "z": round(float(d.qpos[rig[i].fqadr + 2]), 4), "tilt": [round(float(q), 5) for q in tilt],
-                             "moved": [round(float(x), 4), round(float(y), 4), round(float(w.team.heading(i)), 4)]}
-    return out
-
-
 def _throw_init(side):
     global _T
     _T = Thrower(side)
@@ -703,6 +683,52 @@ def merge_throw_cells(side: str, parts: list):
 NEAR_ZONE = (0.6, -0.2, 1.3)                    # m: |y| and z from, to where a kept release crosses the zone's plane
 
 
+def _swing_check(s) -> dict:
+    """One stored swing run again in today's world (Swing.run of its rows): its contact and limits then and now."""
+    S = Swing(s["height"], s["y"])
+    r = S.run(np.asarray(s["rows"], float))
+    c0, c1 = s["contact"], r["contact"] or {}
+    return {"target": [s["height"], s["y"]], "ok": r["ok"], "f": round(r["f"], 3),
+            "speed": [c0["speed"], c1.get("speed")], "t": [c0["t"], c1.get("t")],
+            "dz": round(c1.get("z", 9.0) - c0["z"], 4), "dy": round(c1.get("y", 9.0) - c0["y"], 4),
+            **{k: r[k] for k in ("zmin", "turn_deg", "settle_deg", "force_n", "grip_m", "overspeed")}}
+
+
+def swings_check(workers: int):
+    """swings.json's swings run again (a developer's check after the world changed): per swing whether it still
+    keeps every limit and how its contact moved."""
+    import multiprocessing as mp
+    with open(batting.PATH) as f:
+        swings = json.load(f)["swings"]
+    with mp.get_context("fork").Pool(min(workers, len(swings))) as pool:
+        for r in pool.map(_swing_check, swings):
+            print(json.dumps(r), flush=True)
+
+
+def throws_check(side: str, part: int, parts: int, workers: int, out: str):
+    """Part `part` of `parts` of side's table's cells run again in today's world (_throw_cell): per cell whether it is
+    still kept and, over the releases at the same physics steps, the largest change of speed, elevation and azimuth,
+    written to `out` (JSON; a job of an array)."""
+    import multiprocessing as mp
+    with open(throwing.PATHS[side]) as f:
+        table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
+    cells = table["cells"][part::parts]
+    jobs = [(c["scale"], c["tilt"], c["yaw"], table) for c in cells]
+    with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
+        now = pool.map(_throw_cell, jobs)
+    res = []
+    for c, r in zip(cells, now):
+        old = {int(x[0]): x for x in c["samples"]}
+        new = {int(x[0]): x for x in r.get("samples", [])}
+        common = sorted(set(old) & set(new))
+        d = np.abs(np.array([np.subtract(new[n][1:4], old[n][1:4]) for n in common])) if common else None
+        res.append({"cell": [c["scale"], c["tilt"], c["yaw"]], "ok": bool(r.get("ok")), "old": len(old),
+                    "common": len(common), "max_d": None if d is None else np.round(d.max(axis=0), 4).tolist()})
+    with open(out, "w") as f:
+        json.dump(res, f)
+    print(len(res), "cells checked into", out, "still kept", sum(r["ok"] for r in res))
+
+
 def calibrate_throws(side: str, workers: int):
     """Side's grid (its scales x tilts x yaws: SIDES) into its table (its base motion kept); cells beyond a limit left
     out."""
@@ -725,14 +751,15 @@ def calibrate_throws(side: str, workers: int):
 # ------------------------------------------------------------------ the open reference's tables
 # lowlevel/reference/tables.json.gz: the low level's reference skills (lowlevel/reference/pitch.py, toolkit-only, open
 # robot control) measured the way a low-level player would, on the match's world with its robot as a low-level
-# player's is (lowlevel/practice_world.py open=True: the OpenArbiter at the platform's gains, the legs on AGILE), each
+# player's is (lowlevel/practice_world.py open=True: the OpenArbiter, placed as at a pitch: the legs held at the
+# stance with the caps' gains and its static torques, FALCON the walker), each
 # motion lowered by the reference's own code: the pitches' grid (the cells of the hand's table that keep the ball,
 # throws.json; every SAMPLE_EVERY-th physics step's release kept as calibrate_throws keeps one) and the nine swings
 # (batting's, swings.json: their contacts measured as Swing.run measures one, a swing slowed until the batter stays up)
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowlevel", "reference")
 REF_STILL = {"pitcher": 150, "batter": 350}     # control steps a placed robot stands before the reference's call:
                                                 # the match's (its pitch at the pitch clock's 13.5 s; the batter's
-                                                # swing about when a pitch comes); AGILE's stance sinks for seconds
+                                                # swing about when a pitch comes)
 REF_POST = 300                                  # control steps watched after the rows (a fall counts)
 _RB = None
 
@@ -875,19 +902,19 @@ def reference_tables(workers: int):
     kept = [{k: c[k] for k in ("scale", "tilt", "yaw", "releases")} for c in cells if c.get("ok")]
     print(f"pitch: {len(kept)} of {len(cells)} cells kept ({sum(len(c['releases']) for c in kept)} releases), "
           f"{time.time() - t0:.0f} s", flush=True)
-    jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in T["swing"] for s in row]
+    jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in batting.GRID for s in row]   # swings.json's
     with mp.get_context("fork").Pool(min(workers, len(jobs)), initializer=_ref_init, initargs=("batter",)) as pool:
         swings = pool.map(_ref_swing, jobs)
     for (s, target), r in zip(jobs, swings):
         print("swing", target, {k: r.get(k) for k in ("ok", "slowed", "contact", "speed", "zmin", "grip_m", "why")})
     if any(r.get("contact") is None for r in swings):
         raise RuntimeError("a swing has no contact: tables not written")
-    n = len(T["swing"][0])
+    n = len(batting.GRID[0])
     T["swing"] = [[{"rows": r["rows"], "contact": r["contact"]} for r in swings[k:k + n]]
                   for k in range(0, len(swings), n)]
     T["pitch"]["cells"] = kept
-    T["control"] = ("open robot control (OpenArbiter at the platform's fixed gains, AGILE on the legs): calibrate.py "
-                    "reference")
+    T["control"] = ("open robot control (OpenArbiter: the waist and arms at the platform's gains, the legs held as placed at "
+                    "the stance with the caps' gains and its static torques; FALCON the walker): calibrate.py reference")
     with gzip.open(path, "wt") as f:
         json.dump(T, f, separators=(",", ":"))
     print("written", path, f"{time.time() - t0:.0f} s")
@@ -899,8 +926,15 @@ if __name__ == "__main__":
     if kind == "reference":
         reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
-    if kind == "stands":
-        print(stands())
+    if kind == "swings-check":
+        swings_check(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        sys.exit()
+    if kind == "throws-check":                 # throws-check hand PART PARTS WORKERS OUT.json (an array's job)
+        throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        sys.exit()
+    if kind == "catcher":
+        import catching
+        catching.calibrate(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
     if kind == "throws":
         calibrate_throws(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 4)

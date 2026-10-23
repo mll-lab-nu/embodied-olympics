@@ -1,12 +1,16 @@
 # baseball: robot baseball by Unitree G1 humanoids
 
 Five a side of the robot library's Unitree G1 (`bodies/unitree_g1`: real joint, speed and motor limits through the
-library's servo, self-collision on, AGILE walking) play baseball on a diamond scaled to the robot by time ratios (bases
+library's servo, self-collision on; the players' robots walk on FALCON, the scripted team's on the platform's
+runner) play baseball on a diamond scaled to the robot by time ratios (bases
 12 m, the pitcher 6.5 m): the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth
 gloves, a Dex3-1 throwing hand) against the batting side's lineup b1-b5 (the batter with a youth bat; the runners on
 the bases are robots). Little League Majors rules over MLB's Official Baseball Rules 2026 (`rules.py`), the deviations
-D1-D12 of `sport.toml`: two innings, 4 runs a half-inning, extra innings with a runner on second, then hits, then a lot.
-Revision `baseball-g1-3` is the 5-a-side game (nine robot slots: five defence robots, four offence slots, the slots
+D1-D12 of `sport.toml`: two innings, a half-inning over at 3 outs, 4 runs or 286 s of match time, no extra innings,
+then hits, then a lot. Revision `baseball-g1-4` (2026-10-22): the players' gains within the caps and feed-forward
+torques, FALCON the players' walker, the batter, the pitcher and the catcher placed with their legs held, the catcher
+crouched and forward, the support-based fall, the half-inning's time limit, slowdown 5, a power meter; `baseball-g1-3`
+is the 5-a-side game (nine robot slots: five defence robots, four offence slots, the slots
 not in the game parked); `baseball-g1-2` made the low level (the Engineer track) open robot control (a player's robots
 on the library's OpenArbiter, AGILE an optional walking service, no skill); `baseball-g1-1` replaced the kinematic
 swing rig.

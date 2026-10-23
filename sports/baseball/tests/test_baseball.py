@@ -502,23 +502,29 @@ def test_bad_actions_are_refused():
 
 def test_open_robot_control():
     """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at
-    a pitch are on OpenArbiter (fixed gains, no feed-forward, AGILE), the scripted team's and the high level's on the
-    plain arbiter, set at each placement; joints passes the command to the arbiter unchanged; kp / tau, a joints
-    without q or walk and the platform's reach are refused; the walker's use is recorded per side and robot over the
-    steps the side commanded it (final_fields walker_usage), not at the high level."""
+    a pitch are on OpenArbiter (the player's gains within body.toml [lowlevel] caps, feed-forward torques, FALCON on
+    the legs), the scripted team's on the plain arbiter with the platform's runner on the legs, the high level's on
+    the plain arbiter with FALCON, set at each placement; the batter, the pitcher and the catcher are placed with
+    their legs the player's, held at the stance with the caps' gains and the static torques fed forward (they stand
+    still); joints passes the command to the arbiter unchanged (gains within the caps and torques taken, gains beyond
+    them refused); a joints without q or walk and the platform's reach are refused; the walker's use is recorded per
+    side and robot over the steps the side commanded it (final_fields walker_usage), not at the high level."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
     single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)
     m = match(single)
     s = m.batter_slot()
-    assert m.batting() == "A" and type(m.W.team.arbs[s]) is OpenArbiter
-    assert all(type(m.W.team.arbs[i]) is Arbiter for i in R.DEFENCE)
-    assert all(a.rig.walker == "agile" for a in m.W.team.arbs)
+    a = m.W.team.arbs[s]
+    assert m.batting() == "A" and type(a) is OpenArbiter and (a.gains_mode, a.feedforward) == ("capped", True)
+    assert a.rig.walker == "falcon_legs" and type(a.rig.policy).__name__ == "Falcon"
+    assert all(type(m.W.team.arbs[i]) is Arbiter and type(m.W.team.arbs[i].rig.policy).__name__ == "Runner"
+               for i in R.DEFENCE)
     assert all(type(match(DUEL).W.team.arbs[i]) is OpenArbiter for i in R.DEFENCE)
-    assert all(type(a) is Arbiter for a in match(HIGH).W.team.arbs)
+    assert all(type(a) is Arbiter and type(a.rig.policy).__name__ == "Falcon" for a in match(HIGH).W.team.arbs)
     layer = SPORT.action_layer("low")
     assert "joints" in m.schema("A") and "reach" not in m.schema("A")
+    assert {"tau", "kp", "kd"} <= set(m.schema("A")["joints"])
     assert refused(layer, m, "A", {"type": "reach", "entity": "b1", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
     assert m.W.command(s, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
     ent = m.entity_of(s)
@@ -526,13 +532,19 @@ def test_open_robot_control():
     def act(body):
         return m.apply("A", layer.parse("A", body, m, {}))
     st = m.observe("A")["robots"][ent]
-    assert {"targets", "owners", "walker", "saturated"} <= set(st) and st["owners"]["legs"] == "walk"
-    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": 100.0})
+    assert {"targets", "owners", "walker", "saturated", "gains", "tau_ff"} <= set(st)
+    assert st["owners"]["legs"] == "plan" and st["gains"]["kp"][:12] == a.kp_max[:12].tolist()
+    assert np.allclose(st["tau_ff"][:12], R.stance_torques("batter", tuple(R.READY[R.BATTER])), atol=1e-3)
+    caps = a.kp_max.tolist()
+    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": [c + 1.0 for c in caps]})
+    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kd": 1e3})
     assert refused(layer, m, "A", {"type": "joints", "entity": ent})
-    assert act({"type": "joints", "entity": ent, "q": st["targets"]}) == {"effect_step": m.k}
+    assert act({"type": "joints", "entity": ent, "q": st["targets"], "kp": caps, "kd": a.kd_max.tolist(),
+                "tau": st["tau_ff"]}) == {"effect_step": m.k}
     for _ in range(20):
         m.step()
-    assert m.observe("A")["robots"][ent]["owners"]["legs"] == "plan"
+    st2 = m.observe("A")["robots"][ent]
+    assert st2["owners"]["legs"] == "plan" and abs(st2["z"] - st["z"]) < 0.01
     assert act({"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
         {"effect_step": m.k}
     for _ in range(20):
@@ -541,6 +553,32 @@ def test_open_robot_control():
     assert set(u) == {ent}, u
     assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 20 and u[ent]["switches"] == 1, u
     assert "walker_usage" not in match(HIGH).final_fields()
+
+
+def test_placed_stances_stand_still():
+    """The batter, the pitcher and the catcher are placed in their stance (robots.STANDS) with their legs held
+    (World.stand_ready): the player's at the stance with the caps' gains and its static torques fed forward, the
+    scripted team's at the caps; standing 5 s they keep their place (1 cm) and height (1 cm), none falls."""
+    for on in (True, False):
+        w = World(6, looks=False)
+        for i in range(6):
+            w.set_control(i, on)
+        for i in R.FIELDERS:
+            w.place(i, 20.0, -8.0 + 3 * i, 0.0)
+        w.place(R.BATTER, *F.BATTER_SPOT, bat=True)
+        w.place(R.PITCHER, *F.MOUND)
+        w.place(R.CATCHER, *F.CATCHER)
+        w.settle()
+        w.hands.give(R.PITCHER, "hand")
+        w.stand_ready()
+        t = w.team
+        start = {i: (t.pos(i).copy(), float(w.data.xpos[t.pelvis[i]][2])) for i in (R.BATTER, R.PITCHER, R.CATCHER)}
+        falls = [e for _ in range(500) for e in w.step() if e["ev"] == "fall"]
+        assert not falls, (on, falls)
+        for i, (p, z) in start.items():
+            assert np.linalg.norm(t.pos(i) - p) < 0.01 and abs(float(w.data.xpos[t.pelvis[i]][2]) - z) < 0.01, (on, i)
+            assert t.arbs[i].owner["legs"] == "plan"
+        assert abs(float(w.data.xpos[t.pelvis[R.CATCHER]][2]) - R.STANDS["catcher"]["z"]) < 0.02
 
 
 def test_no_ball_in_observation():
@@ -668,3 +706,71 @@ def test_fielder_on_ball():
     path = [(x, 0.0, 1.0) for x in (3.0, 2.0, 1.0)]
     assert referee.fielder_on_ball(path, {2: (1.0, 0.3, 1.0), 3: (5.0, 3.0, 1.0)}) == 2
     assert referee.fielder_on_ball(path, {2: (1.0, 2.0, 1.0)}) is None
+
+
+def test_catcher_plans_clear_of_the_swing():
+    """The scripted catcher's planner (catching.py) for a middle strike at 9.25 m/s: a catch point in the air within the
+    glove's reach (the envelope), clear of the platform's swing at that pitch (its bat's sweep up to the contact, and
+    the glove's move against the swing timed to the crossing), the IK on it; a point inside that sweep is refused."""
+    import catching
+    p, v = np.asarray(b9.RELEASE, float), b9.machine(9.25, (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI)))
+    st = R.STANDS["catcher"]
+    bp, bq, q29 = np.array([*F.CATCHER[:2], st["z"]]), np.asarray(st["tilt"], float), np.r_[st["legs"], R.CATCHER_READY]
+    t_cross, cross, _ = catching.BL.fly_to_x(p, v, x_stop=F.ZONE_X)
+    sid = catching.swing_for(cross[1], cross[2])
+    P = catching.planner()
+    got = P.plan(p, v, np.zeros(3), bp, bq, q29, (sid, t_cross))
+    assert got is not None, P.why
+    pt = got["pt"]
+    assert pt[2] >= catching.Z_FLOOR and got["err"] <= catching.IK_TAKE[0] and got["t"] > t_cross
+    assert np.linalg.norm(catching.data().pockets - (pt - bp), axis=1).min() <= catching.REACH_NEAR   # (facing +x)
+    assert catching.clear_of_sweep(sid, pt)[0] and P.path_clear(got["q17"], got["T"], bp, bq, q29, sid, t_cross)
+    t, knob, tip = catching.data().swings[sid]
+    j = int(np.argmin(np.abs(t)))                                   # the bat at the contact: its barrel
+    assert not catching.clear_of_sweep(sid, knob[j] + 0.8 * (tip[j] - knob[j]))[0]
+
+
+def test_fall_is_weight_on_the_body_not_a_graze():
+    """D6: a robot is down when its pelvis drops below robots.FALL_Z or tilts beyond FALL_TILT, or a part other than its
+    feet and its glove bears weight on the ground (SUPPORT_N averaged over SUPPORT_S); a light touch of a shin is no
+    fall: a robot pushed over falls; a standing one whose shin presses the ground lightly for 0.1 s does not."""
+    w = World(2, looks=False)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0)
+    w.settle()
+    for _ in range(50):
+        w.step()
+    assert not w.down(R.PITCHER) and not w.fallen(R.PITCHER)
+    w.support[R.PITCHER, :] = 0.5 * R.SUPPORT_N             # a part pressing the ground with half the threshold
+    assert not w.down(R.PITCHER)
+    w.support[R.PITCHER, :] = 2.0 * R.SUPPORT_N
+    assert w.down(R.PITCHER)
+    w.support[R.PITCHER, :] = 0.0
+    torso = w.team.torso[R.PITCHER]
+    events = []
+    for k in range(400):
+        w.data.xfrc_applied[torso, 1] = 250.0 if k < 30 else 0.0   # pushed sideways for 0.3 s
+        events += [e for e in w.step() if e["ev"] == "fall" and e["robot"] == R.PITCHER]
+    assert events, "a robot pushed over has fallen"
+
+
+def test_half_inning_time_limit():
+    """D13 (sport.toml D4, [termination]): a half-inning is over HALF_S of the match's time after its first pitch's
+    placing, its last result shown within it: at the limit (less the display) the ball is dead, the runners hold, no
+    one is out, the half is over and the review follows by HALF_S; the termination bounds are declared."""
+    import match as M
+    m = match(DUEL)
+    walk(m)                                             # a runner on first
+    m.half_k0 = m.k - int(round((M.HALF_S - M.DEAD_S) / DT))   # the half's time used up
+    outs, runs = m.game.outs, dict(m.game.runs)
+    m.step()
+    last = m.game.log[-1]
+    assert m.half_over and last["kind"] == "half_over" and last["rule"] == "D13", last
+    assert m.game.outs == 0 and m.game.runs == runs and outs == 0       # the next half began; no out was made
+    k_end = m.half_k0 + int(round(M.HALF_S / DT))
+    while not m.review:
+        assert m.k <= k_end
+        m.step()
+    T = M.DECL["termination"]
+    assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
+    assert M.DECL["timing"]["slowdown"] == 5 and M.DECL["timing"]["ready_timeout_s"] == 120

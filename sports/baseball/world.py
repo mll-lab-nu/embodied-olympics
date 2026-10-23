@@ -2,7 +2,7 @@
 (10 physics steps of 1 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
 air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the fielders' holds (hands.Hands), the
 ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
-A low-level player's robots are under open robot control (set_open: the library's OpenArbiter, g1team.py). An offence
+A low-level player's robots are under open robot control (set_control: the library's OpenArbiter, g1team.py). An offence
 slot not in the game (park) stands frozen under the ground off the field with its contacts off (no torque, no
 walking policy: g1team.Players.park); the bat is in the hands of the slot that bats (arm_bat).
 """
@@ -26,11 +26,13 @@ DT, SUB = 0.01, 10                               # s: the control step; physics 
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
-HOLD = 300                                       # control steps placed robots stand, the batter's and the pitcher's
-                                                 # legs held (World.stand_ready): their trunks still by then (held
-                                                 # from a shallow stance they sway for 2 s; a pitch at once and one
-                                                 # 1 s later left 5 deg apart)
+HOLD = 300                                       # control steps placed robots stand, the batter's, the pitcher's
+                                                 # and the catcher's legs held (World.stand_ready): their trunks
+                                                 # still by then (held from a shallow stance they sway for 2 s; a
+                                                 # pitch at once and one 1 s later left 5 deg apart)
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
+SUPPORT_STEPS = int(round(R.SUPPORT_S / 0.01))   # control steps: down()'s window of the ground force on the body
+POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power meter's sustained window
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
 BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
 PARK = (-40.0, -20.0, 5.0, 3.0)                  # m: parked slot k at (x, y0 + k dy), depth under the ground
@@ -75,15 +77,15 @@ def reacher():
 
 
 class World:
-    def __init__(self, n: int = R.N, looks: bool = True, open_walker: str | None = None):
-        """n robots (the first n: robots.N in a match); looks: the field's looks (visual only); open_walker: the
-        walking policy of the robots set under open robot control (set_open; default robots.WALKER)."""
+    def __init__(self, n: int = R.N, looks: bool = True):
+        """n robots (the first n: robots.N in a match), each on the plain arbiter with FALCON on the legs until
+        set_control; looks: the field's looks (visual only)."""
         self.n = n
         self.xml = S.scene_xml(n, looks)                          # the looks: visual only (the same physics)
         m = self.model = mujoco.MjModel.from_xml_string(self.xml)
         S.contact_bits(m, n)
         d = self.data = mujoco.MjData(m)
-        self.team = Players(m, d, n, WALKING, open_walker=open_walker)
+        self.team = Players(m, d, n, WALKING)
         self.hands = Hands(m, d, n, S.H)
         self.reacher = reacher()                 # the platform's reaches of the gloves' pockets (fielding.py)
         self.ball = m.body("ball").id
@@ -107,6 +109,16 @@ class World:
         gloves = {m.geom(R.prefix(i) + g).id for i in R.DEFENCE if i < n for g in R.GLOVE_GEOMS}
         self.not_feet = [np.array([g for g in self.body_geoms[i] if not any(g in s for s in feet) and g not in gloves])
                          for i in range(n)]             # what down() watches: a glove on the ground is no fall
+        self.kind_nf = np.full(m.ngeom, -1)             # per geom: the robot whose not_feet it is, else -1
+        for i, nf in enumerate(self.not_feet):
+            self.kind_nf[nf] = i
+        self.support = np.zeros((n, SUPPORT_STEPS))     # per robot: its not_feet's ground force (N) over each of the
+        self._f6 = np.zeros(6)                          # last SUPPORT_STEPS control steps (the mean; down())
+        self.p_aid = np.array([self.team.arbs[i].aid for i in range(n)])     # the power meter (meter_power): each
+        self.p_vadr = np.array([self.team.arbs[i].vadr for i in range(n)])   # robot's 29 motors and their joints
+        self.power = np.zeros(n)                        # W: this control step's mean positive mechanical power
+        self.power_ring = np.zeros((n, POWER_STEPS))    # the last POWER_STEPS control steps' (power_1s: their mean)
+        self.metering = True                            # off in frozen time (stand_still)
         self.ground = m.geom("ground").id
         self.bits = (m.geom_contype.copy(), m.geom_conaffinity.copy())   # every geom's contact bits (park: off)
         self.robot_geoms = [np.array([g for g in range(m.ngeom) if self.geom_kind[g] == i]) for i in range(n)]
@@ -143,18 +155,25 @@ class World:
         (g1team.Players.set_open)."""
         self.team.set_open(i, on)
 
+    def set_control(self, i: int, on: bool, legs=None):
+        """g1team.Players.set_control: open robot control, or the plain arbiter with FALCON or (legs) the runner."""
+        self.team.set_control(i, on, legs)
+
     def is_open(self, i: int) -> bool:
         return i in self.team.open
 
     def place(self, i: int, x: float, y: float, yaw: float, upper=None, stand: bool = True, bat: bool | None = None):
-        """Robot i standing at (x, y) facing yaw in its role's stance (stand False: the walking policy's; g1team.place),
-        its upper body at its ready pose (or `upper`), its contacts on (a parked slot back in the game); bat (default:
-        robot 0, the small worlds' batter): the bat in its hands."""
+        """Robot i standing at (x, y) facing yaw in its role's stance (robots.stance_of: the batter's (the robot with
+        the bat), the pitcher's, the catcher's; every other robot, or stand False: its walking policy's own;
+        g1team.place), its upper body at its ready pose (or `upper`), its contacts on (a parked slot back in the game);
+        bat (default: robot 0, the small worlds' batter): the bat in its hands."""
         if i in self.team.parked:
             self._contacts(i, True)
-        self.team.place(i, x, y, yaw, upper, stand)
+        bats = (i == R.BATTER if bat is None else bat) and self.has_bat
+        self.team.place(i, x, y, yaw, upper, R.stance_of(i, bats) if stand else None)
         self.fell.pop(i, None)
-        if (i == R.BATTER if bat is None else bat) and self.has_bat:
+        self.support[i] = 0.0
+        if bats:
             self.arm_bat(i)
 
     def park(self, i: int):
@@ -225,21 +244,21 @@ class World:
 
     def stand_still(self, n: int):
         """The placed robots stand n control steps in frozen time (the match's control step count kept; no events)."""
-        k = self.team.k
+        k, self.metering = self.team.k, False
         for _ in range(n):
             self.step()
-        self.team.k, self.events = k, []
+        self.team.k, self.events, self.metering = k, [], True
         self.team.skip_log()                     # none of the match's control steps (walker_usage)
 
     def stand_ready(self):
-        """After placing (each robot in its role's stance: robots.STANDS): the batter's and the pitcher's legs held
-        there until their next command, the stance their swings and pitches were calibrated in (the walking policy,
-        standing on, sinks and spreads the feet for seconds, and a swing's or a pitch's turn changes with them; under
-        open robot control not held: their legs stay on the walker, g1team.Players.hold_legs); the robots stand HOLD
-        steps in frozen time."""
-        for i in (self.batter_slot, R.PITCHER if self.n > R.PITCHER else None):
+        """After placing (robots.STANDS): the batter's, the pitcher's and the catcher's legs held in their stance
+        until their next command (g1team.Players.stance_hold: a player's robot's legs the player's at the stance's
+        targets, the caps' gains and its static torques fed forward; the scripted team's held at the caps: the stance
+        their swings and pitches were calibrated in); the robots stand HOLD steps in frozen time."""
+        for i, name in ((self.batter_slot, "batter"), (R.PITCHER if self.n > R.PITCHER else None, "pitcher"),
+                        (R.CATCHER if self.n > R.CATCHER else None, "catcher")):
             if i is not None and i not in self.team.parked:
-                self.team.hold_legs(i)
+                self.team.stance_hold(i, name)
         self.stand_still(HOLD)
 
     def settle(self):
@@ -377,19 +396,33 @@ class World:
         return i in self.fell
 
     def down(self, i: int) -> bool:
-        """Is robot i down (robots.FALL_Z, FALL_TILT, or a body part but its feet and its glove on the ground)?"""
+        """Is robot i down (D6): its pelvis below robots.FALL_Z or tilted beyond FALL_TILT, or a part other than its feet
+        and its glove bearing weight on the ground (their ground contacts' normal force averaging more than SUPPORT_N
+        over the last SUPPORT_S: a graze or a knock is no fall)? The pelvis's tilt, not the trunk's: the platform's
+        crouch bends the waist 0.52 rad on a 0.4 rad lean, the trunk at 53 degrees (58 while it settles)."""
         d, team = self.data, self.team
-        if d.xpos[team.pelvis[i]][2] < R.FALL_Z or d.xmat[team.torso[i]][8] < math.cos(R.FALL_TILT):
+        if d.xpos[team.pelvis[i]][2] < R.FALL_Z or d.xmat[team.pelvis[i]][8] < math.cos(R.FALL_TILT):
             return True
+        return bool(self.support[i].mean() > R.SUPPORT_N)
+
+    def _ground_support(self, acc: np.ndarray):
+        """This physics step's ground forces on each robot's parts other than its feet and its glove, added to acc."""
+        d = self.data
+        if d.ncon == 0:
+            return
         g = d.contact.geom[:d.ncon]
-        on_ground = g[(g[:, 0] == self.ground) | (g[:, 1] == self.ground)].ravel()
-        return bool(np.isin(on_ground, self.not_feet[i]).any())
+        other = np.where(g[:, 0] == self.ground, g[:, 1], np.where(g[:, 1] == self.ground, g[:, 0], -1))
+        who = np.where(other >= 0, self.kind_nf[np.maximum(other, 0)], -1)
+        for j in np.flatnonzero(who >= 0):
+            mujoco.mj_contactForce(self.model, d, int(j), self._f6)
+            acc[who[j]] += abs(float(self._f6[0]))
 
     def step(self, probe=None) -> list[dict]:
         """One control step; returns its events (each with the physics step `n` it happened at). probe(n): called
         after each physics step (calibration)."""
         m, d, team = self.model, self.data, self.team
         self.events, bumps = [], {}
+        acc, pw = np.zeros(self.n), np.zeros(self.n)
         self.reacher.step(team, d, team.k)
         team.begin_step()
         self._schedule_releases()
@@ -413,12 +446,40 @@ class World:
             self.events += ev
             for pair in self._bumps():
                 bumps.setdefault(pair, n)
+            self._ground_support(acc)
+            pw += np.maximum(d.ctrl[self.p_aid] * d.qvel[self.p_vadr], 0.0).sum(axis=1)
             if probe is not None:
                 probe(n)
         self.events += [{"ev": "bump", "robots": list(pair), "n": n} for pair, n in sorted(bumps.items())]
+        self.support = np.roll(self.support, 1, axis=1)
+        self.support[:, 0] = acc / SUB
+        if self.metering:
+            self.meter_power(pw / SUB)
         self._falls()
         team.end_step()
         return self.events
+
+    def meter_power(self, p: np.ndarray):
+        """This control step's mean positive mechanical power per robot (the sum over its 29 joints of max(tau qd, 0),
+        the servo's torques and the joints' speeds every physics step): into power and the 1 s ring (power_1s); an
+        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W: audited, not enforced)."""
+        for i in self.team.parked:
+            p[i] = 0.0
+        before = self.power_1s()
+        self.power = p
+        self.power_ring = np.roll(self.power_ring, 1, axis=1)
+        self.power_ring[:, 0] = p
+        now = self.power_1s()
+        for i in np.flatnonzero(p > R.POWER_PEAK_W):
+            self.events.append({"ev": "power", "robot": int(i), "cap": "peak", "w": round(float(p[i]), 1),
+                                "n": self.step_n})
+        for i in np.flatnonzero((now > R.POWER_SUSTAINED_W) & (before <= R.POWER_SUSTAINED_W)):
+            self.events.append({"ev": "power", "robot": int(i), "cap": "sustained", "w": round(float(now[i]), 1),
+                                "n": self.step_n})
+
+    def power_1s(self) -> np.ndarray:
+        """Each robot's positive mechanical power averaged over the last POWER_WINDOW_S (W)."""
+        return self.power_ring.mean(axis=1)
 
     def _falls(self):
         """Falls: a pelvis below robots.FALL_Z falls the robot (it drops the ball, the batter its bat); GETUP_S later
@@ -435,8 +496,9 @@ class World:
             elif i in self.fell and (self.step_n - self.fell[i]) * S.H >= GETUP_S:
                 x, y = self.team.feet_xy(i)
                 yaw = self.team.heading(i)
-                self.team.place(i, float(x), float(y), yaw, stand=False)
+                self.team.place(i, float(x), float(y), yaw)
                 self.fell.pop(i)
+                self.support[i] = 0.0
                 self.events.append({"ev": "up", "robot": i, "n": self.step_n})
 
     # ------------------------------------------------------------------ copies

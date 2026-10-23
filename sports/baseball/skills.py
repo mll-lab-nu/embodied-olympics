@@ -16,6 +16,9 @@ release, a swing the bat's contact time and place, a glove or a scoop a point fo
                                         in SCOOP_S, crouched (crouching first if standing: CROUCH_S; then the
                                         glove arm alone, the waist kept for balance)
   crouch(entity) / stand(entity)        down to a crouch and back up to the stance and the ready pose (fielding.py)
+  square(entity)                        the scripted team's: its stopped runner's staggered feet squared by FALCON
+                                        standing them (the legs held SQUARE_HOLD, then handed to FALCON: g1team swap);
+                                        its next move or release of the legs hands them back to the runner
   align(stations)                       the fielders' stations from the next pitch on (match.Baseball.align)
 """
 from __future__ import annotations
@@ -32,6 +35,7 @@ from match import FIELDING, LINEUP
 from world import DT, SUB
 
 MOVE_EASE_S = 0.8                           # s: a move's upper body back to the ready pose
+SQUARE_HOLD = 20                            # control steps a square's legs are held before FALCON takes them
 
 ENT = FIELDING + LINEUP
 
@@ -103,6 +107,11 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
                 "hold_face": bool(cmd.get("hold_face")) and cmd.get("face") is not None,
                 "rows": fielding.ease(q0, ready, MOVE_EASE_S), **start}
         low = {**team.lower(i, goal), "entity": ent}
+        if team.walker_on[i] == "stand" and arb.owner["legs"] == "walk" and end is None:   # FALCON stands it: the
+            hold = {**team.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold",    # runner back first
+                                     "legs": "hold"}), "entity": ent}
+            return {"type": "batch", "cmds": [hold, {**team.release_legs(hold, match.k, "run"), "entity": ent},
+                                              low]}, {}
         if W.bat_held(i) and match.stage == "play":                      # the swing finished, the bat dropped
             return {"type": "batch", "cmds": [{"type": "drop_bat", "entity": ent, "k0": start.get("k0", match.k)},
                                               low]}, {}
@@ -122,10 +131,17 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
         down = {**fielding.crouch(W.data.qpos[arb.qadr[:12]].tolist(), now, arb.lo, arb.hi), "entity": ent}
         return {"type": "batch", "cmds": [down, {**reach, "k0": match.k + len(down["q"])}]}, {}
     legs = W.data.qpos[arb.qadr[:12]].tolist()
+    if kind == "square":
+        if team.walker_on[i] != "run" or arb.owner["legs"] != "walk":
+            return {"type": "noop"}, {"not_done": "its legs are not on the runner"}
+        hold = {**team.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"}),
+                "entity": ent}
+        return {"type": "batch", "cmds": [hold, {**team.release_legs(hold, match.k + SQUARE_HOLD, "stand"),
+                                                 "entity": ent}]}, {}
     if kind == "crouch":
         return {**fielding.crouch(legs, now, arb.lo, arb.hi), "entity": ent}, {}
     if kind == "stand":
-        cmds = fielding.stand(legs, now, arb.lo, arb.hi, R.STANCE, R.READY[R.role(i)], match.k)
+        cmds = fielding.stand(legs, now, arb.lo, arb.hi, arb.rig.policy.default, R.READY[R.role(i)], match.k)
         return {"type": "batch", "cmds": [{**c, "entity": ent} for c in cmds]}, {}
     raise Refused(f"unknown act {kind}")
 

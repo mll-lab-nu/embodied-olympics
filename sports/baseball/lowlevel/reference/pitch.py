@@ -1,6 +1,6 @@
 """baseball's low-level reference skills (robot and mode rule 4): pitch(speed, elevation, azimuth) and swing(t, height,
-y) from the toolkit only, the way a low-level player would, under open robot control (the platform's fixed PD gains, no
-feed-forward torques, no platform skill).
+y) from the toolkit only, the way a low-level player would, under open robot control (the waist and arms at the
+platform's PD gains with their torques as target offsets, the placed legs' hold kept; no platform skill).
 
 The tables (tables.json.gz, beside this file): the pitcher's hand throws and the batter's swings calibrated offline on
 the match's world (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched, pitched and turned
@@ -10,9 +10,10 @@ only: a pitch is the cell and release nearest the request; a swing blends the st
 rows are joined to where the arms' targets are, with their speeds, and the upper body's gravity and velocity torques
 (the toolkit's kinematics library on this robot's model: /opt/ro/g1_batter.xml, g1_fielder.xml) asked for as target
 offsets at the platform's gains (no gravity compensation on the joints the player commands: a target off the posture
-is how a player asks for torque). The legs stay on the walker (AGILE standing: placed so at every pitch), which takes
-the motion's recoil; legs the player holds are held at their targets by a plan of every group and handed to the
-walker after its rows (a pitch's LEGS_BACK after the opening). A pitch's plan carries `open` (the hand's opening).
+is how a player asks for torque). The batter and the pitcher are placed with their legs the player's, held at the
+stance's targets with the caps' gains and the stance's static torques (/spec open_control placing): a motion keeps
+that hold (the targets, gains and torques in force: state gains, tau_ff) in a plan of every group and hands the legs
+to the walker (FALCON) after its rows (a pitch's LEGS_BACK after the opening); legs on the walker stay on it. A pitch's plan carries `open` (the hand's opening).
 The tables were measured on the match's world under open robot control (calibrate.py reference). numpy + mujoco +
 the toolkit."""
 from __future__ import annotations
@@ -46,6 +47,7 @@ L = BODY["limits"]
 SPEED = np.r_[L["waist"]["speed_rad_s"], L["arm"]["speed_rad_s"], L["arm"]["speed_rad_s"]].astype(float)
 C = BODY["controller"]
 KP = np.r_[C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]].astype(float)   # the platform's gains (/spec open_control)
+KD = np.r_[C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]].astype(float)
 MAX_ROWS = int(BODY["lowlevel"]["max_rows"])
 KIN = {"pitcher": Kinematics(MODELS / "g1_fielder.xml"), "batter": Kinematics(MODELS / "g1_batter.xml")}
 LO, HI = KIN["batter"].lo[UPPER], KIN["batter"].hi[UPPER]
@@ -103,7 +105,8 @@ def _torques(role, state, Q, QD) -> np.ndarray:
 def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None) -> dict:
     """The rows (17 waist and arm targets from where they are now) as a plan from step k0 (with `open`), the torques
     as target offsets at the platform's gains: of the waist and arms (the legs on the walker), or of every group with
-    the legs held at their targets and their release to the walker at step `back` (default: after the rows)."""
+    the legs held as they are held now (their targets, gains and feed-forward torques in force) and their release to
+    the walker at step `back` (default: after the rows)."""
     now = np.asarray(state["targets"], float)[UPPER]
     Q = _rounded(np.asarray(rows, float)[:MAX_ROWS], now)
     QD = np.clip(np.round(np.diff(np.vstack([now, Q]), axis=0) / DT, 3), -SPEED, SPEED)
@@ -115,9 +118,12 @@ def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | 
             plan["open"] = round(open_s, 3)
         return plan
     legs = np.asarray(state["targets"], float)[:12]
+    tau = np.asarray(state["tau_ff"], float)[:12]
     plan = {"type": "plan", "groups": ["legs", "waist", "arms"], "k0": int(k0),
             "q": np.round(np.c_[np.repeat(legs[None], n, axis=0), Qc], 4).tolist(),
-            "qd": np.c_[np.zeros((n, 12)), QD].tolist()}
+            "qd": np.c_[np.zeros((n, 12)), QD].tolist(),
+            "tau": np.c_[np.repeat(tau[None], n, axis=0), np.zeros((n, 17))].tolist(),
+            "kp": [*state["gains"]["kp"][:12], *KP.tolist()], "kd": [*state["gains"]["kd"][:12], *KD.tolist()]}
     if open_s is not None:
         plan["open"] = round(open_s, 3)
     return {"type": "batch", "cmds": [plan, {"type": "release", "group": "legs",

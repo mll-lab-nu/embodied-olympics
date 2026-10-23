@@ -26,8 +26,11 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
               "the last row stays the target); walk = the walking service's command [vx, vy, wz] (the legs to the "
               "walker from the next step; with 29 targets their leg values are ignored); qd = optional velocity "
               "targets (q's shape or one row); open = optional: the robot lets the ball go this long after the next "
-              "step starts (as a plan's). Targets are saturated at the joint ranges and speed limits, not refused; "
-              "the PD gains are the platform's (/spec open_control); no feed-forward torques")
+              "step starts (as a plan's); tau = optional feed-forward torques (N m, q's shape or one row; clipped to "
+              "the motors' effort); kp / kd = optional gains (one number or one per joint of q, within /spec "
+              "open_control pd kp_max / kd_max: body.toml [lowlevel] caps; refused beyond them; default the "
+              "platform's, /spec open_control pd kp / kd). Targets are saturated at the joint ranges and speed "
+              "limits, not refused")
 
 
 def schema(entities, open_control: bool = False) -> dict:
@@ -53,6 +56,11 @@ def schema(entities, open_control: bool = False) -> dict:
     joints = {"joints": {"entity": ent, "q": {"type": "vector or rows", "unit": "rad", "doc": JOINTS_DOC},
                          "walk": {**v, "doc": "the walking service's command (the legs to the walker)"},
                          "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets"},
+                         "tau": {"type": "vector or rows", "unit": "N m", "doc": "optional feed-forward torques"},
+                         "kp": {"type": "number or list", "doc": "optional: one gain or one per joint of q (<= the "
+                                                                  "caps, /spec open_control pd kp_max)"},
+                         "kd": {"type": "number or list", "doc": "optional: one gain or one per joint of q (<= the "
+                                                                  "caps, /spec open_control pd kd_max)"},
                          "open": {**plan["open"], "doc": "optional: the robot lets the ball go this long after the "
                                                          "next control step starts (its throwing hand opens, or its "
                                                          "glove turns it out; 1 ms resolution; the direction "

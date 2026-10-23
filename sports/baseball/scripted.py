@@ -6,8 +6,11 @@ Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1
 edges and corners and, ahead in the count, low and away below it), missed by the level's spread, aimed with the
 throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batters did against each speed and go where
 they did worst half the time.
-Catching: at the release, the catcher's glove to the pitch's true flight (meet: the point of its reach nearest its
-ready pocket).
+Catching: once the release's scatter has turned the pitch, the catcher's glove to the pitch's true flight
+(catching.py: the point in the air within the crouch's glove envelope, clear of the platform's swing at the pitch,
+nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); judged, it stands up out of its crouch.
+Legs: the platform's runner (runner_legs: by level, RUNNER); it stops with one foot ahead, so before a scoop a
+staggered fielder squares its stance (skills square: FALCON stands it, then the runner again).
 Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
 strike (errors in time and height by level), then runs through first base.
 Running: a runner forced by the batter-runner runs to the next base once the batted ball is on the ground (a fly:
@@ -28,6 +31,7 @@ import numpy as np
 
 import ball as BL
 import batting
+import catching
 import field as F
 import fielding
 import hands
@@ -66,15 +70,37 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
     3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
         "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True},
 }
+RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
+# the legs by level (the user's decision 2026-10-22): the platform's runner (runner/runner.py, beach volleyball's) at
+# these caps, forward and sideways (m/s), turning (rad/s); level 4 for the strongest level (BOSS) to come
+RUNNER_ACCEL = (6.0, 6.0, 12.0)                 # the runner's command rate limit (vx, vy, wz per s: the runner study's)
+RUNNER_LAG = (0.3, 0.3, 0.2)                    # s: the navigator's model of it (navigate.py: speeding up, slowing
+                                                # down, sideways; the runner study's, _local/bbfeas/runner)
 REPLAN = 10                                     # control steps between fielding plans
 FIELD_ROLES = ("pitcher", "first", "short", "centre", "catcher")
 R_OF = POS_ROBOT
 ROLE_OF = R.POSITIONS
 
 
+def runner_legs(level: int) -> tuple:
+    """The scripted team's legs at `level` for g1team.Players.set_control: (key, install, walking): install(arb) puts
+    the platform's runner on the arbiter's legs with the level's caps (backwards at most 1.5 m/s), walking its limits
+    for the navigator."""
+    f, side, turn = RUNNER[level]
+    cap = (f, min(f, 1.5), side, turn)
+    walking = {"vx_max_m_s": f, "vy_max_m_s": side, "wz_max_rad_s": turn, "accel_m_s2": 4.0, "vy_gain": 0.93,
+               "min_speed_m_s": 0.3, "min_turn_rad_s": min(0.9, turn), "heading_gain_1_s": 3.0, "lag": RUNNER_LAG}
+
+    def install(arb):
+        from runner.runner import Runner, install as put
+        put(arb, Runner(), cap=cap, accel=RUNNER_ACCEL)
+    return f"runner-L{level}", install, walking
+
+
 class Team:
     def __init__(self, match, side: str, level: int):
-        self.m, self.side, self.lv = match, side, LEVELS[level]
+        self.m, self.side, self.lv, self.level = match, side, LEVELS[level], level
+        self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
@@ -153,15 +179,26 @@ class Team:
         r[1] += int(on_base)
 
     def catch(self):
-        """The catcher's glove to the pitch on its way (once its scatter has turned it)."""
+        """The catcher's catch of the pitch on its way (once its scatter has turned it: catching.catch, the feasibility
+        study's planner), the catcher busy with it until CATCHER_WAIT past the catch's time; once its glove holds the
+        ball (still in its crouch), or that time is past without it, its arm brought in (catching.bring_in), busy until
+        that has run."""
         m, W = self.m, self.m.W
-        if m.stage != "pitch" or "catch" in self.done or W.hands.holder is not None or \
+        holder = W.hands.holder
+        if "catch" in self.done and not {"in", "rise", "up"} & self.done and \
+                (holder == (R.CATCHER, "glove") or m.k >= self.busy.get("catcher", 0)):   # caught, or gone by: the arm
+            self.done.add("in")                                                         # in (left out, it tipped over)
+            cmd = catching.bring_in(W)
+            if "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+                self.busy["catcher"] = m.k + len(cmd["q"])
+            return
+        if m.stage != "pitch" or "catch" in self.done or holder is not None or \
                 (m.k - m.ump.released) * DT <= hands.CLEAR_S:
             return
         self.done.add("catch")
-        cmd = meet(self.geo, W, "catcher", low=CATCHER_LOW, x_max=CATCHER_X)
-        if cmd is not None:                              # none behind the swing within its reach: it waits
-            self.send(cmd)
+        cmd, info = catching.catch(W)
+        if cmd is not None and "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+            self.busy["catcher"] = m.k + math.ceil((info["t"] + CATCHER_WAIT) / DT)   # (none: it waits)
 
     # ------------------------------------------------------------------ batting and running
     def bat(self):
@@ -271,6 +308,10 @@ class Team:
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
             if near is not None and math.dist(near[1:], reach) <= IN_REACH and (chaser in self.down or in_time) and (
                     chaser in self.down or not moving or np.linalg.norm(W.ball_vel()) > SLOW_BALL and speed < SCOOP_V):
+                if chaser not in self.down and not moving and near[0] >= geo["scoop_s"] + SQUARE_S and \
+                        self.stagger(chaser):
+                    self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # square, then scoop
+                    return
                 _, xc, yc = near
                 if chaser not in self.down:
                     self.move(chaser, pos[chaser], W.team.heading(R_OF[chaser]))      # stop where it is
@@ -304,6 +345,10 @@ class Team:
             facing = abs((face - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) < SCOOP_FACE
             reach = self.scoop_reach(chaser)                 # the ball's way nearest the scoop's reach
             xr, yr = min(((q[1], q[2]) for q in track), key=lambda q: math.dist(q, reach))
+            if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and \
+                    t > geo["scoop_s"] + SQUARE_S and self.stagger(chaser):
+                self.act_for(chaser, {"type": "square", "entity": chaser}, SQUARE_S)   # its feet squared first
+                return
             if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and t <= geo["scoop_s"] + 0.2 \
                     and math.dist((xr, yr), reach) <= IN_REACH:
                 self.to_bag = True
@@ -384,6 +429,14 @@ class Team:
         self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
 
+    def stagger(self, role) -> bool:
+        """Is role's stance staggered (the runner's stop: a foot more than STAGGER_M ahead of the other) with its legs on
+        the runner? The platform's crouch from there falls about half the time: the scoop squares it first (FALCON)."""
+        i = R_OF[role]
+        team = self.m.W.team
+        return team.walker_on[i] == "run" and team.arbs[i].owner["legs"] == "walk" and \
+            abs(team.staggered(i)) > STAGGER_M
+
     def first_taken(self, bag) -> bool:
         """Is a runner of the other side still at first base, or the batter-runner about to reach it with no throw
         on its way (the coverer on the bag would run into it: obstruction)?"""
@@ -408,12 +461,23 @@ class Team:
         return below(float(W.data.qpos[W.team.rigs[i].fqadr + 2])) and W.team.arbs[i].owner["legs"] != "walk"
 
     def catcher_up(self):
-        """Once the pitch is judged the catcher rises on the walking policy (its squat's height command back to the
-        standing one) before it moves: walking squatted it fell."""
-        policy = self.m.W.team.arbs[R.CATCHER].rig.policy
-        if hasattr(policy, "height") and "up" not in self.done:
+        """Once the pitch is judged and the catcher is done with it (busy: its catch's time past, or the ball brought
+        in), the catcher stands up out of its crouch: its legs to the platform's crouch first (catching.to_crouch: the
+        platform's stand from the catcher's deeper crouch fell forwards), then the platform's stand (fielding.stand: its
+        legs eased to the walker's stance, then released to it); busy meanwhile: no walk before it stands (from the
+        crouch it falls)."""
+        m = self.m
+        if "up" in self.done or m.k < self.busy.get("catcher", 0) or m.W.fallen(R.CATCHER):
+            return
+        if "rise" in self.done or not self.low("catcher", lambda z: z < LOW_Z):
             self.done.add("up")
-            policy.height = float(R.B.decl["walk"]["agile"]["base_height_m"])
+            if "rise" in self.done:
+                self.act_for("catcher", {"type": "stand", "entity": "catcher"}, STAND_BUSY)
+            return
+        self.done.add("rise")
+        cmd = catching.to_crouch(m.W)
+        if "rejected" not in m.do(self.side, {**cmd, "entity": "catcher"}):
+            self.busy["catcher"] = m.k + len(cmd["q"])
 
     def batter_runner(self):
         """The batter-runner still short of first base: (its lineup id, its slot), or None."""
@@ -480,7 +544,8 @@ class Team:
                 abs((face - last[1] + math.pi) % (2 * math.pi) - math.pi) < tol[1]):
             return
         self.moves[role], self.moved[role] = (tuple(xy), face), self.m.k
-        self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face, "speed": 0.8,
+        self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face,
+                   "speed": RUNNER[self.level][0],
                    "hold_face": hold_face and face is not None})
 
 
@@ -574,6 +639,8 @@ THROW_EL = 40.0                                 # deg: a throw's speed the slowe
                                                 # fielder's table reaches 40 deg up at 10.5 m/s: about 10 m)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
+STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop
+SQUARE_S = 2.0                                  # s: the square (skills: held 0.2 s, handed to FALCON, its stance squared)
 GLOVE_TOL = 0.05                                # m: a glove re-aimed only when its point moved this much
 SLOW_BALL = 0.3                                 # m/s: a ball this slow is scooped by a chaser standing still only
 LOW_Z = 0.6                                     # m: a fielder's pelvis this low (in or into a crouch) stands up before
@@ -583,10 +650,7 @@ SCOOP_FACE = 0.4                                # rad, scoops
 SWITCH_S = 0.5                                  # s: another fielder takes over the chase only if this much sooner
 APPROACH_KEEP = 0.3                             # m: the ball's point moving less, the chaser keeps its way in
 WAIT_FACE = math.pi * 3 / 4                     # rad: the waiting coverer faces the infield
-CATCHER_LOW = 0.33                              # m: the catcher's glove meets a pitch down to this height
-CATCHER_X = -0.45                               # m: and only behind this x (the right-handed batter's swing sweeps the
-                                                # bat round it within about 1 m: a glove nearer the plate was hit,
-                                                # catcher's interference)
+CATCHER_WAIT = 0.1                              # s: the catcher left to its catch this long past the catch's time
 FIRST_TAKEN = 1.2                               # m: a runner this near the coverer's spot on first is still there
 RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
                                                 # the coverer steps off the bag

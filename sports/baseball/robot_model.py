@@ -280,6 +280,47 @@ def robot_only_xml(r: int) -> str:
     return ET.tostring(root, encoding="unicode") + "\n"
 
 
+def static_leg_torques(r: int, q, mu: float = 0.6) -> list[float]:
+    """The 12 leg torques (N m, the joints' order) that hold a robot of role r still at the 29 joints q, standing
+    flat-footed on its soles (the pelvis pitched by the left leg's hip, knee and ankle pitch sum, so that the soles
+    are flat): the robot's weight (robot_only_xml: the implements' included) balanced by the ground forces of least
+    norm at the soles' 8 contact spheres inside the friction cone (mu), the rest by the joints. What the platform feeds
+    forward to hold a placed stance (/spec open_control placing); numpy and MuJoCo only."""
+    import mujoco
+    import numpy as np
+    m = mujoco.MjModel.from_xml_string(robot_only_xml(r))
+    d = mujoco.MjData(m)
+    jid = [m.joint(n).id for n in JOINTS]
+    qadr, vadr = np.array([m.jnt_qposadr[j] for j in jid]), np.array([m.jnt_dofadr[j] for j in jid])
+    q = np.asarray(q, float)
+    pitch = -(q[0] + q[3] + q[4])
+    spheres = [(b, g) for b in (m.body(f"{s}_ankle_roll_link").id for s in ("left", "right")) for g in range(m.ngeom)
+               if m.geom_bodyid[g] == b and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE]
+    d.qpos[0:7] = (0.0, 0.0, 1.0, math.cos(pitch / 2), 0.0, math.sin(pitch / 2), 0.0)
+    d.qpos[qadr] = q
+    mujoco.mj_kinematics(m, d)
+    d.qpos[2] = 1.0 - min(d.geom_xpos[g][2] - m.geom_size[g][0] for _, g in spheres)
+    mujoco.mj_forward(m, d)
+    dofs = np.r_[0:6, vadr]
+    g = d.qfrc_bias[dofs].copy()
+    J = []
+    for b, gid in spheres:
+        jp = np.zeros((3, m.nv))
+        mujoco.mj_jac(m, d, jp, None, d.geom_xpos[gid] - [0.0, 0.0, m.geom_size[gid][0]], b)
+        J.append(jp[:, dofs])
+    J = np.vstack(J)
+    A = J[:, :6].T
+    f = np.linalg.lstsq(A, g[:6], rcond=None)[0]
+    for _ in range(50):                       # into the friction cone, re-balanced on the base
+        F3 = f.reshape(-1, 3)
+        F3[:, 2] = np.maximum(F3[:, 2], 0.0)
+        t = np.linalg.norm(F3[:, :2], axis=1)
+        F3[:, :2] *= np.where(t > mu * F3[:, 2], mu * F3[:, 2] / np.maximum(t, 1e-9), 1.0)[:, None]
+        f = F3.ravel()
+        f = f + np.linalg.lstsq(A, g[:6] - A @ f, rcond=None)[0]
+    return [float(x) for x in (g[6:] - J[:, 6:].T @ f)[:12]]
+
+
 if __name__ == "__main__":                                   # the low level's toolkit models (seat/g1_*.xml)
     from pathlib import Path
     for r, name in SEAT_MODELS.items():

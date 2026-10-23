@@ -674,7 +674,7 @@ def test_left_early_walk_with_bases_loaded_scores():
     assert (g.runs["A"], g.bases()) == (1, [3, 2, 1]) and kinds(d, "run")   # LL 7.13 Example 16
 
 
-# ---------------------------------------------------------------------- innings, extras, the end of the game
+# ---------------------------------------------------------------------- innings, the end of the game
 def test_batter_due_on_base_is_skipped():
     g = R.Game()
     hit(g, 3)                                         # 0 on 3rd
@@ -709,44 +709,11 @@ def test_walk_off_ends_the_game():
     assert raises(RuntimeError, g.pitch_released, g.t + 1) and ev(g, "base_touched", 0, 1) == []
 
 
-def test_extra_innings_start_with_the_last_out_on_second():
-    g = R.Game()
-    for _ in range(6):
-        strikeout(g)                                  # 1st inning: A 0-2, B 0-2
-    strikeout(g)                                      # A 3
-    walk(g)                                           # A 4 on 1st
-    strikeout(g)                                      # A 0: 2 out, A 1 at bat
-    ev(g, "pitch_released")
-    ev(g, "pitch_reached_batter")
-    ev(g, "runner_left_base", 4, 1)
-    ev(g, "tag", "SS", 4)                             # caught stealing: A's last out is 4
-    ev(g, "time")
-    for _ in range(3):
-        strikeout(g)                                  # B 3, 4, 0
-    assert (g.inning, g.top, g.runs) == (3, True, {"A": 0, "B": 0})
-    assert g.batter == 1 and g.bases() == [None, 4, None]   # not the robot before the leadoff (0)
-    assert [x["who"] for x in kinds(g.log, "extra_runner")] == [4]
-    for _ in range(3):
-        strikeout(g)
-    assert (g.top, g.batter, g.bases()) == (False, 1, [None, 0, None])
-
-
-def test_extra_runner_when_the_previous_half_had_no_out():
-    g = R.Game()
-    for _ in range(6):
-        strikeout(g)
-    for _ in range(2):
-        for _ in range(7):
-            walk(g)                                   # 4 runs, no out: the cap
-    assert (g.inning, g.top, g.runs) == (3, True, {"A": 4, "B": 4})
-    assert g.batter == 0 and g.bases() == [None, 4, None]   # MLB's choice: the robot before the leadoff
-
-
-def test_level_after_the_extra_innings_more_hits_wins():
+def test_level_after_two_innings_more_hits_wins():
     g = R.Game()
     hit(g, 1)                                         # A's single, stranded
     to_the_end(g)
-    assert (g.runs, g.hits, g.inning) == ({"A": 0, "B": 0}, {"A": 1, "B": 0}, 5)
+    assert (g.runs, g.hits, g.inning, g.top) == ({"A": 0, "B": 0}, {"A": 1, "B": 0}, 2, False)
     assert (g.winner(), g.tiebreak) == ("A", "hits")
     assert kinds(g.log, "game_over")[0]["tiebreak"] == "hits"
 
@@ -755,7 +722,177 @@ def test_level_in_runs_and_hits_goes_to_the_lot():
     for lot in "AB":
         seed = next(s for s in range(100) if R.draw_lot(s) == lot)
         g = to_the_end(R.Game(seed=seed))
-        assert (g.winner(), g.tiebreak, g.inning, g.runs) == (lot, "lot", 5, {"A": 0, "B": 0})
+        assert (g.winner(), g.tiebreak, g.inning, g.runs) == (lot, "lot", 2, {"A": 0, "B": 0})
+
+
+def test_no_extra_inning_is_played():
+    g = R.Game()
+    hit(g, 2)
+    hit(g, 2)                                         # A 1-0
+    for _ in range(3):
+        strikeout(g)
+    hit(g, 2)
+    hit(g, 2)                                         # B ties in the 1st: not a walk-off
+    to_the_end(g)
+    assert (g.inning, g.top, g.runs, g.hits) == (2, False, {"A": 1, "B": 1}, {"A": 2, "B": 2})
+    assert (g.winner(), g.tiebreak) == (g.lot, "lot") and kinds(g.log, "game_over")[0]["rule"] == "D3"
+    assert len(kinds(g.log, "half_over")) == 4 and not kinds(g.log, "extra_runner")
+    assert raises(TypeError, R.Game, max_extra=3) and "max_extra" not in g.state()
+
+
+# ---------------------------------------------------------------------- the time limit of a half-inning (D13)
+def test_time_limit_between_pitches_ends_the_half():
+    g = R.Game()
+    walk(g)                                           # 0 on 1st
+    strikeout(g)                                      # 1 out
+    call(g, "ball")                                   # 2 at bat, 1-0
+    d = ev(g, "time_limit")
+    assert [(x["kind"], x["who"], x["rule"], x["text"]) for x in d] == [("half_over", "A", "D13", "time limit")]
+    assert (g.inning, g.top, g.batting(), g.count(), g.phase, g.runs["A"]) == (1, False, "B", (0, 0, 0), "dead", 0)
+    assert (g.pa["A"], g.order["A"]) == (2, 2)        # 2's plate appearance is abandoned
+    assert ev(g, "time_limit") == []                  # the half already ended
+    ev(g, "time")
+    assert (g.phase, g.batter, g.runners()) == ("pitch", 0, [])
+    strikeout(g)
+    strikeout(g)
+    call(g, "called_strike")
+    call(g, "called_strike")
+    pitch(g, "called_strike")                         # the 3rd out
+    assert g.time_limit(g.t) == []                    # in the same instant: nothing more
+    assert (g.inning, g.top, g.outs, g.batter) == (2, True, 0, 2)   # 2 leads off (OBR 5.04(b)(2))
+
+
+def test_time_limit_in_a_live_play_counts_the_runs_across():
+    g = R.Game()
+    hit(g, 3)                                         # 0 on 3rd
+    walk(g)                                           # 1 on 1st
+    strikeout(g)
+    strikeout(g)                                      # 2 out
+    batted(g)
+    ev(g, "fair")                                     # 4 runs to 1st
+    run(g, 0, 1)                                      # crosses the plate: pending (a force could void it)
+    ev(g, "runner_left_base", 1, 1)                   # 1 forced, off its base
+    assert g.runs["A"] == 0
+    d = ev(g, "time_limit")
+    assert g.runs["A"] == 1 and [x["who"] for x in kinds(d, "run")] == [0]
+    assert not kinds(d, "out") and not kinds(d, "run_void") and not kinds(d, "return")
+    assert [(x["who"], x["rule"]) for x in kinds(d, "hit")] == [(4, "D11")] and g.hits["A"] == 2
+    assert d[-1]["kind"] == "half_over" and d[-1]["rule"] == "D13" and (g.batting(), g.order["A"]) == ("B", 0)
+    g = R.Game()
+    hit(g, 3)                                         # 0 on 3rd
+    ev(g, "pitch_released")
+    ev(g, "runner_left_base", 0, 3)                   # leaves early (LL 7.13)
+    ev(g, "pitch_reached_batter")
+    ev(g, "pitch_result", "in_play")
+    ev(g, "fair")
+    run(g, 0, 1)
+    run(g, 1, 1)
+    d = ev(g, "time_limit")                           # resolved as at the play's end: 0 back to 3rd, no run
+    assert (g.runs["A"], g.hits["A"]) == (0, 2) and kinds(d, "return")[0]["rule"] == "LL 7.13"
+    assert d[-1]["rule"] == "D13"
+
+
+def test_time_limit_in_a_dead_ball_credits_the_hit():
+    g = R.Game()
+    walk(g)
+    batted(g)
+    ev(g, "out_of_play", "ground_rule_double")       # dead: 1 on 2nd, 0 on 3rd
+    assert g.phase == "dead"
+    d = ev(g, "time_limit")
+    assert [x["kind"] for x in d] == ["hit", "half_over"] and (g.runs["A"], g.hits["A"]) == (0, 1)
+
+
+def test_time_limit_on_a_pending_third_strike_decides_nothing():
+    g = R.Game()
+    walk(g)                                           # 0 on 1st
+    call(g, "called_strike")
+    call(g, "called_strike")
+    ev(g, "pitch_released")
+    ev(g, "pitch_reached_batter")
+    ev(g, "runner_left_base", 0, 1)                   # 0 steals
+    ev(g, "pitch_result", "swinging_strike")          # strike three, the catch not yet reported
+    d = ev(g, "time_limit")
+    assert [(x["kind"], x["rule"]) for x in d] == [("half_over", "D13")]   # no out, no count
+    assert (g.pa["A"], g.order["A"]) == (1, 1)
+    ev(g, "time")
+    for _ in range(3):
+        strikeout(g)
+    assert (g.inning, g.top, g.batter, g.count()) == (2, True, 1, (0, 0, 0))
+
+
+def test_time_limit_run_cap():
+    g = R.Game()
+    for _ in range(4):
+        walk(g)                                       # 1 run, bases loaded
+    hit(g, 2)                                         # 3 runs; 4 on 2nd, 3 on 3rd
+    strikeout(g)
+    strikeout(g)                                      # 2 out
+    batted(g)
+    ev(g, "fair")                                     # 2 runs to 1st
+    run(g, 3, 1)                                      # the 4th run crosses: pending
+    run(g, 4, 1)
+    assert g.runs["A"] == 3
+    d = ev(g, "time_limit")
+    assert g.runs["A"] == 4 and [x["rule"] for x in kinds(d, "half_over")] == ["D1"] and g.batting() == "B"
+    assert [x["who"] for x in kinds(d, "hit")] == [2]
+
+
+def test_time_limit_walk_off_and_a_tie_at_the_end():
+    g = R.Game()
+    for _ in range(9):
+        strikeout(g)                                  # the bottom of the 2nd, 0-0
+    hit(g, 3)                                         # B's 3 on 3rd
+    strikeout(g)
+    strikeout(g)                                      # 2 out
+    batted(g)
+    ev(g, "fair")                                     # 1 runs to 1st
+    run(g, 3, 1)                                      # the winning run crosses: pending
+    d = ev(g, "time_limit")
+    assert (g.over, g.winner(), g.tiebreak, g.runs, g.hits["B"]) == (True, "B", "runs", {"A": 0, "B": 1}, 2)
+    assert kinds(d, "game_over")[0]["rule"] == "OBR 7.01(g)(3)" and not kinds(d, "half_over")
+    g = R.Game()
+    hit(g, 2)
+    hit(g, 2)                                         # A 1-0, 2 hits
+    for _ in range(3):
+        strikeout(g)
+    hit(g, 1)                                         # B's single, stranded
+    for _ in range(6):
+        strikeout(g)                                  # the bottom of the 2nd
+    hit(g, 3)                                         # 4 on 3rd
+    strikeout(g)
+    strikeout(g)
+    batted(g)
+    ev(g, "fair")
+    run(g, 4, 1)                                      # the tying run crosses: pending
+    d = ev(g, "time_limit")                           # 1-1: no walk-off; the end of the game, B on hits
+    assert [x["rule"] for x in kinds(d, "half_over")] == ["D13"] and kinds(d, "game_over")[0]["rule"] == "D3"
+    assert (g.over, g.runs, g.hits, g.winner(), g.tiebreak) == \
+           (True, {"A": 1, "B": 1}, {"A": 2, "B": 3}, "B", "hits")
+
+
+def test_time_limit_after_the_game_is_ignored():
+    g = to_the_end(R.Game())
+    s = g.state()
+    assert ev(g, "time_limit") == [] and g.state() == s
+
+
+def test_time_limit_state_round_trip():
+    g = R.Game(seed=5)
+    hit(g, 3)
+    strikeout(g)
+    strikeout(g)
+    batted(g)
+    ev(g, "fair")
+    run(g, 0, 1)                                      # a pending run
+    h = R.Game.restore(json.loads(json.dumps(g.state())))
+    assert ev(g, "time_limit") == ev(h, "time_limit") and g.state() == h.state()
+    h = R.Game.restore(json.loads(json.dumps(g.state())))   # between the halves
+    assert ev(h, "time_limit") == [] == ev(g, "time_limit") and g.state() == h.state()
+    for x in (g, h):
+        ev(x, "time")
+        to_the_end(x)
+    assert g.state() == h.state() and (g.runs, g.winner()) == ({"A": 1, "B": 0}, "A")
+    assert json.loads(json.dumps(g.state())) == g.state()
 
 
 # ---------------------------------------------------------------------- determinism, state, bad events

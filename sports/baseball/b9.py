@@ -12,7 +12,9 @@ The fielding (reported, `fielding`), each on the platform's acts by a fielder at
 - scoop: a ball at rest on the ground by the glove side, the fielder crouching (`scoop_share`);
 - throw: a fielder at its station with the ball in its glove throws to the coverer on first base, whose glove waits
   on the throw's way (`throw_share`): the coverer holding it.
-    python3 b9.py pitches|swings|scatter|fielding [N]
+And the scripted catcher (catching.py) against the platform's pitches with the match's scatter at the zone's 9 points:
+per speed the share of strikes held 1 s after the catch without a fall, and touching the bat (`catcher_share`).
+    python3 b9.py pitches|swings|scatter|fielding|catcher [N]
 """
 from __future__ import annotations
 
@@ -42,7 +44,10 @@ GROUNDER_SETTLE = 50                           # control steps the batter and th
 
 
 def setup(n: int = 2) -> World:
-    w = World(n)
+    """A world of n robots as the scripted team has them (calibrate.platform_world: the runner on the legs), the
+    pitcher on the rubber with a new ball and the batter in the box, placed for a pitch."""
+    import calibrate
+    w = calibrate.platform_world(n)
     w.place(R.PITCHER, *F.MOUND)
     if n > 2:
         for i in range(2, n):
@@ -291,7 +296,9 @@ def _fielding_match(seed: int):
     """A single match fielded by side A (the bottom half), placed for its pitch, its fielders standing."""
     import match as M
     from core.sport import MatchConfig
+    import scripted
     m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", level=1))
+    m.platform_legs["A"] = scripted.runner_legs(3)  # A's fielders on the scripted team's legs (the runner)
     m.game.top = False                              # the bottom half: side A fields
     m.game.batter = m.game.next_batter()
     m.scripted.side = m.batting()
@@ -319,7 +326,7 @@ def _frame(w, i):
     return p, np.array([math.cos(h), math.sin(h)]), np.array([-math.sin(h), math.cos(h)])
 
 
-def catch_share(n: int = 24) -> tuple[float, list]:
+def catch_share(n: int = 24, start: int = 0) -> tuple[float, list]:
     """Throws at points of the standing glove's reach (forward 0.3-0.5 m, left -0.1-0.3 m, 0.6-1.3 m up) from 6-10 m
     in front at 8-12 m/s, the glove there first (on the ball's flight: ball.track), open towards the ball: the share
     caught."""
@@ -327,9 +334,9 @@ def catch_share(n: int = 24) -> tuple[float, list]:
     import tactics
     geo, out = fielding.geometry(), []
     for j in range(n):
-        m, i = _fielding_match(100 + j), R.FIELDERS[j % 3]
+        m, i = _fielding_match(100 + start + j), R.FIELDERS[(start + j) % 3]
         p, f, left = _frame(m.W, i)
-        g = np.random.default_rng(j)
+        g = np.random.default_rng(start + j)
         to = np.r_[p + g.uniform(0.3, 0.5) * f + g.uniform(-0.1, 0.3) * left, g.uniform(0.6, 1.3)]
         frm = np.r_[p + g.uniform(6.0, 10.0) * f, 1.3]
         sp, el, az = tactics.throw_to(geo, frm, to, g.uniform(8.0, 12.0))
@@ -346,23 +353,32 @@ def catch_share(n: int = 24) -> tuple[float, list]:
     return sum(r["ok"] for r in out) / n, out
 
 
-def scoop_share(n: int = 24) -> tuple[float, list]:
-    """Balls at rest by the glove side (forward 0.25-0.5 m, left 0.22-0.36 m of the pelvis), the fielder crouching:
-    the share scooped."""
+def scoop_share(n: int = 24, start: int = 0) -> tuple[float, list]:
+    """Balls at rest by the glove side (forward 0.25-0.5 m, left 0.22-0.36 m of the pelvis), the fielder (on the
+    scripted team's runner, standing at its station: the runner staggers its feet) squaring its stance (skills
+    square: FALCON stands it) and crouching: the share scooped, and the falls."""
+    import scripted
     out = []
     for j in range(n):
-        m, i = _fielding_match(200 + j), R.FIELDERS[j % 3]
+        m, i = _fielding_match(200 + start + j), R.FIELDERS[(start + j) % 3]
+        ent = ("first", "short", "centre")[(start + j) % 3]
+        sq = abs(m.W.team.staggered(i)) > scripted.STAGGER_M
+        if sq:
+            _act(m, {"type": "square", "entity": ent})
+            _run(m, int(round(scripted.SQUARE_S / DT)), {})
         p, f, left = _frame(m.W, i)
-        g = np.random.default_rng(1000 + j)
+        g = np.random.default_rng(1000 + start + j)
         at = p + g.uniform(0.25, 0.5) * f + g.uniform(0.22, 0.36) * left
-        ent = ("first", "short", "centre")[j % 3]
-        _run(m, 320, {1: lambda: m.W.put_ball((*at, BL.RADIUS), (0.0, 0.0, 0.0)),
-                      5: lambda: _act(m, {"type": "scoop", "entity": ent, "x": float(at[0]), "y": float(at[1])})})
-        out.append({"ok": m.W.hands.holder == (i, "glove"), "fallen": m.W.fallen(i)})
+        fell = []
+        m.W.put_ball((*at, BL.RADIUS), (0.0, 0.0, 0.0))
+        _act(m, {"type": "scoop", "entity": ent, "x": float(at[0]), "y": float(at[1])})
+        for _ in range(320):
+            fell += [e for e in m.step() if e["ev"] == "fall" and e["robot"] == i]
+        out.append({"ok": m.W.hands.holder == (i, "glove") and not fell, "fallen": bool(fell), "squared": sq})
     return sum(r["ok"] for r in out) / n, out
 
 
-def throw_share(n: int = 24) -> tuple[float, list]:
+def throw_share(n: int = 24, start: int = 0) -> tuple[float, list]:
     """A fielder 0.375-1 base length (3.75-10 m) from first base in fair territory (a direct throw's reach) with the
     ball in its glove, turned for the throw (tactics.throw_heading), throws to the coverer on the bag (first, its
     glove waiting on the throw's way at chest height, then meeting the throw on its way as the scripted team's does:
@@ -372,11 +388,11 @@ def throw_share(n: int = 24) -> tuple[float, list]:
     import tactics
     geo, out = fielding.geometry(), []
     for j in range(n):
-        m = _fielding_match(300 + j)
+        m = _fielding_match(300 + start + j)
         w = m.W
         bag, _ = tactics.first_base_spots(geo)
         bag = np.asarray(bag, float)
-        g = np.random.default_rng(2000 + j)
+        g = np.random.default_rng(2000 + start + j)
         while True:                                  # that far from the bag, fair, inside the bases
             d, a = g.uniform(0.375, 1.0) * F.BASE, g.uniform(0.0, 2 * math.pi)
             frm = bag + d * np.array([math.cos(a), math.sin(a)])
@@ -461,6 +477,97 @@ def fielding_shares(n: int = 24) -> dict:
                                           ("ground_out", ground_out_share))}
 
 
+CATCHER_FOLLOW_S = (1.0, 4.0)                  # s after the catch: still held then (a catch and hold); not fallen
+                                               # by then (the arm brought in, the catcher stood up, its legs walking)
+CATCHER_STEPS = 800                            # control steps a pitch is followed at most from its send
+
+
+def catcher_match(seed: int = 1):
+    """A single match placed for its first pitch: the scripted team (level 1) fielding, the seat's side batting idle
+    (its batter in the box never swings); its pitch's time (the next pitch's placing) left out, so the play goes on
+    after the pitch's result."""
+    import match as M
+    from core.sport import MatchConfig
+    m = M.Baseball(MatchConfig(sport="baseball", format="single", seats=("A",), seed=seed, first="A", level=1))
+    m.reset = lambda: None
+    return m
+
+
+def catcher_pitch(base, speed: float, target, draw: int) -> dict:
+    """One pitch at `speed` aimed at `target` (y, z at the zone's plane) in a copy of `base` (catcher_match) with the
+    match's release scatter (D9: the pitching side's stream seeded by `draw`), the scripted catcher catching it
+    (scripted.Team.catch: catching.py): where it crossed (a strike: field.in_zone), whether the catcher caught it,
+    still held it CATCHER_FOLLOW_S[0] after, fell by CATCHER_FOLLOW_S[1], and whether its body (hulls and glove) touched
+    the bat of the platform's swing at the pitch (catching.swing_for its crossing) timed to that crossing before it."""
+    import copy
+    import catching
+    import skills
+    m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+    W, side = m.W, m.scripted.side
+    m.scatter[side] = np.random.default_rng(draw)
+    m.step()                                       # the scripted team's unit begun: its own pitch left out
+    m.scripted.done.add("pitch")
+    team = W.team
+    el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(R.PITCHER), team.heading(R.PITCHER))
+    low, _ = skills.lower(m, side, {"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
+    m.do(side, low)
+    hull, bodies = catching.world_hull(W), []
+    out = {"speed": speed, "target": [round(float(x), 3) for x in target], "draw": draw, "caught": False, "held": False,
+           "fell": False, "hit_bat": False, "strike": False, "cross": None}
+    prev, cross, caught = W.ball_pos(), None, None
+    for k in range(CATCHER_STEPS):
+        m.step()
+        p = W.ball_pos()
+        if m.ump.released is not None and cross is None:
+            if p[0] <= F.ZONE_X < prev[0]:
+                f = (prev[0] - F.ZONE_X) / (prev[0] - p[0])
+                cross = (k - 1 + f, prev[1] + f * (p[1] - prev[1]), prev[2] + f * (p[2] - prev[2]))
+            else:
+                bodies.append((k, hull.points(W.data)))
+        prev = p
+        out["fell"] = out["fell"] or W.fallen(R.CATCHER) or W.down(R.CATCHER)
+        if caught is None and any(e["ev"] == "catch" and e["robot"] == R.CATCHER for e in W.events):
+            caught = k
+        if caught is not None and k - caught == round(CATCHER_FOLLOW_S[0] / DT):
+            out["held"] = W.hands.holder == (R.CATCHER, "glove") and not out["fell"]
+        if caught is not None and k - caught >= round(CATCHER_FOLLOW_S[1] / DT) or \
+                caught is None and cross is not None and (p[0] < F.CATCHER[0] - 0.6 or p[2] < BL.RADIUS + 0.003):
+            break
+    if cross is not None:
+        sid = catching.swing_for(cross[1], cross[2])
+        out.update(strike=bool(F.in_zone(cross[1], cross[2], BL.RADIUS)), cross=[round(float(x), 3) for x in cross[1:]],
+                   hit_bat=any(catching.bat_gap(sid, (kb - cross[0]) * DT, B) <= catching.TOUCH_M for kb, B in bodies))
+    out["caught"] = caught is not None
+    return out
+
+
+def catcher_trials(n: int) -> list:
+    """(speed, target, draw) of n pitches at each of the zone's 9 points (corners, edges' middles, middle) at every
+    speed of SPEEDS."""
+    mid = 0.5 * (F.ZONE_LO + F.ZONE_HI)
+    spots = [(y, z) for z in (F.ZONE_LO, mid, F.ZONE_HI) for y in (-F.ZONE_HALF, 0.0, F.ZONE_HALF)]
+    return [(s, spot, 1000 * k + j) for k, s in enumerate(SPEEDS) for spot in spots for j in range(n)]
+
+
+def catcher_rates(results: list) -> dict:
+    """Per speed, of the strikes: their number, the share held CATCHER_FOLLOW_S[0] after the catch without a fall,
+    the share whose catcher fell, the share touching the swing's bat."""
+    out = {}
+    for s in SPEEDS:
+        k = [r for r in results if r["speed"] == s and r["strike"]]
+        out[s] = {"strikes": len(k), **{f: round(float(np.mean([r[f] for r in k])), 3) if k else None
+                                        for f in ("held", "fell", "hit_bat")}}
+    return out
+
+
+def catcher_share(n: int = 10) -> tuple[dict, list]:
+    """The scripted catcher against the platform's pitches with the match's scatter (catcher_trials, catcher_pitch):
+    per speed the share of strikes held (catcher_rates)."""
+    base = catcher_match()
+    res = [catcher_pitch(base, s, spot, draw) for s, spot, draw in catcher_trials(n)]
+    return catcher_rates(res), res
+
+
 def by_band(results: list) -> dict:
     """The strike share of each speed band."""
     return {b: round(float(np.mean([bool(r.get("strike")) for r in results if r["band"] == b])), 3) for b in SPEEDS}
@@ -472,6 +579,10 @@ if __name__ == "__main__":
         for name, f in (("catch", catch_share), ("scoop", scoop_share), ("throw", throw_share)):
             share, res = f(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
             print(name, round(share, 3), res)
+        sys.exit()
+    if what == "catcher":
+        rates, res = catcher_share(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+        print("catcher (strikes)", rates)
         sys.exit()
     if what == "scatter":
         rates = strike_rates()

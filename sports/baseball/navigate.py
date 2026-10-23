@@ -12,7 +12,7 @@ away (a standing G1 drifts a few cm/s), then facing `face` (as with hold_face).
 walking (sport.toml [spec] walking): vx_max_m_s, vy_max_m_s, wz_max_rad_s, accel_m_s2, vy_gain (the share of a
 sideways command the walking policy reaches: FALCON's), min_speed_m_s, min_turn_rad_s (slower turns on the spot the
 walking policy barely makes),
-heading_gain_1_s (the turn per rad of heading error).
+heading_gain_1_s (the turn per rad of heading error), lag (optional: the walker's own LAG).
 """
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ class Navigator:
             return np.array([0.0, 0.0, turn])
         a = 0.8 * w["accel_m_s2"]
         u = d / dist
-        coast = max(0.0, float(vel @ u)) * LAG[1]                    # it goes on this far as it slows down
+        coast = max(0.0, float(vel @ u)) * w.get("lag", LAG)[1]      # it goes on this far as it slows down
         want = u * min(self.top, math.sqrt(2 * a * max(0.0, dist - coast - 0.02)))
         dv = want - self.v
         n = float(np.linalg.norm(dv))
@@ -116,6 +116,7 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
     walk), the robot moving as the lag model says (LAG; sideways it reaches vy_gain of the command): a prediction for
     planning, `nav` itself untouched."""
     nav, w = nav.twin(), nav.w
+    lag = w.get("lag", LAG)
     p, h = np.array([state["x"], state["y"]], float), float(state["yaw"])
     act = rz(-h) @ np.array([state["vx"], state["vy"]], float)        # the robot's velocity, its frame
     walk, out = [0.0, 0.0, 0.0] if state.get("walk") is None else [float(x) for x in state["walk"]], []
@@ -125,8 +126,8 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
         walk = [float(x) for x in cmd]
         out.append(walk)
         b = (cmd[0], cmd[1] * w["vy_gain"])
-        act = act + np.array([(b[0] - act[0]) / ((LAG[0] if b[0] > act[0] else LAG[1]) * RATE),
-                              (b[1] - act[1]) / (LAG[2] * RATE)])
+        act = act + np.array([(b[0] - act[0]) / ((lag[0] if b[0] > act[0] else lag[1]) * RATE),
+                              (b[1] - act[1]) / (lag[2] * RATE)])
         p = p + rz(h) @ act / RATE
         h += cmd[2] / RATE
     return out
