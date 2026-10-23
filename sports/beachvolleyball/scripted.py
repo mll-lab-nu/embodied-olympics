@@ -434,8 +434,11 @@ class Team:
         on its solo world, until the contact), planned again for the trunk's height the preview has then, its goal
         moved BEST_AIM times by where the preview stops it; the one it gets nearest to is made: the robot walks there
         and its arm moves into the block on the preview's trunk (its lean) where its straight arm meets the ball's
-        path, planned again on its previews' trunks (aimed_block); then the arm is planned again on the trunk the
-        robot will have at the contact (World.ahead) BEST_FIX and `late` s before it (fix_block)."""
+        path, planned again on its previews' trunks (aimed_block; the trunk upright, leaned back under a steep ball:
+        braced), its goal moved BEST_REAIM times by its heel's miss of the path; a stance whose preview with the true
+        ball receives it (BEST_BALL: received) first; then the arm is planned again on the trunk the robot will have
+        at the contact (World.ahead) BEST_FIX and `late` s before it (fix_block), unless the arm sent receives it in its
+        preview."""
         m, W = self.m, self.m.W
         b = self.block
         if b is not None and b["nxt"] == nxt:
