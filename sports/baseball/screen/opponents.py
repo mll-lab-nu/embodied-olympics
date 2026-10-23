@@ -39,7 +39,8 @@ from core import local  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 PLUGIN = str(SPORT / "plugin.py")
-PARTS = ("reaches", "eases", "bat", "run", "pitch", "catch", "catcher_up", "field")   # the opponent's timed parts
+PARTS = ("reaches", "eases", "quick_steps", "bat", "run", "pitch", "catch", "catcher_up", "field", "quick_throw", "receive",
+         "throw_for", "plan_catch")   # the opponent's timed parts (field: quick_throw, receive, throw_for in it)
 
 
 class Idle:
@@ -52,7 +53,7 @@ class Timed:
 
     def __init__(self, sport, team_level=None):
         self.sport, self.match, self.team_level = sport, None, team_level
-        self.opp, self.step = [], []
+        self.opp, self.step, self.over = [], [], {}
 
     def __getattr__(self, name):
         return getattr(self.sport, name)
@@ -89,6 +90,28 @@ class Timed:
             stp.append(time.perf_counter() - t0)
             return out
         m.scripted.act, m.step = timed_act, timed_step
+        meter, over, team = m.meter, self.over, m.scripted   # each control step the opponent's robots over a cap
+
+        def metered():
+            meter()
+            W, p1 = m.W, m.W.power_1s()
+            for ent, i in m.on_field(team.side).items():
+                if W.power[i] > 2700.0 or p1[i] > 1000.0:
+                    last = over.get(ent)
+                    if last is not None and m.k - last["k_end"] <= 5:
+                        last["k_end"], last["peak"] = m.k, max(last["peak"], round(float(W.power[i])))
+                        last["p1"] = max(last["p1"], round(float(p1[i])))
+                        continue
+                    a = W.team.arbs[i]
+                    over.setdefault("events", []).append({
+                        "ent": ent, "k": m.k, "stage": m.stage, "peak": round(float(W.power[i])),
+                        "p1": round(float(p1[i])), "fallen": bool(W.fallen(i)), "legs": a.owner["legs"],
+                        "arms": a.owner["arms"], "speed": round(float(np.hypot(*W.team.vel(i))), 2),
+                        "z": round(float(W.data.qpos[W.team.rigs[i].fqadr + 2]), 3),
+                        "quick": ent in getattr(team, "quick", {}), "busy": ent in getattr(team, "busy", {})})
+                    over[ent] = over["events"][-1]
+                    over[ent]["k_end"] = m.k
+        m.meter = metered
         self.match = m
         return m
 
@@ -127,6 +150,7 @@ def play_match(player: str, level: int, seed: int) -> dict:
             "power_peak_w": max((v["peak_w"] for v in power.values()), default=0.0),
             "power_sustained_w": max((v["sustained_w"] for v in power.values()), default=0.0),
             "power_over": [x for x in ff["power"]["over"] if x["side"] == opp],
+            "power_events": sport.over.get("events", []),
             "wall_s": round(time.time() - t0, 1)}
 
 

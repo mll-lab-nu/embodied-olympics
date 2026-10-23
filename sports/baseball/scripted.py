@@ -129,11 +129,13 @@ def runner_legs(level: int) -> tuple:
     return f"{RUNNER_POLICY}-L{level}", install, walking
 
 
-def warm(control: str = "plain"):
+def warm(open_control: bool = False):
     """What the scripted team's first acts would compute at the world's step, done before the match: its pitcher's
-    releases' crossings at its settled place (control: its arbiter, plain or open; throwing.crossings_at), the throw
-    tables' stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data)."""
-    key = f"pitcher/{control}"
+    releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the BOSS too,
+    match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
+    stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
+    arbiter the quick throw's releases (throwing._releases)."""
+    key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
         throwing.crossings_at((x, y), h)
@@ -142,8 +144,34 @@ def warm(control: str = "plain"):
             throwing.stacked(T)
     catching.planner()
     catching.data()
-    if control == "open" and getattr(throwing, "QUICK", None):
+    if open_control and getattr(throwing, "QUICK", None):
         throwing._releases("runner")            # the quick throw's releases on the runner (its first call ~0.1 s)
+
+
+class FastReach(fielding.Reach):
+    """fielding.Reach's pose within a world step's budget (an open team's own reach): its seeds' solves, the wrist
+    roll's search and the final solve without the self-collision avoidance (1 ms an iteration, 30 times the solve's
+    own: a pose took 110-175 ms), then FAST_REFINE iterations with it from there (every self-collision pair kept
+    2 cm apart, as Reach's)."""
+
+    def _solve(self, pocket, base_pos, base_quat, q, joints):
+        q, err = self.K.solve([{"site": "pocket", "pos": pocket}], base_pos, base_quat, q, joints=np.asarray(joints),
+                              iters=60, max_step=0.15, avoid_self_collision=False)
+        return q, float(err[0])
+
+    def pose(self, pocket, base_pos, base_quat, q29, face=(0.0, 0.0, 1.0), roll_step=None, joints=fielding.ARM,
+             axes=None):
+        if axes is not None:
+            task = [{"site": "pocket", "pos": pocket, "R": np.asarray(axes, float), "rot_w": 0.5}]
+            q, _ = self.K.solve(task, base_pos, base_quat, np.asarray(q29, float), joints=np.asarray(joints),
+                                iters=80, max_step=0.15, avoid_self_collision=False)
+        else:
+            q17, _ = super().pose(pocket, base_pos, base_quat, q29, face, roll_step, joints)
+            q = np.r_[np.asarray(q29, float)[:12], q17]
+            task = [{"site": "pocket", "pos": pocket}]
+        q, err = self.K.solve(task, base_pos, base_quat, q, joints=np.asarray(joints), iters=FAST_REFINE,
+                              max_step=0.15)
+        return q[12:29], float(err[0])
 
 
 class _Own:
@@ -178,10 +206,11 @@ class Team:
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
         self.throws = {"quick": 0, "not": {}}   # its quick throws made, and why not (final.json opponent)
         if self.OPEN:
-            self.reach = fielding.Reacher()     # its glove's reaches, in its program (fielding.Reacher's IK)
+            self.reach = fielding.Reacher()     # its glove's reaches, in its program (fielding.Reacher's, FastReach)
+            self.reach.ik = FastReach()
             self.own = _Own(self)
             self.holding = None                 # its robot holding the ball last step
-        warm("open" if self.OPEN else "plain")
+        warm(self.OPEN)
 
     # ------------------------------------------------------------------ each control step
     def act(self):
@@ -322,7 +351,12 @@ class Team:
         y, z = self.spot(g)
         target = (float(self.rng.normal(y, self.lv["spread"])), float(self.rng.normal(z, self.lv["spread"])))
         team = m.W.team
-        el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(R.PITCHER), team.heading(R.PITCHER))
+        xy, h = team.pos(R.PITCHER), team.heading(R.PITCHER)
+        sx, sy, sh = R.settled_pose("pitcher/plain", *F.MOUND)
+        if math.hypot(xy[0] - sx, xy[1] - sy) <= AIM_SNAP[0] and abs((h - sh + math.pi) % (2 * math.pi) - math.pi) \
+                <= AIM_SNAP[1]:
+            xy, h = (sx, sy), sh                        # the settled pose's crossings, flown before the match (warm)
+        el, az, c, _ = throwing.aim_pitch(speed, target, xy, h)
         self.last_speed = speed
         self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
 
@@ -919,6 +953,11 @@ FINE_TOL = (0.05, 0.1)                          # m, rad: a chaser near its spot
 CHASE_TOL, NEAR_SPOT = (0.5, 0.6), 1.0          # m, rad; m: a chaser farther than NEAR_SPOT from its spot moves again
                                                 # only for a change this large (each move restarts the walk)
 EASE_S = 0.8                                    # s: a thrower's waist and arms back to the ready pose (eases)
+FAST_REFINE = 6                                 # FastReach's iterations with the self-collision avoidance
+AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near its settled pose aims from that pose (its
+                                                # crossings flown before the match; throwing.CROSS_NEAR's 1 cm, 0.002
+                                                # rad: the held stance sways past it, and a pose not flown costs 2.6 s
+                                                # of the world's step)
 QUICK_REACH = 14.5                              # m: a holder this near the coverer's glove throws (quick_throw: one hop
                                                 # caught 90 % up to 14.5 m, R4's throw study), farther it runs it in
 QUICK_AFTER_S = 0.3                             # s: the thrower left alone this long after its release
