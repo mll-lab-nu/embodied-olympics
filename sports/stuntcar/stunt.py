@@ -45,7 +45,7 @@ import os
 import mujoco
 import numpy as np
 
-VERSION = "stuntcar/1.3"
+VERSION = "stuntcar/1.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DT = 0.01                    # control step (s)
 SUB = 10                     # physics substeps per control step (1 kHz)
@@ -605,28 +605,38 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
              dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
              jump_min_air_s=0.3, jump_min_rise_m=0.5,      # gen-2 flat formats (10-22): shorter / lower hops are no jump
-             # gen-2 trick show (Chi 10-23: harder tricks pay, height and airtime only enable them; modelled on the
-             # diving DD table, World Aquatics Competition Regulations Part Four, Appendix 8): trick_difficulty
-             rot_unit=dict(roll=0.8, pitch=1.0, yaw=0.4), rot_growth=0.25, rot_max_units=6, rot_tol_deg=30.0,
-             combo_per_axis=0.4,
+             # gen-2 trick show (Chi 10-23, evening): the degree of difficulty is measured from the car's attitude
+             # trajectory in the air, independent of axis labels and of any trick list (flight_content, trick_difficulty)
+             rot_tol_deg=30.0,                                         # the display label (trick_name) only
+             seg_min_deg=90.0, seg_rate_min=0.5, seg_break_deg=60.0, seg_gap_s=0.3,
+             per_turn=0.8, max_turns=6.0, per_reversal=0.4, max_reversals=4, per_axis_change=0.3, max_axis_changes=4,
+             axis_change_deg=(45.0, 135.0), per_combo_turn=0.5,
+             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=20.0, per_hold_s=0.3, hold_max=1.2,
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
-             height_from_m=4.0, height_per_m=0.1, height_max=0.3)    # H: max 0.3 (CG rise >= 7 m)
-# The trick show's degree of difficulty (gen-2, 10-23; published in /spec scoring and RULES):
-#   D = 1.0 + row + sum over the body axes of V(n_axis) + combo + A(airtime) + H(peak height)
-#   n_axis = completed units of rotation about that body axis, measured as the integral of the body rate from lift-off
-#            to touchdown: full turns (360 deg) for roll and pitch, half turns (180 deg) for yaw; a unit counts when the
-#            total is within rot_tol_deg of the unit's multiple (else the completed units below it)
-#   V(n) = u_axis x (n + rot_growth x n (n - 1) / 2), n <= 6: the k-th unit of an axis is worth u_axis x (1 + 0.25 (k - 1)),
-#          so every further unit is worth more than the one before (diving: the somersault value rises with every
-#          somersault, the twist value with every twist); u = 0.8 per full roll, 1.0 per full flip (pitch: the larger
-#          inertia, a blind landing), 0.4 per yaw half turn; nothing beyond six units of one axis (a guard)
-#   combo = 0.4 per rotation axis beyond the first with a completed unit (a roll + a flip, a roll + an air 180: the
-#          twisting somersault of diving, the off-axis spin of big air, gymnastics' connection value)
-#   A(T) = 0.1 per s of airtime above 2 s, at most 0.2; H(h) = 0.1 per m of CG rise above 4 m, at most 0.3 (10-23: the
-#          height and the airtime only make room for the rotation; a straight hop at any height stays the easiest jump)
-#   row = 0.1 per vehicle beyond two + 0.3 over a truck (every vehicle of the row must be cleared)
-# The trick's signature (for the different-tricks rule) = its rotation units with their directions, e.g.
-# (("roll", -1, 1),) for one roll to the right; a jump without a completed unit is ("straight",).
+             height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
+             novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
+# The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
+# attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
+# axis labels and no trick list: any manoeuvre the car can fly counts.
+#   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
+#     and the rate's direction stays within 60 deg of the segment's mean axis (a pause over 0.3 s or a turn of the
+#     axis ends it); a segment COUNTS when it turns at least 90 deg (smaller ones: wobble and corrections, no credit)
+#   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
+#     turns = the counted segments' rotation (the integral of |w|) / 360 deg, at most 6 (linear: every turn the same)
+#     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
+#     axis change = consecutive counted segments 45-135 deg apart, at most 4
+#     combo turns = sum over counted segments of turns x mix(axis), mix = (1 - max|a_i|) / (1 - 1/sqrt 3): 0 about a
+#       body axis, 1 about the body diagonal (rotation about two or three axes at once)
+#     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
+#       20 deg from level earns 0.3 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 1.2 in all
+#     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
+#   diversity (Event.total): the counted jumps (trickopen 3, trick 2) each score points x novelty, novelty =
+#     min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; the jumps and
+#     their order that give the highest total count. d (0-1) = 0.75 x the rotation-axis profile distance (the counted
+#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates) + 0.25 x the hold
+#     distance (gravity's direction in the body during the longest hold; 1 when only one holds); a left-right mirror of a
+#     jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0)
+# The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
 RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "longjump": 30.0, "trickopen": 30.0}
@@ -650,17 +660,185 @@ def conditions(rng, level, fmt=None):
                 y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
 
 
-def rotation_value(axis, n):
-    """V(n) of one body axis (see SCORE): u x (n + growth x n (n - 1) / 2) for n <= rot_max_units."""
-    n = min(max(int(n), 0), SCORE["rot_max_units"])
-    return SCORE["rot_unit"][axis] * (n + SCORE["rot_growth"] * n * (n - 1) / 2)
+def _qmul(a, b):
+    w1, x1, y1, z1 = a
+    w2, x2, y2, z2 = b
+    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
 
 
-def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
-    """The gen-2 trick show's measured degree of difficulty (see SCORE): -> (D, terms, units, signature)."""
+def integrate_body_rates(q0, ws, dt):
+    """Attitudes (w, x, y, z) from q0 and body rates ws (one per step of dt): the test helper of flight_content."""
+    q = np.array(q0, dtype=float)
+    out = [q.copy()]
+    for w in ws[:-1]:
+        w = np.asarray(w, dtype=float)
+        a = float(np.linalg.norm(w)) * dt
+        dq = np.array([1.0, 0.0, 0.0, 0.0]) if a < 1e-12 else np.concatenate([[math.cos(a / 2)], math.sin(a / 2) * w / np.linalg.norm(w)])
+        q = _qmul(q, dq)
+        q /= np.linalg.norm(q)
+        out.append(q.copy())
+    return np.array(out)
+
+
+def _qangle(a, b):
+    return 2.0 * math.acos(min(1.0, abs(float(np.dot(a, b)))))
+
+
+def flight_content(qs, ws, dt):
+    """The measured content of one flight (see SCORE): qs attitudes (w, x, y, z), ws body rates (rad/s), one per step of
+    dt -> dict(turns, reversals, axis_changes, combo_turns, holds, segments, profile, hold_g, mirror profile...)."""
     sc = SCORE
-    units, sig, terms = {}, [], {}
-    for k, ax in enumerate(AXES):
+    ws = np.asarray(ws, dtype=float).reshape(-1, 3)
+    qs = np.asarray(qs, dtype=float).reshape(-1, 4)
+    segs, cur, gap = [], None, 0.0
+    brk = math.cos(math.radians(sc["seg_break_deg"]))
+
+    def close():
+        if cur is not None and cur["ang"] > 1e-9:
+            segs.append(cur)
+    for w in ws:
+        r = float(np.linalg.norm(w))
+        if r < sc["seg_rate_min"]:
+            gap += dt
+            if cur is not None and gap > sc["seg_gap_s"]:
+                close()
+                cur = None
+            continue
+        gap = 0.0
+        u = w / r
+        if cur is not None:
+            n = float(np.linalg.norm(cur["vec"]))
+            if n > 1e-9 and float(np.dot(u, cur["vec"] / n)) < brk and cur["ang"] >= math.radians(10.0):
+                close()
+                cur = None
+        if cur is None:
+            cur = dict(vec=np.zeros(3), ang=0.0)
+        cur["vec"] = cur["vec"] + w * dt
+        cur["ang"] += r * dt
+    close()
+    counted = []
+    for g in segs:
+        if math.degrees(g["ang"]) >= sc["seg_min_deg"]:
+            a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
+            counted.append(dict(deg=round(math.degrees(g["ang"]), 1), axis=[round(float(v), 4) for v in a]))
+    rev = axc = 0
+    for g0, g1 in zip(counted, counted[1:]):
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(g0["axis"], g1["axis"]))))))
+        if ang > sc["axis_change_deg"][1]:
+            rev += 1
+        elif ang >= sc["axis_change_deg"][0]:
+            axc += 1
+    turns = sum(g["deg"] for g in counted) / 360.0
+    mix_den = 1.0 - 1.0 / math.sqrt(3.0)
+    combo = sum(g["deg"] / 360.0 * min(1.0, max(0.0, (1.0 - max(abs(v) for v in g["axis"])) / mix_den)) for g in counted)
+    holds, i, n = [], 0, len(qs)
+    tol = math.radians(sc["hold_tol_deg"])
+    while i < n:
+        k = i + 1
+        while k < n and _qangle(qs[k], qs[i]) <= tol:
+            k += 1
+        dur = (k - 1 - i) * dt
+        R = quat_mat(qs[i])
+        tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(R[2, 2])))))
+        if dur >= sc["hold_min_s"] and tilt >= sc["hold_min_tilt_deg"]:
+            holds.append(dict(s=round(dur, 3), tilt_deg=round(tilt, 1),
+                              g_body=[round(float(v), 4) for v in (R.T @ np.array([0.0, 0.0, -1.0]))]))
+            i = k
+        elif tilt < sc["hold_min_tilt_deg"] - sc["hold_tol_deg"]:
+            i = k                   # every attitude of this stretch is within 3 deg of a near-level one: no hold starts in it
+        else:
+            i += 1
+    K = sc["profile_k"]
+    prof = []
+    if counted:
+        tot = sum(g["deg"] for g in counted)
+        for m in range(K):
+            pos, acc = (m + 0.5) / K * tot, 0.0
+            for g in counted:
+                acc += g["deg"]
+                if pos <= acc:
+                    prof.append(g["axis"])
+                    break
+    hold_g = max(holds, key=lambda h: h["s"])["g_body"] if holds else None
+    return dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
+                segments=counted, profile=prof, hold_g=hold_g)
+
+
+def content_value(ct):
+    """The content terms of D (see SCORE): turns, reversals, axis changes, combo, holds."""
+    sc = SCORE
+    hold = sum(sc["per_hold_s"] * min(h["s"], sc["hold_max_s"]) * (1.0 + min(h["tilt_deg"], 180.0) / 90.0) for h in ct["holds"])
+    return dict(rotation=round(sc["per_turn"] * min(ct["turns"], sc["max_turns"]), 4),
+                reversals=round(sc["per_reversal"] * min(ct["reversals"], sc["max_reversals"]), 4),
+                axis_changes=round(sc["per_axis_change"] * min(ct["axis_changes"], sc["max_axis_changes"]), 4),
+                combo=round(sc["per_combo_turn"] * min(ct["combo_turns"], sc["max_turns"]), 4),
+                holds=round(float(min(hold, sc["hold_max"])), 4))
+
+
+def _mirror_axis(a):            # left-right mirror (y -> -y): the body rate is a pseudovector: (x, y, z) -> (-x, y, -z)
+    return [-a[0], a[1], -a[2]]
+
+
+def _mirror_g(g):               # gravity in the body is a polar vector: (x, y, z) -> (x, -y, z)
+    return [g[0], -g[1], g[2]]
+
+
+def _dist_one(a, b):
+    pa, pb = a.get("profile") or [], b.get("profile") or []
+    if not pa and not pb:
+        rot = 0.0
+    elif not pa or not pb:
+        rot = 1.0
+    else:
+        rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
+    ga, gb = a.get("hold_g"), b.get("hold_g")
+    if ga is None and gb is None:
+        hold = 0.0
+    elif ga is None or gb is None:
+        hold = 1.0
+    else:
+        hold = float(np.linalg.norm(np.array(ga) - np.array(gb))) / 2.0
+    w = SCORE["hold_weight"]
+    return (1.0 - w) * rot + w * hold
+
+
+def trajectory_distance(a, b):
+    """The distance (0-1) of two jumps' measured content (see SCORE): the smaller of the plain and the mirrored one."""
+    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []],
+              hold_g=None if b.get("hold_g") is None else _mirror_g(b["hold_g"]))
+    return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
+
+
+def novelty(d):
+    sc = SCORE
+    return min(1.0, max(sc["novelty_min"], d / sc["novelty_full"]))
+
+
+def diverse_total(jumps, count):
+    """The event total of the trick formats: up to `count` jumps (each a dict with points and content), each scoring
+    points x novelty against the jumps counted before it; the selection and order with the highest total (ties: the
+    earlier run first). -> (total, [(index, points, novelty)])"""
+    import itertools
+    cand = [i for i, j in enumerate(jumps) if j["points"] > 0]
+    best, pick = 0.0, []
+    for r in range(1, min(count, len(cand)) + 1):
+        for perm in itertools.permutations(cand, r):
+            tot, parts = 0.0, []
+            for k, i in enumerate(perm):
+                nv = 1.0 if k == 0 else novelty(min(trajectory_distance(jumps[i]["content"], jumps[p]["content"]) for p in perm[:k]))
+                tot += jumps[i]["points"] * nv
+                parts.append((i, jumps[i]["points"], round(nv, 4)))
+            if tot > best + 1e-9:
+                best, pick = tot, parts
+    return round(best, 3), pick
+
+
+def trick_difficulty(c, j, rot_deg, airtime_s, rise_m, content):
+    """The gen-2 trick show's measured degree of difficulty (see SCORE): -> (D, terms, units, label signature)."""
+    sc = SCORE
+    units, sig = {}, []
+    for k, ax in enumerate(AXES):                    # the display label only (trick_name); it does not score
         a = abs(float(rot_deg[k]))
         unit = 180.0 if ax == "yaw" else 360.0
         n = round(a / unit)
@@ -669,8 +847,7 @@ def trick_difficulty(c, j, rot_deg, airtime_s, rise_m):
         units[ax] = int(n)
         if n > 0:
             sig.append((ax, 1 if rot_deg[k] > 0 else -1, int(n)))
-        terms[ax] = round(rotation_value(ax, n), 4)
-    terms["combo"] = round(sc["combo_per_axis"] * max(0, sum(1 for ax in AXES if units[ax] > 0) - 1), 4)
+    terms = content_value(content)
     row = j["row"]
     terms["row"] = round(0.1 * max(0, len(row) - 2) + (sc["dd_truck"] if any(v["kind"] == "truck" for v in row) else 0.0), 4)
     terms["airtime"] = round(min(sc["air_max"], sc["air_per_s"] * max(0.0, float(airtime_s) - sc["air_from_s"])), 4)
@@ -706,6 +883,7 @@ class Jump:
         self.roll_acc = 0.0
         self.z0 = 0.0                           # the CG height at lift-off
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
+        self.qs, self.ws = [], []               # the attitude (w, x, y, z) and body rates every control step in the air
         self.lift = 0
 
 
@@ -912,6 +1090,8 @@ class Run:
             cur.mt.update(liftoff_x=round(self._free_x, 3), liftoff_heading_deg=round(self._free_psi, 2))
             cur.z0 = self._free_z
         if cur is not None and cur.mt["touchdown_t"] is None:
+            cur.qs.append(np.array(d.qpos[3:7], dtype=float))
+            cur.ws.append(np.array(d.qvel[3:6], dtype=float))
             cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
             if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
@@ -975,7 +1155,16 @@ class Run:
             rot = mt["rot_deg"] if mt["rot_deg"] is not None else [math.degrees(float(v)) for v in j.rot]
             air_s = (mt["touchdown_t"] - j.airborne_t) if mt["touchdown_t"] is not None else 0.0
             rise = max(mt["max_height"] - CAR["h_cg"], 0.0)
-            meas = trick_difficulty(c, spec_j, rot, air_s, rise)
+            if j.ws:
+                qs, ws = j.qs, j.ws
+            else:                                       # a jump built by hand (tests): a constant rate over the airtime
+                n = max(2, int(round(air_s / DT)))
+                w = np.radians(np.array(rot, dtype=float)) / max(air_s, DT)
+                ws = [w] * n
+                qs = integrate_body_rates([1.0, 0.0, 0.0, 0.0], ws, DT)
+            content = flight_content(qs, ws, DT)
+            meas = trick_difficulty(c, spec_j, rot, air_s, rise, content)
+            res.update(content=content)
             res.update(rot_deg=[round(float(v), 1) for v in rot], airtime_s=round(air_s, 3), rise_m=round(rise, 3),
                        units=meas[2], dd_terms=meas[1], signature=[list(x) if isinstance(x, tuple) else x for x in meas[3]],
                        liftoff_x=mt["liftoff_x"])
@@ -1184,8 +1373,8 @@ class Event:
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
         best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
-        longjump (gen-2): the longest clean scored jump (m); trickopen (gen-2 variant): the sum of the best runs of the
-        three best different signatures (a repeated signature adds nothing)."""
+        longjump (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening): the counted
+        jumps (2 / 3) each score points x novelty against the jumps counted before it (diverse_total)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
             return 0.0
@@ -1193,14 +1382,17 @@ class Event:
             return round(s[0]["points"], 3)
         if self.fmt == "precision":
             return round(sum(r["points"] for r in s[:2]), 3)
-        if self.fmt == "trickopen":                 # the best run of each signature, the three best signatures
-            best = {}
-            for r in s:
-                if r["points"] > 0 and r["trick"] not in best:
-                    best[r["trick"]] = r["points"]
-            return round(sum(sorted(best.values(), reverse=True)[:TRICKOPEN_SIGNATURES]), 3)
+        if self.fmt in ("trick", "trickopen"):      # gen-2 (Chi 10-23 evening): points x novelty (diverse_total)
+            return self.diverse()[0]
         other = next((r for r in s[1:] if r["trick"] != s[0]["trick"] and r["points"] > 0), None)
         return round(s[0]["points"] + (other["points"] if other else 0.0), 3)
+
+    def diverse(self):
+        """trick / trickopen: (total, [(run, points, novelty)]) of the counted jumps (stunt.diverse_total)."""
+        runs = [r for r in self.scored() if r.get("points", 0) > 0 and r.get("jumps") and r["jumps"][0].get("content")]
+        tot, pick = diverse_total([dict(points=r["points"], content=r["jumps"][0]["content"]) for r in runs],
+                                  TRICKOPEN_SIGNATURES if self.fmt == "trickopen" else 2)
+        return tot, [(runs[i]["run"], p, nv) for i, p, nv in pick]
 
     def success(self):
         """The solo success line of every format (sport.toml [formats.*] success): see SUCCESS."""
@@ -1212,11 +1404,12 @@ class Event:
 
 
 TRICKOPEN_SIGNATURES = 3
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 40.0, "longjump": 55.0, "trickopen": 50.0}   # trick, longjump
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "longjump": 55.0, "trickopen": 35.0}   # trick, longjump
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
-# (gen-2, provisional): from the reference program (builtin_players.FlatReference), scoring of 10-23, L1-L3 x seeds 1-20:
-# trickopen 58/60 events >= 50 (medians 59.2 / 61.8 / 66.1), trick 53/60 >= 40 (medians 45.3 / 47.3 / 48.6); longjump
+# (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
+# L1-L3 x seeds 1-20: trickopen 58/60 events >= 35 (medians 46.7 / 41.6 / 45.2), trick 58/60 >= 20 (medians 35.1 / 27.4 /
+# 28.1); longjump
 # 24/24 >= 55 m at L1-L3 x seeds 1-8 (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
 

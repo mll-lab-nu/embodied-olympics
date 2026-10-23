@@ -219,7 +219,9 @@ def _log_trick(path, match, res):
     j = (res.get("jumps") or [{}])[0]
     row = {"t": round(time.time(), 3), "seed": match.ev.seed, "format": match.fmt, "level": match.level, "run": res["run"],
            "trick": j.get("trick") or res.get("trick"), "points": res.get("points"), "fail": res.get("fail"),
-           "rot_deg": j.get("rot_deg"), "rise_m": j.get("rise_m"), "airtime_s": j.get("airtime_s")}
+           "rot_deg": j.get("rot_deg"), "rise_m": j.get("rise_m"), "airtime_s": j.get("airtime_s"),
+           "content": {k: (j.get("content") or {}).get(k) for k in ("turns", "reversals", "axis_changes", "combo_turns")},
+           "holds": len((j.get("content") or {}).get("holds") or [])}
     try:
         with open(path, "a") as f:
             f.write(json.dumps(row, default=float) + "\n")
@@ -347,13 +349,13 @@ class StuntSport:
                                          "precision": "the best two scored runs", "slopestyle": "the best scored run (every jump of it scores)",
                                          "standard": "one run: success = a clean landing (execution >= 6) of the level's trick "
                                                      "(levels 3-4: a full roll)",
-                                         "trick": "the best scored run plus the best scored run of a measurably different trick "
-                                                  "(a different signature: rotation units per body axis and their directions); "
-                                                  "points = the measured degree of difficulty (stunt.scoring, trick_difficulty) "
-                                                  "x execution (10 minus the landing deductions)",
-                                         "trickopen": "the sum of the best scored runs of the three best different signatures "
-                                                      "(a signature = the completed rotation units about the body axes with their "
-                                                      "directions; a repeated signature adds nothing); points per run as in trick",
+                                         "trick": "up to two scored jumps count, each its points x novelty (as trickopen); "
+                                                  "points = the degree of difficulty measured from the attitude trajectory in the "
+                                                  "air (stunt.scoring; flight_content, trick_difficulty) x execution (10 minus the "
+                                                  "landing deductions)",
+                                         "trickopen": "up to three scored jumps count, each its points x novelty (min(1, max(0.1, "
+                                                      "d / 0.4)), d = the trajectory distance to the jumps counted before it; the "
+                                                      "selection and order with the highest total count); points per run as in trick",
                                          "longjump": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],

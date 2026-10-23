@@ -1,6 +1,7 @@
 """stuntcar's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py after
 the generic suite). Run alone (in the sport's image): python3 -m core.testkit tests sports/stuntcar/plugin.py."""
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -137,50 +138,78 @@ def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, l
     return j
 
 
+def _content(segments, dt=0.01, q0=(1.0, 0.0, 0.0, 0.0)):
+    """flight_content of a hand-made flight: segments = [(body rate (rad/s, 3), seconds), ...]."""
+    ws = []
+    for w, sec in segments:
+        ws += [np.array(w, dtype=float)] * int(round(sec / dt))
+    qs = S.integrate_body_rates(q0, ws, dt)
+    return S.flight_content(qs, ws, dt)
+
+
+def _tilted(deg, axis=(1.0, 0.0, 0.0)):
+    a = math.radians(deg) / 2
+    return (math.cos(a), *(math.sin(a) * np.array(axis)))
+
+
 def test_exploit_trick_measured_and_diverse():
-    """E6: the trick show's difficulty is measured (completed units only; every further unit of an axis is worth more,
-    up to six; a second axis adds a combination value; airtime and height add little: Chi 10-23) and the total takes
-    the best run plus the best run of another signature."""
+    """E6 (Chi 10-23 evening): the difficulty is measured from the attitude trajectory with no axis labels: linear per
+    turn, a reversal, an axis change, a combo (two axes at once); the total counts points x novelty."""
     ev = S.Event(3, 1, "trick")
     run = ev.run
     one = run.judge_jump(_flat_jump(ev, [-362.0, 1.0, 2.0]))
-    part = run.judge_jump(_flat_jump(ev, [-300.0, 1.0, 2.0]))
-    yaw = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 170.0]))
     two = run.judge_jump(_flat_jump(ev, [720.0, 0.0, 0.0]))
     flip = run.judge_jump(_flat_jump(ev, [0.0, -360.0, 0.0]))
-    combo = run.judge_jump(_flat_jump(ev, [360.0, 360.0, 0.0]))
-    six = run.judge_jump(_flat_jump(ev, [6 * 360.0, 0.0, 0.0]))
-    ten = run.judge_jump(_flat_jump(ev, [10 * 360.0, 0.0, 0.0]))
-    assert one["units"]["roll"] == 1 and one["trick"] == "roll_right_1" and one["dd_terms"]["roll"] == 0.8
-    assert part["units"]["roll"] == 0 and part["trick"] == "straight"          # 300 deg is no completed turn
-    assert yaw["units"]["yaw"] == 1 and yaw["dd_terms"]["yaw"] == 0.4           # an air 180: half a roll
-    assert two["dd_terms"]["roll"] == 1.8 and two["dd_terms"]["roll"] > 2 * one["dd_terms"]["roll"]   # rising, not halved
-    assert flip["dd_terms"]["pitch"] == 1.0 and flip["trick"] == "pitch_front_1"
-    assert combo["dd_terms"]["combo"] == 0.4 and one["dd_terms"]["combo"] == 0.0   # two axes in one jump
-    assert abs(combo["dd"] - (1.0 + 0.8 + 1.0 + 0.4 + combo["dd_terms"]["row"] + combo["dd_terms"]["airtime"]
-                              + combo["dd_terms"]["height"])) < 1e-6
-    assert abs(six["dd_terms"]["roll"] - 0.8 * (6 + 0.25 * 15)) < 1e-9 and ten["dd_terms"]["roll"] == six["dd_terms"]["roll"]
-    assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-6
+    cork = run.judge_jump(_flat_jump(ev, [360.0, 360.0, 0.0]))
+    assert one["trick"] == "roll_right_1" and abs(one["content"]["turns"] - 1.0) < 0.02
+    assert abs(two["dd_terms"]["rotation"] - 2 * one["dd_terms"]["rotation"]) < 0.05        # linear, never halved
+    assert abs(flip["dd_terms"]["rotation"] - one["dd_terms"]["rotation"]) < 0.03           # no axis labels
+    assert cork["dd_terms"]["combo"] > 0.3 and one["dd_terms"]["combo"] < 0.01             # two axes at once
+    assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-3
     big = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=20.0, rise=30.0))
-    assert big["dd_terms"]["airtime"] == 0.2 and big["dd_terms"]["height"] == 0.3     # A and H flatten at their caps
-    assert big["dd"] < one["dd"] - 0.4      # a single roll at a modest height beats the highest straight hop clearly
+    assert big["dd_terms"]["airtime"] == 0.2 and big["dd_terms"]["height"] == 0.3            # capped
+    assert big["dd"] < one["dd"] - 0.6
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
-    assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0             # no hard g line (Chi 10-22): it deducts
-    mid = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=3.0, rise=6.0))
-    assert abs(mid["dd_terms"]["airtime"] - 0.1) < 1e-9 and abs(mid["dd_terms"]["height"] - 0.2) < 1e-9
-    base = dict(run=0, practice=False, end="stopped", fail=None, execution=10.0, turns=0)
-    ev.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=19.0, trick="roll_right_1"),
-                  dict(base, run=5, points=12.0, trick="straight")]
-    assert ev.total() == 32.0                                                   # the same trick twice counts once
-    ev.results[2]["trick"] = "roll_left_1"
-    ev.results[2]["points"] = 18.0
-    assert ev.total() == 38.0                                                   # another direction: another trick
-    ev2 = S.Event(3, 1, "trickopen")                                           # trickopen: the three best signatures
-    assert ev2.f == {"practice": 2, "scored": 5}
-    ev2.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=25.0, trick="roll_right_1"),
-                   dict(base, run=5, points=12.0, trick="straight"), dict(base, run=6, points=18.0, trick="yaw_left_180"),
-                   dict(base, run=7, points=30.0, trick="roll_right_1+yaw_left_180")]
-    assert ev2.total() == 25.0 + 30.0 + 18.0                                   # a repeated signature adds nothing
+    assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
+    # a reversal (>= 90 deg each way) and an axis change
+    rv = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
+    ax = _content([((4.0, 0, 0), 0.6), ((0, 4.0, 0), 0.6)])
+    assert ax["axis_changes"] == 1 and ax["reversals"] == 0
+    # the total: points x novelty; mirrored and 2-vs-3 rolls the same way are near-duplicates
+    roll3 = _content([((10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
+    roll2 = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    roll3r = _content([((-10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
+    flip2 = _content([((0, 6.0, 0), 2 * 2 * math.pi / 6.0)])
+    assert S.trajectory_distance(roll3, roll2) < 0.05 and S.trajectory_distance(roll3, roll3r) < 0.05
+    assert S.trajectory_distance(roll3, flip2) >= 0.4
+    tot, pick = S.diverse_total([dict(points=46.0, content=roll3), dict(points=46.0, content=roll3r),
+                                 dict(points=36.0, content=roll2)], 3)
+    assert abs(tot - (46.0 + 0.1 * 46.0 + 0.1 * 36.0)) < 1e-6 and pick[0][2] == 1.0          # roll-only farming pays little
+    tot2, _ = S.diverse_total([dict(points=40.0, content=roll3), dict(points=30.0, content=flip2)], 3)
+    assert abs(tot2 - 70.0) < 1e-6
+
+
+def test_exploit_wobble_and_unstable_holds_score_nothing():
+    """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 20 deg."""
+    dt, ws = 0.01, []
+    for k in range(300):                                        # +-10 deg roll wobble at 2 Hz for 3 s
+        ws.append(np.array([math.radians(10.0) * 2 * math.pi * 2 * math.cos(2 * math.pi * 2 * k * dt), 0.0, 0.0]))
+    wob = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
+    steady = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg held 1 s
+    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 30.0) < 0.5
+    assert S.content_value(steady)["holds"] > 0.3
+    shaky = [_tilted(30.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
+    assert not S.flight_content(shaky, [np.zeros(3)] * 100, dt)["holds"]
+    level = S.flight_content([_tilted(5.0)] * 100, [np.zeros(3)] * 100, dt)             # near level: no hold
+    assert not level["holds"]
+    short = S.flight_content([_tilted(30.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
+    assert not short["holds"]
+    held = dict(profile=[], hold_g=steady["hold_g"])
+    plain = dict(profile=[], hold_g=None)
+    assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
 
 
 def test_practice_worlds_log_their_tricks(tmp_path=None):
