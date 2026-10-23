@@ -735,7 +735,9 @@ class Team:
 
     def serve_plan(self, i, tried=()):
         """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and the
-        heading to turn to: that of the recipe nearest it (serve_recipes; not one of `tried`); or None."""
+        heading to turn to: that of the recipe nearest it (serve_recipes; not one of `tried`); or None. A search (20 ms
+        of flights): planned off the world thread."""
+        self.plans()
         h = self.m.side_of_robot(i)
         aim = self.serve_aim(i, h)
         target = aim - self.serve_err.get(h, np.zeros(2))

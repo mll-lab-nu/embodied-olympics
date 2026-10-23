@@ -493,22 +493,39 @@ class World:
             for arb in self.arbs:
                 arb.apply(d, sub)
             mujoco.mj_step(self.model, d)
-            for arb in self.arbs:                            # the self-collision record (bodies/selfcollision.py;
-                arb.rig.selfcol.update(d)                    # the arbiter's apply does not feed it)
+            self.self_contacts()
             events += self.net_touches()
             events += self.ball_step()
         self.k += 1
         d.mocap_pos[self.ball_mocap] = self.ball.p
         return events
 
+    def self_contacts(self):
+        """The robots' self-collision records after a physics step (bodies/selfcollision.py Monitor.update; the
+        arbiter's apply does not feed it). A robot with none of its pairs in contact and no event open only has its
+        clock tick, as update does then (the contact keys computed once for the four)."""
+        d, n = self.data, self.data.ncon
+        g = d.contact.geom[:n]
+        keys = set((np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1]))
+                   .tolist())
+        for arb in self.arbs:
+            mon = arb.rig.selfcol
+            own = getattr(mon, "_bv_keys", None)
+            if own is None:
+                own = mon._bv_keys = frozenset(mon.keys.tolist())
+            if mon.open or not own.isdisjoint(keys):
+                mon.update(d)
+            else:
+                mon.t += 1
+
     def net_touches(self) -> list[dict]:
         out, d = [], self.data
-        for k in range(d.ncon):
-            c = d.contact[k]
-            if self.netg in (c.geom1, c.geom2):
-                i = self.owner.get(c.geom2 if c.geom1 == self.netg else c.geom1)
-                if i is not None:
-                    out.append({"kind": "net", "robot": i, "t": round(d.time, 4)})
+        g = d.contact.geom[:d.ncon]
+        for k in np.nonzero((g == self.netg).any(axis=1))[0]:      # (the net's contacts only)
+            c = d.contact[int(k)]
+            i = self.owner.get(c.geom2 if c.geom1 == self.netg else c.geom1)
+            if i is not None:
+                out.append({"kind": "net", "robot": i, "t": round(d.time, 4)})
         return out
 
     # ------------------------------------------------------------------ the ball
