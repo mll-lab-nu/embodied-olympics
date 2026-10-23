@@ -17,11 +17,12 @@
     <mesh name="robot_mesh_wall_l" vertex="0.0714413 0.0530767 0.005 0.0714413 0.0530767 0.148 0.0700031 0.0549597 0.005 0.0700031 0.0549597 0.148 0.0685152 0.0568037 0.005 0.0685152 0.0568037 0.148 0.0669788 0.0586075 0.005 0.0669788 0.0586075 0.148 0.0653949 0.0603698 0.005 0.0653949 0.0603698 0.148 0.0637646 0.0620892 0.005 0.0637646 0.0620892 0.148 0.0620892 0.0637646 0.005 0.0620892 0.0637646 0.148 0.0603698 0.0653949 0.005 0.0603698 0.0653949 0.148 0.0586075 0.0669788 0.005 0.0586075 0.0669788 0.148 0.0568037 0.0685152 0.005 0.0568037 0.0685152 0.148 0.0549597 0.0700031 0.005 0.0549597 0.0700031 0.148 0.0530767 0.0714413 0.005 0.0530767 0.0714413 0.148 0.0511561 0.0728289 0.005 0.0511561 0.0728289 0.148 0.0715 0.0529976 0.005 0.0715 0.0529976 0.148 0.0715 0.032 0.005 0.0715 0.032 0.148 0.0495 0.032 0.005 0.0495 0.032 0.148 0.0495 0.0739645 0.005 0.0495 0.0739645 0.148"/>
     <mesh name="robot_mesh_wall_r" vertex="0.0714413 -0.0530767 0.005 0.0714413 -0.0530767 0.148 0.0700031 -0.0549597 0.005 0.0700031 -0.0549597 0.148 0.0685152 -0.0568037 0.005 0.0685152 -0.0568037 0.148 0.0669788 -0.0586075 0.005 0.0669788 -0.0586075 0.148 0.0653949 -0.0603698 0.005 0.0653949 -0.0603698 0.148 0.0637646 -0.0620892 0.005 0.0637646 -0.0620892 0.148 0.0620892 -0.0637646 0.005 0.0620892 -0.0637646 0.148 0.0603698 -0.0653949 0.005 0.0603698 -0.0653949 0.148 0.0586075 -0.0669788 0.005 0.0586075 -0.0669788 0.148 0.0568037 -0.0685152 0.005 0.0568037 -0.0685152 0.148 0.0549597 -0.0700031 0.005 0.0549597 -0.0700031 0.148 0.0530767 -0.0714413 0.005 0.0530767 -0.0714413 0.148 0.0511561 -0.0728289 0.005 0.0511561 -0.0728289 0.148 0.0715 -0.0529976 0.005 0.0715 -0.0529976 0.148 0.0715 -0.032 0.005 0.0715 -0.032 0.148 0.0495 -0.032 0.005 0.0495 -0.032 0.148 0.0495 -0.0739645 0.005 0.0495 -0.0739645 0.148"/>
     <mesh name="robot_mesh_cover" vertex="0.0495 -0.032 0.06 0.0495 -0.032 0.148 0.0495 0.032 0.06 0.0495 0.032 0.148 0.0715 0.032 0.06 0.0715 0.032 0.148 0.0715 -0.032 0.06 0.0715 -0.032 0.148"/>
+    <mesh name="robot_mesh_chip" vertex="0.07104 -0.031 0.0015 0.05954 -0.031 0.013 0.05954 -0.031 0.0015 0.07104 0.031 0.0015 0.05954 0.031 0.013 0.05954 0.031 0.0015"/>
   </asset>
 
   <worldbody>
     <body name="robot_robot">
-      <inertial pos="0 0 0.045" mass="2.508" diaginertia="0.0095444 0.0095444 0.00993293"/>
+      <inertial pos="0 0 0.045" mass="2.408" diaginertia="0.00916384 0.00916384 0.00953688"/>
       <joint name="robot_x" pos="0 0 0" axis="1 0 0" type="slide"/>
       <joint name="robot_y" pos="0 0 0" axis="0 1 0" type="slide"/>
       <joint name="robot_yaw" pos="0 0 0" axis="0 0 1"/>
@@ -30,7 +31,6 @@
       <geom name="robot_hull_wall_l" type="mesh" priority="2" friction="0.3" solref="-20000 -50" mass="0" material="robot_mat_hull" mesh="robot_mesh_wall_l"/>
       <geom name="robot_hull_wall_r" type="mesh" priority="2" friction="0.3" solref="-20000 -50" mass="0" material="robot_mat_hull" mesh="robot_mesh_wall_r"/>
       <geom name="robot_hull_cover" type="mesh" priority="2" friction="0.3" solref="-20000 -50" mass="0" material="robot_mat_hull" mesh="robot_mesh_cover"/>
-      <geom name="robot_shovel" size="0.00557635 0.031 0.0105" pos="0.0550763 0 0.0155" type="box" priority="2" friction="0.3" solref="0.004" mass="0" material="robot_mat_metal"/>
       <geom name="robot_pattern_center" size="0.025 0.0005" pos="0 0 0.1485" type="cylinder" contype="0" conaffinity="0" mass="0" material="robot_mat_team"/>
       <geom name="robot_pattern_FL" size="0.02 0.0005" pos="0.035 0.054772 0.1485" type="cylinder" contype="0" conaffinity="0" mass="0" material="robot_mat_dotP"/>
       <geom name="robot_pattern_FR" size="0.02 0.0005" pos="0.035 -0.054772 0.1485" type="cylinder" contype="0" conaffinity="0" mass="0" material="robot_mat_dotP"/>
@@ -82,6 +82,14 @@
       <site name="robot_beam_b" pos="0.07 -0.032 0.0213" size="0.002" group="4" rgba="1 0 0 0.6"/>
       <site name="robot_kick" pos="0.0890357 0 0.0215" size="0.003" group="4" rgba="1 1 0 0.4"/>
       <site name="robot_top" pos="0 0 0.148" size="0.003" group="4"/>
+      <body name="robot_plunger">
+        <joint name="robot_plunger" pos="0 0 0" axis="1 0 0" type="slide" solreflimit="0.002" stiffness="100" limited="true" range="0 0.03" damping="1"/>
+        <geom name="robot_plunger" size="0.005 0.031 0.015" pos="0.0556527 0 0.025" type="box" group="2" priority="2" friction="0.3" solref="0.004" mass="0.06" material="robot_mat_metal"/>
+      </body>
+      <body name="robot_chip">
+        <joint name="robot_chip" pos="0 0 0" axis="0.707107 0 0.707107" type="slide" springref="0.00277469" solreflimit="0.002" stiffness="100" limited="true" range="0 0.03" damping="1"/>
+        <geom name="robot_chip" type="mesh" group="2" priority="2" friction="0.3" solref="0.004" mass="0.04" material="robot_mat_metal" mesh="robot_mesh_chip"/>
+      </body>
       <body name="robot_dribbler" pos="0.0545 0 0.076">
         <joint name="robot_dribbler_hinge" pos="0 0 0" axis="0 1 0" springref="-0.05" solreflimit="0.01" stiffness="0.5" limited="true" range="0 0.14" damping="0.002"/>
         <geom name="robot_carrier" size="0.008 0.028 0.012" pos="0.005 0 -0.018" type="box" contype="0" conaffinity="0" mass="0.1" material="robot_mat_metal"/>
@@ -94,11 +102,22 @@
   </worldbody>
 
   <contact>
+    <exclude body1="world" body2="robot_plunger"/>
+    <exclude body1="world" body2="robot_chip"/>
+    <exclude body1="robot_robot" body2="robot_plunger"/>
+    <exclude body1="robot_robot" body2="robot_chip"/>
     <exclude body1="robot_robot" body2="robot_dribbler"/>
     <exclude body1="robot_robot" body2="robot_roller"/>
+    <exclude body1="robot_plunger" body2="robot_chip"/>
+    <exclude body1="robot_plunger" body2="robot_dribbler"/>
+    <exclude body1="robot_plunger" body2="robot_roller"/>
+    <exclude body1="robot_chip" body2="robot_dribbler"/>
+    <exclude body1="robot_chip" body2="robot_roller"/>
   </contact>
 
   <actuator>
+    <general name="robot_m_plunger" joint="robot_plunger" ctrllimited="true" ctrlrange="0 1000"/>
+    <general name="robot_m_chip" joint="robot_chip" ctrllimited="true" ctrlrange="0 1000"/>
     <general name="robot_m_x" joint="robot_x" ctrllimited="true" ctrlrange="-15.7 15.7"/>
     <general name="robot_m_y" joint="robot_y" ctrllimited="true" ctrlrange="-15.7 15.7"/>
     <general name="robot_m_yaw" joint="robot_yaw" ctrllimited="true" ctrlrange="-1.26 1.26"/>

@@ -234,7 +234,11 @@ def node_record():
         if line.startswith("model name"):
             model = line.split(":", 1)[1].strip()
             break
-    return {"host": os.uname()[1], "job": JOB or None, "scheduler": PLAN["scheduler"], "node_tmp": NT,
+    try:
+        load = round(os.getloadavg()[0], 2)        # the node's 1-minute load at the start (the Run's admission)
+    except OSError:
+        load = None
+    return {"host": os.uname()[1], "job": JOB or None, "scheduler": PLAN["scheduler"], "node_tmp": NT, "load_1m": load,
             "apptainer": ver.strip() if rc == 0 else None, "cpu_model": model, "thread_siblings": topo,
             "python": sys.version.split()[0], "started": now()}
 

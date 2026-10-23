@@ -5,6 +5,12 @@ Run on the GPUs it will use. An official fixture also runs only on a host of the
 The roster lives outside the repository (no machine names in the code): $EO_OFFICIAL_HOSTS (comma-separated host
 names) or the file $EO_HOSTS_FILE (default ~/.config/eo/hosts.toml, `hosts = ["...", ...]`). The ceiling is
 $EO_MAX_LOAD (default 40, the machine rule for the shared lab hosts).
+
+The load and GPU checks are about the host that runs the match. A backend whose match runs elsewhere (a batch
+scheduler's node, a remote machine; Backend.executes_here() false) is not held back by this machine's load: the
+scheduler's allocation and the backend's pre-start check on the node cover the node, and the job controller records
+the node's load at the start (status/node.json, load_1m). The record keeps this host's load for reference
+(load_checked false).
 """
 from __future__ import annotations
 
@@ -82,12 +88,15 @@ def gpu_processes() -> dict[str, list[int]]:
 
 
 def admit(gpus=(), official: bool = False, load: float | None = None, procs: dict | None = None,
-          host: str | None = None, roster: set | None = None) -> dict:
+          host: str | None = None, roster: set | None = None, executes_here: bool = True) -> dict:
     """The admission record: {"host", "load_1m", "gpu_busy", "decision": admit | defer | refuse, "max_load",
-    "gpus", "gpu_processes", "official_host", "reasons"}. defer: try again later (load, a busy GPU);
-    refuse: this host may not run it (an official fixture off the roster)."""
+    "gpus", "gpu_processes", "official_host", "executes_here", "load_checked", "reasons"}. defer: try again later
+    (load, a busy GPU); refuse: this host may not run it (an official fixture off the roster). executes_here false
+    (the match runs on another host): this host's load and GPUs are recorded, not checked."""
     host = host or hostname()
     load = os.getloadavg()[0] if load is None else load
+    if not executes_here:
+        gpus = ()
     procs = gpu_processes() if procs is None and gpus else (procs or {})
     busy = {g: procs.get(str(g), []) for g in gpus if procs.get(str(g))}
     roster = official_hosts() if roster is None else roster
@@ -96,7 +105,7 @@ def admit(gpus=(), official: bool = False, load: float | None = None, procs: dic
     if official and host not in roster:
         decision = "refuse"
         reasons.append(f"{host} is not an official run host ({sorted(roster) or 'no roster'})")
-    if decision == "admit" and load > max_load():
+    if decision == "admit" and executes_here and load > max_load():
         decision = "defer"
         reasons.append(f"1-minute load {load:.1f} > {max_load():g}")
     if decision == "admit" and busy:
@@ -104,7 +113,8 @@ def admit(gpus=(), official: bool = False, load: float | None = None, procs: dic
         reasons.append(f"GPU(s) {sorted(busy)} carry processes outside this run: {busy}")
     return {"host": host, "load_1m": round(load, 2), "gpu_busy": bool(busy), "decision": decision,
             "max_load": max_load(), "gpus": list(gpus), "gpu_processes": {k: v for k, v in busy.items()},
-            "official_host": host in roster, "reasons": reasons}
+            "official_host": host in roster, "executes_here": bool(executes_here), "load_checked": bool(executes_here),
+            "reasons": reasons}
 
 
 def schema_view(adm: dict) -> dict:

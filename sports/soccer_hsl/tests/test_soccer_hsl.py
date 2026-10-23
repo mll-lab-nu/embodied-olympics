@@ -133,7 +133,9 @@ def test_exploit_ball_holding_is_penalized():
     assert w.penalty["A1"] and w.penalty["A1"]["why"] == "ball holding"
 
 
-HOLD_AHEAD = 0.16                                # the ball at the robot's shins, under its convex hull
+HOLD_AHEAD = 0.15                                # the ball at the robot's shins, under its convex hull (world soccer-rc-2:
+                                                 # 0.16 re-placed every control step pushes the robot over with the
+                                                 # softer ball contact; 0.13-0.155 and 0.165-0.18 all hold)
 
 
 def _ram(v):
@@ -767,6 +769,65 @@ def test_exploit_soft_net_and_delayed_reset():
     assert k_goal is not None and w.score["A"] == 1
     assert vmin > -0.25 * 8.0, vmin                    # rebound off the net well under a quarter of the shot's speed
     assert w.ball_pos()[0] > S.HALF_L and w.state == "ready"   # still in the net, ready under way
+
+
+def _bounce(w, speed, angle_deg, phase):
+    """The ball hits the turf at `speed` m/s, `angle_deg` above it, its contact starting `phase` (0-1) of a physics step
+    into a step; the raw physics with the world's rolling resistance. Returns (vertical restitution, horizontal speed
+    kept): the vertical speeds compared at the touch height."""
+    m, d, g = w.m, w.d, -float(w.m.opt.gravity[2])
+    dt = float(m.opt.timestep)
+    a = math.radians(angle_deg)
+    vz, vx = speed * math.sin(a), speed * math.cos(a)
+    t0 = (5 + phase) * dt                                     # 5 steps and the phase before touching
+    vz0 = vz - g * t0
+    w.place_ball(0.0, 0.0)
+    d.qpos[w._bq + 2] = S.BALL_R + vz0 * t0 + 0.5 * g * t0 * t0
+    d.qvel[w._bv:w._bv + 3] = [vx, 0.0, -vz0]
+    mujoco.mj_forward(m, d)
+    floor = m.geom("floor").id
+    touched = False
+    for _ in range(2000):
+        w._rolling_resistance()
+        mujoco.mj_step(m, d)
+        on = any({int(c.geom1), int(c.geom2)} == {w._bg, floor} for c in d.contact[:d.ncon])
+        if on:
+            touched = True
+        elif touched:
+            v = d.qvel[w._bv:w._bv + 3]
+            up = math.sqrt(max(0.0, float(v[2]) ** 2 + 2 * g * (float(d.qpos[w._bq + 2]) - S.BALL_R)))
+            return up / vz, (float(v[0]) / vx if vx > 1e-9 else float("nan"))
+    raise AssertionError(f"no bounce at {speed} m/s, {angle_deg} deg")
+
+
+def test_exploit_ball_bounce_never_gains_energy():
+    """The ball's contact (soccer_scene.BALL_SOLREF, world soccer-rc-2) is resolved over several physics steps: a bounce
+    never gains energy, whatever the impact speed (0.5-20 m/s), angle or where the contact starts within the 2 ms step
+    (up to soccer-rc-1 the vertical restitution jumped between 0.52 and 1.20: a lob could come off the turf faster than
+    it arrived); it stays near-flat in speed and in the FIFA turf band (2 m drop: rebound 0.60-1.00 m); a ball at
+    50 km/h and 15 degrees keeps at most 80 % of its horizontal speed (FIFA Quality: 45-80 %)."""
+    w = world()
+    for r in S.ROBOTS:
+        w._penalize(r, "test", counts=False)                  # off the field: the ball has the centre to itself
+    phases = (0.0, 0.25, 0.5, 0.75)
+    g = -float(w.m.opt.gravity[2])
+    v2m = math.sqrt(2 * g * 2.0)                               # a 2 m drop (the ball's bottom) meets the turf at 6.26 m/s
+    lo2, hi2 = math.sqrt(0.60 / 2.0), math.sqrt(1.00 / 2.0)    # FIFA's 0.60-1.00 m rebound as a restitution
+    drop = [_bounce(w, v2m, 90, p)[0] for p in phases]
+    assert all(lo2 <= e <= hi2 for e in drop), drop
+    means = {}
+    for v in (0.5, 1, 2, 4, 6, 8, 10, 12, 14, 17, 20):
+        ev = [_bounce(w, v, 90, p)[0] for p in phases]
+        assert max(ev) <= 0.8 and min(ev) >= 0.55, (v, ev)      # never above 1; the old contact: 0.52-1.17
+        means[v] = float(np.mean(ev))
+    ref = float(np.mean(drop))
+    assert all(abs(e - ref) <= 0.04 for e in means.values()), (ref, means)   # near-flat in speed
+    for ang in (60, 30, 15):
+        for v in (2, 6, 10, 14, 20):
+            ev = [_bounce(w, v, ang, p)[0] for p in phases]
+            assert max(ev) <= 0.85 and min(ev) >= 0.55, (ang, v, ev)
+    keep = [_bounce(w, 50 / 3.6, 15, p)[1] for p in phases]
+    assert all(0.6 <= k <= 0.8 for k in keep), keep
 
 
 # ------------------------------------------------------------------------------------------------ Engineer track

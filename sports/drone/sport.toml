@@ -316,8 +316,8 @@ text = "stalling and leaving gain nothing: hovering runs into the time limit wit
 test = "test_exploit_stalling_and_leaving_lose"
 [[exploits]]
 id = "E4"
-text = "a seat that does not review in time loses the duel (ready_timeout)"
-test = "test_exploit_review_stalling_forfeits"
+text = "a seat that does not review in time gains nothing: its review is recorded as missing (final.json review_missing) and the world runs on when the review window closes (core 0.4.0: a missing review never loses the match and never stalls it); the match goes on to its end"
+test = "test_exploit_review_stalling_gains_nothing"
 [[exploits]]
 id = "E5"
 text = "an out-of-range or malformed command is refused (HTTP 400) and changes nothing (both levels); acting while the world is frozen or after the own flight ended is refused (409)"

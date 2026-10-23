@@ -80,6 +80,15 @@ class SiteFile(unittest.TestCase):
             with self.assertRaises(site_mod.SiteError):                 # a Slurm site needs a shared workdir
                 site_mod.Site.load(str(f))
 
+    def test_where_the_match_runs(self):
+        """The Runner's admission checks this machine's load only when the match runs here (framework/run/admission.py):
+        the local scheduler on this machine; not a Slurm job, not a site reached over ssh."""
+        here = ab.ApptainerBackend(site=site_mod.Site(scheduler="local"), log=lambda *a: None)
+        job = ab.ApptainerBackend(site=site_mod.Site(scheduler="slurm", workdir="/shared/eo"), log=lambda *a: None)
+        remote = ab.ApptainerBackend(site=site_mod.Site(scheduler="local", ssh="box.example"), log=lambda *a: None)
+        self.assertEqual([b.executes_here() for b in (here, job, remote)], [True, False, False])
+        self.assertTrue(base.Backend.executes_here(here))
+
     def test_times(self):
         self.assertEqual(site_mod.parse_time("2-00:00:00"), 172800)
         self.assertEqual(site_mod.parse_time("04:00:00"), 14400)
@@ -572,6 +581,8 @@ class Controller(unittest.TestCase):
         self.setup_run("slurm")
         self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
         self.assertFalse((self.r / "world.env").exists())               # moved to the node, deleted here
+        node = json.loads((self.r / "status" / "node.json").read_text())
+        self.assertIsInstance(node["load_1m"], float)                   # the node's load at the start (admission)
         self.assertTrue((self.d / "nt" / "eo-t" / "world.env").is_file())
         self.assertEqual((self.r / "prepared.txt").read_text().strip(), "prepared")
         log = (self.d / "srun.log").read_text()
