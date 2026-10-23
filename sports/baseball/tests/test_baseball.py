@@ -774,3 +774,76 @@ def test_half_inning_time_limit():
     T = M.DECL["termination"]
     assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
     assert M.DECL["timing"]["slowdown"] == 5 and M.DECL["timing"]["ready_timeout_s"] == 120
+
+
+def test_power_meter():
+    """The power meter (world.World.meter_power, robots.POWER_PEAK_W, POWER_SUSTAINED_W): a standing robot's positive
+    mechanical power is small; a control step over the peak cap is an event; a match records it per side and entity
+    (final.json power). Audited, not enforced."""
+    w = World(2, looks=False)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0)
+    w.settle()
+    for _ in range(150):
+        w.step()
+    assert 0.0 <= float(w.power[R.PITCHER]) < 300.0 and float(w.power_1s()[R.PITCHER]) < 300.0
+    w.events = []
+    w.meter_power(np.array([0.0, R.POWER_PEAK_W + 1.0]))
+    assert [e["cap"] for e in w.events if e["ev"] == "power"] == ["peak"]
+    m = match(DUEL)
+    for _ in range(30):
+        m.step()
+    rec = m.final_fields()["power"]
+    assert rec["cap_w"]["peak"] == R.POWER_PEAK_W and {"A", "B"} == set(rec["sides"]) and not rec["over"]
+    assert all(0.0 <= v["sustained_w"] <= v["peak_w"] for s in rec["sides"].values() for v in s.values())
+
+
+def test_scripted_legs_runner_square_and_clip():
+    """The scripted team's legs (scripted.runner_legs): the runner on the rig's walker slot at the level's caps; its
+    stance squared by FALCON (skills square: the legs held, then the release to FALCON: g1team swap), any other
+    release of the legs back to the runner; a held stance's legs are kept within the joints' ranges (a runner's stop
+    leaves an ankle past its range: Players.lower legs "hold" clips)."""
+    w = World(2, looks=False)
+    w.set_control(R.PITCHER, False, scripted.runner_legs(1))
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0, stand=False)
+    w.settle()
+    t, a = w.team, w.team.arbs[R.PITCHER]
+    assert type(a.rig.policy).__name__ == "Runner" and t.walker_on[R.PITCHER] == "run"
+    assert np.allclose(a.cmd_max, [1.0, 0.5, 1.0])
+    for _ in range(100):
+        w.step()
+    q = w.data.qpos[a.qadr[:12]].copy()
+    w.data.qpos[a.qadr[4]] = a.lo[4] - 0.02                    # the left ankle just past its range
+    hold = t.lower(R.PITCHER, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"})
+    assert np.all(np.asarray(hold["q"])[:, :12] >= a.lo[:12] - 1e-9)
+    w.data.qpos[a.qadr[:12]] = q
+    hold = t.lower(R.PITCHER, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"})
+    assert t.command(R.PITCHER, hold) is None
+    assert t.command(R.PITCHER, t.release_legs(hold, t.k, "stand")) is None
+    for _ in range(150):
+        w.step()
+    assert t.walker_on[R.PITCHER] == "stand" and type(a.rig.policy).__name__ == "Falcon" and a.owner["legs"] == "walk"
+    hold = t.lower(R.PITCHER, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"})
+    for _ in range(2):
+        w.step()
+    assert t.command(R.PITCHER, hold) is None and t.command(R.PITCHER, t.release_legs(hold, t.k)) is None
+    assert t.walker_on[R.PITCHER] == "run" and type(a.rig.policy).__name__ == "Runner"
+    assert not w.fell
+
+
+def test_robot_sim_places_the_feet_on_the_ground():
+    """The seat's robot_sim (toolkit) places a robot with the joints given with its soles on the ground (FOOT_Z: the
+    soles' sites 3.5 cm above it): held there with its static torques it neither drops nor rises (5 mm in 1 s)."""
+    sys.path.insert(0, str(HERE / "seat" / "lib"))
+    import robot_sim as RS
+    import robot_model as RM
+    assert RS.FOOT_Z == 0.035 and RS.WALKER == "falcon_legs"
+    q = list(R.STANDS["batter"]["legs"]) + list(R.READY[R.BATTER])
+    sim = RS.RobotSim("batter", joints=q, legs="agent")
+    z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
+    tau = RM.static_leg_torques(RM.BATTER, q) + [0.0] * 17
+    assert sim.command(q=q, tau=tau, kp=sim.arb.kp_max.tolist(), kd=sim.arb.kd_max.tolist()) is None
+    assert sim.command(q=q, kp=float(sim.arb.kp_max.max()) + 1.0) is not None      # beyond the caps: refused
+    sim.step(100)
+    assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
