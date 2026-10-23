@@ -101,23 +101,31 @@ class SifStore:
         self.tr.write(sif + ".json", json.dumps(rec, indent=1, sort_keys=True) + "\n", mode="644")
 
     def _build_local(self, image_id: str, sif: str) -> str:
-        """The SIF built on this machine (a temporary directory), then copied to the store; this apptainer's
-        version."""
+        """The SIF built on this machine, kept in a local cache by docker image ID ([site] local_cache, default
+        ~/.cache/eo-apptainer/sif: a multi-GB GPU image is built once for every site), then copied to the store;
+        this apptainer's version."""
+        import os  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
         import tempfile  # noqa: PLC0415
+        from pathlib import Path  # noqa: PLC0415
         app = self.site.local_apptainer or "apptainer"
-        with tempfile.TemporaryDirectory(prefix="eo-sif-") as tmp:
-            tar, out = f"{tmp}/image.tar", f"{tmp}/image.sif"
-            env = {**dk.minimal_env(), "APPTAINER_TMPDIR": tmp, "APPTAINER_CACHEDIR": f"{tmp}/cache"}
-            r = subprocess.run(["docker", "save", "-o", tar, image_id], capture_output=True, timeout=7200)
-            if r.returncode != 0:
-                raise SiteError(f"docker save {image_id[:19]}: {r.stderr.decode(errors='replace')[-300:]}")
-            r = subprocess.run([app, "build", "--force", out, f"docker-archive://{tar}"], capture_output=True,
-                               timeout=7200, env=env)
-            if r.returncode != 0:
-                raise SiteError(f"local apptainer build of {image_id[:19]}: "
-                                f"{(r.stderr or r.stdout).decode(errors='replace')[-600:]}")
-            self.tr.put(out, sif + ".part", extra=("--chmod=F755",))
-            self.tr.run(f"mv -f {shlex.quote(sif)}.part {shlex.quote(sif)}", check=True)
-            v = subprocess.run([app, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
+        cache = Path(os.path.expanduser(self.site.local_cache or "~/.cache/eo-apptainer/sif"))
+        cache.mkdir(parents=True, exist_ok=True)
+        cached = cache / f"{hex_of(image_id)}.sif"
+        if not cached.is_file():
+            with tempfile.TemporaryDirectory(prefix="eo-sif-", dir=str(cache)) as tmp:
+                tar, out = f"{tmp}/image.tar", f"{tmp}/image.sif"
+                env = {**dk.minimal_env(), "APPTAINER_TMPDIR": tmp, "APPTAINER_CACHEDIR": f"{tmp}/cache"}
+                r = subprocess.run(["docker", "save", "-o", tar, image_id], capture_output=True, timeout=7200)
+                if r.returncode != 0:
+                    raise SiteError(f"docker save {image_id[:19]}: {r.stderr.decode(errors='replace')[-300:]}")
+                r = subprocess.run([app, "build", "--force", out, f"docker-archive://{tar}"], capture_output=True,
+                                   timeout=7200, env=env)
+                if r.returncode != 0:
+                    raise SiteError(f"local apptainer build of {image_id[:19]}: "
+                                    f"{(r.stderr or r.stdout).decode(errors='replace')[-600:]}")
+                os.replace(out, cached)
+        self.tr.put(cached, sif + ".part", extra=("--chmod=F755",), timeout=14400)
+        self.tr.run(f"mv -f {shlex.quote(sif)}.part {shlex.quote(sif)}", check=True)
+        v = subprocess.run([app, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
         return f"{v} (built on the submit host)"
