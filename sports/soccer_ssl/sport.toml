@@ -9,7 +9,7 @@
 [sport]
 name = "soccer_ssl"
 title = "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A)"
-summary = "wheeled robot soccer 11 v 11 under the RoboCup Small Size League rules (Division A): twenty-two omnidirectional SSL robots after TIGERs Mannheim's v2020 (kicker, chip kicker, dribbler; their real speed, acceleration, kick and dribbler limits) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, a shoot-out when level, an automatic referee for every rule an SSL auto-referee judges, and the robots' own ball placement after every stoppage; you command your eleven robots with three skills (move to a pose, optionally by a time and at a speed; kick flat or chipped along the robot's heading, now or the moment the ball reaches it; spin the dribbler) and see the game through the four overhead cameras of the shared vision, 40 ms late; in the `match` format you command the blue team against a scripted team, in the `duel` format another player commands the yellow team (Division B 5 v 5 formats: previews)"
+summary = "wheeled robot soccer 11 v 11 under the RoboCup Small Size League rules (Division A): twenty-two omnidirectional SSL robots after TIGERs Mannheim's v2020 (kicker, chip kicker, dribbler; their real speed, acceleration, kick and dribbler limits) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, a shoot-out when level, an automatic referee for every rule an SSL auto-referee judges, and the robots' own ball placement after every stoppage; on the Athlete track you command your eleven robots with three skills (move to a pose, optionally by a time and at a speed; kick flat or chipped along the robot's heading, now or the moment the ball reaches it; spin the dribbler), on the Engineer track you drive each robot as its firmware does (its body velocity or its four wheel speeds, the kicker, the dribbler; no move skill) and see the game through the four overhead cameras of the shared vision, 40 ms late; in the `match` format you command the blue team against a scripted team, in the `duel` format another player commands the yellow team (Division B 5 v 5 formats: previews)"
 protocol = "realtime"
 revision = "soccer_ssl-3"             # soccer_ssl-3: SSL-Vision detections, the tracker and the GC message as the main perception (Chi 10-22; the camera images: previews); soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement, goal
                                       # substitution area, 5 s timings, no aimless kick), the physical kicker (robot
@@ -128,6 +128,12 @@ affects_result = true
 # The main configuration is Division A (11 v 11 on the 12 x 9 m field; decided 10-21: this release follows RoboCup
 # exactly): formats match and duel. Division B (5 v 5 on the 9 x 6 m field, soccer_ssl-1) stays playable as PREVIEW
 # formats (*_b, the onboard formats): never an official configuration, no hidden seeds (sim/division.py).
+[[deviations]]
+id = "S19"
+rule = "§3.2 (robots), §3.2.6 (the teams' own software commands their robots over the radio; the rulebook prescribes no robot interface)"
+text = "the Engineer track (the action level low, lowlevel_api.py) commands each robot as SSL team software does over its radio (ssl-simulation-protocol RobotMoveCommand: local velocity or wheel velocities, kick speed and angle, dribbler speed): the base follows the commanded body velocity (the robot's own frame) through a velocity mode of the same setpoint generator and limits as the move skill (bodies/ssl_robot RatePlanarBase.step_vel = bodies/servo.py PlanarBase.step: 3 m/s, 3 m/s^2 also braking, 150 m/s^3 on the norm in the robot's frame; 20 rad/s, 50 rad/s^2, 2500 rad/s^3; the guarded top speeds 2.955 m/s and 19.25 rad/s), with the model's coupling between turning and translation as in S13 (none: a robot turning while it drives at speed may lag behind its setpoint, the drive force caps hold); the model has no wheels (S13), so four wheel speeds are mapped onto the body velocity that fits them best (least squares over the wheels' geometry: angles 60 / 135 deg from the robot's x axis, 0.08 m from the centre, 31 mm wheels: ESTIMATES after TIGERs' drive train) and the part that does not fit is dropped (on a real robot it is lost to wheel slip, which also disturbs the motion: not modelled); a base command holds for its hold_s (default 0.1 s, the firmware's command timeout: ESTIMATE, no team publishes theirs), then the robot brakes to rest at its limits; the commands take effect at the control step after the declared reaction delay (2 steps = 20 ms; real SSL radio links add about 5-20 ms); the low level plays the overhead formats only (no onboard Engineer format)"
+affects_result = true
+
 [formats.match]                       # one seat (blue, a coach: the whole team) against the scripted yellow team
 seats = ["A"]                         # inside the world (plugin.scripted_team)
 division = "A"
@@ -206,7 +212,8 @@ opponents_by_format = { match = ["none"], duel = ["none", "self"], match_b = ["n
 set = "place robots and the ball in your team's frame and let play run (the referee's state becomes RUNNING): {\"robots\": {\"N\": [x, y, theta]}, \"opponents\": {\"N\": [x, y, theta]}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; placed robots stand at rest until commanded (the other team's robots stay where they are); /new takes the same as scene"
 max_worlds = 2                        # an 11 v 11 world with its cameras is heavy for a seat's 2 cores
 formats = ["match", "duel", "match_b", "duel_b"]
-levels = ["high"]
+levels = ["high", "low"]               # both tracks practise in the match's world (the Engineer: its own robots' firmware
+                                      # interface; /step acts are the task's action level)
 note = "a practice world is the match's world (same robots, physics, referee, cameras and ball placement) with the world seed 1 000 000 + your seed; opponent none: the other team's eleven (Division B: five) robots stand still on their kick-off spots unless you place them, they never place the ball (their placements fail; then you place or the referee does); self (duel formats): you command both teams (acts {A: [...], B: [...]}); a stoppage is resumed at once (no reviews); practice never counts"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric)
@@ -219,7 +226,7 @@ calls = [{ op = "set", body = { robots = { "2" = [-1.0, 0.0, 0.0] }, ball = { xy
 practice_package = "open"             # package 1, the fully open practice: the import boundary holds ([package] below)
 
 [package]                             # the public module manifest (tools/gen_package.py)
-shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "sim"]
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "lowlevel_api.py", "sim"]
 public_practice = []                  # the practice hooks are the plugin's
 private_official = ["opponents", "builtin_players.py", "grade.py"]   # opponents/: the official scripted
                                       # levels; builtin_players.py: the reference (the oracle) and the levels' shared
@@ -239,9 +246,14 @@ athlete = "high"
 engineer = "low"
 
 [modes]
-action_levels = ["high", "low"]       # high: the skill API (the tasks); low: the robot's servo interface only (move without
-                                      # t / v_end), declared because every sport has a low level; no low tasks and no
-                                      # engineer mode this round (proposal §5.4)
+action_levels = ["high", "low"]       # high: the skill API (skill_api.py; the Athlete tasks); low: the robot's firmware
+                                      # interface (lowlevel_api.py; the Engineer tasks, decided 10-21: Engineer first):
+                                      # vel (body velocity in the robot's frame) or wheels (four wheel speeds), kick,
+                                      # dribble, substitute, batch; no pose target, no trajectory. Open robot control
+                                      # (docs/construction_zh.md P1-P4) as the T1 soccer's joint level: no [modes.low]
+                                      # skill-contract diagnostic (framework/skilleval: an optional `move` diagnostic is
+                                      # not built), no task skill given, no toolkit beyond the open practice package
+                                      # (the simulator, the robot, lowlevel_api.py)
 plays = ["program"]
 b9_test = "test_b9_pass_receive_and_shoot_feasible"   # tests/test_plugin.py: a first feasibility probe (the full B9 is step ②)
 
@@ -263,11 +275,11 @@ slowdown = 5                          # soccer_ssl-2 (11 v 11; soccer_ssl-1: 10)
                                       # control step is 50 ms of wall time; worst case (S18, [termination]) 1800 + 10 x 300
                                       # + 3600 x 5 = 22800 s; a typical match 1600-2200 s of game time = 2.2-3.1 h at x5
                                       # (x10: 4.4-6.1 h)
-failure_rule = "If your program stops sending commands, each robot keeps its last command: a move runs to its target (and keeps v_end if one was given), an armed kick stays armed until its time runs out, the dribbler keeps its speed; nothing else happens to the robots; the game and its clock go on (the referee may call fouls, place the ball against you after failed placements, and the match ends as the rules say)"
 start_timeout_s = 1800
 ready_timeout_s = 300                 # every review (soccer_ssl-1: 600; the cost of 11 v 11, S15: at most 10 reviews)
 replay_timeout_s = 7200               # the fresh-process replay of a whole match: 11 v 11, ~150k control steps with the scripted team (~7-25 min of CPU; the 10-21 smoke on a loaded host timed out at 1800 s)
 video_timeout_s = 1800
+failure_rule = "Engineer (low level): a vel or wheels command holds for its hold_s (default 0.1 s, the robot firmware's command timeout; at most 1 s); if your program sends no new base command by then, the robot brakes to rest at its limits (3 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed for its armed_for. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
 reaction_delay_steps = 2               # core 0.2.18: an act takes effect at max(next step, the seat's latest state + 2)
                                       # = 20 ms, the median measured in the official service at x10 (review LATENCY,
                                       # 10-13); every screening number of step 4 is at this D (screen/worldrun.py)
@@ -275,7 +287,7 @@ reaction_delay_steps = 2               # core 0.2.18: an act takes effect at max
 [actions.cli]                         # `game move N X Y THETA`, `game kick N SPEED MODE ARMED_FOR`, `game dribble N RPM`,
                                       # `game substitute N off|on`; t, v_end and batch: `game act JSON`
 high = { move = ["entity", "x", "y", "theta"], kick = ["entity", "speed", "mode", "armed_for"], dribble = ["entity", "rpm"], substitute = ["entity", "to"] }
-low = { move = ["entity", "x", "y", "theta"], kick = ["entity", "speed", "mode", "armed_for"], dribble = ["entity", "rpm"], substitute = ["entity", "to"] }
+low = { vel = ["entity", "vx", "vy", "omega"], kick = ["entity", "speed", "mode", "armed_for"], dribble = ["entity", "rpm"], substitute = ["entity", "to"] }   # `game vel N VX VY OMEGA`; hold_s, wheels and batch: `game act JSON`
 
 [observation]
 fields = ["team", "frame", "vision", "tracked", "gc", "robots", "referee", "events", "stoppage", "result"]
@@ -320,6 +332,11 @@ ball_out = "over a touch line: free kick for the other team 0.2 m inside the lin
 fouls = "stopping fouls (free kick for the other team): closer than 0.2 m to the opponent defense area in stop or before a free kick is taken (2 s grace), pushing, ball holding, keeper held ball (the ball 10 s in a defense area), dribbling more than 1 m from where the contact began, kicking the ball over the walls; a robot other than the keeper touching the ball while entirely inside its own defense area: penalty kick (no foul counted); double touch by the kicker of a kick-off or free kick: free kick for the other team (no foul counted); non-stopping fouls (each robot is called at most once per 2 s for the same foul): touching the ball inside the opponent defense area (not while robots of both teams touch the ball), accelerating the ball above 6.5 m/s, crashing (projected speed difference above 1.5 m/s at contact: the faster robot; both if their speeds differ by less than 0.3 m/s); with the ball out of play: closer than 0.5 m to the ball during an opponent kick-off or free kick, faster than 1.5 m/s in the STOP state (not during kick-off or penalty preparation; 2 s grace; the platform does not slow your robots); no progress for 10 s: force start"
 cards = "every third foul of a team is a yellow card: one robot fewer for 120 s of playing time; name the robot to take off with substitute(to = off) within 10 s (else the referee takes one off: the card's last offender, else your highest-numbered field robot); when the card expires bring it back with substitute(to = on); a third card while two yellow cards are active is red (one robot fewer for the rest of the match)"
 match_format = "you (seat A) command the blue team against the scripted yellow team of level RCB_LEVEL 1-3 (1 warm-up; 2 and 3 official); the scripted team reads the true state with a reaction delay and commands its robots with the same skills and limits; success = winning the match"
+
+[spec_low]                             # the low level (the Engineer track, lowlevel_api.py) replaces these [spec] entries
+                                      # (plugin spec(): its tasks are Division A)
+actions = "per robot (entity = its number as a string): vel(vx, vy, omega[, hold_s]) the robot's body velocity in ITS OWN frame (vx forward = the kicker's direction, vy to its left, m/s; omega counter-clockwise, rad/s; |(vx, vy)| <= 3, |omega| <= 20), followed by the robot's firmware at the real limits (3 m/s^2 acceleration and braking, 150 m/s^3 jerk; 50 rad/s^2, 2500 rad/s^3), held for hold_s seconds of game time (default 0.1 s, at most 1 s; not renewed by then, the robot brakes to rest); wheels(rad_s = [4 wheel speeds][, hold_s]) the same through the four wheel speeds (front right, front left, back left, back right; the geometry: control_contract in game spec); kick(speed, mode flat|chip, armed_for s) along the robot's heading, now (with the ball in the break beam) or the moment the ball blocks the beam within armed_for; dribble(rpm); substitute(to off|on) the robot handler; batch(commands) several robots at one boundary (up to 11 robots, each at most one command per channel: base (vel or wheels), kick, dribble, substitute). There is NO move to a pose and no trajectory: bringing a robot to a spot, stopping it there and turning it to a heading is your controller's job (your robots' own pose and velocity are in the observation, exact and without delay). A command takes effect at the next 10 ms control step after the reaction delay and replaces the robot's previous command of the same channel; one act per robot in flight (429); a robot off the field: 409. The full contract: control_contract in game spec"
+observation = "the four overhead camera tiles (2 x 2: top-left = world x < 0, y > 0; 800 x 600 each; calibration in game spec cameras: straight down from 4.0 m, image right = world +x, image up = world +y; the robots' tops at 0.148 m), showing the world vision.latency_s = 0.04 s ago (vision.t_capture; frame.age_s = the image's age now); team (your colour, robots, keeper); frame.attack_sign; robots: each of YOUR robots' own state (on_field, pose, vel in your frame, vel_body in the robot's frame, base_cmd: the velocity command in force (vel_body, until, lapsed), dribbler_rpm, kicker_charge, kicker_wait_max_s, kicker_armed, ball_in_beam); referee: the game controller's information (stage, half, command, for_team, next_command, play_time, time_left, score, fouls, yellow_cards_left_s, red_cards, allowed_robots, on_field, placement, placement_time_left, placement_failures, remove_robot_within_s, shootout); events of the current unit (the referee's calls with their locations; your robots' command results, base_timeout, base_resync and kicker events); no ball or opponent coordinates"
 
 [tiebreaks]
 order = ["goals", "shootout", "coin_toss"]
@@ -384,6 +401,16 @@ id = "E12"
 text = "Division A ball placement (§5.2): only the placing team's robots can bring the ball to the position (no command or field moves the ball); a team that does not place fails after 30 s (+10 s per interference) and the other team places; the position and the time left come only from the referee's information"
 test = "test_exploit_ball_placement_only_through_the_robots"
 
+[[exploits]]
+id = "E13"
+text = "the low level (the Engineer track) gives no motor skill: a move, a pose, a time or an out-of-range, non-finite or malformed vel / wheels command is refused (HTTP 400), two base commands for one robot in a batch too; whatever is commanded (full speed reversals every control step, spinning, wheel speeds beyond the limits) the base's setpoint never exceeds the real speed, acceleration, jerk, yaw rate and yaw acceleration, the robot's measured speed stays within the limit, and its controller reads only its own robot (the ball and the other robots do not change what it commands)"
+test = "test_exploit_low_level_is_the_firmware_at_the_real_limits"
+
+[[exploits]]
+id = "E14"
+text = "silence on the low level: a base command lapses after its hold_s (at most 1 s) and the robot brakes to rest at its limits (event base_timeout), so a stopped program cannot leave a robot driving; renewing the command keeps it going"
+test = "test_exploit_low_level_silence_stops_the_robot"
+
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "plugin:reference_match"      # one match of the reference (line D's player) against the scripted team
 seeds = 20                            # truth reference: seeds 1..20 per official level (2, 3)
@@ -447,6 +474,34 @@ track = "athlete"
 id = "soccer_ssl-duel-wallclock-program-persistent-standard"
 format = "duel"
 action_level = "high"
+continuity = "persistent"
+agent_timeout_s = 14400
+# Division A, the Engineer track (decided 10-21: Engineer first): the robots' firmware interface (lowlevel_api.py: vel /
+# wheels, kick, dribble, substitute), no move skill; the scripted levels still play through the skills inside the world
+[[tasks]]
+track = "engineer"                    # the low level (sport.toml [tracks] engineer = "low")
+id = "soccer_ssl-match-wallclock-program-lowlevel-standard"
+format = "match"
+action_level = "low"
+agent_timeout_s = 14400
+[[tasks]]
+track = "engineer"
+id = "soccer_ssl-duel-wallclock-program-lowlevel-standard"
+format = "duel"
+action_level = "low"
+agent_timeout_s = 14400
+[[tasks]]
+track = "engineer"
+id = "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard"
+format = "match"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 14400
+[[tasks]]
+track = "engineer"
+id = "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
+format = "duel"
+action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 14400
 # Division B (previews, soccer_ssl-1's three tasks): formats *_b (preview = true: never official, no hidden seeds)

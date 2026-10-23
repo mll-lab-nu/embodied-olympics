@@ -1,7 +1,7 @@
 # soccer_ssl: wheeled robot soccer 11 v 11 (RoboCup SSL Division A)
 
 Twenty-two SSL robots after TIGERs Mannheim's v2020 (`bodies/ssl_robot`) and an orange golf ball on the 12 x 9 m
-Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S17 of `sport.toml`. Two halves of 300 s
+Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S19 of `sport.toml`. Two halves of 300 s
 of playing time, a shoot-out when level, an automatic referee, and the robots' own ball placement after every stoppage
 (Division A, §5.2). Since soccer_ssl-2 (10-21) Division A is the main configuration; Division B 5 v 5 (soccer_ssl-1)
 stays playable as preview formats (`*_b`, `*_onboard`). `sim/division.py` holds every difference the rulebook lists
@@ -14,6 +14,7 @@ the format's division (`[formats.*] division`).
 | `soccer_ssl-match-wallclock-program-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
 | `soccer_ssl-duel-wallclock-program-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
 | `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
+| `soccer_ssl-{match,duel}-wallclock-program-lowlevel[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' firmware interface, no move skill; fresh and persistent |
 | `soccer_ssl-divb-{match,duel,team}-wallclock-program-standard` | `match_b`, `duel_b`, `team_b` (B, previews) | soccer_ssl-1's three tasks |
 
 Perception (soccer_ssl-3, Chi 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
@@ -28,12 +29,14 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 
 | File | Part of contract ② | What it is |
 |---|---|---|
-| `sport.toml` | declarations | rulebook and deviations S1-S17, `[body]` ssl_robot, formats (with their `division`), `[devworld]` / `[package]` (the practice world), `[team_channel]`, modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]` Division A, `[spec_division_b]`), tiebreaks, exploits E1-E11, players, fairness, official seeds, tasks, capabilities |
+| `sport.toml` | declarations | rulebook and deviations S1-S17, `[body]` ssl_robot, formats (with their `division`), `[devworld]` / `[package]` (the practice world), `[team_channel]`, modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]` Division A, `[spec_division_b]`), tiebreaks, exploits E1-E14, players, fairness, official seeds, tasks, capabilities |
+| `lowlevel_api.py` | actions of the low level (single source) | the Engineer track's contract: `vel(vx, vy, omega, hold_s)` (body velocity in the robot's frame), `wheels(rad_s, hold_s)` (four wheel speeds, the geometry of body.toml [drive]), `kick`, `dribble`, `substitute`, `batch` (one command per robot and channel); the limits, the silence rule (= `[timing] failure_rule`), the feedback; `/spec control_contract` |
 | `skill_api.py` | actions (single source) | the skill contract: `move(x, y, theta, t, v_end)`, `kick(speed, mode, armed_for)`, `dribble(rpm)` as `SkillContract`s, the robot handler's `substitute(to)` and the `batch` envelope; ranges, timing, feedback, control authority, failure handling (P1-P6); the scripted team's interface |
 | `plugin.py` | world, actions, referee, observation | `SSLMatch` around `sim/world.py` `World`; `SkillLayer` (schema generated from the contract; `check_act` for players and the scripted team alike); units (goal, half time, full time before a shoot-out, each shoot-out kick); tiebreaks; observation; the four overhead cameras (`sim/camera.py camera_defs()`) drawn from `scene()` and `render_state()` (the world 4 control steps ago) |
 | `sim/` | world | division (the A / B parameters), field (even venue lighting), ball, world (`World.execute`, vision frames, own-state, truth and referee views, the robot handler), referee, frames, cameras, the stand-in robot |
 | `grade.py` | reward fields | goals for and against, goal margin, fouls, cards per seat; the shoot-out; how the match ended |
 | `tests/test_plugin.py` | exploit list | one test per `[[exploits]]` entry, the contract against the robot and the field, the B9 probe (`[modes] b9_test`) |
+| `tests/test_engineer.py` | exploit list (E13, E14) | the low level: the contract against the robot and the plugin, the real limits under random commands, a base controller blind to the ball and the others, the silence rule, the wheel map, the Engineer oracle |
 | `tests/test_division_a.py` | world | Division A's rules: field, 11 robots, timings, no aimless kick, robot ball placement, goal substitution area |
 | `tests/test_rules.py`, `test_field_ball.py`, `test_smoke.py` | world | line B's rule tests and smoke matches (Division B positions; the shared referee logic) |
 | `builtin_players.py`, `opponents/` | built-in players | line D: the camera-only reference player; the scripted team `ScriptedTeam(level, team, rng)` |
@@ -51,6 +54,13 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 - **Observation.** Four 800 x 600 overhead tiles (2 x 2, the quadrants as they lie), 40 ms late
   (`vision.t_capture`); your robots' own state (pose, velocity, dribbler, capacitor, armed kick, break beam, target,
   eta); the game controller's information; the unit's events. No ball or opponent coordinates.
+- **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S19): no `move`. `vel` sets a robot's
+  body velocity in its own frame (vx forward, vy left, omega), `wheels` its four wheel speeds; the base follows at the
+  real limits (3 m/s, 3 m/s^2 also braking, jerk 150 m/s^3; 20 rad/s, 50 rad/s^2) and a command holds for `hold_s`
+  (default 0.1 s, the firmware's command timeout): not renewed, the robot brakes to rest (`base_timeout`). `kick`,
+  `dribble`, `substitute` as above; `batch` carries up to one command per robot and channel (base, kick, dribble,
+  substitute). The scripted levels still play through the skills inside the world. The oracle is the reference with
+  its moves lowered by `builtin_players.BaseDriver` (`LowLevel`; worldrun variant `reference_low`).
 - **The scripted team** (match format) is line D's `opponents.ScriptedTeam(level, "yellow", rng)`, called every
   control step with `World.truth_view("yellow")`; its act bodies pass the same `check_act` and `World.execute` as a
   player's. Without `opponents/` the plugin falls back to `Placeholder` (a keeper and a ball chaser; not a level).
@@ -60,6 +70,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 ```bash
 python3 sports/soccer_ssl/tests/test_division_a.py        # in the sim image (mujoco, numpy): Division A's rules
 python3 sports/soccer_ssl/tests/test_plugin.py            # the plugin (exploit tests)
+python3 sports/soccer_ssl/tests/test_engineer.py          # the Engineer track's low level
 PYTHON=python3.12 tools/check soccer_ssl --stages 1,2,3
 python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
 ```

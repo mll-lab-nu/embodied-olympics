@@ -19,8 +19,10 @@ The four groups of contract ②:
   actions      the skill API (skill_api.py, its single source): move / kick / dribble per robot (entity = robot
                number), the robot handler's substitute, and batch (several robots' commands at one boundary); every
                command is carried out at the control-step boundary where the core applies it (World.execute) and the
-               reply carries its immediate status; the low level is the robot's servo interface (move without a time or
-               an end velocity), declared because the framework requires one, without tasks
+               reply carries its immediate status (the Athlete track); the low level (the Engineer track,
+               lowlevel_api.py, its single source) is the robot's firmware interface: vel (body velocity in the robot's
+               frame) or wheels (four wheel speeds), kick, dribble, substitute, batch; no pose target, the base
+               follows the velocity at the real limits and stops when a command is not renewed in time
   referee      phase(): a goal, half time, full time before a shoot-out and every shoot-out kick end a unit (the world
                freezes for the reviews); tiebreaks(): goals -> shoot-out -> coin toss, the referee's own decision
   observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
@@ -52,6 +54,7 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 
 import numpy as np  # noqa: E402
 
+import lowlevel_api as LL  # noqa: E402
 import skill_api as K  # noqa: E402
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
@@ -78,23 +81,20 @@ POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
 
 # ---------------------------------------------------------------------------------------------- the schemas
-SINGLE = ("move", "kick", "dribble", "substitute")
+SINGLE = ("move", "kick", "dribble", "substitute")   # the high level's command types (the low level's: LL.CHANNEL)
+CHANNEL = {"move": "base", **LL.CHANNEL}               # a robot's independent channels (one command each per batch)
 
 
 def _schemas():
-    """the act schemas of both levels from the skill contract (skill_api.py) of the division in use."""
+    """the act schemas of both levels from their contracts (skill_api.py: high, Athlete; lowlevel_api.py: low,
+    Engineer) of the division in use."""
     global SUBST, BATCH, SCHEMA, LOW_SCHEMA
     SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
     BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
     SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
-    # the low level: the robot's servo interface (no timed or moving arrival: that planning is the skill)
-    LOW_SCHEMA = {
-        "move": {k: v for k, v in SCHEMA["move"].items() if k in ("x", "y", "theta")},
-        "kick": SCHEMA["kick"],
-        "dribble": SCHEMA["dribble"],
-        "substitute": SUBST,
-        "batch": BATCH,
-    }
+    # the low level: the robot's firmware interface (velocity, wheels, kicker, dribbler; no pose target)
+    LL.configure()
+    LOW_SCHEMA = LL.SCHEMA
 
 
 def division_of(fmt) -> str:
@@ -129,28 +129,30 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
     on_field(number) -> bool."""
     if not isinstance(body, dict):
         raise Refused("the action must be a JSON object")
+    single = [k for k in schema if k != "batch"]           # the level's command types
     if body.get("type") == "batch":
         if set(body) - {"type", "commands"}:
             raise Refused(f"unknown field(s) {sorted(set(body) - {'type', 'commands'})} for batch")
         cmds = body.get("commands")
-        if not isinstance(cmds, list) or not 1 <= len(cmds) <= K.BATCH_MAX:
-            raise Refused(f"batch: commands must be a list of 1 to {K.BATCH_MAX} commands")
+        bmax = int(schema["batch"]["commands"]["max_items"])
+        if not isinstance(cmds, list) or not 1 <= len(cmds) <= bmax:
+            raise Refused(f"batch: commands must be a list of 1 to {bmax} commands")
         out, seen = [], set()
         for c in cmds:
-            if not isinstance(c, dict) or c.get("type") not in SINGLE:
-                raise Refused(f"batch: each command is one of {list(SINGLE)}")
+            if not isinstance(c, dict) or c.get("type") not in single:
+                raise Refused(f"batch: each command is one of {single}")
             if "entity" not in c and len(robots) > 1:
                 raise Refused("batch: every command needs its entity (the robot's number)")
             one = check_act(schema, c, robots, on_field)
-            key = (one["entity"], one["type"])
+            key = (one["entity"], CHANNEL.get(one["type"], one["type"]))
             if key in seen:
-                raise Refused(f"batch: robot {one['entity']} has two {one['type']} commands")
+                raise Refused(f"batch: robot {one['entity']} has two {key[1]} commands")
             seen.add(key)
             out.append(one)
         return {"type": "batch", "commands": out}
-    if body.get("type") not in SINGLE:
-        raise Refused(f"unknown action type {body.get('type')!r}; one of {list(SINGLE) + ['batch']}")
-    cmd = check_command({k: v for k, v in schema.items() if k in SINGLE}, body)
+    if body.get("type") not in single:
+        raise Refused(f"unknown action type {body.get('type')!r}; one of {single + ['batch']}")
+    cmd = check_command({k: v for k, v in schema.items() if k in single}, body)
     ents = tuple(str(r) for r in robots)
     ent = cmd.get("entity") if "entity" in cmd else (ents[0] if len(ents) == 1 else None)
     if ent is None:
@@ -367,7 +369,7 @@ class SSLMatch(MatchBase):
         args = {k: v for k, v in cmd.items() if k not in ("type", "entity")}
         r = self.w.execute(team, int(cmd["entity"]), cmd["type"], args)
         out = {"robot": int(cmd["entity"]), "skill": cmd["type"], "status": r.get("status")}
-        for k in ("eta", "target", "wait_s", "reason"):
+        for k in ("eta", "target", "wait_s", "reason", "until", "vel_body", "slip_rad_s"):
             if k in r:
                 out[k] = r[k]
         return out
@@ -991,15 +993,26 @@ class SSLSport:
         team = m.team_of_seat(seat)
         # the Division B formats (previews) replace the Division A rule texts of sport.toml [spec]
         div_b = dict(DECL.get("spec_division_b") or {}) if m.division == "B" else {}
+        low = cfg.action_level == "low"
+        # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
+        level = dict(DECL.get("spec_low") or {}) if low else {}
+        contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
         return {
             **div_b,
+            **level,
             "team": team,
             "team_color": team,
             "your_robots": list(robots_of(seat)),
-            "skill_contract": K.describe(),
-            "act": "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
-            "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
-            + str(list(robots_of(seat))),
+            "action_level": "low" if low else "high",
+            **contract,
+            "act": (
+                "one command per robot: {'type': 'vel' | 'wheels' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', "
+                "...} or {'type': 'batch', 'commands': [...]} (several robots at one boundary, each at most one command "
+                "per channel: base (vel or wheels), kick, dribble, substitute); N = your robot's number "
+                if low else
+                "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
+                "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
+            ) + str(list(robots_of(seat))),
             "match": {
                 "format": cfg.format,
                 "division": m.division,
@@ -1148,13 +1161,16 @@ class SSLSport:
         return out
 
 
-def reference_match(format="match", level=None, seed=1, perception="truth", render=None, max_steps=None):
+def reference_match(format="match", level=None, seed=1, perception="truth", render=None, max_steps=None,
+                    action_level="high"):
     """tools/check stage 5 ([reference] match): one match of the sport's reference player (sport.toml [players]
     reference, line D's builtin_players) against the scripted team, through the platform's skills only, played as
     core/local.py plays a realtime match (every 5 control steps the seat acts on its view; reviews end at once).
     perception "camera": the player sees what a seat sees (the whitelisted observation and the camera images);
     "truth": the same player with World.truth_view of its team in its view's state (`truth`, which its perception
-    then uses instead of the images; never part of an agent's observation) and no images drawn.
+    then uses instead of the images; never part of an agent's observation) and no images drawn. action_level "low": the
+    Engineer track's oracle (the same player on the low level: builtin_players.LowLevel, its moves lowered to velocity
+    commands).
     -> {"won", "scores": [ours, theirs], "report": {"goals": [ours, all], "fouls": [ours, all], "cards": [ours, all],
     "refused": [refused acts, acts]}}."""
     from core.local import make_players
@@ -1168,13 +1184,13 @@ def reference_match(format="match", level=None, seed=1, perception="truth", rend
         seed=int(seed),
         first="A",
         level=level,
-        action_level="high",
+        action_level=action_level,
         sides=f.get("sides"),
     )
     plugin = os.path.join(HERE, "plugin.py")
     seat = cfg.seats[0]
     player = make_players(SPORT, cfg, {seat: DECL["players"]["reference"]}, plugin=plugin)[seat]
-    m, layer = SPORT.build(cfg), SPORT.action_layer("high")
+    m, layer = SPORT.build(cfg), SPORT.action_layer(action_level)
     draw = (perception == "camera") if render is None else bool(render)
     views = None
     if draw:
