@@ -1,10 +1,13 @@
-# basketball3x3 (low level)
+# basketball3x3 (Engineer track)
 
 FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`), one coding agent
-per robot (the `team` format: seats A1-A3 against B1-B3, teammates talk only through the core's team channel). Only the
-**low level** is published ("Agent as Robotics Engineer", docs/framework_zh.md §6.3): a player gets its robot's model,
-the joint interface with the real limits and a public toolkit, and develops the sport's skills itself. Its throw
-(`/app/output/skill/throw.py`) is also evaluated after the match.
+per robot (the `team` format: seats A1-A3 against B1-B3, teammates talk only through the core's team channel). One
+track is published, the **Engineer track** with **open robot control** (`[modes.low] official = "open"`, low-9): every
+joint of a player's robot, legs included, through the robot library's open-control arbiter with the real limits;
+FALCON's released walking policy is an optional walking service whose use is recorded; a public toolkit (the robot
+library itself, an IK library, a practice simulator). No skill is given. A throw of the player's own
+(`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
+separately, never scored.
 
 ## The robot and its control (B0: the real limits)
 
@@ -20,20 +23,28 @@ the joint interface with the real limits and a public toolkit, and develops the 
   (`bodies/selfcollision.py`, body.toml `[self_collision]`: arm x body, left x right arm, leg x leg, shin x foot), with
   this sport's hand boxes (`world.self_collision_plan`); recorded per robot (`World.summary()["self_collisions"]`), not
   penalised. An arm driven across the chest stops at the torso (1.8 mm deep; without the pairs 8.5 cm, pre-review S5).
-* **One limit / servo path**: every robot is driven only through the library's joint-group arbiter
-  (`bodies/control/arbiter.py`); every motor torque goes through `bodies/servo.py` `Actuators` (Unitree's motor
-  torque-speed curves, the URDF effort). The arbiter refuses plans outside the joint ranges, faster than the speed
-  limits (row to row and from the group's current target) or above the gain caps (`tests` E2).
-* **Walking and balance: FALCON** (Zhang et al., *FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation*, arXiv
-  2505.06776, L4DC 2026; github.com/LeCAR-Lab/FALCON, MIT): the released G1-29DoF policy, unchanged, run in numpy
-  (`seat/lib/falcon_policy.py`, the same file in the simulator and the seat). `falcon.py` makes it the owner "walk" of
-  the legs and the waist in the library's arbiter (only that: plans, holds, handovers and the output stage are the
-  library's). Additions over FALCON's deployment script, measured on the library's G1: a heading hold while walking
-  straight (gain 3: FALCON's 0.5 lets it drift 20° in 4 s), the history filled with the first frame after a start,
-  the walking command clipped to the intersection of the G1's real joystick range and FALCON's training range, and the
-  upper-body actor's part of the observed last action set to 0 (the arms track their own targets with no residual;
-  feeding its unapplied outputs back made a standing robot with its arms off the rest pose shuffle up to 2.5 m in 5 s,
-  with 0 it stays within 0.07 m).
+* **One limit / servo path, open control** (low-9): every robot is driven only through the robot library's
+  open-control arbiter (`bodies/control/opencontrol.py` OpenArbiter, unchanged; `world.RobotArbiter` adds only the
+  referee's two physical states: limp after a fall, the check ball's carry pose); every motor torque goes through
+  `bodies/servo.py` `Actuators` (Unitree's motor torque-speed curves, the URDF effort). A `joints` command's targets
+  are saturated at the joint ranges and at the speed limits from the previous step's target and counted (`tests`
+  E24); a plan is refused outside the joint ranges, faster than the speed limits (row to row and from the group's
+  current target) or above the gain caps (E2). Gains `capped` (the player's kp / kd within body.toml [lowlevel]
+  caps, else the platform's) and feed-forward torques allowed (`[modes.low] gains`, `feedforward`).
+* **Walking and balance: FALCON, optional** (Zhang et al., *FALCON: Learning Force-Adaptive Humanoid
+  Loco-Manipulation*, arXiv 2505.06776, L4DC 2026; github.com/LeCAR-Lab/FALCON, MIT): the released G1-29DoF policy
+  as the robot library runs it (`bodies/unitree_g1/falcon.py`, walker `falcon_legs`: the legs only, no wrist
+  residual; `[modes.low] walker`). It holds every robot standing after the referee's placement; a `walk` (or `joints`
+  with `walk`) gives it the legs at once, 29 joint targets take them back, and while the player has them it runs in
+  the shadow (its leg targets in the observation). Its use is recorded per robot over the match (`final_fields`
+  `walker_usage`, E25), not scored. low-8 ran the sport's own FALCON port (`falcon.py`, `seat/lib/falcon_policy.py`,
+  removed) on the legs and the waist, with a heading hold at gain 3 and the history filled with the first frame. The
+  library's starts from a zero observation history at every reset, which turned a robot placed in the carry pose
+  about 0.11 rad in its first second (0.19 rad in 4 s) and spoilt the check-ball throw (undefended check-ball shots,
+  seeds 1-12: 5/12, low-8 9/12; with the warm start 7/12): the sport warm-starts it at every referee placement (`world.RobotArbiter`,
+  `[modes.low] walker_warm_start`: its history filled with the placed robot's first frame, as if it had stood
+  there; 0.02 rad in 1 s). Walking straight it holds its heading less well than low-8's port (0.13-0.19 rad over 4 s
+  at 0.3-0.6 m/s against 0.01-0.03); its steady speed for a command is the same (0.47 m/s for 0.5).
 * **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
   for, but its fingers are not simulated: the library's G1 keeps its rubber hand (the 0.71 kg is not added) with a
   massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
@@ -67,25 +78,33 @@ the joint interface with the real limits and a public toolkit, and develops the 
   the hand reaches 0.12 m; whole-body plans that bend lower fall), so a loose ball below 0.40 m for 1 s is a held
   ball, the defence's.
 
-## The low-level interface (per robot)
+## The joint interface (per robot)
 
-`walk {v, waist}` (FALCON) | `plan {groups, q, qd, tau, kp, kd, grip}` (rows of joint targets at 100 Hz, hand events at
-1 ms) | `release {group}` | `grip {left, right}`; observation: the robot's own state (exact pose, IMU, joints with
-targets and torques, owners of the joint groups, palms, hands, its dribble), the referee, the team's events, the head camera
-(480 x 360, 58° vertical, the D435i stand-in). /spec carries every number (`robot`: `seat/lib/g1_spec.json`).
+`joints {q, walk, qd, tau, kp, kd, grip}` (OpenArbiter.command: 29 targets or the 17 of the waist and arms, one row or
+up to 300, saturated and counted) | `walk {v}` (FALCON, optional) | `plan {groups, q, qd, tau, kp, kd, grip}` (rows of
+joint targets at 100 Hz, refused beyond the limits) | `release {group}` | `grip {left, right}`; hand events at 1 ms in
+a joints command or a plan; observation: the robot's own state (exact pose, IMU, joints with targets and torques,
+owners of the joint groups, the plan in force, the walker and its shadow leg targets, the joints saturated this step,
+palms, hands, its dribble), the referee, the team's events, the head camera (480 x 360, 58° vertical, the D435i
+stand-in). /spec carries every number (`robot`: `seat/lib/g1_spec.json`; `open_control`: OpenArbiter.spec()).
+The match record: `walker_usage` and `saturation` per robot (final_fields).
 
 ## The toolkit (`seat/toolkit.toml`, shipped to `/opt/ro`)
 
-`g1_robot_only.xml` (the match's robot alone: `toolkit_build.py`; its collision meshes in `meshes/`, the match's
-self-collision pairs, no visual meshes), `g1_spec.json` (the interface's numbers), `falcon_policy.py` + weights,
-`kinematics.py` (the library's IK library, unchanged: it keeps the arms out of the body when the model has
-self-collision pairs) and `g1_practice.py`, a practice simulator built only from these files: the same commands executed
-by the same rules; with one robot it reproduces the match's robot to 1e-15 (`tests` E9). `Practice.sync(state)` sets it
-to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause, FALCON's MIT and its notice.
+Toolkit 2.0.0 (low-9): `g1_robot_only.xml` (the match's robot alone: `toolkit_build.py`; its collision meshes in
+`meshes/`, the match's self-collision pairs, no visual meshes), `g1_spec.json` (the interface's numbers, with
+`open_control`), the robot library itself under `/opt/ro/bodies` (the package, the servo path, the arbiter and
+OpenArbiter, the G1's body, declaration, model and meshes, FALCON's code, weights and MIT licence), `kinematics.py` (the
+library's IK library, unchanged: it keeps the arms out of the body when the model has self-collision pairs) and
+`g1_practice.py`, a practice simulator of the robot alone with the ball and this sport's hands, executed by the
+library's own code (the rig, OpenArbiter, FALCON): with one robot it reproduces the match's robot to floating-point
+precision (`tests` E9: the same release and pelvis, also with the legs on the player's joints). `Practice.sync(state)`
+sets it to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause.
 
-## The skill: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
+## The optional diagnostic: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
 
-A shot and a pass are both throws. Measured: the ball's velocity at the release (speed within 0.10 m/s + 2 %,
+Optional and never scored (open control): if the player's final `/app/output/skill/` holds `throw.py`, it is evaluated
+after the match and reported separately. A shot and a pass are both throws. Measured: the ball's velocity at the release (speed within 0.10 m/s + 2 %,
 elevation and azimuth within 2°) and where it leaves the hand (within 0.05 m of the release point the reference
 strategy aims from: 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading, 0.64 +
 0.0032 x elevation m above the floor; `skill_api.RELEASE_POINT` = `builtin_players.RELEASE`), released within 2.5 s, no
@@ -95,13 +114,17 @@ process per robot, step() every 0.1 s, the team-program tick, where the API test
 itself from `state["t"]`, never by counting calls; against our reference team), `make-cases`.
 
 * **Reference** (`lowlevel/reference/`, also the platform's implementation): an underhand swing of the right arm. Aim
-  with FALCON's waist; a wind-up plan that holds the legs (FALCON is out of the loop from here) and turns the waist by
-  the last aim correction; the swing at shoulder speed w with the hand opening at the requested elevation; the legs
-  back to FALCON 0.1 s after the release. Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9
-  waist angles x 30 shoulder speeds, twice: 0.2 s after the robot is placed, and after it stood 3 s; a settled G1
-  sits about 2 cm lower with the waist leaning forward, and the same swing leaves 2-3 % slower, 3° higher), then
-  refined per request by rehearsals in the practice simulator synced to the robot's state (at most five). Random requests over the contract's ranges in the match world: 36/40 within the
-  tolerances (the 4 misses: requests the calibration does not reach, which the skill declines; no fall).
+  with a plan of the waist (low-9; FALCON's waist command in low-8) while FALCON stands on the legs; a wind-up plan
+  that holds the legs (FALCON is out of the loop from here) and turns the waist by the last aim correction; the swing
+  at shoulder speed w with the hand opening at the requested elevation; the legs back to FALCON 0.1 s after the
+  release (at once: open control has no blend); the reference player turns the waist back to straight afterwards.
+  Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9 waist angles x 30 shoulder speeds, twice:
+  0.2 s after the robot is placed, and after it stood 3 s; recalibrated for low-9 on the open-control path with the
+  warm-started walker: no fall in the swings, 64-68 slips, where low-8's fresh table had 53 falls), then refined per
+  request by rehearsals in the practice simulator synced to the robot's state (at most five). Hidden API requests
+  (low-9, 12): the table alone 7/12 within the tolerances, the rehearsed throw 5/6; the misses are mostly the release
+  point (0.051-0.060 m from the contract's point, measured on low-8's throw; 0.05 m allowed). low-8's table on the
+  low-9 path: 1/6 (azimuth +1.5 to +6.9°).
 * **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
   hand opened when it gets there: no swing.
 * **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`): an upper-bound shooter (the true ring position, our
@@ -122,13 +145,18 @@ check ball's placement, `GRID_SETTLED_B64` for any other). After the other
 team scores, robot 1 goes under the ring with its hands where the ball falls out of the net, its mates beyond the arc.
 On defence it presses: every robot steps to the other team's held ball it sees at 0.5 m/s, arms forward and hands
 closed (the ball not seen: spots between the ring and the arc). A loose ball within 2.5 m: walk to it with both hands
-forward and closed. No passes.
+forward and closed. No passes. Its commands are the same joint-level actions any program can send (`walk`, `plan`
+with hand events, `grip`; low-9: the throw's aim by a plan of the waist, at least 0.21 m/s while short of a spot, the
+waist turned back to straight after a throw); it uses FALCON for walking and standing (recorded in `walker_usage`).
 
 ## Known issues
 
-* **Frozen** (2026-10-16, revision `basketball3x3-low-8+core-0.2`, 20 hidden seeds in the cell `team`): the court,
-  the ring and the walking policy as they are (the owner's decisions of 2026-10-15); no high level (screening report:
-  docs/screening/basketball3x3.md).
+* **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
+  screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
+  interface (open control, the library's walker) and has not been screened again.
+* **The library's FALCON after a placement** (low-9): the robot library's walker starts from a zero observation
+  history at every reset (FALCON's deployment script does); the sport works around it with its warm start (above)
+  until the library offers one (the maintainers).
 * **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
   4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
   s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,
@@ -138,7 +166,5 @@ forward and closed. No passes.
   check ball usually gets the next one too; paired matches (both first orders) cancel it. Accepted by the owner
   (2026-10-14).
 * **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
-* **The practice simulator writes its own robot model's actuators** (`tools/ci/check-robot-limits.py` warns): it is
-  the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).

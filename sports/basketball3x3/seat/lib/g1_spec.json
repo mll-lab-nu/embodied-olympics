@@ -438,7 +438,7 @@
    1.0,
    1.0
   ],
-  "law": "a held group (owner hold): tau = kp (q_target - q) - kd qd + the gravity and Coriolis torques of the robot's model (qfrc_bias); the legs are never held by the robot in a match (FALCON or your plan)"
+  "law": "a held group (owner hold: the waist and the arms until you command them, the check ball's carry pose): tau = kp (q_target - q) - kd qd + the gravity and Coriolis torques of the robot's model (qfrc_bias); the legs are FALCON's or yours (a fallen robot's joints are limp: no stiffness)"
  },
  "plan": {
   "row_dt_s": 0.01,
@@ -508,7 +508,523 @@
   ],
   "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless every row is inside the joint ranges, consecutive rows differ by at most the speed limit x 10 ms, the first row is within that of the group's current target (or, for a group taken from FALCON or a hold, of where its joints are), tau_row within the torque limits and the gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row (same gains)"
  },
- "falcon": {
+ "open_control": {
+  "joints": [
+   "left_hip_pitch_joint",
+   "left_hip_roll_joint",
+   "left_hip_yaw_joint",
+   "left_knee_joint",
+   "left_ankle_pitch_joint",
+   "left_ankle_roll_joint",
+   "right_hip_pitch_joint",
+   "right_hip_roll_joint",
+   "right_hip_yaw_joint",
+   "right_knee_joint",
+   "right_ankle_pitch_joint",
+   "right_ankle_roll_joint",
+   "waist_yaw_joint",
+   "waist_roll_joint",
+   "waist_pitch_joint",
+   "left_shoulder_pitch_joint",
+   "left_shoulder_roll_joint",
+   "left_shoulder_yaw_joint",
+   "left_elbow_joint",
+   "left_wrist_roll_joint",
+   "left_wrist_pitch_joint",
+   "left_wrist_yaw_joint",
+   "right_shoulder_pitch_joint",
+   "right_shoulder_roll_joint",
+   "right_shoulder_yaw_joint",
+   "right_elbow_joint",
+   "right_wrist_roll_joint",
+   "right_wrist_pitch_joint",
+   "right_wrist_yaw_joint"
+  ],
+  "groups": {
+   "legs": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "waist": [
+    12,
+    13,
+    14
+   ],
+   "arms": [
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28
+   ]
+  },
+  "control_dt_s": 0.01,
+  "physics_dt_s": 0.001,
+  "max_rows": 300,
+  "range_rad": [
+   [
+    -2.5307,
+    2.8798
+   ],
+   [
+    -0.5236,
+    2.9671
+   ],
+   [
+    -2.7576,
+    2.7576
+   ],
+   [
+    -0.087267,
+    2.8798
+   ],
+   [
+    -0.87267,
+    0.5236
+   ],
+   [
+    -0.2618,
+    0.2618
+   ],
+   [
+    -2.5307,
+    2.8798
+   ],
+   [
+    -2.9671,
+    0.5236
+   ],
+   [
+    -2.7576,
+    2.7576
+   ],
+   [
+    -0.087267,
+    2.8798
+   ],
+   [
+    -0.87267,
+    0.5236
+   ],
+   [
+    -0.2618,
+    0.2618
+   ],
+   [
+    -2.618,
+    2.618
+   ],
+   [
+    -0.52,
+    0.52
+   ],
+   [
+    -0.52,
+    0.52
+   ],
+   [
+    -3.0892,
+    2.6704
+   ],
+   [
+    -1.5882,
+    2.2515
+   ],
+   [
+    -2.618,
+    2.618
+   ],
+   [
+    -1.0472,
+    2.0944
+   ],
+   [
+    -1.97222,
+    1.97222
+   ],
+   [
+    -1.61443,
+    1.61443
+   ],
+   [
+    -1.61443,
+    1.61443
+   ],
+   [
+    -3.0892,
+    2.6704
+   ],
+   [
+    -2.2515,
+    1.5882
+   ],
+   [
+    -2.618,
+    2.618
+   ],
+   [
+    -1.0472,
+    2.0944
+   ],
+   [
+    -1.97222,
+    1.97222
+   ],
+   [
+    -1.61443,
+    1.61443
+   ],
+   [
+    -1.61443,
+    1.61443
+   ]
+  ],
+  "speed_rad_s": [
+   32.0,
+   20.0,
+   32.0,
+   20.0,
+   37.0,
+   37.0,
+   32.0,
+   20.0,
+   32.0,
+   20.0,
+   37.0,
+   37.0,
+   32.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   22.0,
+   22.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   37.0,
+   22.0,
+   22.0
+  ],
+  "effort_nm": [
+   88.0,
+   139.0,
+   88.0,
+   139.0,
+   50.0,
+   50.0,
+   88.0,
+   139.0,
+   88.0,
+   139.0,
+   50.0,
+   50.0,
+   88.0,
+   50.0,
+   50.0,
+   25.0,
+   25.0,
+   25.0,
+   25.0,
+   25.0,
+   5.0,
+   5.0,
+   25.0,
+   25.0,
+   25.0,
+   25.0,
+   25.0,
+   5.0,
+   5.0
+  ],
+  "pd": {
+   "law": "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff, 1 kHz, targets held over the 10 ms step",
+   "gains": "capped",
+   "kp": [
+    100.0,
+    100.0,
+    100.0,
+    150.0,
+    40.0,
+    40.0,
+    100.0,
+    100.0,
+    100.0,
+    150.0,
+    40.0,
+    40.0,
+    400.0,
+    400.0,
+    400.0,
+    300.0,
+    300.0,
+    300.0,
+    300.0,
+    100.0,
+    60.0,
+    60.0,
+    300.0,
+    300.0,
+    300.0,
+    300.0,
+    100.0,
+    60.0,
+    60.0
+   ],
+   "kd": [
+    2.0,
+    2.0,
+    2.0,
+    4.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    4.0,
+    2.0,
+    2.0,
+    10.0,
+    10.0,
+    10.0,
+    6.0,
+    6.0,
+    6.0,
+    6.0,
+    2.0,
+    1.0,
+    1.0,
+    6.0,
+    6.0,
+    6.0,
+    6.0,
+    2.0,
+    1.0,
+    1.0
+   ],
+   "kp_max": [
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    500.0,
+    500.0,
+    500.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0,
+    400.0
+   ],
+   "kd_max": [
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    15.0,
+    15.0,
+    15.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0
+   ],
+   "feedforward": true,
+   "gravity_compensation": "none on the agent's joints"
+  },
+  "walker": "falcon_legs",
+  "limits_rule": "targets saturated at the ranges and speed limits (from the previous step's target), qd at the speed limits, tau at the effort; malformed commands refused",
+  "motor_curves": {
+   "X1": [
+    22.63,
+    14.5,
+    22.63,
+    14.5,
+    30.86,
+    30.86,
+    22.63,
+    14.5,
+    22.63,
+    14.5,
+    30.86,
+    30.86,
+    22.63,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    15.3,
+    15.3,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    30.86,
+    15.3,
+    15.3
+   ],
+   "X2": [
+    35.52,
+    22.7,
+    35.52,
+    22.7,
+    40.13,
+    40.13,
+    35.52,
+    22.7,
+    35.52,
+    22.7,
+    40.13,
+    40.13,
+    35.52,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    24.76,
+    24.76,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    40.13,
+    24.76,
+    24.76
+   ],
+   "Y1": [
+    71.0,
+    111.0,
+    71.0,
+    111.0,
+    49.6,
+    49.6,
+    71.0,
+    111.0,
+    71.0,
+    111.0,
+    49.6,
+    49.6,
+    71.0,
+    49.6,
+    49.6,
+    24.8,
+    24.8,
+    24.8,
+    24.8,
+    24.8,
+    4.8,
+    4.8,
+    24.8,
+    24.8,
+    24.8,
+    24.8,
+    24.8,
+    4.8,
+    4.8
+   ],
+   "Y2": [
+    83.3,
+    131.0,
+    83.3,
+    131.0,
+    63.8,
+    63.8,
+    83.3,
+    131.0,
+    83.3,
+    131.0,
+    63.8,
+    63.8,
+    83.3,
+    63.8,
+    63.8,
+    31.9,
+    31.9,
+    31.9,
+    31.9,
+    31.9,
+    8.6,
+    8.6,
+    31.9,
+    31.9,
+    31.9,
+    31.9,
+    31.9,
+    8.6,
+    8.6
+   ]
+  },
+  "gains": "capped",
+  "feedforward": true,
+  "walker_warm_start": true
+ },
+ "walker": {
+  "name": "falcon_legs",
+  "policy": "FALCON's released G1 policy, the robot library's port (bodies/unitree_g1/falcon.py, body.toml [walk.falcon]); on the legs only, optional",
   "kp": [
    100.0,
    100.0,
@@ -521,24 +1037,7 @@
    100.0,
    200.0,
    20.0,
-   20.0,
-   300.0,
-   300.0,
-   300.0,
-   90.0,
-   60.0,
-   20.0,
-   60.0,
-   4.0,
-   4.0,
-   4.0,
-   90.0,
-   60.0,
-   20.0,
-   60.0,
-   4.0,
-   4.0,
-   4.0
+   20.0
   ],
   "kd": [
    2.5,
@@ -552,24 +1051,7 @@
    2.5,
    5.0,
    0.2,
-   0.1,
-   5.0,
-   5.0,
-   5.0,
-   2.0,
-   1.0,
-   0.4,
-   1.0,
-   0.2,
-   0.2,
-   0.2,
-   2.0,
-   1.0,
-   0.4,
-   1.0,
-   0.2,
-   0.2,
-   0.2
+   0.1
   ],
   "default": [
    -0.1,
@@ -614,26 +1096,15 @@
    2.0,
    4.0
   ],
-  "trained": [
-   [
-    -0.8,
-    1.0
-   ],
-   [
-    -0.5,
-    0.5
-   ],
-   [
-    -1.0,
-    1.0
-   ]
-  ],
-  "waist_max": [
+  "trained_max": [
    1.0,
-   0.0,
-   0.0
+   1.0,
+   1.0
   ],
-  "heading_k": 3.0
+  "speed_min_m_s": 0.2,
+  "turn_min_rad_s": 0.2,
+  "heading_gain": 0.5,
+  "base_height_m": 0.75
  },
  "physics": {
   "timestep_s": 0.001,

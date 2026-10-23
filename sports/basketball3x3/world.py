@@ -1,19 +1,24 @@
-"""The basketball3x3 world (low level): six Unitree G1 of the robot library (bodies/unitree_g1, 3 v 3) on the scaled
-FIBA 3x3 half court (court.py), one ball, the referee.
+"""The basketball3x3 world (Engineer track: open joint-level control): six Unitree G1 of the robot library
+(bodies/unitree_g1, 3 v 3) on the scaled FIBA 3x3 half court (court.py), one ball, the referee.
 
-Every robot is driven only through the library's joint-group arbiter (bodies/control/arbiter.py) with FALCON as its
-walking tool (falcon.py): the player's low-level commands are walking commands (FALCON), plans of joint targets for
-the legs / waist / arms (the arbiter's plan interface: the real joint ranges and speed limits, gain caps), releases
-of a group, and the hands (the Dex3-1 grip, D18). Every motor torque goes through the library's output stage
-(bodies/servo.py: Unitree's motor torque-speed curves and the URDF effort). There are no arm skills: a throw, a
-dribble, a catch, a pickup are the player's own joint trajectories; the ball, the hoop, the floor, the hands and every
-contact are MuJoCo physics.
+Every robot is driven only through the robot library's open-control arbiter (bodies/control/opencontrol.py
+OpenArbiter, through RobotArbiter below: the library's control logic unchanged, plus the referee's two physical states):
+every one of its 29 joints is the player's, legs included; FALCON's released walking policy (the library's, on the
+legs only: rig walker [modes.low] walker) is an optional walking service whose use is recorded (walker_usage). The
+player's commands: joints (OpenArbiter.command: all 29 targets take the legs from the walker, 17 = the waist and the
+arms; rows, one per 10 ms control step; saturated at the joint ranges and speed limits and counted, not refused;
+optional walk, qd, tau, kp, kd), walk (the walking service: the legs to FALCON at once), plan (the arbiter's checked
+rows for some of legs / waist / arms, refused beyond the real limits), release of a group, and the hands (the Dex3-1
+grip, D18; a joints command or a plan may carry the hands' events at 1 ms resolution). Every motor torque goes through
+the library's output stage (bodies/servo.py: Unitree's motor torque-speed curves and the URDF effort). There are no
+skills: a throw, a dribble, a catch, a pickup, a gait are the player's own joint trajectories (or FALCON's walk); the
+ball, the hoop, the floor, the hands and every contact are MuJoCo physics.
 
-One world step (CONTROL_DT = 20 ms) = 2 control steps of the arbiter (10 ms: one plan row each) x 10 physics steps of
+One world step (CONTROL_DT = 20 ms) = 2 control steps of the arbiter (10 ms: one row each) x 10 physics steps of
 1 ms. Commands take effect at a world step. Per physics step: every robot's PD (the arbiter), the hands' scheduled
-grip events (a plan's `grip` list, 1 ms resolution), the ball's drag / Magnus / rolling force, mj_step, the
-made-basket test, contacts, catches (a closed hand reaching a slow enough ball) and slips (the ball pulled out of a
-hand by more than the hand's grip force). After the step: falls, the referee.
+grip events (a plan's or a joints command's `grip` list, 1 ms resolution), the ball's drag / Magnus / rolling force,
+mj_step, the made-basket test, contacts, catches (a closed hand reaching a slow enough ball) and slips (the ball pulled
+out of a hand by more than the hand's grip force). After the step: falls, the referee.
 
 The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): field goals 1 point inside the arc, 2 outside
 (the shooter's pelvis at the release); after a made basket play goes on (FIBA Art. 9.1, the live ball): the ball
@@ -32,7 +37,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import tomllib
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -40,7 +48,8 @@ import numpy as np
 import court as C
 from bodies import load_body
 from bodies import selfcollision as SC
-from falcon import FP, FalconArbiter
+from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import SAT_KINDS, OpenArbiter, walker_usage
 
 TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
@@ -144,6 +153,83 @@ GROUPS = ("legs", "waist", "arms")
 GRIP_STATES = ("open", "close")
 
 B = load_body("unitree_g1")
+
+# the open control's settings (sport.toml [modes.low]: walker, gains, feedforward; switchable there)
+_LOW = tomllib.loads((Path(__file__).resolve().parent / "sport.toml").read_text())["modes"]["low"]
+WALKER = _LOW.get("walker", "falcon_legs")  # the optional walking service: FALCON on the legs only (the library's)
+GAINS = _LOW.get("gains", "capped")  # "capped": the player's kp / kd within body.toml [lowlevel]; "fixed": the platform's
+FEEDFORWARD = bool(_LOW.get("feedforward", True))  # feed-forward torques (Unitree's LowCmd tau) allowed
+WARM_START = bool(_LOW.get("walker_warm_start", True))  # the walker's observation history filled at a placement
+LIMP_KD = 2.0  # a fallen robot's joints: no stiffness, this damping (N m s / rad)
+N_JOINTS = 29  # the G1's actuated joints (the arbiter's order: legs 12, waist 3, arms 14)
+
+
+class RobotArbiter(OpenArbiter):
+    """The library's open-control arbiter (bodies/control/opencontrol.py, its control logic unchanged) with the
+    referee's physical states of this sport: limp (a fallen robot, D20), hold_arms (the check ball's carry pose, placed
+    by the referee) and the walker's warm start after a placement.
+
+    Warm start ([modes.low] walker_warm_start): the referee's placement is a teleport, after which the library's
+    walker starts from a zero observation history (as FALCON's deployment script boots), and that transient turns a
+    standing robot by about 0.1 rad in its first second (0.19 rad in 4 s in the carry pose; 2026-10-22). With the warm
+    start the walker's first step after a reset fills its history with that step's observation frame (the robot
+    standing there, as if it had stood there all along: low-8's own FALCON port did the same): 0.02 rad in 1 s. Only at a
+    reset: the walker keeps its own history when it takes the legs back from the player (it runs in the shadow)."""
+
+    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START):
+        self.warm_start = bool(warm_start)
+        self._warm = False
+        super().__init__(rig, gains=gains, feedforward=feedforward)
+
+    def reset(self, d, legs="walk"):
+        super().reset(d, legs)
+        self._warm = self.warm_start
+
+    def _walk_targets(self, d):
+        if self._warm and self.k_walk % 2 == 0:  # the walker's first policy step after the reset
+            self._warm = False
+            pol, rig, G = self.rig.policy, self.rig, self.GROUPS
+            if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):  # FALCON (bodies/unitree_g1/falcon.py)
+                j, v = rig.fqadr, rig.fvadr
+                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                                 self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
+                pol.history = np.tile(f, pol.history_len)
+        super()._walk_targets(d)
+
+    def limp(self, d):
+        """A fallen robot: every joint at zero stiffness and light damping, held by the body (owner hold: neither the
+        player's nor the walker's), the walker's command zeroed; the referee stands it up (place) GETUP_S later."""
+        q = d.qpos[self.qadr].copy()
+        self.plans.clear()
+        self.q_a[:] = self.q_b[:] = q
+        self.qd_des[:] = 0.0
+        self.kp[:], self.kd[:] = 0.0, LIMP_KD
+        self.ff[:] = 0.0
+        self.bias_mask[:] = False
+        self.cmd_req = np.zeros(3)
+        self.ho = self.settle = self.kicker = None
+        for g in self.GROUPS:
+            self._set_owner(g, "hold", "fallen")
+
+    def hold_arms(self, d, q):
+        """The arms held (owner hold, the body's servo gains with gravity compensation) at q (14 values)."""
+        ix = self.GROUPS["arms"]
+        self.plans.pop("arms", None)
+        self.q_a[ix] = self.q_b[ix] = np.asarray(q, float)
+        self.kp[ix], self.kd[ix] = self.servo_kp[ix], self.servo_kd[ix]
+        self.bias_mask[ix] = True
+        self.ff[ix] = 0.0
+        self.qd_des[ix] = 0.0
+        self._set_owner("arms", "hold", "placed")
+
+    def stepping(self) -> bool:
+        """The walker has the legs and its command makes it step (the walker's own rule: FALCON stands below 0.2 m/s
+        and, with no speed, below 0.2 rad/s; body.toml [walk.falcon])."""
+        if self.owner["legs"] != "walk":
+            return False
+        pol = self.rig.policy
+        c = pol.command(self.cmd_req) if hasattr(pol, "command") else self.cmd_req
+        return bool(np.any(np.asarray(c) != 0.0))
 
 
 def wrap(a):
@@ -291,7 +377,7 @@ class World:
         contact_bits(m, self.robots)
         self.d = mujoco.MjData(m)
         self.idx = {r: i for i, r in enumerate(self.robots)}
-        self.rigs = [B.rig(m, f"{r}_", hand=None) for r in self.robots]
+        self.rigs = [B.rig(m, f"{r}_", hand=None, walker=WALKER) for r in self.robots]
         bj = m.joint("ball")
         self.bq, self.bv = int(m.jnt_qposadr[bj.id]), int(m.jnt_dofadr[bj.id])
         self.bb, self.bg = m.body("ball").id, m.geom("ball").id
@@ -380,6 +466,11 @@ class World:
         self.ot_start = None
         mujoco.mj_resetData(self.m, self.d)
         self.arbs = [None] * len(self.robots)
+        self.owner_logs = [[] for _ in self.robots]  # each robot's owner log before each placement (the arbiter's
+        # restarts at every reset): the whole match's, for walker_usage
+        self.sat_total = np.zeros((len(self.robots), len(SAT_KINDS), N_JOINTS), dtype=np.int64)  # the match's
+        # saturations before the current placement (per kind and joint; the arbiter's own count restarts at a reset)
+        self.sat_step = [set() for _ in self.robots]  # the joints saturated in the current world step
         for i, r in enumerate(self.robots):
             self.place(r, 2.0 + 0.6 * i, 3.0, 0.0, fresh=True)
         if self.game:
@@ -388,13 +479,18 @@ class World:
         mujoco.mj_forward(self.m, self.d)
 
     def place(self, name, x, y, yaw, fresh=False):
-        """Robot `name` standing at (x, y) facing yaw: the arms at rest, FALCON fresh on the legs and the waist."""
+        """Robot `name` standing at (x, y) facing yaw: the arms at rest, FALCON fresh on the legs (the walker holds it
+        standing until its player commands the legs), the waist and the arms held by the body."""
         i = self.idx[name]
         rig = self.rigs[i]
         rig.place(self.d, rig.rest, pos=(x, y, 0.793), yaw=yaw)
         mujoco.mj_kinematics(self.m, self.d)
         if fresh or self.arbs[i] is None:
-            self.arbs[i] = FalconArbiter(rig)
+            self.arbs[i] = RobotArbiter(rig, gains=GAINS, feedforward=FEEDFORWARD)
+        else:
+            a = self.arbs[i]
+            self.owner_logs[i] += a.owner_log
+            self.sat_total[i] += a.sat_counts
         self.arbs[i].reset(self.d)
         self.hands[i] = False
         self.grip_events[name] = []
@@ -684,8 +780,8 @@ class World:
 
     # ------------------------------------------------------------------ commands
     def command(self, name, cmd) -> dict:
-        """A robot's low-level command, taking effect at this world step. Returns {} or {"refused": reason} (a plan
-        the arbiter refuses: its checks are the real limits)."""
+        """A robot's joint-level command, taking effect at this world step. Returns {} or {"refused": reason} (a plan
+        the arbiter refuses: its checks are the real limits; a malformed joints command; nothing changes then)."""
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         self.acts.append((self.k, name, cmd))
@@ -704,19 +800,16 @@ class World:
         arb, d = self.arbs[i], self.d
         why = None
         if t == "walk":
-            why = arb.walk(d, cmd["v"], cmd.get("waist"))
+            why = arb.walk(d, cmd["v"])
+        elif t == "joints":  # open control: the library's OpenArbiter.command, unchanged (saturated, counted)
+            why = arb.command(d, **{k: cmd.get(k) for k in ("q", "walk", "qd", "tau", "kp", "kd")})
+            if why is None:
+                self._schedule_grip(name, cmd.get("grip"))
         elif t == "plan":
             groups = list(cmd["groups"])
             why = arb.plan(d, groups, cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
             if why is None:
-                n0 = self.n
-                self.grip_events[name] = [e for e in self.grip_events[name] if e[0] < n0]
-                for tt, hand, state in cmd.get("grip") or []:
-                    for h in (0, 1) if hand == "both" else ((0,) if hand == "left" else (1,)):
-                        late = 0.0 if state == "close" else self._open_delay(name)
-                        at = n0 + int(round((float(tt) + late) / PHYS_DT))
-                        self.grip_events[name].append((at, h, state == "close"))
-                self.grip_events[name].sort()
+                self._schedule_grip(name, cmd.get("grip"))
         elif t == "release":
             why = arb.release(d, cmd["group"])
         elif t == "grip":
@@ -736,6 +829,20 @@ class World:
             self.event("refused", robot=name, cmd=t, why=why)
             return {"refused": why}
         return {}
+
+    def _schedule_grip(self, name, events):
+        """A joints command's or a plan's hand events [[t_s, hand, state], ...] from now (1 ms resolution): they replace
+        the hand events still to come; an opening lets go its latency later (D18)."""
+        if events is None:
+            return
+        n0 = self.n
+        self.grip_events[name] = [e for e in self.grip_events[name] if e[0] < n0]
+        for tt, hand, state in events:
+            for h in (0, 1) if hand == "both" else ((0,) if hand == "left" else (1,)):
+                late = 0.0 if state == "close" else self._open_delay(name)
+                at = n0 + int(round((float(tt) + late) / PHYS_DT))
+                self.grip_events[name].append((at, h, state == "close"))
+        self.grip_events[name].sort()
 
     # ------------------------------------------------------------------ physics
     def _ball_forces(self):
@@ -770,9 +877,13 @@ class World:
         xy0 = [self.xy(i) for i in range(nr)]
         bg, fl = self.bg, self.floor
         sub = B.substeps
+        for i in range(nr):
+            self.sat_step[i] = set()
         for _ in range(ARB_STEPS):
-            for a in self.arbs:
+            for i, a in enumerate(self.arbs):
                 a.begin_step(d)
+                if a.saturated:
+                    self.sat_step[i].update(j for j, _ in a.saturated)
             for j in range(1, sub + 1):
                 for a in self.arbs:
                     a.apply(d, j)
@@ -1047,10 +1158,9 @@ class World:
             return self._finish("coin_toss", winner=coin)
 
     def _walking(self, i):
-        """Robot i's walking command is non-zero (FALCON walks: some axis at least its deadband) and FALCON has the
-        legs (D19's dribble)."""
-        arb = self.arbs[i]
-        return arb.owner.get("legs") == "walk" and bool((np.abs(arb.cmd_req) >= FP.DEADBAND).any())
+        """Robot i walks by the walker (D19's dribble): FALCON has the legs and its command makes it step (a robot
+        walking by its own joint commands dribbles by the pelvis's displacement, DRIBBLE_START_M)."""
+        return self.arbs[i].stepping()
 
     def _hand_inbound(self):
         """After a made basket nobody took the ball within TAKE_S, or it died on the floor (D22): the referee hands it
@@ -1173,9 +1283,26 @@ class World:
             self_collisions={r: self.rigs[i].self_collisions() for i, r in enumerate(self.robots)},
         )
 
+    def walker_usage(self, i) -> dict:
+        """Robot i's use of the walking service over the whole match (opencontrol.walker_usage on its owner logs of
+        every placement: the arbiter's own log restarts at each reset): control steps with the legs per owner (walk:
+        FALCON; plan: the player; hold: the body, a fallen robot), FALCON's share, used, the legs' owner switches."""
+        log = SimpleNamespace(owner_log=self.owner_logs[i] + self.arbs[i].owner_log)
+        log.switches = lambda: Arbiter.switches(log)
+        return walker_usage(log)
+
+    def saturation(self, i) -> dict:
+        """Robot i's saturated targets over the whole match (OpenArbiter: a joints command's rows clipped at the
+        ranges and speed limits, qd at the speed limits, tau at the effort): per kind, the control steps per joint."""
+        arb = self.arbs[i]
+        c = self.sat_total[i] + arb.sat_counts
+        return {k: {arb.JOINTS[j]: int(row[j]) for j in np.flatnonzero(row)} for k, row in zip(SAT_KINDS, c)}
+
     def self_state(self, name):
         """What a robot knows about itself: its joints and IMU (the G1's LowState), its exact pose (D-localisation),
-        its hands, who controls each joint group, the plan in force."""
+        its hands, who controls each joint group, the plan in force, the walking service (its command, whether it
+        has the legs, its latest leg targets: computed in the shadow while the player has them) and the joints whose
+        targets were saturated in the last world step. Nothing of the ball (but its own hold) or of other robots."""
         i = self.idx[name]
         d, rig, arb = self.d, self.rigs[i], self.arbs[i]
         qa = rig.fqadr
@@ -1207,9 +1334,9 @@ class World:
             ),
             owners=dict(arb.owner),
             plans=plans,
-            walk=dict(
-                command=R3(arb.cmd), requested=R3(arb.cmd_req), waist=R3(arb.waist_cmd), settling=arb.settle is not None
-            ),
+            walk=dict(command=R3(arb.cmd), requested=R3(arb.cmd_req)),
+            walker=dict(name=WALKER, active=arb.owner["legs"] == "walk", targets=R4(arb.walker_q)),
+            saturated=sorted(self.sat_step[i], key=arb.JOINTS.index),
             palms=dict(left=R3(d.site_xpos[self.palm[i, 0]]), right=R3(d.site_xpos[self.palm[i, 1]])),
             pelvis_height=round(self.height(i), 4),
             fallen=f is not None,
