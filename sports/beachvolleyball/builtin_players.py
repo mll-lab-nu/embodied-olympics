@@ -995,7 +995,7 @@ def yellow(img):
 
 
 SOCK_LENGTH, SOCK_STRIPES, SOCK_R, SOCK_TAPER, POLE_R = 1.8, 5, 0.18, 0.45, 0.05   # /spec windsocks
-NET_HALF, NET_LOW, NET_HIGH = 4.25, 1.22, 2.26                                      # /spec net (and a margin)
+NET_HALF, NET_LOW, NET_HIGH = 4.25, 0.54, 1.58                                      # /spec net (and a margin)
 
 
 def through_net(o, P):
@@ -1276,7 +1276,7 @@ CORRECT = (0.4, 0.035)                           # s before a contact: low level
 CORRECT_EVERY = 0.04                             # now, every this many s (the arbiter takes a plan per 20 ms)
 WIND_READS = 4                                   # head-camera views of the windsocks before the server tosses
 HALF_L, HALF_W = 6.0, 3.0                        # /spec court
-COURT = (HALF_L, HALF_W, 2.24, 3.0, 0.0)         # /spec court and net: half length and width, the net's top, the
+COURT = (HALF_L, HALF_W, 1.56, 3.0, 0.0)         # /spec court and net: half length and width, the net's top, the
                                                  # antennae's y, the service line's distance from the net
 SPOT_Y = 1.5                                     # m: our two robots' spots either side of the middle
 LET_GO = 0.3                                     # m: the opponents' ball coming down out by more: let it

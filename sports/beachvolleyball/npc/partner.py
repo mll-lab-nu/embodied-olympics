@@ -42,7 +42,7 @@ import partner_body as body
 import partner_eyes as eyes
 
 DT = 0.01
-HALF_L, HALF_W, NET_TOP = 6.0, 3.0, 2.24
+HALF_L, HALF_W, NET_TOP = 6.0, 3.0, 1.56
 FACE = 0.026                                     # m: the palm box's half thickness (the face off its centre)
 BASE = (3.8, 0.75)                               # m: the spots it waits on (off the net, either side): where a
                                                  # service coming down 3-5 m off the net is played

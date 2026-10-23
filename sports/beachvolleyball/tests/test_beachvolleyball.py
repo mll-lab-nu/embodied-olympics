@@ -275,7 +275,8 @@ def test_exploit_spec_matches_the_simulator():
     assert (b.r * 2, b.m, b.drag.cd) == (S["ball"]["diameter_m"], S["ball"]["mass_kg"], S["ball"]["cd"])
     assert (b.e_hand, b.e_body, b.e_net) == (S["ball"]["restitution_hand"], S["ball"]["restitution_body"],
                                              S["ball"]["restitution_net"])
-    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (2.24, 12.0, 6.0, 8.5)
+    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (1.56, 12.0, 6.0, 8.5)
+    assert court.ANTENNA_TOP == court.NET_TOP + 0.8 and "its top 1.56 m up" in S["net"]
     assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (0.0, 0.0, court.HALF_W)   # (official)
     assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 16 and S["switch_every"] == 5
     assert S["air_density_kg_m3"] == aero.RHO
@@ -312,6 +313,7 @@ def test_exploit_spec_matches_the_simulator():
     assert np.allclose(radii, [bp.SOCK_R * (1 - bp.SOCK_TAPER * (i + 0.5) / bp.SOCK_STRIPES) for i in range(5)])
     assert np.allclose(model.opt.gravity, [0, 0, -S["gravity_m_s2"]])
     assert (bp.NET_HALF, bp.HALF_L, bp.HALF_W) == (court.NET_HALF, court.HALF_L, court.HALF_W)
+    assert bp.COURT[2] == court.NET_TOP and bp.NET_LOW < court.NET_TOP - court.NET_DEPTH < court.NET_TOP < bp.NET_HIGH
 
 
 def test_end_camera_frames_the_court():
@@ -656,11 +658,11 @@ def test_runner_walks_only_the_platforms_robots():
         m.W.give(0, world.RUNNER)
     w = world.World(S, [0.0, 0.0, 0.0], [], looks=False, n=1)
     w.give(0, world.RUNNER)
-    w.place(0, 0.0, 0.0, 0.0)
-    w.command(0, {"type": "walk_plan", "goal": [2.0, 0.0, None], "face": 0.0, "hold_face": True})
+    w.place(0, -4.0, 0.0, 0.0)                                          # (on one half: the net, 0.56-1.56 m up,
+    w.command(0, {"type": "walk_plan", "goal": [-2.0, 0.0, None], "face": 0.0, "hold_face": True})   # stops a body)
     for _ in range(200):
         w.step()
-    assert not w.fallen(0) and np.linalg.norm(w.ground_xy(0) - [2.0, 0.0]) < 0.2 and w.walkers[0] == "runner"
+    assert not w.fallen(0) and np.linalg.norm(w.ground_xy(0) - [-2.0, 0.0]) < 0.2 and w.walkers[0] == "runner"
 
 
 def test_scene_variants_play_the_same_and_both_render(monkeypatch):

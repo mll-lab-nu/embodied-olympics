@@ -2,7 +2,8 @@
 
 The court (sport.toml D7): 12 x 6 m (the official 16 x 8 m, scaled to what two G1s receive), x from -6 to 6 (the net
 at x = 0), y from -3 to 3; the lines belong to the court; no service line (the official rule). Net 8.5 m long,
-its top 2.24 m up (the women's beach net), 1 m deep; antennae at y = +-3 (the sidelines), 0.8 m above the net. The
+its top 1.56 m up (D7: the official 2.24 m / 2.43 m scaled by standing reach), 1 m deep; antennae at y = +-3 (the
+sidelines), 0.8 m above the net. The
 ball is the official one, a point of mass and size (0.27 kg, 0.213 m) under gravity and drag in the match's wind
 (aero.Ball); it meets palms (the robots' hands), robot bodies and the net by the impulse law of impact.py, without
 spin; it is not in MuJoCo (a mocap body shows it). Every contact is reported as an event for the referee, with the
@@ -21,8 +22,8 @@ HALF_L, HALF_W = 6.0, 3.0                         # D7
 SERVICE_LINE, SERVICE_APEX = 0.0, 0.0             # the official service rule (the user's decision of 10-22; D12 a note):
                                                   # no service line, no apex minimum (0: the tools that judge a legal
                                                   # service, servefit.py, b9.py, keep working)
-NET_TOP, NET_DEPTH, NET_HALF = 2.24, 1.0, 4.25
-ANTENNA_Y, ANTENNA_TOP, ANTENNA_R = 3.0, 2.24 + 0.8, 0.005
+NET_TOP, NET_DEPTH, NET_HALF = 1.56, 1.0, 4.25      # D7 (revision 15; 2.24 in revisions 8-14)
+ANTENNA_Y, ANTENNA_TOP, ANTENNA_R = 3.0, NET_TOP + 0.8, 0.005
 G = np.array([0.0, 0.0, -9.81])
 
 

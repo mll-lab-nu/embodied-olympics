@@ -2,10 +2,13 @@
 
 A real-time sport on the v0.2 framework. Two Unitree G1s a side of the robot library (`bodies/unitree_g1`: Unitree's
 motor curves and limits), each driven only through the library's joint-group arbiter with FALCON's released policy
-walking its legs, on a 12 x 6 m court with a 2.24 m net (the women's beach net) and the official ball (0.27 kg). The
-official court is 16 x 8 m (net 2.43 m for men, 2.24 m for women, ball 260-280 g); receiving sets our size (D7): a G1
-serves legally on courts up to 16 x 8 m and attacks over 2.43 m, but two G1s reach 96 % of the legal services only on
-12 x 6 m (with our simulated running policy's 3 m/s2 and 0.75 m/s sideways; 86 % with Unitree's figures). The ball
+walking its legs, on a 12 x 6 m court with a 1.56 m net and the official ball (0.27 kg). The official court is
+16 x 8 m (net 2.43 m for men, 2.24 m for women, ball 260-280 g); receiving sets our court's size (D7): a G1 serves
+legally on courts up to 16 x 8 m and attacks over 2.43 m, but two G1s reach 96 % of the legal services only on
+12 x 6 m (with our simulated running policy's 3 m/s2 and 0.75 m/s sideways; 86 % with Unitree's figures; measured at
+the 2.24 m net). The net is scaled by standing reach, as basketball3x3's ring (D7): 2.24 m x 1.53 m (a G1) / 2.2-2.3 m
+(a player) = 1.49-1.56 m, the top taken; a standing G1 reaches about its top, a jumping one (the low level) about
+1.8-1.9 m by published estimates (no measured G1 vertical jump is public). The ball
 (with drag, in the match's wind) meets palms and bodies (of their effective mass at the contact: 0.34-0.66 kg for a
 palm in a stroke, 5-12 kg with a wrist on its stop; the robot gets the opposite impulse) and the net by an impulse law
 outside MuJoCo (`impact.py`), and rests on the server's palm until it leaves it (`world.py` carry: the toss). The

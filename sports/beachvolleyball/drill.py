@@ -67,7 +67,8 @@ WAIT = (3.6, 1.5)              # where the receivers stand (plugin.setup: RECEIV
 # draws its balls from its kinds: (share, launch point ranges x0 (m from the net), y0, z0, apex range, landing: depth
 # (m from the net) and |y| range). serve: from behind the far end line, rising past 4 m as a match's services (the
 # scripted pair's 4.3-4.8 m); free: the L1 scripted pair's ball over (from its contact 1.6 m off the net at 1.3 m,
-# apex 3.2 m); drive: the L2 / L3 pair's (apex 2.9 m: the net is 2.24 m), faster and flatter. (Lengths: 2 x those of
+# apex 3.2 m); drive: the L2 / L3 pair's (apex 2.9 m), faster and flatter. (Set at the 2.24 m net of revisions 8-14;
+# the net_clearance of drill_feeds.json is over today's net. Lengths: 2 x those of
 # the 6 x 3.05 m court the tiers were set on.)
 TIERS = {
     "easy":   [dict(kind="serve", n=10, x0=(6.3, 6.7), y0=(-2.0, 2.0), z0=(0.7, 1.0), apex=(4.3, 4.8),

@@ -152,7 +152,7 @@
     -3.937,
     -1.777
    ],
-   "net_clearance": 2.07,
+   "net_clearance": 2.75,
    "apex": 4.627,
    "depth": 3.937,
    "ball": 0
@@ -180,7 +180,7 @@
     -3.583,
     1.971
    ],
-   "net_clearance": 1.702,
+   "net_clearance": 2.382,
    "apex": 4.374,
    "depth": 3.583,
    "ball": 1
@@ -208,7 +208,7 @@
     -3.082,
     -0.644
    ],
-   "net_clearance": 0.367,
+   "net_clearance": 1.047,
    "apex": 2.815,
    "depth": 3.082,
    "ball": 2
@@ -236,7 +236,7 @@
     -3.891,
     1.929
    ],
-   "net_clearance": 1.835,
+   "net_clearance": 2.515,
    "apex": 4.373,
    "depth": 3.891,
    "ball": 3
@@ -264,7 +264,7 @@
     -4.295,
     -2.319
    ],
-   "net_clearance": 1.972,
+   "net_clearance": 2.652,
    "apex": 4.437,
    "depth": 4.295,
    "ball": 4
@@ -292,7 +292,7 @@
     -4.125,
     1.237
    ],
-   "net_clearance": 0.572,
+   "net_clearance": 1.252,
    "apex": 3.008,
    "depth": 4.125,
    "ball": 5
@@ -320,7 +320,7 @@
     -3.231,
     1.817
    ],
-   "net_clearance": 1.934,
+   "net_clearance": 2.614,
    "apex": 4.704,
    "depth": 3.231,
    "ball": 6
@@ -348,7 +348,7 @@
     -3.35,
     1.507
    ],
-   "net_clearance": 1.515,
+   "net_clearance": 2.195,
    "apex": 4.265,
    "depth": 3.35,
    "ball": 7
@@ -376,7 +376,7 @@
     -5.043,
     2.738
    ],
-   "net_clearance": 0.311,
+   "net_clearance": 0.991,
    "apex": 2.908,
    "depth": 5.043,
    "ball": 8
@@ -404,7 +404,7 @@
     -3.595,
     -1.072
    ],
-   "net_clearance": 2.103,
+   "net_clearance": 2.783,
    "apex": 4.719,
    "depth": 3.595,
    "ball": 9
@@ -432,7 +432,7 @@
     -4.046,
     2.742
    ],
-   "net_clearance": 1.863,
+   "net_clearance": 2.543,
    "apex": 4.42,
    "depth": 4.046,
    "ball": 10
@@ -460,7 +460,7 @@
     -2.861,
     0.062
    ],
-   "net_clearance": 0.488,
+   "net_clearance": 1.168,
    "apex": 2.838,
    "depth": 2.861,
    "ball": 11
@@ -488,7 +488,7 @@
     -3.259,
     0.926
    ],
-   "net_clearance": 1.787,
+   "net_clearance": 2.467,
    "apex": 4.541,
    "depth": 3.259,
    "ball": 12
@@ -516,7 +516,7 @@
     -3.459,
     1.233
    ],
-   "net_clearance": 1.825,
+   "net_clearance": 2.505,
    "apex": 4.539,
    "depth": 3.459,
    "ball": 13
@@ -544,7 +544,7 @@
     -4.773,
     1.626
    ],
-   "net_clearance": 0.471,
+   "net_clearance": 1.151,
    "apex": 2.989,
    "depth": 4.773,
    "ball": 14
@@ -572,7 +572,7 @@
     -4.023,
     1.621
    ],
-   "net_clearance": 2.016,
+   "net_clearance": 2.696,
    "apex": 4.55,
    "depth": 4.023,
    "ball": 15
@@ -600,7 +600,7 @@
     -4.998,
     2.74
    ],
-   "net_clearance": 0.426,
+   "net_clearance": 1.106,
    "apex": 3.299,
    "depth": 4.998,
    "ball": 16
@@ -628,7 +628,7 @@
     -5.616,
     -0.131
    ],
-   "net_clearance": 0.304,
+   "net_clearance": 0.984,
    "apex": 2.869,
    "depth": 5.616,
    "ball": 17
@@ -656,7 +656,7 @@
     -3.816,
     -2.004
    ],
-   "net_clearance": 1.744,
+   "net_clearance": 2.424,
    "apex": 4.317,
    "depth": 3.816,
    "ball": 18
@@ -684,7 +684,7 @@
     -3.357,
     2.451
    ],
-   "net_clearance": 0.597,
+   "net_clearance": 1.277,
    "apex": 3.024,
    "depth": 3.357,
    "ball": 19
@@ -712,7 +712,7 @@
     -5.458,
     0.484
    ],
-   "net_clearance": 0.456,
+   "net_clearance": 1.136,
    "apex": 3.001,
    "depth": 5.458,
    "ball": 20
@@ -740,7 +740,7 @@
     -3.674,
     -1.898
    ],
-   "net_clearance": 2.075,
+   "net_clearance": 2.755,
    "apex": 4.69,
    "depth": 3.674,
    "ball": 21
@@ -768,7 +768,7 @@
     -5.225,
     1.325
    ],
-   "net_clearance": 0.498,
+   "net_clearance": 1.178,
    "apex": 3.352,
    "depth": 5.225,
    "ball": 22
@@ -796,7 +796,7 @@
     -3.209,
     -0.273
    ],
-   "net_clearance": 0.556,
+   "net_clearance": 1.236,
    "apex": 3.027,
    "depth": 3.209,
    "ball": 23
@@ -824,7 +824,7 @@
     -4.002,
     1.92
    ],
-   "net_clearance": 1.789,
+   "net_clearance": 2.469,
    "apex": 4.326,
    "depth": 4.002,
    "ball": 24
@@ -852,7 +852,7 @@
     -4.136,
     -2.686
    ],
-   "net_clearance": 0.796,
+   "net_clearance": 1.476,
    "apex": 3.287,
    "depth": 4.136,
    "ball": 25
@@ -880,7 +880,7 @@
     -5.348,
     -1.637
    ],
-   "net_clearance": 0.453,
+   "net_clearance": 1.133,
    "apex": 3.064,
    "depth": 5.348,
    "ball": 26
@@ -908,7 +908,7 @@
     -3.921,
     1.82
    ],
-   "net_clearance": 1.739,
+   "net_clearance": 2.419,
    "apex": 4.3,
    "depth": 3.921,
    "ball": 27
@@ -936,7 +936,7 @@
     -5.35,
     -0.951
    ],
-   "net_clearance": 0.625,
+   "net_clearance": 1.305,
    "apex": 3.314,
    "depth": 5.35,
    "ball": 28
@@ -964,7 +964,7 @@
     -3.04,
     -0.862
    ],
-   "net_clearance": 0.286,
+   "net_clearance": 0.966,
    "apex": 2.855,
    "depth": 3.04,
    "ball": 29
