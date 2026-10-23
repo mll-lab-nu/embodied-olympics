@@ -784,6 +784,51 @@ class Admission(unittest.TestCase):
             self.assertEqual(admission.admit(official=True, load=1.0, procs={}, host="g", roster={"g"})["decision"],
                              "admit")
 
+    def test_a_match_elsewhere_is_not_held_by_this_hosts_load(self):
+        """A scheduler's node (or a remote site) runs the match: this host's load and GPUs are recorded, not checked;
+        the roster still binds official runs."""
+        from framework.run import admission  # noqa: PLC0415
+        with mock.patch.dict(os.environ, {"EO_MAX_LOAD": "40"}):
+            a = admission.admit(gpus=["0"], load=70.0, procs={"0": [4242]}, host="h", roster=set(),
+                                executes_here=False)
+            self.assertEqual((a["decision"], a["load_1m"], a["load_checked"], a["gpu_busy"]), ("admit", 70.0, False,
+                                                                                               False))
+            here = admission.admit(load=70.0, procs={}, host="h", roster=set())
+            self.assertEqual((here["decision"], here["load_checked"]), ("defer", True))
+            self.assertEqual(admission.admit(official=True, load=70.0, procs={}, host="h", roster={"g"},
+                                             executes_here=False)["decision"], "refuse")
+
+
+class AdmissionInTheRunner(Base):
+    """The Runner asks the backend where the match runs: a loaded submit host refuses a match it would run itself,
+    and lets a scheduler's match go."""
+
+    def run_at_load(self, backend):
+        tv, f = self.fixture()
+        os.environ["EO_MAX_LOAD"] = "40"
+        try:
+            with mock.patch.object(runner.admission.os, "getloadavg", return_value=(70.0, 70.0, 70.0)):
+                runs = runner.Runner(backend, runs_dir=self.tmp / "runs", refused_wait_s=0, max_refusals=0,
+                                     log=lambda *a: None).run(f)
+        finally:
+            os.environ["EO_MAX_LOAD"] = "1000000"
+        return runs, canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "admission.json")
+
+    def test_local_backend_is_refused_at_load(self):
+        be = FakeBackend()
+        runs, adm = self.run_at_load(be)
+        self.assertEqual(runs[0]["state"], "refused")
+        self.assertEqual((adm["decision"], adm["load_checked"]), ("defer", True))
+        self.assertNotIn("provision", [c[0] for c in be.calls])
+
+    def test_scheduler_backend_runs_at_load(self):
+        class Elsewhere(FakeBackend):
+            def executes_here(self):
+                return False
+        runs, adm = self.run_at_load(Elsewhere())
+        self.assertEqual(runs[0]["state"], "judged")
+        self.assertEqual((adm["decision"], adm["load_1m"], adm["executes_here"]), ("admit", 70.0, False))
+
 
 class LegacyMapping(unittest.TestCase):
     def test_classes(self):
