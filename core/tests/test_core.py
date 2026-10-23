@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 os.environ.update(READY_TIMEOUT_S="1.5", START_TIMEOUT_S="5", BARRIER_LEAD_S="0.05")
 
-from core.episode import load_plugin  # noqa: E402
+from core.episode import load_plugin, read_rows  # noqa: E402
 from core.grading import grade, line_ok  # noqa: E402
 from core.outcome import decide  # noqa: E402
 from core.realtime import RealtimeService  # noqa: E402
@@ -145,7 +145,7 @@ def test_seats_sides_entities_and_team_channel():
     fin = finish(svc)
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert fin["match_winner"] == "home" and fin["sides"]["A2"] == "home" and fin["team_messages"] == 1
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "team" and r["text"] == "press high" for r in rows)
     cmds = [r for r in rows if r["ev"] == "cmd"]
     assert cmds and cmds[0]["cmd"]["entity"] == "e1"
@@ -172,7 +172,7 @@ def test_n_sides_ranking_and_retirement():
     assert fin["ranking"] == ["A", "B", "C"] and fin["match_winner"] == "A"
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert [(x["side"], x["kind"]) for x in fin["exits"]] == [("C", "resigned")], fin["exits"]
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "retire" and r["side"] == "C" and r["why"] == "resigned" for r in rows)
     r = {"cfg": fin["cfg"], **fin}
     out = grade(r, json.loads((svc.data / "replay_check.json").read_text()), {}, lambda d: {})
@@ -195,7 +195,7 @@ def test_delayed_effect_is_logged_at_its_step():
     assert code == 200, out
     eff = out["took_effect"]
     assert eff["effect_step"] == eff["step"] + 3
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     cmd = next(r for r in rows if r["ev"] == "cmd" and r["seat"] == "A")
     assert cmd["k"] == eff["effect_step"]
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
@@ -251,7 +251,7 @@ def test_reaction_delay_rule():
     fin = run_all(svc, post, ["A", "B"], A={"act": act})
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert len(got) >= 4, got
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     ks = [r["k"] for r in rows if r["ev"] == "cmd" and r["seat"] == "A"]
     for kind, seen, eff in got:
         assert eff["seen_step"] == seen and eff["reaction_delay_steps"] == D, (kind, seen, eff)
@@ -339,7 +339,7 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
         return act
     fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
     assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "phase", "finalized", "deterministic", "errors")}
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     return fin, json.loads((svc.data / "replay_check.json").read_text()), rows, got
 
 
@@ -510,7 +510,7 @@ def check_no_show(svc, fin, absent="B", winner="A"):
     assert fin["match_winner"] == winner and fin["winner"] == winner and fin["decided_by"] == "forfeit:no_show"
     assert fin["valid_trial"] and fin["deterministic"] and not fin["technical_failure"], fin["errors"]
     assert fin["joined"][absent] is False and fin["steps"] == 0
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "forfeit" and r["seat"] == absent and r["why"] == "no_show" for r in rows)
     out = graded(svc, fin)
     assert out["valid_trial"] == 1 and out["success"] == 1 and out["no_show"] == 1, out
@@ -611,8 +611,7 @@ def test_no_show_single_player_valid_loss():
 
 # ---------------------------------------------- a session that ends before its side started (core 0.2.7, core rule 5)
 def collect_rows(svc):
-    return [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()
-            if json.loads(x)["ev"] == "collect_before_start"]
+    return [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "collect_before_start"]
 
 
 def test_prestart_single_collect_is_an_event_then_no_show():
@@ -1174,7 +1173,7 @@ def test_hidden_seed_is_never_written():
     assert "episode.jsonl" in texts and "replay_check.json" in texts and "final.json" in texts
     for name, text in texts.items():
         assert str(e["seed"]) not in text and e["salt"] not in text, name
-    head = json.loads((svc.data / "episode.jsonl").read_text().splitlines()[0])
+    head = read_rows(svc.data / "episode.jsonl")[0]
     assert head["cfg"]["seed"] == -1 and head["seed_hidden"]["commitment"] == fin["seed_proof"]["commitment"]
     from core.episode import header_cfg
     try:
@@ -1571,7 +1570,7 @@ def test_turn_malformed_actions_are_refusals_over_http():
         t.start()
     fin = finish(svc)
     assert fin["reason"] == "match_over" and fin["valid_trial"] and fin["deterministic"], fin
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "refused_invalid" for r in rows)
 
 
