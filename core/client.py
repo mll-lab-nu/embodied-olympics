@@ -10,6 +10,8 @@ A built-in player is an object made by factory(spec, seat, seed) with
                                  (POST /say; refused messages, e.g. faster than the channel allows, are dropped)
     every_s                      optional attribute (realtime): the game seconds the loop waits after each decision
                                  (default 0.05); a player that controls at a faster rate declares it (e.g. 0.01)
+    play(seat) -> final state    optional (realtime): the player's own loop over the Seat client (main opens the
+                                 session and sends start first), for a controller that acts every control step
 
     python3 -m core.client MODULE:FACTORY        (SIM_URL, SEAT; e.g. the task's solution/oracle_play.py)
     python3 -m ro_client --session               (core 0.3.0) open this seat's session: the harness adapter runs it
@@ -433,7 +435,12 @@ def main(argv):
     player = factory(spec, seat, cf["player_seed"])
     c = Seat(base, seat)
     proto = spec.get("protocol", "")
-    end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)
+    if callable(getattr(player, "play", None)) and not proto.startswith("eai-standard-turn"):
+        open_session(c)                     # a player with its own realtime loop (e.g. a joint-level controller that
+        c.call("start", {})                 # reads `status` every control step and observes the cameras apart)
+        end = player.play(c)
+    else:
+        end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)
     print(json.dumps({"final_state": {k: end.get(k) for k in ("reason", "won", "winner", "scores") if k in end},
                       "replies_with_images": REPLY_IMAGES[0]}))
 
