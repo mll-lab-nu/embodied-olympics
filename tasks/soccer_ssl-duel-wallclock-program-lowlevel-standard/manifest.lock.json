@@ -1,0 +1,129 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:b9d6a8e80ee59d946d347381466d8d0491912f63e3c8e9c44aa90968056a2493",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.3"
+  },
+  "judge": {
+   "digest": "sha256:74d67be77738a7e1937c2c90cc5311215758cdb4c71c2b3baddf93580aef97c1",
+   "ref": "soccer_ssl-judge@soccer_ssl-3"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:05f0dc1dc3d64de813293cbb423a5e936984b68ac4d6cc6409cdf95ac72bdd0f",
+   "in": "seat_runtime",
+   "ref": "soccer_ssl-practice@soccer_ssl-3"
+  },
+  "practice_npc": {
+   "digest": "sha256:939c004b5bc9fb5e0540f3236479374c18bc84d9cd09427713b4eb2bd9939f63",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-practice-npc@soccer_ssl-3"
+  },
+  "renderer": {
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.3"
+  },
+  "robot_assets": {
+   "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
+   "in": "official_runtime",
+   "ref": "ssl_robot"
+  },
+  "rules": {
+   "digest": "sha256:47a531db6cabefbe10faea0b0c51286f8d44e0adee66434c4445bc57ceea2820",
+   "in": "seat_runtime",
+   "ref": "soccer-ssl-duel-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:e8140f6ee51dc3e5dcb88220cd27eedbb4ba04daa21034c31d241c7ce9802d57",
+   "ref": "build:environment/seat"
+  },
+  "world_decl": {
+   "digest": "sha256:2393c004c34895271d413a56a73ae3567acc8cbc00dee9edf55146e1e488fa91",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world-decl@soccer_ssl-3"
+  },
+  "world_plugin": {
+   "digest": "sha256:70291620b6bfe7dbe31f3b86e2924348b8e1ba7881042439869837e09234aed0",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world@soccer_ssl-3"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:3b5e0fdbc9539d1c60b90f7ea23b81930084e652b4d3097ef24f6f8f7a6df923",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:6af379a2662adecee54a6785efa8d09c4065198f484ecf1b36f749e873425dae",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:0199230bdf2c189da8cb02edcf92f463735f9b17d837ee7e12a828d2bf38bd5e",
+   "ref": "private://soccer_ssl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.3",
+  "gaps": [
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
+   },
+   {
+    "path": "sensors.cameras",
+    "why": "the probe found no camera of the seat"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": "sha256:d8e9c99202eef2db1d1246fbde07f350cad8ec6f9277a543a8f3575ee5f6ed25",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer_ssl-3"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-ssl-duel-engineer",
+ "taskspec": {
+  "digest": "sha256:f618c3428e54edb1d73fd5feffb3b33073162b3f71f804813db22025e7edd78b",
+  "path": "taskspec.json"
+ }
+}

@@ -52,7 +52,7 @@ properties:
     description: "执行后端。"
     properties:
       id: {type: string, description: "后端实例名。"}
-      kind: {enum: [harbor, compose, slurm], description: "后端类型。"}
+      kind: {enum: [harbor, compose, slurm, apptainer], description: "后端类型。"}
       version: {type: string, description: "后端适配器版本。"}
       certification: {type: [string, "null"], description: "后端认证记录的标识；未认证写 null，成绩非正式。"}
   state:

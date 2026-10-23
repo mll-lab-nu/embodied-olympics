@@ -11,6 +11,17 @@
     "ghcr.io/mll-lab-nu/eai-olympiad-billiards@sha256:1072de2f09a994f95435e3d50bf9298f576aef6a8a2a006dfe4a5f358677dafe"
    ]
   },
+  "ghcr.io/mll-lab-nu/eai-olympiad-sim3d:0.1.0": {
+   "created": "2026-10-22T06:54:49.006816061-05:00",
+   "digest": "sha256:62d349161c3babdb79b44fd9bdedfa127f25316c5e38f084b9c01383a99e7948",
+   "pinned_at": "2026-10-22T17:42:16Z",
+   "pinned_on": "host-1",
+   "recipe": "tools/images/olympiad-sim3d",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-sim3d",
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-sim3d@sha256:e8d3809eeed6b055a7c6135896f2fa2cfa361d75c3f9414007bf6e82234c83da"
+   ]
+  },
   "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0": {
    "created": "2026-10-04T22:35:50.332166919-05:00",
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
