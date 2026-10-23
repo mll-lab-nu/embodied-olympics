@@ -1,0 +1,693 @@
+"""Baseball's practice partner: the black-box practice NPC team (sport.toml [devworld.npc]; core/npc.py serves it).
+
+A player program of its own, written for practice only: none of the scripted team's levels (scripted.py, tactics.py)
+and not the reference players (builtin_players.py, lowlevel/reference); it shares no code with them and imports none
+of the sport's modules. It runs in its own container next to a seat's practice service and plays the other side of a
+practice world through the player's interface only: its side's observation (the whitelisted state: the game, its
+robots' bodies, its stations; the camera images: its robots' head cameras, the broadcast and the centre-field camera)
+and /spec; its acts are the low level's commands (plan, walk_plan, walk, joints, drop_bat, batch), as a player's.
+No ground truth, no simulator. numpy + Pillow only; its motions are its own joint plans (motions.json, made by fit.py
+offline in the public world).
+
+  perception  the white ball in each tile (bright, unsaturated, compact; on the fixed cameras not white in the last
+              frames: the chalk, the bases and the plate stay), a ray per detection from the camera's pinhole model
+              (/spec cameras; a head camera from its robot's pose), triangulated when two cameras see it at once
+  tracking    a flight model of its own (gravity, quadratic drag), the start state fitted to the rays by
+              Gauss-Newton; on the ground a straight roll slowing down (fitted from the ground points)
+  pitcher     an underhand pitch from the rubber (motions.json pitch: its table of release timings and waist turns
+              against where the ball crosses the plate), aimed at the zone's middle (a little off it with no balls);
+              about a second after each placing
+  catcher     its glove up behind the plate at the zone's middle, moved to the predicted crossing once the pitch is
+              seen (standing: the walking policy keeps its legs)
+  fielders    the nearest one walks to where the batted ball comes to rest (its predicted stop, else where it was
+              last seen); the first baseman covers first; the others hold their stations. It does not pick a ball
+              up from the ground: on its own leg joints at the fixed gains a G1 falls getting up from a crouch deep
+              enough for the glove to reach the ground (and the walking policy has no height command)
+  batter      the bat to a loaded slot at each placing (motions.json swing: slot), on a pitch it predicts to cross
+              the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
+              else takes the pitch; after contact it drops the bat and runs to first
+  runners     forced runners run to the next base; the others stay (a fly in the air: back to their base)
+
+    Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+DT = 0.01
+G = 9.81
+DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in the air (its own estimate)
+ROLL = (1.1, 2.0)                 # m/s^2, 1/s: a rolling ball slows by about ROLL[0] + ROLL[1] |v| (its estimate)
+R_BALL = 0.037
+BASE = 12.0
+HOME = (0.2155, 0.0)
+MOUND = (6.75, 0.0)
+ZONE = (0.356, 0.706, 0.216)      # the zone's bottom, top and half width (/spec zone)
+ZONE_X = 0.2155
+HEAD = (0.08, 0.0, 0.42, 0.3, 80.0, 320, 240)   # a head camera: forward, left, up from the pelvis (z: the trunk's
+                                                # height), looking down 0.3 per metre, 80 deg, 320 x 240 (match.py)
+LINEUP = ("b1", "b2", "b3", "b4", "b5")
+FIELDERS = ("pitcher", "catcher", "first", "short", "centre")
+WHITE = 205                       # a ball pixel: every channel at least this, the channels within SAT
+SAT = 40
+
+
+def bases_xy() -> dict:
+    r, k = BASE / math.sqrt(2), 0.381 / math.sqrt(2)
+    return {1: (r, -r + k), 2: (2 * r, 0.0), 3: (r, r - k), 4: HOME}
+
+
+BASES = bases_xy()
+
+
+# =========================================================================================== perception
+class Lens:
+    """A pinhole camera (position, look-at point, vertical field of view, size; up = +z)."""
+
+    def __init__(self, pos, lookat, fovy_deg, width, height):
+        self.o = np.asarray(pos, float)
+        f = np.asarray(lookat, float) - self.o
+        self.f = f / np.linalg.norm(f)
+        r = np.cross(self.f, (0.0, 0.0, 1.0))
+        self.r = r / np.linalg.norm(r)
+        self.u = np.cross(self.r, self.f)
+        self.w, self.h = int(width), int(height)
+        self.k = (self.h / 2) / math.tan(math.radians(fovy_deg) / 2)
+
+    def ray(self, px, py):
+        d = self.k * self.f + (px - self.w / 2) * self.r - (py - self.h / 2) * self.u
+        return self.o, d / np.linalg.norm(d)
+
+    def project(self, p):
+        d = np.asarray(p, float) - self.o
+        z = float(d @ self.f)
+        if z <= 1e-6:
+            return None
+        return self.w / 2 + self.k * float(d @ self.r) / z, self.h / 2 - self.k * float(d @ self.u) / z
+
+
+def head_lens(st: dict, waist_yaw_index: int = 12) -> Lens:
+    """A robot's head camera from its observed pose (match.py's: its trunk's heading, level, looking down)."""
+    h = st["yaw"] + st["joints"][waist_yaw_index]
+    c, s = math.cos(h), math.sin(h)
+    p = (st["x"] + HEAD[0] * c - HEAD[1] * s, st["y"] + HEAD[0] * s + HEAD[1] * c, st["z"] + HEAD[2])
+    return Lens(p, (p[0] + c, p[1] + s, p[2] - HEAD[3]), HEAD[4], HEAD[5], HEAD[6])
+
+
+def blobs(img: np.ndarray, static: np.ndarray | None = None, max_area: int = 120) -> list[tuple]:
+    """Compact white blobs of a tile: [(cx, cy, area)], the pixels of `static` left out."""
+    mn = img.min(axis=2)
+    mask = (mn >= WHITE) & (img.max(axis=2).astype(np.int16) - mn <= SAT)
+    if static is not None:
+        mask &= ~static
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0 or len(xs) > 4000:
+        return []
+    out = []
+    order = np.lexsort((xs, ys))
+    xs, ys = xs[order], ys[order]
+    used = np.zeros(len(xs), bool)
+    for i in range(len(xs)):
+        if used[i]:
+            continue
+        near = (~used) & (np.abs(xs - xs[i]) <= 3) & (np.abs(ys - ys[i]) <= 3)
+        grow = near.copy()
+        for _ in range(4):                               # grow the cluster a few rings
+            sel = np.nonzero(grow)[0]
+            x0, x1, y0, y1 = xs[sel].min() - 2, xs[sel].max() + 2, ys[sel].min() - 2, ys[sel].max() + 2
+            g2 = (~used) & (xs >= x0) & (xs <= x1) & (ys >= y0) & (ys <= y1)
+            if g2.sum() == grow.sum():
+                break
+            grow = g2
+        sel = np.nonzero(grow)[0]
+        used[sel] = True
+        w = xs[sel].max() - xs[sel].min() + 1
+        h = ys[sel].max() - ys[sel].min() + 1
+        a = len(sel)
+        if a > max_area or max(w, h) > 3 * min(w, h) + 2 or a < 0.35 * w * h:
+            continue
+        out.append((float(xs[sel].mean()) + 0.5, float(ys[sel].mean()) + 0.5, a))
+    return out
+
+
+def ray_gap(o, d, p) -> float:
+    """The distance of point p from the ray (o, d)."""
+    v = np.asarray(p, float) - o
+    t = max(0.0, float(v @ d))
+    return float(np.linalg.norm(v - t * d))
+
+
+def meet(o1, d1, o2, d2):
+    """The midpoint of the shortest segment between two rays, and its length."""
+    w = o1 - o2
+    b = float(d1 @ d2)
+    den = 1.0 - b * b
+    if den < 1e-9:
+        return None, 1e9
+    t1 = (b * float(d2 @ w) - float(d1 @ w)) / den
+    t2 = (float(d2 @ w) - b * float(d1 @ w)) / den
+    if t1 < 0 or t2 < 0:
+        return None, 1e9
+    p1, p2 = o1 + t1 * d1, o2 + t2 * d2
+    return (p1 + p2) / 2, float(np.linalg.norm(p1 - p2))
+
+
+class Eyes:
+    """The partner's cameras: the fixed ones from /spec, the head cameras from its robots' poses; each frame's white
+    blobs as rays."""
+
+    def __init__(self, spec):
+        self.fixed = {}
+        for c in spec.get("cameras") or []:
+            if c.get("name") in ("broadcast", "centrefield"):
+                self.fixed[c["name"]] = Lens(c["pos"], c["lookat"], c.get("fovy_deg", 45.0), c["width"], c["height"])
+        self.hist: dict = {}                             # camera -> its last white masks
+
+    def rays(self, view) -> list[dict]:
+        obs = view.get("observation") or {}
+        b64 = obs.get("image_png_b64")
+        if not b64:
+            return []
+        sheet = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
+        robots = (view.get("state") or {}).get("robots") or {}
+        out = []
+        for t in obs.get("tiles") or []:
+            name = t["camera"]
+            img = sheet[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]]
+            if name in self.fixed:
+                lens = self.fixed[name]
+            elif name in robots:
+                lens = head_lens(robots[name])
+            else:
+                continue
+            mn = img.min(axis=2)
+            white = (mn >= WHITE) & (img.max(axis=2).astype(np.int16) - mn <= SAT)
+            h = self.hist.setdefault(name, [])               # pixels white in the last two frames: the scenery
+            static = None                                    # (a head camera that moved: some scenery stays in)
+            if len(h) >= 2 and h[-1].shape == white.shape:
+                static = h[-1] & h[-2]
+                static = static | np.roll(static, 1, 0) | np.roll(static, -1, 0) | np.roll(static, 1, 1) | \
+                    np.roll(static, -1, 1)
+            h.append(white)
+            del h[:-3]
+            found = blobs(img, static, 150 if name in self.fixed else 400)
+            for cx, cy, a in found:
+                o, d = lens.ray(cx, cy)
+                out.append({"cam": name, "o": o, "d": d, "area": a, "fixed": name in self.fixed})
+        return out
+
+
+# =========================================================================================== tracking
+def fly(p, v, t, h=0.005):
+    """The flight from p at v for t s (gravity, drag): position and velocity."""
+    p, v = np.array(p, float), np.array(v, float)
+    n = max(1, int(abs(t) / h))
+    hh = t / n
+    for _ in range(n):
+        a = np.array([0.0, 0.0, -G]) - DRAG * np.linalg.norm(v) * v
+        vm = v + 0.5 * hh * a
+        am = np.array([0.0, 0.0, -G]) - DRAG * np.linalg.norm(vm) * vm
+        p = p + hh * vm
+        v = v + hh * am
+    return p, v
+
+
+def path(p, v, ts):
+    """Positions at the times ts (sorted, from 0) of the flight from p at v."""
+    out, t0 = [], 0.0
+    for t in ts:
+        p, v = fly(p, v, t - t0)
+        t0 = t
+        out.append(p)
+    return np.asarray(out)
+
+
+class Track:
+    """A ball's flight since its start (a pitch's release, a contact): observations (t, ray) and points; the start
+    state fitted."""
+
+    def __init__(self, t0, p0=None, v0=None):
+        self.t0 = t0
+        self.obs: list = []                              # (t, o, d)
+        self.p0 = None if p0 is None else np.asarray(p0, float)
+        self.v0 = None if v0 is None else np.asarray(v0, float)
+        self.err = None
+        self.ground = []                                 # (t, x, y) of the ball on the ground
+
+    def add(self, t, o, d):
+        self.obs.append((t, np.asarray(o, float), np.asarray(d, float)))
+
+    def predict(self, t):
+        if self.p0 is None:
+            return None
+        return fly(self.p0, self.v0, t - self.t0)[0]
+
+    def fit(self, iters=8):
+        """Gauss-Newton on (p0, v0): each ray's distance from the predicted point at its time."""
+        if self.p0 is None or len(self.obs) < 3:
+            return False
+        ts = np.array([o[0] - self.t0 for o in self.obs])
+        order = np.argsort(ts)
+        O = np.array([self.obs[i][1] for i in order])
+        D = np.array([self.obs[i][2] for i in order])
+        ts = ts[order]
+
+        def res(x):
+            P = path(x[:3], x[3:], ts)
+            v = P - O
+            proj = (v * D).sum(axis=1, keepdims=True)
+            return (v - proj * D).ravel()
+        x = np.r_[self.p0, self.v0]
+        for _ in range(iters):
+            r = res(x)
+            J = np.zeros((len(r), 6))
+            for j in range(6):
+                dx = np.zeros(6)
+                dx[j] = 1e-4
+                J[:, j] = (res(x + dx) - r) / 1e-4
+            step = np.linalg.lstsq(J.T @ J + 1e-3 * np.eye(6), -J.T @ r, rcond=None)[0]
+            x = x + step
+            if np.linalg.norm(step) < 1e-4:
+                break
+        r = res(x)
+        self.p0, self.v0 = x[:3], x[3:]
+        self.err = float(np.sqrt((r ** 2).sum() / max(1, len(r) // 3)))
+        return True
+
+
+def ground_hit(p, v, t_max=4.0, h=0.01):
+    """Where and when (s) a flight from p at v comes down to the ground (the ball's radius), or None."""
+    p, v = np.array(p, float), np.array(v, float)
+    t = 0.0
+    while t < t_max:
+        p2, v2 = fly(p, v, h, h)
+        if p2[2] <= R_BALL:
+            f = (p[2] - R_BALL) / max(1e-9, p[2] - p2[2])
+            return p + f * (p2 - p), v + f * (v2 - v), t + f * h
+        p, v, t = p2, v2, t + h
+    return None
+
+
+def roll_stop(x, y, vx, vy) -> tuple[float, float, float]:
+    """Where a rolling ball at (x, y) with velocity (vx, vy) stops, and in how long (its own model: ROLL)."""
+    s = math.hypot(vx, vy)
+    if s < 1e-3:
+        return x, y, 0.0
+    a, k = ROLL
+    T = math.log(1.0 + k * s / a) / k
+    dist = (s + a / k) / k * (1.0 - math.exp(-k * T)) - a / k * T
+    return x + vx / s * dist, y + vy / s * dist, T
+
+
+# =========================================================================================== motions
+def minjerk(q0, q1, sec):
+    """Rows (one per 10 ms control step) of a minimum-jerk move from q0 to q1 over sec s."""
+    n = max(1, int(math.ceil(sec / DT - 1e-9)))
+    s = np.minimum(1.0, np.arange(1, n + 1) * DT / sec)[:, None]
+    f = 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+    return np.asarray(q0, float) + (np.asarray(q1, float) - np.asarray(q0, float)) * f
+
+
+def keyrows(start, keys) -> np.ndarray:
+    """Rows from `start` through keyframes [(q, seconds), ...]."""
+    out, q = [], np.asarray(start, float)
+    for qk, sec in keys:
+        out.append(minjerk(q, qk, sec))
+        q = np.asarray(qk, float)
+    return np.vstack(out)
+
+
+def seg_dist(p, a, u, s0, s1):
+    """Distances of points p (n x 3) from the segments a + s u, s in [s0, s1] (a, u: n x 3 each), and the s."""
+    s = np.clip(((p - a) * u).sum(axis=1), s0, s1)
+    return np.linalg.norm(p - a - s[:, None] * u, axis=1), s
+
+
+# =========================================================================================== the team
+class Partner:
+    """The practice partner's whole side (one seat): its batting lineup or its five fielders, by the game's state."""
+
+    SWING_MARGIN = 0.03                  # m: it swings at pitches predicted this far outside the zone (2 strikes: 0.07)
+    BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
+    SPEED = 0.8                          # m/s: its walking speed (the walking service's forward limit)
+
+    def __init__(self, spec, seat, seed=0, lead=None):
+        self.seat = seat
+        self.rng = np.random.default_rng([int(seed), 4127])
+        self.eyes = Eyes(spec)
+        mot = json.loads((HERE / "motions.json").read_text())
+        self.pitch = mot["pitch"]
+        self.ptab = np.asarray(self.pitch["table"]["rows"], float)
+        self.swing = mot["swing"]
+        self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
+                         for v in self.swing["variants"]]
+        self.catcher = mot.get("catcher")
+        self.key = None
+        self.log: list = []
+        self.reset()
+
+    # ------------------------------------------------------------------ per pitch
+    def reset(self):
+        self.track = None                # the pitch's flight (Track)
+        self.batted = None               # the batted ball: [(t, point)] estimates
+        self.btrack = None
+        self.swung = None                # (variant index, k0) of the swing sent
+        self.goals: dict = {}            # robot -> its walk goal sent
+        self.chaser = None
+        self.t_cross = None
+        self.crossing = None
+        self.glove_moved = False
+
+    def context(self, g) -> tuple:
+        return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
+                json.dumps(g.get("bases"), sort_keys=True), json.dumps(g.get("runs"), sort_keys=True),
+                len(g.get("last") or []), (g.get("last") or [{}])[-1].get("t"))
+
+    def act(self, view):
+        st = view.get("state") or {}
+        g = st.get("game") or {}
+        robots = st.get("robots") or {}
+        k, t = int(st.get("step") or 0), float(st.get("t_sim") or 0.0)
+        cmds = []
+        if g.get("stage") == "over" or not robots:
+            return None
+        key = self.context(g)
+        if g.get("stage") == "ready" and key != self.key:
+            self.key = key
+            self.reset()
+            cmds += self.placed(g, robots, k)
+        if g.get("stage") in ("pitch", "play"):
+            rays = self.eyes.rays(view)
+            self.see(g, robots, rays, t)
+            cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else self.fielding(g, robots, k, t))
+        elif g.get("stage") == "ready":
+            self.eyes.rays(view)                         # the fixed cameras' history (the static whites)
+        cmds = [c for c in cmds if c is not None][:9]
+        if not cmds:
+            return None
+        return cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds}
+
+    def placed(self, g, robots, k) -> list:
+        """A new pitch: the batter to its loaded slot, or the catcher's glove up and the pitch on its way."""
+        out = []
+        if g.get("batting") == "you":
+            b = g.get("batter")
+            if b in robots:
+                out.append({"type": "plan", "entity": b, "groups": ["waist", "arms"],
+                            "q": np.round(self.swing["load"], 4).tolist()})
+            return out
+        if "catcher" in robots and self.catcher:
+            e = min(self.catcher["grid"], key=lambda e: abs(e["y"]) + abs(e["z"] - 0.55))
+            start = robots["catcher"]["joints"][12:]
+            out.append({"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
+                        "q": np.round(keyrows(start, [(e["upper"], 0.6), (e["upper"], 1.0)]), 4).tolist()})
+        if "pitcher" in robots:
+            out.append(self.pitch_cmd(g, robots["pitcher"], k))
+        return out
+
+    # ------------------------------------------------------------------ pitching
+    def pitch_cmd(self, g, st, k) -> dict:
+        """The underhand pitch about a second after the placing, aimed at the zone's middle (with no balls a little
+        off it, drawn from its own stream): the table's entry nearest the aim."""
+        y, z = 0.0, 0.53
+        if g.get("balls", 0) == 0 and g.get("strikes", 0) < 2:
+            y += float(self.rng.uniform(-0.05, 0.08))
+            z += float(self.rng.uniform(-0.06, 0.06))
+        tab = self.ptab
+        i = int(np.argmin(np.hypot(tab[:, 4] - y, tab[:, 5] - z)))
+        waist, swing_s, t_open = tab[i, 0], tab[i, 1], tab[i, 2]
+        P = self.pitch
+        start = np.asarray(st["joints"][12:], float)
+
+        def arm(sp):
+            q = start.copy()
+            q[0] = waist
+            a = P["arm"]
+            q[10:17] = [sp, a["sr"], a["sy"], a["el"], a["wr"], 0.0, 0.0]
+            return q
+        T = P["times"]
+        q = keyrows(start, [(arm(P["back"]), T[0]), (arm(P["fwd"]), swing_s), (arm(P["fwd"]), T[2])])
+        self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist()})
+        return {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist(),
+                "k0": k + 80, "open": round(float(t_open), 3)}
+
+    # ------------------------------------------------------------------ seeing the ball
+    def see(self, g, robots, rays, t):
+        """This frame's rays into the pitch's flight (until it reaches the plate) or the batted ball's estimates."""
+        if not rays:
+            return
+        if self.track is None or self.t_cross is None or t < self.t_cross - 0.02:
+            self.see_pitch(rays, t)
+            return
+        if g.get("batted") is not None or g.get("phase") == "live":
+            self.see_batted(rays, t)
+
+    def see_pitch(self, rays, t):
+        """The pitch: rays near the corridor from the rubber to the plate (or near the fitted flight), the start
+        state from the first triangulated points, then fitted."""
+        tr = self.track
+        if tr is None or tr.p0 is None:
+            near = [r for r in rays if corridor(r)]
+            pts = triangulate([r for r in near if r["fixed"]])
+            if not pts:
+                return
+            if tr is None:
+                self.track = tr = Track(t)
+                tr.first = (t, pts[0])
+            for r in near:
+                if r["fixed"] and ray_gap(r["o"], r["d"], pts[0]) < 0.15:
+                    tr.add(t, r["o"], r["d"])
+            if t > tr.first[0] + 1e-6:                   # a second point: the start state
+                p1 = tr.first[1]
+                v = (pts[0] - p1) / (t - tr.first[0])
+                tr.t0, tr.p0, tr.v0 = tr.first[0], p1, v
+                tr.fit()
+                self.cross()
+            return
+        pred = tr.predict(t)
+        for r in rays:
+            if ray_gap(r["o"], r["d"], pred) < 0.35:
+                tr.add(t, r["o"], r["d"])
+        tr.fit()
+        self.cross()
+
+    def cross(self):
+        """Where and when the fitted pitch crosses the plate's middle plane."""
+        tr = self.track
+        p, v, t = tr.p0.copy(), tr.v0.copy(), tr.t0
+        if v[0] >= -1.0:
+            self.t_cross = None
+            return
+        for _ in range(300):
+            p2, v2 = fly(p, v, 0.005, 0.005)
+            if p2[0] <= ZONE_X:
+                f = (p[0] - ZONE_X) / max(1e-9, p[0] - p2[0])
+                self.crossing = (t + 0.005 * f, p + f * (p2 - p))
+                self.t_cross = self.crossing[0]
+                return
+            p, v, t = p2, v2, t + 0.005
+        self.t_cross = None
+
+    def see_batted(self, rays, t):
+        """The batted ball: a 3D point where two cameras see it at once (near its last estimate), else a fixed
+        camera's or the nearest head camera's ray on the ground."""
+        last = self.batted[-1][1] if self.batted else np.array([0.5, 0.0, 0.5])
+        gate = 3.0 if not self.batted else 1.5 + 25.0 * (t - self.batted[-1][0])
+        pts = [p for p in triangulate(rays) if np.linalg.norm(p - last) < gate]
+        if not pts:
+            gp = []
+            for r in rays:
+                if r["d"][2] < -0.02:
+                    s = (R_BALL - r["o"][2]) / r["d"][2]
+                    p = r["o"] + s * r["d"]
+                    if np.linalg.norm(p[:2] - last[:2]) < gate and -6.0 < p[0] < 30.0 and abs(p[1]) < 30.0:
+                        gp.append((s, p))
+            if gp:
+                pts = [min(gp, key=lambda x: x[0])[1]]
+        if pts:
+            p = min(pts, key=lambda p: np.linalg.norm(p - last))
+            if self.batted is None:
+                self.batted = []
+            self.batted.append((t, p))
+
+    def ball_rest(self) -> np.ndarray | None:
+        """Where the batted ball comes to rest (its last estimates: in the air, its landing and a roll; on the
+        ground, its roll), or None."""
+        if not self.batted:
+            return None
+        t1, p1 = self.batted[-1]
+        older = [(t, p) for t, p in self.batted if t1 - 0.35 <= t < t1 - 0.04]
+        if not older:
+            return p1
+        t0, p0 = older[0]
+        v = (p1 - p0) / (t1 - t0)
+        if p1[2] > 0.25:                                 # in the air: its landing, then half its speed rolling
+            hit = ground_hit(p1, v)
+            if hit is None:
+                return p1
+            p, vv, _ = hit
+            x, y, _ = roll_stop(p[0], p[1], 0.5 * vv[0], 0.5 * vv[1])
+            return np.array([x, y, R_BALL])
+        x, y, _ = roll_stop(p1[0], p1[1], v[0], v[1])
+        return np.array([x, y, R_BALL])
+
+    # ------------------------------------------------------------------ batting
+    def batting(self, g, robots, k, t) -> list:
+        out = []
+        b = g.get("batter")
+        if (b in robots and robots[b].get("bat") and self.track is not None and self.track.p0 is not None
+                and self.t_cross is not None and g.get("stage") == "pitch"
+                and (self.swung is None or self.swung[1] > k + 2)):       # (re-aimed while it has not started)
+            out.append(self.swing_cmd(g, robots[b], k, t))
+        out += self.running(g, robots)
+        return out
+
+    def swing_cmd(self, g, st, k, t):
+        """A swing at a pitch it predicts in the zone (with its margin): the recorded variant and start step whose
+        barrel passes nearest the predicted flight; None to take the pitch (or when no swing meets it)."""
+        _, p = self.crossing
+        m = self.SWING_MARGIN + (0.04 if g.get("strikes", 0) >= 2 else 0.0)
+        if abs(p[1]) > ZONE[2] + R_BALL + m or not ZONE[0] - R_BALL - m <= p[2] <= ZONE[1] + R_BALL + m:
+            return None
+        if len(self.track.obs) < 4:
+            return None
+        tr = self.track
+        ts = np.arange(self.t_cross - 0.12, self.t_cross + 0.06, 0.002)
+        P = path(tr.p0, tr.v0, ts - tr.t0) if ts[0] >= tr.t0 else None
+        if P is None:
+            return None
+        c, s = math.cos(st["yaw"]), math.sin(st["yaw"])
+        best = None
+        for vi, v in enumerate(self.variants):
+            tj = v["traj"]
+            kn = np.c_[st["x"] + c * tj[:, 0] - s * tj[:, 1], st["y"] + s * tj[:, 0] + c * tj[:, 1], tj[:, 2]]
+            ax = np.c_[c * tj[:, 3] - s * tj[:, 4], s * tj[:, 3] + c * tj[:, 4], tj[:, 5]]
+            sw = kn + 0.536 * ax
+            spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / DT]   # the sweet spot's speed per row
+            for k0 in range(k + 1, k + 60):
+                f = (ts / DT) - (k0 + 1)                  # the bat's row (fraction) at each time
+                ok = (f >= 0) & (f < len(tj) - 1)
+                if not ok.any():
+                    continue
+                j = np.floor(f[ok]).astype(int)
+                w = (f[ok] - j)[:, None]
+                a = kn[j] * (1 - w) + kn[j + 1] * w
+                u = ax[j] * (1 - w) + ax[j + 1] * w
+                u = u / np.linalg.norm(u, axis=1, keepdims=True)
+                d, sv = seg_dist(P[ok], a, u, *self.BAT_S)
+                i = int(np.argmin(d))
+                speed = float(spd[min(j[i] + 1, len(spd) - 1)])
+                if speed < 5.0:
+                    continue
+                score = d[i] + 0.1 * abs(sv[i] - 0.536) - 0.004 * speed
+                if self.swung is not None and (vi, k0) == self.swung:
+                    score -= 0.02                         # keep the swing sent unless another is clearly better
+                if best is None or score < best[0]:
+                    best = (score, d[i], vi, k0)
+        if best is None or best[1] > 0.045:
+            return None
+        _, dist, vi, k0 = best
+        if self.swung == (vi, k0):
+            return None                                   # the same swing: nothing to send
+        if self.swung is not None and k0 <= k + 1:
+            return None
+        self.swung = (vi, k0)
+        self.log.append({"k": k, "swing": vi, "k0": k0, "miss": round(float(dist), 3),
+                         "cross": [round(float(x), 3) for x in p[1:]], "t_cross": round(self.t_cross, 3)})
+        return {"type": "plan", "entity": g["batter"], "groups": ["waist", "arms"],
+                "q": self.variants[vi]["rows"].tolist(), "k0": int(k0)}
+
+    def running(self, g, robots) -> list:
+        """The runners: the batter-runner to first, a forced runner to the next base, one that must retouch back;
+        each goal once (the navigator stands it there)."""
+        out = []
+        live = g.get("phase") == "live" and g.get("batted") is not None
+        for r in g.get("runners") or []:
+            name = r["name"]
+            if name not in robots or robots[name].get("fallen"):
+                continue
+            base = int(r["base"])
+            goal = None
+            if r.get("must_retouch") and base >= 1:
+                goal = base
+            elif live and (r.get("forced") or base == 0) and g.get("batted") != "caught" and base < 4:
+                goal = base + 1
+            if goal is None or self.goals.get(name) == goal:
+                continue
+            self.goals[name] = goal
+            x, y = BASES[goal]
+            out.append({"type": "walk_plan", "entity": name, "goal": [x, y, self.SPEED]})
+        return out
+
+    # ------------------------------------------------------------------ fielding
+    def fielding(self, g, robots, k, t) -> list:
+        out = []
+        if g.get("stage") == "pitch" and self.track is not None and self.t_cross is not None and \
+                "catcher" in robots and self.catcher and not getattr(self, "glove_moved", False):
+            _, p = self.crossing                          # the catcher's glove to the predicted crossing
+            e = min(self.catcher["grid"], key=lambda e: math.hypot(e["held"][1] - p[1], e["held"][2] - p[2]))
+            self.glove_moved = True
+            start = robots["catcher"]["joints"][12:]
+            out.append({"type": "plan", "entity": "catcher", "groups": ["waist", "arms"],
+                        "q": np.round(keyrows(start, [(e["upper"], 0.15), (e["upper"], 1.0)]), 4).tolist()})
+        if g.get("batted") is None or g.get("phase") != "live":
+            return out
+        rest = self.ball_rest()
+        if rest is None:
+            return out
+        fielders = {e: robots[e] for e in ("first", "short", "centre", "pitcher", "catcher")
+                    if e in robots and not robots[e].get("fallen")}
+        if not fielders:
+            return out
+        if self.chaser is None:
+            self.chaser = min(fielders, key=lambda e: math.hypot(fielders[e]["x"] - rest[0],
+                                                                 fielders[e]["y"] - rest[1]))
+        ch = self.chaser
+        if ch in fielders:
+            st = fielders[ch]
+            dx, dy = rest[0] - st["x"], rest[1] - st["y"]
+            dist = math.hypot(dx, dy)
+            goal = (rest[0] - 0.45 * dx / max(dist, 1e-6), rest[1] - 0.45 * dy / max(dist, 1e-6))
+            old = self.goals.get(ch)
+            if dist > 0.5 and (old is None or math.hypot(goal[0] - old[0], goal[1] - old[1]) > 0.4):
+                self.goals[ch] = goal
+                out.append({"type": "walk_plan", "entity": ch, "goal": [goal[0], goal[1], self.SPEED],
+                            "face": math.atan2(dy, dx)})
+        if ch != "first" and "first" in fielders and "first" not in self.goals:
+            x, y = BASES[1]
+            self.goals["first"] = (x, y)
+            out.append({"type": "walk_plan", "entity": "first", "goal": [x + 0.3, y + 0.3, self.SPEED]})
+        return out
+
+
+def corridor(r) -> bool:
+    """Does a ray pass near the pitch's corridor (the rubber to the plate, 0.2-2 m up)?"""
+    a, b = np.array([6.8, 0.0, 1.0]), np.array([-0.3, 0.0, 0.5])
+    u = b - a
+    L = np.linalg.norm(u)
+    u = u / L
+    best = 1e9
+    for s in np.linspace(0, L, 15):
+        best = min(best, ray_gap(r["o"], r["d"], a + s * u))
+    return best < 0.7
+
+
+def triangulate(rays) -> list:
+    """3D points where rays of two different cameras meet within 0.12 m."""
+    out = []
+    for i in range(len(rays)):
+        for j in range(i + 1, len(rays)):
+            if rays[i]["cam"] == rays[j]["cam"]:
+                continue
+            p, gap = meet(rays[i]["o"], rays[i]["d"], rays[j]["o"], rays[j]["d"])
+            if p is not None and gap < 0.12 and -6.0 < p[0] < 30.0 and p[2] > 0.0:
+                out.append(p)
+    return out

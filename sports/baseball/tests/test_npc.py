@@ -1,0 +1,160 @@
+"""baseball's practice world (devworld.py: the configs, /set, the pitching machine, /truth), its practice NPC team
+(npc/partner.py: the NPC rule, a practice world it plays) and the private running policy (runner/: withheld from
+the seat and the practice sandbox, identical to beach volleyball's copy). Run alone: pytest with framework on the
+path (PYTHONPATH=framework python -m pytest sports/baseball/tests/test_npc.py)."""
+import hashlib
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+HERE = Path(__file__).resolve().parents[1]
+REPO = HERE.parents[1]
+PLUGIN = str(HERE / "plugin.py")
+SINGLE = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=1, action_level="low")
+DUEL = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+DECL = tomllib.loads((HERE / "sport.toml").read_text())
+os.environ.setdefault("MUJOCO_GL", "egl")
+SPORT = load_plugin(PLUGIN)                          # (the sport's directory on the path)
+# the running policy's files as beach volleyball has them (sports/beachvolleyball/runner, 8b2abc5ea / 40bb8e5a5): a
+# deliberate copy until a shared private location exists (Chi, question 7)
+RUNNER_SHA = {"runner.py": "e838c213265d564fb2d44cc6667eb08cb9c501ee8a1d74671d657546864a8dbf",
+              "runner_g1.npz": "971e00defd909ca0491eeff7e7a7a55a063e7c4208ed8ee61e262ebf56672f13",
+              "__init__.py": "ba38bf4586b442eeac9b7319e53072d7ee74c7b2f747c2613800b70e330cb682"}
+
+
+def world(cfg, seat, opponent, seed=3, scene=None):
+    from core import practice
+    return practice.PracticeWorld(PLUGIN, cfg, seat, opponent, seed, scene)
+
+
+def step_to_ready(w, limit=3000):
+    """Steps until a pitch is placed and not yet released (where /set takes a situation)."""
+    for _ in range(limit // 10):
+        if w.m.stage == "ready" and w.m.ump.released is None and (w.m.k - w.m.ump.k0) < 50:
+            return
+        w.step({"acts": [], "n": 10})
+    raise AssertionError("no new placing")
+
+
+def test_practice_config_no_scripted_team():
+    """Every practice world is the duel's two sides without the scripted team; self only for a duel seat; an
+    official opponent (a level) is refused."""
+    sport = SPORT
+    for cfg, seat in ((SINGLE, "A"), (DUEL, "B")):
+        for opp in ("none", "partner") + (("self",) if cfg is DUEL else ()):
+            c = sport.practice_config(cfg, seat, opp, 7, None)
+            assert c.format == "duel" and c.seats == ("A", "B") and c.level is None and c.seed == 1_000_007
+    for bad in ("L1", "L3", "opponent", "reference"):
+        try:
+            sport.practice_config(SINGLE, "A", bad, 0, None)
+            raise AssertionError(f"{bad} must be refused")
+        except Refused:
+            pass
+    try:
+        sport.practice_config(SINGLE, "A", "self", 0, None)
+        raise AssertionError("self is a duel seat's only")
+    except Refused:
+        pass
+    assert sport.practice_seats(sport.practice_config(DUEL, "B", "self", 0, None), "B") == ("A", "B")
+    assert sport.practice_seats(sport.practice_config(DUEL, "B", "partner", 0, None), "B") == ("B",)
+
+
+def test_machine_and_situation():
+    """Opponent none: the pitching machine pitches to the practising batter where /set aims it (no scatter: within
+    3 cm of the aim); a situation moves the game (count, outs, runners, batter) and places the robots again; /set
+    is refused once the pitch is released; /truth has the ball and every robot."""
+    w = world(SINGLE, "A", "none")
+    m, sport = w.m, w.sport
+    assert m.scripted is None and m.batting() == "A"
+    out = sport.practice_set(m, "A", {"situation": {"outs": 1, "balls": 2, "strikes": 1, "bases": [True, False, True],
+                                                    "batter": "b3"},
+                                      "pitch": {"speed": 9.5, "y": 0.1, "z": 0.45, "delay_s": 1.0}})
+    assert out["situation"]["outs"] == 1 and out["situation"]["batter"] == "b3"
+    assert out["situation"]["bases"]["1"] is not None and out["situation"]["bases"]["2"] is None
+    robots = w.now()["robots"]
+    assert set(robots) == {"b3", out["situation"]["bases"]["1"], out["situation"]["bases"]["3"]}
+    for _ in range(30):
+        w.step({"acts": [], "n": 10})
+        if m.ump.info.get("cross") is not None:
+            break
+    y, z = m.ump.info["cross"]
+    assert abs(y - 0.1) < 0.03 and abs(z - 0.45) < 0.03, m.ump.info
+    try:
+        sport.practice_set(m, "A", {"situation": {"outs": 0}})
+        raise AssertionError("/set after the release must be refused")
+    except Refused as e:
+        assert e.code == 409
+    t = sport.practice_truth(m, "A")
+    assert len(t["ball"]["pos"]) == 3 and set(t["robots"]) == {"A", "B"} and len(t["robots"]["B"]) == 5
+    w.close()
+
+
+def test_npc_rule():
+    """The practice NPC is a non-official black box (framework/task/practice.py npc_problems): declared official =
+    false, none of its files an official file, no import of an official module."""
+    from framework.task import practice as fp
+    assert fp.npc_problems("baseball", DECL) == []
+    files = fp.npc_files("baseball", DECL)
+    assert "partner.py" in files and "motions.json" in files
+
+
+def test_npc_world_runs():
+    """A practice world against the partner (PRACTICE_NPC_LOCAL: the NPC in this process, as core/npc.py's Local)
+    runs a few hundred steps: the partner observes (images and the whitelisted state), acts at the low level
+    without a refusal or a fault, and its pitcher pitches."""
+    from core import taskspec
+    sys.path.insert(0, str(HERE / "npc"))
+    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    taskspec.reset()
+    try:
+        w = world(SINGLE, "A", "partner", scene={"first": "you"})
+        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        r = None
+        for _ in range(30):
+            r = w.step({"acts": [], "n": 10})
+        assert r["npc"]["acts"] >= 2 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+        assert w.m.ump.released is not None or w.m.pitches, "the partner's pitcher has not pitched"
+        view = w.npc_view("B")
+        assert "game" in view["state"] and "robots" in view["state"] and view["observation"].get("tiles")
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        taskspec.reset()
+
+
+def test_runner_private():
+    """The running policy (runner/) is private_official: in no public group of [package], never in the seat's files
+    ([seat.low] files), byte-identical to beach volleyball's copy."""
+    sys.path.insert(0, str(REPO / "tools"))
+    import gen_package
+    man = gen_package.load_manifest(HERE, DECL)
+    runner = {f: g for f, g in man["groups"].items() if f.startswith("runner/")}
+    assert set(runner) >= {"runner/runner.py", "runner/runner_g1.npz"} and set(runner.values()) == {"private_official"}
+    assert not gen_package.check_boundary(HERE, DECL)
+    seat = DECL["seat"]["low"]["files"]
+    assert not any("runner" in k or "runner" in v for k, v in seat.items())
+    for f, want in RUNNER_SHA.items():
+        assert hashlib.sha256((HERE / "runner" / f).read_bytes()).hexdigest() == want, f
+    bv = REPO / "sports" / "beachvolleyball" / "runner"
+    for f in RUNNER_SHA:
+        if (bv / f).is_file():                       # beach volleyball's copy, where this checkout has it
+            assert (bv / f).read_bytes() == (HERE / "runner" / f).read_bytes(), f
+    npc = HERE / "npc"
+    digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in npc.rglob("*") if p.is_file()}
+    assert not digests & set(RUNNER_SHA.values()), "the practice NPC holds a copy of the running policy"
+
+
+def test_machine_aim_solver():
+    """The machine's aim (gravity and drag): its flight crosses the plate's middle plane where asked."""
+    import devworld
+    p0 = np.array([6.4, 0.25, 1.45])
+    for speed, y, z in ((8.0, 0.0, 0.53), (9.0, -0.2, 0.4), (13.0, 0.2, 0.7)):
+        v = devworld.aim(p0, speed, y, z)
+        assert abs(np.linalg.norm(v) - speed) < 1e-6
+        assert np.abs(devworld.cross(p0, v) - (y, z)).max() < 1e-3

@@ -19,7 +19,6 @@ import ball as BL
 import field as F
 import robots as R
 import scene as S
-from fielding import Reacher
 from g1team import Players
 from hands import Hands
 
@@ -41,6 +40,40 @@ def bat_radius(s: float) -> float:
     return next(r for end, r in BAT_R if s <= end + 1e-9)
 
 
+class NoReach:
+    """No platform reach: the world where the platform's skills are not shipped (the practice sandbox and service,
+    sport.toml [package]: fielding.py is private_official). A low-level world never reaches (World.command refuses
+    reach under open robot control); idle, it is what an idle fielding.Reacher is (memory [], the same state hash)."""
+
+    def __init__(self):
+        self.jobs: dict = {}
+
+    def start(self, i, target, seconds, k, face=None):
+        raise ValueError("reach is the platform's IK (fielding.Reacher), not shipped in the practice world")
+
+    def stop(self, i):
+        self.jobs.pop(i, None)
+
+    def hold(self, team, i, k):
+        pass
+
+    def step(self, team, data, k):
+        pass
+
+    def memory(self) -> list:
+        return []
+
+
+def reacher():
+    """The platform's reach (fielding.Reacher, a platform skill: the high level's and the scripted team's), or NoReach
+    where it is not shipped (sport.toml [package] lazy_private world.py:fielding)."""
+    try:
+        from fielding import Reacher
+    except ImportError:
+        return NoReach()
+    return Reacher()
+
+
 class World:
     def __init__(self, n: int = R.N, looks: bool = True, open_walker: str | None = None):
         """n robots (the first n: robots.N in a match); looks: the field's looks (visual only); open_walker: the
@@ -52,7 +85,7 @@ class World:
         d = self.data = mujoco.MjData(m)
         self.team = Players(m, d, n, WALKING, open_walker=open_walker)
         self.hands = Hands(m, d, n, S.H)
-        self.reacher = Reacher()                 # the platform's reaches of the gloves' pockets (fielding.py)
+        self.reacher = reacher()                 # the platform's reaches of the gloves' pockets (fielding.py)
         self.ball = m.body("ball").id
         self.ball_geom = m.geom("ball").id
         j = m.body_jntadr[self.ball]

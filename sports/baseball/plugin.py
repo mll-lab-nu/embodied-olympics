@@ -17,7 +17,6 @@ import os
 
 
 import lowcmd
-import skills
 from core.spec import load
 from core.sport import LowLayer, check_command
 import robots as R
@@ -43,12 +42,14 @@ class HighLayer(LowLayer):
         super().__init__(None)
 
     def schema(self, match, seat):
+        import skills                                   # the platform's skills (private_official, [package])
         return skills.schema(match.entities(seat))
 
     def parse(self, seat, body, match, ctx):
         return check_command(self.schema(match, seat), body)
 
     def lower(self, seat, cmd, prepared, match):
+        import skills
         return skills.lower(match, match.side_of_seat(seat), cmd, prepared)
 
 
@@ -57,7 +58,35 @@ class BaseballSport:
     workers = ("render",)
 
     def build(self, cfg):
-        return Baseball(cfg)
+        m = Baseball(cfg)
+        if (cfg.params or {}).get("practice"):          # a practice world (devworld.py): its pitching machine
+            import devworld
+            devworld.install(m)
+        return m
+
+    # the practice world's hooks (core/practice.py; devworld.py, sport.toml [devworld])
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        import devworld
+        if first is not None:
+            scene = {**(scene or {}), "first": first}
+        return devworld.config(cfg, seat, opponent, seed, scene)
+
+    def practice_seats(self, cfg_p, seat):
+        import devworld
+        return devworld.seats(cfg_p, seat)
+
+    def practice_scene(self, m, seat, scene):
+        """/new's scene ({first}) is applied by practice_config (who bats first is fixed at construction)."""
+
+    def practice_set(self, m, seat, body):
+        """/set: a situation and / or the pitching machine (devworld.py)."""
+        import devworld
+        return devworld.set_(m, seat, body if isinstance(body, dict) else {})
+
+    def practice_truth(self, m, seat):
+        """Package 1 (practice only): the practice world's ground truth (devworld.truth)."""
+        import devworld
+        return devworld.truth(m, seat)
 
     def action_layer(self, level):
         return HighLayer() if level == "high" else lowcmd.PlanLayer()    # fw-v1: the skill in the loop not wired
