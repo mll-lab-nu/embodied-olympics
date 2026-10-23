@@ -8,8 +8,10 @@ plays them over HTTP; core.local in process).
                1. finds the orange ball in its camera image (a colour threshold) and places it in 3D along the
                   pixel's ray at the distance its apparent size gives;
                2. the tactics (below) on that picture; at most one command per call.
+  CoachReference  a coach seat's reference (formats match, duel): a Reference per robot of its team, one act per call
+             (Reference(spec of a coach seat) gives it).
   Stand      starts and stands still (check policy).
-  Random     seeded random low-level commands within the limits (check policy).
+  Random     seeded random low-level commands within the limits (check policy; a coach seat: one robot drawn per call).
 
 The tactics (one robot; no messages between the seats: a team plan every robot knows, and the referee's events):
   holder        the ball into the right hand (our throw is right-handed), the arms to the carry pose; not cleared
@@ -139,6 +141,9 @@ def shot_request(st, spec, bal, angles=tuple(range(60, 37, -2)), prefer=None):
 
 # ------------------------------------------------------------------------------------------------ vision
 def image_of(obs):
+    """The RGB image of an observation: its PNG, or an array already cut from one (CoachReference: a robot's tile)."""
+    if obs.get("rgb") is not None:
+        return obs["rgb"]
     from PIL import Image
 
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB"))
@@ -2373,6 +2378,16 @@ def walk_out_target(x, y, arc_r):
 
 # ------------------------------------------------------------------------------------------------ players
 class Reference:
+    def __new__(cls, *args, **kwargs):
+        """A coach seat (formats match, duel: /spec your_robots, no your_robot) gets the CoachReference: the reference
+        on each of its three robots (any entry naming builtin_players:Reference plays every format)."""
+        spec = args[0] if args else kwargs.get("spec")
+        if cls is Reference and isinstance(spec, dict) and "your_robots" in spec and "your_robot" not in spec:
+            seat = args[1] if len(args) > 1 else kwargs.get("seat")
+            seed = args[2] if len(args) > 2 else kwargs.get("seed", 0)
+            return CoachReference(spec, seat, seed)
+        return super().__new__(cls)
+
     def __init__(self, spec, seat, seed=0, skill=None):
         self.spec = spec
         self.seat = seat
@@ -2400,7 +2415,7 @@ class Reference:
     # -------------------------------------------------------------- perception
     def perceive(self, view, st, t):
         obs = view.get("observation") or {}
-        if not obs.get("image_png_b64") or st["has_ball"]:
+        if not (obs.get("image_png_b64") or obs.get("rgb") is not None) or st["has_ball"]:
             return
         if abs(st["joints"]["q"][self.joints.index("waist_yaw_joint")]) > 0.6:
             return
@@ -2648,6 +2663,69 @@ class Reference:
         return f"stoppage: {stop.get('kind')}", "camera reference player: same plan"
 
 
+class CoachReference:
+    """The coach seats' reference (formats match and duel: one seat commands its team's three robots): a Reference
+    per robot, each on its robot's part of the seat's observation (its own state; the team's referee information and
+    events) and its robot's tile of the head-camera image (the tile named head<n>): the team-format reference team
+    under one seat. One act per call (core/local.py and the built-in client take one body per call; the act names
+    its robot, "entity"): the robot holding the ball first (its throw is timed), then the robot whose command has
+    waited longest; a robot whose command has not gone out yet is not asked for a new one; a stoppage drops the
+    commands not sent."""
+
+    every_s = 0.02  # the live client's cadence (game seconds): a call every world step, one act per call
+
+    def __init__(self, spec, seat, seed=0):
+        self.spec, self.seat = spec, seat
+        self.robots = [int(n) for n in spec["your_robots"]]
+        self.players = {n: Reference({**spec, "your_robot": n}, f"{seat}{n}", seed) for n in self.robots}
+        self.pending = {}  # robot -> (the call it was decided at, its command)
+        self.calls, self.unit = 0, None
+
+    def act(self, view):
+        now = view.get("state") or {}
+        robots = now.get("robots") or {}
+        if now.get("stoppages") != self.unit:
+            self.unit, self.pending = now.get("stoppages"), {}
+        tiles = self.tiles(view.get("observation") or {})
+        self.calls += 1
+        for n, p in self.players.items():
+            st = robots.get(str(n))
+            if st is None or n in self.pending:
+                continue
+            sub = {k: v for k, v in now.items() if k not in ("robots", "your_robots")}
+            sub.update(robot=st, your_robot=n)
+            body = p.act({"state": sub, "observation": tiles.get(n, {})})
+            if isinstance(body, dict):
+                self.pending[n] = (self.calls, body)
+        if not self.pending:
+            return None
+        holder = next((n for n in self.pending if (robots.get(str(n)) or {}).get("has_ball")), None)
+        n = holder if holder is not None else min(self.pending, key=lambda r: (self.pending[r][0], r))
+        _, body = self.pending.pop(n)
+        return {**body, "entity": str(n)}
+
+    @staticmethod
+    def tiles(obs):
+        """{robot: {"rgb": its head camera's tile}} from the seat's image (tiles named head1, head2, head3)."""
+        if not obs.get("image_png_b64"):
+            return {}
+        img = image_of(obs)
+        out = {}
+        for t in obs.get("tiles") or []:
+            name = str(t.get("camera", ""))
+            if name.startswith("head") and name[4:].isdigit():
+                x, y, w, h = int(t["x"]), int(t["y"]), int(t["width"]), int(t["height"])
+                out[int(name[4:])] = {"rgb": img[y : y + h, x : x + w]}
+        return out
+
+    def review(self, reply):
+        for p in self.players.values():
+            p.review(reply)
+        self.pending = {}
+        stop = (reply or {}).get("stoppage") or {}
+        return f"stoppage: {stop.get('kind')}", "camera reference coach: the same plan for its three robots"
+
+
 class Stand:
     """Starts, then stands still (check policy)."""
 
@@ -2666,7 +2744,15 @@ class Random:
         self.g = np.random.default_rng(int(seed) * 7919 + 17 + sum(map(ord, seat)))
 
     def act(self, view):
-        st = (view.get("state") or {}).get("robot")
+        now = view.get("state") or {}
+        if "robots" in now:  # a coach seat: one of its robots, drawn, per call
+            ns = sorted(now["robots"])
+            n = ns[int(self.g.integers(len(ns)))]
+            body = self.one(now["robots"][n])
+            return None if body is None else {**body, "entity": str(n)}
+        return self.one(now.get("robot"))
+
+    def one(self, st):
         if st is None or st.get("fallen"):
             return None
         x = self.g.random()
