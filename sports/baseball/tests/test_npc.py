@@ -3,7 +3,9 @@
 the seat and the practice sandbox, identical to beach volleyball's copy). Run alone: pytest with framework on the
 path (PYTHONPATH=framework python -m pytest sports/baseball/tests/test_npc.py)."""
 import hashlib
+import math
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -161,30 +163,65 @@ def test_machine_aim_solver():
 
 
 def test_partner_reads_field_from_spec():
-    """The partner takes every field dimension from /spec (field, zone), none of its own: with the bases 10 m apart
-    (and the plate's plane moved) its runners head for the new bases and its pitch corridor and zone follow."""
+    """The partner takes every field dimension from /spec (field, zone), none of its own: it reads the bases as the
+    field has them (field.BASE), and with the bases moved (13 m apart) and the plate's plane and the pitcher's place
+    moved its runners head for the new bases and its zone and pitch corridor follow."""
     sys.path.insert(0, str(HERE / "npc"))
     import partner
+    import field as F
     spec = {"field": DECL["spec"]["field"], "zone": DECL["spec"]["zone"], "cameras": []}
     p = partner.Partner(spec, "A", 1)
-    import field as F
-    assert np.allclose(p.field.bases[1], F.base_xy(1), atol=1e-3) and abs(p.field.zone_x - F.ZONE_X) < 1e-9
-    assert abs(p.field.mound[0] - F.MOUND[0]) < 1e-9 and abs(p.field.zone[1] - F.ZONE_HI) < 1e-9
+    for b in (1, 2, 3):
+        assert np.allclose(p.field.bases[b], F.base_xy(b), atol=1e-3), (b, p.field.bases[b], F.base_xy(b))
+    assert abs(p.field.zone_x - F.ZONE_X) < 1e-9 and abs(p.field.mound[0] - F.MOUND[0]) < 1e-9
+    assert abs(p.field.zone[1] - F.ZONE_HI) < 1e-9
+    r, k = 13.0 / math.sqrt(2), F.BAG / math.sqrt(2)
+    new = {"first": (round(r, 3), round(-r + k, 3)), "second": (round(2 * r, 3), 0),
+           "third": (round(r, 3), round(r - k, 3))}
     moved = spec["field"]
-    for a, b in (("first (8.485, -8.216)", "first (7.071, -6.802)"), ("second (16.971, 0)", "second (14.142, 0)"),
-                 ("third (8.485, 8.216)", "third (7.071, 6.802)"), ("at x = 0.2155", "at x = 0.25"),
-                 ("placed at x = 6.75", "placed at x = 6.0")):
-        assert a in moved, a
-        moved = moved.replace(a, b)
+    for name, (x, y) in new.items():
+        moved, n = re.subn(rf"{name} \([-0-9.]+, [-0-9.]+\)", f"{name} ({x}, {y})", moved)
+        assert n == 1, name
+    moved, n1 = re.subn(r"strike zone's plane\) at x = [0-9.]+", "strike zone's plane) at x = 0.25", moved)
+    moved, n2 = re.subn(r"pitcher placed at x = [0-9.]+", "pitcher placed at x = 6.0", moved)
+    assert n1 == n2 == 1
     q = partner.Partner({**spec, "field": moved}, "A", 1)
-    assert q.field.bases[1] == (7.071, -6.802) and q.field.bases[2] == (14.142, 0.0) and q.field.zone_x == 0.25
-    assert q.field.mound == (6.0, 0.0) and q.field.bases[4] == (0.25, 0.0)
+    assert q.field.bases[1] == new["first"] and q.field.bases[2] == (new["second"][0], 0.0)
+    assert q.field.zone_x == 0.25 and q.field.mound == (6.0, 0.0) and q.field.bases[4] == (0.25, 0.0)
     g = {"phase": "live", "batted": "air", "runners": [{"name": "b1", "base": 0, "forced": True, "on_base": False,
                                                         "must_retouch": False}]}
     robots = {"b1": {"x": 0.15, "y": 0.47, "yaw": -1.57, "fallen": False, "walk": [0.0, 0.0, 0.0],
                      "pelvis_quat": [1.0, 0.0, 0.0, 0.0], "pelvis_gyro": [0.0, 0.0, 0.0], "joints": [0.0] * 29,
                      "joint_speeds": [0.0] * 29, "targets": [0.0] * 29}}
     q.running(g, robots)
-    assert q.goals["b1"][:2] == (7.071, -6.802)
+    assert q.goals["b1"][:2] == new["first"]
     act = q.steer(robots)[0]                          # running: its own leg policy's 12 targets (+ the upper body)
     assert act["type"] == "joints" and act["entity"] == "b1" and len(act["q"]) == 29
+
+
+def test_machine_scatter():
+    """The machine's direction noise (pitch.scatter): turned() moves the elevation and heading by the given angles,
+    the speed kept; a pitch with scatter on leaves the aim (drawn from the fielding side's stream)."""
+    import devworld
+    v = np.array([-9.0, 0.3, 1.2])
+    u = devworld.turned(v, 0.01, -0.02)
+    el = lambda a: math.asin(a[2] / np.linalg.norm(a))   # noqa: E731
+    az = lambda a: math.atan2(a[1], a[0])                # noqa: E731
+    assert abs(np.linalg.norm(u) - np.linalg.norm(v)) < 1e-9
+    assert abs(el(u) - el(v) - 0.01) < 1e-9 and abs(az(u) - az(v) + 0.02) < 1e-9
+    w = world(SINGLE, "A", "none")
+    m, sport = w.m, w.sport
+    try:
+        sport.practice_set(m, "A", {"pitch": {"scatter": 9}})
+        raise AssertionError("a sigma beyond 5 deg must be refused")
+    except Refused as e:
+        assert "scatter" in str(e), e
+    out = sport.practice_set(m, "A", {"pitch": {"speed": 9.0, "y": 0.0, "z": 0.53, "delay_s": 1.0, "scatter": 3.0}})
+    assert out["machine"]["scatter"] == 3.0
+    for _ in range(30):
+        w.step({"acts": [], "n": 10})
+        if m.ump.info.get("cross") is not None:
+            break
+    y, z = m.ump.info["cross"]
+    assert 0.003 < math.hypot(y, z - 0.53) < 1.5, m.ump.info
+    w.close()

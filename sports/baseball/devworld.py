@@ -19,7 +19,8 @@ two sides and no scripted team, at the world seed 1 000 000 + S.
               pitch      the pitching machine (opponent none, while you bat): {speed: 8-14 m/s (default 9), y: -0.6
                          to 0.6 m and z: 0.1-1.2 m (where it crosses the plate's middle plane, x = 0.2155; default
                          0, 0.53: the zone's middle), delay_s: 0.5-12 (after the placing, default 2), scatter: true |
-                         false (D9's release scatter, default false)}, each number a value or [lo, hi] drawn per pitch
+                         false | a sigma in degrees (0-5; true: 1.5, the direction noise of D9's release timing on a
+                         pitcher's arm, an estimate; default none)}, each number a value or [lo, hi] drawn per pitch
                          from the world's own stream; every following pitch until changed; {pitch: {off: true}}
                          stops it (the pitch timer then calls balls); reply {ok, machine}
   /truth      the ball (position, velocity, spin, who holds it), every robot on the field (both sides: pose,
@@ -34,7 +35,6 @@ import numpy as np
 
 import ball as BL
 import field as F
-import hands
 import robots as R
 from core.sport import Refused
 from world import DT, SUB
@@ -44,6 +44,9 @@ NPC = "partner"                                   # sport.toml [devworld.npc] na
 OPPONENTS = ("none", "self", NPC)
 MACHINE = {"speed": (9.0, 9.0), "y": (0.0, 0.0), "z": (0.53, 0.53), "delay_s": (2.0, 2.0)}
 BOUNDS = {"speed": (8.0, 14.0), "y": (-0.6, 0.6), "z": (0.1, 1.2), "delay_s": (0.5, 12.0)}
+SCATTER_DEG = 1.5                                 # deg: the machine's direction noise (pitch.scatter true): the
+                                                  # sigma of its elevation and heading, each; D9's 1.5 ms release-
+                                                  # timing scatter on an arm turning about 17 rad/s (an estimate)
 RELEASE = (0.35, -0.25, 1.45)                     # the machine's release point from the pitcher's pelvis (forward,
                                                   # left, up: an overhand release in front of its right shoulder,
                                                   # clear of its own glove at the set position)
@@ -172,7 +175,7 @@ class Machine:
     def __init__(self, m):
         self.m, self.on = m, True
         self.r = dict(MACHINE)
-        self.scatter = False
+        self.scatter = 0.0                            # deg: the direction noise's sigma (0: none)
         self.rng = np.random.default_rng([int(m.cfg.seed), 7319])
         self.draw = None                              # this pitch's values (drawn at its placing)
         self.unit = None
@@ -196,10 +199,12 @@ class Machine:
             if not lo <= v[0] <= v[1] <= hi:
                 raise Refused(f"pitch.{k}: within [{lo}, {hi}], lo <= hi")
             r[k] = (float(v[0]), float(v[1]))
-        if "scatter" in p and not isinstance(p["scatter"], bool):
-            raise Refused("pitch.scatter: true or false")
+        sc = p.get("scatter", None)
+        if sc is not None and not (isinstance(sc, bool) or (isinstance(sc, (int, float)) and 0 <= sc <= 5)):
+            raise Refused("pitch.scatter: true, false or its sigma in degrees (0-5)")
         self.r, self.on = r, p.get("off") is not True
-        self.scatter = bool(p.get("scatter", self.scatter))
+        if sc is not None:
+            self.scatter = SCATTER_DEG if sc is True else float(sc or 0.0)
         self.draw = None
         return self.describe()
 
@@ -229,16 +234,24 @@ class Machine:
         fwd, left, up = RELEASE
         p0 = np.array([x + fwd * c - left * s, y + fwd * s + left * c, up])
         v = aim(p0, self.draw["speed"], self.draw["y"], self.draw["z"])
+        if self.scatter:                              # the machine's own direction noise, from the fielding side's
+            err = m.scatter[m.fielding()].normal(size=2)   # stream as a pitcher's release scatter (D9)
+            v = turned(v, *(math.radians(self.scatter) * err))
         n = W.step_n
         W.put_ball(p0, v)                             # the pitcher's hand lets go (every hold reset)
         W.hands.excluded[R.PITCHER] = n + round(0.5 / (DT / SUB))
         W.hands.released = (R.PITCHER, n, v.copy())
-        if self.scatter:                              # D9 as a pitcher's release: from the fielding side's stream
-            err = tuple(m.scatter[m.fielding()].normal(size=2).tolist())
-            W.hands.scatter_at = (n + round(hands.CLEAR_S / (DT / SUB)), err)
         events.append({"ev": "release", "robot": R.PITCHER, "side": "hand", "how": "machine", "n": n,
                        "speed": round(float(np.linalg.norm(v)), 3)})
         self.pitches += 1
+
+
+def turned(v, d_el: float, d_az: float) -> np.ndarray:
+    """v with its elevation and heading moved by d_el and d_az (rad), its speed kept."""
+    sp = float(np.linalg.norm(v))
+    el = math.asin(max(-1.0, min(1.0, v[2] / sp))) + d_el
+    az = math.atan2(v[1], v[0]) + d_az
+    return sp * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
 
 
 def cross(p0, v, h: float = 0.002) -> np.ndarray:
