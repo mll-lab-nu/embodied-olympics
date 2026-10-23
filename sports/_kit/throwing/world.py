@@ -528,3 +528,24 @@ class World:
 
     def render_qpos(self) -> list[float]:
         return [float(x) for x in self.data.qpos]
+
+    def camera(self, name: str, frame: str | None = None) -> tuple:
+        """A camera of the model (the robot's own, e.g. the library's head_left) where the state drawn (render_qpos)
+        puts it: (position, rotation = MuJoCo's camera frame: x right, y up, looking along -z, vertical field of view
+        in deg), in the world's frame or in body `frame`'s; by the model's kinematics on a scratch MjData (the world's
+        own data is untouched)."""
+        m = self.model
+        if getattr(self, "_kin", None) is None:
+            self._kin = mujoco.MjData(m)
+        k = self._kin
+        k.qpos[:] = self.data.qpos
+        mujoco.mj_kinematics(m, k)
+        mujoco.mj_comPos(m, k)
+        mujoco.mj_camlight(m, k)
+        c = m.camera(name).id
+        pos, rot = k.cam_xpos[c].copy(), k.cam_xmat[c].reshape(3, 3).copy()
+        if frame is not None:
+            b = m.body(frame).id
+            Rb = k.xmat[b].reshape(3, 3)
+            pos, rot = Rb.T @ (pos - k.xpos[b]), Rb.T @ rot
+        return pos, rot, float(m.cam_fovy[c])
