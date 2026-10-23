@@ -359,6 +359,9 @@ class Team:
         el, az, c, _ = throwing.aim_pitch(speed, target, xy, h)
         self.last_speed = speed
         self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
+        self.ease_due["pitcher"] = m.k + 400            # its arms back to the ready pose after the pitch (eases: the
+                                                        # runner took the legs at the follow-through: 2 falls in 4 L2
+                                                        # matches 1-2 s after the hand-off)
 
     def spot(self, g) -> tuple:
         """Where its pitch aims at the zone's plane (y, z), before its spread: ahead in the count, at its level's share,

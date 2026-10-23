@@ -195,12 +195,25 @@ def table(dirs) -> str:
             out.append(f"stage 5 camera-only (camera reference, L1 seeds 1-5): {'PASS' if ok else 'FAIL'}: {detail}")
     except Exception as e:  # noqa: BLE001
         out.append(f"(stage 5 verdicts not computed: {e!r})")
+    kinds: dict = {}
+    for r in rows:                                   # the opponent's over-cap power episodes by what it was doing
+        for e in r.get("power_events", []):
+            kind = ("fallen" if e["fallen"] else "quick throw" if e["quick"] else
+                    "pitch" if e["ent"] == "pitcher" and e["stage"] in ("ready", "pitch") else
+                    "running" if e["legs"] == "walk" and e["speed"] > 1.0 else
+                    "arms (plan)" if e["arms"] == "plan" else "other")
+            k = kinds.setdefault(r["level"], {}).setdefault(kind, [0, 0, 0])
+            k[0], k[1], k[2] = k[0] + 1, max(k[1], e["peak"]), max(k[2], e["p1"])
+    for lv in sorted(kinds):
+        out.append(f"L{lv} over-cap power episodes (n, peak W, 1 s W): " +
+                   "; ".join(f"{k} {v[0]} ({v[1]}, {v[2]})" for k, v in sorted(kinds[lv].items())))
     integ = [(r["player"], r["level"], r["opp_ms"], r["step_ms"], r["power_peak_w"], r["power_sustained_w"])
              for r in rows]
     for lv in sorted({x[1] for x in integ}):
         xs = [x for x in integ if x[1] == lv]
-        out.append(f"L{lv}: opponent act max {max(x[2].get('max', 0) for x in xs)} ms, over 50 ms "
-                   f"{sum(x[2].get('over_50', 0) for x in xs)} steps; Match.step max {max(x[3].get('max', 0) for x in xs)}"
+        out.append(f"L{lv}: opponent act max {max(x[2].get('max', 0) for x in xs)} ms, p99 max "
+                   f"{max(x[2].get('p99', 0) for x in xs)} ms, over 50 ms {sum(x[2].get('over_50', 0) for x in xs)} of "
+                   f"{sum(x[2].get('steps', 0) for x in xs)} steps; Match.step max {max(x[3].get('max', 0) for x in xs)}"
                    f" ms; power peak {max(x[4] for x in xs):.0f} W, 1 s {max(x[5] for x in xs):.0f} W")
     return "\n".join(out)
 
