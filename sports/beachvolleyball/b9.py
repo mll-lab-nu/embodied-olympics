@@ -17,7 +17,9 @@ the ball met (part, the geom, its effective mass m_eff, the contact point on the
 kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 10 cm of their stance). Under the
 official rule (no apex minimum, no service line; 250 fresh services, seeds 21-22, cluster A): 221 received (88 %; landing
 within 1.5 m of the net 30 of 42); the rest mostly too far to reach in time (17) or a palm's edge (9). A receiver
-falling within AFTER steps of the receive spoils it; LEAD > 0 plans as the levels do (off the world thread).
+falling within AFTER steps of the receive spoils it; LEAD > 0 plans as the levels do (off the world thread); receive's
+level: the pair of a level (scripted.LEVELS, BOSS) on the same services, as it plays in a match (its sight, reaction
+and receive in steps) for comparison.
 """
 from __future__ import annotations
 
@@ -143,9 +145,9 @@ def after(W, robots, steps=AFTER) -> list:
     return fell
 
 
-def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
+def receive(sport, cfg, service, wait=WAIT, legs=LEGS, level=None) -> dict:
     """One service at the upper-bound receivers (the scripted pair of a single match at BEST, waiting at `wait`, on
-    `legs`)."""
+    `legs`); level: the pair of that level instead (cfg's: its tech, its sight, its reaction; scripted.LEVELS, BOSS)."""
     p0, v0, wind, depth, apex = service
     m = sport.build(cfg)
     m.W.wind = wind.copy()
@@ -160,9 +162,14 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
         m.W.place(i, h * wait[0], y, 0.0 if h < 0 else math.pi)
     for _ in range(30):
         m.step()
-    T.tech = dict(BEST)
-    T.flight.wind = wind.copy()
-    T.wait = 1
+    if level is None:
+        T.tech = dict(BEST)
+    if T.peer():                                                 # (its windsocks read in this service's wind)
+        T.winds = [T.eyes.socks(wind)]
+        T.flight.wind = np.r_[T.winds[0], 0.0]
+    else:
+        T.flight.wind = wind.copy()
+    T.wait = 1 if level is None else int(T.tech["react"])       # (a level reacts as in a match: react after the hit)
     m.W.ball.held, m.W.ball.p, m.W.ball.v = None, np.array(p0, float), np.array(v0, float)
     r = m.rally
     r.tossed = True
@@ -203,8 +210,9 @@ def receive(sport, cfg, service, wait=WAIT, legs=LEGS) -> dict:
     return out
 
 
-def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX, legs=LEGS, only=None) -> float:
-    """The share of n services received (only: the services' indices played, the rest skipped)."""
+def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX, legs=LEGS, only=None,
+        level=None) -> float:
+    """The share of n services received (only: the services' indices played, the rest skipped; level: receive()'s)."""
     from pathlib import Path
 
     from core.episode import load_plugin
@@ -219,8 +227,8 @@ def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX
         if only is not None and j not in only:
             continue
         cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
-                          action_level="high", level=3)
-        res = receive(sport, cfg, sv, wait, legs)
+                          action_level="high", level=level or 3)
+        res = receive(sport, cfg, sv, wait, legs, level)
         good += res["good"]
         if log:
             log(j, res)

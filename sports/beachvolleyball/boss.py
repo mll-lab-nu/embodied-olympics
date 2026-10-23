@@ -7,8 +7,9 @@ what no player knows:
   their commands  the commands the other side has sent that are in force (joint rows, walking commands): it plays the
                   world on from its snapshot with them (foresee), so it sees where their hit already under way sends
                   the ball before the ball is hit, and it aims where their walking commands take their robots
-Its play: B9's upper-bound receive (scripted.py block_best: a stance by preview on the runner, the arm planned again
-until 0.15 s before the contact, the waist turning the trunk upright), its stance taken early for a ball it foresees;
+Its play: the levels' receive planned a step a play (scripted.py receive: a stance by the runner's previews, the arm
+aimed on them and planned again near the contact, the waist turning the trunk upright) on the true ball, its stance
+taken early for a ball it foresees (their service once tossed, their hits);
 a pass and an attack (two touches); its services at the receivers' weak spots (short, just behind the net: the hardest
 to receive; or a deep corner: the spot farthest from both receivers), as low as legal; its attacks to the open space (the point of the
 other half farthest from where their robots are going)."""
@@ -23,11 +24,8 @@ from court import HALF_L, HALF_W
 
 BOSS = S.BOSS
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6),
-        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "late": 0.15, "legs": "runner", "iters": 100,
-        "normals": 25}                                 # (b9.py BEST: the upper bound's, on the platform's runner; its
-                                                       # block search bounded for real time: B9 at lead 20, 50 services
-                                                       # of the official rule, cluster A: 21 received, plans p99 45 s;
-                                                       # unbounded 24, p99 130-210 s; 60 / 9 normals 17, p99 25 s)
+        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", **S.RX}   # (its block search per play
+                                                       # as the levels': scripted.receive)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
 GOING_S = 1.0                                          # s: where their robots are going (their walking commands)
 SPOTS = [(1.2, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
@@ -43,13 +41,11 @@ OPEN = [(x, y) for x in np.arange(1.5, HALF_L - 0.45, 0.5) for y in np.arange(-H
 class Boss(S.Team):
     def __init__(self, match, robots, level=BOSS, lead=S.PLAN_LEAD):
         super().__init__(match, robots, level, lead, tech=TECH)
-        self.ball_key = None                            # (who has the ball, their touches): a new one, a new block
 
     def play(self):
-        r, h = self.m.rally, self.m.side_of_robot(self.robots[0])
-        key = (r.owner, r.hits)
-        if key != self.ball_key:                        # a touch since: the block of the last ball is done
-            self.ball_key, self.block = key, None
+        r = self.m.rally
+        if r.tossed and not r.served and self.m.server not in self.robots:   # their service under way: where their
+            return self.away(self.m.side_of_robot(self.robots[0]))           # stroke in force sends it (foresee)
         super().play()
 
     def them(self) -> list:
@@ -65,15 +61,16 @@ class Boss(S.Team):
         super().away(h)
 
     def foresee(self, h):
-        """The ball's path once it next comes over to half h, the world played on from now with the commands in force
-        (the other side's too: their swing under way meets the ball), FORESEE steps at most: [(s from now, position,
-        velocity)] by the true flight from there, or None (it lands, or does not come over by then)."""
+        """The ball's path once it next comes over to half h or is next hit by them, the world played on from now with
+        the commands in force (the other side's too: their swing under way meets the ball), FORESEE steps at most:
+        [(s from now, position, velocity)] by the true flight from there, or None (it lands, or neither by then)."""
         W = self.m.W.copy()
         for k in range(FORESEE):
-            if any(e["kind"] == "land" for e in W.step()):
+            events = W.step()
+            if any(e["kind"] == "land" for e in events):
                 return None
-            b = W.ball
-            if b.held is None and b.p[0] * h > 0 and b.v[0] * h > 0:
+            b, hit = W.ball, any(e["kind"] == "touch" and e["robot"] in self.them() for e in events)
+            if b.held is None and (hit or b.p[0] * h > 0 and b.v[0] * h > 0):
                 return [(t + (k + 1) / S.P.RATE, p, v) for t, p, v in self.flight.path(b.p, b.v)]
         return None
 

@@ -11,7 +11,10 @@ read the true state instead (no eyes: read_m, wind_m_s).
 
 They receive with a block (a still straight arm, its wrist on its stop: plan.py), its normal for a pass to the
 partner's spot SET or, a level of one touch, back over the net (tactics.Flight.block_aim), standing where the arm meets
-the ball (plan.block_plan); while none can be made, the robot walks to where it would stand and looks again. They serve
+the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
+play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
+play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
+service their receivers walk to READY; a peer plays a flight once its reading is steady (STEADY). They serve
 with two hands, as players do (a recipe of serves.json: servefit.py): the server turns to aim it, then its left palm
 tosses the ball (aimed by the toss's previews on the world's copy) while its right arm winds up and strikes it near the
 top of its flight; they attack with the strokes of the library (strokes.py): the attacker walks to where a stroke meets
@@ -25,10 +28,12 @@ Planning off the world thread (core 0.4.1, Match.platform_commands): in a match 
 an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
 in the pair's own thread from a snapshot (Ahead: the world copied at step k and stepped on PLAN_LEAD steps, SERVE_LEAD
-for a service's stroke, with the commands in force), as the play of step k + lead, and its commands take effect then,
+for a service's stroke, RX_LEAD for a touch's first receive play, with the commands in force; a peer's rally as of
+the snapshot), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
-plays nothing more. Without a wall clock (core/local.py, the screening, golden) due() waits for the plan: the match is
-a function of its inputs; in real time a plan that comes late takes effect at a later boundary (late_steps: a plan
+plays nothing more; its next look comes react steps after the snapshot's (at once while it sees nothing to play).
+Without a wall clock (core/local.py, the screening, golden) due() waits for the plan: the match is a function of its
+inputs; in real time a plan that comes late takes effect at a later boundary (late_steps: a plan
 miss). lead 0 (b9.py, drill.py: the upper bound) plays every step at once on the world itself, as before."""
 from __future__ import annotations
 
@@ -43,6 +48,7 @@ from pathlib import Path
 import numpy as np
 
 import court
+import navigate as NV
 import peer
 import plan as P
 import referee as REF
@@ -57,6 +63,10 @@ SETTLE = 50                    # control steps from a placement to the server's 
 HIGH = 4.0                     # m: the levels' services rise their serve_high above this if a recipe can (a style: no
                                # apex minimum in the official rule)
 RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
+STEADY = (5, 0.15)             # a peer plays a flight once it has seen it this often and long (the camera reference's
+                               # steady estimate: builtin_players.Reference.decide)
+READY = (4.0, 1.3)             # m: where the pair's receivers wait for a service (off the net, either side of the
+                               # middle: b9.py WAIT; the runner goes forwards at 3 m/s, backwards at 1)
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
                                # 0 of 4 services legal, 7 of 8 on FALCON)
@@ -65,18 +75,20 @@ PLAN_LEAD = 20                 # control steps from a play's snapshot to its eff
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
                                # cluster A node, 40 control steps at x20; the server stands still meanwhile)
 
+RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
+                                                       # plan.block_meet's IK rounds and normals; its cost bounded)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse. legs: each
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
 LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",)},
+              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",), **RX},
           2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (2.0, 5.6),
               "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep")},
+              "families": ("mid", "short", "deep"), **RX},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": 0.2, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep")}}
+              "families": ("mid", "short", "deep"), **RX}}
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
                                                        # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
@@ -130,6 +142,20 @@ RECEIVED = (0.6, 0.15)                                 # m: a preview's receive 
 BEST_LEAN = (math.radians(65.0), 0.3)                  # rad: a block's normal rising above this, the trunk leaned back
                                                        # as far (at most 0.3 rad: Team.braced)
 BEST_REAIM = 2                                         # times its walk's goal is moved by its heel's miss of the path
+RX_FIX = 0.5                                           # s before the contact: the levels' and the BOSS's walk no longer
+                                                       # planned again, only the arm (receive)
+RX_LATE = 0.12                                         # s before the contact: nothing planned again
+RX_THERE = 0.03                                        # m: a walk's preview stopping this near its stance is not
+                                                       # made again while the stance moves less (receive)
+RX_PREVIEWS = 1                                        # times a play's arm is planned again on its preview's trunk
+RX_FIX_PREVIEWS = 2                                    # ... and near the contact (its previews short)
+RX_WALK_PREVIEWS = 0                                   # ... and in a play that previewed the walk
+RX_AIM = 0.4                                           # m: a walk's goal moved at most this far off its stance
+RX_JUMP = 1.0                                          # m: a stance this far off the last one planned is taken only
+                                                       # if the next play's reading has it too (a peer's misreading)
+RX_LEAD = 10                                           # control steps a touch's first receive play is planned ahead
+                                                       # (cheap: no preview; then PLAN_LEAD)
+RX_AZ_COST = 0.05                                      # m a stance's rank loses per rad of its arm's outward angle
 
 
 class Defer(Exception):
@@ -190,6 +216,8 @@ class Team:
             self.job["fut"].cancel()                             # finishes unused)
         self.job, self.ready = None, []
         self.planned, self.wait, self.block = None, int(self.tech["react"]), None
+        self.ball_key = None                                     # (our side, our touches) while we have the ball: a
+                                                                 # new one, a new block
         self.serving, self.attack = None, None                   # the service's plan and step; the attack's plan
         self.aimed, self.seen = None, None                       # (half, aim) of our service in flight, its flight
                                                                  # seen (last state)
@@ -232,12 +260,12 @@ class Team:
         """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,
         under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
         m = self.m
-        lead = SERVE_LEAD if gate == "serve" else self.lead
+        lead = SERVE_LEAD if gate == "serve" else RX_LEAD if gate == "receive" and self.lead else self.lead
         self.n_jobs += 1
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
-        self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m), lead, gate)
+        self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m, referee=not self.peer()), lead, gate)
 
     def think(self, saved, ahead, lead, gate=None):
         """(In the pair's thread.) The match `lead` steps on (ahead.run), the play of that step by a pair of memory
@@ -282,6 +310,7 @@ class Team:
         j = self.job
         if j is not None and j.get("row") is not None and row.get("job") == j["id"]:
             self.__dict__.update({k: v for k, v in j["state"].items() if k != "eyes"})   # (its looks: the world's)
+            self.wait = max(1, self.wait - (self.m.k - j["k"]))   # (its next look react steps after its snapshot's)
             self.job, self.done = None, self.m.k
             self.timing["jobs"] += 1
             if row.get("late_steps"):
@@ -324,12 +353,17 @@ class Team:
     def play(self):
         m = self.m
         r = m.rally
+        key = (r.owner, r.hits) if r.owner == m.side_of_robot(self.robots[0]) else None
+        if key != self.ball_key:                         # a touch of ours since: the block of the last ball is done
+            self.ball_key, self.block = key, None
         if self.peer() and any(n > self.wind_seen for n, _ in self.eyes.done):
             self.plans()                                 # a flight seen long enough: the wind it measured
             self.measure_wind()
         if not r.served:                                 # the service is the server's own timing, not a reaction
             if m.server in self.robots:
                 self.serve()
+            elif self.planned is None:
+                self.stand_ready()
             return
         self.watch()
         if self.attack and self.strike():                # an attack's stroke once its robot stands
@@ -337,29 +371,29 @@ class Team:
         self.wait -= 1
         if self.wait > 0:
             return
-        self.wait = int(self.tech["react"])
         h = m.side_of_robot(self.robots[0])
         hits = r.hits if r.owner == h else 0
-        if hits >= 3:
-            return
-        ball = self.see()
-        if ball is None:                                         # (nothing seen of this flight yet)
+        own = r.last is not None and r.last.get("robot") in self.robots      # (our own pass: no steady estimate)
+        ball = None if hits >= 3 else self.see(None if own else STEADY)
+        if ball is None:                                         # (nothing seen of this flight yet: a look again at
+            self.wait = int(self.tech["react"]) if hits >= 3 else 0     # the next step)
             return
         path = self.flight.path(*ball)
         nxt = hits + 1 if r.owner == h else 1
         if not self.coming(path, h):                     # going (or gone) to the other half: not ours to play
             return self.away(h)
+        self.wait = int(self.tech["react"])
         last = r.last.get("robot") if r.owner == h and r.last else None
         if self.role(nxt) == 3 and nxt > 1:
             self.plan_attack(path, h, last, ball)
         else:
-            self.plan_block(path, h, nxt, last)
+            self.plan_block(path, h, nxt, last, ball)
 
-    def see(self):
+    def see(self, steady=None):
         """The ball as the pair judges it now: (position, velocity) by its sight (a peer), or the truth off by read_m
-        (per look); None if it has not seen this flight yet."""
+        (per look); None if it has not seen this flight yet (steady: (looks, s) at least, a peer's)."""
         if self.peer():
-            return self.eyes.state(self.flight, float(self.m.W.data.time))
+            return self.eyes.state(self.flight, float(self.m.W.data.time), steady)
         b, e = self.m.W.ball, self.tech["read_m"]
         return b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3)
 
@@ -395,6 +429,15 @@ class Team:
         h = -self.m.side_of_robot(i)
         return [(k, (h * RECEIVERS[0], y)) for k, y in zip(them, (-RECEIVERS[1], RECEIVERS[1]))]
 
+    def stand_ready(self):
+        """Their service to come: our robots to where receivers wait for it (READY, either side of the middle as
+        placed), facing the net."""
+        h = self.m.side_of_robot(self.robots[0])
+        self.planned = "ready"
+        for i in self.robots:
+            self.intent(i, {"type": "move", "x": h * READY[0], "y": math.copysign(READY[1], self.pos(i)[1]),
+                            "yaw": 0.0 if h < 0 else math.pi})
+
     def away(self, h):
         """The ball going (or gone) to the other half: not ours to play; after our touch both go back to defend."""
         if self.planned != "defend" and self.m.rally.last_side == h:
@@ -402,40 +445,160 @@ class Team:
             self.defend(h)
 
     # ------------------------------------------------------------------ receiving: a block
-    def plan_block(self, path, h, nxt, last):
-        """Our block of this touch (a pass to SET, or back over for a level of one touch): the robot whose stance is
-        nearer makes it (move and hit, all or none); none can be made: the nearer walks there and looks again. The
-        upper bound (tech "late") blocks its own way (block_best)."""
-        self.plans()
+    def plan_block(self, path, h, nxt, last, ball=None):
+        """Our block of this touch (a pass to SET, or back over for a level of one touch; ball: the ball now as the
+        pair judges it, for its previews, or None): the levels' and the BOSS's in steps (receive); the upper bound
+        (tech "late") blocks its own way (block_best)."""
         if self.tech.get("late") is not None:
+            self.plans()
             return self.block_best(path, h, nxt, last)
-        chase = None
-        for arm in ("right", "left"):
-            plan = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], self.stand,
-                                self.role(nxt) == 3, RISE)
-            if plan is None or plan[0] < 0.3:
-                continue
-            t, centre, n, stand, yaw = plan
-            who = self.pick(nxt, stand, last)
-            key = (who, nxt, round(centre[0], 1), round(centre[1], 1))
-            if key == self.planned:
-                return
-            steps = [{"type": "move", "x": float(stand[0]), "y": float(stand[1]), "yaw": yaw},
-                     {"type": "hit", "in_s": t, "arm": arm, "p": list(centre), "n": list(n), "speed": 0.0}]
-            chase = chase or (who, steps[0])
-            if self.together(who, steps):
-                break
-        else:
-            if chase and not (isinstance(self.planned, tuple) and self.planned[1] == nxt):
-                self.intent(*chase)
+        self.plans("receive" if self.block is None or self.block["nxt"] != nxt else None)
+        return self.receive(path, h, nxt, last, ball)
+
+    def receive(self, path, h, nxt, last, ball=None):
+        """The levels' and the BOSS's block, planned a step a play (each play's cost bounded: a real-time plan comes
+        within its lead), the latest one always in force. Its first play: rx_start. Each later play, with the ball as
+        the pair judges it now (ball: for its previews; a foreseen one, none): while the contact is more than RX_FIX s
+        off, the stance planned again (the same robot, arm and outward angle, else the other arm; none: a new start; one
+        more than RX_JUMP off the last only if the next play's reading has it too); unless the last walk's preview
+        stopped within RX_THERE of a stance that moved less than that, the walk previewed until the contact (on the
+        runner the trunk sways and sinks), its goal moved by where the preview stops it and by the palm's heel's miss
+        of the ball's path (RX_AIM at most); then the arm (aimed_block on the trunk at the stance as the last walk's
+        preview had it, with the ball: the waist turning the trunk upright; once round after a walk's preview, else
+        RX_PREVIEWS + 1 times); nearer, the arm planned
+        again on the trunk its robot will have at the contact (World.ahead) unless the arm sent receives the ball in
+        its preview; none within RX_LATE s of the contact. A play makes at most two previews to the contact."""
+        b = self.block
+        if b is None or b["nxt"] != nxt:
+            return self.rx_start(path, h, nxt, last)
+        m, W = self.m, self.m.W
+        left = b["k_c"] - m.k
+        if left < RX_LATE * P.RATE:
             return
-        self.planned = key
-        self.block = {"who": who, "arm": arm, "k_c": self.m.k + int(round(t * P.RATE)), "stand": stand, "yaw": yaw,
-                      "p": centre, "n": n}                  # (the block under way: b9.py's diagnostics)
-        other = next(i for i in self.robots if i != who)
-        spot = self.clear_of(np.array((h * (SET[0] + 0.5), SET[1]) if self.role(nxt) == 1 else
-                                      (h * DEFEND, -math.copysign(1.0, centre[1] or 1))), stand, h)
+        who, arm, over = b["who"], b["arm"], self.role(nxt) == 3
+        st = W.robot_state(who)
+        if left <= RX_FIX * P.RATE:                          # the arm planned again on the trunk at the contact
+            if ball is not None and b.get("ok") and \
+                    self.received(W.preview(who, [], left, after=BEST_AFTER, ball=ball)["ball"], h):
+                return                                       # (the arm sent receives it in its preview)
+            ahead = W.ahead(who, left)
+            fine = path if ball is None else self.flight.path(*ball, t_max=left / P.RATE + 0.3, dt=0.005)
+            fine = [x for x in fine if max(0.04, left / P.RATE - 0.12) <= x[0] <= left / P.RATE + 0.3]
+            if len(fine) < 2:                                # (the ball as judged now: past the contact)
+                return
+            trunk = P.torso_frame(ahead, [ahead[k] for k in ("x", "y", "z", "yaw")])
+            aim = self.aimed_block(who, arm, b["n"], trunk, fine, [], functools.partial(self.rx_rows, st["arm_targets"],
+                                   arm, fix=True), st, (ahead["vx"], ahead["vy"]), ball, RX_FIX_PREVIEWS, over)
+            return self.rx_sent(b, aim)
+        other = "left" if arm == "right" else "right"
+        got = self.rx_stances(path, h, nxt, [who], b["tz"], [(arm, b["az"])]) or \
+            self.rx_stances(path, h, nxt, [who], b["tz"], [(other, b["az"])])
+        if not got:                                          # (the ball's path has moved far: a new start)
+            return self.rx_start(path, h, nxt, last)
+        _, _, arm, az, (t, centre, n, stand, yaw) = got[0]
+        if math.dist(stand, b["stand"]) > RX_JUMP:           # a reading far off the last: trusted once it repeats
+            b["jump"] = not b.get("jump")
+            return None if b["jump"] else self.rx_start(path, h, nxt, last)
+        near = [x for x in path if abs(x[0] - t) <= 0.15]
+        if len(near) < 2:
+            return
+        if not b["steps"]:                                   # (the reading kept: the partner out of the way)
+            self.rx_partner(b, h)
+        goal = stand + (np.asarray(b["goal"], float) - b["stand"])         # (the stance moved with the ball's path)
+        walked = "tR" in b and b["miss"] < RX_THERE and math.dist(stand, b["stand"]) < RX_THERE
+        b.update(jump=False, arm=arm, az=az, n=n, p=centre, stand=stand, goal=goal)
+        if not walked:                                       # the walk: previewed, its goal moved
+            tp, tR, v = W.preview(who, self.rx_walk(who, goal, yaw), int(round(t * P.RATE)))["trunk"]
+            braced, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
+            d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (np.r_[stand, tp[2]], braced), near)
+            b.update(goal=self.rx_aim(stand, goal + (stand - tp[:2]) + (0.0 if d is None else d[:2])), tz=float(tp[2]),
+                     tR=tR, v=v, miss=math.dist(stand, tp[:2]))
+            self.send(who, self.rx_walk(who, b["goal"], yaw))
+        aim = self.aimed_block(who, arm, n, (np.r_[stand, b["tz"]], b["tR"]), near, [self.rx_walk(who, b["goal"], yaw)],
+                               functools.partial(self.rx_rows, st["arm_targets"], arm), st, b["v"], ball,
+                               RX_PREVIEWS if walked else RX_WALK_PREVIEWS, over)
+        self.rx_sent(b, aim)
+
+    def rx_sent(self, b, aim):
+        """The arm aimed (aimed_block's result, or None: the arm as it was) sent; the block's contact and normal with
+        it."""
+        if aim is not None:
+            cmd, t, n, off, ok = aim
+            self.send(b["who"], cmd)
+            b.update(k_c=self.m.k + int(round(t * P.RATE)), n=n, off=off, ok=ok, why=None)
+        b["steps"] += 1
+
+    def rx_start(self, path, h, nxt, last):
+        """receive's first play of a touch (cheap: planned RX_LEAD ahead, no preview): the stance its robot gets
+        nearest by the contact (rx_stances); the robot walks there (its goal moved by where the navigator's model stops
+        it) and its arm moves into the block (block_stance's posture on the upright trunk)."""
+        m, W = self.m, self.m.W
+        tz = self.block["tz"] if self.block is not None else self.stand
+        got = self.rx_stances(path, h, nxt, [self.pick(nxt, None, last)] if nxt > 1 else self.robots, tz)
+        if not got:
+            return
+        _, who, arm, az, (t, centre, n, stand, yaw) = got[0]
+        st = W.robot_state(who)
+        goal = self.rx_aim(stand, 2 * stand - self.rx_reach(who, stand, yaw, t))
+        self.send(who, self.rx_walk(who, goal, yaw))
+        q = P.block_posture(m.body, arm, P.rot_z(yaw).T @ n, st["arm_targets"], iters=self.tech.get("iters", BEST_ITERS))
+        rows = None if q is None else self.rx_rows(st["arm_targets"], arm, t, q)
+        if rows is not None:
+            skip = max(0, len(rows) - W.arbs[who].max_rows)
+            self.send(who, dict(P.block_cmd(m.body, st, rows[skip:], arm), k0=W.k + 1 + skip))
+        self.planned = (who, nxt)
+        self.block = {"who": who, "arm": arm, "k_c": m.k + int(round(t * P.RATE)), "stand": stand, "yaw": yaw,
+                      "p": centre, "n": n, "nxt": nxt, "az": az, "goal": goal, "tz": tz, "steps": 0,
+                      "why": None if rows is not None else "the arm cannot move into the block in time"}
+
+    def rx_partner(self, b, h):
+        """The partner of the block's robot out of its way: to where the pass goes (a level of one touch: back to
+        defend), GIVE clear of the stance."""
+        other = next(i for i in self.robots if i != b["who"])
+        spot = self.clear_of(np.array((h * (SET[0] + 0.5), SET[1]) if self.role(b["nxt"]) == 1 else
+                                      (h * DEFEND, -math.copysign(1.0, b["p"][1] or 1))), b["stand"], h)
         self.intent(other, {"type": "move", "x": spot[0], "y": spot[1], "yaw": 0.0 if h < 0 else math.pi})
+
+    def rx_stances(self, path, h, nxt, robots, tz, arms=None):
+        """The stances for a block of the ball on path (plan.block_plan; arms: (arm, outwards angle) pairs, all of
+        BEST_AZ by default) by `robots` at trunk height tz, the nearest its robot gets by the contact first (rx_short,
+        RX_AZ_COST):
+        [(cost, robot, arm, angle, (the time, the palm's centre, the normal, where to stand, the heading))]."""
+        out = []
+        for arm, az in arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]:
+            got = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], tz,
+                               self.role(nxt) == 3, RISE, az, self.tech.get("iters", BEST_ITERS))
+            if got is None or got[0] < 0.3:
+                continue
+            out += [(self.rx_short(i, got[3], got[4], got[0]) + RX_AZ_COST * az, i, arm, az, got) for i in robots]
+        return sorted(out, key=lambda c: c[0])
+
+    def rx_short(self, i, stand, yaw, t) -> float:
+        """How far short of `stand` robot i stops t s on, walking there facing yaw (rx_reach), in m."""
+        return math.dist(self.rx_reach(i, stand, yaw, t), stand)
+
+    def rx_reach(self, i, stand, yaw, t):
+        """Where robot i is t s on, walking to `stand` facing yaw (the navigator's lag model, navigate.reach: a heading
+        that turns the way sideways or back is slower)."""
+        W = self.m.W
+        nav = NV.Navigator(W.walking[i], stand[0], stand[1], None, yaw, hold_face=True, lag=W.lags[i] or NV.LAG)
+        return NV.reach(nav, W.robot_state(i), int(round(t * P.RATE)))
+
+    @staticmethod
+    def rx_aim(stand, goal):
+        """A walk's goal moved at most RX_AIM off its stance (a robot that cannot get there walks to it)."""
+        off = np.asarray(goal, float) - stand
+        return stand + off * min(1.0, RX_AIM / max(1e-9, float(np.linalg.norm(off))))
+
+    def rx_walk(self, i, goal, yaw):
+        return {"type": "walk_plan", "goal": [float(goal[0]), float(goal[1]), self.m.W.walking[i]["vx_max_m_s"]],
+                "face": yaw, "hold_face": True}
+
+    def rx_rows(self, arms, arm, t, q, fix=False):
+        """A block's arm rows from the arms sent now to `arm`'s angles q, t s before the contact (plan.block_rows; too
+        soon for its move, or fix: the late move, plan.block_fix)."""
+        rows = None if fix else P.block_rows(self.m.body, arms, t, arm, q)
+        return rows if rows is not None else P.block_fix(self.m.body, arms, t, arm, q)
 
     def block_best(self, path, h, nxt, last):
         """The upper bound's block (b9.py BEST; the true ball): once a touch, of the stances (either arm, BEST_AZ
@@ -458,9 +621,7 @@ class Team:
                                self.role(nxt) == 3, RISE, az, self.tech.get("iters", BEST_ITERS))
             return None if got is None or got[0] < 0.3 else got
 
-        def walk(i, stand, yaw):
-            return {"type": "walk_plan", "goal": [float(stand[0]), float(stand[1]), W.walking[i]["vx_max_m_s"]],
-                    "face": yaw, "hold_face": True}
+        walk, truth = self.rx_walk, (W.ball.p, W.ball.v) if BEST_BALL else None
         cands = []
         for arm in ("right", "left"):
             for az in BEST_AZ:
@@ -484,7 +645,7 @@ class Team:
             def rows_of(t_, q, arms=st["arm_targets"], arm=arm):
                 return P.block_rows(m.body, arms, t_, arm, q)
             near = [x for x in path if abs(x[0] - t) <= 0.15]
-            aim = self.aimed_block(i, arm, n, (tp, tR), near, [walk(i, goal, yaw)], rows_of, st, v)
+            aim = self.aimed_block(i, arm, n, (tp, tR), near, [walk(i, goal, yaw)], rows_of, st, v, truth)
             for _ in range(BEST_REAIM):                        # its goal moved by its heel's miss of the path
                 if aim is not None and aim[3] < 0.02 and aim[4]:
                     break
@@ -494,7 +655,7 @@ class Team:
                     break
                 goal2, stand2 = goal + d[:2], np.asarray(stand, float) + d[:2]
                 tp2, tR2, v2 = W.preview(i, walk(i, goal2, yaw), int(round(t * P.RATE)))["trunk"]
-                aim2 = self.aimed_block(i, arm, n, (tp2, tR2), near, [walk(i, goal2, yaw)], rows_of, st, v2)
+                aim2 = self.aimed_block(i, arm, n, (tp2, tR2), near, [walk(i, goal2, yaw)], rows_of, st, v2, truth)
                 if aim2 is None or aim is not None and (not aim2[4], aim2[3]) >= (not aim[4], aim[3]):
                     break
                 goal, stand, tp, tR, v, aim = goal2, stand2, tp2, tR2, v2, aim2
@@ -545,7 +706,7 @@ class Team:
                 if x[0] >= max(0.04, left / P.RATE - 0.12)]
         got = self.aimed_block(b["who"], b["arm"], b["n"], trunk, path, [],
                                lambda t, q: P.block_fix(m.body, now["arm_targets"], t, b["arm"], q), now,
-                               (st["vx"], st["vy"]))
+                               (st["vx"], st["vy"]), (ball.p, ball.v) if BEST_BALL else None)
         why = "no normal near the planned one meets the ball and passes" if got is None else None
         if got is not None:                                   # the contact where the arm meets the ball
             cmd, t, b["n"], b["off"], _ = got
@@ -553,23 +714,26 @@ class Team:
             self.send(b["who"], cmd)
         b.setdefault("fixes", []).append((left, why))
 
-    def aimed_block(self, who, arm, n, trunk, path, before, rows_of, now, v=(0.0, 0.0)):
+    def aimed_block(self, who, arm, n, trunk, path, before, rows_of, now, v=(0.0, 0.0), ball=None, previews=None,
+                    over=False):
         """A block's arm on `trunk` (the trunk at the contact): where its straight arm meets the ball on `path`
         (plan.block_meet, a normal near n), its rows (rows_of(the time, the arm's angles): from the robot's state now),
         previewed (World.preview: the commands `before`, then them, until the contact) and planned again on the trunk
         the preview has then (the arm's swing moves the robot), BEST_PREVIEWS times: the one whose palm's centre in the
         preview is nearest its plan's (across the normal): (its command, the time, the normal, that miss in m) or
-        None. v: the trunk's horizontal velocity then (the palm moves with it: the ball's rebound). A trunk leaning
-        more than BEST_TILT is turned back upright by the waist's roll and pitch (with_waist)."""
+        None. v: the trunk's horizontal velocity then (the palm moves with it: the ball's rebound); ball: the ball now
+        for the previews (received), or none; previews: in place of the tech's; over: a block back over the net (a
+        level of one touch) or a pass. A trunk leaning more than BEST_TILT is turned back upright by the waist's roll
+        and pitch (with_waist)."""
         m, W = self.m, self.m.W
         h, side, best = m.side_of_robot(who), 0 if arm == "left" else 1, None
         waist = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
-        for _ in range(self.tech.get("previews", BEST_PREVIEWS) + 1):
+        for _ in range((self.tech.get("previews", BEST_PREVIEWS) if previews is None else previews) + 1):
             tp, tR = (np.asarray(x, float) for x in trunk)
             tR, waist = self.braced(tR, waist, n)
             got = P.block_meet(m.body, self.flight, now["arm_targets"], arm, n, (tp, tR), path, h,
                                (h * SET[0], SET[1]), COURT[:4], RISE, self.tech.get("iters", BEST_ITERS),
-                               np.r_[v[:2], 0.0], self.tech.get("normals"))
+                               np.r_[v[:2], 0.0], self.tech.get("normals"), over)
             rows = None if got is None else rows_of(got[0], got[1])
             if rows is None:
                 break
@@ -577,11 +741,11 @@ class Team:
             skip = max(0, len(rows) - W.arbs[who].max_rows)    # (a plan has at most max_rows rows: its first ones,
             cmd = self.with_waist(who, dict(P.block_cmd(m.body, now, rows[skip:], arm), k0=W.k + 1 + skip), now,
                                   waist, t, skip)              # the arm still, dropped, it starts that much later)
-            seen = W.preview(who, before + [cmd], int(round(t * P.RATE)), after=BEST_AFTER if BEST_BALL else 0,
-                             ball=(W.ball.p, W.ball.v) if BEST_BALL else None)
+            seen = W.preview(who, before + [cmd], int(round(t * P.RATE)), after=BEST_AFTER if ball is not None else 0,
+                             ball=ball)
             err = m.body.fk(tp, tR, arm, q)[0] - seen["palms"][side][0]
             err = float(np.linalg.norm(err - (err @ n2) * n2))
-            ok = self.received(seen["ball"], h) if BEST_BALL else True
+            ok = self.received(seen["ball"], h) if ball is not None else True
             if best is None or (not ok, err) < (not best[4], best[3]):
                 best = (cmd, t, n2, round(err, 4), ok)
             if err < 0.005:
@@ -669,14 +833,17 @@ class Team:
 
     def aim_stroke(self, i, path, h, target):
         """(where to stand, the heading) for robot i's stroke at a ball on `path` (tactics.attack_aim): the robot can
-        walk there in time (about: its walk, the library's windup, HOLD_MIN and LEAD before the contact) and stands no
+        walk there in time (about: its walk at half its walker's top speed, the library's windup, HOLD_MIN and LEAD
+        before the contact) and stands no
         nearer the net than NET_CLEAR on our half; its ball crosses into the other half (over); or None."""
         st, lib = self.m.W.robot_state(i), P.library()
         tab = lib.table(self.control, "right")
         lead = (tab[:, COLS["k"]] + lib.n_windup + P.HOLD_MIN + P.LEAD) / P.RATE
 
+        speed = 0.5 * self.m.W.walking[i]["vx_max_m_s"]             # (on average: it speeds up, turns, stops)
+
         def can(rows, t, stand):
-            walk = np.hypot(stand[:, 0] - st["x"], stand[:, 1] - st["y"]) / 0.5 + 0.6
+            walk = np.hypot(stand[:, 0] - st["x"], stand[:, 1] - st["y"]) / speed + 0.6
             return (t > walk + lead[rows]) & (h * stand[:, 0] > NET_CLEAR)
         got = T.attack_aim(self.flight, tab, path, target, self.over(h), can)
         return None if got is None else got[1:]
@@ -1034,11 +1201,13 @@ def team(match, robots, level, **kw) -> Team:
 class Ahead:
     """What the pair reads of the match `steps` control steps on (think: a play planned off the world thread): the
     world copied at the snapshot (World.copy, under the world's lock) and stepped on with the commands in force (the
-    other side's too: it does not know their next ones), the rally fed the world's events by the referee, the time.
+    other side's too: it does not know their next ones), the rally fed the world's events by the referee (referee;
+    a peer's: the rally as of the snapshot, which its sight then has: no touch of the next steps foretold), the time.
     The play's commands go to this world (send: its later previews see them)."""
 
-    def __init__(self, m):
+    def __init__(self, m, referee=True):
         self.W, self.rally, self.points = m.W.copy(), copy.deepcopy(m.rally), list(m.points)
+        self.referee = referee
         self.k, self.server, self.team, self.half = m.k, m.server, m.team, dict(m.half)
         self.body, self.robot_spec, self.cfg = m.body, m.robot_spec, m.cfg
 
@@ -1046,7 +1215,7 @@ class Ahead:
         return self.half[self.team[i]]
 
     def run(self, steps: int):
-        over = None
+        over = None if self.referee else True
         for _ in range(steps):
             for ev in self.W.step():
                 if over is None:

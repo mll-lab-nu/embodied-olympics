@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import scripted  # noqa: E402
-from reference_check import rallies, services, tallied  # noqa: E402
+from reference_check import rallies, received, receives, services, tallied  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
@@ -39,6 +39,7 @@ def match(mine: int, theirs: int, seed: int) -> dict:
 
     def with_ours(c):                                    # the match, its scripted pair also playing side A's robots
         m = build(c)
+        m.W.players = frozenset()                        # (side A's robots: the second pair's, the platform's)
         ours = scripted.team(m, [i for i in range(4) if m.team[i] == "A"], mine)
         act, new, plat, apply = m.scripted.act, m.scripted.new_rally, m.platform_commands, m.apply
         prep = m.scripted.prepare
@@ -50,6 +51,7 @@ def match(mine: int, theirs: int, seed: int) -> dict:
             apply(seat, cmd)
         m.setup()                                        # (placed again: side A's legs now its pair's)
         tallied(m)
+        received(m)
         m.ours = ours
         built.append(m)
         return m
@@ -60,6 +62,7 @@ def match(mine: int, theirs: int, seed: int) -> dict:
     return {"mine": mine, "theirs": theirs, "seed": seed, "score": {s: sum(p["winner"] == s for p in m.points)
                                                                     for s in ("A", "scripted")},
             "winner": r["winner"], "finished": r["finished"], "services": services(m), "rallies": rallies(m),
+            "receives": receives(m),
             "timing": {"A": m.ours.timing_report(), "scripted": m.scripted.timing_report()}}
 
 

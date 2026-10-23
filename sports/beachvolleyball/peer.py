@@ -3,7 +3,9 @@ level gets the ball's true position plus noise whose statistics were fitted to t
 perception, at the camera reference's look rate, as late as a player's frames, and filters it with its own
 least-squares fit of the ball's flight (the camera reference's Tracker, on points instead of rays) in its own reading
 of the wind (the windsocks', then the ball's flights'); it is never told the wind or where the other side's robots
-are. Precedent: sports/tabletennis/sim/opponent.py (truth plus Gaussian noise per axis, no camera).
+are. A touch of the ball starts a new flight (its reading: none until the new flight's looks come, as a player's
+tracker sees the path break); a level plays a flight only once its reading is steady (scripted.STEADY, the camera
+reference's). Precedent: sports/tabletennis/sim/opponent.py (truth plus Gaussian noise per axis, no camera).
 
 The noise model (sport.toml [formats.single] peer_text; fitted by fit_eyes.py on screen/settle.py log=1: the camera
 reference's estimate at every look of 240 legal services into its half, 50 Hz, any wind up to 5 m/s): each look a
@@ -83,13 +85,19 @@ class Eyes:
         self.obs: list = []                             # (t, point, sigma, flight number)
         self.n = 0                                      # the flight under way
         self.done: list = []                            # (flight number, its looks): the last 4 finished flights
+        self.touch = None                               # when the ball was last touched (as of the last look)
 
     def socks(self, wind) -> np.ndarray:
         """The windsocks read (x, y)."""
         return np.asarray(wind, float)[:2] + self.g.normal(0.0, 1.0, 2) * self.scale * SOCK
 
     def look(self, t: float, p, h: int, since: float):
-        """A look at the ball truly at p (the level defends half h), `since` s after its last touch."""
+        """A look at the ball truly at p (the level defends half h), `since` s after its last touch (a touch since the
+        last look: a new flight, as a player's tracker sees the ball's path break; else a look off the last ones'
+        parabola starts one, a net's touch)."""
+        if self.touch is not None and t - since > self.touch + 1e-6:
+            self.next_flight()
+        self.touch = t - since
         if self.g.random() > seen(since):
             return
         s = sigma(self.scale, math.dist(p, (h * END[0], 0.0, END[1])))
@@ -103,19 +111,26 @@ class Eyes:
             guess = [np.linalg.lstsq(A, np.array([o[1][a] - 0.5 * G[a] * dt * dt for o, dt in zip(cur, T)]),
                                      rcond=None)[0][0] for a in range(3)]
             if np.linalg.norm(q - guess) > RESET + 4.0 * float(np.max(s)):
-                old = [o for o in self.obs if o[3] == self.n]
-                if len(old) >= 10 and old[-1][0] - old[0][0] >= SPAN:
-                    self.done = (self.done + [(self.n, old)])[-4:]
-                self.n += 1
+                self.next_flight()
         self.obs = [o for o in self.obs if t - o[0] < WINDOW] + [(t, q, s, self.n)]
 
-    def state(self, flight, now: float):
+    def next_flight(self):
+        """A new flight; the last one kept for the wind if seen SPAN s or more."""
+        old = [o for o in self.obs if o[3] == self.n]
+        if len(old) >= 10 and old[-1][0] - old[0][0] >= SPAN:
+            self.done = (self.done + [(self.n, old)])[-4:]
+        self.n += 1
+
+    def state(self, flight, now: float, steady=None):
         """(position, velocity) of the ball now by the fit (in `flight`, the level's model) of the flight's looks
-        usable now (the latency), or None."""
-        ok = [o for o in self.obs if o[0] <= now - self.latency * 0.01 + 1e-9]
+        usable now (the latency), or None (steady: (looks, s) the flight has been seen at least, else None too). The
+        flight is the one under way (a touch since its last usable look: none until the new one's looks come)."""
+        ok = [o for o in self.obs if o[0] <= now - self.latency * 0.01 + 1e-9 and o[3] == self.n]
         if not ok:
             return None
-        cur = [o for o in ok if o[3] == ok[-1][3] and o[0] >= ok[-1][0] - RECENT]
+        cur = [o for o in ok if o[0] >= ok[-1][0] - RECENT]
+        if steady and (len(cur) < steady[0] or cur[-1][0] - cur[0][0] < steady[1]):
+            return None
         path = fit(flight, cur, now)
         return None if path is None else (path[-1][1].copy(), path[-1][2].copy())
 

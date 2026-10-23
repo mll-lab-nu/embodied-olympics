@@ -563,14 +563,14 @@ BLOCK_TURN = np.radians(np.arange(-12.0, 12.1, 3.0))   # rad: a late block's nor
 
 
 def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, target, court, rise: float,
-               iters: int = 200, v_s=None, normals: int | None = None):
+               iters: int = 200, v_s=None, normals: int | None = None, over: bool = False):
     """A block on `trunk` (the trunk at the contact) by `arm`: of the normals BLOCK_TURN off n (nearest n first; the
     first `normals` of them, all if None: the search's cost bounded), the
     first whose straight arm (block_posture), or that arm reaching across to it (the palm's centre moved by the miss:
     the forearm a few degrees off the normal), puts its palm's heel on the ball's path (tactics.Flight.path rows: the
     time from now, its centre, its velocity; within 1.5 cm) and whose ball is still a pass there (Flight.block_aim with
-    that normal: rise, target, court; v_s: the palm's velocity then): (the time, the arm's angles, the normal) or
-    None."""
+    that normal: rise, target, court; v_s: the palm's velocity then; over: back over the net, or else a pass, as
+    well): (the time, the arm's angles, the normal) or None."""
     tp, tR = (np.asarray(x, float) for x in trunk[:2])
     n = np.asarray(n, float) / np.linalg.norm(n)
     el0, az0 = math.asin(max(-1.0, min(1.0, n[2]))), math.atan2(n[1], n[0])
@@ -603,8 +603,8 @@ def block_meet(body: Body, flight, arms_now, arm: str, n, trunk, path, h: int, t
             k, s, B, miss, c = meet(q, m)
         if np.linalg.norm(miss) > 0.015:
             continue
-        aim = flight.block_aim(B, path[k][2], h, target, court, rise, normals=[m], v_s=v_s)
-        if aim is not None and aim[2] == "pass":
+        aim = flight.block_aim(B, path[k][2], h, target, court, rise, over, normals=[m], v_s=v_s)
+        if aim is not None and (over or aim[2] == "pass"):
             return path[k][0] + s * (path[k + 1][0] - path[k][0]), q, m
     return None
 

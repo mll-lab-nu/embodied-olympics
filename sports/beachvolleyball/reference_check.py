@@ -47,6 +47,7 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
             return events
         m.step = stepped
         tallied(m)
+        received(m)
         built.append(m)
         return m
     sport.build = counted
@@ -56,7 +57,8 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
     r = local.play(sport, cfg, {"A": player}, plugin=PLUGIN, render=perception == "camera")
     m = built[-1]
     return {"won": r["winner"] == "A", "scores": [m.score["A"], m.score["scripted"]],
-            "report": {"legal returns": [count["returns"], count["hits"]], **services(m)}, "rallies": rallies(m)}
+            "report": {"legal returns": [count["returns"], count["hits"]], **services(m)}, "rallies": rallies(m),
+            "receives": receives(m), "timing": m.scripted.timing_report()}
 
 
 def tallied(m):
@@ -69,6 +71,68 @@ def tallied(m):
         m.touches[u] = m.touches.get(u, 0) + sum(e["kind"] == "touch" for e in events or [])
         return events
     m.step = stepped
+
+
+def received(m):
+    """m.step wrapped to judge each service's receive as b9.py does (b9.judge: the receivers touch it first, and the
+    ball, by its true flight from 5 control steps after that touch, rises b9.RISE above the contact and comes down
+    inside): m.receives, one per service: the receiving side, received (good) and why, legal (not a service fault,
+    known once its rally ends)."""
+    import b9
+    from tactics import Flight
+    m.receives, step = [], m.step
+    fl = Flight(m.W.spec["ball"] | {"air_density_kg_m3": m.W.spec["air_density_kg_m3"]})
+    state = {"rx": None, "judge": None}
+
+    def stepped():
+        r, n_end = m.rally, (len(m.points), len(m.serve_faults))
+        events = step()
+        rx = state["rx"]
+        for e in events or []:
+            if e["kind"] != "touch" and e["kind"] != "land" or rx is not None and rx.get("why") is not None:
+                continue
+            if e["kind"] == "touch" and rx is None and e["robot"] == r.server:     # the service
+                rx = state["rx"] = {"side": next(s for s in m.order[:2] if s != m.team[r.server]), "good": False,
+                                    "why": None, "legal": None}
+                m.receives.append(rx)
+            elif rx is not None and e["kind"] == "touch":
+                rx["at"] = [round(abs(float(m.W.ball.p[0])), 2), round(float(m.W.ball.p[1]), 2)]
+                if m.team[e["robot"]] == rx["side"]:
+                    state["judge"] = m.k + 5
+                    rx["why"] = "judging"
+                else:
+                    rx["why"] = "first touch: the serving side"
+            elif rx is not None:
+                rx["why"], rx["at"] = "not reached", [round(abs(float(e["point"][0])), 2), round(float(e["point"][1]), 2)]
+        if state["judge"] is not None and m.k >= state["judge"]:
+            fl.wind = m.W.wind.copy()
+            rx["good"], rx["why"] = b9.judge(fl, m.W.ball.p, m.W.ball.v, m.half[rx["side"]])
+            state["judge"] = None
+        if (len(m.points), len(m.serve_faults)) != n_end:     # the rally over: its service legal or a fault
+            if rx is not None:
+                rx["legal"] = len(m.serve_faults) == n_end[1] and not m.points[-1]["service_fault"]
+                rx["why"] = rx["why"] or "timeout"
+            state["rx"], state["judge"] = None, None
+        return events
+    m.step = stepped
+
+
+def receives(m) -> dict:
+    """Each receiving side's legal services and its good receives of them (received), with the misses' reasons and
+    by depth (where the receive's touch or the ball's landing was, m off the net: short < 2.5 <= mid < 4.5 <= deep)."""
+    out = {}
+    for rx in getattr(m, "receives", []):
+        if not rx["legal"]:
+            continue
+        o = out.setdefault(rx["side"], {"legal": 0, "good": 0, "why": {}, "depth": {}})
+        x = rx.get("at", [None])[0]
+        band = "?" if x is None else "short" if x < 2.5 else "mid" if x < 4.5 else "deep"
+        o["depth"][band] = [a + b for a, b in zip(o["depth"].get(band, [0, 0]), (int(rx["good"]), 1))]
+        o["legal"] += 1
+        o["good"] += rx["good"]
+        why = rx["why"].split(" (")[0].split(" at ")[0] if not rx["good"] else "good"
+        o["why"][why] = o["why"].get(why, 0) + 1
+    return out
 
 
 def rallies(m) -> dict:
