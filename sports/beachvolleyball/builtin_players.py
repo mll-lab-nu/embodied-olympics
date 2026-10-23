@@ -1320,7 +1320,7 @@ class Reference:
         self.rallies = 0                                               # (rally, flight) -> (s seen, the wind they
         self.serve_err, self.return_err = {}, {}                       # measured); our serves' (returns') landing
         self.new_rally()                                               # past their aim, per half (h): the next less
-        self.points = -1                                               # points played (a new one: a new service)
+        self.points = (-1, 1)                                          # (points played, 1): a new point, a new service
         self.rate, self.seen, self.age, self.t_in = None, None, 0.0, 0.0  # the world's clock (clock)
 
     def new_rally(self):
@@ -1351,8 +1351,8 @@ class Reference:
         if st.get("situation") == "between_rallies" or "robots" not in st:
             self.new_rally()
             return None
-        service = st["score"]["you"] + st["score"]["opponent"]          # a new service: a new point
-        if service != self.points:
+        service = (st["score"]["you"] + st["score"]["opponent"], 1)     # (the 1 keeps revision 13's random streams of
+        if service != self.points:                                     # a first service: the same serves as then)
             self.points = service
             self.new_rally()
         t = st["time_s"]
