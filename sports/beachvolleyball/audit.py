@@ -14,6 +14,7 @@ and over new low-level matches (the Engineer release's audit, docs/screening/bea
     python3 audit.py matches LEVEL SEED...   the low level's oracle (builtin_players.OpenReference seeing the true
                                        ball and wind, nothing rendered) against the scripted pair at LEVEL (1-3; 4 the
                                        BOSS) in this process, every robot audited (Probe): one JSON line a match
+    python3 audit.py serves LEVEL SEED...    the same, the scripted pair serving every rally (its service strokes)
     python3 audit.py summary FILE...   those lines per role (the oracle, the level) against the limits (LIMITS): a
                                        Markdown table, a flag (!) on every number over its limit
 
@@ -201,6 +202,7 @@ LIMITS = {"peak_w": W.POWER_PEAK_W, "sustained_w": W.POWER_SUSTAINED_W, "self_ov
           "ball_stop_over": 0, "speed_share": 0.0, "foot_bw": 3.0}   # foot_bw: no published limit; a human runner's
                                                                        # 2-3 body weights as the reference
 LIMIT_JOINT = mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT
+SERVE_STEPS = 50                # control steps after a service hit that still count as its stroke
 
 
 class Probe:
@@ -261,8 +263,10 @@ class Probe:
                 f = Wd.fallen(i)
                 self.falls[i] += f and not self.down[i]
                 self.down[i] = f
+            self.serve_step(match)
             return out
         match.step = control_step
+        self.serves, self.srv = [], [None]
 
         def written(act, d, tau):
             t = write(act, d, tau)
@@ -302,6 +306,20 @@ class Probe:
                 feet[ft] += abs(self._f[0])
         self.foot_peak = np.maximum(self.foot_peak, feet / self.bw)
         self.feet_peak = np.maximum(self.feet_peak, feet.reshape(-1, 2).sum(axis=1) / self.bw)
+
+    def serve_step(self, m):
+        """Each service's stroke: the server's peak 10 ms power from the whistle to SERVE_STEPS after its service hit
+        (or the rally's end), one row a rally (its side, the peak, whether it served)."""
+        r, pw, s = m.rally, self.W.power, self.srv
+        if r is not s[0]:
+            s[:] = [r, 0.0, 0, False]                   # the rally, the server's peak, steps since its hit, recorded
+        if s[3]:
+            return
+        s[1] = max(s[1], float(pw.ring[r.server, (pw.j - 1) % pw.ring.shape[1]]))
+        s[2] += bool(r.served)
+        if s[2] >= SERVE_STEPS or m.waiting or m.over:
+            self.serves.append({"side": m.team[r.server], "peak_w": round(s[1], 1), "served": bool(r.served)})
+            s[3] = True
 
     def ball_stops(self, g, hit, P):
         """The impulse each locked stop carried in this contact (P: the ball's impulse along n, N s): with the reaction
@@ -364,8 +382,10 @@ class Probe:
         return out
 
 
-def match_audit(level: int, seed: int) -> dict:
-    """One single-format low-level match, the oracle against LEVEL, audited (Probe)."""
+def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
+    """One single-format low-level match, the oracle against LEVEL, audited (Probe). scripted_serves (the audit only,
+    not the rules): the scripted pair serves every rally (its robots in turn, the same one again after a first fault),
+    so that its service strokes are measured (by the rules the side that won the last rally serves)."""
     import time
     import builtin_players as bp
     import fast
@@ -379,6 +399,16 @@ def match_audit(level: int, seed: int) -> dict:
 
     def probed(c):
         m = build(c)
+        if scripted_serves:
+            setup = m.setup
+
+            def scripted_serve():
+                if m.attempt == 1 or m.server not in (2, 3):
+                    m.server = 3 if m.server == 2 else 2
+                m.serving = "scripted"
+                setup()
+            m.setup = scripted_serve
+            scripted_serve()
         built.append((m, Probe(m)))
         return m
     sport.build = probed
@@ -392,20 +422,27 @@ def match_audit(level: int, seed: int) -> dict:
             p.restore()
     m, probe = built[-1]
     return {"level": level, "seed": seed, "winner": r["winner"], "score": [m.score["A"], m.score["scripted"]],
-            "steps": m.k, "wall_s": round(time.time() - t0, 1), "robots": probe.report(m.final_fields())}
+            "steps": m.k, "wall_s": round(time.time() - t0, 1), "robots": probe.report(m.final_fields()),
+            "serves": probe.serves, **({"scripted_serves": True} if scripted_serves else {})}
 
 
 def summary(paths) -> str:
     """The match lines per role (the oracle; L1-L3, BOSS) as a Markdown table: the worst match's peaks, the counts
     summed, the shares over all steps; ! on a number over LIMITS."""
-    rows: dict = {}
+    rows, serves = {}, {}
     for p in paths:
         for line in Path(p).read_text().splitlines():
             if not line.startswith("{"):
                 continue
             r = json.loads(line)
+            name = "BOSS" if r["level"] == 4 else f"L{r['level']}"
+            for sv in r.get("serves", []):
+                if sv["served"]:
+                    serves.setdefault("oracle" if sv["side"] == "A" else name, []).append(sv["peak_w"])
+            if r.get("scripted_serves"):
+                continue
             for rb in r["robots"]:
-                role = "oracle" if rb["side"] == "A" else ("BOSS" if r["level"] == 4 else f"L{r['level']}")
+                role = "oracle" if rb["side"] == "A" else name
                 a = rows.setdefault(role, {"matches": set(), "robots": 0, "peak_w": 0.0, "peak_t": None,
                                            "sustained_w": 0.0, "over_peak": 0, "over_sustained": 0, "self_over": 0,
                                            "self_peak": 0.0, "stop_over": 0, "stop_peak": (None, 0.0),
@@ -450,14 +487,19 @@ def summary(paths) -> str:
                    f"{a['ball_peak'][1]:.1f}) | {flag(round(sp, 5), 'speed_share')} ({a['speed_peak'][0]} "
                    f"{a['speed_peak'][1]:.2f}) | {flag(a['foot_bw'], 'foot_bw')} | {a['falls']} | "
                    f"{np.mean(a['clip_legs']):.3f} / {np.mean(a['clip_arms']):.3f} |")
+    out += ["", "| server | services | stroke power peak 10 ms: median / max (W) | over 2.7 kW |", "|---|---|---|---|"]
+    for role in sorted(serves, key=lambda k: (k != "oracle", k)):
+        v = np.array(serves[role])
+        out.append(f"| {role} | {len(v)} | {np.median(v):.0f} / {flag(float(v.max()), 'peak_w')} | "
+                   f"{int((v > W.POWER_PEAK_W).sum())} |")
     return "\n".join(out)
 
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "penetration"
-    if what == "matches":
+    if what in ("matches", "serves"):
         for s in sys.argv[3:]:
-            print(json.dumps(match_audit(int(sys.argv[2]), int(s))), flush=True)
+            print(json.dumps(match_audit(int(sys.argv[2]), int(s), what == "serves")), flush=True)
         sys.exit(0)
     if what == "summary":
         print(summary(sys.argv[2:]))
