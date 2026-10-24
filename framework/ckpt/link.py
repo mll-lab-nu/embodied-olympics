@@ -15,8 +15,8 @@ so its versions are known after all.
 
 controller.toml (optional, written by the agent in /app/output or any watched root): {entry = "command" | [argv],
 cwd = "...", deps = ["pkg==1.2", ...] | "requirements.txt", env = {...}} is read from each snapshot that holds one and
-is what the replay starts (framework/ckpt/replay.py); without it the replay starts the process recorded at the
-snapshot.
+is what the replay starts (framework/ckpt/replay.py); without it the replay starts the program process of the seat's
+last deploy row (its `proc`, as recorded in the snapshot that ran it).
 """
 from __future__ import annotations
 
@@ -58,7 +58,8 @@ def link_deploy(d: dict, rows: list) -> dict:
     """The snapshot of one deploy row (see the module text)."""
     sha, proc = d.get("program_sha"), d.get("proc")
     out = {"seat": d.get("seat"), "deploy_n": d.get("n"), "actor": d.get("actor"), "program_sha": sha,
-           "first_k": d.get("first_k"), "last_k": d.get("last_k"), "acts": d.get("acts")}
+           "first_k": d.get("first_k"), "last_k": d.get("last_k"), "acts": d.get("acts"),
+           "proc": proc if isinstance(proc, dict) else None}
     if not rows:
         return {**out, "snapshot": None, "by": None}
     if sha is None and d.get("actor") == "program_raw":
