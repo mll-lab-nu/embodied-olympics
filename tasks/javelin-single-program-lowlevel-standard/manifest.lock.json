@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c4053e31857930249f2b9a2a15a5915d1947dd40ca20acaabcf7c45df8d2942b",
+   "digest": "sha256:c3fe10ae1b4bed0f2425d83dfe0ec5d1086452d66c94679f911ec5d62c746f0f",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.5"
+   "ref": "eo-host@0.4.6"
   },
   "judge": {
-   "digest": "sha256:917361dd9464a35af97f427f8fcc545c9dc7a085de23f4baac3bc0e90a680f43",
+   "digest": "sha256:c8100a632ea5668b6cc5f0890346a8be0042ba815e6f8b9f3a6ea79b95ee723b",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.5"
+   "ref": "renderers@0.4.6"
   },
   "robot_assets": {
    "digest": "sha256:2534a62733e78acab87d44735c6d0cac4919fadde668ec407dd78ab9fe4c0b6b",
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.5",
+  "core": "0.4.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
