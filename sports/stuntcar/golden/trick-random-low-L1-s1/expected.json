@@ -1,0 +1,11 @@
+{
+ "expect": {
+  "state_sha": "12eb5fcd262d3256acd4c9409fe9b85bf766b71e8ffbdd4ba3b9d353725195ea",
+  "scores": {
+   "A": 0.0
+  },
+  "winner": null,
+  "k": 1766
+ },
+ "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'stuntcar', 'format': 'trick', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 1}"
+}
