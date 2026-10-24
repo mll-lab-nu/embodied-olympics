@@ -543,32 +543,33 @@ def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ
 
 
 def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float,
-               az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0):
+               az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,)):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
     the net first; Flight.block_aim), the contact height where the block's straight arm (az_rel outwards of the
-    heading) meets the ball (block_stance) found in a few rounds: (the time, the palm's centre (its heel, BLOCK_HEEL
-    from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading), or None.
-    swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm PUSH_SHORT short
-    of the straight arm then."""
-    z = 1.0
-    for _ in range(6):
-        got = flight.down_through(path, z)
-        if got is None:
-            return None
-        t, p, v = got
-        aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing)
-        pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
-        if pose is None:
-            return None
-        n, (yaw, c, heel) = aim[0], pose
-        if swing:                                              # (the palm at the contact short of the straight arm)
-            c = c - PUSH_SHORT * n
-        z_new = c[2] + BLOCK_HEEL * heel[2] + n[2] * (flight.r + 0.01)
-        if abs(z_new - z) < 0.005:
-            at = p - n * (flight.r + 0.01)                     # where the ball meets the face: the palm's heel
-            return t, at - BLOCK_HEEL * heel, n, at[:2] - c[:2] - BLOCK_HEEL * heel[:2], \
-                (yaw + math.pi) % (2 * math.pi) - math.pi
-        z = min(2.0, max(0.5, z_new))
+    heading) meets the ball (block_stance) found in a few rounds from each height of z0 in turn (the first that
+    finds one: a ball low near the net may go over only met higher): (the time, the palm's centre (its heel,
+    BLOCK_HEEL from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading),
+    or None. swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm
+    PUSH_SHORT short of the straight arm then."""
+    for z in z0:
+        for _ in range(6):
+            got = flight.down_through(path, z)
+            if got is None:
+                break
+            t, p, v = got
+            aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing)
+            pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
+            if pose is None:
+                break
+            n, (yaw, c, heel) = aim[0], pose
+            if swing:                                          # (the palm at the contact short of the straight arm)
+                c = c - PUSH_SHORT * n
+            z_new = c[2] + BLOCK_HEEL * heel[2] + n[2] * (flight.r + 0.01)
+            if abs(z_new - z) < 0.005:
+                at = p - n * (flight.r + 0.01)                 # where the ball meets the face: the palm's heel
+                return t, at - BLOCK_HEEL * heel, n, at[:2] - c[:2] - BLOCK_HEEL * heel[:2], \
+                    (yaw + math.pi) % (2 * math.pi) - math.pi
+            z = min(2.0, max(0.5, z_new))
     return None
 
 

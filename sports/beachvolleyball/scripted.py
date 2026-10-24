@@ -15,9 +15,10 @@ else the pass, whose partner blocks it back over when no stroke is in time; tact
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
-service their receivers walk to READY; a peer plays a flight once its reading is steady (STEADY). They serve
-with two hands, as players do (a recipe of serves.json: servefit.py): the server turns to aim it, then its left palm
-tosses the ball (aimed by the toss's previews on the world's copy) while its right arm winds up and strikes it near the
+service their receivers walk to READY (L3 and the BOSS nearer the net: READY_NEAR); a peer plays a flight once its
+reading is steady (STEADY). They serve with two hands, as players do (a recipe of serves.json: servefit.py): the server
+turns to aim it, then its left palm tosses the ball (aimed by the toss's previews on the world's copy) while its right
+arm winds up and strikes it near the
 top of its flight; they attack with the strokes of the library (strokes.py): the attacker walks to where a stroke meets
 the pass, aimed into the other
 half, and once it stands picks of the strokes whose contact the ball's path meets in time the one the model sends
@@ -69,6 +70,10 @@ STEADY = (5, 0.15)             # a peer plays a flight once it has seen it this 
                                # steady estimate: builtin_players.Reference.decide)
 READY = (4.0, 1.3)             # m: where the pair's receivers wait for a service (off the net, either side of the
                                # middle: b9.py WAIT; the runner goes forwards at 3 m/s, backwards at 1)
+READY_NEAR = (3.4, 1.3)        # m: L3's and the BOSS's (tech "ready"): a high service dropping short is reached (the
+                               # reference's, 40 matches against the BOSS: its first touch the body 10 of 61 from 4.0,
+                               # 0 of 52 from 3.4; 100 services of every kind: 28 points of the receive from 3.4, 19
+                               # from 4.0, 28 from 3.0, which misses more deep ones)
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
                                # 0 of 4 services legal, 7 of 8 on FALCON)
@@ -82,6 +87,9 @@ SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's act
                                                        # the arm's joint speeds give, plan.block_push), its pass rising
                                                        # 1.2 m (the bent arm's palm, tactics.PUSH_MEFF, sends few passes
                                                        # higher; 2 m left most receives without a pass)
+PUSH_Z0 = (1.0, 1.3, 1.6)                              # m: a block back over the net (the last touch) met first at these
+                                                       # heights in turn (plan.block_plan): a pass coming down steeply
+                                                       # goes over only met higher
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
@@ -96,7 +104,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
-              **RX}}
+              "ready": READY_NEAR, **RX}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
@@ -433,12 +441,12 @@ class Team:
         return [(k, (h * RECEIVERS[0], y)) for k, y in zip(them, (-RECEIVERS[1], RECEIVERS[1]))]
 
     def stand_ready(self):
-        """Their service to come: our robots to where receivers wait for it (READY, either side of the middle as
-        placed), facing the net."""
-        h = self.m.side_of_robot(self.robots[0])
+        """Their service to come: our robots to where receivers wait for it (READY, tech "ready": L3's and the
+        BOSS's READY_NEAR; either side of the middle as placed), facing the net."""
+        h, (x, y) = self.m.side_of_robot(self.robots[0]), self.tech.get("ready", READY)
         self.planned = "ready"
         for i in self.robots:
-            self.intent(i, {"type": "move", "x": h * READY[0], "y": math.copysign(READY[1], self.pos(i)[1]),
+            self.intent(i, {"type": "move", "x": h * x, "y": math.copysign(y, self.pos(i)[1]),
                             "yaw": 0.0 if h < 0 else math.pi})
 
     def away(self, h):
@@ -463,14 +471,14 @@ class Team:
         within its lead), the latest one always in force. Its first play: rx_start. Each later play, with the ball as
         the pair judges it now (ball: for its previews; a foreseen one, none): while the contact is more than RX_FIX s
         off, the stance planned again (the same robot, arm and outward angle, else the other arm; none: a new start; one
-        more than RX_JUMP off the last only if the next play's reading has it too); unless the last walk's preview
-        stopped within RX_THERE of a stance that moved less than that, the walk previewed until the contact (on the
-        runner the trunk sways and sinks), its goal moved by where the preview stops it and by the palm's heel's miss
-        of the ball's path (RX_AIM at most); then the arm (aimed_block on the trunk at the stance as the last walk's
-        preview had it, with the ball: the waist turning the trunk upright; once round after a walk's preview, else
-        RX_PREVIEWS + 1 times); nearer, the arm planned
-        again on the trunk its robot will have at the contact (World.ahead) unless the arm sent receives the ball in
-        its preview; none within RX_LATE s of the contact. A play makes at most two previews to the contact."""
+        more than RX_JUMP off the last only if the next play's reading has it too); unless the last preview (the
+        walk's, or the arm's after it) stopped the trunk within RX_THERE of a stance that moved less than that, the walk
+        previewed until the contact (on the runner the trunk sways and sinks), its goal moved by where the preview stops
+        it and by the palm's heel's miss of the ball's path (RX_AIM at most); then the arm (aimed_block on the trunk at
+        the stance as the last walk's preview had it, with the ball: the waist turning the trunk upright; once round
+        after a walk's preview, else RX_PREVIEWS + 1 times); nearer, the arm planned again on the trunk its robot will
+        have at the contact (World.ahead) unless the arm sent receives the ball in its preview; none within RX_LATE s of
+        the contact. A play makes at most two previews to the contact."""
         b = self.block
         if b is None or b["nxt"] != nxt:
             return self.rx_start(path, h, nxt, last)
@@ -525,11 +533,13 @@ class Team:
 
     def rx_sent(self, b, aim):
         """The arm aimed (aimed_block's result, or None: the arm as it was) sent; the block's contact and normal with
-        it."""
+        it, and the walk's miss of its stance as that preview has it (the arm moves the robot; a walk's preview made
+        earlier, as the robot was faster, goes stale)."""
         if aim is not None:
-            cmd, t, n, off, ok = aim
+            cmd, t, n, off, ok, tp = aim
             self.send(b["who"], cmd)
-            b.update(k_c=self.m.k + int(round(t * P.RATE)), n=n, off=off, ok=ok, why=None)
+            b.update(k_c=self.m.k + int(round(t * P.RATE)), n=n, off=off, ok=ok, why=None,
+                     miss=math.dist(b["stand"], tp[:2]))
         b["steps"] += 1
 
     def rx_start(self, path, h, nxt, last):
@@ -572,7 +582,7 @@ class Team:
         for arm, az in arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]:
             got = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], tz,
                                self.returns(nxt), self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
-                               self.tech.get("swing", 0.0))
+                               self.tech.get("swing", 0.0), PUSH_Z0 if nxt > 1 else (1.0,))
             if got is None or got[0] < 0.3:
                 continue
             out += [(self.rx_short(i, got[3], got[4], got[0]) + RX_AZ_COST * az, i, arm, az, got) for i in robots]
@@ -678,7 +688,7 @@ class Team:
         _, who, arm, az, (t, centre, n, stand, yaw), goal, aim, miss = best
         st, cmd, off, why = W.robot_state(who), None, None, "the arm cannot meet the ball (a block)"
         if aim is not None:
-            (cmd, t, n, off, _), why = aim, None
+            (cmd, t, n, off, *_), why = aim, None
         self.send(who, walk(who, goal, yaw))
         if cmd is not None:
             self.send(who, cmd)
@@ -716,7 +726,7 @@ class Team:
                                (st["vx"], st["vy"]), (ball.p, ball.v) if BEST_BALL else None)
         why = "no normal near the planned one meets the ball and passes" if got is None else None
         if got is not None:                                   # the contact where the arm meets the ball
-            cmd, t, b["n"], b["off"], _ = got
+            cmd, t, b["n"], b["off"], *_ = got
             b["k_c"] = m.k + int(round(t * P.RATE))
             self.send(b["who"], cmd)
         b.setdefault("fixes", []).append((left, why))
@@ -727,11 +737,11 @@ class Team:
         (plan.block_meet, a normal near n), its rows (rows_of(the time, the arm's angles): from the robot's state now),
         previewed (World.preview: the commands `before`, then them, until the contact) and planned again on the trunk
         the preview has then (the arm's swing moves the robot), BEST_PREVIEWS times: the one whose palm's centre in the
-        preview is nearest its plan's (across the normal): (its command, the time, the normal, that miss in m) or
-        None. v: the trunk's horizontal velocity then (the palm moves with it: the ball's rebound); ball: the ball now
-        for the previews (received), or none; previews: in place of the tech's; over: a block back over the net (a
-        level of one touch) or a pass. A trunk leaning more than BEST_TILT is turned back upright by the waist's roll
-        and pitch (with_waist)."""
+        preview is nearest its plan's (across the normal): (its command, the time, the normal, that miss in m, whether
+        it receives, the trunk's position in that preview) or None. v: the trunk's horizontal velocity then (the palm
+        moves with it: the ball's rebound); ball: the ball now for the previews (received), or none; previews: in place
+        of the tech's; over: a block back over the net (a level of one touch) or a pass. A trunk leaning more than
+        BEST_TILT is turned back upright by the waist's roll and pitch (with_waist)."""
         m, W = self.m, self.m.W
         h, side, best = m.side_of_robot(who), 0 if arm == "left" else 1, None
         waist = np.asarray(now["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float)
@@ -755,7 +765,7 @@ class Team:
             err = float(np.linalg.norm(err - (err @ n2) * n2))
             ok = self.received(seen["ball"], h) if ball is not None else True
             if best is None or (not ok, err) < (not best[4], best[3]):
-                best = (cmd, t, n2, round(err, 4), ok)
+                best = (cmd, t, n2, round(err, 4), ok, seen["trunk"][0])
             if err < 0.005:
                 break
             trunk, v = seen["trunk"][:2], seen["trunk"][2]
