@@ -241,6 +241,9 @@ class Team:
             self.settling = {}                         # role -> settle's state ("move", "stop": a ball at rest
                                                        # brought into its scoop's reach)
             self.scooped = {}                          # role -> the control step its scoop was sent
+            self.calm = {}                             # role -> (the step it was last seen still, plans running)
+            self.handing = {}                          # role -> the step its stop for FALCON was sent, ("off", the
+                                                       # step it may try again) or "done" (to_falcon)
             if self.OPEN:                              # its own reaches end with the play (the world's: match.reset);
                 self.reach.jobs.clear()                # one left on moved a placed pitcher's arms: it fell
         if self.OPEN:
@@ -494,7 +497,7 @@ class Team:
         fallen = {r for r in FIELD_ROLES if W.fallen(R_OF[r])}
         br = self.batter_runner()                            # the batter-runner short of first: (rid, slot) or None
         for r in fallen:                                     # its commands lost: sent afresh once it is stood up
-            for d in (self.moves, self.sent, self.busy, self.down, self.settling, self.scooped):
+            for d in (self.moves, self.sent, self.busy, self.down, self.settling, self.scooped, self.handing):
                 d.pop(r, None)
         if holder is None:
             if self.thrown:                                  # our throw on its way: the coverer's glove to it
@@ -524,15 +527,16 @@ class Team:
             k_scoop = self.scooped.get(chaser)
             if k_scoop is not None and self.crouched(chaser) and m.k >= self.busy.get(chaser, 0) and \
                     (m.k - k_scoop) * DT > geo["scoop_s"] + SCOOP_GIVEUP_S:
-                for d in (self.scooped, self.down, self.settling):   # its scoop missed (the glove short of the
-                    d.pop(chaser, None)                              # ball): up, for another try
+                for d in (self.scooped, self.down, self.settling, self.handing):   # its scoop missed (the glove
+                    d.pop(chaser, None)                              # short of the ball): up, for another try
                 self.act_for(chaser, {"type": "stand", "entity": chaser}, STAND_BUSY)
                 return
             reach = self.scoop_reach(chaser)                 # the ball comes by within its reach: the head down on
             low_track = [(t, x, y) for t, x, y, z, _ in track if z <= geo["radius"] + 0.03]   # its way, kept there
             near = min(low_track, key=lambda q: math.dist(q[1:], reach), default=None)
             speed = math.hypot(*W.team.vel(R_OF[chaser]))
-            moving = speed > STILL_MPS or abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL   # (a turn going on turns
+            moving = speed > STILL_MPS or abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL or (   # (a turn going on
+                W.team.walker_on[R_OF[chaser]] == "stand" and not self.steady(chaser, (STILL_MPS, TURN_STILL)))  # turns
                                                                                            # its scoop away)
             if chaser in self.down and W.team.arbs[R_OF[chaser]].owner["legs"] == "walk":
                 self.down.pop(chaser)                        # its crouch lost (the walker has its legs: it moves):
@@ -567,6 +571,8 @@ class Team:
             t, (x, y, z), low = plans[chaser]
             face, head_on, v = None, False, bv
             rolling = math.hypot(v[0], v[1]) > SLOW_BALL
+            if low and self.to_falcon(chaser, (x, y), t, rolling):
+                return                                       # its last metre on FALCON
             if low and not rolling and math.dist(self.scoop_reach(chaser), (x, y)) < (
                     SETTLE_OUT if chaser in self.settling else SETTLE_NEAR):
                 self.settle(chaser, (x, y))                  # a ball at rest by it: brought into its scoop's reach
@@ -581,7 +587,7 @@ class Team:
             sx, sy, face = tactics.spot_for(geo, pos[chaser], (x, y), low, face)
             self.approach = ((x, y), face, head_on)
             i = R_OF[chaser]
-            still = math.hypot(*W.team.vel(i)[:2]) < STILL_MPS and abs(W.team.turn_rate(i)) < TURN_STILL
+            still = self.steady(chaser, (STILL_MPS, TURN_STILL))
             facing = abs((face - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) < SCOOP_FACE
             reach = self.scoop_reach(chaser)                 # the ball's way nearest the scoop's reach
             xr, yr = min(((q[1], q[2]) for q in track), key=lambda q: math.dist(q, reach))
@@ -614,6 +620,8 @@ class Team:
         if role in busy:
             return                                           # scooping, standing up, throwing
         if self.crouched(role):
+            if not W.team.plan_ready(R_OF[role]):        # its catch's hold just planned (Reacher.hold): the stand
+                return                                   # next time (refused, it waited STAND_BUSY crouched)
             self.sent.pop(role, None)                    # (sent again while it is down: one refused in its catch's
             self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)   # step left it crouched) up first,
             return                                                              # the ball held
@@ -982,7 +990,7 @@ class Team:
             if self.settling.get(role) != "stop":
                 self.stop(role)
                 self.settling[role] = "stop"
-            if math.hypot(*W.team.vel(i)) < SETTLE_STILL[0] and abs(W.team.turn_rate(i)) < SETTLE_STILL[1]:
+            if self.steady(role, SETTLE_STILL):
                 if self.stagger(role):
                     self.act_for(role, *self.prep(role))     # lowered (v2) first
                 else:
@@ -998,6 +1006,52 @@ class Team:
             spot = (ball[0] - f0 * math.cos(face) + l0 * math.sin(face), ball[1] - f0 * math.sin(face) -
                     l0 * math.cos(face))
             self.move(role, spot, face, SETTLE_TOL, hold_face=True)
+
+    def to_falcon(self, role, ball, t: float, rolling: bool) -> bool:
+        """The last metre to a ball on the ground on FALCON (the players' walker: its small moves track well, the
+        runner's barely move and drift): a chaser on the runner, its scoop's reach within FINE_M of the ball's point
+        (a rolling one's FINE_T away or more), slowed to HAND_V (turning slower than HAND_W), is stopped; steady
+        (HAND_STILL for HAND_N plans: the square holds its legs where they are, held mid-step it toppled; the runner
+        stopped still sways 0.1-0.4 m/s) within HAND_WAIT_S, its legs to FALCON (skills square), else the runner's own
+        way in for HAND_RETRY_S, then again; its moves near there keep FALCON (move: walker "stand"), its scoop's stand
+        hands the legs back to the runner. Did it act (or wait)?"""
+        team, i, k = self.m.W.team, R_OF[role], self.m.k
+        if team.walker_on[i] != "run" or team.arbs[i].owner["legs"] != "walk" or self.low(role, lambda z: z < LOW_Z):
+            return False
+        h = self.handing.get(role)
+        if h == "done" or isinstance(h, tuple) and k < h[1] or math.dist(self.scoop_reach(role), ball) > FINE_M or \
+                rolling and t < FINE_T:
+            return False
+        if h is None or isinstance(h, tuple):
+            if math.hypot(*team.vel(i)) > HAND_V or abs(team.turn_rate(i)) > HAND_W:
+                return False
+            self.stop(role)
+            self.handing[role] = k
+            return True
+        if not self.steady(role, HAND_STILL, HAND_N):
+            if (k - h) * DT <= HAND_WAIT_S:
+                return True
+            self.handing[role] = ("off", k + round(HAND_RETRY_S / DT))   # not steady: the runner's own way in a while
+            return False
+        self.handing[role] = "done"
+        self.sent.pop(role, None)
+        self.act_for(role, {"type": "square", "entity": role}, HAND_S)
+        return True
+
+    def steady(self, role, lim, n_min: int | None = None) -> bool:
+        """Is role still (slower than lim: m/s, rad/s) now and at n_min plans running (default: STEADY_N on FALCON,
+        whose stepping sways the pelvis: a scoop sent at a still moment crouched it mid-step and it fell; 1 on the
+        runner)?"""
+        team, i, k = self.m.W.team, R_OF[role], self.m.k
+        now = math.hypot(*team.vel(i)[:2]) < lim[0] and abs(team.turn_rate(i)) < lim[1]
+        k_last, n = self.calm.get(role, (None, 0))
+        if k_last != k:
+            n = (n + 1 if k_last is not None and k - k_last <= REPLAN else 1) if now else 0
+            self.calm[role] = (k, n)
+        n_min = n_min or (STEADY_N if team.walker_on[i] == "stand" else 1)
+        fresh = team.walker_on[i] == "stand" and (k - self.moved.get(role, -10 ** 9)) * DT < FALCON_SETTLE_S
+        return now and n >= n_min and not fresh          # (a move just sent: FALCON about to step; a scoop's crouch
+                                                         # 0.2 s after one, it walked into it at 0.5 m/s and fell)
 
     def stop(self, role):
         """role's walk stopped where it is, now: a move would wait for a motion under way to end (skills move: a
@@ -1018,11 +1072,15 @@ class Team:
                 abs((face - last[1] + math.pi) % (2 * math.pi) - math.pi) < tol[1]):
             return
         self.moves[role], self.moved[role] = (tuple(xy), face), self.m.k
-        if math.dist(self.m.W.team.pos(R_OF[role]) if role in R_OF else xy, xy) > NEAR_SPOT:
+        d = math.dist(self.m.W.team.pos(R_OF[role]), xy) if role in R_OF else 0.0
+        if d > NEAR_SPOT:
             self.runner_height(role)                     # a walk: the runner's walking height (v2)
+        fine = role in R_OF and self.m.W.team.walker_on[R_OF[role]] == "stand" and d < FALCON_KEEP   # FALCON's last
+                                                         # metre (to_falcon)
         self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face,
                    "speed": RUNNER[self.level][0],
-                   "hold_face": hold_face and face is not None})
+                   "hold_face": hold_face and face is not None, "at_once": True,
+                   **({"walker": "stand"} if fine else {})})
 
 
 def facing_next(b: int) -> float:
@@ -1149,6 +1207,15 @@ SETTLE_NEAR, SETTLE_OUT = 0.6, 1.0              # m: a ball at rest this near th
 SETTLE_RING = 0.08                              # m: the ball this near the reach's distance from the pelvis: a turn
 SETTLE_TOL = (0.1, 0.15)                        # m, rad: settle's move sent again for a change this large
 SETTLE_STILL = (0.15, 0.3)                      # m/s, rad/s: stopped this slow and turning, it scoops
+FINE_M, FINE_T = 1.0, 1.0                       # m, s: a chaser's scoop's reach this near a ball on the ground (a
+                                                # rolling one's point this far ahead) hands its legs to FALCON
+HAND_V, HAND_W = 0.4, 0.8                       # m/s, rad/s: slowed to this (the square holds its legs 0.2 s)
+HAND_S = 0.3                                    # s: the square's hold and hand-off (skills SQUARE_HOLD, the gate)
+HAND_WAIT_S, HAND_RETRY_S = 1.5, 1.0           # s: stopped for FALCON, steady by then or not handed (again after)
+HAND_STILL, HAND_N = (0.2, 0.5), 2              # m/s, rad/s; plans running: steady for the hand-off
+STEADY_N = 3                                    # plans running: still on FALCON (its stepping sways the pelvis)
+FALCON_SETTLE_S = 0.8                           # s: on FALCON, not still this soon after a move sent (its lag: 0.65 s)
+FALCON_KEEP = 1.5                               # m: a move this short on FALCON keeps it (farther: the runner)
 SCOOP_GIVEUP_S = 1.0                            # s: crouched this long past its scoop's time, the ball not in the
                                                 # glove, it stands up for another try
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only
@@ -1170,6 +1237,11 @@ JUMP = 0.25                     # m: a look this far off the ball's fitted way s
                                 # a throw) once the next look agrees with it
 GROUND = BL.RADIUS + 0.06       # m: a ball seen this low is on the ground
 RECENT = 6                      # looks: the ball in play's fit over at most these
+REST_LOOKS, REST_MIN, REST_V = 20, 8, 0.2   # looks, looks, m/s: a ball on the ground whose latest REST_LOOKS (at
+                                # least REST_MIN) fit slower than REST_V is at rest at their mean (a look's error on
+                                # the ground: 8-14 cm along the broadcast camera's line at L2; RECENT's fit of a still
+                                # ball moved 6-10 cm and rolled at 0.4-0.7 m/s)
+REST_JUMP = 0.5                 # m: two looks running this far off the mean of those start them afresh (Track.rested)
 PITCH_BOX = ((2.5, BP.Eye.FIRST_X), (-1.2, 1.2), (0.3, 2.2))   # a pitch's first look (clear of the pitcher's hand)
 
 
@@ -1226,6 +1298,8 @@ class Track:
 
     def __init__(self, kind: str):
         self.kind, self.pts, self.pending = kind, [], None
+        self.rest: list = []                    # its latest looks on the ground near each other (REST_LOOKS, a
+        self.far = None                         # new run once two agree REST_JUMP off): a ball at rest (at)
         self.fl = BP.Flight()
         self.landed = False                     # a look of the ball in play on the ground
 
@@ -1257,6 +1331,20 @@ class Track:
             self.pts, self.pending = [self.pending, (t, p)], None              # a new way (the last two agree)
         else:
             self.pending = (t, p)
+        self.rested(t, p)
+
+    def rested(self, t, p):
+        """Its looks on the ground near each other (rest), apart from the way's fit: a look at rest is off 8-14 cm
+        along the broadcast camera's line (L2), so the way's JUMP restarts it often."""
+        if p[2] >= GROUND:
+            self.rest, self.far = [], None
+        elif len(self.rest) >= 3 and math.dist(p[:2], np.mean([q[1][:2] for q in self.rest], 0)) > REST_JUMP:
+            if self.far is not None and math.dist(p[:2], self.far[1][:2]) < REST_JUMP:
+                self.rest, self.far = [self.far, (t, p)], None
+            else:
+                self.far = (t, p)
+        else:
+            self.rest, self.far = (self.rest + [(t, p)])[-REST_LOOKS:], None
 
     def n(self) -> int:
         return len(self.fl.pts) if self.kind == "pitch" else len(self.pts)
@@ -1283,6 +1371,14 @@ class Track:
         s = T - t0
         A = np.stack([np.ones_like(s), s], 1)
         if P[-1][2] < GROUND and P[-2][2] < GROUND:            # rolling: on the ground
+            if len(self.rest) >= REST_MIN:                     # at rest: the mean of its looks there (RECENT's fit
+                R_ = np.array([q[1] for q in self.rest])       # of a ball at rest: 6-10 cm off, 0.4-0.7 m/s)
+                Tr = np.array([q[0] for q in self.rest])
+                vr = np.polyfit(Tr - Tr[-1], R_[:, :2], 1)[0]
+                if math.hypot(*vr) < REST_V:
+                    m = R_.mean(0)
+                    m[2] = BL.RADIUS
+                    return m, np.zeros(3)
             (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
             p0[2], v[2] = BL.RADIUS, 0.0
             dt = t - t0
