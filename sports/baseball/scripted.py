@@ -248,6 +248,7 @@ class Team:
                                                        # brought into its scoop's reach)
             self.scooped = {}                          # role -> the control step its scoop was sent
             self.calm = {}                             # role -> (the step it was last seen still, plans running)
+            self.restless = {}                         # role -> the control step it last moved (settled)
             self.handing = {}                          # role -> the step its stop for FALCON was sent, ("off", the
                                                        # step it may try again) or "done" (to_falcon)
             if self.OPEN:                              # its own reaches end with the play (the world's: match.reset);
@@ -262,6 +263,8 @@ class Team:
         else:
             self.pitch()
             self.catch()
+            if m.stage == "play":
+                self.note_restless()
             if m.stage == "play" and (m.k - m.ump.released) % REPLAN == 0:
                 self.catcher_up()
                 self.field(None if m.ump.batted else ("catcher",))   # a pitch not held: the catcher gets it
@@ -484,6 +487,10 @@ class Team:
                 self.sent.pop(ent, None)
                 continue
             if start == 0 and base == 0:                     # the batter-runner: through first
+                if W.team.handoff[m.slots[rid]] is not None:
+                    continue                                 # its swing's legs not yet on its walker: the run after
+                    # (sent at the swing's end, the bat dropped and the upper body eased on the held legs as the
+                    # follow-through turned it at 3-5 rad/s: round 9's 2 batter falls; no swing without a run fell)
                 _, (x, y) = tactics.first_base_spots(self.geo)
                 self.move(ent, (x, y), -math.pi / 4)
                 continue
@@ -1162,7 +1169,8 @@ class Team:
         False)."""
         i = R_OF[role]
         if not fielding.crouched(float(self.m.W.data.qpos[self.m.W.team.rigs[i].fqadr + 2])):
-            if not self.poised(role):
+            rolling = math.hypot(*self.ball()[1][:2]) > SLOW_BALL
+            if not self.poised(role) or not rolling and not self.settled(role):
                 return False
             self.stop(role)                              # (crouched already: the scoop's reach only, legs kept)
         self.settling.pop(role, None)
@@ -1185,6 +1193,22 @@ class Team:
         ahead = float((com[:2] - team.feet_xy(i)) @ u)
         vf = float(np.asarray(team.vel(i)[:2], float) @ u)
         return ahead + vf * math.sqrt(max(com[2], 0.1) / 9.81) >= CROUCH_CP
+
+    def note_restless(self):
+        """Each control step of a play: the step each fielder last moved faster than CROUCH_STILL (m/s, rad/s) or
+        had its legs off its walker (settled)."""
+        team, k = self.m.W.team, self.m.k
+        for r in FIELD_ROLES:
+            i = R_OF[r]
+            if math.hypot(*team.vel(i)) > CROUCH_STILL[0] or abs(team.turn_rate(i)) > CROUCH_STILL[1] or \
+                    team.arbs[i].owner["legs"] != "walk":
+                self.restless[r] = k
+
+    def settled(self, role) -> bool:
+        """Has standing role been still (CROUCH_STILL) on its walker for CROUCH_SETTLE_S? (A ball at rest: round 9's
+        crouches sent as it slowed through the gates' speed, 0.3 m/s 0.1-0.2 s before, or 0.1 s after a stand gave
+        the legs back, tipped it forward: 3 of its 4 scoop falls.)"""
+        return (self.m.k - self.restless.get(role, -10 ** 9)) * DT >= CROUCH_SETTLE_S
 
     def settle(self, role, ball):
         """A ball at rest about role's scoop's reach (SETTLE_NEAR): the ball brought to the reach's middle by a turn
@@ -1488,6 +1512,8 @@ HAND_TILT = 0.2                                 # rad: and its pelvis tilted les
                                                 # 3 of round 4's 9 falls; one handed at 0.17 stood)
 CROUCH_CP = -0.015                              # m: a standing fielder crouches for a scoop only with its capture
                                                 # point this far behind its ankles' middle at most (poised)
+CROUCH_STILL, CROUCH_SETTLE_S = (0.2, 0.5), 0.3  # m/s, rad/s; s: a standing fielder crouches for a ball at rest
+                                                # only once this still on its walker this long (settled)
 STEADY_N = 3                                    # plans running: still on FALCON (its stepping sways the pelvis)
 FALCON_SETTLE_S = 0.8                           # s: on FALCON, not still this soon after a move sent (its lag: 0.65 s)
 FALCON_KEEP = 1.5                               # m: a move this short on FALCON keeps it (farther: the runner)
