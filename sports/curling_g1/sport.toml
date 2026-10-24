@@ -33,7 +33,7 @@ revision = "curling_g1-8"             # plugin.REVISION; legacy: turn-2 (match),
 physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release line, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = false
+publish = true
 category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the full G1 (no hands mounted: the right hand
@@ -113,7 +113,7 @@ text = "each player's chess clock covers the whole match, extra ends included: 3
 affects_result = true
 [[deviations]]
 id = "D14"
-rule = "R3, R4 (teams; position of players)"
+rule = "R3, R4(b) (teams; position of players: the skip in charge of the house, inside the hog line at the playing end)"
 text = "the player sees two arena cameras besides the G1's head camera (head_left, 480 x 360, 58 deg): overhead the far house (600 x 1000) and behind the hack (1024 x 576). Officially the deliverer's teammates see this: the skip stands at the far house and gives the target, the sweepers walk beside the stone. Here one robot is the whole team (no sweeping: D3), so the arena cameras show what its teammates would see; from the hack the head camera sees the far house as about 31 x 1 px. The cameras give images only (no stone coordinates)"
 affects_result = true
 

@@ -1,0 +1,241 @@
+{
+ "action": {
+  "batch": false,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 0,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "stop",
+   "text": "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s in the match format, 2400 s in the duel; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "optional"
+ },
+ "format": "single",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_only",
+   "max_worlds": 4,
+   "opponents": [
+    "none"
+   ],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "turn",
+ "review": {
+  "after": "action",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "why_max_chars": 2000,
+  "window_s": 0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "stone_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 6,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "16GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 512,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "match",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 1000,
+    "history": 1,
+    "id": "house",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 600
+   },
+   {
+    "height": 576,
+    "history": 1,
+    "id": "hack",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 1024
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 480
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": true,
+   "latency_steps": 0
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r2"
+    ]
+   }
+  ]
+ },
+ "sport": "curling_g1",
+ "task_key": "curling-g1-match-engineer",
+ "termination": {
+  "max_platform_s": 1400,
+  "max_sim_s": 3850,
+  "max_unit_sim_s": 550,
+  "max_units": 7,
+  "rule": {
+   "ref": "curling_g1/match@curling_g1-8",
+   "text": "The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws."
+  },
+  "wall_bound_s": 6800.2
+ },
+ "timing": {
+  "clock_s": 3600.0,
+  "control_dt_s": null,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": null,
+  "prepare_s": 1800.0,
+  "slowdown": null,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 7141.0
+ },
+ "title": "Curling (G1) · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "match"
+  }
+ }
+}
