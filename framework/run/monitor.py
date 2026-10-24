@@ -23,7 +23,9 @@ A backend that cannot reach the match (a remote one whose ssh link is down: base
 and that says nothing about the world: the monitor retries with a back-off (up to LINK_BACKOFF_MAX_S between tries),
 keeps the match running however long the outage lasts, and judges the heartbeat again on the next reading. Where a
 controller next to the world judges the beat on its own clock (heartbeat.node), its verdict counts, including a stall
-that happened while the link was down.
+that happened while the link was down. If the match ended normally while the link was down and the node saw a stall
+over max_stall_s in that time, the result stays valid: the monitor only records the platform event
+heartbeat_stall_seen, which the Judge does not turn into a fault (Chi 10-24).
 """
 from __future__ import annotations
 
@@ -238,7 +240,7 @@ class Monitor:
 
     def _stall_after_the_end(self, hb) -> None:
         """The match ended while the monitor could not see it: a stall the node's controller saw in that time is
-        recorded (heartbeat_stall_seen), not acted on (there is no match left to end)."""
+        recorded (heartbeat_stall_seen), not acted on: the match's result stays valid (Chi 10-24)."""
         node = (hb or {}).get("node") or {}
         worst = node.get("worst_s")
         if not self.guard or self.heartbeat is None or not isinstance(worst, (int, float)) or \
