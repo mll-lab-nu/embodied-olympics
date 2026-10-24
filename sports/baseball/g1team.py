@@ -457,8 +457,9 @@ class Players:
         """Robot i's legs to its walking policy with the walking command v. A platform team's robot under open control
         (held_plain: the peers', the BOSS's) uses the open-control arbiter's walk, a player's path (at once: no blend,
         no stability gate; bodies/control/opencontrol.py walk) once it is steady (steady: HANDOFF_STEPS steps
-        running; at most HANDOFF_TIMEOUT steps after it asked), its legs held meanwhile; the plain arbiter's walk
-        (its blend and stability gate) for every other robot, or legs already walking."""
+        running; at most HANDOFF_TIMEOUT steps after it asked, unless it is tipping: _handoffs), its legs held
+        meanwhile; the plain arbiter's walk (its blend and stability gate) for every other robot, or legs already
+        walking."""
         arb = self.arbs[i]
         if i not in self.held_plain or arb.owner["legs"] == "walk":
             self.handoff[i] = None
@@ -481,10 +482,15 @@ class Players:
         for i, h in enumerate(self.handoff):
             if h is None or i in self.parked:
                 continue
+            # The batter (an offence robot) is steady by its tilt alone: its swing's follow-through turns it on at
+            # 3-5 rad/s, so the turn test never passed and it tipped over on its held legs until the timeout. A robot
+            # tilted HANDOFF_TILT or more (tipping over, or down) keeps its held legs, also past the timeout: given
+            # to the walker then, the walker fought the fall at 2.6-4.9 kW.
             tilt, om = self.steadiness(i)
-            h[2] = h[2] + 1 if tilt < HANDOFF_TILT and om < HANDOFF_OMEGA else 0
+            steady = tilt < HANDOFF_TILT and (om < HANDOFF_OMEGA or i in R.OFFENCE)
+            h[2] = h[2] + 1 if steady else 0
             late = self.k - h[0] >= HANDOFF_TIMEOUT
-            if h[2] >= HANDOFF_STEPS or late:
+            if h[2] >= HANDOFF_STEPS or late and tilt < HANDOFF_TILT:
                 self.handoff[i] = None
                 self.arbs[i].walk(self.data, h[1])
                 self.handoff_log.append((i, h[0], self.k - h[0], late, round(h[3], 3), round(h[4], 3)))

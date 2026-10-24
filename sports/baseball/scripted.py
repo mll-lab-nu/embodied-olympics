@@ -233,7 +233,6 @@ class Team:
         if self.OPEN:
             self.reaches()
         self.eases()
-        self.quick_steps()
         if self.side == m.batting():
             self.bat()
             if m.stage == "play" and m.k % REPLAN == 0:
@@ -244,6 +243,10 @@ class Team:
             if m.stage == "play" and (m.k - m.ump.released) % REPLAN == 0:
                 self.catcher_up()
                 self.field(None if m.ump.batted else ("catcher",))   # a pitch not held: the catcher gets it
+        self.quick_steps()                              # after field: a quick throw begun this step sends its throw
+                                                        # now (QuickThrow.step at its own step; before field, its
+                                                        # first command was never sent and the aim's rows jerked the
+                                                        # arms 0.4 s into the sling, 3 kW)
 
     def send(self, cmd):
         """A skill's act through the high level's lowering, once per distinct act and role in this pitch (a glove
