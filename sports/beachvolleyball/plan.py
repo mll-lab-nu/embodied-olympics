@@ -104,6 +104,9 @@ PUSH = (0.1, 0.03, 0.02)                         # m: an active block's palm alo
 PUSH_SHORT = PUSH[1] + PUSH[2]                   # m: so its palm meets the ball this far short of the straight arm
                                                  # (block_plan, block_meet, block_miss: swing)
 PUSH_SHARE = 0.9                                 # its joints within this share of their speeds (else the still block)
+PUSH_ROLL = 0.15                                 # rad: its shoulder's roll at least this far outwards (push_arm: the
+                                                 # roll link touches the trunk near 0 with the arm raised, pitch -1.7:
+                                                 # 2 of 36 audited matches; 0.15 leaves it 8 mm clear)
 PUSH_GAIN = 0.65                                 # the palm's speed at the contact in a preview per m/s of its rows'
 PUSH_REACH = 10.0                                # the weight of its palm's distance (m) from the line against its
                                                  # face's direction (push_arm: 1 cm ~ 6 deg)
@@ -493,10 +496,15 @@ def arm_lm(res, q, free, lo, hi, iters: int):
 
 def push_arm(body: Body, side: str, p, n, seed, iters: int = 40):
     """The arm angles of an active block's push (block_push) near seed (the trunk's frame): its palm's centre at p, its
-    face along unit n, the wrist's yaw kept where the seed has it (a block's: on its stop); arm_lm on the other six,
-    pulled a little towards the seed; None if not within 3 mm and 0.02."""
+    face along unit n, the wrist's yaw kept where the seed has it (a block's: on its stop); arm_lm on the other six
+    (the shoulder's roll PUSH_ROLL outwards at least), pulled a little towards the seed; None if not within 3 mm and
+    0.02."""
     j = 0 if side == "left" else 7
     lo, hi, free = body.lo[j:j + 7] + MARGIN, body.hi[j:j + 7] - MARGIN, [0, 1, 2, 3, 4, 5]
+    if side == "left":                                   # (the shoulder's roll outwards: PUSH_ROLL)
+        lo[1] = max(lo[1], PUSH_ROLL)
+    else:
+        hi[1] = min(hi[1], -PUSH_ROLL)
     q = np.asarray(seed, float).copy()
     q[free] = np.clip(q[free], lo[free], hi[free])
     q0 = q.copy()
