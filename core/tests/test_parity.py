@@ -1,4 +1,4 @@
-"""Platform parity (core 0.4.5, core/parity.py): a platform side plays under the seat's timing and information.
+"""Platform parity (core 0.4.7, core/parity.py): a platform side plays under the seat's timing and information.
 
   - PlatformLink: commands decided at k take effect at k + D + L in order; sense() returns the snapshot the seat's
     channel delivers (k - latency); the report measures both; clear() drops the queued ones

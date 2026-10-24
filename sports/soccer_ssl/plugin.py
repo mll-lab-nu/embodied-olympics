@@ -56,7 +56,7 @@ import numpy as np  # noqa: E402
 
 import lowlevel_api as LL  # noqa: E402
 import skill_api as K  # noqa: E402
-from core import parity  # noqa: E402  (core 0.4.5: the platform side under the seat's timing)
+from core import parity  # noqa: E402  (core 0.4.7: the platform side under the seat's timing)
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
@@ -287,7 +287,7 @@ class SSLMatch(MatchBase):
             self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"))
             self.opp_vision.capture(self.w)
         self.opp_refused = 0
-        # core 0.4.5 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
+        # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
         # on the state of step k, they take effect at k + D + L (D = 2: 20 ms, as the player's acts), never at once;
         # it observes through the seat's channel (state: what Match.observe gives a seat now; SSL-Vision's packets 40 ms
         # after capture in the main formats), and in the preview formats it reads the truth (declared, sport.toml
@@ -369,7 +369,7 @@ class SSLMatch(MatchBase):
         return [e for e in new if e.get("type") not in ("skill", "robot_event")]
 
     def platform_report(self):
-        """core 0.4.5: the scripted team's measured timing (core/parity.py PlatformLink)."""
+        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink)."""
         return {OPP: self.link.report()} if self.link is not None else {}
 
     def opponent_view(self) -> dict:

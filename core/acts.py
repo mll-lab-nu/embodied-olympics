@@ -123,7 +123,7 @@ class ActionQueue:
     match is a function of its inputs), False in real time (the world never waits: a command whose planning is late
     takes effect at a later boundary, the plugin reports it late and the Host counts it, core/realtime.py).
 
-    Platform parity (core 0.4.5, core/parity.py): a platform command that names its decision step (`decided_step`,
+    Platform parity (core 0.4.7, core/parity.py): a platform command that names its decision step (`decided_step`,
     the step of the world state it answers, and optionally `info_steps` {channel: step}) is held, like a seat's act,
     until the boundary decided_step + D + L, and applied then (later only if its plan came late: late_steps); the two
     fields are stripped before apply, and the queue measures every platform command (platform_parity: {side:
@@ -157,9 +157,9 @@ class ActionQueue:
         self.platform_wait, self.on_platform = bool(platform_wait), on_platform
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
-        self.platform_pending: list[list] = []   # core 0.4.5: [effect_k, seq, side, low, decided] held platform commands
+        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided] held platform commands
         self.platform_seq = 0
-        self.platform_parity: dict = {}          # side -> parity.ParityStats (core 0.4.5)
+        self.platform_parity: dict = {}          # side -> parity.ParityStats (core 0.4.7)
         if hasattr(layer, "lead_steps"):         # core 0.4.1: a layer that plans for the effect step
             layer.lead_steps = self.lead()
 
@@ -205,7 +205,7 @@ class ActionQueue:
                 st = self.platform_parity.setdefault(str(side), ParityStats())
                 if decided is not None:
                     st.decision(decided, info_steps)
-                    if decided + self.lead() > k:    # core 0.4.5: held until its effect step, as a seat's act
+                    if decided + self.lead() > k:    # core 0.4.7: held until its effect step, as a seat's act
                         self.platform_seq += 1
                         st.held += 1
                         self.platform_pending.append([decided + self.lead(), self.platform_seq, side, low, decided])
@@ -261,7 +261,7 @@ class ActionQueue:
         return done
 
     def parity_report(self) -> dict:
-        """Core 0.4.5: {side: the measured timing of its platform commands} (core/parity.py ParityStats.report)."""
+        """Core 0.4.7: {side: the measured timing of its platform commands} (core/parity.py ParityStats.report)."""
         return {side: st.report() for side, st in self.platform_parity.items()}
 
     def waiting(self, seat: str) -> int:
@@ -273,7 +273,7 @@ class ActionQueue:
         over): the queues are cleared; returns the items (the delayed commands first, then the pending acts: the
         order core/local.py always logged them in)."""
         out = [x[3] for x in self.scheduled]
-        for x in self.platform_pending:              # core 0.4.5: a held platform command never takes effect either
+        for x in self.platform_pending:              # core 0.4.7: a held platform command never takes effect either
             self.platform_parity[str(x[2])].dropped += 1
         self.platform_pending = []
         for item in self.pending:

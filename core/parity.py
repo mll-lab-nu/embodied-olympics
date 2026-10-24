@@ -1,4 +1,4 @@
-"""Platform parity (core 0.4.5; Chi 10-24: "对手和选手走同样的延迟和信息"): a platform side (a scripted, searched or
+"""Platform parity (core 0.4.7; Chi 10-24: "对手和选手走同样的延迟和信息"): a platform side (a scripted, searched or
 trained opponent that the platform runs inside the world) plays under the seat's timing and the seat's information.
 
     action       its commands take effect D + L control steps after the world state they answer (decided at step s,
@@ -117,7 +117,7 @@ def with_timing(cfg, decl: dict, ts=None, protocol: str = "realtime"):
 
 def seat_timing(cfg, decl: dict | None = None, protocol: str | None = None) -> SeatTiming:
     """The seat timing a platform side of this match must use: MatchConfig.timing (the Host's), else the sport's
-    declarations (`decl`, sport.toml; an episode recorded before core 0.4.5), else none (0 steps)."""
+    declarations (`decl`, sport.toml; an episode recorded before core 0.4.7), else none (0 steps)."""
     t = getattr(cfg, "timing", None)
     if t:
         return SeatTiming.from_json(t)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/parity_check.py: the platform-parity rows (core 0.4.5, core/parity.py; core/testkit t_parity, part of
+"""tools/parity_check.py: the platform-parity rows (core 0.4.7, core/parity.py; core/testkit t_parity, part of
 tools/check stage 2) for many sports at once, each in its own image (the assembled sim, bounded container).
 
     python3 tools/parity_check.py [SPORT ...] [--all] [--jobs N] [--json OUT]

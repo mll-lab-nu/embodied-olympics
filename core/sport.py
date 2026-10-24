@@ -81,7 +81,7 @@ class MatchConfig:
     robots: dict | None = None
     platform: dict | None = None
     track: str | None = None          # athlete | engineer (the TaskSpec's declaration; None: a gen-1 task)
-    # core 0.4.5 (core/parity.py): the seat's declared timing that a platform side plays under ({reaction_delay_steps,
+    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({reaction_delay_steps,
     # layer_delay_steps, camera_latency_steps, state_latency_steps, protocol}; set by the Host before it builds the
     # match, so a replay builds the same platform side; None: the sport's declarations, parity.seat_timing)
     timing: dict | None = None
@@ -102,7 +102,7 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
-        for k in ("robots", "platform", "track", "timing"):   # core 0.4.0 / 0.4.5 fields: only when set
+        for k in ("robots", "platform", "track", "timing"):   # core 0.4.0 / 0.4.7 fields: only when set
             if d.get(k) is None:
                 d.pop(k)
         if d.get("robots") is not None:
@@ -223,7 +223,7 @@ class MatchBase:
         return []
 
     def platform_report(self) -> dict:
-        """Core 0.4.5 (core/parity.py): the measured timing of the platform sides that play inside the world, as
+        """Core 0.4.7 (core/parity.py): the measured timing of the platform sides that play inside the world, as
         {side: PlatformLink.report()} (a side planning through platform_commands is measured by the core). Default:
         none (a match without a platform side, or one that does not report: core/testkit t_parity fails it)."""
         return {}

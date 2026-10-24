@@ -4,6 +4,7 @@ and final.json (common validity fields + the sport's own fields)."""
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import subprocess
 import sys
@@ -267,9 +268,15 @@ class Service(Views, PhaseRules):
         if getattr(self, "ts", None) is None:    # the task's options (core/taskspec.py, core 0.3.0): read once
             self.ts = taskspec_mod.load(environ)
         self.fx = fixture if fixture is not None else taskspec_mod.fixture(cfg.seats, environ)
+        salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
+        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
+                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
+        if self.hidden:                          # core 0.4.4: the world plays the keyed world seed (seeds.world_seed)
+            self.hidden["world"] = seeds_mod.world_seed(sport.name, cfg.seed, salt)
+            self.cfg = cfg = dataclasses.replace(cfg, seed=self.hidden["world"])
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
-        # core 0.4.5 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
+        # core 0.4.7 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
         # (so the episode header carries it and a replay builds the same platform side)
         self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
         self.m = sport.build(cfg)
@@ -289,9 +296,6 @@ class Service(Views, PhaseRules):
         self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
         self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
                          "players": {s: self.fx["players"].get(s, "") for s in cfg.seats}}
-        salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
-        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
-                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
         self.ep = Episode(self.data / "episode.jsonl", background=True)   # the world thread never waits for the disk
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
@@ -300,7 +304,8 @@ class Service(Views, PhaseRules):
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
-                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"], "world": seeds_mod.WORLD}}
+                         if self.hidden else {}),
                       taskspec={"id": self.ts.id, "sha256": self.ts.sha256}, **self.header_extra())
         self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
@@ -325,7 +330,7 @@ class Service(Views, PhaseRules):
         (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
         if not self.hidden:
             return obj
-        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
+        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"], self.hidden["world"])
 
     def extra_source_dirs(self):
         """The renderer code is part of the match only when it draws the players' images."""
@@ -818,7 +823,7 @@ class Service(Views, PhaseRules):
         return res
 
     def parity_final(self) -> dict:
-        """With the lock held (core 0.4.5, core/parity.py): every platform side's measured timing (the queue's for
+        """With the lock held (core 0.4.7, core/parity.py): every platform side's measured timing (the queue's for
         Match.platform_commands, the plugin's Match.platform_report for a side inside the world) against the seat's
         timing and the sport's [[asymmetry]] declarations: {side: {report..., differences, undeclared}}."""
         reports: dict = {}
@@ -872,7 +877,7 @@ class Service(Views, PhaseRules):
         return out
 
     def parity_text(self) -> dict:
-        """/spec slots: a platform opponent's timing and information against yours (core 0.4.5, core/parity.py), with
+        """/spec slots: a platform opponent's timing and information against yours (core 0.4.7, core/parity.py), with
         the sport's declared asymmetries of this level ([[asymmetry]])."""
         if not parity_mod.checked(self.decl):
             return {"rule": "not yet checked for this sport (the platform opponents' timing and information may "

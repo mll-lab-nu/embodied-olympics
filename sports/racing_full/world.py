@@ -252,7 +252,7 @@ class World:
                 v_keep = max(0.0, vA + 0.5 * (gap - 18.0))
                 if vB > v_keep:
                     cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (vB - v_keep)))
-            link = getattr(self, 'platform_link', None)   # core 0.4.5 (core/parity.py): the seat's act timing
+            link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
             if link is None:
                 self.def_queue.append(cmd)
                 if len(self.def_queue) > 1:

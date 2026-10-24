@@ -547,7 +547,7 @@ class RealtimeService(Service):
             st["late_steps_max"] = max(st["late_steps_max"], late)
 
     def release_flight(self, item):
-        """With the lock held (core 0.4.4): the act no longer counts against in_flight_per_robot from the boundary
+        """With the lock held (core 0.4.5): the act no longer counts against in_flight_per_robot from the boundary
         where it took effect (or was dropped), not from the moment its request thread wakes after it; so a program
         that sends one act per robot per control step with K = D + L + 1 in flight never meets 429 in_flight."""
         open_ = self.flight.get(item["seat"], {}).get(item.get("entity") or "")
@@ -917,7 +917,7 @@ class RealtimeService(Service):
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
         ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
-        parity = self.parity_final()             # core 0.4.5: the platform sides' timing against the seat's
+        parity = self.parity_final()             # core 0.4.7: the platform sides' timing against the seat's
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency

@@ -131,7 +131,7 @@ def main(argv=None):
     if a.first:
         kw["first"] = a.first
     cfg = MatchConfig(**kw)
-    from core import parity as parity_mod        # core 0.4.5: a platform side plays under the seat's timing
+    from core import parity as parity_mod        # core 0.4.7: a platform side plays under the seat's timing
     cfg = parity_mod.with_timing(cfg, decl, None, sport.protocol or "realtime")
     plat_lead, plat_hold, plat_n = parity_mod.seat_timing(cfg, decl).lead(), [], [0]
     if hasattr(H, "prepare"):                     # process-wide settings of a variant (before the world is built)
@@ -200,7 +200,7 @@ def main(argv=None):
                         rejected[seat] += 1
         plat = getattr(m, "platform_commands", None)   # core 0.4.1: the platform side's commands due now (an in-world
         for side, low in (plat(m.k, wait=True) or ()) if plat is not None else ():   # opponent's planned strokes),
-            low, decided, _info = parity_mod.split(low)   # held until decided + D + L (core 0.4.5), as the Host does
+            low, decided, _info = parity_mod.split(low)   # held until decided + D + L (core 0.4.7), as the Host does
             plat_n[0] += 1
             plat_hold.append((m.k if decided is None else max(m.k, decided + plat_lead), plat_n[0], side, low))
         due = sorted((x for x in plat_hold if x[0] <= m.k), key=lambda x: (x[0], x[1]))

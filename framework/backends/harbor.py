@@ -104,6 +104,7 @@ class HarborHandle:
         self.net_internal: dict = {}
         self.numeric: dict = {}
         self.tail = None                          # base.GatewayTail: the live gateway logs (the integrity monitor)
+        self.ckpt = None                          # framework.ckpt.Watcher: the controller snapshots
 
 
 class HarborBackend(Backend):
@@ -311,6 +312,8 @@ class HarborBackend(Backend):
                         not any("egress" in n for n in nets) and _had_egress(h, svc):
                     seen_egress.add(svc)
                     h.events.add("egress_cut", service=svc)
+            if h.ckpt is None and h.plan.controllers and all(v in h.inspected for v in seat_svcs.values()):
+                self._ckpt_start(h, seat_svcs)
             if not probed and cs and len(seen_egress) == len(seat_svcs) and \
                     all(v in h.inspected for v in seat_svcs.values()):   # after the install: egress cut everywhere
                 probed = True
@@ -341,6 +344,8 @@ class HarborBackend(Backend):
                 if fin.get("graded_ready") and fin.get("reason"):
                     ended = True
                     h.events.add("match_end", reason=fin.get("reason"))
+                    if h.ckpt is not None:
+                        h.ckpt.finish("end")
             if h.proc and h.proc.poll() is not None:
                 break
             h.stop.wait(POLL_S)
@@ -529,8 +534,30 @@ class HarborBackend(Backend):
         seat_img = next((c.get("Image") for n, c in h.inspected.items() if n in seat_svcs), None)
         images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
         canon.write_json(run_dir / "platform" / "images.json", images)
+        if h.ckpt:
+            h.ckpt.finish("end")
+            try:
+                from framework.ckpt import link  # noqa: PLC0415
+                link.finalize(run_dir, h.plan.controllers["store"], seats=list(h.plan.entries))
+            except Exception as e:  # noqa: BLE001
+                print(f"[harbor] controller snapshots: link failed: {type(e).__name__}: {e}", flush=True)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": images, "numeric": h.numeric}
+
+    def _ckpt_start(self, h: HarborHandle, seat_svcs: dict) -> None:
+        """Every seat's controller snapshots (framework/ckpt), once Harbor's seat containers run."""
+        from .base import container_home  # noqa: PLC0415
+        h.ckpt = False                                    # tried once
+        try:
+            from framework.ckpt.docker_reader import start_watcher  # noqa: PLC0415
+            user = agent_user_of(h.plan.task.path)
+            cs = {s: h.inspected.get(v) or {} for s, v in seat_svcs.items()}
+            h.ckpt = start_watcher(h.plan, {s: c.get("Id") for s, c in cs.items()},
+                                   {s: container_home(c, user) for s, c in cs.items()},
+                                   {s: {"id": c.get("Image")} for s, c in cs.items()},
+                                   world_cid=self._world_cid(h))
+        except Exception as e:  # noqa: BLE001  (a diagnostic: the match goes on without it)
+            print(f"[harbor] controller snapshots off: {type(e).__name__}: {e}", flush=True)
 
     def _carry(self, h: HarborHandle, run_dir: Path) -> dict:
         """persistent: check each seat's loaded carry-in (the state its adapter read back) against the snapshot's
@@ -570,6 +597,8 @@ class HarborBackend(Backend):
         if h.released:
             return {}
         h.released = True
+        if h.ckpt:
+            h.ckpt.finish("released")
         h.events.tearing_down()
         if h.proc is not None and h.proc.poll() is None:
             _terminate(h.proc)

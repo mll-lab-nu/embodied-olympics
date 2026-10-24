@@ -1,0 +1,52 @@
+# Toolkit manifest: stuntcar x the cold-gas stunt car (a declared machine, no library robot), LOW level ("Agent as
+# Robotics Engineer", docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py).
+# Everything the low-level seat gets is listed here, the same for every player; the platform's skills (skills.py
+# Platform, run by plugin.SkillLayer) are not. The seat has this file as /opt/ro/toolkit.toml. Changing it changes the
+# task: bump [toolkit] version and the sport's revision, refresh the sha256
+# (python3 -m skilleval.toolkit check sports/stuntcar/seat/toolkit.toml --fix) and re-run the evaluations.
+
+[toolkit]
+id = "stuntcar-coldgas-low"
+version = "1.2.0"
+sport = "stuntcar"
+level = "low"
+configuration = "the cold-gas stunt car of /spec stunt (car, nozzles, groups, gas; sport.toml [modes.low] machine)"
+definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
+
+[[tools]]
+name = "thrust_interface"
+kind = "interface"
+api = ["act {type: thrust, nozzles[10] 0-1, wheels[4] N m, brake 0-1, duration s, steer rad} (game spec actions at the low level): the valve openings of the ten nozzles in /spec nozzles order, the wheel motor torques, the friction brakes (with ABS), how long they hold (then valves closed, motors off, brakes on), the front road-wheel angle", "act {type: noop}"]
+rate = "one command per decision; a seat with nothing in flight observes every D = 3 control steps (30 ms) and its command acts D steps after the state it answered"
+notes = "the only way to move the car; the valves follow with 20 ms lag + 5 ms dead time; each nozzle has a hidden thrust bias and direction error, the regulator a hidden set point"
+
+[[tools]]
+name = "car_model"
+kind = "library"
+file = "/opt/ro/lib/stunt_lib.py"
+source = "seat/lib/stunt_lib.py"
+sha256 = "0fdb12abef1946dae4347cdaefa38c8db660da71759ffcee474b94025948e9f0"
+version = "1.0.1"
+api = ["Car(spec): m_dry, I (Ix, Iy, Iz), r, h_rest, Tw, the nozzle groups LIFT/YAW/MAIN (VERT = LIFT), A (corner nozzles -> Fz, Mx, My per unit opening), yaw_arm (yaw nozzle -> Mz per unit opening), F_lift, At (throat areas)", "Car.supply_scale(p_tank_pa) -> the share of the published lift the tank can feed", "Car.ground(x), Car.surface(x), Car.slope(x), Car.impact(x, z, vx, vz) -> (t, x, slope, normal speed) or None", "nnls_box(A, b, iters, ub) -> u", "min_jerk(s) -> (value, rate, acceleration)", "quat_mat(q) -> R"]
+license = "the repository's"
+notes = "models and numerics from the public spec only, no control law; standard library + numpy, deterministic"
+
+[[tools]]
+name = "game_spec"
+kind = "interface"
+api = ["GET /spec stunt: car (masses, inertia, wheel radius, torque limit), nozzles (position, direction, thrust at 100 bar, throat), groups, gas (regulator, supply area), course (kickers, rows, landing decks and hills, pad)", "the observation: ins (position, velocity, attitude, rates, tyre contact, wheel speeds, tank pressure, air; 10 ms late, noisy), the run and its results"]
+rate = "every observation"
+notes = "what the seat sees at the low level; nothing hidden is in it"
+
+[limits]
+source = "the valve openings 0-1, wheel torques +- the motor limit, steering +- 0.35 rad, duration 0.01-1 s = the thrust schema of the simulator (plugin.py LOW_SCHEMA)"
+enforced_by = "the simulator's command schema (core.sport.check_command): an out-of-range command is refused; the gas, valve and tank physics bound what any opening can do"
+
+[forbidden]
+skills = ["drive: our implementation (skills.py Platform, the high level's act)", "boost: our implementation (skills.py Platform, the high level's act)", "attitude: our implementation (skills.py Platform, the high level's act)", "roll: our implementation (skills.py Platform, the high level's act)", "land: our implementation (skills.py Platform, the high level's act)", "line: our implementation (skills.py Platform, the high level's act)", "main: our implementation (skills.py Platform, the high level's act)", "cut: our implementation (skills.py Platform, the high level's act)"]
+modules = ["skills.py", "plugin.py", "builtin_players.py", "lowlevel/evaluator.py"]
+develop = "the car's eight skills as one controller: wheel speed control, the boost, attitude hold and roll tracking with the vertical nozzles, the landing law that brings the car to the surface at the requested sink rate, the lateral loop against wind and gusts, the per-skill throttle caps and air budgets; step() turns them into the thrust command every decision"
+
+[boundary]
+baseline = "lowlevel/boundary"        # the thrust command open loop: lift at the boost, wheels bang-bang; no attitude, roll or landing law
+threshold = 0.05                      # its API-test success rate must stay at or below this (rule 5)

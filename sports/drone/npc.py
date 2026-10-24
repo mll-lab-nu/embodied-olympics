@@ -239,7 +239,7 @@ def _peer_player(spec, level, action_level, seed, lv=None):
 
 
 def _png_view(worker, render) -> dict:
-    """The image as a player's observe delivers it: core 0.4.5, with the same stamps (frames[].step: the step the image
+    """The image as a player's observe delivers it: core 0.4.7, with the same stamps (frames[].step: the step the image
     was taken, delivered_step: the step it is delivered; builtin_players.image_age reads them), so the peer knows the
     image's age as a player does."""
     import base64
@@ -396,7 +396,7 @@ class PeerPilot:
         self.brain, self.jobs, self.n_jobs = None, [], 0
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "waited_s": 0.0}
         self.heat_no, self.ctl = None, None
-        self.views, self.views_heat = [], None          # core 0.4.5: [(k, render snapshot)] of this heat (parity)
+        self.views, self.views_heat = [], None          # core 0.4.7: [(k, render snapshot)] of this heat (parity)
 
     # ---------------------------------------------------------------- the world (deterministic, replayed)
     def start(self, world):
@@ -467,8 +467,8 @@ class PeerPilot:
                 self.timing["late"] += 1
                 self.timing["late_steps_max"] = max(self.timing["late_steps_max"], late)
             out.append((R.NPC, {**body, **({"late_steps": late} if late > 0 else {}),
-                                "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.5
-        # core 0.4.5 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
+                                "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.7
+        # core 0.4.7 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
         # camera_latency_steps before the decision (the seat's frame of step c arrives at c + L_cam); before, it drew
         # the image of the decision step itself, 20 ms fresher than a player's
         lat = int(getattr(match, "cam_latency", 0) or 0)

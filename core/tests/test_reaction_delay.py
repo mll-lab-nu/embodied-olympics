@@ -254,7 +254,7 @@ def test_same_effect_step_is_409_and_the_in_flight_cap_is_429():
 
 
 def test_client_wait_false_acts_every_step_and_keeps_request_ids():
-    """core 0.4.4 (the act-latency review, 10-23): ro_client's blocking act returns after the effect, so a loop of
+    """core 0.4.5 (the act-latency review, 10-23): ro_client's blocking act returns after the effect, so a loop of
     blocking acts gets one act per D + 1 steps; Seat.act(..., wait=False) returns at once and, one act sent per control
     period, gets one act per step, each still taking effect D steps after its receipt; the reply keeps its request id,
     and the same id again is a duplicate (never a second effect)."""

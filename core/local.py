@@ -100,7 +100,7 @@ def make_players(sport, cfg, names: dict, plugin=None, seed=None) -> dict:
 
 
 def platform_parity(m, queue) -> dict:
-    """Core 0.4.5 (core/parity.py): {side: the measured timing of a platform side}: the queue's (platform_commands)
+    """Core 0.4.7 (core/parity.py): {side: the measured timing of a platform side}: the queue's (platform_commands)
     and the plugin's own (Match.platform_report, a side inside the world)."""
     out = dict(queue.parity_report()) if queue is not None else {}
     f = getattr(m, "platform_report", None)
@@ -117,7 +117,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     after the observation it answers, where it is lowered and applied (core/realtime.py); a seat with an act held
     does not observe."""
     decl = spec_mod.load(plugin) if plugin else {}
-    cfg = parity_mod.with_timing(cfg, decl, None, sport.protocol or "realtime")   # core 0.4.5: the seat's timing
+    cfg = parity_mod.with_timing(cfg, decl, None, sport.protocol or "realtime")   # core 0.4.7: the seat's timing
     m = sport.build(cfg)
     layer = sport.action_layer(cfg.action_level)
     queue = None
@@ -243,7 +243,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
            "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
            "continuous": score_mod.compute(m, decl, cfg.side_list())}
     pp = platform_parity(m, queue)
-    if pp:                                              # core 0.4.5: only a match with a platform side reports
+    if pp:                                              # core 0.4.7: only a match with a platform side reports
         res["platform_parity"] = pp
     if data is not None:
         (Path(data) / "local_result.json").write_text(json.dumps(res, default=float))
