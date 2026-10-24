@@ -804,6 +804,21 @@ class RunDirectory(unittest.TestCase):
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["platform_events"]["containers"], ["container_kill:main"])
 
+    def test_a_lost_link_and_a_stall_seen_after_the_end_keep_the_match_valid(self):
+        """A remote backend's link outage (platform_link_lost / _long / _restored) is no fault; a match that ended
+        normally while the link was down, where the node's controller saw a stall over max_stall_s, stays valid: the
+        monitor only records heartbeat_stall_seen (Chi 10-24), and the Judge does not turn it into R-INTEGRITY."""
+        events = [{"ev": "platform_link_lost", "t": fx.END - 200, "error": "ssh: Connection reset by peer"},
+                  {"ev": "platform_link_long", "t": fx.END - 100, "down_s": 300},
+                  {"ev": "platform_link_restored", "t": fx.END + 20, "down_s": 420},
+                  {"ev": "heartbeat_stall_seen", "t": fx.END - 1, "metric": "max_stall_s", "value": 50.0,
+                   "limit": 30.0, "where": "world_stall", "stalled": "world", "judged": "node"}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        check_schema(v)
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [])
+        self.assertEqual(v["checks"]["platform_services"], "pass")
+
     def test_the_runners_wall_cap_event(self):
         """The Compose backend's wall cap (framework/backends/compose.py): a `wall_cap` platform event, then SIGUSR1
         ends the core 0.3.0 world as collected; void as a wall-cap platform fault, never settled by the score."""
