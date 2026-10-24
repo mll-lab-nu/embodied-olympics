@@ -577,7 +577,7 @@ def run_stops(args):
 
 def stops_report(results, names):
     lines = ["range stops (robust mix, arms random + 5 N s palm impulses; normal = not within 1 s of a fall):"]
-    for env in ("safe", "control", "v2"):
+    for env in ENVELOPES:
         R = [r for r in results if r["kind"] == "stops" and r["env"] == env]
         if not R:
             continue
@@ -606,7 +606,7 @@ def legs_report(results):
     lines = ["leg-leg contacts (robust mix, arms random + 5 N s palm impulses; fall: within 1 s of a fall):",
              "| mix | normal min | events normal | per min | peak 1 ms N (max / p95) | peak 10 ms N (max) | "
              "> 500 N (1 ms / 10 ms) | falls | events in falls | fall peak 1 ms N |", "|---|" + "---|" * 9]
-    for env in ("safe", "control", "v2"):
+    for env in ENVELOPES:
         R = [r for r in results if r["kind"] == "legs" and r["env"] == env]
         if not R:
             continue
@@ -778,7 +778,7 @@ def report(results, motors):
                                  f"{r['z']:.3f} / {r['z_std']:.3f} | vx {r['vx']:.2f} vy {r['vy']:.2f} | "
                                  f"{f(r['t_reach'])} s"))
     rb = [r for r in results if r["kind"] == "robust"]
-    for env in ("safe", "control", "v2"):
+    for env in ENVELOPES:
         x = [r for r in rb if r["env"] == env]
         if x:
             falls = [r["fell"] for r in x if r["fell"] is not None]
