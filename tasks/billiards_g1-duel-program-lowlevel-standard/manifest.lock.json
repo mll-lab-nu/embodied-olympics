@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:57c1dc4dd0f292004f39845a206e51b7702945e1bc2a83774c3a64fd5ad389db",
+   "source": "sha256:de4960c650e1a5b2cb120256d4e001b5307b20a36317f5cddb4ea45eee1a2d46",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -36,7 +36,9 @@ middle of each side and each end, facing the table's centre), find the balls wit
 ball the look where it is nearest and not occluded) and stroke at the table they see, under the robot's limits. Level 4, the BOSS, is
 privileged: the true state, the platform's stroke skill, candidate strokes tried in the stroke stage before it
 chooses, and the player's strokes read: after each shot its call and the cue direction its joint command produced give
-the player's aim error (`eightball.read_error`), with which the BOSS judges the table it leaves. The reference program wins 66 % against level 1, 53 % level 2, 34 % level 3, 17 % the BOSS (seeds 1-60; `docs/screening/billiards_g1/boss/results.json`).
+the player's aim error (`eightball.read_error`), with which the BOSS judges the table it leaves. The reference program
+with the true positions wins 80 % against level 1, 57 % level 2, 28 % level 3 (seeds 1-60) and 18 % against the BOSS
+(11/60; 10/60 before the BOSS read strokes, `docs/screening/billiards_g1/boss/results.json`).
 
 | Part | What |
 |---|---|
