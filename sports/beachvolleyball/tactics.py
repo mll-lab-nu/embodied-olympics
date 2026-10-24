@@ -19,6 +19,7 @@ PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, p
                               # median 1.1)
 PUSH_SPEED = 1.15             # an active block's palm speed along the normal at the contact per m/s of its swing (the
                               # BOSS's receives: 0.8-1.4, median 1.18)
+RETURN_CLEAR = 0.4            # m: an active block's return clears the net by this much at best (its score)
 BLOCK_ELEV = np.radians(np.arange(0.0, 90.1, 5.0))    # a block's normals tried: every 5 deg of elevation, azimuth
 BLOCK_AZ = np.radians(np.arange(0.0, 360.0, 5.0))
 
@@ -125,7 +126,8 @@ class Flight:
         v_in, defending half h of the court (half length, half width, the net's top, the antennae's y): of the normals
         (BLOCK_ELEV x BLOCK_AZ) whose ball rises at least `rise` and comes down in our half (0.3 m inside its lines,
         0.5 m off the net, not crossing it), the most rise less 0.1 x the distance to target (x, y); else the most
-        rise of those it sends over the net (inside the antennae, down in the other half 0.3 m inside its lines); over:
+        rise of those it sends over the net (inside the antennae, down in the other half 0.3 m inside its lines; an
+        active block's at any rise, the clearest of the net up to RETURN_CLEAR, then nearest the half's middle); over:
         those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving);
         swing: the palm's speed along each normal on top (m/s: an active block, plan.block_push; the palm then of
         effective mass PUSH_MEFF, at PUSH_SPEED x swing, as measured). (n, v_out, "pass" | "return") or None."""
@@ -143,11 +145,14 @@ class Flight:
         x, y = land[:, 0] * h, land[:, 1]
         inside = np.abs(y) <= half_w - 0.3
         own = up & np.isnan(cross[:, 0]) & (x >= 0.5) & (x <= half_l - 0.3) & inside
-        ret = up & (cross[:, 0] - self.r > net_top) & (np.abs(cross[:, 1]) + self.r < ant_y) & \
+        ret = (up | bool(swing)) & (cross[:, 0] - self.r > net_top) & (np.abs(cross[:, 1]) + self.r < ant_y) & \
             (x <= -0.5) & (x >= 0.3 - half_l) & inside
         near = top - (0.1 if not swing else 1.0) * np.hypot(land[:, 0] - target[0], land[:, 1] - target[1])
                                                      # (an active block's passes all rise `rise`: the one nearest target)
-        for kind, ok, score in (("return", ret, top), ("pass", own, near))[::1 if over else -1]:
+        back = top if not swing else np.minimum(cross[:, 0] - self.r - net_top, RETURN_CLEAR) - \
+            0.1 * np.hypot(land[:, 0] + h * half_l / 2, land[:, 1])     # (an active block's return: clear of the
+                                                     # net by RETURN_CLEAR, then nearest the other half's middle)
+        for kind, ok, score in (("return", ret, back), ("pass", own, near))[::1 if over else -1]:
             if ok.any():
                 j = int(np.argmax(np.where(ok, score, -np.inf)))
                 return N[j], V[j], kind

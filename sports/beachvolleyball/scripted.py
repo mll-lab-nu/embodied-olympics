@@ -10,7 +10,8 @@ the receiver that has returned their services worse (target: L2, L3). The upper 
 read the true state instead (no eyes: read_m, wind_m_s).
 
 They receive with a block (a still straight arm, its wrist on its stop: plan.py), its normal for a pass to the
-partner's spot SET or, a level of one touch, back over the net (tactics.Flight.block_aim), standing where the arm meets
+partner's spot SET or, a level of one touch, back over the net (L3 and the BOSS: an active block, back over when it can,
+else the pass, whose partner blocks it back over when no stroke is in time; tactics.Flight.block_aim), standing where the arm meets
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
@@ -384,8 +385,10 @@ class Team:
             return self.away(h)
         self.wait = int(self.tech["react"])
         last = r.last.get("robot") if r.owner == h and r.last else None
-        if self.role(nxt) == 3 and nxt > 1:
+        if self.role(nxt) == 3 and nxt > 1 and not (self.block and self.block["nxt"] == nxt):
             self.plan_attack(path, h, last, ball)
+            if self.attack is None and self.tech.get("swing"):  # (no stroke in time for the pass: an active
+                self.plan_block(path, h, nxt, last, ball)        # block sends it back over)
         else:
             self.plan_block(path, h, nxt, last, ball)
 
@@ -475,7 +478,7 @@ class Team:
         left = b["k_c"] - m.k
         if left < RX_LATE * P.RATE:
             return
-        who, arm, over = b["who"], b["arm"], self.role(nxt) == 3
+        who, arm, over = b["who"], b["arm"], self.returns(nxt)
         st = W.robot_state(who)
         if left <= RX_FIX * P.RATE:                          # the arm planned again on the trunk at the contact
             if ball is not None and b.get("ok") and \
@@ -568,7 +571,7 @@ class Team:
         out = []
         for arm, az in arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]:
             got = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], tz,
-                               self.role(nxt) == 3, self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
+                               self.returns(nxt), self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
                                self.tech.get("swing", 0.0))
             if got is None or got[0] < 0.3:
                 continue
@@ -1178,6 +1181,12 @@ class Team:
         """Our hit number nxt as 1 (the pass to the partner) or 3 (over the net): a level that plays fewer touches
         sends its last one over."""
         return 3 if nxt >= self.tech.get("touches", 2) else 1
+
+    def returns(self, nxt) -> bool:
+        """Whether our block of hit nxt sends the ball back over the net first: our last touch (role 3), or any active
+        block's (tech swing: back over when it can, else the pass; the pass's partner's block back over when no stroke
+        meets the pass in time)."""
+        return self.role(nxt) == 3 or bool(self.tech.get("swing"))
 
     def intent(self, i, cmd) -> None:
         low, _ = P.lower_intent(P.channels(self.ch, self.m.W, i), self.m, i, cmd)
