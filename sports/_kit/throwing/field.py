@@ -5,8 +5,10 @@ aim (their facings spread evenly over `spread` degrees). A level's bold techniqu
 if there is one: farther, valid less often) is what its athletes throw from round BOLD_FROM on while they do not lead
 the final (they react to the standings, the player's marks included). They do not read the wind. A boss level
 ({boss = true}) is the sport's own BOSS (ThrowEvent.boss, opt-in: None by default): it picks each throw itself
-(boss.throw(world, i, n, wind, jitter_s) -> the world's result and what the trial record adds). A level whose data is
-not in the tree (a practice tree without the sport's private files) is refused."""
+(boss.throw(world, i, n, wind, jitter_s, rival) -> the world's result and what the trial record adds; rival: what a
+BOSS may read of the player, its best mark so far, its number of trials, the commands its robot took in its last trial
+(World.sent, for World.replay) and its gripper timing error of the round). A level whose data is not in the tree (a
+practice tree without the sport's private files) is refused."""
 from __future__ import annotations
 
 import numpy as np
@@ -29,12 +31,12 @@ class Field:
             self.tech, self.spread = ev.techniques[lv["technique"]], lv["spread"]
             self.bold = ev.techniques.get(lv["technique"] + "_bold", self.tech)
 
-    def throw(self, world, i: int, behind: bool, wind, jitter_s: float) -> tuple[dict, dict]:
+    def throw(self, world, i: int, behind: bool, wind, jitter_s: float, rival: dict | None = None) -> tuple[dict, dict]:
         """Scripted athlete i's trial in `world` (theirs) under the round's wind and its own timing error, `behind` the
         leader from round BOLD_FROM on: the world's result and what the trial record adds ({"bold": True} when it threw
-        the bold technique; the BOSS's choice)."""
+        the bold technique; the BOSS's choice). Only a BOSS reads `rival` (the player: see above)."""
         if self.boss is not None:
-            return self.boss.throw(world, i, SIZE - 1, wind, jitter_s)
+            return self.boss.throw(world, i, SIZE - 1, wind, jitter_s, rival)
         stance, plan = self.commands(i, behind)
         start = stance["x"], stance["y"], float(np.radians(stance["facing"]))     # as sport.start(stance)
         r = world.throw(plan["rows"], plan["release_s"], start, wind, jitter_s, qd=plan["qd"])

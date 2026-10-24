@@ -86,6 +86,7 @@ class Throws(MatchBase):
         self.jitters = {b: [float(np.clip(stream(cfg, f"jitter/{b}/round{n}").normal(0.0, ev.jitter_s),
                                           -3 * ev.jitter_s, 3 * ev.jitter_s)) for n in r] for b in self.who}
         self.trials: list[dict] = []
+        self.sent: dict = {}                          # bib -> the commands its robot took in its last trial (World.sent)
         self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) if self.scripted else None     # the scripted athletes' world
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
@@ -128,9 +129,12 @@ class Throws(MatchBase):
         recorded on `series` (a copy of the final's) as they go, so a bold technique sees the standings of its
         moment: [(the turn, the world's result, what the record adds: bold, the BOSS's choice)]."""
         out = []
+        player = next(iter(self.bib.values()))
         while (nx := series.next()) is not None and self.who[nx[1]] == FIELD:
             behind = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1], series)
-            r, how = self.field.throw(self.F, self.scripted.index(nx[1]), behind, *self.conditions(*nx))
+            rival = {"best": series.best(player), "trials": len(series.marks[player]), "sent": self.sent.get(player),
+                     "jitter_s": self.conditions(nx[0], player)[1]}
+            r, how = self.field.throw(self.F, self.scripted.index(nx[1]), behind, *self.conditions(*nx), rival)
             series.record(nx[1], judge(self.ev, r)[0])
             out.append((nx, r, how))
         return out
@@ -180,7 +184,9 @@ class Throws(MatchBase):
                "self_collision": {k: {f: v[f] for f in SELF_FIELDS} for k, v in (r.get("self_collision") or {}).items()},
                **(how or {})}
         self.trials.append(rec)
-        if self.W.power is not None and self.who[bib] != FIELD:     # a player's trial (the field's: their own world)
+        if self.who[bib] != FIELD:                    # a player's trial (the field's: their own world)
+            self.sent[bib] = self.W.sent
+        if self.W.power is not None and self.who[bib] != FIELD:
             self.power_log.setdefault(self.who[bib], []).append(self.W.power.summary())
         return rec
 

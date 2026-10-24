@@ -288,6 +288,7 @@ class World:
         self.monitors = {"robot": self.rig.selfcol, "implement": SC.Monitor(m, HELD, warn)}   # recorded only
         self.ready = self.stand()
         self.out: dict = {}
+        self.sent: list = []                                       # the trial's commands taken (begin(): a new list)
 
     # ---------------------------------------------------------------- the robot ready, holding the implement
     def stand(self) -> np.ndarray:
@@ -352,10 +353,12 @@ class World:
         """A new trial: the robot ready at `start`, the round's wind and gripper timing error; the trial's clock (control
         steps since the whistle, TRIAL_CAP_S) starts."""
         self.wind, self.jitter, self.steps, self.k = np.asarray(wind, float), jitter_s, 0, 0
+        self.sent = []
         self.place(start)
 
     def place(self, start) -> None:
         """Stand the robot ready at `start` (before it has moved in this trial; the trial's clock runs on)."""
+        self.sent.append((self.steps, "place", (start,)))
         self.rest(start)
         self.ready_up()
         for g in self.plans:                                       # the target in force: the stand's (ready_up)
@@ -421,6 +424,7 @@ class World:
             return why
         self.gains[0][cols], self.gains[1][cols] = kp, kd
         self.moved = True
+        self.sent.append((self.steps, "set_plan", (rows, release_s, gains, delay, qd, tau, tuple(groups))))
         if release_s is not None and self.out["release"] is None:
             start = self.k + delay * SUBSTEPS
             self.release_k = max(self.k + 1, start + max(1, round((release_s + self.jitter) / DT)))
@@ -442,6 +446,7 @@ class World:
         if why is None:
             self._reset("legs")
             self.moved = True
+            self.sent.append((self.steps, "walk", (cmd,)))
         return why
 
     def handback(self, group: str) -> str | None:
@@ -450,6 +455,7 @@ class World:
         why = self.arb.release(self.data, group)
         if why is None:
             self._reset(group)
+            self.sent.append((self.steps, "handback", (group,)))
         return why
 
     def digest(self) -> dict:
@@ -554,6 +560,19 @@ class World:
                     self.out["refused"].append((self.steps, why))
                 n = part.stop
         return self.out
+
+    def replay(self, sent: list, wind, jitter_s: float = 0.0) -> dict:
+        """A trial again from the commands a world took in one (its `sent`: each placing, plan, walk and handback at
+        its control step), under this wind and gripper timing error: a BOSS's rehearsal of a player's trial."""
+        self.begin(sent[0][2][0], wind, jitter_s)
+        i = 1
+        while True:
+            while i < len(sent) and sent[i][0] <= self.steps:
+                _, how, args = sent[i]
+                getattr(self, how)(*args)
+                i += 1
+            if self.step():
+                return self.out
 
     def watch(self, out: dict) -> None:
         """The robot's contacts with the ground this step: how far beyond the foul line (rules.overstep); a touch of

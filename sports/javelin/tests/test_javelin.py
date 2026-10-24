@@ -330,6 +330,23 @@ def test_a_plan_sent_ahead_waits_at_the_stand():
     assert off < 1e-9 and sank < 2e-4, (off, sank)
 
 
+def test_kit_a_boss_reads_the_players_commands():
+    """What a BOSS may read of the player (kit.throwing.field: rival): the commands its robot took in its last trial
+    (World.sent), which replayed in another world under the same wind and timing error throw the same trial, its best
+    mark and its timing error of the round."""
+    bp, m = players(), SPORT.build(SINGLE)
+    seat = on_turn(m)
+    bib, got, real = m.bib[seat], [], m.field.throw
+    m.field.throw = lambda *a: (got.append(a[-1]), real(*a))[1]
+    rec = throw(m, STANCE, *bp.plans(SPORT.spec(SINGLE, seat, m), 1.0, m.k))
+    full = [t for t in m.trials if t["bib"] == bib][-1]
+    r = world.World(SPORT.ev).replay(m.sent[bib], *m.conditions(rec["round"], bib))
+    assert throwing_sport.judge(SPORT.ev, r)[0] == rec["mark"] is not None
+    assert [round(x, 3) for x in r["landing"]["pos"][:2]] == full["landing"]
+    assert got and all(g["sent"] is m.sent[bib] and g["best"] == rec["mark"] and g["trials"] == 1
+                       and g["jitter_s"] in m.jitters[bib] for g in got)
+
+
 def test_reference_throws_back_to_back_trials():
     """Its trials can follow one another with nobody's in between (the scripted athletes throw while the world is
     frozen): each round's trial starts with its stance again."""
@@ -480,13 +497,13 @@ def test_kit_practice_and_boss_hooks():
         def __init__(self, ev):
             self.ev = ev
 
-        def throw(self, world, i, n, wind, jitter_s):
-            return {"world": world}, {"boss": [i, n, wind, jitter_s]}
+        def throw(self, world, i, n, wind, jitter_s, rival):
+            return {"world": world}, {"boss": [i, n, wind, jitter_s, rival]}
     ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}})
     assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
     f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
     assert f.boss.ev.boss is Boss
-    assert f.throw("w", 2, True, 0.5, 0.001) == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001]})
+    assert f.throw("w", 2, True, 0.5, 0.001, "r") == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001, "r"]})
 
 
 def test_reference_mark_is_the_score_unit():
