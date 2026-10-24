@@ -76,10 +76,11 @@ PLAN_LEAD = 20                 # control steps from a play's snapshot to its eff
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
                                # cluster A node, 80 control steps at x10; the server stands still meanwhile)
 
-SWING, SWING_RISE = 2.0, 2.0                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
+SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
                                                        # pushing along its normal at 2 m/s through the contact (the most
                                                        # the arm's joint speeds give, plan.block_push), its pass rising
-                                                       # 2 m (the partner's attack needs its time)
+                                                       # 1.2 m (the bent arm's palm, tactics.PUSH_MEFF, sends few passes
+                                                       # higher; 2 m left most receives without a pass)
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
