@@ -105,6 +105,14 @@ COACH_LEVELS["2km"] = dict(COACH_LEVELS[2], ktackle=True, mark=1.0)
 COACH_LEVELS["2kpk"] = dict(COACH_LEVELS[2], ktackle=True, press_moving=True, keeper_rush=True)
 COACH_LEVELS["2kpkm"] = dict(COACH_LEVELS[2], ktackle=True, press_moving=True, keeper_rush=True, mark=0.8)
 COACH_LEVELS["3k"] = dict(COACH_LEVELS[3], ktackle=True)
+# second round: the "wait" tackle (onto the carrier's lane, then a slow in-walk kick: the ball comes to the foot) and no
+# back-off after kicks called off while tackling (the ball moves: no game-stuck risk)
+_KW = dict(ktackle=True, ktackle_v=0.15, no_cancel_rest=True)
+COACH_LEVELS["2kw"] = dict(COACH_LEVELS[2], **_KW)
+COACH_LEVELS["2kwm"] = dict(COACH_LEVELS[2], **_KW, mark=1.2)
+COACH_LEVELS["2kwpk"] = dict(COACH_LEVELS[2], **_KW, press_moving=True, keeper_rush=True)
+COACH_LEVELS["2kwpkm"] = dict(COACH_LEVELS[2], **_KW, press_moving=True, keeper_rush=True, mark=1.2)
+COACH_LEVELS["3kw"] = dict(COACH_LEVELS[3], **_KW)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
@@ -341,11 +349,17 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         # prototype (tactics study 10-24): an opponent at the ball and this robot goal-side of it: the in-walk kick
         # through the ball (a clearance / tackle; with the steering kick it finds a ball the carrier moves)
         my_d = float(np.hypot(*rel))
-        if opp_d < 0.8 and my_d < 1.2 and behind < -0.25:
+        reach_m = 0.6 if lv.get("ktackle_v") else 1.2
+        if lv.get("ktackle_v") and opp_d < 0.8 and my_d < 1.6 and behind < -0.25 and my_d >= reach_m:
+            # "wait" tackle: onto the carrier's lane, 0.55 m goal-side of the ball, facing it
+            w_ = own - ball
+            w_ = w_ / max(float(np.hypot(*w_)), 1e-6)
+            return go(ball + 0.55 * w_, face=face_ball)
+        if opp_d < 0.8 and my_d < reach_m and behind < -0.25:
             err_y = float(_wrap(face - yaw))
             if abs(err_y) < 0.5:
                 cmd = dict(type="kick", style="step", power=1.0,
-                           v=[round(min(lv["vmax"], STEP["approach_v"]), 3), 0.0,
+                           v=[round(min(lv["vmax"], lv.get("ktackle_v", STEP["approach_v"])), 3), 0.0,
                               round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
                 if lat < 0:
                     cmd["foot"] = "left"
@@ -684,6 +698,9 @@ class Coach:
         """The kicks called off since the last decision (World.stats kicks_cancelled): a second one within
         UNSTICK cancel_window_s sends the robot back out of the stuck radius for rest_s."""
         seen = {r: int(w.stats[r]["kicks_cancelled"]) for r in TEAM_ROBOTS[self.team]}
+        if self.lv.get("no_cancel_rest"):
+            self.cancels_seen = seen
+            return
         if self.cancels_seen is not None:
             for r, n in seen.items():
                 if n > self.cancels_seen[r]:
