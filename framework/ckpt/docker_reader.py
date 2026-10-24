@@ -2,9 +2,10 @@
 
 Everything runs as one `docker exec` per poll at the lowest CPU priority (nice 19; the copy of a snapshot's new files
 also at idle I/O priority when the seat image has ionice): the processes (/proc: pid, stat, command line) and the
-listing of the watched roots (find: path, size, mtime, mode; the caches, the harness's state and the Entry's credential
-and reinstallable paths pruned, never read). Contents are read only for files that changed since the last snapshot.
-Nothing is written into the seat.
+listing of the watched roots (find: path, size, mtime, mode, access time; the caches, the harness's state and the
+Entry's credential and reinstallable paths pruned, never read). Contents are read only for files that changed since the
+last snapshot, with GNU tar's --atime-preserve=system when the seat's tar has it (the access times stay the programs'
+read evidence: keeps_atime). Nothing is written into the seat.
 """
 from __future__ import annotations
 
@@ -26,15 +27,17 @@ for d in /proc/[0-9]*; do
 done
 """
 
-WRITERS = r"""for pid in "$@"; do
+OPENED = r"""for pid in "$@"; do
   for f in /proc/$pid/fd/*; do
     t=$(readlink "$f" 2>/dev/null) || continue
     case "$t" in /*) ;; *) continue ;; esac
     fl=$(awk '/^flags/{print $2}' "/proc/$pid/fdinfo/${f##*/}" 2>/dev/null)
-    [ -n "$fl" ] && [ $((0$fl & 3)) -ne 0 ] && printf 'W\t%s\n' "$t"
+    [ -n "$fl" ] || continue
+    if [ $((0$fl & 3)) -ne 0 ]; then printf 'W\t%s\t%s\n' "$pid" "$t"; else printf 'R\t%s\t%s\n' "$pid" "$t"; fi
   done
 done
 """
+TAR_NOATIME = "tar --atime-preserve=system --null -T /dev/null -cf - >/dev/null 2>&1 && echo yes"
 
 DETAIL = r"""for pid in "$@"; do
   d=/proc/$pid; [ -d "$d" ] || continue
@@ -54,6 +57,8 @@ class DockerReader:
 
     def __init__(self, cid: str, rules: snap.Rules, timeout: float = 60.0):
         self.cid, self.rules, self.timeout = cid, rules, timeout
+        self.atimes: dict = {}
+        self._noatime = None                # the seat's tar keeps access times (probed once)
         prune = [f"-name {_q(n)}" for n in snap.PRUNE]
         for p in rules.prune_paths():
             p = p.rstrip("/")
@@ -63,8 +68,8 @@ class DockerReader:
                 prune.append(f"-path {_q(rules.home + '/.' + m)}*")
             prune += [f"-path {_q('/tmp/' + m)}*", f"-path {_q('/tmp/.' + m)}*"]
         roots = " ".join(_q(r) for r in rules.roots)
-        self.find = (f"find {roots} \\( {' -o '.join(prune)} \\) -prune -o -type f -printf 'F\\t%p\\t%s\\t%T@\\t%m\\n' "
-                     f"-o -type l -printf 'L\\t%p\\t%l\\n' 2>/dev/null")
+        self.find = (f"find {roots} \\( {' -o '.join(prune)} \\) -prune -o -type f "
+                     f"-printf 'F\\t%p\\t%s\\t%T@\\t%m\\t%A@\\n' -o -type l -printf 'L\\t%p\\t%l\\n' 2>/dev/null")
         self.pkgs = (f"find {roots} -maxdepth 8 \\( -name node_modules -o -name .git -o -name __pycache__ \\) -prune "
                      f"-o -type d \\( -name site-packages -o -name dist-packages \\) -print -prune 2>/dev/null | "
                      f"while read -r d; do ls \"$d\"; done 2>/dev/null")
@@ -86,7 +91,7 @@ class DockerReader:
             if not self.alive():
                 return None
             raise RuntimeError(f"scan: rc {rc}: {err[-200:]}")
-        me, procs, listing = None, [], {}
+        me, procs, listing, atimes = None, [], {}, {}
         for line in out.splitlines():
             f = line.split("\t")
             if f[0] == "M" and len(f) == 2:
@@ -103,22 +108,36 @@ class DockerReader:
                 procs.append({"pid": pid, "nspid": int(ns) if ns.isdigit() else pid, "ppid": ppid,
                               "start": start, "uid": int(uid) if uid.isdigit() else None,
                               "args": [a[:400] for a in f[3].split("\x1f") if a][:64]})
-            elif f[0] == "F" and len(f) == 5:
+            elif f[0] == "F" and len(f) in (5, 6):
                 try:
                     listing[f[1]] = (int(f[2]), f[3], int(f[4], 8), None)
                 except ValueError:
                     continue
+                if len(f) == 6:
+                    atimes[f[1]] = f[5]
             elif f[0] == "L" and len(f) == 3:
                 listing[f[1]] = (0, "", 0o777, f[2])
         self.uids = {p["pid"]: p.get("uid") for p in procs}
+        self.atimes = atimes
         return listing, procs
+
+    @property
+    def keeps_atime(self) -> bool:
+        """The seat's tar reads with O_NOATIME (GNU tar --atime-preserve=system; as root: CAP_FOWNER)."""
+        if self._noatime is None:
+            try:
+                self._noatime = self._exec(TAR_NOATIME, timeout=30)[1].strip() == "yes"
+            except Exception:  # noqa: BLE001
+                return False
+        return self._noatime
 
     def read(self, paths):
         """[(seat path, file object)] of the files (one tar stream out of the seat, idle I/O priority)."""
         if not paths:
             return
-        script = ("if command -v ionice >/dev/null 2>&1; then exec ionice -c3 tar --null -T - -cf - 2>/dev/null; "
-                  "else exec tar --null -T - -cf - 2>/dev/null; fi")
+        tar = "tar --atime-preserve=system" if self.keeps_atime else "tar"
+        script = (f"if command -v ionice >/dev/null 2>&1; then exec ionice -c3 {tar} --null -T - -cf - 2>/dev/null; "
+                  f"else exec {tar} --null -T - -cf - 2>/dev/null; fi")
         argv = ["docker", "exec", "-i", "-u", "0", self.cid, "nice", "-n", "19", "sh", "-c", script]
         p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
@@ -170,17 +189,27 @@ class DockerReader:
             d["fds"] = sorted(set(d["fds"]))
         return res
 
-    def writers(self, procs):
-        """Seat paths the program processes hold open for writing (read as each process's own user)."""
+    def opened(self, procs):
+        """{"w": seat paths the program processes hold open for writing, "r": {pid: seat paths open for reading}}
+        (read as each process's own user)."""
         by_uid: dict = {}
         for p in procs:
             by_uid.setdefault(getattr(self, "uids", {}).get(p["pid"]) or 0, []).append(str(int(p["pid"])))
-        out = set()
+        w, r = set(), {}
         for uid, group in by_uid.items():
-            for line in self._exec(WRITERS, group, user=uid)[1].splitlines():
-                if line.startswith("W\t"):
-                    out.add(line[2:])
-        return out
+            for line in self._exec(OPENED, group, user=uid)[1].splitlines():
+                f = line.split("\t", 2)
+                if len(f) != 3 or not f[1].isdigit():
+                    continue
+                if f[0] == "W":
+                    w.add(f[2])
+                elif f[0] == "R":
+                    r.setdefault(int(f[1]), set()).add(f[2])
+        return {"w": w, "r": r}
+
+    def writers(self, procs):
+        """Seat paths the program processes hold open for writing."""
+        return self.opened(procs)["w"]
 
     def packages(self):
         rc, out, _ = self._exec(self.pkgs)
