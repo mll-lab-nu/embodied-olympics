@@ -768,6 +768,82 @@ def test_throws_reach_first_base():
     assert tried
 
 
+def test_cover_stands_on_the_inner_half_facing_the_thrower():
+    """scripted.cover_spot: the coverer on first faces the thrower, its foul-side foot (FOOT_Y aside of the pelvis) on
+    the bag's fair (inner) half, its pelvis farther inside the more its side is to the foul line (a thrower down the
+    line), at least 0.1 m inside the bag's middle (the players' batter-runner runs 0.12 m outside it)."""
+    bx, by = F.base_xy(1)
+    n = np.array([1.0, 1.0]) / math.sqrt(2)                   # towards fair territory, square to the line
+    line = (bx + 3.5 / math.sqrt(2), by - 3.5 / math.sqrt(2))   # a holder 3.5 m down the line
+    offs = {}
+    for frm in [*F.default_stations(), (F.PITCH, 0.0), line]:
+        (x, y), face = scripted.cover_spot(frm)
+        assert abs(face - math.atan2(frm[1] - y, frm[0] - x)) < 0.05, frm
+        left = np.array([-math.sin(face), math.cos(face)])
+        foot = np.array([x, y]) - scripted.FOOT_Y * np.sign(left @ n) * left   # its foot on the foul side
+        assert 0.0 <= (foot - (bx, by)) @ n <= F.BAG / 2 and referee.touching(1, *foot), frm
+        offs[frm] = (np.array([x, y]) - (bx, by)) @ n
+        assert offs[frm] >= 0.1 - 1e-9, frm
+    assert offs[line] > offs[F.default_stations()[1]] + 0.05
+
+
+def test_idle_fielders_clear_a_runners_way():
+    """scripted.Team.clear_paths (6.01(h)): a fielder with nothing to do 1 m beside the second-third path ahead of a
+    runner off second (the shortstop's station) steps out square to the way to CLEAR_M + CLEAR_OUT on its own side;
+    one behind the runner, or far from its way, stays."""
+    team = scripted.Team(match(), "A", 2)
+    a, b = np.array(F.base_xy(2)) + (-0.5, 0.5), np.array(F.base_xy(3))
+    team.m = type("M", (), {"game": type("G", (), {"runners": staticmethod(
+        lambda: [{"rid": 9, "on_base": False, "base": 2}])})(), "slots": {9: 0}})()
+    team.runner_xy = lambda slot: tuple(a)
+    moved = {}
+    team.move = lambda role, xy, face, *args, **kw: moved.__setitem__(role, xy)
+    u = (b - a) / np.linalg.norm(b - a)
+    left = np.array([-u[1], u[0]])
+    short = F.default_stations()[1]
+    pos = {"short": short, "first": tuple(a - 1.0 * u + 0.5 * left), "centre": tuple(a + 3 * u - 3.0 * left)}
+    team.clear_paths(pos, list(pos))
+    assert set(moved) == {"short"}, moved
+    q = np.array(moved["short"]) - a
+    assert abs(abs(q @ left) - (scripted.CLEAR_M + scripted.CLEAR_OUT)) < 1e-6
+    assert np.sign(q @ left) == np.sign((np.array(short) - a) @ left)
+
+
+def test_a_throw_gone_by_ends_its_receiver():
+    """scripted.Team.gone_by: a loose ball GONE_M past the receiver and going away, or at rest on the ground off its
+    feet, has gone by; one coming at it, or close, has not."""
+    team = scripted.Team(match(), "A", 2)
+    i = R.FIELDERS[0]
+    me = np.array(team.m.W.team.pos(i), float)
+    cases = [((1.5, 0.0, 0.4), (5.0, 0.0, 0.0), True), ((1.5, 0.0, 0.4), (-5.0, 0.0, 0.0), False),
+             ((0.6, 0.0, 0.4), (5.0, 0.0, 0.0), False), ((0.0, 1.2, 0.04), (0.1, 0.0, 0.0), True),
+             ((0.3, 0.0, 0.04), (0.0, 0.0, 0.0), False)]
+    for d, v, want in cases:
+        team.ball = lambda d=d, v=v: (np.r_[me + d[:2], d[2]], np.array(v), np.zeros(3))
+        assert team.gone_by(i) is want, (d, v)
+
+
+def test_quick_throw_aims_in_the_band_asked_for():
+    """throwing.quick_throw air: a short throw (4 m) chosen for scripted.QUICK_AIR (the coverer's chest) meets the
+    receiver in that band in the air (or on one hop); a band no release reaches falls back to the whole air window."""
+    w = World(2, looks=False)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.set_control(R.PITCHER, True, scripted.runner_legs(3))
+    w.place(R.PITCHER, 2.0, 0.0, 0.0, upper=R.READY[R.PITCHER], stand=False)
+    w.settle()
+    w.hands.give(R.PITCHER, "glove")
+    for _ in range(60):
+        w.step()
+    to = np.array([6.0, 0.0])
+    low = fielding.POCKET_STAND[0]
+    new, why = throwing.quick_throw(w.team, R.PITCHER, "pitcher", to, w.team.k, low=low, air=scripted.QUICK_AIR)
+    assert why is None
+    if new.meet[4] == 0:
+        assert scripted.QUICK_AIR[0] <= new.meet[2] <= scripted.QUICK_AIR[1], new.meet
+    wide, why = throwing.quick_throw(w.team, R.PITCHER, "pitcher", to, w.team.k, low=low, air=(20.0, 20.1))
+    assert why is None and (wide.meet[4] == 1 or throwing.AIR_Z[0] <= wide.meet[2] <= throwing.AIR_Z[1]), wide.meet
+
+
 def test_throw_geometry_matches_its_calibration():
     """The release point and headings the planning uses (fielding.RELEASE_AT, THROW_AZ: /spec geometry) are a fielder's
     calibrated throws' (throws_fielder.json: their safe releases 5-35 deg up), within 0.1 m and 2 deg."""

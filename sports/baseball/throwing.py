@@ -428,12 +428,12 @@ def _cross(F: np.ndarray, D) -> np.ndarray:
     return out
 
 
-def _caught(c: np.ndarray, low: float = HOP_Z[0]) -> np.ndarray:
-    """Which crossings (_cross rows) a standing receiver takes: within REACH_Y across, AIR_Z high in the air, from
-    `low` (default HOP_Z's: a low reach) to HOP_Z's top on the hop."""
+def _caught(c: np.ndarray, low: float = HOP_Z[0], band: tuple = AIR_Z) -> np.ndarray:
+    """Which crossings (_cross rows) a standing receiver takes: within REACH_Y across, `band` high in the air (AIR_Z by
+    default), from `low` (default HOP_Z's: a low reach) to HOP_Z's top on the hop."""
     air, hop = c[:, 3] == 0, c[:, 3] == 1
     z, y = c[:, 2], np.abs(c[:, 1])
-    return (y <= REACH_Y) & (air & (z >= AIR_Z[0]) & (z <= AIR_Z[1]) | hop & (z >= low) & (z <= HOP_Z[1]))
+    return (y <= REACH_Y) & (air & (z >= band[0]) & (z <= band[1]) | hop & (z >= low) & (z <= HOP_Z[1]))
 
 
 _TABLES: dict = {}
@@ -530,7 +530,7 @@ class QuickThrow:
 
 
 def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, track: bool | None = None,
-                low: float = HOP_Z[0]):
+                low: float = HOP_Z[0], air: tuple = AIR_Z):
     """The quick throw (a glove quick sling, the throw study's best after fielding: throws_quick.json) by robot i of
     `team` (its ball in its glove, standing on its walker under open control) at control step k to a receiver standing
     at `to` (x, y: its pocket over there, AIR_Z / HOP_Z high): of the calibrated releases (_releases, on its legs:
@@ -540,7 +540,9 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     spread); the one caught most often, then the soonest there. Returns (QuickThrow, None), or (None, why): no
     calibration, not under open control, the receiver too far off its facing (turn first), or out of reach. track:
     the aim kept on to the release (QuickThrow; default TRACK). low: the receiver's lowest pocket on a hop (HOP_Z's
-    by default, a low reach; a receiver that stays standing: fielding.POCKET_STAND's 0.45)."""
+    by default, a low reach; a receiver that stays standing: fielding.POCKET_STAND's 0.45). air: the pocket's heights
+    a throw in the air is chosen for (AIR_Z by default; a narrower band: where the receiver catches best), AIR_Z's
+    if no release reaches that band."""
     if QUICK is None or "releases" not in QUICK:
         return None, "no quick-throw calibration (throws_quick.json)"
     arb = team.arbs[i]
@@ -569,9 +571,14 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
         return None, (f"no release reaches {D:.1f} m within the waist's aim ({AIM_MAX} rad): turn towards the "
                       f"receiver ({math.degrees((bearing - facing + math.pi) % (2 * math.pi) - math.pi):.0f} deg "
                       "off the facing)")
-    mid = np.where(c[:, 3] == 0, sum(AIR_Z) / 2, (low + HOP_Z[1]) / 2)
-    rank = np.where(good & _caught(np.c_[c[:, :1], np.zeros(len(c)), c[:, 2:]], low), np.abs(c[:, 2] - mid), np.inf)
-    top = [int(j) for j in np.argsort(rank)[:6] if np.isfinite(rank[j])]
+    top = []
+    for band in dict.fromkeys((tuple(air), AIR_Z)):    # the band asked for, else the whole air window
+        mid = np.where(c[:, 3] == 0, sum(band) / 2, (low + HOP_Z[1]) / 2)
+        rank = np.where(good & _caught(np.c_[c[:, :1], np.zeros(len(c)), c[:, 2:]], low, band),
+                        np.abs(c[:, 2] - mid), np.inf)
+        top = [int(j) for j in np.argsort(rank)[:6] if np.isfinite(rank[j])]
+        if top:
+            break
     if not top:
         return None, f"no release a receiver {D:.1f} m away takes (in the air or on one hop)"
     m = len(DRAWS)
@@ -585,7 +592,7 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     el, az = el + np.radians(T["sig_el"][J]) * E[:, 1], az + np.radians(T["sig_az"][J]) * E[:, 2]
     sp = sp * (1.0 + T["sig_v"][J] * E[:, 3])
     v = sp[:, None] * np.c_[np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)]
-    share = _caught(_fly_to(p, v, w, D), low).reshape(len(top), m).mean(axis=1)
+    share = _caught(_fly_to(p, v, w, D), low, band).reshape(len(top), m).mean(axis=1)
     arrive = T["n"][top] * 0.001 + c[top, 0]
     b = max(range(len(top)), key=lambda q: (round(float(share[q]) / 0.02), -arrive[q]))
     j = top[b]

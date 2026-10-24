@@ -18,7 +18,8 @@ release, a swing the bat's contact time and place, a glove or a scoop a point fo
   crouch(entity) / stand(entity)        down to a crouch and back up to the stance and the ready pose (fielding.py)
   square(entity)                        the scripted team's: its stopped runner's staggered feet squared by FALCON
                                         standing them (the legs held SQUARE_HOLD, then handed to FALCON: g1team swap);
-                                        its next move or release of the legs hands them back to the runner
+                                        its next move or release of the legs hands them back to the runner (a move
+                                        with walker "stand": FALCON walks it, its last metre to a scoop)
   align(stations)                       the fielders' stations from the next pitch on (match.Baseball.align)
 """
 from __future__ import annotations
@@ -101,13 +102,17 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
         ready = R.READY[R.PITCHER]          # from a swing or a throw, the walking policy turns against its command)
         end = None if i in W.reacher.jobs else motion_end(team, i)   # a swing, pitch or throw runs to its end first
                                             # (a reach does not: the move takes over at once)
+        if end is not None and cmd.get("at_once") and np.allclose(end[1], ready, atol=1e-6):
+            end = None                      # the scripted team's: an ease to the ready pose under way (a move's) is
+                                            # taken over at once (waiting for it, each move began up to 0.8 s late)
         start = {} if end is None else {"k0": end[0], "now": end[1]}
         q0 = np.asarray(start.get("now", now), float)
         goal = {"goal": [cmd["x"], cmd["y"], cmd["speed"]], "face": cmd.get("face"), "wait": False,
                 "hold_face": bool(cmd.get("hold_face")) and cmd.get("face") is not None,
                 "rows": fielding.ease(q0, ready, MOVE_EASE_S), **start}
         low = {**team.lower(i, goal), "entity": ent}
-        if team.walker_on[i] == "stand" and arb.owner["legs"] == "walk" and end is None:   # FALCON stands it: the
+        if team.walker_on[i] == "stand" and arb.owner["legs"] == "walk" and end is None and \
+                cmd.get("walker") != "stand":       # FALCON has the legs (the scripted team's square): the runner
             hold = {**team.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold",    # runner back first
                                      "legs": "hold"}), "entity": ent}
             return {"type": "batch", "cmds": [hold, {**team.release_legs(hold, match.k, "run"), "entity": ent},
