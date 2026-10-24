@@ -6,7 +6,8 @@ if there is one: farther, valid less often) is what its athletes throw from roun
 the final (they react to the standings, the player's marks included). They do not read the wind. A boss level
 ({boss = true}) is the sport's own BOSS (ThrowEvent.boss, opt-in: None by default): it picks each throw itself
 (boss.throw(world, i, n, wind, jitter_s, rival) -> the world's result and what the trial record adds, the same as
-boss.pick(world, boss.options(world, i, n, wind, jitter_s), i, n, wind, jitter_s, rival); rival: what a
+boss.pick(world, boss.options(world, i, n, wind, jitter_s), i, n, wind, jitter_s, rival), whatever
+boss.extend(world, opts, wind, jitter_s) threw into the options in between; rival: what a
 BOSS may read of the player, its best mark so far, its number of trials, the commands its robot took in its last trial
 (World.sent, for World.replay) and its gripper timing error of the round). A level whose data is not in the tree (a
 practice tree without the sport's private files) is refused."""
@@ -54,6 +55,11 @@ class Field:
             out[True] = (out[False][0], {"bold": True}) if self.bold is self.tech else \
                 self.throw(world, i, True, wind, jitter_s)
         return out
+
+    def extend(self, world, opts: dict, wind, jitter_s: float) -> bool:
+        """Throw one more trial into these options that pick may use (fieldproc, when it has nothing else to do):
+        a BOSS's (boss.extend(world, opts, wind, jitter_s)); False when there is none."""
+        return self.boss is not None and self.boss.extend(world, opts, wind, jitter_s)
 
     def pick(self, world, opts: dict, i: int, behind: bool, wind, jitter_s: float, rival: dict | None) -> tuple:
         """The trial throw(world, i, behind, wind, jitter_s, rival) gives, from its options (a BOSS's own pick may
