@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:53225adf272c8d32c2ed9682b8ac09e300f7f842508e1f4d6f7e9fe44ac38f91",
+  "digest": "sha256:32c9de12424e51074414698a9189c2c6405ec4b9cc7a91ff691af9a5b80fcd62",
   "path": "instruction.md"
  },
  "private": {
