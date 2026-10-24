@@ -24,6 +24,7 @@ Your robot is held to the real robot's limits; `game spec` lists them.
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands take effect three control steps (30 ms) after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions (sport.toml asymmetry; `game spec` names those of your level): L2: it knows the true course (the gates, the panels and each heat's shutter timing) instead of mapping it from its camera; it still sees the other drone only through its camera (D11); L3: the RL racing policy reads the true world state instead of a camera: its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity (D11).
 
 ## Rules
 - Any contact (gate, stand, panel, shutter, floor, wall, ceiling) ends the flight; leaving the arena (the safety line) ends it as in C.9.1.

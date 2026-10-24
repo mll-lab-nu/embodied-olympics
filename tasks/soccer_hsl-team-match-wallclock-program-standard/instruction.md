@@ -24,6 +24,7 @@ Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images ten control steps late as yours. Declared exceptions (sport.toml asymmetry; `game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 
 ## Rules

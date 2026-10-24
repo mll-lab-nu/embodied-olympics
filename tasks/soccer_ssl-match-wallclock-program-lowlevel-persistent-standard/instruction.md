@@ -25,6 +25,7 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands take effect two control steps (20 ms) after the world state they answer, as yours do, and it sees the world only through what your seat gets.
 
 ## Rules
 - Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.
