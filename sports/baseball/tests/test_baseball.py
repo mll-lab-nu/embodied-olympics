@@ -859,6 +859,47 @@ def test_fall_is_weight_on_the_body_not_a_graze():
     assert events, "a robot pushed over has fallen"
 
 
+def test_fallen_robot_is_damped_until_stood_up():
+    """D15 (sport.toml [falls]): from the control step after its fall to its standing up GETUP_S later, every motor of
+    a fallen robot is asked for -kd qd (Unitree's damping command: no target, no walker, no gravity torque), so it uses
+    no positive power; stood up, its arbiter is afresh and it stands. With damp_only empty (damping "opponents" and the
+    robot not the official opponent's) its arbiter goes on driving it while it is down. D15's text says whose robots."""
+    import match as M
+    import world
+    d15 = next(x["text"] for x in M.DECL["deviations"] if x["id"] == "D15")
+    assert ("on either side" in d15) == (world.FALL_DAMPING == "all"), (world.FALL_DAMPING, d15)
+    for damp in (True, False):
+        w = World(2, looks=False)
+        w.place(R.BATTER, -8.0, 8.0, 0.0)
+        w.place(R.PITCHER, 0.0, 0.0, 0.0)
+        w.settle()
+        if not damp:
+            w.damp_only = set()
+        i, arb = R.PITCHER, w.team.arbs[R.PITCHER]
+        dev, write = [], arb.act.write
+
+        def asked(d, tau, dev=dev, write=write, w=w, arb=arb):
+            if w.fallen(R.PITCHER):
+                dev.append(float(np.abs(np.asarray(tau) + world.DAMP_KD * d.qvel[arb.vadr]).max()))
+            return write(d, tau)
+        arb.act.write = asked
+        down, ups = [], []
+        for k in range(1000):
+            w.data.xfrc_applied[w.team.torso[i], 1] = 250.0 if k < 30 else 0.0   # pushed over
+            ev = [e for e in w.step() if e.get("robot") == i]
+            ups += [k for e in ev if e["ev"] == "up"]
+            if w.fallen(i) and not any(e["ev"] == "fall" for e in ev):
+                down.append(float(w.power[i]))
+            if ups and k > ups[0] + 200:
+                break
+        assert dev and ups, (damp, len(dev), ups)
+        if damp:
+            assert max(dev) < 1e-9 and max(down) < 50.0, (max(dev), max(down))
+            assert not w.fallen(i) and w.data.xpos[w.team.pelvis[i]][2] > 0.6 and arb.kp.max() > 0
+        else:
+            assert max(dev) > 1.0, max(dev)
+
+
 def test_half_inning_time_limit():
     """D13 (sport.toml D4, [termination]): a half-inning is over HALF_S of the match's time after its first pitch's
     placing, its last result shown within it: at the limit (less the display) the ball is dead, the runners hold, no

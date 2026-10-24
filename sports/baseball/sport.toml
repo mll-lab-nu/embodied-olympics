@@ -11,7 +11,8 @@ revision = "baseball-g1-5+core-0.4"   # bump on any change that alters play (plu
                                       # official opponent's levels 1-3 peers (scripted.PeerTeam, D13), level 4 the BOSS
                                       # (scripted.Boss, D14), on runner v2; the bases 10 m apart (D1), D9 the
                                       # release's timing (1.5 ms), the released ball clear of its robot's glove and
-                                      # hands for 0.1 s, the quick throw (throwing.quick_throw); g1-4, 2026-10-22: the
+                                      # hands for 0.1 s, the quick throw (throwing.quick_throw), a fallen robot's
+                                      # motors in the damping state (D15, [falls]); g1-4, 2026-10-22: the
                                       # user's decisions of 2026-10-22: no extra innings, a half-inning's time limit,
                                       # slowdown 5; gains within the caps and feed-forward torques; FALCON the
                                       # players' walker, the runner the scripted team's; the catcher crouched and
@@ -100,6 +101,12 @@ affects_result = true
 id = "D14"
 rule = "- (the official opponent's level 4, the BOSS, format single)"
 text = "level 4, the BOSS, is the strongest level and a privileged world plugin, not a peer (scripted.py Boss): it knows the ball's true state (position, velocity, spin) and every robot's, yours too; it reads your commands as they take effect: when your batter's latest joint rows, sent before its pitch, run on past it and turn the waist by 0.5 rad or more (a committed swing), it throws its chase pitch (low and away, under the zone); its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error and swings at every strike it reads and at no ball; it throws the quick throw; its legs walk on the platform's runner at 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release"
+affects_result = true
+
+[[deviations]]
+id = "D15"
+rule = "1.01 (the players), the robot: a fallen robot (D6)"
+text = "a fallen robot (D6), on either side, is in the G1's damping state until it is stood up 3 s later: each motor's torque is -8 N m s/rad times its joint's speed (Unitree's damping command), with no position target, walking policy or gravity torque; its commands are refused. Why: a G1 is stopped in this state, and a damped motor only brakes its joint, so a fallen robot uses no power (the power caps)"
 affects_result = true
 
 [formats.single]                      # you play one side against the official opponent (levels 1-4) inside the world
@@ -194,6 +201,21 @@ name = "unitree_g1"
 controllers = ["arbiter", "opencontrol", "kinematics"]   # arbiter.py: joint groups, plans, handovers (FALCON, or the
                                       # scripted team's runner, walks the legs); opencontrol.py: OpenArbiter, the low level's open robot control;
                                       # kinematics.py: the IK library (the open reference's gravity torques)
+
+[falls]                               # D15: a fallen robot's motors (world.py World._damp), until it is stood up
+damping = "all"                       # which robots a fall puts in the damping state: "all" (every robot: the players'
+                                      # and the official opponent's; the coordinator's decision of 2026-10-23) or
+                                      # "opponents" (the official opponent's side only, format single; a player's robot
+                                      # keeps its own and its walker's commands in force while down; then D15's "a
+                                      # fallen robot (D6), on either side," becomes "the official opponent's fallen
+                                      # robot (D6)": test_fallen_robot_is_damped_until_stood_up checks the two agree)
+kd_n_m_s_rad = 8.0                    # every motor's damping gain: tau = -kd qd (kp 0, no target, no feed-forward).
+                                      # Source: Unitree unitree_rl_gym (BSD-3-Clause, commit 276801e46c5d433564f24658bac64f254b7d2d4b;
+                                      # bodies/unitree_g1 body.toml S5), deploy/deploy_real/common/command_helper.py
+                                      # create_damping_cmd: q 0, qd 0, kp 0, kd 8, tau 0 on every motor, sent by
+                                      # deploy_real.py to "enter the damping state" when the G1 is stopped. The kd of
+                                      # the firmware's damping mode (L2 + B, unitree_sdk2 LocoClient Damp()) is not
+                                      # published; 8 is within body.toml [lowlevel] kd_max (legs 20, waist 15, arms 10)
 
 [timing]
 slowdown = 5                          # the user's option C (2026-10-22): the world 50 ms of wall time per 10 ms step

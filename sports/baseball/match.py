@@ -10,8 +10,9 @@ whose decisions park the robots that are out or scored and drop the bat of a bat
 or a dead ball shown DEAD_S) -> the next pitch, or (the half over) a review between half-innings, the sides changing
 roles. A half-inning also ends at its time limit (HALF_S of the match's time from its first pitch's placing, the last
 result's display included: rules.py D13, sport.toml [termination] max_unit_sim_s). The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
-are placed there (D8, D11), the default stations otherwise. Fallen robots are stood up GETUP_S later where they are
-(world.py).
+are placed there (D8, D11), the default stations otherwise. Fallen robots are stood up GETUP_S later where they are,
+their motors damped meanwhile (world.py, D15: every robot's, or with sport.toml [falls] damping "opponents" the
+official opponent's only: set at each placing).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
 commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
 feed-forward torques, FALCON on the legs); the official opponent's (format single: scripted.make, levels 1-3 the peers
@@ -35,7 +36,7 @@ from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, sha_json
 from referee import PITCH_CLOCK, PITCH_CLOCK_ON, Umpire
-from world import DT, World
+from world import DT, FALL_DAMPING, World
 
 DEAD_S = 1.0                                    # s: a dead ball's result shown before the next pitch
 FIELDING = ("pitcher", "catcher", "first", "short", "centre")   # the fielding side's entities (robots.POSITIONS)
@@ -233,6 +234,8 @@ class Baseball(MatchBase):
         W.pending_release.clear()
         W.stand_ready()
         W.reacher.jobs.clear()
+        if FALL_DAMPING == "opponents":                     # D15: only the official opponent's robots damped when down
+            W.damp_only = set() if self.scripted is None else set(self.on_field(self.scripted.side).values())
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, self.k), None, None
         self.half_over = False
         self.n_unit += 1

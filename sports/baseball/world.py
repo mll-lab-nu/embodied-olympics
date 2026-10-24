@@ -4,12 +4,14 @@ air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the f
 ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
 A low-level player's robots are under open robot control (set_control: the library's OpenArbiter, g1team.py). An offence
 slot not in the game (park) stands frozen under the ground off the field with its contacts off (no torque, no
-walking policy: g1team.Players.park); the bat is in the hands of the slot that bats (arm_bat).
+walking policy: g1team.Players.park); the bat is in the hands of the slot that bats (arm_bat). A fallen robot's
+motors are in Unitree's damping state until it is stood up (D15, sport.toml [falls]: _damp).
 """
 from __future__ import annotations
 
 import copy
 import math
+import os
 import sys
 
 import mujoco
@@ -20,6 +22,7 @@ import field as F
 import robots as R
 import scene as S
 from bodies.unitree_g1.body import quat_z
+from core.spec import load
 from g1team import Players
 from hands import Hands
 
@@ -33,6 +36,10 @@ HOLD = 300                                       # control steps placed robots s
                                                  # once and one 1 s later left 5 deg apart). Their state then is
                                                  # robots.SETTLED (calibrate.py settled), which stand_ready puts them
                                                  # in: no frozen-time steps at a pitch
+FALLS = load(os.path.dirname(os.path.abspath(__file__)))["falls"]   # D15: a fallen robot's motors
+FALL_DAMPING = FALLS["damping"]                  # "all": every fallen robot's; "opponents": the official opponent's only
+DAMP_KD = float(FALLS["kd_n_m_s_rad"])           # N m s / rad: each motor's torque -DAMP_KD qd while it is down
+assert FALL_DAMPING in ("all", "opponents"), FALL_DAMPING
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
 SUPPORT_STEPS = int(round(R.SUPPORT_S / 0.01))   # control steps: down()'s window of the ground force on the body
 POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power meter's sustained window
@@ -129,6 +136,9 @@ class World:
         self.step_n = 0                          # physics steps
         self.placed = {}                         # robot -> (x, y, yaw) it was last placed at (place)
         self.fell: dict[int, int] = {}           # robot -> physics step it fell
+        self.damp_only: set | None = None if FALL_DAMPING == "all" else set()   # the robots a fall puts in the
+                                                 # damping state (_damp): None every robot; else these (the Match
+                                                 # sets the official opponent's at each placing: [falls] "opponents")
         self.events: list[dict] = []             # this control step's events
         self.pending_release: dict = {}   # robot -> (physics steps after its walk_plan's rows start, timing draw)
 
@@ -482,6 +492,7 @@ class World:
         acc, pw = np.zeros(self.n), np.zeros(self.n)
         self.reacher.step(team, d, team.k)
         team.begin_step()
+        self._damp()
         self._schedule_releases()
         for sub in range(1, SUB + 1):
             team.drive(sub)
@@ -538,10 +549,29 @@ class World:
         """Each robot's positive mechanical power averaged over the last POWER_WINDOW_S (W)."""
         return self.power_ring.mean(axis=1)
 
+    def damps(self, i: int) -> bool:
+        """Is robot i, down, in the damping state (D15: sport.toml [falls] damping, damp_only)?"""
+        return i in self.fell and (self.damp_only is None or i in self.damp_only)
+
+    def _damp(self):
+        """D15: each fallen robot in the damping state (damps) this control step, after its arbiter's step: Unitree's
+        damping command (kp 0, kd DAMP_KD, no target speed, no feed-forward torque, sport.toml [falls]) on all its 29
+        motors, so each motor's torque is -DAMP_KD qd every physics step (through the servo's limits as always): no
+        position target, no gravity torque, no wrist residual, the walker's leg targets unused (its arbiter keeps
+        stepping and taking what was sent before the fall, without effect on the motors; standing it up resets the
+        arbiter and the walker: place). Commands to a fallen robot are refused (Match.do); its hands drop what they
+        hold (hands.Hands.after_step)."""
+        for i in self.fell:
+            if self.damps(i):
+                a = self.team.arbs[i]
+                a.kp[:], a.kd[:], a.qd_des[:], a.ff[:], a.wrist_ff[:] = 0.0, DAMP_KD, 0.0, 0.0, 0.0
+                a.bias_mask[:] = False
+
     def _falls(self):
-        """Falls: a pelvis below robots.FALL_Z falls the robot (it drops the ball, the batter its bat); GETUP_S later
-        it is stood up where its feet are, facing as it faces, in the walking policy's stance (the walking policy has
-        its legs; from a role's deep stance, robots.STANDS, its first steps throw it up and it falls again)."""
+        """Falls: a robot down (down) has fallen (it drops the ball, the batter its bat; its motors damped from the next
+        control step: _damp); GETUP_S later it is stood up where its feet are, facing as it faces, in the walking
+        policy's stance (place: its arbiter and walker afresh; the walking policy has its legs; from a role's deep
+        stance, robots.STANDS, its first steps throw it up and it falls again)."""
         for i in range(self.n):
             if i in self.team.parked:
                 continue

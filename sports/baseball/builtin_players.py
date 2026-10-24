@@ -47,6 +47,7 @@ CONTACT_X = 0.28                        # m: where a swing's sweet spot meets th
 SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact, at the least and the most (the
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
+DT = 0.01                               # s: the control step (an image's time from its frame's step)
 MARGIN = (-0.08, 0.05)                  # m outside the zone it still swings at (two strikes: the second); before two
                                         # strikes it takes all but the zone's core (wild pitchers walk or hit it)
 PITCH_SPEEDS = (8.0, 8.5)               # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
@@ -330,6 +331,14 @@ def base_path(spec):
     return first, after, first + 0.6 * FAIR, first - 0.12 * FAIR
 
 
+def image_time(view, t: float) -> float:
+    """The time of the view's images: their frames' own step (observation.frames, eo-seat/1: in real time an image
+    is older than the reply that delivers it, by the declared camera latency), else t (the state's time: an image
+    drawn in-process at that step)."""
+    steps = [f["step"] for f in (view.get("observation") or {}).get("frames") or [] if f.get("step") is not None]
+    return max(steps) * DT if steps else t
+
+
 class Reference:
     def __init__(self, spec, seat, seed=0, eye=None):
         self.high = spec.get("action_level", "high") == "high"
@@ -372,7 +381,7 @@ class Reference:
             self.fresh()
         self.stage = stage
         robots = st.get("robots") or {}
-        p = self.look(view, t, stage) if stage in ("pitch", "play") else None
+        p = self.look(view, image_time(view, t), stage) if stage in ("pitch", "play") else None
         if stage == "pitch" and self.t_rel is None:
             self.t_rel = t - 0.5 * self.view_s
         if g.get("batting") == "you":
@@ -384,9 +393,9 @@ class Reference:
         return None
 
     def look(self, view, t, stage):
-        """The ball this view: a pitch's first point where the pitcher releases it, then the points its fitted flight
-        predicts; after a contact the points near the last one (by its speed), the ground near it once it rolls
-        slowly."""
+        """The ball this view's images show (t: the images' time, image_time): a pitch's first point where the pitcher
+        releases it, then the points its fitted flight predicts; after a contact the points near the last one (by its
+        speed), the ground near it once it rolls slowly."""
         fl, eye = (self.pitch_fl if stage == "pitch" else self.ball_fl), self.eye
         if stage == "pitch":            # in flight: closely paired points of the two cameras only (a ground point
             pitch = {"ground": False, "pair": PAIR_FLIGHT}   # from one camera, the centre-field view hidden behind

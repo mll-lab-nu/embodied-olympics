@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:22c0559414652a2e3b5e65181902a59d1ba08fde98468cc37b724d8fe49eab16",
+   "digest": "sha256:f7300f5ea385c41f89aa7a4d3db0058dda3bcc80a6478df9c44fe56907a93e29",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-5+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:b45a4de2bd57689a1d414c050e23c97af5898d8992899e7cbc6ef6e57ab9a403",
+   "digest": "sha256:760a3f3d620a435765594756df66804e56f18b0be4405b763e663388ca942930",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:48f12782c779b7c42ff87c0b693f81ed450b756b50a8e020c831ad0c444d5c58",
+   "digest": "sha256:eaee0ed513ed593c74f6b5f707d17d6d4bcac0eb2e37a43ce6e1a25e100e7456",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "baseball-toolkit@baseball-g1-5+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:fa82675a27af41e3727788c171ad0d76604424f71a775e8b5dda0be564eebb0d",
+   "digest": "sha256:d54b6214d19cfbd319afdceaa31a762d0fc9a27223197ac5fabe8fbaa04a6c4d",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-5+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:0b5b5655d0a0b5fc09b790d4078b43bf5658e9ac1a1ae1714f8d5357cb5ced51",
+   "digest": "sha256:fc12cca08fcd475d3d6293f1790a52f520ab2bcfb0cefdbca361018fafce986a",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-5+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:350d267f5e014e9e8d95b315f40cc5cd83eb754c8f815370631daeec8aa2326b",
+  "digest": "sha256:f0102b3f901a3aaafd0d8ca39f2b45274a776fb5c0841378a6901ac8a6205898",
   "path": "instruction.md"
  },
  "private": {},
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:03ed55b69bdbf6f1921bbd8f3ded9cfc185286b1c204720250a1444bfe7529b6",
+   "source": "sha256:99b2d0723b752e407d669ab193c507c4181eb57a60826d2e88b78dcbb722b40d",
    "stale": null
   },
   "resolver": "framework.task.lock",
