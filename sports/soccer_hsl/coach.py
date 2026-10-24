@@ -68,6 +68,36 @@ for _k in (1, 2, 3):
 # chooses skills per robot); levels 1-3 unchanged
 # level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with
 # PPO on the joint level's GPU world, under a team plan): its team is under joint control like the agent's
+# screening only (the ability-demand test, review-notes/opponent_capability_design_zh.md §10; never an official
+# level): the truth reference with one ability switched off. Physical: kicks at 0.6 power with a random aim error (sd
+# 0.2 rad), a 0.3 s reaction delay, walking at 0.7 of its speed. Competitive: no shooting decisions (every kick in open
+# play becomes walking the ball in: "dribble"), the models' template of the tactics audit (dribble, the second field
+# robot following 1.5 m behind the ball: style "follow"), and the reference's plan with roles (style "positional").
+SCREEN_LEVELS = {
+    "ref_kick": dict(COACH_LEVELS["reference"], power_scale=0.6, aim_sd=0.2),
+    "ref_lat": dict(COACH_LEVELS["reference"], delay_s=0.3),
+    "ref_slow": dict(COACH_LEVELS["reference"], vmax=0.56, vlat=0.28),
+    "ref_dribble": dict(COACH_LEVELS["reference"], dribble=True),
+    "ref_template": dict(COACH_LEVELS["reference"], dribble=True, style="follow"),
+    "ref_pos": dict(COACH_LEVELS["reference"], style="positional"),
+}
+COACH_LEVELS.update(SCREEN_LEVELS)
+# Prototype (pilot 10-23, screening only): level 2 that defends against a dribbling carrier. "mark": when an opponent
+# has the ball (the robot nearest it, within 0.6 m and nearer than any of ours), the second field robot stands in the
+# carrier's lane, `mark` m from the ball on the line to the own goal (outside the stuck radius), facing the ball;
+# "tackle": the striker, goal-side of such a carrier, pokes the ball away with the quick push instead of pressing.
+COACH_LEVELS["2m"] = dict(COACH_LEVELS[2], mark=1.0)
+COACH_LEVELS["2mt"] = dict(COACH_LEVELS[2], mark=1.0, tackle=True)
+COACH_LEVELS["2t_"] = dict(COACH_LEVELS[2], tackle=True)
+# second round: "press_moving" (the press does not time out while the carrier moves the ball), "keeper_rush" (the
+# goalkeeper clears a carried ball within 4 m of its goal line)
+COACH_LEVELS["2p"] = dict(COACH_LEVELS[2], press_moving=True)
+COACH_LEVELS["2pk"] = dict(COACH_LEVELS[2], press_moving=True, keeper_rush=True)
+COACH_LEVELS["2pkm"] = dict(COACH_LEVELS[2], press_moving=True, keeper_rush=True, mark=0.8)
+COACH_LEVELS["2pkb"] = dict(COACH_LEVELS[2], press_moving=True, keeper_rush=True, mark=0.5)
+# third probe: the levels themselves walking the ball in (no kick in open play), on their camera observation
+COACH_LEVELS["2d"] = dict(COACH_LEVELS[2], dribble=True)
+COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
 for _k, (_kind, _ver) in RL_LEVELS.items():
     COACH_LEVELS[_k] = dict(COACH_LEVELS["reference"], rl=_ver, rl_kind=_kind)
@@ -208,6 +238,14 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         j = int(role[7:]) - 1
         tgt = np.array([-PEN_AREA_X + 0.5, float(np.clip(0.5 * ball[1] + 1.3 * j, -PEN_AREA_Y, PEN_AREA_Y))])
         return go(tgt, face=face_ball)
+    if role == "block":                                  # prototype: in the carrier's lane, goal-side of the ball
+        w_ = own - ball
+        w_ = w_ / max(float(np.hypot(*w_)), 1e-6)
+        return go(ball + float(lv.get("mark", 1.0)) * w_, face=face_ball)
+    if role == "follow":                                 # screening: the models' template, 1.5 m behind the ball
+        u0 = goal - ball
+        u0 = u0 / max(float(np.hypot(*u0)), 1e-6)
+        return go(ball - 1.5 * u0, face=face_ball)
     if role == "receive":                                # a pass is on its way to this robot: the planned spot
         return go(np.asarray(ref["spot"], float), face=float(ref["face"]), vmax=ref.get("vmax"))
     if role == "support":
@@ -281,11 +319,30 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
                  if o[0] != me[0] and not robots[o]["bench"]] or [9.0])
     if role == "striker" and ref.get("rest"):           # back off out of the stuck radius (UNSTICK), on the line
         return go(ball - UNSTICK["back_m"] * u, face=face)
+    if lv.get("tackle") and role == "striker" and opp_d < 0.6 and behind < -0.6 and not ref.get("kickoff_touch") \
+            and ref.get("aim_point") is None:
+        # prototype: goal-side of a carrier, the quick push through the ball (no press, no in-walk kick to call off)
+        Pp = ball - np.mean(STRIKE_ZONE["ahead"]) * u + np.mean(STRIKE_ZONE["right"]) * left
+        ep = Pp - p
+        if np.hypot(*ep) < 1.5 * lv["pos_tol"] and abs(_wrap(face - yaw)) < 1.5 * lv["yaw_tol"]:
+            return dict(type="kick", power=1.0, style="push")
+        if np.hypot(*ep) < 0.6:
+            return go(Pp, face=face, vmax=min(lv["vmax"], 0.3))
     if role == "striker":
         my_d = float(np.hypot(*rel))
         if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
             ref["_act"] = "press"                        # (Coach limits its time: UNSTICK press_s)
             return go(ball - 0.2 * u, face=face)          # the repulsion stays on (soccer-rc-3)
+    if lv.get("dribble") and role == "striker" and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
+        # screening (ability-demand test): no kick in open play, the models' dribble: behind the ball on the line to
+        # the aim, then walk through it
+        if behind > -0.15:
+            side = 1.0 if lat >= 0 else -1.0
+            tgt = ball - UNSTICK["round_m"] * u + side * UNSTICK["round_m"] * left
+            return go(tgt, face=face if np.hypot(*(p - tgt)) < 0.8 else None)
+        if abs(lat) > 0.22 or behind < -1.0:
+            return go(ball - 0.45 * u, face=face)
+        return go(ball + 0.8 * u, face=face)
     if lv.get("step") and role in ("striker", "pso_striker") and kick_aim == 0.0:
         # the in-walk kick (soccer-2v2-8): line up on the kicking foot's line about 0.7 m behind the ball, then kick
         # walking in (the kick waits for the step that reaches the ball)
@@ -575,12 +632,29 @@ class Coach:
         elif self.style == "chase":
             for r in rest:
                 out[r] = "striker" if not their_ko else "support"
+        elif self.style == "follow":                     # screening: the models' template
+            for r in rest:
+                out[r] = "follow" if not their_ko else "support"
         else:                                            # defensive
             line = sorted(rest, key=lambda r: (float(tr["robots"][r]["xy"][1]), r))
             for j, r in enumerate(line):
                 out[r] = f"anchor_{j}"
         if s is not None:
             out[s] = "striker"
+        if self.lv.get("keeper_rush") and gk in avail and not their_ko and float(ball[0]) < -HALF_L + 4.0:
+            # prototype: the goalkeeper steps out to a carrier near its goal and clears (goal side of the ball)
+            od = [float(np.hypot(*(np.asarray(tr["robots"][o]["xy"], float) - ball))) for o in ROBOTS
+                  if o[0] != team and not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
+            if od and min(od) < 0.8 and float(tr["robots"][gk]["xy"][0]) < float(ball[0]) - 0.2:
+                out[gk] = "striker"
+        if self.lv.get("mark") and s is not None and self.style == "positional":
+            # prototype: the opponents have the ball (their robot nearest it, within 0.6 m, nearer than ours by 0.1 m)
+            od = [float(np.hypot(*(np.asarray(tr["robots"][o]["xy"], float) - ball))) for o in ROBOTS
+                  if o[0] != team and not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
+            if od and min(od) < 0.6 and min(od) < min(dist.values()) - 0.1:
+                for r in field:
+                    if out[r] == "support":
+                        out[r] = "block"
         return out
 
     def _unstick(self, w):
@@ -602,8 +676,16 @@ class Coach:
         ref = dict(args[-1], rest=w.k < self.rest_until[r])
         cmd = plan_robot(*args[:-1], ref, self.team)
         if ref.get("_act") == "press":
+            if self.lv.get("press_moving") and self.press_k[r] is not None:
+                # prototype: a carrier walking the ball on is no game-stuck risk: the press time counts only while
+                # the ball stays within 0.3 m of where it was when the press started
+                b0 = self.__dict__.setdefault("press_ball", {}).get(r)
+                bn = np.asarray(w.truth(self.team)["ball"], float)
+                if b0 is not None and float(np.hypot(*(bn - b0))) > 0.3:
+                    self.press_k[r], self.press_ball[r] = w.k, bn
             if self.press_k[r] is None:
                 self.press_k[r] = w.k
+                self.__dict__.setdefault("press_ball", {})[r] = np.asarray(w.truth(self.team)["ball"], float)
             elif (w.k - self.press_k[r]) * CONTROL_DT > UNSTICK["press_s"]:
                 self.rest_until[r] = w.k + int(round(UNSTICK["rest_s"] / CONTROL_DT))
                 self.press_k[r] = None
@@ -676,6 +758,14 @@ class Coach:
                 cmd = self._kick_or_pass(w, tr, r, cmd)
             if cmd is not None and (cmd["type"] == "kick" or cmd != w.prog[r]):
                 out[r] = cmd
+        if self.lv.get("power_scale") or self.lv.get("aim_sd"):     # screening: a weaker, less accurate kick
+            if getattr(self, "_krng", None) is None:
+                self._krng = np.random.default_rng([int(w.seed), 9173, ord(self.team)])
+            for r, cmd in out.items():
+                if cmd.get("type") == "kick" and float(cmd.get("power", 0.0)) > 0.0 and cmd.get("aim") is None:
+                    aim = float(np.clip(self._krng.normal(0.0, self.lv.get("aim_sd", 0.0)), -0.3, 0.3))
+                    out[r] = dict(cmd, power=round(float(cmd["power"]) * self.lv.get("power_scale", 1.0), 3),
+                                  aim=round(aim, 4))
         return out
 
 

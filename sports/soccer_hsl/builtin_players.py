@@ -1446,3 +1446,167 @@ class Random:
         if x < 0.2:
             return {"type": "stand", "entity": r}
         return {"type": "walk", "v": [round(float(v), 3) for v in self.g.uniform(-1, 1, 3)], "entity": r}
+
+
+# ------------------------------------------------------------------------------------------------ ability-demand variants
+# The capability framework's ability-demand test (review-notes/opponent_capability_design_zh.md §10): the reference
+# with ONE ability switched off, played against each opponent level; the drop against the full reference is that
+# level's measured demand for the ability. Screening players only (not in Sport.players(), never a task's oracle).
+#   Physical     RefKick (kick power x 0.6, a random aim error of sd 0.2 rad per kick), RefLatency (decides on the
+#                view of 0.3 s ago), RefSlow (walking speed x 0.7: within the T1's limits)
+#   Competitive  Chase (no positioning: every field robot goes for the ball), RefDribble (no shooting decisions: every
+#                kick in open play becomes walking the ball in), RefTemplate (the models' template of the tactics
+#                audit: dribble + the second field robot following 1.5 m behind the ball)
+#   (no passing: the reference never passes; no Adaptive variant: the reference does not change in a match)
+# Simple is the simple legal baseline: the robot nearest the ball walks to it and kicks towards the goal, the others
+# stand (the GameController states, kick-offs, penalty kicks and the shoot-out as the reference plays them).
+def dribbler(me, ball, aim, power_far=0.6, first_touch=False, others=(), opps=(), fixed=False):
+    """The models' dribble: behind the ball on the line to the aim, then walk through it (no kick). A kick-off's first
+    touch and a fixed aim (penalty kick, shoot-out) stay the in-walk kick (the rules force those)."""
+    if first_touch or fixed:
+        return step_striker(me, ball, aim, power_far, first_touch, others, opps, fixed)
+    p = np.array([me["pose"]["x"], me["pose"]["y"]])
+    a = choose_aim(ball, aim)
+    if a is None:
+        c = -ball / max(np.hypot(*ball), 1e-6)
+        return go(me, ball + 0.5 * c, face=math.atan2(c[1], c[0]), others=others)
+    u = a - ball
+    u /= max(np.hypot(*u), 1e-6)
+    left = np.array([-u[1], u[0]])
+    rel = p - ball
+    face = math.atan2(u[1], u[0])
+    behind, lat = float(np.dot(rel, u)), float(np.dot(rel, left))
+    if behind > -0.15:                                   # not behind the ball: go round it
+        side = 1.0 if lat >= 0 else -1.0
+        rr = 0.9 if ball[0] < -HALF_L + 3.0 else 0.75
+        tgt = ball - rr * u + side * rr * left
+        return go(me, tgt, face=face if np.hypot(*(p - tgt)) < 0.8 else None, others=others, opps=opps)
+    if abs(lat) > 0.22 or behind < -1.0:                 # line up right behind it
+        return go(me, ball - 0.45 * u, face=face, others=others,
+                  opps=[o for o in opps if np.hypot(*(o - ball)) > 0.6])
+    return go(me, ball + 0.8 * u, face=face, others=others)   # walk the ball on
+
+
+class _Off:
+    """Mixin: the reference's decisions with one ability switched off (class attributes; see the list above)."""
+    kick_power_scale = 1.0
+    kick_aim_sd = 0.0
+    walk_scale = 1.0
+    view_delay_s = 0.0
+    dribble = False
+    follow_m = None
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self._vrng = np.random.default_rng([int(seed), 9173, ord(str(seat)[0])])
+        self._views = []
+        if self.dribble:
+            self.kick = dribbler
+
+    def act(self, view):
+        if self.view_delay_s > 0:
+            t = float((view.get("state") or {}).get("t_sim", 0.0))
+            self._views.append((t, view))
+            while len(self._views) > 1 and self._views[1][0] <= t - self.view_delay_s + 1e-9:
+                self._views.pop(0)
+            view = self._views[0][1]
+        return super().act(view)
+
+    def decide(self, now):
+        out = super().decide(now)
+        ref = now.get("referee") or {}
+        if self.follow_m is not None and ref.get("state") not in ("ready", "set") and self.ball is not None \
+                and now["t_sim"] - self.ball[1] <= BALL_MEMORY_S and not ref.get("shootout") \
+                and not (ref.get("penalty_kick") or {}).get("striker_touched") is False:
+            rs = now["robots"]
+            ball = self.ball[0]
+            goal = np.array([HALF_L, 0.0])
+            u = goal - ball
+            u /= max(np.hypot(*u), 1e-6)
+            mine = {r: np.array([rs[r]["pose"]["x"], rs[r]["pose"]["y"]]) for r in self.robots}
+            opps = [o for (o, t) in self.opps if now["t_sim"] - t < 1.0]
+            for r in self.robots:
+                st = rs[r]
+                if r == KEEPER or r == self.striker_robot or st["fallen"] or st["penalized"] or \
+                        st["command"]["type"] == "kick":
+                    continue
+                oth = [o for rr, o in mine.items() if rr != r]
+                out[r] = go(st, ball - self.follow_m * u, face=math.atan2(ball[1] - mine[r][1], ball[0] - mine[r][0]),
+                            others=oth, opps=opps)
+        for r, cmd in out.items():
+            if cmd.get("type") == "walk" and self.walk_scale != 1.0:
+                out[r] = dict(cmd, v=[round(cmd["v"][0] * self.walk_scale, 3), round(cmd["v"][1] * self.walk_scale, 3),
+                                      cmd["v"][2]])
+            elif cmd.get("type") == "kick" and float(cmd.get("power", 0.0)) > 0.0 and \
+                    (self.kick_power_scale != 1.0 or self.kick_aim_sd > 0):
+                aim = float(np.clip(self._vrng.normal(0.0, self.kick_aim_sd), -0.3, 0.3)) if self.kick_aim_sd else 0.0
+                out[r] = dict(cmd, power=round(float(cmd["power"]) * self.kick_power_scale, 3), aim=round(aim, 4))
+        return out
+
+
+class RefKick(_Off, Reference):
+    kick_power_scale, kick_aim_sd = 0.6, 0.2
+
+
+class RefLatency(_Off, Reference):
+    view_delay_s = 0.3
+
+
+class RefSlow(_Off, Reference):
+    walk_scale = 0.7
+
+
+class RefDribble(_Off, Reference):
+    dribble = True
+
+
+class RefTemplate(_Off, Reference):
+    dribble, follow_m = True, 1.5
+
+
+class Simple(Reference):
+    """The simple legal baseline: in open play the robot nearest the ball walks to it and kicks towards the goal (the
+    in-walk kick), the others stand; without a ball estimate robot 2 turns to look for it."""
+
+    def decide(self, now):
+        out = super().decide(now)
+        ref = now.get("referee") or {}
+        if ref.get("state") != "play" or ref.get("shootout") or \
+                (ref.get("penalty_kick") or {}).get("striker_touched") is False:
+            return out
+        rs = now["robots"]
+        ok = [r for r in self.robots if not rs[r]["fallen"] and not rs[r]["penalized"] and
+              rs[r]["command"]["type"] != "kick"]
+        ball = self.ball[0] if self.ball is not None and now["t_sim"] - self.ball[1] <= BALL_MEMORY_NEAR_S else None
+        ko = ref.get("kickoff")
+        for r in ok:
+            out[r] = dict(type="stand")
+        if ball is None:
+            if "2" in ok:
+                out["2"] = search(rs["2"])
+            return out
+        if ko and not ko.get("ball_in_play") and not ko.get("ours"):
+            return out
+        mine = {r: np.array([rs[r]["pose"]["x"], rs[r]["pose"]["y"]]) for r in self.robots}
+        near = min(ok, key=lambda r: (float(np.hypot(*(mine[r] - ball))), r)) if ok else None
+        if near is not None:
+            first = bool(ko and ko.get("ours") and np.hypot(*ball) < CENTER_R + 0.2)
+            out[near] = self.kick(rs[near], ball, np.array([HALF_L, 0.0]), first_touch=first)
+        return out
+
+
+class JointChase(JointReference):
+    """JointReference with every field robot going for the ball (the Engineer track's chase baseline)."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.all_strike = True
+
+
+class JointTemplate(_Off, JointReference):
+    """JointReference playing the models' template (dribble + the follower 1.5 m behind the ball)."""
+    dribble, follow_m = True, 1.5
+
+
+class JointDribble(_Off, JointReference):
+    dribble = True
