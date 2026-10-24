@@ -119,16 +119,32 @@ class Boss:
         """Scripted robot i's (0 .. size - 1) trial in `world` (the scripted athletes' own) under the round's true wind
         and its true timing error, against the player (`rival`, see target): the result of its farthest valid
         rehearsal (or of its first, none being valid) and what it threw."""
+        return self.pick(world, self.options(world, i, size, wind, jitter_s), i, size, wind, jitter_s, rival)
+
+    def options(self, world, i: int, size: int, wind, jitter_s: float) -> dict:
+        """What robot i throws before the player's trial is known (kit.throwing.fieldproc throws it ahead): its share
+        of the candidates and its first REHEARSE rehearsals."""
+        rated = self.rate(wind)
+        share = sorted(range(len(self.cands)), key=lambda c: (-rated[c], c))[i::size][:REHEARSE + MORE]
+        return {"share": share, "done": [trial(world, *self.cands[c][2], wind, jitter_s) for c in share[:REHEARSE]]}
+
+    def extend(self, world, opts: dict, wind, jitter_s: float) -> bool:
+        """One more rehearsal of the share into its options, which pick may use (False: all thrown)."""
+        if len(opts["done"]) >= len(opts["share"]):
+            return False
+        opts["done"].append(trial(world, *self.cands[opts["share"][len(opts["done"])]][2], wind, jitter_s))
+        return True
+
+    def pick(self, world, opts: dict, i: int, size: int, wind, jitter_s: float, rival: dict | None = None) -> tuple:
+        """throw() from its options: further rehearsals of the share while none beats the target."""
         from kit.throwing.sport import judge
         goal = self.target(world, wind, rival)
-        rated = self.rate(wind)
-        share = sorted(range(len(self.cands)), key=lambda c: (-rated[c], c))[i::size]
         best = first = None
         n = 0                                            # rehearsals
-        for c in share[:REHEARSE + MORE]:
+        for c in opts["share"]:
             if n >= REHEARSE and best is not None and best[0] > goal:
                 break
-            r = trial(world, *self.cands[c][2], wind, jitter_s)
+            r = opts["done"][n] if n < len(opts["done"]) else trial(world, *self.cands[c][2], wind, jitter_s)
             n += 1
             mark = judge(self.ev, r)[0]
             first = first or (r, c)
