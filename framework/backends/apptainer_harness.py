@@ -149,6 +149,9 @@ def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
     """The seat driver's spec on the node: the seat by its exec channel, its files in the driver step's mounts."""
     seats = ms.task_seats(task.path)
     more = dict((plan.options.get("seat_kwargs") or {}).get(seat) or {})
+    if plan.carry_out:                                # persistent: the Entry's resume policy (none | last), as on the
+        from framework.run import entries as entmod   # noqa: PLC0415  docker backends
+        more.setdefault("resume", entmod.resume_policy(entry))
     spec = {"seat": seat, "container": "unix:/eo/x/exec.sock", "service": task.services[seat], "user": None,
             "import_path": ms.import_path(entry), "model_name": entry.player.get("model") or None,
             "kwargs": ms.adapter_kwargs(entry, seats.get(seat) or {}, task.path, more),

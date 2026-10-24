@@ -19,7 +19,8 @@ What it does:
      cpus, memory) or, locally, a systemd user scope (memory, pids) pinned with taskset to its reserved cpuset; a step
      waits for the sockets the steps before it offer
   4. the loop: status/summary.json every 2 s (each step alive / its exit, the world's final.json, the harness exits,
-     the seats' readiness), status/events.jsonl as things happen, the platform's commands from RUN_DIR/ctlq/
+     the seats' readiness, the Host's heartbeat judged here on the node's clock: Beat), status/events.jsonl as
+     things happen, the platform's commands from RUN_DIR/ctlq/
      (kill_world, stall_world:<s>, reclaim, stop), the end of the job's time
   5. the end: every step stopped (seats first, then the world), status/done
 
@@ -215,6 +216,128 @@ class Step(object):
 STOPPING = threading.Event()
 RECLAIMED = set()
 STEPS = []
+CKPT = []                                         # the controller-snapshot process (ckpt_node.py), when the plan asks
+
+
+def ckpt_start():
+    """The seats' controller snapshots (ckpt_node.py): outside every container, at the lowest CPU and I/O priority."""
+    if not PLAN.get("ckpt") or CKPT:
+        return
+    argv = ["nice", "-n", "19"]
+    rc, _ = sh(["sh", "-c", "command -v ionice"], timeout=10)
+    if rc == 0:
+        argv += ["ionice", "-c3"]
+    argv += [sys.executable, os.path.join(R, "ctl", "ckpt_node.py"), R]
+    out = open(os.path.join(STATUS, "ckpt.log"), "ab")
+    try:
+        p = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, EO_NT=NT), cwd=R,
+                             start_new_session=True)
+    except OSError as e:
+        event("ckpt_failed", error=repr(e)[:200])
+        return
+    CKPT.append(p)
+    event("ckpt_start", pid=p.pid)
+
+
+def ckpt_stop(wait_s=None):
+    """Before the seats stop: each seat's last snapshot (SIGTERM), then the process ends (bounded)."""
+    if not CKPT or CKPT[0].poll() is not None:
+        return
+    p = CKPT[0]
+    wait_s = float(wait_s if wait_s is not None else (PLAN.get("ckpt") or {}).get("stop_wait_s") or 180)
+    try:
+        p.send_signal(signal.SIGTERM)
+    except OSError:
+        return
+    t = time.time()
+    while p.poll() is None and time.time() - t < wait_s:
+        time.sleep(0.5)
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    event("ckpt_stop", code=p.poll(), waited_s=round(time.time() - t, 1))
+
+
+CARRIED = []                                      # the carry-out packed (persistent)
+
+
+def _carry_seats():
+    import carry_node                              # noqa: E402  (ctl/carry_node.py)
+    expand = lambda p: p.replace("$R", R).replace("$NT", NT)  # noqa: E731
+    return carry_node, dict((s, carry_node.Seat(c, expand)) for s, c in sorted((PLAN.get("carry") or {}).items()))
+
+
+def carry_in():
+    """Persistent: each seat's carry-in snapshot unpacked into its roots before any step starts (carry_node.load),
+    the loaded state's digest to status/carry_in.json. A failure is the job's (ApptainerBackend compares digests)."""
+    if not any(c.get("in_tar") for c in (PLAN.get("carry") or {}).values()):
+        return True
+    cn, seats = _carry_seats()
+    out = {}
+    for s, seat in seats.items():
+        tar = (PLAN["carry"][s] or {}).get("in_tar")
+        if not tar:
+            continue
+        try:
+            got = cn.load(seat, os.path.join(R, tar))
+            ents = cn.entries(seat, got["roots"])
+            out[s] = {"digest": cn.digest(ents), "roots": got["roots"], "unmapped": got["unmapped"],
+                      "entries": len(ents)}
+            event("carry_in", seat=s, digest=out[s]["digest"], roots=got["roots"])
+        except Exception as e:  # noqa: BLE001
+            out[s] = {"error": repr(e)[:400]}
+            event("carry_in_failed", seat=s, error=repr(e)[:400])
+    write_json(os.path.join(STATUS, "carry_in.json"), out)
+    return all("digest" in v for v in out.values())
+
+
+def carry_out():
+    """Persistent: once the seats are stopped, each seat's declared roots packed for the submit side (once)."""
+    if CARRIED or not PLAN.get("carry_out"):
+        return
+    CARRIED.append(True)
+    cn, seats = _carry_seats()
+    for s, seat in seats.items():
+        try:
+            done = cn.pack(seat, os.path.join(R, "carry_out", s))
+            event("carry_out_packed", seat=s, roots=[d[0] for d in done])
+        except Exception as e:  # noqa: BLE001
+            event("carry_out_failed", seat=s, error=repr(e)[:400])
+
+
+class Beat(object):
+    """The Host's heartbeat judged next to the world, on this node's clock (the submit side may lose its link to the
+    node for minutes while the world runs on): the Host rewrites final.json every second (elapsed_s grows) and,
+    while the match runs, its step count grows. host_s / world_s: for how long the Host has not beaten / the
+    running world not stepped (a review freeze or the preparation do not step by rule); worst_s: the longest such
+    stall so far, so a stall the submit side could not see while it was cut off still shows once it reads again."""
+
+    def __init__(self):
+        self.beat = self.steps = None            # (value, time it last changed)
+        self.phase = None
+        self.worst = (0.0, None, None)           # (seconds, "host" | "world", when it began)
+
+    def see(self, fin, t):
+        if isinstance(fin, dict) and fin:
+            if self.beat is None or fin.get("elapsed_s") != self.beat[0]:
+                self.beat = (fin.get("elapsed_s"), t)
+            if self.steps is None or fin.get("steps") != self.steps[0] or fin.get("phase") != self.phase:
+                self.steps = (fin.get("steps"), t)
+            self.phase = fin.get("phase")
+        if self.beat is None:                    # no Host yet
+            return None
+        host = t - self.beat[1]
+        world = t - self.steps[1] if self.phase == "running" else 0.0
+        if self.phase != "over" and max(host, world) > self.worst[0]:
+            kind = "host" if host >= world else "world"
+            self.worst = (max(host, world), kind, self.beat[1] if kind == "host" else self.steps[1])
+        return {"host_s": round(host, 1), "world_s": round(world, 1), "phase": self.phase,
+                "worst_s": round(self.worst[0], 1), "worst_kind": self.worst[1], "worst_from": self.worst[2]}
+
+
+BEAT = Beat()
 
 
 def node_record():
@@ -274,8 +397,10 @@ def harness_exits():
 def summary():
     fin = read_json(os.path.join(R, PLAN["world_final"]))
     ready = {s: os.path.exists(os.path.join(R, p)) for s, p in (PLAN.get("seat_ready") or {}).items()}
+    t = now()
     write_json(os.path.join(STATUS, "summary.json"),
-               {"t": now(), "job": JOB or None, "steps": {s.name: s.view() for s in STEPS}, "final": fin,
+               {"t": t, "job": JOB or None, "steps": {s.name: s.view() for s in STEPS}, "final": fin,
+                "heartbeat": BEAT.see(fin, t),
                 "harness": harness_exits(), "seats_ready": ready, "stopping": STOPPING.is_set(),
                 "reclaimed": sorted(RECLAIMED)})
 
@@ -298,10 +423,14 @@ def handle(cmd):
         secs = float(cmd.partition(":")[2] or 5)
         world.signal("STOP")
         event("world_stalled", step=world.name, seconds=secs)
-        time.sleep(secs)
+        t_end = time.time() + secs
+        while time.time() < t_end:                # the summary goes on (the beat it reports shows the stall)
+            time.sleep(max(0.0, min(1.0, t_end - time.time())))
+            summary()
         world.signal("CONT")
         event("world_resumed", step=world.name)
     elif cmd == "reclaim":
+        ckpt_stop()
         for s in STEPS:
             if s.spec.get("kind") in ("seat", "sidecar", "driver"):
                 RECLAIMED.add(s.name)
@@ -310,6 +439,7 @@ def handle(cmd):
                 s.stop(wait_s=10)
         for seat in sorted({s.spec.get("seat") for s in STEPS if s.spec.get("seat")}):
             event("seat_reclaimed", seat=seat)
+        carry_out()
     elif cmd == "stop":
         STOPPING.set()
 
@@ -418,6 +548,10 @@ def main():
             event("job_failed", why="prepare")
             finish()
             return 3
+    if not carry_in():
+        event("job_failed", why="carry_in")
+        finish()
+        return 5
     end_at = job_end_epoch()
     margin = float(PLAN.get("job_end_margin_s") or 600)
     for spec in PLAN["steps"]:
@@ -429,6 +563,7 @@ def main():
         STEPS.append(st)
         st.start()
         summary()
+    ckpt_start()
     ready_at = None
     last = 0.0
     while True:
@@ -461,11 +596,13 @@ def main():
 
 def finish():
     STOPPING.set()
+    ckpt_stop()
     for s in reversed(STEPS):
         if s.spec.get("kind") != "world":
             s.stop(wait_s=10)
     for s in STEPS:
         s.stop(wait_s=20)
+    carry_out()
     summary()
     event("job_end")
     if not PLAN.get("keep_node_tmp"):

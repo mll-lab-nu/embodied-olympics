@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2176d11e3606b79f828880453c2571145882a74fc335b5636fa8045ab8ded94c",
+   "digest": "sha256:a99630efe9d001bdbd2b0e5aad205fae6a7298e9d77faa55ffc030fc04478f51",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.5"
+   "ref": "eo-host@0.4.6"
   },
   "judge": {
-   "digest": "sha256:2e14f56f2d1a4f9868cb590b72a882748f5bde56df6e63bb1fbf74c55d59d0a9",
+   "digest": "sha256:fce0c699c7781af72236dafedaca32e05fc5abb9357ca0d461cb8aebd7cf1470",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.5"
+   "ref": "renderers@0.4.6"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8cb7885f4f310f2a2f903dc56215e63e139c833b5e916547d0aa1a6b2ba29612",
+  "digest": "sha256:88eb220dc1ca39f75d59ba5bd69aec9a6743a0ab598d900345d8579ce671daa9",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.4.5",
+  "core": "0.4.6",
   "gaps": [
    {
     "path": "slots.first.meaning",

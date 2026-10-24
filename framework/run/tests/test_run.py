@@ -557,6 +557,145 @@ class IntegrityMonitor(Base):
         self.assertEqual(len(runs), 1)
 
 
+class SimBackend:
+    """A backend on a simulated clock for the monitor alone: each live_metrics call is POLL seconds of match time;
+    script(t) gives the reading at time t (an exception is raised: TransportFault, the link down)."""
+    POLL = 5.0
+
+    def __init__(self, script):
+        self.t, self.script, self.events, self.aborted = 0.0, script, [], None
+
+    def live_metrics(self, h):
+        self.t += self.POLL
+        r = self.script(self.t)
+        if isinstance(r, BaseException):
+            raise r
+        return r
+
+    def record_event(self, h, ev, **kw):
+        self.events.append((ev, kw))
+
+    def abort(self, h, reason="platform_fault", where=""):
+        self.aborted = (reason, where)
+
+    def force_end(self, h, why=""):
+        pass
+
+
+class LinkLossIsNoStall(unittest.TestCase):
+    """The monitor tells a lost link to the match (base.TransportFault: the remote backend's ssh reset, timed out)
+    from a frozen world: 120 s without a reading while the world advances is no stall; a world that does not
+    advance is one, however its readings arrive."""
+
+    def watch(self, script, limit=30.0):
+        from framework.backends import base
+        be = SimBackend(script)
+        mon = monitor.Monitor(be, None, {"protocol": "realtime", "integrity": {"abort": "at_breach"},
+                                         "timing": {"heartbeat": {"max_stall_s": limit}}}, lambda *a: None,
+                              poll_s=0.001)
+        mon.heartbeat = monitor.Heartbeat(limit, clock=lambda: be.t)
+        with mock.patch.object(monitor, "LINK_BACKOFF_MAX_S", 0.002), mock.patch.object(monitor, "FORCE_END_S", 0.01):
+            mon._watch()
+        self.assertIsInstance(base.TransportFault("x"), base.BackendError)
+        return mon, be
+
+    @staticmethod
+    def beat(t, steps=None, node=None):
+        hb = {"elapsed_s": t, "steps": t * 10 if steps is None else steps, "phase": "running", "t0": 1.0,
+              "arrivals": 2}
+        if node is not None:
+            hb["node"] = node
+        return {"heartbeat": hb}
+
+    def test_120_s_of_ssh_failures_while_the_world_advances(self):
+        from framework.backends.base import TransportFault
+
+        def script(t):
+            if t > 300:
+                return {"over": True}
+            if 20 < t <= 140:                      # 120 s of resets: no reading at all
+                return TransportFault("ssh: kex_exchange_identification: Connection reset by peer")
+            return self.beat(t)
+        mon, be = self.watch(script)
+        self.assertIsNone(mon.fired)
+        self.assertIsNone(be.aborted)
+        self.assertEqual(mon.link, {"failures": 24, "outages": 1, "longest_s": mon.link["longest_s"]})
+
+    def test_the_same_with_the_node_judging_the_beat(self):
+        from framework.backends.base import TransportFault
+
+        def script(t):
+            if t > 300:
+                return {"over": True}
+            if 20 < t <= 140:
+                return TransportFault("ssh: timed out after 120 s")
+            return self.beat(t, node={"host_s": 1.0, "world_s": 0.5, "worst_s": 2.0, "worst_kind": "host", "t": t})
+        mon, be = self.watch(script)
+        self.assertIsNone(mon.fired)
+        self.assertEqual(be.events, [])
+
+    def test_a_frozen_world_is_a_stall(self):
+        mon, be = self.watch(lambda t: self.beat(min(t, 20.0)))      # readings arrive, the world stopped at 20 s
+        self.assertEqual((mon.fired["where"], mon.fired["stalled"]), ("world_stall", "host"))
+        self.assertEqual(be.aborted, ("integrity_abort", "world_stall"))
+        self.assertEqual(mon.fired["value"], 35.0)                    # first reading past 30 s: t = 55
+
+    def test_a_world_frozen_during_the_outage_is_a_stall_once_read(self):
+        from framework.backends.base import TransportFault
+
+        def script(t):
+            if 20 < t <= 140:
+                return TransportFault("ssh: Connection reset by peer")
+            return self.beat(min(t, 20.0))
+        mon, be = self.watch(script)
+        self.assertEqual(mon.fired["where"], "world_stall")
+        self.assertEqual(mon.fired["value"], 125.0)                 # at the first reading after it (t = 145)
+
+    def test_the_node_saw_a_stall_while_the_link_was_down(self):
+        """The world stopped for 45 s during the outage and went on; the node's controller saw it (worst_s): a stall
+        of the world, judged on the node's clock, read once the link is back."""
+        from framework.backends.base import TransportFault
+
+        def script(t):
+            if 20 < t <= 140:
+                return TransportFault("ssh: Connection reset by peer")
+            return self.beat(t, node={"host_s": 1.0, "world_s": 1.0, "worst_s": 45.0 if t > 140 else 1.0,
+                                      "worst_kind": "world", "t": t})
+        mon, be = self.watch(script)
+        self.assertEqual((mon.fired["where"], mon.fired["stalled"], mon.fired["judged"], mon.fired["value"]),
+                         ("world_stall", "world", "node", 45.0))
+
+    def test_a_controller_that_stops_writing_is_a_stall(self):
+        mon, be = self.watch(lambda t: self.beat(t, node={"host_s": 1.0, "world_s": 1.0, "worst_s": 1.0,
+                                                          "t": min(t, 20.0)}))
+        self.assertEqual((mon.fired["where"], mon.fired["stalled"]), ("world_stall", "controller"))
+
+    def test_a_stall_seen_after_the_end_is_recorded_not_acted_on(self):
+        from framework.backends.base import TransportFault
+
+        def script(t):
+            if 20 < t <= 140:
+                return TransportFault("ssh: Connection reset by peer")
+            if t > 140:
+                return {"over": True, "heartbeat": {**self.beat(t)["heartbeat"], "phase": "over",
+                                                    "node": {"host_s": 0, "world_s": 0, "worst_s": 50.0, "t": t}}}
+            return self.beat(t)
+        mon, be = self.watch(script)
+        self.assertIsNone(mon.fired)
+        self.assertIsNone(be.aborted)
+        self.assertEqual([e for e, _ in be.events], ["heartbeat_stall_seen"])
+
+    def test_any_other_failure_is_still_no_reading(self):
+        """A backend that can always reach its world (compose: docker on this machine) raising anything else: no
+        reading, which is the Host's stall as before (its container frozen or gone)."""
+        def script(t):
+            if t > 20:
+                raise RuntimeError("docker exec: container is paused")
+            return self.beat(t)
+        mon, be = self.watch(script)
+        self.assertEqual((mon.fired["where"], mon.fired["stalled"]), ("world_stall", "host"))
+
+
 class HeartbeatAndSafeguards(Base):
     """The world-progress heartbeat and the three safeguards (decided 10-21, FWSPEC-1 option A)."""
 
@@ -622,6 +761,28 @@ class HeartbeatAndSafeguards(Base):
         self.assertEqual([(x["class"], x["code"]) for x in v["faults"]], [("platform", "world_stall")])
         self.assertTrue(runs[-1]["outcome"]["valid"])
         del clock
+
+    def test_a_lost_link_is_no_stall_and_the_match_is_valid(self):
+        """The backend cannot reach the match (a remote one whose ssh is reset: TransportFault) for longer than
+        max_stall_s while the world runs on: no stall, no abort; the match completes and is valid."""
+        from framework.backends.base import TransportFault
+        tv, f = self.fixture()
+        beat = {"elapsed_s": 5.0, "steps": 100, "phase": "running", "t0": 1.0, "arrivals": 2}
+        down = [TransportFault("ssh: kex_exchange_identification: Connection reset by peer")] * 12
+        be = FakeBackend(live={1: [{"heartbeat": beat}, *down, {"heartbeat": {**beat, "elapsed_s": 9.0,
+                                                                                    "steps": 140}}, {"over": True}]})
+        real = monitor.Heartbeat.__init__
+
+        def fast(self_, limit, clock_=None):
+            real(self_, 0.05)
+        with mock.patch.object(monitor.Heartbeat, "__init__", fast), mock.patch.object(monitor, "LINK_BACKOFF_MAX_S",
+                                                                                        0.03):
+            self.runner(be).run(f)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        ev = [json.loads(x)["ev"] for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        self.assertNotIn("integrity_breach", ev)
+        v = canon.read_json(d / "verdict.json")
+        self.assertTrue(v["valid"], v.get("faults"))
 
     def test_no_seat_arrived_ends_the_run(self):
         """Safeguard (b): no seat opened its session by the barrier's wait + the preparation window (the Host's own
