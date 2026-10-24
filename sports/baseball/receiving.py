@@ -987,14 +987,17 @@ class Receiver:
         return q17, p_fk, miss, face
 
     def _clear(self, bp, bq, legs, q17) -> bool:
-        """Does the glove arm's way in joint space from its targets now to q17 keep LEG_GAP from the legs (checked at
-        PATH_CHECKS of the way; a crouch's low point between the knees: the wrist caught on the hip on its way and
-        stayed there, 0.35 m short of a 0.19 m hop)?"""
+        """Does the glove arm's way in joint space from its targets now to q17 keep LEG_GAP from the legs, or (an arm
+        that starts closer) come no closer than it starts less 5 mm (checked at PATH_CHECKS of the way; a crouch's low
+        point between the knees: the wrist caught on the hip on its way and stayed there, 0.35 m short of a 0.19 m hop;
+        LEG_GAP alone refused the arm hanging by the thigh: receiving batch 8 held 5-11 points fewer than batch 9)?"""
         M = models()
         q0 = self.team.arbs[self.i].target()[UPPER].astype(float)
+        M.pocket(bp, bq, np.r_[legs, q0])
+        gap = min(LEG_GAP, M.leg_gap() - 0.005)
         for f in PATH_CHECKS:
             M.pocket(bp, bq, np.r_[legs, q0 + f * (q17 - q0)])
-            if M.leg_gap() < LEG_GAP:
+            if M.leg_gap() < gap:
                 return False
         return True
 
