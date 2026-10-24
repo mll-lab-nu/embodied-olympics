@@ -8,7 +8,9 @@ weighted so that their contacts blend to it (bilinear, inverted on the contacts 
 contact is at match time t; lowered to one walk_plan whose arm part starts at that step (k0). The swings were
 optimised in the world through this very lowering (Players.lower): the fastest contact there within the limits (every
 self-collision pair under 20 N, 10 ms mean; standing; the joints within their speed limits; at most 0.45 s from the
-start to the contact).
+start to the contact). A swing may also move the legs (its "legs": per row the 12 leg angles' offsets from the stance
+as held when the swing starts: the hips' turn, a shift and drop of the pelvis, a stride of the front foot, from the
+feet's places; calibrate.Swing), blended as its rows are; one without them holds the legs.
 """
 from __future__ import annotations
 
@@ -76,28 +78,55 @@ def _weights(height: float, y: float, grid: list[list[dict]]) -> list[tuple[dict
     return [(grid[min(i + di, n - 1)][min(j + dj, m - 1)], w) for di, dj, w in cells if w > 1e-9]
 
 
-def blend(height: float, y: float = 0.0, grid: list[list[dict]] | None = None) -> tuple[np.ndarray, float]:
-    """The rows of a swing whose contact is at (height, y) (the stored swings around it blended row by row) and its
-    time to the contact (s from row 0)."""
+def blended(height: float, y: float = 0.0, grid: list[list[dict]] | None = None) -> tuple:
+    """The rows of a swing whose contact is at (height, y) (the stored swings around it blended row by row), its legs'
+    offsets blended alike (None if none of them moves the legs) and its time to the contact (s from row 0)."""
     ws = _weights(height, y, GRID if grid is None else grid)
     R = [np.asarray(s["rows"], float) for s, _ in ws]
+    L = [np.asarray(s["legs"], float) if s.get("legs") else np.zeros((len(r), 12)) for (s, _), r in zip(ws, R)]
     n = max(len(r) for r in R)
-    R = [np.vstack([r, np.repeat(r[-1:], n - len(r), axis=0)]) for r in R]
-    return sum(w * r for (_, w), r in zip(ws, R)), sum(w * s["contact"]["t"] for s, w in ws)
+
+    def pad(X):
+        return np.vstack([X, np.repeat(X[-1:], n - len(X), axis=0)])
+    legs = sum(w * pad(x) for (_, w), x in zip(ws, L)) if any(s.get("legs") for s, _ in ws) else None
+    return sum(w * pad(r) for (_, w), r in zip(ws, R)), legs, sum(w * s["contact"]["t"] for s, w in ws)
+
+
+def blend(height: float, y: float = 0.0, grid: list[list[dict]] | None = None) -> tuple[np.ndarray, float]:
+    """The rows of a swing whose contact is at (height, y) and its time to the contact (blended)."""
+    rows, _, t = blended(height, y, grid)
+    return rows, t
 
 
 def plan(t: float, height: float, y: float, arb, now) -> dict:
     """The swing as a plan for Players.lower: its rows led in from the targets `now` (g1team.lead_in) from the control
-    step that puts its contact at time t (s of the match's clock: control step t / dt)."""
-    rows, t_contact = blend(height, y)
+    step that puts its contact at time t (s of the match's clock: control step t / dt); its legs' offsets (if it moves
+    them) from the same step, none during the lead-in."""
+    rows, legs, t_contact = blended(height, y)
     Q, lead = lead_in(arb, now, rows)
-    return {"goal": None, "face": None, "wait": False, "rows": Q, "k0": int(round((t - t_contact) / arb.dt)) - lead}
+    out = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": int(round((t - t_contact) / arb.dt)) - lead}
+    if legs is not None:
+        out["legs"] = np.vstack([np.zeros((lead, 12)), legs])
+    return out
 
 
 def commands(team, i, plan: dict) -> list[dict]:
     """A swing's plan as robot i's low-level commands: a plan of every group, the legs held where they stand (as
-    placed: World.stand_ready), and their release after."""
+    placed: World.stand_ready) or, if the plan has legs' offsets (plan["legs"]: rows from the plan's first), there
+    plus the offsets (within the joints' ranges, their speeds fed forward within the limits), and their release after
+    the rows."""
     low = team.lower(i, {**plan, "legs": "hold"})
+    offsets = plan.get("legs")
+    if offsets is not None and np.any(offsets):
+        arb = team.arbs[i]
+        q = np.asarray(low["q"], float)
+        L = np.asarray(offsets, float)[:len(q)]
+        L = np.vstack([L, np.repeat(L[-1:], len(q) - len(L), axis=0)])
+        q[:, :12] = np.clip(np.round(q[:, :12] + L, 4), np.ceil(arb.lo[:12] * 1e4) / 1e4,
+                            np.floor(arb.hi[:12] * 1e4) / 1e4)
+        sp = np.floor(arb.speed[:12] * 1e3) / 1e3
+        qd = np.clip(np.round(np.diff(q[:, :12], axis=0, prepend=q[:1, :12]) / arb.dt, 3), -sp, sp)
+        low["q"], low["qd"] = q.tolist(), np.c_[qd, np.asarray(low["qd"], float)[:, 12:]].tolist()
     return [low, team.release_legs(low)]
 
 
