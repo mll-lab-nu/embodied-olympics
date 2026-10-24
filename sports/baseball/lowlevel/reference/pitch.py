@@ -4,16 +4,18 @@ platform's PD gains with their torques as target offsets, the placed legs' hold 
 
 The tables (tables.json.gz, beside this file): the pitcher's hand throws and the batter's swings calibrated offline on
 the match's world (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched, pitched and turned
-over a grid, every physics step's release recorded; nine swings, three heights by three places across the plate, each
-optimised for its contact), trimmed to the releases that keep the ball in the hand. At run time the joint interface
-only: a pitch is the cell and release nearest the request; a swing blends the stored swings around its contact. The
+over a grid, every physics step's release recorded; the platform's grid of swings, heights by places across the plate,
+each optimised for its contact with its legs' offsets from the stance), trimmed to the releases that keep the ball in
+the hand. At run time the joint interface only: a pitch is the cell and release nearest the request; a swing blends
+the stored swings around its contact (their rows and their legs' offsets alike). The
 rows are joined to where the arms' targets are, with their speeds, and the upper body's gravity and velocity torques
 (the toolkit's kinematics library on this robot's model: /opt/ro/g1_batter.xml, g1_fielder.xml) asked for as target
 offsets at the platform's gains (no gravity compensation on the joints the player commands: a target off the posture
 is how a player asks for torque). The batter and the pitcher are placed with their legs the player's, held at the
 stance's targets with the caps' gains and the stance's static torques (/spec open_control placing): a motion keeps
-that hold (the targets, gains and torques in force: state gains, tau_ff) in a plan of every group and hands the legs
-to the walker (FALCON) after its rows (a pitch's LEGS_BACK after the opening); legs on the walker stay on it. A pitch's plan carries `open` (the hand's opening).
+that hold (the targets, gains and torques in force: state gains, tau_ff) in a plan of every group, a swing's legs
+at the held targets plus its offsets (within the joints' ranges and speed limits), and hands the legs to the walker
+(FALCON) after its rows (a pitch's LEGS_BACK after the opening); legs on the walker stay on it (no offsets). A pitch's plan carries `open` (the hand's opening).
 The tables were measured on the match's world under open robot control (calibrate.py reference). numpy + mujoco +
 the toolkit."""
 from __future__ import annotations
@@ -51,13 +53,15 @@ KD = np.r_[C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]].astype(float)
 MAX_ROWS = int(BODY["lowlevel"]["max_rows"])
 KIN = {"pitcher": Kinematics(MODELS / "g1_fielder.xml"), "batter": Kinematics(MODELS / "g1_batter.xml")}
 LO, HI = KIN["batter"].lo[UPPER], KIN["batter"].hi[UPPER]
+LEG_SPEED = np.tile(L["leg"]["speed_rad_s"], 2).astype(float)                  # the 12 leg joints (left, right)
+LEG_LO, LEG_HI = KIN["batter"].lo[:12], KIN["batter"].hi[:12]
 
 
-def _rounded(Q, now) -> np.ndarray:
+def _rounded(Q, now, speed=SPEED, lo=LO, hi=HI) -> np.ndarray:
     """Rows to 0.1 mrad as a command sends them, within the joints' ranges and one step's move of the speed limits
-    from `now` and row to row."""
-    lim = np.floor(SPEED * DT * 1e4) / 1e4 - 1e-4
-    lo, hi = np.ceil(LO * 1e4) / 1e4, np.floor(HI * 1e4) / 1e4
+    from `now` and row to row (the waist's and arms' by default)."""
+    lim = np.floor(speed * DT * 1e4) / 1e4 - 1e-4
+    lo, hi = np.ceil(lo * 1e4) / 1e4, np.floor(hi * 1e4) / 1e4
     out, prev = np.empty_like(Q), now
     for r, q in enumerate(Q):
         prev = out[r] = np.clip(np.round(prev + np.clip(q - prev, -lim, lim), 4), lo, hi)
@@ -102,11 +106,12 @@ def _torques(role, state, Q, QD) -> np.ndarray:
     return out
 
 
-def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None) -> dict:
+def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None, legs=None) -> dict:
     """The rows (17 waist and arm targets from where they are now) as a plan from step k0 (with `open`), the torques
     as target offsets at the platform's gains: of the waist and arms (the legs on the walker), or of every group with
-    the legs held as they are held now (their targets, gains and feed-forward torques in force) and their release to
-    the walker at step `back` (default: after the rows)."""
+    the legs held as they are held now (their targets, gains and feed-forward torques in force; `legs`, the 12 leg
+    angles' offsets per row of rows, added to the held targets, the last kept after them) and their release to the
+    walker at step `back` (default: after the rows)."""
     now = np.asarray(state["targets"], float)[UPPER]
     Q = _rounded(np.asarray(rows, float)[:MAX_ROWS], now)
     QD = np.clip(np.round(np.diff(np.vstack([now, Q]), axis=0) / DT, 3), -SPEED, SPEED)
@@ -117,11 +122,14 @@ def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | 
         if open_s is not None:
             plan["open"] = round(open_s, 3)
         return plan
-    legs = np.asarray(state["targets"], float)[:12]
+    held = np.asarray(state["targets"], float)[:12]
+    off = np.zeros((n, 12)) if legs is None else np.asarray(legs, float)[:n]
+    QL = _rounded(held + np.vstack([off, np.repeat(off[-1:], n - len(off), axis=0)]), held, LEG_SPEED, LEG_LO, LEG_HI)
+    QDL = np.clip(np.round(np.diff(np.vstack([held, QL]), axis=0) / DT, 3), -LEG_SPEED, LEG_SPEED)
     tau = np.asarray(state["tau_ff"], float)[:12]
     plan = {"type": "plan", "groups": ["legs", "waist", "arms"], "k0": int(k0),
-            "q": np.round(np.c_[np.repeat(legs[None], n, axis=0), Qc], 4).tolist(),
-            "qd": np.c_[np.zeros((n, 12)), QD].tolist(),
+            "q": np.round(np.c_[QL, Qc], 4).tolist(),
+            "qd": np.c_[QDL, QD].tolist(),
             "tau": np.c_[np.repeat(tau[None], n, axis=0), np.zeros((n, 17))].tolist(),
             "kp": [*state["gains"]["kp"][:12], *KP.tolist()], "kd": [*state["gains"]["kd"][:12], *KD.tolist()]}
     if open_s is not None:
@@ -190,7 +198,8 @@ def _solve(f, target, hi):
 
 
 def _blend(height, y):
-    """The stored swings around the contact (height, y) blended row by row, and its time from row 0."""
+    """The stored swings around the contact (height, y) blended row by row, their legs' offsets alike (a swing
+    without them: zeros; None if none has them), and its time from row 0."""
     G = T["swing"]
     C = np.array([[(s["contact"]["z"], s["contact"]["y"]) for s in row] for row in G])
     n, m = C.shape[:2]
@@ -202,18 +211,23 @@ def _blend(height, y):
     ws = [(G[min(i + di, n - 1)][min(j + dj, m - 1)], w) for di, dj, w in
           ((0, 0, (1 - a) * (1 - b)), (1, 0, a * (1 - b)), (0, 1, (1 - a) * b), (1, 1, a * b)) if w > 1e-9]
     R = [np.asarray(s["rows"], float) for s, _ in ws]
+    Lg = [np.asarray(s["legs"], float) if s.get("legs") else np.zeros((len(r), 12)) for (s, _), r in zip(ws, R)]
     k = max(len(r) for r in R)
-    R = [np.vstack([r, np.repeat(r[-1:], k - len(r), axis=0)]) for r in R]
-    return sum(w * r for (_, w), r in zip(ws, R)), sum(w * s["contact"]["t"] for s, w in ws)
+
+    def pad(X):
+        return np.vstack([X, np.repeat(X[-1:], k - len(X), axis=0)])
+    legs = sum(w * pad(x) for (_, w), x in zip(ws, Lg)) if any(s.get("legs") for s, _ in ws) else None
+    return sum(w * pad(r) for (_, w), r in zip(ws, R)), legs, sum(w * s["contact"]["t"] for s, w in ws)
 
 
 def swing(t, height, y, *, state, spec):
     """The blended swing timed for its contact at match time t (started at the next step at the latest: a swing asked
     too late meets the pitch late), its rows led by SLACK rows holding the arms where they are: a command that arrives
     up to SLACK steps after its row 0 (the world runs on while the request travels) skips only those, and the swing
-    keeps its timing."""
-    rows, t_contact = _blend(height, y)
+    keeps its timing. Its legs' offsets from the swing's first row (none before it)."""
+    rows, legs, t_contact = _blend(height, y)
     now = np.asarray(state["targets"], float)[UPPER]
     Q, lead = lead_in(now, rows)
     k0 = max(int(round((t - t_contact) / DT)) - lead, int(state["k"]) + 1)
-    return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK)
+    off = None if legs is None else np.vstack([np.zeros((SLACK + lead, 12)), legs])
+    return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK, legs=off)

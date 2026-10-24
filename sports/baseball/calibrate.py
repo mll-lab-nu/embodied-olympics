@@ -898,7 +898,7 @@ def _eval(u):
         rows = _S.rows(u)
         r = _S.run(rows, legs=_S.legs(u))
         if "why" not in r:                     # the power as the reference re-runs it: a limit as the platform's
-            pw = _ref_run(_RB, rows, _S.height, _S.y)["power_w"]
+            pw = _ref_run(_RB, rows, _S.height, _S.y, _S.legs(u))["power_w"]
             pen = power_pen(pw, POWER_KEEP)
             r.update(ref_power_w=pw, f=r["f"] + pen, ok=r["ok"] and pen == 0.0)
     except Exception as e:                     # noqa: BLE001 (a parameter set that breaks the model: the worst)
@@ -1421,13 +1421,15 @@ def _ref_pitch_cell(cell) -> dict:
             "power_w": [round(x, 1) for x in pw]}
 
 
-def _ref_run(B: RefBase, rows, height: float, y: float) -> dict:
-    """Swing rows through the reference's lowering in B's world (open control): the contact measured as Swing.run
-    measures one about its target (height, y), its lowest pelvis, the hands' gap on the bat, a fall, its power."""
+def _ref_run(B: RefBase, rows, height: float, y: float, legs=None) -> dict:
+    """Swing rows (and its legs' offsets from the stance per row: legs; None, held) through the reference's lowering
+    in B's world (open control): the contact measured as Swing.run measures one about its target (height, y), its
+    lowest pelvis, the hands' gap on the bat, a fall, its power."""
     w, i, st = B.world()
     Q, lead = B.mod.lead_in(np.asarray(st["targets"], float)[12:29], rows)
     k0 = st["k"] + 2 + lead                              # the swing's first row
-    why = B.send(w, i, B.mod._batch("batter", st, Q, st["k"] + 2))
+    off = None if legs is None else np.vstack([np.zeros((lead, 12)), legs])
+    why = B.send(w, i, B.mod._batch("batter", st, Q, st["k"] + 2, legs=off))
     if why:
         return {"why": why}
     team, d, m = w.team, w.data, w.model
@@ -1462,20 +1464,23 @@ def _ref_run(B: RefBase, rows, height: float, y: float) -> dict:
 
 
 def _ref_swing(args) -> dict:
-    """One of the nine swings through the reference's lowering (_ref_run), slowed in steps of 5 % until the batter
-    stays up, keeps the bat in both hands and keeps the power cap: its rows and its contact, measured about its own
-    target (height, y)."""
+    """One of the grid's swings through the reference's lowering (_ref_run, its legs' offsets too), slowed (rows and
+    legs alike) in steps of 5 % until the batter stays up, keeps the bat in both hands and keeps the power cap: its
+    rows, legs and contact, measured about its own target (height, y)."""
     s, (height, y) = args
     base = np.asarray(s["rows"], float)
+    base_legs = np.asarray(s["legs"], float) if s.get("legs") else None
     for k in range(0, 31, 5):
         rows = stretch(base, 1.0 + 0.01 * k) if k else base
-        r = _ref_run(_RB, rows, height, y)
+        legs = None if base_legs is None else stretch(base_legs, 1.0 + 0.01 * k) if k else base_legs
+        r = _ref_run(_RB, rows, height, y, legs)
         if "why" in r:
             return {"ok": False, "why": r["why"]}
         best = r["contact"]
         ok = not r["fell"] and r["grip_m"] <= GRIP_M and best is not None and power_pen(r["power_w"]) == 0.0
         if ok or k == 30:
             return {"ok": ok, "slowed": round(1.0 + 0.01 * k, 2), "rows": np.round(rows, 4).tolist(),
+                    "legs": None if legs is None else np.round(legs, 4).tolist(),
                     "contact": {key: best[key] for key in ("t", "y", "z")} if best else None,
                     "speed": best["speed"] if best else None, "zmin": r["zmin"], "grip_m": r["grip_m"],
                     "power_w": r["power_w"]}
@@ -1505,7 +1510,8 @@ def reference_tables(workers: int):
     if any(r.get("contact") is None for r in swings):
         raise RuntimeError("a swing has no contact: tables not written")
     n = len(batting.GRID[0])
-    T["swing"] = [[{"rows": r["rows"], "contact": r["contact"]} for r in swings[k:k + n]]
+    T["swing"] = [[{"rows": r["rows"], "contact": r["contact"], **({"legs": r["legs"]} if r["legs"] else {})}
+                   for r in swings[k:k + n]]
                   for k in range(0, len(swings), n)]
     T["pitch"]["cells"] = kept
     T["control"] = ("open robot control (OpenArbiter: the waist and arms at the platform's gains, the legs held as placed at "
