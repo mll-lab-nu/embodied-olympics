@@ -207,7 +207,12 @@ class Team:
         self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
+        self.chase_geo = dict(self.geo, walk=runner_caps(level)[0], turn_s=self.geo["turn_s"] + RACE_LAG_S)
+                                                # a chase's plan (tactics.assign) on foot at its level's caps, its
+                                                # start and stop (race_s): the ball met on its way, not followed
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
+        self.spray, self.spray_u = [], None     # the batters' balls past SPRAY_R: their angles (rad, +y third), the
+                                                # last unit recorded (the levels that learn: shade)
         self.unit = None
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
         self.throws = {"quick": 0, "not": {}, "received": 0, "caught": 0, "fly": 0, "fly_caught": 0}   # its quick
@@ -366,6 +371,7 @@ class Team:
             self.learned(any(d["kind"] == "batter_runner" or d["kind"] == "award" and d["who"] == self.pa_batter
                              for d in g.log[self.pa_log:]))
         self.pa, self.pa_batter, self.pa_log = pa, g.next_batter(), len(g.log)
+        self.shade()
         speeds = self.lv["speeds"]
         if self.lv["learn"] and self.memory and self.rng.random() < LEARNT:     # where the batters did worst so far
             speed = min(speeds, key=lambda s: (lambda r: r[1] / r[0] if r[0] else 0.5)(self.memory.get(s, [0, 0])))
@@ -393,6 +399,17 @@ class Team:
         balls, strikes, _ = g.count()
         ahead = strikes > balls and self.rng.random() < self.lv["chase"]
         return CHASE if ahead else spots[int(self.rng.integers(len(spots)))]
+
+    def shade(self):
+        """The levels that learn: once SPRAY_N of the batters' balls have gone past SPRAY_R, the centre fielder from
+        the next pitch on at SHADE_R from home on their median angle (a spray chart's shade; first and short at their
+        default stations)."""
+        if not self.lv["learn"] or len(self.spray) < SPRAY_N:
+            return
+        a = max(-SHADE_MAX, min(SHADE_MAX, float(np.median(self.spray))))
+        first, short, _ = F.default_stations()
+        centre = [SHADE_R * math.cos(a), SHADE_R * math.sin(a)]
+        self.apply({"type": "align", "stations": [list(first), list(short), centre]})
 
     def learned(self, on_base: bool):
         """A plate appearance's end: the batter's record against the last speed (the levels that learn)."""
@@ -509,13 +526,16 @@ class Team:
                 self.receive()
                 return
             bp, bv, _ = self.ball()
+            if self.spray_u != m.n_unit and math.hypot(bp[0], bp[1]) > SPRAY_R and F.fair(bp[0], bp[1]):
+                self.spray_u = m.n_unit                      # the batter's ball past the infield: its angle
+                self.spray.append(math.atan2(bp[1], bp[0]))
             track = tactics.path(geo, bp, bv)
             near_plate = math.hypot(*track[-1][1:3]) < CATCHER_FIELDS if track else False
             free = {r: pos[r] for r in (only or FIELD_ROLES) if r not in fallen and (r not in busy or r in self.down)
                     and (r != "catcher" or near_plate or only)}
             if self.OPEN and not self.ball_landed() and self.fly(free, pos, bag, br):
                 return                                       # a fly ball one of them can be under: caught there
-            chaser, plans = tactics.assign(geo, free, track)
+            chaser, plans = tactics.assign(self.chase_geo, free, track)
             kept = self.chaser in plans and plans[self.chaser] is not None
             if kept and chaser != self.chaser and plans[chaser][0] > plans[self.chaser][0] - SWITCH_S:
                 chaser = self.chaser                         # the chaser keeps the ball unless another is much sooner
@@ -1412,6 +1432,11 @@ OPEN_UP = 0.2                                   # the coverer's glove open towar
 RACE_S = 1.0                                    # s: a holder there this much sooner than the batter-runner (on foot at
                                                 # its level's caps: race_s) walks the ball there (no throw: surer)
 RACE_LAG_S = 1.1                                # s: a walk's start and stop (RUNNER_LAG: speeding up, slowing down)
+SPRAY_R, SPRAY_N = 10.0, 3                      # m, balls: a batted ball this far from home counts in the spray
+SHADE_R = 23.0                                  # m: the shaded centre fielder's depth (0.7 of the fence: MLB centre
+                                                # fielders start 312-318 ft from home, 0.8 of a 400 ft fence; ours
+                                                # shallower: its throws carry about 10 m)
+SHADE_MAX = math.radians(35)                    # its angle at most this off the centre line
 FLY_Z = (0.8, 1.3)                              # m: the ball's centre this high coming down where a standing receiver
                                                 # takes a fly ball (fly_catch: chest to high)
 FLY_T = 4.0                                     # s: a fly ball's flight predicted this far
