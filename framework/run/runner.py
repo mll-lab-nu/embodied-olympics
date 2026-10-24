@@ -25,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 
+from framework import ckpt
 from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, stop, tasks
 from . import monitor as monmod
 from .record import RunRecord
@@ -198,7 +199,8 @@ class Runner:
                     wall_cap_s=float(self.options.get("wall_cap_s") or task.wall_cap_s),
                     grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
                                   else task.grace_s),
-                    inject=inject, hooks=hooks, options=self.options)
+                    inject=inject, hooks=hooks, options=self.options,
+                    controllers=ckpt.config(task, self.runs_dir, self.options))
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:

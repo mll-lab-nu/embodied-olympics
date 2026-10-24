@@ -97,6 +97,24 @@ class TaskSpec(unittest.TestCase):
         d, t, ctx, ts, gaps = built()
         self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
 
+    def test_format_rule_keys(self):
+        """[formats.<f>] rule_keys picks that format's [spec] rule texts for the instruction's Rules bullets."""
+        d = {"formats": {"a": {"seats": ["A"]}, "b": {"seats": ["A"], "rule_keys": ["b_rules"]}},
+             "spec": {"rules": "Format a scores points.", "b_rules": "Format b scores metres."}}
+        ts = {"termination": {"rule": {"text": "You play alone."}}}
+        self.assertEqual(rules.rule_bullets(d, {"format": "a"}, ts), ["Format a scores points."])
+        self.assertEqual(rules.rule_bullets(d, {"format": "b"}, ts), ["Format b scores metres."])
+
+    def test_solo_open_objective(self):
+        """A solo format with objective = "maximize" states the open objective and never its success line."""
+        slots = {"sides": [{"kind": "entrant", "seats": [{"id": "A"}]}]}
+        d = {"formats": {"f": {"opponent": False, "success": {"score_at_least": 70}}}}
+        self.assertIn("at least 70", spec.termination_text(d, "f", slots))
+        d["formats"]["f"]["objective"] = "maximize"
+        txt = spec.termination_text(d, "f", slots)
+        self.assertNotIn("70", txt)
+        self.assertIn("maximize your total score; there is no target to stop at", txt)
+
     def test_slots_platform_and_teams(self):
         _, _, _, ts, _ = built(TT_HIGH)
         sides = ts["slots"]["sides"]

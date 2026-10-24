@@ -1,0 +1,406 @@
+"""stuntcar's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py after
+the generic suite). Run alone (in the sport's image): python3 -m core.testkit tests sports/stuntcar/plugin.py."""
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+HERE = Path(__file__).resolve().parents[1]
+PLUGIN = str(HERE / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+import stunt as S  # noqa: E402  (the plugin's directory is on sys.path now)
+
+BIG = MatchConfig(sport="stuntcar", format="bigair", seats=("A",), seed=7, first="A", action_level="low", level=2)
+HIGH = MatchConfig(sport="stuntcar", format="bigair", seats=("A",), seed=7, first="A", action_level="high", level=2)
+FULL = {"type": "thrust", "nozzles": [1.0] * 10, "wheels": [0.0] * 4, "duration": 1.0}
+
+
+def test_exploit_thrust_limits_hold():
+    m = SPORT.build(BIG)
+    run = m.ev.run
+    m.apply("A", FULL)
+    peak, air0 = 0.0, run.tank.m
+    for _ in range(100):
+        m.step()
+        peak = max(peak, float(run.thr.F.sum()))
+        assert np.all(run.thr.F <= S.NOZ_F * 1.2 + 1e-6)          # never above the 100 bar thrust (+ the 3 % bias spread)
+    assert run.tank.m < air0 - 50                                   # one second of all ten: the tanks empty fast
+    for c, tank in run.tank.by.items():                             # each circuit: its own tank and supply valves
+        supply = tank.p * S.GAS["supply_area"] * S.GAM_FN / np.sqrt(S.R_AIR * tank.T)
+        assert supply < 200.0
+    assert peak < S.NOZ_F.sum()                                     # supply-limited: not all nozzles at full
+
+
+def test_exploit_stalling_scores_zero():
+    m = SPORT.build(BIG)
+    while not m.ev.over:
+        m.step()
+        if m.review:
+            m.resume()
+    assert m.ev.total() == 0.0 and all(r["points"] == 0.0 for r in m.ev.results)
+    assert all(r["end"] == "time_limit" for r in m.ev.results)
+
+
+def test_exploit_bad_and_frozen_actions_are_refused():
+    m, low, high = SPORT.build(BIG), SPORT.action_layer("low"), SPORT.action_layer("high")
+    d0 = m.state_digest()
+    good = {"type": "thrust", "nozzles": [0.0] * 10, "wheels": [0.0] * 4, "duration": 0.5}
+    for body in ({**good, "nozzles": [1.2] + [0.0] * 9}, {**good, "nozzles": [0.0] * 9}, {**good, "wheels": [3000.0, 0, 0, 0]},
+                 {**good, "duration": 2.0}, {**good, "duration": 0.0}, {**good, "nozzles": [float("nan")] + [0.0] * 9},
+                 {k: v for k, v in good.items() if k != "wheels"}, {**good, "spin": 1}, {"type": "fly"}):
+        try:
+            low.parse("A", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused as e:
+            assert e.code == 400, (body, e.code)
+    for body in ({"type": "drive", "speed": 31.0}, {"type": "boost", "duration": 3.0}, {"type": "roll", "turns": 4.0, "duration": 1.0},
+                 {"type": "land"}, {"type": "attitude", "roll_deg": 90.0, "pitch_deg": 0.0}, {"type": "teleport", "x": 1.0}):
+        try:
+            high.parse("A", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused as e:
+            assert e.code == 400, (body, e.code)
+    assert m.state_digest() == d0 and m.k == 0
+    while not m.review:
+        m.step()
+    for layer, body in ((low, good), (high, {"type": "drive", "speed": 10.0})):
+        try:
+            layer.parse("A", body, m, {})
+            raise AssertionError("an act while the world is frozen was accepted")
+        except Refused as e:
+            assert e.code == 409
+
+
+def _numbers(x, out):
+    if isinstance(x, dict):
+        for v in x.values():
+            _numbers(v, out)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            _numbers(v, out)
+    elif isinstance(x, (int, float)) and not isinstance(x, bool):
+        out.append(float(x))
+    return out
+
+
+def test_exploit_hidden_state_not_observed():
+    from core import local
+    m = SPORT.build(HIGH)
+    for _ in range(30):
+        m.step()
+    spec = local.seat_spec(SPORT, HIGH, "A", m, plugin=PLUGIN)
+    obs = m.observe("A")
+    text = json.dumps([spec, obs], default=float)
+    assert '"seed"' not in text
+    run = m.ev.run
+    hidden = [float(v) for v in run.thr.bias] + [float(run.cond["m_air"]), float(run.cond["mu"]), float(run.cond["T_fill"]),
+                                                  float(run.cond["wind"][0]), float(run.cond["wind"][1]), float(run.cond["y0"])]
+    shown = _numbers([spec, obs], [])
+    for h in hidden:
+        assert not any(abs(h - v) < 1e-9 for v in shown), h
+
+
+def test_exploit_contact_and_zone_rules():
+    ev = S.Event(7, 2, "bigair")
+    run = ev.run
+    res = run.judge_jump(S.Jump(0, 1.0))                            # never landed
+    assert res["fail"] and res["points"] == 0.0
+    j = S.Jump(0, 1.0)
+    row = ev.course["jumps"][0]["row"]
+    j.mt.update(touchdown_t=2.0, touchdown_x=row[-1]["x_max"] - 1.0, touchdown_y=0.0, touchdown_vn=-1.0, touchdown_pitch_deg=0.0,
+                touchdown_roll_deg=0.0, four_wheels_t=2.05, min_clearance=0.3, peak_g=2.0)
+    assert run.judge_jump(j)["fail"]                               # landed on / before the row
+    j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=35.0)
+    assert "tilted" in run.judge_jump(j)["fail"]                   # gen-2: roll fails beyond 30 deg
+    j.mt.update(touchdown_roll_deg=20.0)
+    r20 = run.judge_jump(j)
+    assert not r20["fail"] and r20["deductions"]["attitude"] == 1.5  # 5-30 deg deducts 0.1 per degree
+    j.mt.update(touchdown_pitch_deg=16.0, touchdown_roll_deg=0.0)
+    assert "tilted" in run.judge_jump(j)["fail"]                   # pitch still fails beyond 15 deg
+    j.mt.update(touchdown_pitch_deg=0.0)
+    j.mt.update(touchdown_roll_deg=0.0, min_clearance=-0.2)
+    assert run.judge_jump(j)["fail"]                               # touched the row
+    j.mt.update(min_clearance=0.4)
+    ok = run.judge_jump(j)
+    assert not ok["fail"] and ok["points"] > 0
+
+
+def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
+    j = S.Jump(0, 1.0)
+    z = ev.course["jumps"][0]["zone"]
+    j.mt.update(touchdown_t=1.0 + airtime, touchdown_x=z["x0"] + 5.0, touchdown_y=0.0, touchdown_vn=sink,
+                touchdown_pitch_deg=pitch, touchdown_roll_deg=roll, four_wheels_t=1.0 + airtime + 0.05, min_clearance=clearance,
+                peak_g=g, max_height=S.CAR["h_cg"] + rise, liftoff_x=liftoff_x, rot_deg=list(rot))
+    return j
+
+
+def _content(segments, dt=0.01, q0=(1.0, 0.0, 0.0, 0.0)):
+    """flight_content of a hand-made flight: segments = [(body rate (rad/s, 3), seconds), ...]."""
+    ws = []
+    for w, sec in segments:
+        ws += [np.array(w, dtype=float)] * int(round(sec / dt))
+    qs = S.integrate_body_rates(q0, ws, dt)
+    return S.flight_content(qs, ws, dt)
+
+
+def _tilted(deg, axis=(1.0, 0.0, 0.0)):
+    a = math.radians(deg) / 2
+    return (math.cos(a), *(math.sin(a) * np.array(axis)))
+
+
+def test_exploit_trick_measured_and_diverse():
+    """E6 (Chi 10-23 evening): the difficulty is measured from the attitude trajectory with no axis labels: linear per
+    turn, a reversal, an axis change, a combo (two axes at once); the total counts points x novelty."""
+    ev = S.Event(3, 1, "trick")
+    run = ev.run
+    one = run.judge_jump(_flat_jump(ev, [-362.0, 1.0, 2.0]))
+    two = run.judge_jump(_flat_jump(ev, [720.0, 0.0, 0.0]))
+    flip = run.judge_jump(_flat_jump(ev, [0.0, -360.0, 0.0]))
+    cork = run.judge_jump(_flat_jump(ev, [360.0, 360.0, 0.0]))
+    assert one["trick"] == "roll_right_1" and abs(one["content"]["turns"] - 1.0) < 0.02
+    assert abs(two["dd_terms"]["rotation"] - 2 * one["dd_terms"]["rotation"]) < 0.05        # linear, never halved
+    assert abs(flip["dd_terms"]["rotation"] - one["dd_terms"]["rotation"]) < 0.03           # no axis labels
+    assert cork["dd_terms"]["combo"] > 0.3 and one["dd_terms"]["combo"] < 0.01             # two axes at once
+    assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-3
+    big = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], airtime=20.0, rise=30.0))
+    assert big["dd_terms"]["airtime"] == 0.2 and big["dd_terms"]["height"] == 0.3            # capped
+    assert big["dd"] < one["dd"] - 0.6
+    hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
+    assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
+    # a reversal (>= 90 deg each way) and an axis change
+    rv = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
+    ax = _content([((4.0, 0, 0), 0.6), ((0, 4.0, 0), 0.6)])
+    assert ax["axis_changes"] == 1 and ax["reversals"] == 0
+    # the total: points x novelty; mirrored and 2-vs-3 rolls the same way are near-duplicates
+    roll3 = _content([((10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
+    roll2 = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    roll3r = _content([((-10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
+    flip2 = _content([((0, 6.0, 0), 2 * 2 * math.pi / 6.0)])
+    assert S.trajectory_distance(roll3, roll2) < 0.05 and S.trajectory_distance(roll3, roll3r) < 0.05
+    assert S.trajectory_distance(roll3, flip2) >= 0.4
+    tot, pick = S.diverse_total([dict(points=46.0, content=roll3), dict(points=46.0, content=roll3r),
+                                 dict(points=36.0, content=roll2)], 3)
+    assert abs(tot - (46.0 + 0.1 * 46.0 + 0.1 * 36.0)) < 1e-6 and pick[0][2] == 1.0          # roll-only farming pays little
+    tot2, _ = S.diverse_total([dict(points=40.0, content=roll3), dict(points=30.0, content=flip2)], 3)
+    assert abs(tot2 - 70.0) < 1e-6
+
+
+def test_exploit_wobble_and_unstable_holds_score_nothing():
+    """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 20 deg."""
+    dt, ws = 0.01, []
+    for k in range(300):                                        # +-10 deg roll wobble at 2 Hz for 3 s
+        ws.append(np.array([math.radians(10.0) * 2 * math.pi * 2 * math.cos(2 * math.pi * 2 * k * dt), 0.0, 0.0]))
+    wob = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
+    steady = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg held 1 s
+    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 30.0) < 0.5
+    assert S.content_value(steady)["holds"] > 0.3
+    shaky = [_tilted(30.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
+    assert not S.flight_content(shaky, [np.zeros(3)] * 100, dt)["holds"]
+    level = S.flight_content([_tilted(5.0)] * 100, [np.zeros(3)] * 100, dt)             # near level: no hold
+    assert not level["holds"]
+    short = S.flight_content([_tilted(30.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
+    assert not short["holds"]
+    held = dict(profile=[], hold_g=steady["hold_g"])
+    plain = dict(profile=[], hold_g=None)
+    assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
+
+
+def test_trick_analysis_reports_the_measured_content(tmp_path=None):
+    """screen/trick_analysis.py labels each jump from its measured content (segments with axis and direction,
+    reversals, holds with tilt and seconds) and recomputes each counted jump's novelty exactly as stunt.diverse_total
+    (skipped where the screening directory is not shipped, e.g. a task's sim)."""
+    import importlib.util
+    import tempfile
+    p = Path(__file__).resolve().parent.parent / "screen" / "trick_analysis.py"
+    if not p.is_file():
+        return
+    spec = importlib.util.spec_from_file_location("trick_analysis_t", p)
+    ta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ta)
+    hold = S.flight_content([_tilted(60.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
+    roll = _content([((-10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    roll_m = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
+    rev = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    flip = _content([((0, -6.0, 0), 2 * math.pi / 6.0)])
+    contents = [hold, roll, roll_m, rev, flip]
+    pts = [35.5, 30.0, 29.0, 20.0, 25.0]
+    res = [dict(run=1, practice=True, points=10.0, fail=None, jumps=[dict(trick="straight", points=10.0, content=hold)])]
+    res += [dict(run=k + 2, practice=False, points=p_, fail=None, jumps=[dict(trick="x", points=p_, content=c)])
+            for k, (p_, c) in enumerate(zip(pts, contents))]
+    run = Path(tempfile.mkdtemp()) / "run"
+    (run / "world").mkdir(parents=True)
+    (run / "world" / "final.json").write_text(json.dumps(dict(sport_fields=dict(format="trickopen", level=2, total=0.0,
+                                                                                    success=0, results=res)), default=float))
+    out = ta.analyse(run)
+    rows = {x["run"]: x for x in out["runs"]}
+    assert "hold 60deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 60.0
+    assert rows[3]["label"].startswith("roll right 2.0") and rows[4]["segments"][0]["axis"] == "roll left"
+    assert rows[5]["label"].count("roll") == 2 and "1 reversal(s)" in rows[5]["label"]
+    assert rows[6]["label"].startswith("pitch front 1.0")
+    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 3)
+    assert abs(out["total_recomputed"] - tot) < 1e-9
+    assert sorted((r_["run"], r_["novelty"]) for r_ in out["runs"] if r_["counted"]) == sorted((i + 2, nv) for i, _p, nv in pick)
+    assert abs(ta.distance(roll, roll_m) - S.trajectory_distance(roll, roll_m)) < 1e-9
+    assert abs(ta.distance(hold, flip) - S.trajectory_distance(hold, flip)) < 1e-9
+
+
+def test_each_format_states_its_own_rules():
+    """Each flat format's Rules texts ([formats.<f>] rule_keys -> [spec] keys, the instruction's Rules bullets) describe
+    that format's scoring and not another's: the trick formats D x E and novelty, the distance flight the distance."""
+    from core import spec as spec_mod
+    decl = spec_mod.load(str(Path(S.__file__).parent / "plugin.py"))
+    text = {f: " ".join(decl["spec"][k] for k in decl["formats"][f]["rule_keys"]) for f in ("trick", "trickopen", "distanceflight")}
+    for f in ("trick", "trickopen"):
+        assert "D x E" in text[f] and "novelty" in text[f] and "Distance flight" not in text[f], f
+    assert "distance" in text["distanceflight"] and "take-off line" in text["distanceflight"] and "stop line" in text["distanceflight"]
+    assert "x novelty" not in text["distanceflight"] and "D x E" not in text["distanceflight"] and "trickopen" not in text["distanceflight"]
+    assert "reference program's best distance" in text["distanceflight"]
+
+
+def test_one_airborne_event_per_jump():
+    """The airborne event fires once per kept jump, at its lift-off time, not for every start bounce the referee drops
+    (a distance flight of the reference program, level 2, seed 1)."""
+    from core import local
+    cfg = MatchConfig(sport="stuntcar", format="distanceflight", seats=("A",), seed=1, first="A", action_level="low", level=2)
+    seen, box = [], {}
+    build = SPORT.build
+
+    def capture(c):
+        m = build(c)
+        step = m.step
+
+        def stepped():
+            ev = step()
+            seen.extend(ev or [])
+            return ev
+        m.step = stepped
+        box["m"] = m
+        return m
+    SPORT.build = capture
+    try:
+        local.play(SPORT, cfg, local.make_players(SPORT, cfg, {"A": "reference"}, plugin=PLUGIN), plugin=PLUGIN, render=False)
+    finally:
+        del SPORT.build
+    res = box["m"].ev.results
+    air = [e for e in seen if e["kind"] == "airborne"]
+    for r in res:
+        n = len([e for e in air if e["run"] == r["run"]])
+        assert n == len(r.get("jumps") or []), (r["run"], n, len(r.get("jumps") or []))
+    assert air and all(e["t"] > 0 for e in air)
+
+
+def test_practice_worlds_log_their_tricks(tmp_path=None):
+    """The practice world (Sport.practice_config) appends every finished run's trick to the practice trick log."""
+    import tempfile
+    g = type(SPORT).practice_config.__globals__                                # the plugin module's globals
+    path = Path(tempfile.mkdtemp()) / "tricks.jsonl"
+    old = g["PRACTICE_TRICK_LOG"]
+    g["PRACTICE_TRICK_LOG"] = str(path)
+    try:
+        cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=4, first="A", action_level="low", level=2)
+        cfg_p = SPORT.practice_config(cfg, "A", "none", 7, None)
+        assert cfg_p.level == 2 and cfg_p.params["practice_trick_log"] == str(path)
+        m = SPORT.build(cfg_p)
+        while not m.review:
+            m.step()
+        rows = [json.loads(x) for x in path.read_text().splitlines()]
+        assert len(rows) == 1 and rows[0]["format"] == "trickopen" and rows[0]["run"] == 1
+        assert SPORT.build(cfg).trick_log is None                              # a match never logs
+    finally:
+        g["PRACTICE_TRICK_LOG"] = old
+
+
+def test_exploit_distanceflight_rules():
+    """E7: the distance flight measures from the take-off line; a take-off past it or a hard landing scores 0."""
+    ev = S.Event(3, 1, "distanceflight")
+    run = ev.run
+    ok = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0))
+    assert not ok["fail"] and ok["points"] == ok["distance_m"] == round(ev.course["jumps"][0]["zone"]["x0"] + 5.0, 3)
+    assert "take-off line" in run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=0.4))["fail"]
+    assert "hard landing" in run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0, sink=-3.5))["fail"]
+
+
+def test_exploit_safe_state_after_silence():
+    """E8: a command that runs out leaves the valves closed, the motors off and the brakes on."""
+    m = SPORT.build(MatchConfig(sport="stuntcar", format="trick", seats=("A",), seed=5, first="A", action_level="low", level=1))
+    run = m.ev.run
+    m.apply("A", {"type": "thrust", "nozzles": [0.0] * 10, "wheels": [2500.0] * 4, "duration": 0.6})
+    for _ in range(60):
+        m.step()
+    v0 = float(run.d.qvel[0])
+    assert v0 > 2.0
+    for _ in range(150):
+        m.step()
+    assert run.cmd["brake"] == 1.0 and float(run.thr.F.sum()) == 0.0
+    assert abs(float(run.d.qvel[0])) < 0.05                                     # braked to a stop
+    fs = m.failsafe("A", "stop")
+    assert fs["brake"] == 1.0 and not any(fs["nozzles"])
+
+
+def test_b9_reference_flies_flat_cases():
+    """Robot and mode rule 2 (B9) under open control (gen-2): our reference program (builtin_players.FlatReference,
+    /spec and its INS only) flies sample events of both flat formats through the low level's parser with the match's
+    timing (an act takes effect 3 steps after the state it answers, one in flight, a decision every 5 steps): no
+    command is refused, and every event passes its format's success line."""
+    import builtin_players as bp
+    low = SPORT.action_layer("low")
+    for fmt, level, seed in (("trick", 1, 2), ("distanceflight", 3, 1)):
+        cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
+        m = SPORT.build(cfg)
+        spec = SPORT.spec(cfg, "A", m)
+        spec["action_level"] = "low"
+        pl = bp.Oracle(spec, "A", seed)
+        assert isinstance(pl, bp.FlatReference)
+        pending = []
+        while not m.ev.over:
+            if m.review:
+                m.resume()
+                pending = []
+                continue
+            k = m.k
+            for c in [c for (kk, c) in pending if kk <= k]:
+                m.apply("A", low.lower("A", c, None, m)[0])
+            pending = [(kk, c) for (kk, c) in pending if kk > k]
+            if k % 5 == 0 and not pending:
+                st = m.observe("A")
+                st["world"] = "running"
+                a = pl.act({"state": st, "observation": {}})
+                if a is not None:
+                    pending = [(k + 3, low.parse("A", a, m, {}))]       # raises Refused on any bad command
+            m.step()
+        assert m.ev.success() == 1, (fmt, level, seed, m.ev.total())
+
+
+def test_exploit_start_bounce_is_no_jump():
+    """E9: a wheelie / bounce at the start (full rear bells and full wheel torque from standing: the car leaves the
+    floor for ~0.5 s but its CG rises < 0.1 m) is no jump: it neither ends the run's jump nor scores; a real hop after
+    it still counts (trick, trickopen, distanceflight)."""
+    for fmt in ("trick", "trickopen", "distanceflight"):
+        ev = S.Event(1, 2, fmt)
+        run = ev.run
+        u = np.zeros(S.NN)
+        u[S.GROUPS["main"]] = 1.0
+        free = longest = 0
+        for _ in range(250):
+            run.set_command(u, np.full(4, 2500.0), 0.02)
+            run.step()
+            free = free + 1 if not any(run.contacts()[0]) else 0
+            longest = max(longest, free)
+        run.set_command(np.zeros(S.NN), np.zeros(4), 0.01)                  # then the safe state: it settles
+        for _ in range(150):
+            run.step()
+        assert longest >= S.SCORE["airborne_steps"], (fmt, longest)          # the bounce did leave the floor
+        assert run.jumps == [], (fmt, [(j.airborne_t, j.mt["touchdown_t"]) for j in run.jumps])
+        lift = np.zeros(S.NN)
+        lift[S.GROUPS["lift"]] = 1.0
+        run.set_command(lift, np.zeros(4), 0.5)                             # then a real hop: it is the jump
+        for _ in range(150):
+            run.step()
+        assert len(run.jumps) == 1 and run.jumps[0].mt["max_height"] - run.jumps[0].z0 > 1.0, fmt
