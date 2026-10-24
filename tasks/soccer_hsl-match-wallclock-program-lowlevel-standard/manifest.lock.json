@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2b8bd6453ee193af0bdf5a031ae153317e7e2957d6ed1fb619d8725dcfca864d",
+   "digest": "sha256:228c676e53a1d48a44c556340b05074a25f39579d74cac69e060c398c5839656",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.6"
   },
   "judge": {
-   "digest": "sha256:2af5e90a60cd6b772836063265a2c49d7bca4306b83d7caf413492277c9fbbc5",
+   "digest": "sha256:19f38c700c950f6c0bf13d61d4efce162ea868c2064f76a7a57050dada9ec21e",
    "ref": "soccer_hsl-judge@soccer-rc-3+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:63c733601d226732ae4b2d44ee16a6421d07646d069a9af79e743402c74cf7cc",
+   "digest": "sha256:7de18f12f3a7bb4d9c4f46ad9d90d70439558323b265163a7d0fbe50b363f521",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-3+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.6"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5bda4ad3bacf05d199f62fed6caca876146080db6cedac2cb622bda4a8f02019",
+   "digest": "sha256:6f053f4084c648b8e679390c27e6cb3e4c288395489ffcf6b7cc8f27536edfd3",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:27a999a55fe4d5e3d540c2a4faacba6bb859fcefa4abefd613b3b59e73a7757f",
+  "digest": "sha256:e37977f590e28b54e14295223a7473ce5d0b3a53e0df0f19a4b1264067982b27",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
