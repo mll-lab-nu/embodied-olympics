@@ -52,7 +52,7 @@ import tactics
 import throwing
 from core.rng import stream
 from core.sport import Refused
-from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT
+from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT, head_camera
 from renderers.base import CameraDef
 from world import DT
 
@@ -1554,12 +1554,15 @@ class Sight:
     def record(self, p):
         self.ring = (self.ring + [np.asarray(p, float)])[-(LAT + 1):]
 
-    def look(self, flight: bool, ground: bool = True):
+    def look(self, flight: bool, ground: bool = True, heads=None):
         """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet; else one camera's
-        ray on the ground if they do not, unless not `ground` (its own throw in the air: a look of it there from one
+        ray on the ground if they do not (its own fielders' head cameras first, heads(): match.head_camera dicts; the
+        nearest that sees it), unless not `ground` (its own throw in the air: a look of it there from one
         camera, on the ground 5-30 m beyond, restarted its way (Track's JUMP) and its receiver found no catch, 0 of 6
         of round 4's quick throws caught; screen probe of L2 s34's). Its rays (rays: each camera's that saw it, the
-        spot's errors as the point's) and its pair's point (paired) for RayTrack."""
+        spot's errors as the point's) and its pair's point (paired) for RayTrack. (The fixed cameras alone lose the
+        ball past about 16 m from home: under MIN_PX in the broadcast camera, behind the centre-field one; round 8's
+        fielders within 1 m of a ball they never picked up, 16 of 24, had it out of their sight.)"""
         self.rays, self.paired = [], None
         if not self.ring:
             return None
@@ -1585,11 +1588,29 @@ class Sight:
             if q is not None and gap < (BP.PAIR_FLIGHT if flight else BP.PAIR_M):
                 out = q
                 self.paired = q + (0.0, 0.0, Z_BIAS) + (off if gross < OUTLIER else 0.0)
+        if out is None and not flight and ground and heads is not None:
+            out = self.head_look(p, heads())
         if out is None and not flight and ground and rays[0] is not None and rays[0][2] < -1e-6:
             out = a.pos + rays[0] * (BL.RADIUS - a.pos[2]) / rays[0][2]      # one camera: on the ground
         if out is not None:
             out = out + (0.0, 0.0, Z_BIAS) + (off if gross < OUTLIER else 0.0)
         return out
+
+    def head_look(self, p, heads):
+        """The ball at p on the ground from the nearest of the head cameras (dicts) that sees it (as look's: MIN_PX
+        across, in its frame, MISS by chance, its image point SIGMA_PX off by level): its ray's point there, or None."""
+        best = None
+        for c in heads:
+            cam = camera(c)
+            e, u = self.rng.normal(0.0, SIGMA_PX * self.scale, 2), self.rng.random()
+            uv, depth = cam.project(p), float((p - cam.pos) @ cam.fw)
+            if uv is None or depth <= 0 or 2 * cam.f * BL.RADIUS / depth < MIN_PX or u < MISS or \
+                    not (0 <= uv[0] < c["width"] and 0 <= uv[1] < c["height"]) or (best is not None and depth >= best[0]):
+                continue
+            ray = cam.ray(uv[0] + e[0], uv[1] + e[1])
+            if ray[2] < -1e-6:
+                best = (depth, cam.pos + ray * (BL.RADIUS - cam.pos[2]) / ray[2])
+        return None if best is None else best[1]
 
 
 class Track:
@@ -1909,7 +1930,8 @@ class PeerTeam(Team):
         t = (m.k - LAT) * DT
         air = self.thrown or self.rt_kind == "bat" and self.rt is not None and self.rt.hops == 0 and \
             t <= self.rt.t_land
-        self.track.add(t, self.sight.look(m.stage == "pitch", ground=not air))
+        heads = lambda: [head_camera(m.W.team.state(i), e) for e, i in m.on_field(self.side).items()]   # noqa: E731
+        self.track.add(t, self.sight.look(m.stage == "pitch", ground=not air, heads=heads))
         if m.stage != "play":
             return
         if self.rt is not None:
