@@ -63,6 +63,7 @@ def main(argv):
     from core import spec as spec_mod
     from core.local import Views, seat_spec
     from core.sport import MatchConfig
+    from plugin import PIN
     if cams == "old":                                # the cameras before the end camera: heads and sideline
         full = PL.Volley.cameras
         PL.Volley.cameras = lambda self, seat, query=None: [c for c in full(self, seat, query) if c["name"] != "end"]
@@ -77,7 +78,7 @@ def main(argv):
             if j % shards != shard:
                 continue
             cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=500 + j, first="A",
-                              action_level="low", level=1)
+                              action_level="low", level=1, params=PIN)
             m = sport.build(cfg)
             p0, v0, wind = p0 * mirror, v0 * mirror, wind * mirror        # from x > 0 into A's half (x < 0)
             m.W.wind = wind

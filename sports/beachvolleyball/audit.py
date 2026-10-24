@@ -384,10 +384,11 @@ def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
     import fast
     from core import local
     from core.sport import MatchConfig
+    from plugin import PIN
     plugin = str(HERE / "plugin.py")
     sport = load_plugin(plugin)
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                      action_level="low", level=level)
+                      action_level="low", level=level, params=PIN)
     built, build = [], sport.build
 
     def probed(c):

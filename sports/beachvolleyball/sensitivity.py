@@ -33,6 +33,7 @@ import fast  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
+from plugin import PIN  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
 DELAY = 0.15                                     # s: A4's command latency (about the live service's)
@@ -101,7 +102,7 @@ PLAYERS = {"none": bp.Reference, "rep": Replica, "A1": Seeing, "A2": Drag, "A4":
 def match(cap: str, level: int, seed: int, quick: bool = False) -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                      action_level="high", level=level)
+                      action_level="high", level=level, params=PIN)
     built, build = [], sport.build
     sport.build = lambda c: built.append(build(c)) or built[-1]
     cls = fast.truth(PLAYERS[cap]) if quick else PLAYERS[cap]

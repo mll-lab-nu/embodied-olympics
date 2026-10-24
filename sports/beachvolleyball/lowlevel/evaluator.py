@@ -49,7 +49,7 @@ STILL = 30                        # control steps standing before the call
 
 def cfg(seed: int, level: str = "low") -> MatchConfig:
     return MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                       action_level=level, level=1)
+                       action_level=level, level=1, params=P.PIN)
 
 
 _SPEC: dict = {}

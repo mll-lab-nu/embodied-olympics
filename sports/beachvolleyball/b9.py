@@ -32,7 +32,7 @@ import court
 import impact
 import referee as R
 from plan import BLOCK_HEEL
-from plugin import SERVER_ARMS
+from plugin import PIN, SERVER_ARMS
 from tactics import Flight
 
 BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6), "serve_y": 2.3,
@@ -220,14 +220,14 @@ def run(n: int = 100, seed: int = 9, log=None, wait=WAIT, depth=DEPTH, apex=APEX
     plugin = str(Path(__file__).resolve().parent / "plugin.py")
     sport = load_plugin(plugin)
     S = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
-                                action_level="high", level=3)).W.spec
+                                action_level="high", level=3, params=PIN)).W.spec
     good = 0
     for j, sv in enumerate(services(n, seed, S["ball"] | {"air_density_kg_m3": S["air_density_kg_m3"]},
                                     S["wind_max_m_s"], depth, apex)):
         if only is not None and j not in only:
             continue
         cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
-                          action_level="high", level=level or 3)
+                          action_level="high", level=level or 3, params=PIN)
         res = receive(sport, cfg, sv, wait, legs, level)
         good += res["good"]
         if log:

@@ -31,6 +31,7 @@ import robot as RB
 import scenery
 import wind as windmod
 from court import HALF_L
+from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from skill_api import HIT
@@ -105,6 +106,20 @@ STALL_STEPS = 6000                                           # steps of a world 
 MATE = (2.4, 1.2)                                            # D4: the server's partner's spot
 
 
+PIN = {"pin_first": True}                                   # MatchConfig params: the seat serves first (first_toss)
+
+
+def first_toss(cfg) -> int:
+    """The single format's coin toss (FIVB 7.1; its winner taken to serve), drawn from the seed (core.rng stream
+    "coin_toss", as billiards' break and curling's hammer): 0 the seat's side serves first, 1 the scripted pair. A
+    practice world or a config with params {"pin_first": true} (the studies and checks that stage a service of the
+    seat) keeps the seat first."""
+    p = cfg.params or {}
+    if p.get("practice") or p.get("pin_first"):
+        return 0
+    return int(stream(cfg, "coin_toss").integers(2))
+
+
 class Volley(MatchBase):
     dt = DT
 
@@ -115,6 +130,8 @@ class Volley(MatchBase):
         self.single = len(sides) == 1
         first = cfg.first if cfg.first in sides else sides[0]
         self.order = [first] + [s for s in sides if s != first] + (["scripted"] if self.single else [])
+        if self.single and first_toss(cfg) == 1:                # FIVB 7.1: the coin toss (its winner serves)
+            self.order.reverse()
         self.team = {0: self.order[0], 1: self.order[0], 2: self.order[1], 3: self.order[1]}
         self.practice = dict((cfg.params or {}).get("practice") or {})     # a practice world (D1; core/practice.py)
         self.no_opponent = self.single and self.practice.get("opponent") == "none"   # the launcher only
@@ -138,7 +155,7 @@ class Volley(MatchBase):
         self.scripted = None
         if self.single and not self.no_opponent:
             import scripted
-            self.scripted = scripted.team(self, [2, 3], int(cfg.level or 1))
+            self.scripted = scripted.team(self, [i for i in range(4) if self.team[i] == "scripted"], int(cfg.level or 1))
         self.setup()
 
     @property

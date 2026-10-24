@@ -20,6 +20,7 @@ from reference_check import rallies, received, receives, services, tallied  # no
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
+from plugin import PIN  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
 
@@ -34,7 +35,7 @@ class Idle:
 def match(mine: int, theirs: int, seed: int) -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                      action_level="high", level=theirs)
+                      action_level="high", level=theirs, params=PIN)
     build, built = sport.build, []
 
     def with_ours(c):                                    # the match, its scripted pair also playing side A's robots

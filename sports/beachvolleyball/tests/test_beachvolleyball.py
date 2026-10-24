@@ -17,6 +17,7 @@ PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 STALL = type(SPORT).spec.__globals__["STALL_STEPS"]   # the plugin's: a frozen world's steps before it fails
 S = type(SPORT).spec.__globals__["S"]                   # the plugin's: sport.toml [spec] and the walker's walking
+PIN = type(SPORT).spec.__globals__["PIN"]               # the plugin's: params keeping the seat first to serve
 DUEL = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 DUEL_HIGH = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A",
                         action_level="high")
@@ -408,7 +409,7 @@ def test_open_robot_control():
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
     single = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
-                         level=2)
+                         level=2, params=PIN)
     m = SPORT.build(single)
     assert [type(a) for a in m.W.arbs] == [OpenArbiter] * 4 and m.W.arbs[0].gains_mode == "capped"
     assert m.W.walkers == ["falcon_legs", "falcon_legs"] + [scripted.LEVELS[2]["legs"]] * 2     # (the level's legs)
@@ -738,7 +739,7 @@ def test_scripted_pair_plans_off_the_world_thread():
     (Volley.apply("scripted", row)); without a wall clock the match is a function of its inputs: two runs give one
     digest, and so do their rows applied to a fresh match that never plans (the replay)."""
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=3, first="A", action_level="low",
-                      level=3)
+                      level=3, params=PIN)
 
     def run(rows=None):
         m, log, inside, sent = SPORT.build(cfg), [], [False], []

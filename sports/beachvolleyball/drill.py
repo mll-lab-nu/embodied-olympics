@@ -116,8 +116,9 @@ def feasible(sport, p0, v0, seed: int) -> tuple[bool, str]:
     import b9
     import referee as R
     from core.sport import MatchConfig
+    from plugin import PIN
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                      action_level="high", level=3)
+                      action_level="high", level=3, params=PIN)
     m = sport.build(cfg)
     m.W.wind = np.zeros(3)
     T = m.scripted

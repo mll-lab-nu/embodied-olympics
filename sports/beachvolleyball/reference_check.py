@@ -22,6 +22,7 @@ import fast  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
+from plugin import PIN  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
 
@@ -29,7 +30,7 @@ PLUGIN = str(HERE / "plugin.py")
 def reference_match(format="single", level=1, seed=1, perception="truth", action_level="low") -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
-                      action_level=action_level, level=level)
+                      action_level=action_level, level=level, params=PIN)
     built, build, count = [], sport.build, {"hits": 0, "returns": 0, "open": False}
 
     def counted(c):                                        # our hits, and the ones that crossed the net inside

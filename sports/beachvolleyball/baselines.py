@@ -28,6 +28,7 @@ import world as W  # noqa: E402
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
+from plugin import PIN  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
 MIDDLE = (3.0, 1.2)                               # m: the middle of a half (off the net, either side of the axis)
@@ -110,7 +111,7 @@ def player(name: str, spec, seed: int, world=None):
 def match(name: str, level: int, seed: int, quick: bool = False) -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
-                      action_level="high", level=level)
+                      action_level="high", level=level, params=PIN)
     built, build, touches, touch = [], sport.build, [], W.World.touch
     players = {"A": player(name, local.seat_spec(sport, cfg, "A", plugin=PLUGIN), seed,
                            (lambda: built[-1].W) if quick else None)}
