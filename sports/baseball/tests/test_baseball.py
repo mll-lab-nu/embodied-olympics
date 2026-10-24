@@ -648,8 +648,8 @@ def test_release_timing_scatter():
 
 def test_quick_throw_reaches_a_receiver_on_the_hop():
     """throwing.quick_throw (the glove quick sling after fielding): the selection's flights hop as the world's ball
-    does (HOP_FIT: at 14 m within 0.1 m and 0.03 s); a fielder on FALCON throws to a receiver 12 m away, the ball let
-    go at release_k, through the receiver's
+    does (HOP_FIT: at 12 m, after its hop at 11.2 m, within 0.1 m and 0.03 s); a fielder on FALCON throws to a
+    receiver 12 m away, the ball let go at release_k, through the receiver's
     reach (throwing._caught) where the plan predicted it (within 0.3 m). Its step: the throw, the closed-loop aim at
     aim_k, the aim kept on every TRACK_EVERY steps to the release (throwing.TRACK), nothing else."""
     w = World(2, looks=False)
@@ -662,8 +662,8 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     for _ in range(230):
         w.step(lambda n: P.append(w.ball_pos().copy()))
     P = np.array(P)
-    j = int(np.argmax(P[:, 0] >= 14.0))
-    c = throwing._cross(throwing._flights(p[None], v[None], np.array(spin)[None]), 14.0)[0]
+    j = int(np.argmax(P[:, 0] >= 12.0))
+    c = throwing._cross(throwing._flights(p[None], v[None], np.array(spin)[None]), 12.0)[0]
     assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * 0.001) < 0.03, (c, j, P[j])
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)

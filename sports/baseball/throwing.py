@@ -263,11 +263,11 @@ def load_quick() -> dict | None:
 
 
 QUICK = load_quick()                             # throws_quick.json: "base" (the motion), "releases" per legs, "hop"
-HOP_FIT = np.asarray((QUICK or {}).get("hop", {}).get("coef", [[0.77066, 0.02323, 11.61403], [0.38314, -0.54558,
-                     5.10591], [0.00689, -0.00038, 0.4895], [0.64703, -0.10204, 8.67679]]), float)
+HOP_FIT = np.asarray((QUICK or {}).get("hop", {}).get("coef", [[0.633755, 0.056588, 15.338161], [0.224527, -0.335414,
+                     1.517125], [0.008609, 0.00061, 0.411581], [0.968231, -0.16139, 7.007283]]), float)
 #   the turf's hop, (vh, vz, spin about the throw's left axis, 1) -> (vh', vz', spin'): the world's bounces fitted at the
 #   quick throw's speeds, elevations and spins (calibrate.py hop: 45 flights at 8-11 m/s, 10-48 deg; the medians vz' =
-#   -0.55 vz, vh' = 0.55 vh); without it the throw study's (onehop.py: 7-13 m/s, -10-30 deg; 0.57, 0.62)
+#   -0.38 vz, vh' = 0.56 vh: scene.BOUNCE, natural turf)
 
 
 class InvDyn:

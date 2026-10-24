@@ -476,15 +476,15 @@ def table_data() -> Table:
     return _TAB
 
 
-HOP = np.array([[-0.000427, 0.016435, 0.7642, 0.028065, 10.268217], [-0.00064, -0.002525, 0.063235, -0.526451,
-                -2.241904], [-2e-06, 8.3e-05, 0.00597, 0.00022, 0.431843], [0.021178, -0.003933, -0.066423, -0.013936,
-                -5.469989], [-1e-05, -4.2e-05, 0.01184, -0.00019, 0.127045], [-8.2e-05, -0.000409, 0.011422, 0.000819,
-                -0.301368], [0.0, 0.0, -2e-06, 0.0, 4.7e-05], [-7.3e-05, -3.8e-05, 0.046047, 0.000709, 0.292964],
-                [0.0, 0.0, 0.000207, -2.9e-05, 0.004521], [0.0, 1e-06, 0.000244, -2.2e-05, -0.00395]])
-#   the turf's hop (hop_fit on 356 world bounces, vh 2-12 m/s, vz -1 to -8, spin -70 to 70 rad/s about the left axis):
-#   hop_features -> the contact's time (0.021 s: the turf is soft, the ball sinks 3 cm), its way along it (0.10-0.20 m),
-#   vh', vz', the spin after; residuals' rms 0.2 ms, 1.6 mm, 0.035 / 0.057 m/s, 1.5 rad/s (throwing.HOP_FIT's instant
-#   hop: the way after it 5-7 cm off)
+HOP = np.array([[-0.000803, 0.014869, 0.745831, 0.048961, 15.087961], [-0.001215, -0.00521, 0.054057, -0.334318,
+                -1.875864], [-3e-06, 0.000137, 0.008403, 0.000558, 0.319058], [0.021388, -0.006027, -0.00968, -0.04647,
+                -3.774257], [-1.1e-05, -0.000215, 0.007084, 0.00041, -0.020334], [-0.000144, -0.000834, 0.007463,
+                0.001017, -0.305447], [0.0, 0.0, 0.0, -1e-06, 0.000113], [-0.000115, -0.000484, 0.035569, 0.002021,
+                -0.122091], [0.0, -4e-06, 3.7e-05, 2e-06, 0.001499], [0.0, -3e-06, -6e-06, -1e-05, -0.013123]])
+#   the turf's hop (hop_fit on 358 world bounces, vh 2-12 m/s, vz -1 to -8, spin -70 to 70 rad/s about the left axis;
+#   scene.BOUNCE, natural turf): hop_features -> the contact's time (0.015-0.023 s: the turf is soft, the ball sinks 1-3
+#   cm), its way along it (0.03-0.17 m), vh', vz', the spin after; residuals' rms 0.3 ms, 2.5 mm, 0.046 / 0.064 m/s, 1.2
+#   rad/s (throwing.HOP_FIT's hop is instant)
 
 
 def predict(p, v, w, t_max: float = T_MAX, h: float = 0.005) -> np.ndarray:

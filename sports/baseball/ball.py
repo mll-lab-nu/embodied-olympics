@@ -21,9 +21,9 @@ K_DRAG = 0.5 * RHO * CD * AREA                   # N per (m/s)^2
 K_LIFT = 0.5 * RHO * AREA
 INERTIA = 0.4 * MASS * RADIUS ** 2               # a solid sphere (the ball's cork and yarn: close to it)
 E0, E_K, E_MIN, MU = 0.50, 4.0, 0.10, 0.5        # the bat's COR at the sweet spot, its fall-off (1/m^2), floor; friction
-GRASS_K = 2.0                                    # 1/s: the grass's drag on a ball on the ground, per m/s of its speed
-                                                 # (a machine ground ball at 112.6 km/h reaches 30.5 m in 1.77-2.08 s on
-                                                 # a tall fescue infield, K-State 2017: 0-4 by the unreported launch)
+GRASS_K = 0.0                                    # 1/s: the grass's drag on a ball on the ground, per m/s of its speed
+                                                 # (none: the turf's rolling friction slows a rolling ball 1.2-1.3
+                                                 # m/s^2 at any speed, scene.BOUNCE)
 
 
 def c_lift(s):
