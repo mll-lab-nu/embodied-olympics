@@ -16,7 +16,7 @@ from __future__ import annotations
 from curling import (BACK_Y, FGZ_STONES, HOG_Y, HOUSE_R, MAX_EXTRA_ENDS, N_ENDS, N_STONES, TEE_Y, R, Sheet, dist_tee,
                      in_house, plan_to_throw, score_end)
 
-LEVELS = {   # seed: the level's default instance; MATCH_SEED (env) selects another instance of the same level
+LEVELS = {   # seed: the level's default; a match replaces it with its own seed (plugin.py, cfg.seed)
     1: {"seed": 7101, "speed": 0.020, "angle_deg": 0.08, "guards": False},
     # curling-4 (2026-10-12): level 2 is level 3's planner with a larger execution error (until curling-3 it was
     # level 1's one-step greedy plan with more candidates, which a takeout-only program beat 16 times in 20).

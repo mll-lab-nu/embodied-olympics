@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6b5381410aaeaeffbfb1842e50a4f4ad468ff22c54f26c4ba63ec97150c26a6b",
+   "digest": "sha256:706fe8e29fe45f8d500be0224796f7923139da933eaf39f89d3401ae31bae91a",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-9"
   },
@@ -34,7 +34,7 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5807cc1a686a45e6ac7db714c67a04ec447a9b8c2daaa6476a3d326e40e8320c",
+   "digest": "sha256:c8179d21ae7523ee8a1a962cd7c1faff5bff8b96d023f5b5fdcfe2aabe151877",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,7 +48,7 @@
    "ref": "curling_g1-world-decl@curling_g1-9"
   },
   "world_plugin": {
-   "digest": "sha256:af6367ae8795733943b1ab83906b0ed549b82cd184c85c0257e236ec8bfe95d6",
+   "digest": "sha256:ab00d47ad3804933aa1fa032c48d04be3db75280719087b846605fae20520081",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-9"
   }
@@ -116,7 +116,7 @@
   "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:2a686b4397327c94fd5d2d7f11617c79ad3b03783ae6637295ce974aba05031a",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "curling_g1-9"

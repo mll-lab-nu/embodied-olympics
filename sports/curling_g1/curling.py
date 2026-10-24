@@ -37,7 +37,6 @@ import copy
 import hashlib
 import json
 import math
-import os
 
 import numpy as np
 
@@ -531,8 +530,6 @@ class Match:
             opponent = curling_opponent.ScriptedTeam(level)
         self.level, self.opponent = level, opponent
         self.L = dict(opponent.params) if opponent is not None else {"seed": 0}
-        if os.environ.get("MATCH_SEED"):
-            self.L["seed"] = int(os.environ["MATCH_SEED"])
         self.kd = float(kd)         # the ice's deceleration scale (hidden from the players; plugin.ice_kd)
         self.score = [0, 0]
         self.end = 0
