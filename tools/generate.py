@@ -1222,7 +1222,10 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`." if realtime else ""),
+                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
+                     "act's reply comes only once it has taken effect, so try your loop's timing there."
+                     if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
