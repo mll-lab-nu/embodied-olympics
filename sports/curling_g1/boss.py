@@ -9,7 +9,8 @@ Its privileges (sport.toml deviation D11):
                   the match, replayed by the world's delivery without the scatter (curling.Match.player_shots: the
                   speed and spin each command makes), and answers its candidates only with replies of a spin the
                   player has used within cfg["speed_margin"] of the speeds it has thrown (all replies before the
-                  player's first stone, or when none is left)
+                  player's first stone, or when none is left); with cfg["unseen_weight"] w > 0 the reply's value is
+                  (1 - w) x that + w x the worst among all replies
 The search (plan): builtin_players' model of the laws (model_throw: the FCV1 ice times kd, the collision law, the hog
 line and free guard zone rules; event-driven, about 1 ms a throw, within a few mm of curling.Sheet) and its candidate
 shots (shots: draws, guards, freezes, come-arounds, taps, hits from a tap to a firm takeout, a throw-away; both
@@ -84,12 +85,16 @@ def plan(sheet: C.Sheet, ctx: dict, fgz: bool, cfg: dict) -> dict:
     best, bv = None, -1e9
     for i in pick:
         _, kind, s, st1 = one[i]
-        replies = thrown(B.shots(st1, 1, rfgz, rlast, kd, "reply"), ctx.get("player_shots") or [],
-                         cfg.get("speed_margin", 0.0))
-        if best is not None and len(replies) + 2 > budget:
+        every = B.shots(st1, 1, rfgz, rlast, kd, "reply")
+        replies = thrown(every, ctx.get("player_shots") or [], cfg.get("speed_margin", 0.0))
+        w = cfg.get("unseen_weight", 0.0) if replies is not every else 0.0
+        need = len(replies) + 2 + (len(every) + 2 if w else 0)
+        if best is not None and need > budget:
             break
-        budget -= len(replies) + 2
+        budget -= need
         v = _reply(st1, replies, ctx, k + 1, rfgz, kd, cfg, sig)
+        if w:                                           # the shots it has not thrown count with this weight
+            v = (1.0 - w) * v + w * _reply(st1, every, ctx, k + 1, rfgz, kd, cfg, sig)
         if v > bv + 1e-9:
             best, bv = (kind, s), v
     return {"kind": best[0], "throw": best[1]}
