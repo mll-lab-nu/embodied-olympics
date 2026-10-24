@@ -99,7 +99,6 @@
    "sports/curling_g1/sport.toml"
   ],
   "deny": [
-   "sports/curling_g1/HANDOFF.md",
    "sports/curling_g1/boss.py",
    "sports/curling_g1/builtin_players.py",
    "sports/curling_g1/calibration.json",
