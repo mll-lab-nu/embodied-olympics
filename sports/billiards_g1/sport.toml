@@ -342,7 +342,7 @@ shared_physics = ["plugin.py", "sport.toml", "eightball.py", "duel_core.py", "st
                                       # facts (the bridges, their speed caps and reach); render.py: the spectators' top view
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
 private_official = ["skill.py", "reach_hand.npz", "reach_rest.npz", "reach_table.npz", "stroke_calibration.json",
-                    "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md", "lowlevel/evaluator.py",
+                    "builtin_players.py", "grade.py", "refcheck.py", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
                     "lowlevel/cases/hidden.jsonl"]   # the platform's stroke skill (its reach models and calibration),
                                       # the reference and the other built-in players, the grader and the checks, the
