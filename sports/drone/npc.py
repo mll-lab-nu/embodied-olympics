@@ -239,9 +239,16 @@ def _peer_player(spec, level, action_level, seed, lv=None):
 
 
 def _png_view(worker, render) -> dict:
+    """The image as a player's observe delivers it: core 0.4.5, with the same stamps (frames[].step: the step the image
+    was taken, delivered_step: the step it is delivered; builtin_players.image_age reads them), so the peer knows the
+    image's age as a player does."""
     import base64
     out = worker.draw(render["state"], render["cams"], 1)
-    return {"image_png_b64": base64.b64encode(out["png"]).decode(), "tiles": out["tiles"]}
+    view = {"image_png_b64": base64.b64encode(out["png"]).decode(), "tiles": out["tiles"]}
+    if render.get("frame_step") is not None:
+        view["frames"] = [{"camera": "fpv", "step": int(render["frame_step"])}]
+        view["delivered_step"] = int(render["delivered_step"])
+    return view
 
 
 class _PeerBrain:
@@ -484,7 +491,8 @@ class PeerPilot:
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
                 info = {"state": int(k), "truth": int(k)}
             else:
-                job = {"state": _plain(st), "render": _plain(view)}
+                job = {"state": _plain(st), "render": _plain({**view, "frame_step": int(k_view),
+                                                             "delivered_step": int(k)})}
                 info = {"state": int(k), "camera": int(k_view)}
                 if PEER.get(self.level, {}).get("true_course"):
                     info["truth"] = int(k)               # the true course (declared, sport.toml [[asymmetry]])
