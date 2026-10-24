@@ -84,9 +84,9 @@ def main(argv=None) -> int:
     if last["playable"] != "yes":
         bad.append(f"the last snapshot is not playable: {last.get('why_not')}")
     first = replay.playable(rd, "A", snapshot=1, log=log, **kw)
-    log(f"playable (snapshot 1): {first['playable']} ({first.get('why_not')})")
-    if first["playable"] != "no":
-        bad.append("snapshot 1 (nothing deployed) came out playable")
+    log(f"playable (snapshot 1): {first['playable']} {first.get('reason')} ({first.get('why_not')})")
+    if first["playable"] != "no" or first.get("reason") != "no_process":
+        bad.append(f"snapshot 1 (nothing deployed): playable {first['playable']}, reason {first.get('reason')}")
     seeds = [int(x) for x in a.seeds.split(",")]
     res = replay.run_matches(rd, "A", seeds=seeds, parallel=len(seeds), log=log, vs="oracle", **kw)
     log(f"replay vs oracle on {seeds}: {json.dumps(res['pooled'])}")

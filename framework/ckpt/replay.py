@@ -35,6 +35,7 @@ from . import link, snap
 
 KIND = "controller"
 RESTARTS = 3
+PLAYABLE_ACTS = 20                                  # the playable check: applied acts that make a controller playable
 PLATFORM_ENV = ("HOME", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOSTNAME", "TERM", "SEAT", "SIM_URL", "LANG", "LC_ALL",
                 "USER", "LOGNAME", "SHELL", "MAIL", "PYTHONUNBUFFERED", "TMPDIR")
 PLATFORM_PREFIX = ("RO_", "RCB_", "THINK_", "ANTHROPIC", "OPENAI", "AZURE", "OPENROUTER", "NODE_",
@@ -347,8 +348,7 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
                         return
                     if t0 and t_end is None:
                         t_end = float(t0) + float(stop.get("match_s") or 300)
-                    if (int(st.get("applied") or 0) >= int(stop.get("acts") or 20) and
-                            int(st.get("observations") or 0) > 0) or (t_end and time.time() > t_end):
+                    if stop_reached(st, stop) or (t_end and time.time() > t_end):
                         ended.update(at=time.time(), applied=st.get("applied"), observations=st.get("observations"))
                         be.abort(h, reason="diagnostic_end", where="replay-controller")
                         return
@@ -371,11 +371,54 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
            "won": v.get("winner") == side if v.get("winner") is not None else None, "score_share": share,
            "joined": (fin.get("joined") or {}).get(seat), "observations": st.get("observations"),
            "applied": st.get("applied"), "refused": st.get("refused"), "refused_invalid": st.get("refused_invalid"),
-           "ended_early": ended or None}
+           "ended_early": ended or None, "exits": _exits(rd / "seats" / seat / "agent" / "launch.jsonl")}
     if log:
         log(f"seed {seed}: {out['state']} valid={out['valid']} winner={out['winner']} scores={scores} "
             f"applied={out['applied']} observations={out['observations']}")
     return out
+
+
+def stop_reached(st: dict, stop: dict) -> bool:
+    """The playable check's early end: the controller's seat has `acts` applied acts. Observations are not needed: a
+    program may take its state from its act replies alone and never observe."""
+    return int(st.get("applied") or 0) >= int(stop.get("acts") or PLAYABLE_ACTS)
+
+
+def _exits(path: Path) -> int:
+    """How often launch.py saw a started process exit early (its `exited` rows in /logs/agent/launch.jsonl)."""
+    n = 0
+    try:
+        for line in Path(path).read_text(errors="replace").splitlines():
+            try:
+                n += json.loads(line).get("ev") == "exited"
+            except ValueError:
+                continue
+    except OSError:
+        return 0
+    return n
+
+
+def playable_verdict(m: dict, launch: str, acts: int = PLAYABLE_ACTS) -> tuple:
+    """(playable, reason, why_not) of one playable-check match. playable = the restarted program joined and at least
+    `acts` of its acts were accepted and took effect (the world's `applied` count); observations are recorded, never
+    required. reason: ok | no_process (nothing to start) | error (the replay match itself failed) | crashed (the
+    program exited early) | illegal_acts (the world refused at least as many acts as it applied) | no_acts (too few
+    acts)."""
+    if launch == "none":
+        return False, "no_process", "nothing to start (no program process recorded, no controller.toml)"
+    if m.get("error"):
+        return False, "error", m["error"]
+    applied = int(m.get("applied") or 0)
+    refused = int(m.get("refused") or 0) + int(m.get("refused_invalid") or 0)
+    if m.get("joined") and applied >= acts:
+        return True, "ok", None
+    if int(m.get("exits") or 0) > 0:
+        return False, "crashed", f"the program exited early {m['exits']} time(s); {applied} applied acts"
+    if refused and refused >= applied:
+        return False, "illegal_acts", f"{refused} acts refused, {applied} applied"
+    if not m.get("joined"):
+        return False, "no_acts", "never joined"
+    return False, "no_acts", f"{applied} applied acts (fewer than {acts})"
 
 
 def pooled(rows: list) -> dict:
@@ -413,11 +456,13 @@ def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel
     return res
 
 
-def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=20, match_s=300, log=None, **kw) -> dict:
+def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYABLE_ACTS, match_s=300, log=None,
+             **kw) -> dict:
     """The playable check: the snapshot restarted in a clean seat for a short match on a fixed seed (the task's first
-    public dev seed), ended once it has `acts` applied acts or after `match_s` s of match time. playable = it joined,
-    received observations and sent actions the world applied. -> controllers/playable.json (one row per check) and
-    the seat's `playable` in controllers/summary.json."""
+    public dev seed), ended once it has `acts` applied acts or after `match_s` s of match time. playable = it joined
+    and at least `acts` of its acts were accepted and took effect (playable_verdict; observations are recorded, not
+    required). -> controllers/playable.json (one row per check, with `reason`) and the seat's `playable` in
+    controllers/summary.json."""
     run_dir = Path(run_dir).resolve()
     ev = controller_entry(run_dir, seat, snapshot, deploy)
     c = ev.record["harness"]["args"]["controller"]
@@ -427,13 +472,10 @@ def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=20, m
         m = one_match(run_dir, seat, ev, seed, stop={"acts": acts, "match_s": match_s}, log=log, **kw)
     except Exception as e:  # noqa: BLE001
         m = {"error": f"{type(e).__name__}: {e}"[:400]}
-    ok = bool(m.get("joined") and (m.get("observations") or 0) > 0 and (m.get("applied") or 0) > 0)
+    ok, reason, why = playable_verdict(m, c["launch"], acts)
     row = {"seat": seat, "snapshot": c["snapshot"], "digest": c["digest"], "launch": c["launch"], "seed": seed,
-           "playable": "yes" if ok else "no", "task_release_changed": changed, "match": m,
-           "why_not": None if ok else ("nothing to start (no program process recorded, no controller.toml)"
-                                       if c["launch"] == "none" else m.get("error") or
-                                       ("never joined" if not m.get("joined") else "no observation" if
-                                        not m.get("observations") else "no applied action"))}
+           "playable": "yes" if ok else "no", "reason": reason, "acts_needed": acts, "task_release_changed": changed,
+           "match": m, "why_not": why}
     ctl = run_dir / "controllers"
     rows = (canon.read_json(ctl / "playable.json", {}) or {}).get("checks") or []
     rows.append(row)
