@@ -265,7 +265,8 @@ def _dispatch(match, row, forfeits, retired, on_cmd=None):
 def header_cfg(head: dict) -> MatchConfig:
     """The match configuration of an episode header. A hidden official seed (core/seeds.py; core 0.2.14) is written
     as -1 with its commitment: the seed comes from the environment (RO_SEED, RO_SEED_SALT: the sim service's own, or
-    `tools/seeds.py resolve` on the official run host) and must give that commitment."""
+    `tools/seeds.py resolve` on the official run host) and must give that commitment. A header that names the world
+    seed's scheme (seed_hidden.world, core 0.4.4) replays the world seed of the seed and salt (seeds.world_seed)."""
     d = dict(head["cfg"])
     hid = head.get("seed_hidden")
     if hid:
@@ -276,6 +277,10 @@ def header_cfg(head: dict) -> MatchConfig:
         if seeds_mod.commitment(head.get("sport", d.get("sport", "")), int(seed), salt) != hid.get("commitment"):
             raise ValueError("a hidden-seed episode: RO_SEED / RO_SEED_SALT do not give its commitment")
         d["seed"] = int(seed)
+        if hid.get("world") == seeds_mod.WORLD:
+            d["seed"] = seeds_mod.world_seed(head.get("sport", d.get("sport", "")), int(seed), salt)
+        elif hid.get("world"):
+            raise ValueError(f"a hidden-seed episode of an unknown world seed scheme {hid['world']!r}")
     return MatchConfig.from_json(d)
 
 
