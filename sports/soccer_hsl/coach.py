@@ -97,6 +97,15 @@ COACH_LEVELS["2pkm"] = dict(COACH_LEVELS[2], press_moving=True, keeper_rush=True
 COACH_LEVELS["2pkb"] = dict(COACH_LEVELS[2], press_moving=True, keeper_rush=True, mark=0.5)
 # third probe: the levels themselves walking the ball in (no kick in open play), on their camera observation
 COACH_LEVELS["2d"] = dict(COACH_LEVELS[2], dribble=True)
+# tactics study 10-24 (screening only): L2 tackling a carrier with the in-walk kick through the ball ("k"), with the
+# lane block ("km"), with the press that does not time out and the goalkeeper rush ("kpk"); the reference passing
+# (onetouch passes of the truth reference: Competitive's passing switch on)
+COACH_LEVELS["2k"] = dict(COACH_LEVELS[2], ktackle=True)
+COACH_LEVELS["2km"] = dict(COACH_LEVELS[2], ktackle=True, mark=1.0)
+COACH_LEVELS["2kpk"] = dict(COACH_LEVELS[2], ktackle=True, press_moving=True, keeper_rush=True)
+COACH_LEVELS["2kpkm"] = dict(COACH_LEVELS[2], ktackle=True, press_moving=True, keeper_rush=True, mark=0.8)
+COACH_LEVELS["3k"] = dict(COACH_LEVELS[3], ktackle=True)
+COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
 for _k, (_kind, _ver) in RL_LEVELS.items():
@@ -328,6 +337,20 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
             return dict(type="kick", power=1.0, style="push")
         if np.hypot(*ep) < 0.6:
             return go(Pp, face=face, vmax=min(lv["vmax"], 0.3))
+    if lv.get("ktackle") and role == "striker" and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
+        # prototype (tactics study 10-24): an opponent at the ball and this robot goal-side of it: the in-walk kick
+        # through the ball (a clearance / tackle; with the steering kick it finds a ball the carrier moves)
+        my_d = float(np.hypot(*rel))
+        if opp_d < 0.8 and my_d < 1.2 and behind < -0.25:
+            err_y = float(_wrap(face - yaw))
+            if abs(err_y) < 0.5:
+                cmd = dict(type="kick", style="step", power=1.0,
+                           v=[round(min(lv["vmax"], STEP["approach_v"]), 3), 0.0,
+                              round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
+                if lat < 0:
+                    cmd["foot"] = "left"
+                return cmd
+            return go(ball - 0.5 * u, face=face)
     if role == "striker":
         my_d = float(np.hypot(*rel))
         if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
