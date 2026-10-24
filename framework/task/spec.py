@@ -445,12 +445,17 @@ def format_title(slots: dict) -> str:
 
 
 def termination_text(d: dict, fmt: str, slots: dict) -> str:
-    """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks)."""
+    """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks). A solo
+    format with `objective = "maximize"` states the open objective and never its success line (a pass mark the Judge
+    records, not a target)."""
     f = d["formats"][fmt]
     tb = (d.get("tiebreaks") or {}).get("text")
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
     if len(entrants) == 1 and not f.get("opponent"):
         line = f.get("success") or {}
+        if f.get("objective") == "maximize":       # the score is open-ended: the success line stays the Judge's record
+            return ("You play alone; your objective is to score as high as possible: maximize your total score; "
+                    "there is no target to stop at.")
         if "score_at_least" in line:
             return f"You play alone; success is a valid, complete match with a score of at least {line['score_at_least']}."
         if "score_at_most" in line:
