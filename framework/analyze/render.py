@@ -48,7 +48,12 @@ def _program_lines(x) -> list:
     if not p["count"]:
         return ["- 没有部署记录。"]
     ph = "，".join(f"{PHASE_ZH.get(k, k)} {v}" for k, v in p["by_phase"].items())
-    L = [f"- 部署 **{p['count']}** 次，**{p['versions']}** 个不同版本（{ph}）；比赛中换程序 **{p['switches_in_match']}** 次"
+    c = p.get("controllers")
+    ctl = ([f"- 控制器快照（程序 + 它读取的配置/数据文件 + 权重算一个版本）：**{c['versions']}** 个版本，比赛中新出现 "
+            f"{c['versions_in_match']} 个；比赛中改程序 {c['in_match']['program']} 次、改配置/数据文件 "
+            f"{c['in_match']['config']} 次（其中 {c['in_match']['config_only']} 次只改了配置，部署记录里看不到）、改权重 "
+            f"{c['in_match']['weights']} 次。"] if c else [])
+    L = ctl + [f"- 部署 **{p['count']}** 次，**{p['versions']}** 个不同版本（{ph}）；比赛中换程序 **{p['switches_in_match']}** 次"
          + (f"，其中 {p['switches_in_first_quarter']} 次在比赛的前 1/4（按{'模拟' if p.get('quarter_clock') == 'sim' else '墙钟'}时间）"
             if p["switches_in_first_quarter"] else "")
          + (f"，{p['switches_while_trailing']} 次在落后时" if p.get("switches_while_trailing") else "") + "。",

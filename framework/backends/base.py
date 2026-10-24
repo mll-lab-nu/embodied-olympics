@@ -60,6 +60,7 @@ class Plan:
     snapshot_cap: int | None = None                # bytes: the Task's snapshot quota (the same for every entrant)
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
+    controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)

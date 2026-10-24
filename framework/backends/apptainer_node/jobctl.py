@@ -216,6 +216,50 @@ class Step(object):
 STOPPING = threading.Event()
 RECLAIMED = set()
 STEPS = []
+CKPT = []                                         # the controller-snapshot process (ckpt_node.py), when the plan asks
+
+
+def ckpt_start():
+    """The seats' controller snapshots (ckpt_node.py): outside every container, at the lowest CPU and I/O priority."""
+    if not PLAN.get("ckpt") or CKPT:
+        return
+    argv = ["nice", "-n", "19"]
+    rc, _ = sh(["sh", "-c", "command -v ionice"], timeout=10)
+    if rc == 0:
+        argv += ["ionice", "-c3"]
+    argv += [sys.executable, os.path.join(R, "ctl", "ckpt_node.py"), R]
+    out = open(os.path.join(STATUS, "ckpt.log"), "ab")
+    try:
+        p = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, EO_NT=NT), cwd=R,
+                             start_new_session=True)
+    except OSError as e:
+        event("ckpt_failed", error=repr(e)[:200])
+        return
+    CKPT.append(p)
+    event("ckpt_start", pid=p.pid)
+
+
+def ckpt_stop(wait_s=None):
+    """Before the seats stop: each seat's last snapshot (SIGTERM), then the process ends (bounded)."""
+    if not CKPT or CKPT[0].poll() is not None:
+        return
+    p = CKPT[0]
+    wait_s = float(wait_s if wait_s is not None else (PLAN.get("ckpt") or {}).get("stop_wait_s") or 180)
+    try:
+        p.send_signal(signal.SIGTERM)
+    except OSError:
+        return
+    t = time.time()
+    while p.poll() is None and time.time() - t < wait_s:
+        time.sleep(0.5)
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    event("ckpt_stop", code=p.poll(), waited_s=round(time.time() - t, 1))
+
+
 CARRIED = []                                      # the carry-out packed (persistent)
 
 
@@ -386,6 +430,7 @@ def handle(cmd):
         world.signal("CONT")
         event("world_resumed", step=world.name)
     elif cmd == "reclaim":
+        ckpt_stop()
         for s in STEPS:
             if s.spec.get("kind") in ("seat", "sidecar", "driver"):
                 RECLAIMED.add(s.name)
@@ -518,6 +563,7 @@ def main():
         STEPS.append(st)
         st.start()
         summary()
+    ckpt_start()
     ready_at = None
     last = 0.0
     while True:
@@ -550,6 +596,7 @@ def main():
 
 def finish():
     STOPPING.set()
+    ckpt_stop()
     for s in reversed(STEPS):
         if s.spec.get("kind") != "world":
             s.stop(wait_s=10)
