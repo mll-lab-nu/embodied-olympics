@@ -59,6 +59,15 @@ from bodies import servo as SV  # noqa: E402
 import tomllib  # noqa: E402
 
 T1 = tomllib.loads(open(os.path.join(os.path.dirname(SV.__file__), "booster_t1", "body.toml"), "rb").read().decode())
+# screening switch (tactics study 10-24, coordinator: reader doc ceilgpu D1): SOCCER_T1_TORQUE=published gives the leg
+# motors the torques of Booster's newer published files (booster_assets T1_23dof / booster_train: hip pitch E8112
+# 98.8, hip roll / yaw E6408 68, knee E8116 130.5, the parallel ankle as series joints 73.1 / 17.2 N m; HSL 2026 team
+# specs agree) instead of booster_gym's URDF (45 / 30 / 30 / 60 / 24 / 15); speeds and curve shape unchanged
+if os.environ.get("SOCCER_T1_TORQUE") == "published":
+    _PUB = dict(hip_pitch=98.8, hip_roll=68.0, hip_yaw=68.0, knee=130.5, ankle_pitch=73.1, ankle_roll=17.2)
+    for _k, _v in _PUB.items():
+        T1["motors"][T1["motors"]["assign"][_k]].update(Y1=_v, Y2=_v)
+    T1["limits"]["leg"]["torque_nm"] = [_PUB[k] for k in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")]
 LEG_KEYS = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"] * 2   # JOINT_NAMES' motors
 MODELS_DIR = os.environ.get("RCB_SOCCER_MODELS", os.path.join(HERE, "models"))
 PHYS_DT, SUB = 0.002, 10
@@ -459,6 +468,9 @@ class World:
                                    np.concatenate([r.tau for r in rs]), PHYS_DT,
                                    **SV.motor_model(T1, LEG_KEYS * len(rs),
                                                     groups=[np.arange(12) + 12 * i for i in range(len(rs))]))
+        if os.environ.get("SOCCER_T1_TORQUE") == "published":   # the model's actuator ranges carry the old torques
+            for r in rs:
+                m.actuator_ctrlrange[r.act, 0], m.actuator_ctrlrange[r.act, 1] = -r.tau, r.tau
         self.cmd_lim = {r: SV.WalkCommand(T1["limits"]["walk"], CONTROL_DT) for r in ROBOTS}
         self._kin = mujoco.MjData(m)                       # the swing kick's kinematics (never the world's data)
         self._jlo = {r: m.jnt_range[[m.joint(r + ":" + n).id for n in JOINT_NAMES], 0].copy() for r in ROBOTS}
