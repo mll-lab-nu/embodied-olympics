@@ -38,6 +38,8 @@ FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 BOUNCE = {"ground": ("-20000 -114.19", "1.3 1.3 0.005 0.007 0.007"), "fence": ("-20000 -108", "0.4 0.4 0.005 0 0"),
           "net": ("-5000 -136", "0.8 0.8 0.01 0 0")}
 GRASS = "0.24 0.5 0.24 1"                         # the ground's colour without the looks
+FAR = (F.FENCE + 35.0) / 30.0                     # the far clip plane (x the extent, 30 m): 35 m past the fence (the
+                                                  # hill, the scoreboard, the towers beyond it: 60 m at a 25 m fence)
 
 
 def fence() -> str:
@@ -64,7 +66,7 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{H}" integrator="implicitfast"/>
   <visual><global offwidth="1280" offheight="720"/><headlight ambient="0.45 0.45 0.45" diffuse="0.35 0.35 0.35"/>
-    <map znear="0.002" zfar="2"/><quality shadowsize="0" offsamples="0"/></visual>
+    <map znear="0.002" zfar="{FAR:.3f}"/><quality shadowsize="0" offsamples="0"/></visual>
   <statistic extent="30"/>
   <default/>
   <asset>{scenery.assets() if looks else ""}</asset>

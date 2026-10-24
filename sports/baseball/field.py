@@ -24,9 +24,10 @@ RUBBER = (0.61, 0.15)                           # m: the pitcher's plate, wide x
 PLATE_W = 0.432                                 # m: home plate's front edge (OBR 2.02: 17 in)
 PLATE_FRONT = 0.431                             # m: the apex to the front edge (8.5 in + the 12 in sides' run)
 BAG = 0.381                                     # m: a base's side (OBR 2.03: 15 in)
-FENCE = 25.0                                    # m: the outfield fence's radius from the apex (a G1's batted ball
-                                                # leaves at about 20 m/s and carries about 25 m: a start, to be tuned
-                                                # to Little League's share of home runs, D1)
+FENCE = round(200 * 0.3048 * SCALE, 1)          # m: the outfield fence's radius from the apex, 33.3 (D1: Little
+                                                # League's recommended 200 ft for the Major Division and below, x
+                                                # SCALE; the platform's swings send a squared-up ball off at a median
+                                                # 16.4 m/s, so the fence is the field's, not 25 m)
 FENCE_H = 1.0                                   # m: its height
 BACKSTOP = -5.0                                 # m: the backstop net's x (Little League about 25 ft; x 0.656, the
                                                 # first 12 m diamond's scale, kept: the catcher's room for a loose ball)

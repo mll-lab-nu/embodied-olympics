@@ -25,6 +25,9 @@ def _batter():
 
 def test_blend_carries_legs_only_when_a_swing_has_them():
     grid = copy.deepcopy(batting.GRID)
+    for row in grid:                                     # the stored swings move the legs: held ones first
+        for s in row:
+            s.pop("legs", None)
     rows, legs, t = batting.blended(0.53, 0.0, grid)
     assert legs is None and np.allclose(rows, batting.blend(0.53, 0.0, grid)[0]) and t > 0
     s = grid[1][1]
