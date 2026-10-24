@@ -31,9 +31,10 @@ LEVELS = {   # seed: the level's default instance; MATCH_SEED (env) selects anot
     3: {"seed": 7303, "speed": 0.004, "angle_deg": 0.03, "guards": True, "lookahead": True,      # curling-3
         "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
-    # cancelled (it reads the draw before it throws: Match._throw)
+    # cancelled (it reads the draw before it throws: Match._throw); curling_g1-9 (10-23): it reads the player's issued
+    # commands (Match.player_shots) and answers its candidates only with the shots the player has thrown
     4: {"seed": 7404, "speed": 0.004, "angle_deg": 0.03, "guards": True, "boss": True, "cancels_noise": True,
-        "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+        "reads_commands": True, "speed_margin": 0.2, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
 class ScriptedTeam:

@@ -654,9 +654,26 @@ class Match:
 
     def context(self) -> dict:
         """The scripted team's view of the coming throw: its lead d, the end, whether it has the hammer, the throw's
-        index k in the end, its stones left (left_me) and the player's (left_opp; 0 once the player forfeited)."""
-        return {"d": self.score[1] - self.score[0], "end": self.end, "hammer": int(self.hammer == 1), "k": self.k,
-                "left_me": self.stones_left(1), "left_opp": 0 if self.forfeit else self.stones_left(0)}
+        index k in the end, its stones left (left_me) and the player's (left_opp; 0 once the player forfeited); for a
+        level that reads the player's commands (the BOSS), also player_shots."""
+        ctx = {"d": self.score[1] - self.score[0], "end": self.end, "hammer": int(self.hammer == 1), "k": self.k,
+               "left_me": self.stones_left(1), "left_opp": 0 if self.forfeit else self.stones_left(0)}
+        if self.L.get("reads_commands"):
+            ctx["player_shots"] = self.player_shots()
+        return ctx
+
+    def player_shots(self) -> list[tuple[float, str | None]]:
+        """The BOSS's read of the player's commands (D11; the user 10-22: the commands the player has issued), before
+        it plans each throw: every throw command of the player in this match (Match.decisions, all ends) replayed once
+        by the world's delivery without the execution scatter (the release the command makes; never the scatter drawn
+        for it) on the true ice, as (speed m/s, spin: "ccw", "cw" or None); delivery faults are left out. The player's
+        next command is not issued yet when the BOSS throws (turn protocol). Cached per command."""
+        cache = self.__dict__.setdefault("_shot_reads", [])
+        cmds = [d["cmd"] for d in self.decisions if d["type"] == "throw"]
+        for cmd in cmds[len(cache):]:
+            rel = self.deliver(0, cmd, (0.0, 0.0), None)
+            cache.append(None if rel.get("fault") else (float(rel["speed"]), rel.get("spin")))
+        return [s for s in cache if s is not None]
 
     def opponent_throw(self) -> dict:
         if self.opponent is None:
