@@ -1,16 +1,16 @@
 {
  "expect": {
-  "state_sha": "dcbf0a57428dfff0797bfd9279ce7c7139e907ed06b3e1481aaf77c01506efe8",
+  "state_sha": "c36593afff6b29d50f55c22cf4517010c2efcbb5130592c9e804e95977a0eb97",
   "scores": {
-   "A": 4,
-   "opponent": 0
+   "A": 3,
+   "opponent": 3
   },
-  "winner": "A",
-  "k": 73700
+  "winner": "opponent",
+  "k": 66568
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)",
  "re_recorded": {
-  "why": "world soccer-rc-4 (sport revision soccer-rc-5): the allowance for time lost after a global game stuck (HSL Law 7.6; 77 s a call, the period runs on by the total rounded up to whole minutes); this match has global game stucks, so its periods run longer (k 64700 -> 73700)",
+  "why": "world soccer-rc-4 (sport revision soccer-rc-5): local game stuck counts its 10 s only while a robot is within 0.5 m of the still ball, and a ball still for 30 s of play is dropped: the local-stuck calls of this match change, 4:0 -> 3:3, L1 on the shoot-out",
   "previous": {
    "expect": {
     "state_sha": "a039aee46e0d9229077688686997665f31def5af97c1393cbcc60d2f5ff9c885",

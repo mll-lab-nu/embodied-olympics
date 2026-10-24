@@ -888,14 +888,21 @@ class Soccer:
                                      "(the HSL GameController autoreferee's)",
                         "local_game_stuck": {"ball_moved_at_most_m": S.LOCAL_STUCK_M, "for_s": S.LOCAL_STUCK_S,
                                              "robot_within_m": S.LOCAL_STUCK_NEAR_M,
+                                             "counted": "the for_s are counted only while a robot is within "
+                                                        "robot_within_m of the still ball; nobody there for more than "
+                                                        "%g s and they start again; the ball stays where it is"
+                                                        % S.LOCAL_STUCK_GAP_S,
                                              "then": "the robot nearest the ball (of those within) gets a removal "
                                                      "penalty that does not count towards the increments"},
                         "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
                                               "then": "dropped ball",
-                                              "time_added": "HSL Law 7.6 allowance for time lost: each call adds "
-                                                            "%g s (the %g s nobody played the ball, the dropped "
-                                                            "ball's ready and set) to the period's time lost; the "
-                                                            "period runs on by that total rounded up to whole "
+                                              "also": "a ball that has not moved %g m in %g s of play, whoever is "
+                                                      "near it (stoppage why: ball still)"
+                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S),
+                                              "time_added": "HSL Law 7.6 allowance for time lost: each call (either "
+                                                            "kind) adds %g s (the %g s nobody played the ball, the "
+                                                            "dropped ball's ready and set) to the period's time lost; "
+                                                            "the period runs on by that total rounded up to whole "
                                                             "minutes, at most %g s a period, from the call (referee "
                                                             "added_s)" % (S.GLOBAL_STUCK_S + S.READY_S + S.SET_S,
                                                                           S.GLOBAL_STUCK_S, S.ALLOWANCE_MAX_S)},

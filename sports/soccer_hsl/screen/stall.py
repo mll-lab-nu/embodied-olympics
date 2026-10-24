@@ -1,8 +1,8 @@
-"""Screening (docs/screening/soccer_hsl.md "soccer-rc-5"): does stalling pay off for a leading team? Team A = the truth
-reference, optionally with a stall-when-leading wrapper (a model's tactic in match ADHOC-20261023T202822-eeb89a: when
-ahead, every robot keeps about STALL_R m goal-side of a still ball and plays normally only while the ball moves;
---stall-mode half: only with the ball in the opponents' half); team B = a level. World level, no cameras drawn, as
-screen/ladder.py. Prints one JSON line.
+"""Screening (docs/screening/soccer_hsl.md "soccer-rc-5"): local game stuck removals, the longest still ball and
+stalling when ahead. Team A = the truth reference, optionally with a stall-when-leading wrapper (a model's tactic in
+match ADHOC-20261023T202822-eeb89a: when ahead, every robot keeps about STALL_R m goal-side of a still ball and plays
+normally only while the ball moves; --stall-mode half: only with the ball in the opponents' half); team B = a level.
+World level, no cameras drawn, as screen/ladder.py. Prints one JSON line.
 
     python3 screen/stall.py --b 1 --seed 201 --first A [--stall [--stall-mode half]] --out OUT.json
 Run in the simulator image from the sport directory (PYTHONPATH=.:<repo>).
@@ -99,6 +99,7 @@ def main():
     w = S.World(seed=a.seed, first_kickoff=a.first, scripted={"A": lv(a.a), "B": lv(a.b)})
     acc = dict(lead_s=0.0, lead_far_s=0.0, far_s=0.0)        # play time A leads; of it nobody within 1 m (edge)
     stucks = []
+    still = dict(anchor=None, k=0, max_s=0.0)                # the longest the ball stayed within 0.1 m in play
     while not w.done:
         if w.stopped:
             w.resume()
@@ -107,6 +108,14 @@ def main():
         w.advance()
         if w.state == "play":
             b = w.ball_xy()
+            if still["anchor"] is None or float(np.hypot(*(b - still["anchor"]))) > 0.1:
+                still["anchor"], still["k"] = b.copy(), 0
+            else:
+                still["k"] += 1
+                still["max_s"] = max(still["max_s"], still["k"] * S.CONTROL_DT)
+        else:
+            still["anchor"] = None
+        if w.state == "play":
             far = all(float(np.hypot(*(w.rob[r].xy(w.d) - b))) - S.ROBOT_R > S.GLOBAL_STUCK_NEAR_M
                       for r in S.ROBOTS if not w.on_bench(r))
             lead = w.score["A"] > w.score["B"]
@@ -129,6 +138,9 @@ def main():
                dropped_events=sum(1 for e in w.events if e.get("ev") == "stoppage" and e.get("kind") == "global_game_stuck"),
                added=sum(e["added_s"] - prev for e, prev in _added(w.events)), acc={k: round(v, 1) for k, v in acc.items()},
                penalties={t: sum(int(v.get("penalties", 0)) for r, v in w.stats.items() if r[0] == t) for t in "AB"},
+               local_stuck={t: sum(1 for e in w.events if e.get("ev") == "penalty" and e.get("why") == "local game stuck"
+                                   and e["robot"][0] == t) for t in "AB"},
+               still_max_s=round(still["max_s"], 1),
                wall_s=round(time.time() - t0, 1))
     with open(a.out, "w") as f:
         json.dump(res, f, default=str)
