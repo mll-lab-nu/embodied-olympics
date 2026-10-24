@@ -9,7 +9,7 @@ The winner: the rack is won by potting the 8 legally in the called pocket after 
 - Play: you move on your turn; your chess clock (45 minutes) runs only on your turn. Nothing moves while you think.
 - Reviews: after each of your actions, think about why it went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). Play goes on when it is recorded, and your clock runs until then.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.

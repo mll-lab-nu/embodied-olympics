@@ -513,7 +513,8 @@ exec "$@"
 class Controller(unittest.TestCase):
     """jobctl.py with stand-in steps (shell scripts, no containers)."""
 
-    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False):
+    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False,
+                  world_loop: str = 'exec sleep 300\n'):
         self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
         r = self.d / "R"
         (r / "ctl").mkdir(parents=True)
@@ -526,8 +527,7 @@ class Controller(unittest.TestCase):
         py = sys.executable
         (r / "steps" / "world.sh").write_text(
             f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_world.json"\n'
-            'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n'
-            'exec sleep 300\n')
+            'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n' + world_loop)
         (r / "steps" / "seat_A.sh").write_text(
             f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_seat_A.json"\n'
             'touch "$EO_R/logs/seat/ready"\nexec sleep 300\n')
@@ -621,6 +621,120 @@ class Controller(unittest.TestCase):
         self.assertFalse((self.d / "srun.log").exists())                 # no srun locally
         self.cmd("stop")
         self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+
+# a world that runs: its Host rewrites final.json five times a second (elapsed_s and the step count grow)
+BEATING_WORLD = r"""i=0
+while [ $i -lt 600 ]; do
+  i=$((i+1))
+  printf '{"phase": "running", "elapsed_s": %s, "steps": %s, "t0": {"epoch": 1.0, "arrivals": {"A": 1}}}' "$i" "$i" \
+    > "$EO_R/world_data/final.tmp" && mv -f "$EO_R/world_data/final.tmp" "$EO_R/world_data/final.json"
+  sleep 0.2
+done
+"""
+
+# a stand-in for ssh: while $FAKE_SSH_DOWN exists it fails like an sshd that resets new connections; otherwise it runs
+# the command here (`-O exit`, closing a master connection, does nothing)
+FAKE_SSH = r"""#!/bin/bash
+for a in "$@"; do [ "$a" = "-O" ] && exit 0; done
+if [ -e "$FAKE_SSH_DOWN" ]; then
+  echo "kex_exchange_identification: Connection reset by peer" >&2; exit 255
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in -o) shift 2;; --) shift; break;; *) shift;; esac
+done
+exec bash -c "$1"
+"""
+
+
+class RemoteLink(unittest.TestCase):
+    """The submit side reached over ssh loses its link to the match (the login node's sshd resets connections) while
+    the world runs on: the job controller judges the Host's beat on the node (summary heartbeat), the backend's
+    live_metrics raises TransportFault and records the outage, the monitor never takes it for a stalled world; a world
+    that does stall while the link is down is still caught, from the node's own record, once the link is back."""
+
+    def setUp(self):
+        from unittest import mock
+        from framework.run import monitor
+        self.setup_run("local", world_loop=BEATING_WORLD)
+        b = self.d / "bin"
+        (b / "ssh").write_text(FAKE_SSH)
+        (b / "ssh").chmod(0o755)
+        self.down = self.d / "ssh_down"
+        self.patches = [mock.patch.dict(os.environ, {"PATH": f"{b}:{os.environ['PATH']}",
+                                                     "FAKE_SSH_DOWN": str(self.down)}),
+                        mock.patch.object(site_mod, "time", SimpleNamespace(time=time.time, sleep=lambda s: None)),
+                        #                                       (Transport's retry back-off: none here)
+                        mock.patch.object(monitor, "LINK_BACKOFF_MAX_S", 0.2),
+                        mock.patch.object(monitor, "FORCE_END_S", 0.5)]
+        for x in self.patches:
+            x.start()
+        self.be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local", ssh="submit-host",
+                                                         workdir=str(self.d)), log=lambda *a: None)
+        self.h = ab.ApptainerHandle(SimpleNamespace(entries={}), base.EventLog(self.d / "events.jsonl"),
+                                    str(self.r))
+        self.assertTrue(wait_for(lambda: ((self.summary().get("heartbeat") or {}).get("host_s") is not None)))
+
+    setup_run, summary, events, cmd = Controller.setup_run, Controller.summary, Controller.events, Controller.cmd
+
+    def tearDown(self):
+        for x in reversed(self.patches):
+            x.stop()
+        self.cmd("stop")                          # the controller stops its steps (each in its own session)
+        wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60)
+        Controller.tearDown(self)
+
+    def monitor(self, limit):
+        from framework.run import monitor
+        return monitor.Monitor(self.be, self.h, {"protocol": "realtime", "integrity": {"abort": "at_breach"},
+                                                 "timing": {"heartbeat": {"max_stall_s": limit}}},
+                               lambda *a: None, poll_s=0.1).start()
+
+    def evs(self):
+        return [e["ev"] for e in self.h.events.rows]
+
+    def test_live_metrics_and_the_lost_link(self):
+        got = self.be.live_metrics(self.h)
+        node = got["heartbeat"]["node"]
+        self.assertLess(node["host_s"], 3.0)
+        self.assertIsInstance(node["t"], float)
+        self.down.touch()
+        time.sleep(1.1)                           # past the summary's 1 s cache
+        with self.assertRaises(base.TransportFault):
+            self.be.live_metrics(self.h)
+        self.assertEqual(self.evs().count("platform_link_lost"), 1)
+        self.assertEqual(self.be.sched.state("1"), "UNKNOWN")   # the job's state unknown, not DONE
+        self.down.unlink()
+        self.assertIn("heartbeat", self.be.live_metrics(self.h))
+        self.assertIn("platform_link_restored", self.evs())
+
+    def test_a_long_outage_while_the_world_runs_is_no_stall(self):
+        mon = self.monitor(1.5)
+        time.sleep(0.6)
+        self.down.touch()
+        time.sleep(4.0)                           # no reading for more than twice max_stall_s
+        self.assertIsNone(mon.fired)
+        self.down.unlink()
+        time.sleep(1.5)
+        mon.stop()
+        self.assertIsNone(mon.fired)
+        self.assertGreater(mon.link["failures"], 2)
+        self.assertEqual(mon.link["outages"], 1)
+        self.assertNotIn("integrity_breach", self.evs())
+
+    def test_a_world_stalled_during_the_outage_is_caught_from_the_node(self):
+        mon = self.monitor(1.5)
+        time.sleep(0.6)
+        self.down.touch()
+        self.cmd("stall_world:3")                 # SIGSTOP to the world's step for 3 s, then SIGCONT
+        self.assertTrue(wait_for(lambda: any(e["ev"] == "world_resumed" for e in self.events()), 15))
+        self.assertIsNone(mon.fired)               # the monitor saw nothing (no reading)
+        self.down.unlink()
+        self.assertTrue(wait_for(lambda: mon.fired, 10))
+        mon.stop()
+        self.assertEqual((mon.fired["where"], mon.fired["judged"]), ("world_stall", "node"))
+        self.assertGreaterEqual(mon.fired["value"], 2.0)
+        self.assertIn("integrity_breach", self.evs())
 
 
 class Helpers(unittest.TestCase):

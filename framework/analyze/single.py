@@ -6,6 +6,7 @@ import json
 import re
 import statistics
 from collections import Counter
+from pathlib import Path
 from itertools import permutations
 
 from framework.judge import review as review_diag
@@ -471,6 +472,35 @@ def _deploys(d: RunData, seat, clock: _Clock, dt, seq_view):
                                   if switches and switches[-1]["ts"] is not None and unit_ts else None)}
 
 
+def _controllers(d: RunData, seat, clock: _Clock) -> dict | None:
+    """The seat's controller snapshots (<run>/controllers/<seat>/index.jsonl, framework/ckpt), when the Run has them:
+    a controller version is its program files + the config / data files it reads + its weights, so a match where the
+    agent only edits a file its program reads (a plan, a gains table) changes versions the deploy rows do not see."""
+    f = Path(d.path) / "controllers" / seat / "index.jsonl"
+    if not f.is_file():
+        return None
+    rows = []
+    for line in f.read_text().splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    if not rows:
+        return None
+    live = [r for r in rows if clock.phase(r.get("t")) in ("match", "review")]
+
+    def n(rs, k):
+        return sum(1 for r in rs if (r.get("changed") or {}).get(k))
+    key = lambda r: r.get("controller_sha") or r.get("digest")  # noqa: E731
+    return {"snapshots": len(rows), "versions": len({key(r) for r in rows}),
+            "versions_in_match": len({key(r) for r in live} - {key(r) for r in rows if r not in live}),
+            "program_changes": n(rows, "program"), "config_changes": n(rows, "config"),
+            "weights_changes": n(rows, "weights"),
+            "in_match": {"program": n(live, "program"), "config": n(live, "config"), "weights": n(live, "weights"),
+                         "config_only": sum(1 for r in live if (r.get("changed") or {}).get("config")
+                                            and not (r.get("changed") or {}).get("program"))}}
+
+
 def _early(x, sim_end, match_len) -> bool:
     """In the first quarter of the match: by world time when the World records it, else by wall time."""
     if sim_end and x.get("sim_t") is not None:
@@ -688,6 +718,7 @@ def analyze(d: RunData) -> dict:
     for s in d.seats:
         view = _score_view(seq, s, clock) if seq and len({k for u in seq for k in u["scores"]}) <= 2 else None
         dep = _deploys(d, s, clock, dt, view)
+        dep["controllers"] = _controllers(d, s, clock)
         seats[s] = {"entry": d.entry(s), "result": _result(d, s, view), "score": view,
                     "programs": dep, "prep": _prep(d, s, clock, dep), "reviews": _reviews(d, s, clock, dep),
                     "losses": _losses(view) if view else None, "incidents": _incidents(d, s, sides),
