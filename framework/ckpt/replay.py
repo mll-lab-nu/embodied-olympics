@@ -5,8 +5,17 @@ A snapshot becomes a built-in Entry of kind `controller` (an eo-entry/1 record w
 and whose args pin the snapshot's digest): its seat gets /solution = a directory made from the snapshot
     files.tar     every stored file of the snapshot at its seat path (/app/output/..., $HOME/..., /tmp/...)
     launch.json   what to start: the entrant's controller.toml when the snapshot holds one (entry, cwd, env), else the
-                  program processes recorded at that snapshot (argv, cwd, the environment without secrets and without
-                  the platform's own variables), else at the newest earlier snapshot that has one
+                  program process of the seat's last deploy row (at or before the snapshot): the process that sent its
+                  acts (the row's `proc`: pid in the seat + start time) as a snapshot recorded it (argv, cwd, the
+                  environment without secrets and without the platform's own variables), else (no deploy row) the
+                  program processes recorded at that snapshot or the newest earlier one that has one. The harness's
+                  own processes (the harness itself: adapters.toml shell_markers; a script of its package copied into
+                  the seat, e.g. the model-request guard) are never started: a match ends with the program gone and only those left, so the last snapshot alone would
+                  restart the guard
+Which snapshot's files (the default, no --snapshot / --deploy): the last deploy row's snapshot, or the seat's last
+snapshot when the /app/output program files are still the deployed ones (the files changed after the deploy are only
+config / data / weights files, e.g. a plan.json the running program reads): launch.json `files` = final | deploy |
+snapshot says which was used, `changed_after_deploy` what changed.
     launch.py     opens the seat's session, starts the processes (in a session of their own), sends `start`, answers
                   each review ("a frozen controller", never changed), restarts a process that exits early (at most
                   RESTARTS times), records everything in /logs/agent/launch.jsonl
@@ -50,23 +59,137 @@ def _store(run_dir: Path) -> snap.Store:
     return snap.Store(root)
 
 
-def pick(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> int:
-    """The snapshot number: given, or the one a deploy row is linked to, or (neither) the seat's last snapshot."""
+def deploys_of(run_dir: Path, seat: str) -> list:
+    """The seat's deploy rows (controllers/deploys.json), by deploy_n, each with its program process `proc` (pid in the
+    seat, start time, argv; from the world's final.json when deploys.json does not carry it)."""
+    run_dir = Path(run_dir)
+    ds = [dict(d) for d in (canon.read_json(run_dir / "controllers" / "deploys.json", {}) or {}).get("deploys") or []
+          if isinstance(d, dict) and d.get("seat") == seat]
+    if any(not d.get("proc") for d in ds):
+        raw = {d.get("n"): d for d in (canon.read_json(run_dir / "world" / "final.json", {}) or {}).get("deploys")
+               or [] if isinstance(d, dict) and d.get("seat") == seat}
+        for d in ds:
+            pr = (raw.get(d.get("deploy_n")) or {}).get("proc")
+            if not d.get("proc") and isinstance(pr, dict):
+                d["proc"] = pr
+    return sorted(ds, key=lambda d: d.get("deploy_n") or 0)
+
+
+def _changed(seat_dir: Path, a: int, b: int) -> dict:
+    """The files that differ between snapshots a and b, by kind (program | config | weights | other): {kind: n} plus
+    up to 10 paths per kind under `paths`."""
+    ma, mb = link.manifest(seat_dir, a) or {}, link.manifest(seat_dir, b) or {}
+    fa, fb = ma.get("files") or {}, mb.get("files") or {}
+    cfg = set(ma.get("config_files") or []) | set(mb.get("config_files") or [])
+    kinds: dict = {}
+    for path in sorted(set(fa) | set(fb)):
+        va, vb = fa.get(path), fb.get(path)
+        if va and vb and va[0] == vb[0]:
+            continue
+        v = vb or va
+        kind = ("program" if snap.is_program(path) else "weights" if v[3] == "weights" else
+                "config" if path in cfg else "other")
+        kinds.setdefault(kind, []).append(path)
+    out = {k: len(v) for k, v in sorted(kinds.items())}
+    if kinds:
+        out["paths"] = {k: v[:10] for k, v in sorted(kinds.items())}
+    return out
+
+
+def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> dict:
+    """What a replay restores and starts: {n: the snapshot whose files are restored, files: final | deploy | snapshot,
+    deploy: the deploy row whose program process is started (None: none at or before n), deploy_snapshot,
+    changed_after_deploy}. snapshot: that snapshot, with the last deploy linked at or before it; deploy: that row and
+    its snapshot; neither: the final files when they hold a controller.toml (launch_of starts what it declares), else
+    the seat's last deploy row, with the final files when the /app/output program files are still the deployed ones
+    (only config / data / weights changed after it), else that deploy's snapshot."""
     ctl = Path(run_dir) / "controllers"
     rows = link.rows_of(ctl / seat)
     if not rows:
         raise FileNotFoundError(f"{run_dir}: no controller snapshots of seat {seat}")
+    by_n = {r["n"]: r for r in rows}
+    linked = [d for d in deploys_of(run_dir, seat) if d.get("snapshot") is not None and d["snapshot"] in by_n]
     if snapshot is not None:
-        if not any(r["n"] == snapshot for r in rows):
+        if snapshot not in by_n:
             raise KeyError(f"seat {seat} has no snapshot {snapshot} (1..{rows[-1]['n']})")
-        return int(snapshot)
+        before = [d for d in linked if d["snapshot"] <= snapshot]
+        return {"n": int(snapshot), "files": "snapshot", "deploy": before[-1] if before else None}
     if deploy is not None:
-        ds = (canon.read_json(ctl / "deploys.json", {}) or {}).get("deploys") or []
-        hit = next((d for d in ds if d.get("seat") == seat and d.get("deploy_n") == deploy), None)
-        if not hit or hit.get("snapshot") is None:
+        hit = next((d for d in linked if d.get("deploy_n") == deploy), None)
+        if hit is None:
             raise KeyError(f"seat {seat}: no snapshot linked to deploy {deploy}")
-        return int(hit["snapshot"])
-    return int(rows[-1]["n"])
+        return {"n": int(hit["snapshot"]), "files": "deploy", "deploy": hit, "deploy_snapshot": int(hit["snapshot"])}
+    last = rows[-1]
+    dec = link.declared(ctl / seat, _store(run_dir), link.manifest(ctl / seat, last["n"]) or {})
+    if not linked or (dec and dec.get("entry")):        # controller.toml in the final files: what it says, first
+        return {"n": int(last["n"]), "files": "final", "deploy": linked[-1] if linked else None}
+    d = linked[-1]
+    dn = int(d["snapshot"])
+    out = {"deploy": d, "deploy_snapshot": dn}
+    if dn != last["n"]:
+        out["changed_after_deploy"] = _changed(ctl / seat, dn, last["n"])
+    if by_n[dn].get("output_sha") == last.get("output_sha"):
+        return {**out, "n": int(last["n"]), "files": "final"}
+    return {**out, "n": dn, "files": "deploy"}
+
+
+def pick(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> int:
+    """The snapshot number whose files a replay restores (target())."""
+    return target(run_dir, seat, snapshot, deploy)["n"]
+
+
+def _helpers() -> tuple:
+    """The harnesses' own code a seat may run: the file names of the packages their adapters live in (players.toml
+    agent_import_path; a harness copies a helper of its package into the seat, e.g. its model-request guard), so the
+    core names none. () when the roster cannot be read."""
+    try:
+        from framework.run import entries  # noqa: PLC0415
+        repo = Path(__file__).resolve().parents[2]
+        names: set = set()
+        for p in entries.roster():
+            mod = str(p.get("agent_import_path") or "").split(":")[0]
+            if p.get("harness") in (None, "builtin") or "." not in mod:
+                continue
+            d = repo.joinpath(*mod.split(".")[:-1])
+            if d.is_dir():
+                names |= {f.name for f in d.glob("*.py") if f.name != "__init__.py"}
+        return tuple(sorted(names))
+    except Exception:  # noqa: BLE001
+        return ()
+
+
+def _is_helper(argv, helpers) -> bool:
+    """A harness helper: a script of the harnesses' packages (by file name) outside the entrant's /app/output."""
+    for a in list(argv or [])[1:]:
+        a = str(a)
+        if a.startswith("-") or a.startswith("/app/output/"):
+            continue
+        if a.rsplit("/", 1)[-1] in helpers:
+            return True
+    return False
+
+
+def _same_proc(p: dict, proc: dict) -> bool:
+    return p.get("nspid") == proc.get("pid") and (proc.get("start") is None or p.get("start") == proc["start"])
+
+
+def deploy_proc(seat_dir: Path, rows: list, d: dict, near: int | None = None) -> dict | None:
+    """A deploy row's program process as a snapshot recorded it ({argv, cwd, env, procs_from}): the process with the
+    row's pid in the seat and start time, in the snapshot nearest `near` (the row's linked snapshot) that ran it; else
+    the row's own argv (procs_from None: no cwd or environment recorded); None: the row names no process."""
+    proc = d.get("proc") or {}
+    if proc.get("pid") is not None:
+        near = near if near is not None else d.get("snapshot")
+        order = sorted((r for r in rows if any(_same_proc(p, proc) for p in r.get("procs") or [])),
+                       key=lambda r: (abs(r["n"] - near) if near is not None else 0, -r["n"]))
+        for r in order:
+            for p in (link.manifest(seat_dir, r["n"]) or {}).get("procs") or []:
+                if _same_proc(p, proc) and p.get("argv"):
+                    return {"argv": [str(a) for a in p["argv"]], "cwd": p.get("cwd"), "env": p.get("env") or {},
+                            "procs_from": r["n"]}
+    if proc.get("argv"):
+        return {"argv": [str(a) for a in proc["argv"]], "cwd": None, "env": {}, "procs_from": None}
+    return None
 
 
 def _harness_prefixes() -> tuple:
@@ -104,8 +227,8 @@ def _cwd_of(argv: list, files: list) -> str:
     return "/app/output"
 
 
-def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store) -> dict:
-    """What the replay starts (see the module text)."""
+def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store, tgt: dict | None = None) -> dict:
+    """What the replay starts (see the module text): source declared | deploy | recorded | none."""
     ctl = Path(run_dir) / "controllers" / seat
     man = link.manifest(ctl, n) or {}
     dec = link.declared(ctl, store, man)
@@ -114,9 +237,19 @@ def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store) -> dict:
         return {"source": "declared", "declared": dec, "snapshot": n,
                 "procs": [{"argv": [str(a) for a in argv], "cwd": dec.get("cwd") or "/app/output",
                            "env": dec.get("env") or {}}]}
+    helpers = _helpers()
+    files = sorted(man.get("files") or {})
+    rows = link.rows_of(ctl)
+    d = (tgt or {}).get("deploy")
+    if d:
+        rec = deploy_proc(ctl, rows, d)
+        if rec and not _is_helper(rec["argv"], helpers):
+            return {"source": "deploy", "snapshot": n, "deploy_n": d.get("deploy_n"), "procs_from": rec["procs_from"],
+                    "procs": [{"argv": rec["argv"], "cwd": rec.get("cwd") or _cwd_of(rec["argv"], files),
+                               "env": _clean_env(rec.get("env"))}]}
     for m in range(n, 0, -1):
         mm = man if m == n else (link.manifest(ctl, m) or {})
-        procs = [p for p in mm.get("procs") or [] if p.get("argv")]
+        procs = [p for p in mm.get("procs") or [] if p.get("argv") and not _is_helper(p["argv"], helpers)]
         if procs:
             procs.sort(key=lambda p: (p.get("start") or 0, p.get("pid") or 0))
             seen, out = set(), []
@@ -129,9 +262,9 @@ def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store) -> dict:
                     continue
                 seen.add(key)
                 out.append(p)
-            files = sorted((mm.get("files") or {}))
+            mfiles = sorted((mm.get("files") or {}))
             return {"source": "recorded", "snapshot": n, "procs_from": m,
-                    "procs": [{"argv": p["argv"], "cwd": p.get("cwd") or _cwd_of(p["argv"], files),
+                    "procs": [{"argv": p["argv"], "cwd": p.get("cwd") or _cwd_of(p["argv"], mfiles),
                                "env": _clean_env(p.get("env"))} for p in out]}
     return {"source": "none", "snapshot": n, "procs": []}
 
@@ -142,11 +275,18 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
     starts). The directory it names holds the manifest and launch.json; solution_dir() builds the rest."""
     from framework.run import entries  # noqa: PLC0415
     run_dir = Path(run_dir).resolve()
-    n = pick(run_dir, seat, snapshot, deploy)
+    tgt = target(run_dir, seat, snapshot, deploy)
+    n = tgt["n"]
     store = _store(run_dir)
     man = link.manifest(run_dir / "controllers" / seat, n)
-    launch = launch_of(run_dir, seat, n, store)
+    launch = launch_of(run_dir, seat, n, store, tgt)
     launch["missing"] = sorted(man.get("unstored") or {})
+    launch["files"] = tgt["files"]                  # final | deploy | snapshot: which snapshot's files are restored
+    for k in ("deploy_snapshot", "changed_after_deploy"):
+        if tgt.get(k) is not None:
+            launch[k] = tgt[k]
+    if tgt.get("deploy"):
+        launch.setdefault("deploy_n", tgt["deploy"].get("deploy_n"))
     rid = (canon.read_json(run_dir / "run.json", {}) or {}).get("run_id") or run_dir.name
     key = canon.digest({"manifest": man["digest"], "files": man["files"], "links": man.get("links"),
                         "launch": launch})
@@ -162,7 +302,9 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
     rec.update(entry_id=f"{name}@v1", entrant=name, display_name=f"controller {rid} {seat}#{n}")
     rec["harness"] = dict(rec["harness"], adapter={"ref": KIND, "digest": key},
                           args={"controller": {"dir": str(d), "run": rid, "seat": seat, "snapshot": n,
-                                               "digest": man["digest"], "launch": launch["source"]}})
+                                               "digest": man["digest"], "launch": launch["source"],
+                                               "files": launch["files"], "deploy": launch.get("deploy_n"),
+                                               "argv": [p["argv"] for p in launch["procs"]]}})
     src = Path(os.environ.get("EO_RUNS_DIR") or run_dir.parents[1]) / "_entry_src" / f"{name}.json"
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_text(json.dumps(rec, indent=1, sort_keys=True))
@@ -450,6 +592,8 @@ def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel
                 rows.append({"seed": int(s), "error": f"{type(e).__name__}: {e}"[:400]})
     res = {"schema": "eo-controller-replay/1", "run": str(run_dir), "seat": seat, "snapshot": n,
            "entry": ev.ref, "launch": ev.record["harness"]["args"]["controller"]["launch"],
+           "files": ev.record["harness"]["args"]["controller"].get("files"),
+           "deploy": ev.record["harness"]["args"]["controller"].get("deploy"),
            "settings": {k: v for k, v in kw.items() if k in ("vs", "level", "backend")}, "matches": rows,
            "pooled": pooled([r for r in rows if "error" not in r])}
     canon.write_json(out / "metrics.json", res)
@@ -473,7 +617,8 @@ def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYA
     except Exception as e:  # noqa: BLE001
         m = {"error": f"{type(e).__name__}: {e}"[:400]}
     ok, reason, why = playable_verdict(m, c["launch"], acts)
-    row = {"seat": seat, "snapshot": c["snapshot"], "digest": c["digest"], "launch": c["launch"], "seed": seed,
+    row = {"seat": seat, "snapshot": c["snapshot"], "digest": c["digest"], "launch": c["launch"],
+           "files": c.get("files"), "deploy": c.get("deploy"), "argv": c.get("argv"), "seed": seed,
            "playable": "yes" if ok else "no", "reason": reason, "acts_needed": acts, "task_release_changed": changed,
            "match": m, "why_not": why}
     ctl = run_dir / "controllers"
