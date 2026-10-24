@@ -1,27 +1,27 @@
 {
  "expect": {
-  "state_sha": "a039aee46e0d9229077688686997665f31def5af97c1393cbcc60d2f5ff9c885",
+  "state_sha": "dcbf0a57428dfff0797bfd9279ce7c7139e907ed06b3e1481aaf77c01506efe8",
   "scores": {
    "A": 4,
    "opponent": 0
   },
   "winner": "A",
-  "k": 64700
+  "k": 73700
  },
- "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-4, recorded with docker on host-1, pids/memory-limited)",
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)",
  "re_recorded": {
-  "why": "world soccer-rc-3 (sport revision soccer-rc-4): game stuck with the GameController autoreferee's numbers (0.1 m, 0.5 m from the robot's edge), Clear Ball and Untangling, and the scripted levels' coach.UNSTICK (level 1 is the opponent); the soccer-rc-3 commands no longer replay to the same match",
+  "why": "world soccer-rc-4 (sport revision soccer-rc-5): the allowance for time lost after a global game stuck (HSL Law 7.6; 77 s a call, the period runs on by the total rounded up to whole minutes); this match has global game stucks, so its periods run longer (k 64700 -> 73700)",
   "previous": {
    "expect": {
-    "state_sha": "eb5631c3ed78527c8cfdb0f535d7384bf59b3ed1dfb8788059300dd0f07fc696",
+    "state_sha": "a039aee46e0d9229077688686997665f31def5af97c1393cbcc60d2f5ff9c885",
     "scores": {
-     "A": 6,
-     "opponent": 1
+     "A": 4,
+     "opponent": 0
     },
     "winner": "A",
     "k": 64700
    },
-   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-3, recorded with docker on host-1, pids/memory-limited)"
+   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-4, recorded with docker on host-1, pids/memory-limited)"
   }
  }
 }

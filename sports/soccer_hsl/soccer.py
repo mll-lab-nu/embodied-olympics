@@ -67,7 +67,7 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-3"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-4"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
@@ -80,6 +80,14 @@ HALF_S = float(os.environ.get("SOCCER_HALF_S", "600"))   # HSL Law 7.2: two halv
 MERCY_DIFF = 10                             # HSL Law 7 mercy rule
 KICKOFF_FREE_S = 10.0                       # HSL Law 8.1: the ball is in play after 10 s at the latest
 BALL_STOP_EXT_S = 3.0                       # HSL Law 7 ball stop rule: a period runs on at most 3 s while the ball moves
+# HSL Law 7.6 Allowance for time lost ("wasting time", "any other cause"; the head referee's, "always expressed in whole
+# minutes", added "immediately after an incident" in exceptional circumstances): ours is automatic for global game stuck
+# (world soccer-rc-4, D4): each call adds the time nobody played the ball (GLOBAL_STUCK_S) and the dropped ball's ready
+# and set (READY_S + SET_S; the clock runs, Law 7.5) to the period's time lost; the period lasts HALF_S plus that total
+# rounded up to whole minutes, from the call on, at most ALLOWANCE_MAX_S a period (the match stays finite: sport.toml
+# [termination]). Without it a leading team gained the clock by keeping every robot off a still ball
+# (ADHOC-20261023T202822-eeb89a: 3 calls, about 3 x 77 s of the second half, E31)
+ALLOWANCE_ROUND_S, ALLOWANCE_MAX_S = 60.0, 300.0
 FALL_Z = 0.40                               # imu height below which a robot has fallen
 GETUP_S = 3.0                               # a fallen robot is stood up where it lies after 3 s
 PENALTY_S, PENALTY_INC_S = 45.0, 10.0       # HSL Law 12.2 standard removal penalty: 45 s + 10 s per counted team offense
@@ -581,6 +589,7 @@ class World:
         self.stuck_anchor = None
         self.stuck_k = 0
         self.global_k = 0
+        self.lost_s, self.added_s = 0.0, 0.0             # the period's time lost to global game stuck, the added time
         self.clear_k = {r: None for r in ROBOTS}         # step since the ball is stuck between a robot's legs
         self.tangle = {}                                 # (A robot, B robot) -> locked together since (Law 12.8)
         self.extension_k = 0
@@ -1560,6 +1569,7 @@ class World:
             self.stuck_anchor, self.stuck_k = bxy, 0
         self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
+            self._allow_time(self.global_k * CONTROL_DT + READY_S + SET_S)
             return self._stop("global_game_stuck", "dropped")
         self._period_end()
 
@@ -1650,9 +1660,19 @@ class World:
         mujoco.mj_forward(self.m, d)
         self.event("untangled", robots=[a, b])
 
+    def _allow_time(self, lost_s):
+        """HSL Law 7.6 Allowance for time lost (ALLOWANCE_ROUND_S): the period runs on by its time lost rounded up to
+        whole minutes, at most ALLOWANCE_MAX_S; told at once (event time_added, referee added_s)."""
+        self.lost_s += float(lost_s)
+        added = min(ALLOWANCE_MAX_S, ALLOWANCE_ROUND_S * math.ceil(round(self.lost_s / ALLOWANCE_ROUND_S, 6)))
+        if added != self.added_s:
+            self.added_s = added
+            self.event("time_added", added_s=added, lost_s=round(self.lost_s, 2), why="global game stuck")
+
     def _period_end(self):
-        """The period's end (ball stop rule: up to BALL_STOP_EXT_S while the ball rolls in play)."""
-        if self.clock() < HALF_S:
+        """The period's end: HALF_S plus the added time (Law 7.6, _allow_time); ball stop rule: up to BALL_STOP_EXT_S
+        while the ball rolls in play."""
+        if self.clock() < HALF_S + self.added_s:
             return
         if self.state not in ("ready", "set") and float(np.hypot(*self.ball_v())) > 0.2 and \
                 self.extension_k * CONTROL_DT < BALL_STOP_EXT_S:
@@ -1663,6 +1683,7 @@ class World:
             self.penalty[r] = None                          # removal and in-place penalties end with the half
             self.inplace[r] = None                          # (HSL Law 12.1, 12.2)
         self.pk = self.fk = self.ko = None
+        self.lost_s, self.added_s = 0.0, 0.0                # the allowance is per period (Law 7.6)
         if self.period == 1:
             self.kickoff_team = OTHER[self.first_kickoff]
             self._stop("half_time", "half")
@@ -2065,7 +2086,7 @@ class World:
         """What the game controller tells a team (its own frame)."""
         o = OTHER[team]
         out = dict(score=dict(us=self.score[team], them=self.score[o]), period=self.period,
-                   clock_s=round(self.clock(), 2), half_s=HALF_S, state=self.state,
+                   clock_s=round(self.clock(), 2), half_s=HALF_S, added_s=self.added_s, state=self.state,
                    kickoff=None if not self.ko else dict(ours=self.ko["team"] == team, ball_in_play=self.ko["in_play"]),
                    free_kick=None if not self.fk else dict(ours=self.fk["team"] == team, kind=self.fk["kind"],
                                                            ball_in_play=self.fk["in_play"]),

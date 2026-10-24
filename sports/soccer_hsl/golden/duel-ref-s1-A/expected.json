@@ -1,27 +1,27 @@
 {
  "expect": {
-  "state_sha": "90a764f2cfaeb1a2ff6d39fc9136de052e106082dfafa46885b61b13d93bdb1a",
+  "state_sha": "11530057472d9918387306c64dc24c86c62f680481c2454910a39013cc07046c",
   "scores": {
-   "A": 3,
-   "B": 3
+   "A": 4,
+   "B": 2
   },
-  "winner": "B",
-  "k": 67597
+  "winner": "A",
+  "k": 85700
  },
- "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-4, recorded with docker on host-1, pids/memory-limited)",
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)",
  "re_recorded": {
-  "why": "world soccer-rc-3 (sport revision soccer-rc-4): game stuck with the GameController autoreferee's numbers (0.1 m, 0.5 m from the robot's edge), Clear Ball and Untangling; the soccer-rc-3 commands no longer replay to the same match",
+  "why": "world soccer-rc-4 (sport revision soccer-rc-5): the allowance for time lost after a global game stuck (HSL Law 7.6; 77 s a call, the period runs on by the total rounded up to whole minutes, at most 5); this duel has 5 global game stucks (3 in the first half: +4 min, 2 in the second: +3 min) and A scored twice in the added time: 3:3 (B on the shoot-out) -> 4:2, k 67597 -> 85700",
   "previous": {
    "expect": {
-    "state_sha": "dce54a90d5bd99647939fa5a9d63dec422c3552e7640eef04d08922e83dda4a4",
+    "state_sha": "90a764f2cfaeb1a2ff6d39fc9136de052e106082dfafa46885b61b13d93bdb1a",
     "scores": {
      "A": 3,
-     "B": 5
+     "B": 3
     },
     "winner": "B",
-    "k": 64822
+    "k": 67597
    },
-   "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-3, recorded with docker on host-1, pids/memory-limited)"
+   "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-4, recorded with docker on host-1, pids/memory-limited)"
   }
  }
 }
