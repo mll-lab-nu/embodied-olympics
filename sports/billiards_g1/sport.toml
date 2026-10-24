@@ -108,7 +108,7 @@ affects_result = true
 [[deviations]]
 id = "D16"
 rule = "3.14"
-text = "the stroke has a time limit (the shot clock): a stroke that has not reached the cue ball 10 s after the robot starts from its stance, or a robot that falls, is a foul"
+text = "the stroke has a time limit (the shot clock): a stroke that has not reached the cue ball 10 s after the robot starts from its stance, or a robot that falls, is a foul. A fall is the G1 sports' common rule: the pelvis below 0.45 m, the trunk (torso_link) tilted more than 60 degrees from vertical, or weight borne where the rules allow none, more than 82 N (a quarter of the robot's weight) averaged over 0.1 s. Billiards allows: the feet on the floor; the left wrist (the hand bridge's mount), the bridge and the rest on the table; any part of the body leaning on a rail. Weight counts on any other part on the floor or on the cloth"
 affects_result = true
 [[deviations]]
 id = "D17"

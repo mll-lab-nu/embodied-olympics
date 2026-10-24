@@ -457,6 +457,29 @@ def test_exploit_shot_clock():
     assert rec["foul"].startswith("shot clock") and g.pos == pos and g.turn == 1, rec
 
 
+def test_fall_rule():
+    """D16's falls (the G1 sports' rule): weight counts on a robot part on the floor other than a foot, or on the cloth
+    other than the left wrist (the hand bridge's mount); a rail, the bridge and the rest are allowed; a trunk tilted
+    more than 60 degrees has fallen."""
+    W = stage.world("hand")
+    m, d = W.m, W.d
+
+    def geom(body):
+        b = m.body(body).id
+        return next(g for g in range(m.ngeom) if m.geom_bodyid[g] == b and (m.geom_contype[g] or m.geom_conaffinity[g]))
+    floor, bed, rail = (m.geom(n).id for n in ("floor", "table_bed", "rail_b"))
+    assert not W.bad[floor, geom("left_ankle_roll_link")] and W.bad[floor, geom("pelvis")]
+    assert not W.bad[bed, geom("left_wrist_yaw_link")] and W.bad[bed, geom("right_wrist_yaw_link")]
+    assert not W.bad[rail, geom("torso_link")] and not W.bad[bed, geom("bridge")] and W.bad[geom("pelvis"), floor]
+    W.place([-0.8, 1.0, 0.0], {})
+    W.borne[:] = 0.0
+    assert not W._fallen(0)
+    d.qpos[W.root + 2] = 1.0                                  # lifted clear of everything, then tilted 70 deg
+    d.qpos[W.root + 3:W.root + 7] = [math.cos(math.radians(35)), 0.0, math.sin(math.radians(35)), 0.0]
+    stage.mujoco.mj_forward(m, d)
+    assert W._fallen(1) and d.xmat[W.torso, 8] < stage.FALL_TILT_COS
+
+
 def test_exploit_unplayable_stroke_refused():
     """A stroke the robot cannot play is refused (HTTP 400) with the reason and changes nothing: a direction no stance
     reaches (towards the head rail from the kitchen: the robot would stand beyond the foot rail), a bridge that does

@@ -34,7 +34,8 @@ It returns
                  the dome centre's speed across the axis (pooltool ignores it)
     touched      [{"by", "ball", "t"}]: every first touch of a robot / cue / bridge part with a ball (the dome on the
                  cue ball excepted), by part name
-    fell         the pelvis dropped below FALL_Z (time) or None
+    fell         when the robot fell (D16: the pelvis below FALL_Z, the trunk tilted more than 60 deg, or more than
+                 FALL_N borne over FALL_S where no weight is allowed: World._fallen) or None
     refused      the arbiter's reason if it refused a plan ({"step", "why"}) or None
     replans      how many times the controller returned a plan
     loop_closed_s  when the hand bridge's finger closed over the cue (None: never, or the rest)
@@ -76,6 +77,8 @@ SUBSTEPS = BODY.substeps                         # 10 per 10 ms control step
 LL = BODY.decl["lowlevel"]
 MAX_ROWS = int(LL["max_rows"])
 FALL_Z = 0.45                                    # m: a pelvis lower than this has fallen (as sports/_kit/throwing)
+FALL_TILT_COS = 0.5                              # the trunk (torso_link) tilted more than 60 deg from vertical has fallen
+FALL_N, FALL_S = 82.0, 0.1                       # weight borne where D16 allows none (a quarter of the G1's), averaged
 READY_S = 3.0                                    # the robot settles in CARRY this long when a model is built
 
 # ---------------------------------------------------------------- the table (pooltool Table.default(): 7 ft)
@@ -520,6 +523,19 @@ class World:
         self.parts, self.gid = part, np.array(gid)
         self.rb = m.geom_rbound[self.gid].copy()
         self.table = [m.geom(n).id for n in ("table_bed", "rail_l", "rail_r", "rail_b", "rail_t")]
+        # D16's falls (the G1 sports' rule): weight on a robot part other than the feet on the floor, or other than the
+        # left wrist (the hand bridge's mount) on the cloth; the bridge and the rest are tools, a rail any part may lean on
+        names = [m.body(int(b)).name for b in m.geom_bodyid]
+        robot = m.body_rootid[m.geom_bodyid] == self.pelvis
+        feet = np.array([n.startswith(("left_ankle", "right_ankle")) for n in names])
+        wrist = np.array([n.startswith("left_wrist") for n in names])
+        bad = np.zeros((m.ngeom, m.ngeom), bool)
+        for env, allowed in ((m.geom("floor").id, feet), (m.geom("table_bed").id, wrist)):
+            bad[env] |= robot & ~allowed
+        self.bad = bad | bad.T
+        self.torso = m.body("torso_link").id
+        self.borne = np.zeros(int(round(FALL_S / DT)))     # the last FALL_S of weight borne, one row per physics step
+        self.f6 = np.zeros(6)
         self.loop = m.geom("bridge_loop").id if bridge == "hand" else None    # the closed bridge's finger
         self.bridge_id = m.body("bridge").id
         self.carry = carry(bridge)
@@ -628,6 +644,7 @@ class World:
             lead=10, controller=None) -> dict:
         m, d, arb = self.m, self.d, self.arb
         self.place(stance, pos, grip_m)
+        self.borne[:] = 0.0
         rows = np.atleast_2d(np.asarray(rows, float))
         n = len(rows)
         full = lambda v, dflt: None if v is None and dflt is None else \
@@ -697,7 +714,7 @@ class World:
                         return self._done(out, frames, bnames, bxyz)
                 if len(bnames):
                     self._touches(out, bnames, bxyz, seen, t)
-                if d.qpos[self.root + 2] < FALL_Z and out["fell"] is None:
+                if self._fallen(k * SUBSTEPS + j) and out["fell"] is None:
                     out["fell"] = round(t, 4)
             if record:
                 frames.append(d.qpos.copy())
@@ -711,6 +728,20 @@ class World:
             out["frames"] = frames
             out["ball_xyz"] = {b: [float(v) for v in x] for b, x in zip(bnames, bxyz)}
         return out
+
+    def _fallen(self, i: int) -> bool:
+        """D16's fall at physics step i: the pelvis below FALL_Z, the trunk tilted more than 60 deg, or more than FALL_N
+        borne where no weight is allowed (self.bad), averaged over the last FALL_S."""
+        m, d = self.m, self.d
+        f = 0.0
+        if d.ncon:
+            g = d.contact.geom
+            for c in np.nonzero(self.bad[g[:, 0], g[:, 1]])[0]:
+                mujoco.mj_contactForce(m, d, int(c), self.f6)
+                f += self.f6[0]
+        self.borne[i % len(self.borne)] = f
+        return bool(d.qpos[self.root + 2] < FALL_Z or d.xmat[self.torso, 8] < FALL_TILT_COS
+                    or self.borne.mean() > FALL_N)
 
     def _touches(self, out, bnames, bxyz, seen, t) -> None:
         """First touches of a robot / cue / bridge part with a ball (bounding spheres, then MuJoCo's distance)."""

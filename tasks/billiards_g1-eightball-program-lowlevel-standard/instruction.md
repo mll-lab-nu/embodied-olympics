@@ -32,7 +32,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - A foul on the break gives the other player ball in hand above the head string (no option to accept the table)
 - The 8 pocketed on the break is always spotted and the breaker continues if the break was legal (no re-break option)
 - A miscue is not simulated: a contact farther than 0.5 ball radii from the centre is played with the tip offset clipped to 0.5.
-- The stroke has a time limit (the shot clock): a stroke that has not reached the cue ball 10 s after the robot starts from its stance, or a robot that falls, is a foul.
+- A ball the robot, its cue or its bridge touches before the tip meets the cue ball is a foul and the touched ball stays where it was (the stroke stage does not move balls); the shot ends there.
 - Full rules and every deviation from the WPA Rules of Play, section 4 (8-Ball) with the general rules (section 1) and fouls (section 3): `game rules`.
 
 ## Not allowed
