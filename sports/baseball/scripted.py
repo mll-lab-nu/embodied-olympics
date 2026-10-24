@@ -501,6 +501,9 @@ class Team:
         for r in fallen:                                     # its commands lost: sent afresh once it is stood up
             for d in (self.moves, self.sent, self.busy, self.down, self.settling, self.scooped, self.handing):
                 d.pop(r, None)
+        held_by = ROLE_OF.get(holder[0]) if holder is not None else None
+        self.clear_paths(pos, [r for r in FIELD_ROLES if r not in busy | fallen | set(self.down) | set(self.quick) |
+                               {self.chaser, self.cover, held_by, "catcher"}])
         if holder is None:
             if self.thrown:                                  # our throw on its way: the coverer's glove to it
                 self.receive()
@@ -522,8 +525,10 @@ class Team:
             if (self.cover is None or self.cover == chaser or self.cover in fallen) and only is None:
                 self.cover = min((r for r in FIELD_ROLES if r not in (chaser, "catcher") and r not in fallen),
                                  key=lambda r: math.dist(pos[r], bag), default=None)
-            if self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
-                self.move(self.cover, bag, math.atan2(pos[chaser][1] - bag[1], pos[chaser][0] - bag[0]))
+            if self.cover in self.recv:
+                pass                                         # its catch's glove still coming back (receives)
+            elif self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
+                self.move(self.cover, *cover_spot(pos[chaser]))
             elif self.cover is not None:
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)
             if chaser is None or chaser in busy and chaser not in self.down:
@@ -646,10 +651,12 @@ class Team:
         if self.cover is None or self.cover in fallen or self.cover == role and math.dist(pos[role], bag) >= RUN_BAG:
             self.cover = min((r for r in FIELD_ROLES if r not in (role, "catcher") and r not in fallen),
                              key=lambda r: math.dist(pos[r], bag), default=role)    # none up: it runs it over
-        if role != self.cover and self.first_taken(bag, throw=True):
+        if role != self.cover and self.cover in self.recv:
+            pass                                             # its catch's glove still coming back (receives)
+        elif role != self.cover and self.first_taken(bag, throw=True):
             self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
         elif role != self.cover:
-            self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))   # on the bag now
+            self.move(self.cover, *cover_spot(pos[role]))   # on the bag now, facing the holder
         if math.dist(pos[role], bag) < RUN_BAG or role == self.cover:
             if math.dist(pos[role], bag) > ARRIVE:           # runs the ball to the bag; on it, stands still
                 self.move(role, bag, None)
@@ -672,7 +679,8 @@ class Team:
             if self.moves.get(role) is not None and self.moves[role][1] is None:
                 self.move(role, pos[role], W.team.heading(i))   # walking the ball in: within reach, it stops
             return                                           # about still (its turn done) for the throw
-        if math.dist(pos[self.cover], bag) > ARRIVE or math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
+        if math.dist(pos[self.cover], cover_spot(pos[role])[0]) > ARRIVE or \
+                math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
             return                                           # the coverer set on the bag first (gloving a throw
                                                              # as it walked, it fell)
         sp, el, az = throw
@@ -703,9 +711,11 @@ class Team:
         if math.hypot(*W.team.vel(i)) > THROW_STILL[0] or abs(W.team.turn_rate(i)) > THROW_STILL[1] or \
                 (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
             return
-        if math.dist(pos[self.cover], bag) > ARRIVE or math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
+        if math.dist(pos[self.cover], cover_spot(pos[role])[0]) > ARRIVE or \
+                math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
             return
-        qt, why = throwing.quick_throw(W.team, i, role, to, m.k, low=fielding.POCKET_STAND[0])   # caught standing
+        qt, why = throwing.quick_throw(W.team, i, role, to, m.k, low=fielding.POCKET_STAND[0],   # caught standing,
+                                       air=QUICK_AIR)                                           # chest high
         if qt is None:
             key = str(why).split(":")[0][:60]
             self.throws["not"][key] = self.throws["not"].get(key, 0) + 1
@@ -798,8 +808,8 @@ class Team:
         if self.cover is None or self.cover == role:
             self.cover = min((r for r in free if r not in (role, "catcher")), key=lambda r: math.dist(pos[r], bag),
                              default=None)
-        if self.cover is not None and br is not None and not self.first_taken(bag):
-            self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))
+        if self.cover is not None and br is not None and not self.first_taken(bag) and self.cover not in self.recv:
+            self.move(self.cover, *cover_spot(pos[role]))
         near = math.dist(pos[role], spot) < FLY_NEAR
         if not (near or t <= FLY_RECV_S):
             self.flying.pop(role, None)
@@ -855,6 +865,11 @@ class Team:
             if held and not rc.caught:
                 self.throws["caught" if role == self.cover else "fly_caught"] += 1
             stuck = h is not None and not held and m.k > late
+            if h is None and m.k > late and not rc.done and self.gone_by(i):
+                cmd = rc.gone(m.k)                       # missed (or no catch point chosen): its glove back, and
+                if cmd:                                  # the ball chased again (field)
+                    self.do(cmd)
+                self.thrown = False
             if rc.done or W.fallen(i) or stuck:
                 del self.recv[role]
                 if stuck and rc.held is not None:
@@ -866,6 +881,39 @@ class Team:
             cmd = rc.step(m.k, ball=self.ball() if seen else None, holding=held)
             if cmd:
                 self.do(cmd)
+
+    def gone_by(self, i) -> bool:
+        """Has the loose ball gone by robot i (GONE_M past its pelvis and going away, or still on the ground there)?"""
+        p, v, _ = self.ball()
+        d = np.asarray(p[:2], float) - np.asarray(self.m.W.team.pos(i), float)
+        if float(np.linalg.norm(v)) < GONE_STILL:
+            return p[2] < 0.15 and float(np.hypot(*d)) > fielding.POCKET_STAND[0]
+        return float(np.hypot(*d)) > GONE_M and float(d @ np.asarray(v[:2], float)) > 0.0
+
+    def clear_paths(self, pos, idle):
+        """Fielders with nothing to do (idle) out of the other side's runners' ways: one within CLEAR_M of the way from
+        a runner off its base to its next base, ahead of it, steps out square to that way to CLEAR_M + CLEAR_OUT, on
+        its own side (a fielder neither holding nor fielding the ball that impedes a runner obstructs it: OBR 6.01(h),
+        Definitions: Obstruction)."""
+        m = self.m
+        for r in m.game.runners():
+            if r["on_base"] or r["base"] >= rules.HOME or r["rid"] not in m.slots:
+                continue
+            a = np.asarray(self.runner_xy(m.slots[r["rid"]]), float)
+            b = np.asarray(F.base_xy(r["base"] + 1), float)
+            u = b - a
+            L = float(np.hypot(*u))
+            if L < 1e-6:
+                continue
+            u /= L
+            for role in idle:
+                q = np.asarray(pos[role], float) - a
+                t = float(q @ u)
+                off = float(u[0] * q[1] - u[1] * q[0])        # left of the way
+                if 0.0 < t <= L + CLEAR_M and abs(off) < CLEAR_M:
+                    side = 1.0 if off >= 0.0 else -1.0
+                    to = a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]])
+                    self.move(role, (float(to[0]), float(to[1])), None)
 
     def runner(self, role):
         """role's runner policy while it has the legs, or None."""
@@ -957,9 +1005,9 @@ class Team:
         return r["rid"], m.slots[r["rid"]]
 
     def bag_throw(self, frm) -> tuple:
-        """A throw to first from frm: the coverer's glove on the bag held out towards frm, the speed (throw_speed) and
-        the facing it throws from (tactics.throw_heading)."""
-        bag, _ = tactics.first_base_spots(self.geo)
+        """A throw to first from frm: the coverer's glove on the bag (cover_spot) held out towards frm, the speed
+        (throw_speed) and the facing it throws from (tactics.throw_heading)."""
+        bag = cover_spot(frm)[0]
         d = max(1e-6, math.dist(bag, frm))
         to = (bag[0] - CATCH_OUT * (bag[0] - frm[0]) / d, bag[1] - CATCH_OUT * (bag[1] - frm[1]) / d)
         speed = self.throw_speed(frm, to)
@@ -1151,6 +1199,23 @@ class Team:
                    **({"walker": "stand"} if fine else {})})
 
 
+def cover_spot(frm) -> tuple[tuple[float, float], float]:
+    """Where the coverer stands on first base facing a thrower (or the ball's holder) at frm: ((x, y), facing). Its
+    pelvis inside the bag's middle towards fair territory, so far that its foot on the foul side (FOOT_Y aside of the
+    pelvis: the more so the more its side is to the foul line) is COVER_FOOT inside the middle, on the bag's fair
+    (inner) half: its body as far off the foul half as a foot on the bag allows (the players' batter-runner runs to
+    the foul half, builtin_players.base_path; a coverer with its pelvis 0.1-0.15 m inside the middle and its side to
+    the line was run into: obstruction)."""
+    bx, by = F.base_xy(1)
+    x, y = bx, by
+    for _ in range(3):                                   # the facing from the spot, the spot from the facing
+        face = math.atan2(frm[1] - y, frm[0] - x)
+        across = abs(math.cos(face) - math.sin(face)) / math.sqrt(2)     # |the fair direction (1, 1)/sqrt 2 . left|
+        off = (COVER_FOOT + FOOT_Y * across) / math.sqrt(2)
+        x, y = bx + off, by + off
+    return (x, y), math.atan2(frm[1] - y, frm[0] - x)
+
+
 def facing_next(b: int) -> float:
     (x0, y0), (x1, y1) = F.base_xy(b), F.base_xy(b + 1)
     return math.atan2(y1 - y0, x1 - x0)
@@ -1229,6 +1294,19 @@ AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near it
 QUICK_REACH = 14.5                              # m: a holder this near the coverer's glove throws (quick_throw: one hop
                                                 # caught 90 % up to 14.5 m, R4's throw study), farther it runs it in
 QUICK_AFTER_S = 0.3                             # s: the thrower left alone this long after its release
+COVER_FOOT, FOOT_Y = 0.10, 0.13                 # m: the coverer's foul-side foot inside first base's middle (the bag's
+                                                # inner half: 0 to 0.19; the referee's touch reaches 0.25), the feet
+                                                # aside of the pelvis on the walker (measured 0.11-0.17)
+QUICK_AIR = (0.8, 1.25)                         # m: the quick throw in the air chosen for the coverer's chest (its
+                                                # receiver at first, runner legs: air 0.7-1.0 m caught 6 of 8, below
+                                                # 0.7 m 1 of 4: screen/receive.py; a throw at 0.3-0.5 m hit the turf)
+GONE_M, GONE_STILL = 1.0, 0.5                   # m, m/s: a throw this far past its receiver and going away (or still
+                                                # on the ground) has gone by: the receiver ends, the chase goes on
+CLEAR_M = 1.6                                   # m: a fielder with nothing to do this near a runner's way ahead of it
+                                                # steps out to CLEAR_M + CLEAR_OUT (the shortstop's station is 1 m
+                                                # beside the second-third path; the players' runner rounding second
+                                                # swung 0.6 m out and ran into it: obstruction, 6.01(h))
+CLEAR_OUT = 0.3                                 # m
 RECV_LATE_S = 0.5                               # s: a receiver ends if the ball is still in the thrower's hand this
                                                 # long past the throw's release (it never left)
 QUICK_ACROSS = 0.7                              # m: the coverer's glove meets the throw this near its pelvis

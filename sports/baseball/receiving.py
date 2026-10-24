@@ -793,17 +793,24 @@ class Receiver:
         if self.phase != "track":
             return None
         if self.goal is not None and k > self.goal["k_ball"] + round(0.3 / DT):
-            self.pending = None                           # it went by
-            if self.stance == "crouch":
-                self._phase("up", k)
-                return self._stand_up(k)
-            self._phase("back", k)
-            return self._back(k)
+            return self.gone(k)                           # it went by
         if tr is None or k - self.k_last < REPLAN or self.plant and self.held is None and self.legs == "falcon":
             return None                                   # FALCON's arm waits for its legs held (it would step; the
                                                           # runner's moves as it turns, its legs held once still)
         self.k_last = k
         return self.plan(k, tr)
+
+    def gone(self, k: int) -> dict | None:
+        """The ball gone by uncaught (its catch's time past, or the caller's judgement: no catch point was chosen):
+        the glove back (up first from a crouch), then done. The command, or None (not tracking)."""
+        if self.phase != "track" or self.done:
+            return None
+        self.pending = None
+        if self.stance == "crouch":
+            self._phase("up", k)
+            return self._stand_up(k)
+        self._phase("back", k)
+        return self._back(k)
 
     @staticmethod
     def _with_walk(cmd, walk):
