@@ -165,6 +165,12 @@ SWING = dict(speed_min=0.8, speed_max=4.0,  # nominal peak foot speed of the swi
              ready_v=0.06, ready_w=9.0, ready_max_s=1.0,   # the kick starts when the robot has stopped and the
              ball_still_v=0.15, cancel_late=True,          # ball rolls slower than 0.15 m/s; else called off at 1 s
              recover_s=0.6)                 # after the hand-back the policy steps in place this long
+# prototype in-walk kick (tactics study 10-24, screening only): SOCCER_KICK_PROTO = comma list of track, auto, quick
+# (step_kick.PARAMS track / auto_foot; quick: a shorter wind-up and retract)
+KICK_PROTO = {}
+for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "").split(",")):
+    KICK_PROTO.update({"track": dict(track=True), "auto": dict(auto_foot=True),
+                       "quick": dict(n_wind=5, n_retract=6)}[_f])
 # the in-walk kick (style "step", step_kick.py; soccer-2v2-8): aim limits as the swing kick's; the walking command
 # while it waits for the kicking foot's swing when the robot was not walking
 STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
@@ -1020,7 +1026,8 @@ class World:
                 v = list(cur["v"])
             else:
                 v = list(STEP["v_default"])
-            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot)
+            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot,
+                              params=KICK_PROTO or None)
             self.prog[name] = dict(type="kick", style="step", power=p, aim=aim, foot=foot, k0=self.k, kicker=kk, v=v)
             self.stats[name]["kicks"] += 1
         elif t == "kick":
@@ -1113,7 +1120,12 @@ class World:
         if p["type"] == "walk":
             return p["v"]
         if p["type"] == "kick" and p["style"] == "step":     # the in-walk kick: the policy walks on (and balances the
-            return p["v"] if p.get("recover_k") is None else (0.0, 0.0, 0.0)   # kick), then steps to a stop
+            if p.get("recover_k") is not None:               # kick), then steps to a stop
+                return (0.0, 0.0, 0.0)
+            kk = p["kicker"]
+            if kk.P.get("track") and kk.phase_name == "approach":   # prototype: the kick steers its approach
+                return kk.approach_cmd(self.d, self.ball_pos(), p["v"])
+            return p["v"]
         if p["type"] == "stand" or p["style"] == "swing":
             return (0.0, 0.0, 0.0)              # a swing kick: the legs are the kick's (the policy stands by)
         # the push: stand, run straight holding the heading until a foot is through the ball (at most run_max_factor x
