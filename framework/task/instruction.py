@@ -188,7 +188,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             control += "; send your robots' actions as one batch to have them take effect at the same step"
         control += ". Exact command formats: `game spec`."
         lead = act["reaction_delay_steps"] + act["layer_delay_steps"]
-        if tm["control_dt_s"] and tm["slowdown"]:          # core 0.4.4: an act's reply waits for its effect
+        if tm["control_dt_s"] and tm["slowdown"]:          # core 0.4.5: an act's reply waits for its effect
             wall = round((lead + 1) * tm["control_dt_s"] * tm["slowdown"], 3)
             control += (f" An act's reply comes once it has taken effect, up to {plural(lead + 1, 'control step')} "
                         f"({wall:g} s of wall time) after it arrives")
@@ -214,7 +214,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     lat = max([int(c.get("latency_steps") or 0) for c in cams] or [0])      # the latency the Host keeps (core 0.4.0)
     late = (f" The newest image reaches you {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
             "after it is taken." if realtime and lat and tm.get("control_dt_s") else "")
-    if late and tm.get("slowdown"):                       # core 0.4.4: an observation waits for that image
+    if late and tm.get("slowdown"):                       # core 0.4.5: an observation waits for that image
         late += (f" An `observe` call returns when its image is delivered (up to "
                  f"{round(lat * tm['control_dt_s'] * tm['slowdown'], 3):g} s of wall time); `game status` returns your "
                  "robot's state at once.")

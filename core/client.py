@@ -22,7 +22,7 @@ Acts (core 0.3.0): Seat.call("act", body) adds a request_id (core/acts.py) and, 
 reply, sends the act again with the same id (the service applies it at most once); Seat.act([act, ...]) sends a batch
 (one act per entity of the seat, all taking effect at the same control step).
 
-Act timing (core 0.4.4). In real time the reply to an act comes once the act has taken effect: at the control-step
+Act timing (core 0.4.5). In real time the reply to an act comes once the act has taken effect: at the control-step
 boundary e = r + D + L after its receipt step r (/spec action), i.e. after up to D + L + 1 control steps, at most
 (D + L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most once every
 D + L + 1 control steps (e.g. D = 3: every 4th step), and one that also waits for an image (an observation with
@@ -277,7 +277,7 @@ class Seat:
 
     def act(self, action, request_id: str | None = None, wait: bool = True):
         """One act (a dict) or a batch (a list of acts, each naming its entity). wait=True: the reply as call()
-        returns it, once the act took effect. wait=False (core 0.4.4): a concurrent.futures.Future of that reply,
+        returns it, once the act took effect. wait=False (core 0.4.5): a concurrent.futures.Future of that reply,
         returned at once (.request_id: the act's id); see the module text, Act timing."""
         body = {"acts": list(action)} if isinstance(action, list) else dict(action)
         body["request_id"] = request_id if request_id is not None else new_request_id()
