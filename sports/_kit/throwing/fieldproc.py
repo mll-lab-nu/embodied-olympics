@@ -5,7 +5,8 @@ resume that waits for the field's next trials stops the Host's heartbeat (live, 
 31 s on a loaded host, the Runner's limit is 30 s, the match void). Here they are thrown ahead, while the player's
 trial runs: when the player's trial begins (Ahead.prepare), the worker throws every scripted athlete's trial of the
 round and of the next one that the player's trial cannot change (field.Field.options: both ways of a level's athlete
-from BOLD_FROM on; a BOSS's rehearsals before it knows its target); when it has ended (Ahead.turn, from the field's
+from BOLD_FROM on; a BOSS's rehearsals before it knows its target), round by round, each round's options before
+what its picks may need more (field.Field.extend: a BOSS's further rehearsals); when it has ended (Ahead.turn, from the field's
 thread of Throws.later) the worker plays the field's turn (sport.field_turn, the same function as in the world's
 process) on those, picking each trial as the standings and the player's last trial say (field.Field.pick) and
 throwing only what it lacks. Same trials as thrown one by one in the world's process (each trial starts its world
@@ -100,9 +101,23 @@ def main():
 
     def throw(nx, i, behind, rival):
         rnd, bib = nx
-        r = fld.pick(F, opts.pop(nx, None) or options(rnd, bib), i, behind, winds[rnd - 1], jitters[bib][rnd - 1],
-                     rival)
-        return r
+        if nx in todo:
+            todo.remove(nx)
+        return fld.pick(F, opts.pop(nx, None) or options(rnd, bib), i, behind, winds[rnd - 1], jitters[bib][rnd - 1],
+                        rival)
+
+    def ahead():
+        """One step ahead in the first round asked ahead: a turn's options, else one more trial of a turn's (the
+        round is done when none is left)."""
+        rnd = todo[0][0]
+        turns = [t for t in todo if t[0] == rnd]
+        t = next((t for t in turns if t not in opts), None)
+        if t is not None:
+            options(*t)
+            return
+        if not any(fld.extend(F, opts[t], winds[rnd - 1], jitters[t[1]][rnd - 1]) for t in turns):
+            for t in turns:
+                todo.remove(t)
     jobs: queue.Queue = queue.Queue()
     todo: collections.deque = collections.deque()  # the turns asked ahead, not thrown yet
 
@@ -117,8 +132,8 @@ def main():
     while True:
         try:
             job = jobs.get(block=not todo)
-        except queue.Empty:                      # nothing new: throw the next turn asked ahead
-            options(*todo.popleft())
+        except queue.Empty:                      # nothing new: a step ahead
+            ahead()
             continue
         if job is None:
             return
