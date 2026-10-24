@@ -823,6 +823,32 @@ def test_catcher_plans_clear_of_the_swing(monkeypatch):
     assert not catching.clear_of_sweep(sid, knob[j] + 0.8 * (tip[j] - knob[j]))[0]
 
 
+def test_catcher_turns_its_waist_within_its_rate():
+    """The scripted catcher's catch moves (catching.py) at machine pitches over the zone and below it turn the waist's
+    yaw at most YAW_RATE (a faster turn in the crouch spun it on one foot and tipped it over), the glove there before
+    the ball (LEAD_S); a catch needing a faster turn is not planned."""
+    import catching
+    st = R.STANDS["catcher"]
+    bp, bq, q29 = np.array([*F.CATCHER[:2], st["z"]]), np.asarray(st["tilt"], float), np.r_[st["legs"], R.CATCHER_READY]
+    P, planned = catching.planner(), 0
+    for speed in b9.SPEEDS:
+        for y in (-F.ZONE_HALF, 0.0, F.ZONE_HALF):
+            for z in (F.ZONE_LO - 0.15, F.ZONE_LO, 0.5 * (F.ZONE_LO + F.ZONE_HI)):
+                v = b9.machine(speed, (y, z))
+                tr = catching.BL.track(np.asarray(b9.RELEASE, float), v, np.zeros(3), x_end=bp[0] - 0.2, h=0.002)
+                got = P.plan(tr, bp, bq, q29)
+                if got is None:
+                    continue
+                planned += 1
+                Q = catching.minjerk_rows(q29[catching.UPPER], got["q17"], got["T"])
+                yaw = np.r_[q29[12], Q[:, 0]]
+                assert np.abs(np.diff(yaw)).max() / catching.DT <= catching.YAW_RATE * 1.02
+                assert got["T"] <= got["t"] - catching.LEAD_S + 1e-9
+    assert planned >= 18
+    Q = catching.minjerk_rows([0.0], [1.4], catching.turn_s(1.4))          # the turn's peak at YAW_RATE
+    assert np.abs(np.diff(np.r_[0.0, Q[:, 0]])).max() / catching.DT <= catching.YAW_RATE * 1.02
+
+
 def test_placing_takes_no_steps(monkeypatch):
     """A pitch's placing (Match.reset) puts the held stances in their settled state (robots.SETTLED) without a world
     step (frozen-time steps stalled the real-time world 3-4.5 s at every pitch); every held stance has its entry."""

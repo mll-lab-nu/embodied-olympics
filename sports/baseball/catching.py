@@ -80,6 +80,11 @@ BLEND_RAD = 0.3                 # rad: a point's 8 voxels blended (trilinear) wh
                                 # their joints differs more; else the nearest voxel's
 HOLD_S, BACK_S = 0.15, 0.6      # s: after the catch the arm still (the ball settling), then back to the ready pose
 TO_CROUCH_S = 0.6               # s: the legs from the stance's to the platform's crouch's before the stand
+YAW_RATE = 3.0                  # rad/s: the waist's yaw turns at most this fast in the crouch (a minimum-jerk move's
+                                # peak: 1.875 x its turn / its time; the catch, bring_in, to_crouch): a low pitch's
+                                # catch turning it 0.35 -> -1.0 in 0.45 s (5-6 rad/s) unloaded the glove-side foot, spun
+                                # the crouch on the other (the pelvis 1.5-1.8 rad/s) and tipped it over backwards (4
+                                # falls in 5 matches); a catch that cannot turn in time is not tried
 # calibration (calibrate)
 SWEEP_AFTER = 0.1               # s: the swings' bat stored up to this after the contact
 SWEEP_GRID = 5                  # the swings blended on a SWEEP_GRID x SWEEP_GRID grid of the swings' targets
@@ -106,6 +111,11 @@ def _angle(a, b) -> float:
 def rot_z(yaw: float) -> np.ndarray:
     c, s = math.cos(yaw), math.sin(yaw)
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def turn_s(dyaw: float) -> float:
+    """The shortest minimum-jerk move (s) turning the waist's yaw by dyaw (rad) within YAW_RATE."""
+    return 1.875 * abs(float(dyaw)) / YAW_RATE
 
 
 def minjerk_rows(q0, q1, seconds: float) -> np.ndarray:
@@ -330,12 +340,16 @@ class Planner:
             if any(np.linalg.norm(P[j] - x) < TRIED_NEAR for x in tried):
                 continue
             tried.append(P[j])
-            T = min(max(MOVE_S[0], min(MOVE_S[1], 0.25 + cost[j])), t[j] - LEAD_S)
+            T0 = min(max(MOVE_S[0], min(MOVE_S[1], 0.25 + cost[j])), t[j] - LEAD_S)
             for f in np.argsort(np.abs(np.asarray(FACE_EL) - el[j]), kind="stable"):   # the nearest opening first
                 got = self.pose(L[j], int(f), P[j], face[j], bp, bq, q29)
                 if got is None:
                     continue
                 q, e, fe = got
+                T = max(T0, turn_s(q[12] - q29[12]))                  # the waist's turn within YAW_RATE
+                if T > t[j] - LEAD_S:
+                    self.why = "every reachable catch turns the waist too fast"
+                    continue
                 if swing is not None and not self.path_clear(q[UPPER], T, bp, bq, q29, *swing):
                     self.why = "every reachable catch crosses the swing"
                     continue
@@ -483,23 +497,26 @@ def catch(W, i: int = R.CATCHER, ball=None) -> tuple[dict | None, dict]:
 
 def bring_in(W, i: int = R.CATCHER) -> dict:
     """After the catch: robot i's arm still HOLD_S where its targets are, then back to the ready pose over BACK_S (the
-    glove in by the body, the stance's balance its own again): one plan of every group."""
+    glove in by the body, the stance's balance its own again; longer if its waist's yaw turns back faster than
+    YAW_RATE): one plan of every group."""
     arb = W.team.arbs[i]
     cur = arb.target()[UPPER]
     Q = np.vstack([np.repeat(cur[None], int(round(HOLD_S / DT)), axis=0),
-                   minjerk_rows(cur, R.CATCHER_READY, BACK_S)])
+                   minjerk_rows(cur, R.CATCHER_READY, max(BACK_S, turn_s(cur[0] - R.CATCHER_READY[0])))])
     return planner().command(arb, *base(W, i), Q)
 
 
 def to_crouch(W, i: int = R.CATCHER) -> dict:
     """Before the catcher stands up: robot i's legs from the stance's targets to the platform's crouch's
     (fielding.CROUCH_LEGS, the crouch the platform's stand rises from; from the catcher's deeper knees it fell
-    forwards) over TO_CROUCH_S, the upper body back to the ready arms meanwhile (an arm still out where a pitch went
-    by tipped it forwards onto its throwing hand): one plan of every group."""
+    forwards) over TO_CROUCH_S (longer if the waist's yaw turns back faster than YAW_RATE), the upper body back to
+    the ready arms meanwhile (an arm still out where a pitch went by tipped it forwards onto its throwing hand): one
+    plan of every group."""
     arb = W.team.arbs[i]
     q0 = arb.target()
-    L = fielding.ease(q0[:12], fielding.CROUCH_LEGS, TO_CROUCH_S)[1:]
-    U = fielding.ease(q0[UPPER], np.asarray(R.CATCHER_READY, float), TO_CROUCH_S)[1:]
+    s = max(TO_CROUCH_S, turn_s(q0[12] - R.CATCHER_READY[0]))
+    L = fielding.ease(q0[:12], fielding.CROUCH_LEGS, s)[1:]
+    U = fielding.ease(q0[UPPER], np.asarray(R.CATCHER_READY, float), s)[1:]
     return planner().command(arb, *base(W, i), U, legs=L)
 
 
