@@ -217,6 +217,8 @@ ENV: dict = {
     "PRACTICE_URL": Var("seat", "http://practice:8100", "the practice service"),
     "RO_AGENT_SHELLS": Var("seat", "", "the harness's own process names (players/adapters.toml shell_markers)"),
     "RO_PROGRAM_DIR": Var("seat", "/app/output", "the seat's program files (the deploy record's program sha)"),
+    "RO_PROGRAM_NAME": Var("seat", "", "set by `game program` for the program it starts: the program's name"),
+    "RO_PROGRAM_LAUNCH": Var("seat", "", "set by `game program` for the program it starts: its launch number"),
     "RO_SESSION_WAIT_S": Var("seat", "900", "ro_client --session: give up after this long"),
     "RO_SESSION_CONNECT_S": Var("seat", "300", "ro_client --session: wait this long for the service to answer"),
     "RO_PLAYER_SEED": Var("seat", "0", "a built-in player's seed (python -m core.client MODULE:FACTORY)"),
@@ -310,6 +312,14 @@ def process_default(name: str, value: str) -> None:
     os.environ.setdefault(name, value)
 
 
+def _launch(name, n):
+    """(name, n) of a program started by `game program` (core/client.py program_start), else None."""
+    try:
+        return (str(name)[:40], int(n)) if name and n else None
+    except ValueError:
+        return None
+
+
 def seat_settings(environ=None) -> dict:
     """The seat's client settings (core/client.py, core/game.py): the service, the seat, the practice service, the
     harness's shell markers, the program directory, the session waits, a built-in player's seed, the rules file."""
@@ -319,6 +329,7 @@ def seat_settings(environ=None) -> dict:
             "agent_shells": tuple(x.strip() for x in (setting("RO_AGENT_SHELLS", environ=e) or "").split(",")
                                   if x.strip()),
             "program_dir": setting("RO_PROGRAM_DIR", environ=e),
+            "program_launch": _launch(setting("RO_PROGRAM_NAME", environ=e), setting("RO_PROGRAM_LAUNCH", environ=e)),
             "session_wait_s": float(setting("RO_SESSION_WAIT_S", environ=e)),
             "session_connect_s": float(setting("RO_SESSION_CONNECT_S", environ=e)),
             "player_seed": int(setting("RO_PLAYER_SEED", environ=e)),

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90017e66dd9e2a4972e3b6700a58627615c36ded507fa91fc5fcaf8514d92613",
+   "digest": "sha256:5446bf2e71db8fa97da86852287d294c0e27e9cb147f9b26d3d2c13fbcbcda99",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.7"
+   "ref": "eo-host@0.4.8"
   },
   "judge": {
-   "digest": "sha256:28deb79d1a79ee0b2835eb7887a47d35129555dfb1285de12dc66022763b8f56",
+   "digest": "sha256:cb6af0cd1245b379b8788a4ea565ec6d9585eaa72696c8557065cdc9604f2416",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:680dad2dced9a77e67d677fef06944de427a07df8b3233e01fb261565fd92ec5",
+   "digest": "sha256:c42b87fe5003f59de1d919dbd660c5d312ce399e7f99a0750fadca47847da1e6",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.7"
+   "ref": "renderers@0.4.8"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:728ad7704149e3ff99c1f70f5a83f201dcfa885499f49567968e8902ad0806be",
+   "digest": "sha256:321b1a3de6611b0ba63b85f2ce7100b0ec365807b0a6dd8582662b536f887e3b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:39bf230666be57a1c48fdfce6929bbc06a4a4d333bbd54f7164a4d1b49498d53",
+  "digest": "sha256:5c007f1dab418025020e538cb54a955ab724d9694909fe70a7b55715633eee8e",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.7",
+  "core": "0.4.8",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

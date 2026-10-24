@@ -26,6 +26,18 @@
   game say "TEXT"            team formats: a message to your teammates (never shown to the other side)
   game team [SINCE]          team formats: your teammates' messages after seq SINCE (default 0); reading never
                              consumes them (observe / status show the recent ones and team_seq, the newest seq)
+Your programs (core 0.4.8; replace a program with these, never with `pkill -f`, which also matches your own shell):
+  game program start [OPTS] CMD      start CMD (one shell command line, or the words of one command) in a session of
+                                     its own (setsid): it keeps playing when your session ends; output appended to
+                                     /app/output/program.log (--log PATH); refused while the program still runs
+  game program restart [OPTS] CMD    replace it: stop the running program's process group (TERM, KILL after --grace
+                                     seconds, default 5; never your own shell), then start CMD as `start` does; --pid
+                                     PID also stops a program you started by hand
+  game program stop [OPTS]           stop it (--pid PID: that process's group instead)
+  game program status [--name NAME]  what runs (pid, command, launch number, log); every name without --name
+                                     OPTS: --name NAME (several programs side by side; default main), --log PATH,
+                                     --grace S, --pid PID. Every start is a launch (/app/output/.ro_program/
+                                     launches.jsonl); the match's deploy record names the launch of each act's program.
 Development world (tasks that have one: http://practice:8100/, GET / explains it; not scored):
   game practice new [SEED [OPPONENT]] | new BODY_JSON     open a practice world -> its id (BODY: seed, opponent,
                                                           scene, first)
@@ -193,7 +205,45 @@ def practice(a):
     sys.exit(__doc__)
 
 
+def program(a):
+    """game program ...: start, replace, stop your programs (core/client.py program_*)."""
+    if not a or a[0] not in ("start", "restart", "stop", "status"):
+        sys.exit(__doc__)
+    verb, rest, opts = a[0], a[1:], {}
+    while rest and rest[0] in ("--name", "--log", "--grace", "--pid") and len(rest) >= 2:
+        opts[rest[0][2:]] = rest[1]
+        rest = rest[2:]
+    if rest[:1] == ["--"]:
+        rest = rest[1:]
+    name = opts.get("name", "main")
+    grace = float(opts.get("grace", 5.0))
+    pid = int(opts["pid"]) if "pid" in opts else None
+    try:
+        if verb == "status":
+            if "name" in opts:
+                return ro_client.program_status(name)
+            d = ro_client._state_dir()
+            names = sorted(f[:-5] for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith(".json"))
+            return {"programs": [ro_client.program_status(n) for n in names]}
+        if verb == "stop":
+            if rest:
+                sys.exit("game program stop takes no command (options: --name NAME, --pid PID, --grace S)")
+            return ro_client.program_stop(name, pid=pid, grace_s=grace)
+        if not rest:
+            sys.exit(f"game program {verb}: the command to run is missing")
+        cmd = rest[0] if len(rest) == 1 else rest
+        if verb == "start":
+            return ro_client.program_start(cmd, name=name, log=opts.get("log"))
+        return ro_client.program_restart(cmd, name=name, log=opts.get("log"), grace_s=grace, pid=pid)
+    except (RuntimeError, ValueError, OSError) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def main(a):
+    if a[:1] == ["program"]:
+        o = program(a[1:])
+        print(json.dumps(o, indent=1))
+        sys.exit(1 if "error" in o or o.get("exited") is not None or o.get("stopped") is False else 0)
     if a[:1] == ["practice"]:
         return show(practice(a[1:]), "practice_")
     turn = call("spec").get("protocol", "").startswith("eai-standard-turn") if a[:1] == ["wait"] else None
