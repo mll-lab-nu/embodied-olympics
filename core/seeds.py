@@ -15,7 +15,20 @@ RO_SEED_INDEX); the players' containers never see them. In such a match the core
 episode header, final.json, replay_check.json and the broadcast log carry seed -1 and the commitment only
 (final.json seed_proof), the sport's own fields and the players' observations and /spec are scrubbed (scrub()), and
 the fresh-process replay takes the seed from the same environment and checks it against the commitment. The salt is
-never written either (with it, a six-digit seed would follow from its commitment by brute force). The verifier finds
+never written either (with it, a six-digit seed would follow from its commitment by brute force).
+
+World seed (core 0.4.4, seed_leak_audit 10-23): a hidden-seed match's world never plays the six-digit seed itself.
+The world's code is public (the seat's practice tree, /opt/practice), so a world built from the seed is an unsalted
+commitment of it: whatever the seat sees early (a gate, a serve, the wind) picks the one seed of 900 000 that draws
+it, in seconds, and with it everything the seed draws later. The sim service and the replay build the world from
+
+  world_seed(sport, seed, salt) = 2^62 + (the first 62 bits of sha256("ro-world-seed/1|<sport>|<seed>|<salt>"))
+
+an int64 in [2^62, 2^63): never a development, practice (1 000 000 + S) or six-digit seed, unknown without the salt
+(2^62 candidates), and an integer every numpy Generator / random.Random takes (np.random.RandomState and C ints take
+< 2^32: a sport folds it itself). Without a salt (development seeds, practice, golden replays) the world plays the
+seed as before. The commitment, the registration and the private set are unchanged: the world seed is a function of
+(seed, salt), never written, scrubbed like the seed. The verifier finds
 the commitment in the cell of the match's format and level (index()): hidden_seed, hidden_seed_index. The private set
 plus the index is the only record of the seed; after the season the set may be published and anyone can recompute
 set_sha256 from it.
@@ -37,10 +50,21 @@ HEX = re.compile(r"^[0-9a-f]{64}$")
 CELL = re.compile(r"^[a-z0-9][a-z0-9_-]*(/L\d+)?$")    # a format name of sport.toml, "/L<level>"
 KEEP = {"step", "k", "steps", "t_sim"}
 COMMITMENTS = "seed_commitments.json"  # sports/<sport>/<this>: the public part (public())
+WORLD = "ro-world-seed/1"              # the world seed of a hidden-seed match (world_seed)
+WORLD_BITS = 62                        # its secret bits; the seed is 2^62 + those bits (an int64 > every other seed)
 
 
 def commitment(sport: str, seed: int, salt: str) -> str:
     return hashlib.sha256(f"{SCHEMA}|{sport}|{int(seed)}|{salt}".encode()).hexdigest()
+
+
+def world_seed(sport: str, seed: int, salt: str = "") -> int:
+    """The seed the world of a match plays (core 0.4.4): the match seed itself without a salt; with the hidden seed's
+    salt, a keyed hash of both, in [2^62, 2^63) (module docstring, "World seed")."""
+    if not salt:
+        return int(seed)
+    h = hashlib.sha256(f"{WORLD}|{sport}|{int(seed)}|{salt}".encode()).digest()
+    return (1 << WORLD_BITS) | (int.from_bytes(h[:8], "big") >> (64 - WORLD_BITS))
 
 
 def set_sha256(sport: str, cells: dict) -> str:
@@ -152,10 +176,13 @@ def resolve(p: dict, cell: str, i: int, reg: dict | None = None) -> tuple[int, s
     return int(e["seed"]), str(e["salt"])
 
 
-def scrub(obj, seed: int, salt: str = ""):
+def scrub(obj, seed: int, salt: str = "", world: int | None = None):
     """A copy of obj (JSON-like) without the seed: values under a key named "seed" or "*_seed" become HIDDEN, and so
-    does any integer equal to the seed or any string equal to it or to the salt. For a hidden-seed match."""
+    does any integer equal to the seed (or to its world seed, world_seed) or any string equal to either or to the
+    salt. For a hidden-seed match."""
     seed = int(seed)
+    ints = {seed} | ({int(world)} if world is not None else set())
+    strs = {str(x) for x in ints} | ({salt} if salt else set())
 
     def go(x, key=""):
         if (key == "seed" or key.endswith("_seed")) and not isinstance(x, (dict, list, tuple)):
@@ -168,11 +195,11 @@ def scrub(obj, seed: int, salt: str = ""):
             return [go(v) for v in x]
         if isinstance(x, bool):
             return x
-        if isinstance(x, int) and x == seed:
+        if isinstance(x, int) and x in ints:
             return HIDDEN
-        if isinstance(x, float) and x == seed:
+        if isinstance(x, float) and x in ints:
             return float(HIDDEN)
-        if isinstance(x, str) and (x == str(seed) or (salt and x == salt)):
+        if isinstance(x, str) and x in strs:
             return str(HIDDEN)
         return x
     return go(obj)

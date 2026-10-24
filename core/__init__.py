@@ -11,6 +11,10 @@ VERSION = "0.4.5"   # 0.4.5 (act latency, 10-23): ro_client Seat.act(cmd, wait=F
 # D + L + 1 control steps) and how to act every step; an act stops counting against in_flight_per_robot at the
 # boundary where it takes effect (it was when its request thread woke after it: a program sending one act per step
 # could meet 429 in_flight right after a boundary); no change to the timing, the effect steps or the records
+# 0.4.4 (seed leak audit 10-23): a hidden-seed match's world plays the keyed world seed
+# seeds.world_seed(sport, seed, salt) (2^62 + 62 bits of a salted sha256), never the six-digit seed, which the public
+# world code inverts from what a seat sees early; the episode header names the scheme (seed_hidden.world), the replay
+# rebuilds it, scrub() hides it too; development seeds, practice and golden replays unchanged
 # 0.4.3 (spec1021b, decided 10-21): the persistent disk's soft cap: /spec continuity gives
 # carried, disk_cap, warn_at; GET status of a persistent match gives disk {cap_bytes, warn_at, counts} and `game
 # status` counts the carried state's use (client.disk_use: the snapshot's include / exclude / skip paths) and shows

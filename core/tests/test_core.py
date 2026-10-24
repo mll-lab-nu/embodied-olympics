@@ -1191,6 +1191,45 @@ def test_hidden_seed_is_never_written():
         os.environ.pop("RO_SEED", None), os.environ.pop("RO_SEED_SALT", None)
 
 
+def test_hidden_seed_world_is_keyed():
+    """A hidden-seed match's world plays the keyed world seed (core 0.4.4, seeds.world_seed): never the six-digit seed
+    (the world's public code would invert it from what a seat sees early), unknown without the salt, never written; the
+    fresh-process replay rebuilds it from the seed and salt; without a salt the world plays the seed itself."""
+    from core import seeds
+    from core.episode import header_cfg
+    assert seeds.world_seed("x", 123456) == 123456 and seeds.world_seed("x", 2, "") == 2
+    w = seeds.world_seed("x", 123456, "ab" * 16)
+    assert 2 ** 62 <= w < 2 ** 63 and w == seeds.world_seed("x", 123456, "ab" * 16)
+    assert len({w, seeds.world_seed("x", 123457, "ab" * 16), seeds.world_seed("x", 123456, "cd" * 16),
+                seeds.world_seed("y", 123456, "ab" * 16)}) == 4
+    priv = seeds.new("fixture_turn", {"duel": 1})
+    e = priv["cells"]["duel"][0]
+    world = seeds.world_seed("fixture_turn", e["seed"], e["salt"])
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert svc.cfg.seed == world and svc.m.cfg.seed == world                  # the world's own config
+    assert fin["sport_fields"]["draws"] == [-1, 1]                             # the world seed scrubbed too
+    assert fin["seed_proof"]["commitment"] == seeds.commitment("fixture_turn", e["seed"], e["salt"])
+    texts = [f.read_text() for f in svc.data.iterdir() if f.is_file() and f.suffix in (".json", ".jsonl")]
+    os.environ.update(RO_SEED_SALT=e["salt"])
+    try:
+        texts += [json.dumps(svc.public(svc.spec("A")[1])),
+                  json.dumps(svc.public(svc.routes(True)["observe"]("A", {})[1]))]
+    finally:
+        os.environ.pop("RO_SEED_SALT", None)
+    assert all(str(world) not in t and str(e["seed"]) not in t for t in texts)
+    head = read_rows(svc.data / "episode.jsonl")[0]
+    assert head["seed_hidden"]["world"] == seeds.WORLD
+    os.environ.update(RO_SEED=str(e["seed"]), RO_SEED_SALT=e["salt"])
+    try:
+        assert header_cfg(head).seed == world
+        assert header_cfg({**head, "seed_hidden": {"commitment": head["seed_hidden"]["commitment"]}}).seed == e["seed"]
+    finally:
+        os.environ.pop("RO_SEED", None), os.environ.pop("RO_SEED_SALT", None)
+    svc, fin = hidden_turn_duel(5, None)                                       # a development seed: unchanged
+    assert svc.cfg.seed == 5 and fin["sport_fields"]["draws"] == [5, 1]
+
+
 def test_continuous_score_in_final_reward_and_replay():
     svc, fin = hidden_turn_duel(5, None)
     c = fin["continuous"]
