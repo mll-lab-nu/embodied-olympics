@@ -171,6 +171,8 @@ KICK_PROTO = {}
 for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "").split(",")):
     KICK_PROTO.update({"track": dict(track=True), "auto": dict(auto_foot=True),
                        "quick": dict(n_wind=5, n_retract=6)}[_f])
+if os.environ.get("SOCCER_KICK_PARAMS"):                 # screening sweeps: step_kick.PARAMS overrides (JSON)
+    KICK_PROTO.update(json.loads(os.environ["SOCCER_KICK_PARAMS"]))
 # the in-walk kick (style "step", step_kick.py; soccer-2v2-8): aim limits as the swing kick's; the walking command
 # while it waits for the kicking foot's swing when the robot was not walking
 STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
