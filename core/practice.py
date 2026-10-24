@@ -178,6 +178,8 @@ class PracticeWorld(Views):
         self._outcome = Service.outcome
         self.errors, self.finalized, self.retired = [], False, []
         self.reason = self.forfeiting = None
+        from . import parity as parity_mod      # core 0.4.5: the match's seat timing for a platform side here too
+        self.cfg = parity_mod.with_timing(self.cfg, self.decl, taskspec.load(), self.protocol or "realtime")
         self.m = self.sport.build(self.cfg)
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)

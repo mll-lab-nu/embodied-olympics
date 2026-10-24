@@ -56,6 +56,7 @@ import numpy as np  # noqa: E402
 
 import lowlevel_api as LL  # noqa: E402
 import skill_api as K  # noqa: E402
+from core import parity  # noqa: E402  (core 0.4.5: the platform side under the seat's timing)
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
@@ -286,6 +287,17 @@ class SSLMatch(MatchBase):
             self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"))
             self.opp_vision.capture(self.w)
         self.opp_refused = 0
+        # core 0.4.5 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
+        # on the state of step k, they take effect at k + D + L (D = 2: 20 ms, as the player's acts), never at once;
+        # it observes through the seat's channel (state: what Match.observe gives a seat now; SSL-Vision's packets 40 ms
+        # after capture in the main formats), and in the preview formats it reads the truth (declared, sport.toml
+        # [[asymmetry]] S-P1)
+        self.link = None
+        if self.opp is not None:
+            self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
+            self.link.model("state" if self.opp_vision is not None else "truth",
+                            "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee"
+                            if self.opp_vision is not None else "World.truth_view (preview formats)")
         self.stopped = None  # the unit end now under review
         self.stops: list = []
         self.unit_ev0 = 0  # first event of the current unit
@@ -318,13 +330,19 @@ class SSLMatch(MatchBase):
     def step(self):
         w = self.w
         if self.opp is not None and w.referee.stage != "POST_GAME":
-            for body in self.opp.act(self.opponent_view() if self.opp_vision is not None
-                                     else w.truth_view("yellow")) or []:
+            ch = "state" if self.opp_vision is not None else "truth"
+            view = self.link.sense(ch, w.k, self.opponent_view() if self.opp_vision is not None
+                                   else w.truth_view("yellow"))
+            cmds = []
+            for body in (self.opp.act(view) if view is not None else None) or []:
                 try:
-                    cmd = check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
+                    cmds.append(check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow")))
                 except Refused:
                     self.opp_refused += 1
-                    continue
+            if cmds:
+                self.link.submit(w.k, cmds)      # in effect at k + D + L (core/parity.py), as a seat's act
+        if self.link is not None:
+            for cmd in self.link.due(w.k):
                 self.execute("yellow", cmd)
         w.step()
         if self.opp_vision is not None:
@@ -349,6 +367,10 @@ class SSLMatch(MatchBase):
                 self.stopped = dict(kind=kind, k=w.k, score=dict(w.referee.score), team=e.get("team"))
                 self.stops.append(self.stopped)
         return [e for e in new if e.get("type") not in ("skill", "robot_event")]
+
+    def platform_report(self):
+        """core 0.4.5: the scripted team's measured timing (core/parity.py PlatformLink)."""
+        return {OPP: self.link.report()} if self.link is not None else {}
 
     def opponent_view(self) -> dict:
         """what the scripted team gets in the SSL-Vision formats, as a player of its team: its own robots' state (pose,

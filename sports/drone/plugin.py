@@ -37,6 +37,7 @@ import numpy as np
 
 import flyskill
 import race as R
+from core import parity  # noqa: E402  (core 0.4.5: the peer pilot under the seat's timing)
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command, sha_json
 from skill_api import CONTRACTS, FLY
 
@@ -118,7 +119,11 @@ class Drone(MatchBase):
         self.level = level_of(cfg)
         npc = None
         self.opponent_level = None
-        self.D = int(((_decl().get("timing") or {}).get("reaction_delay_steps")) or 0)
+        # core 0.4.5 (core/parity.py): the peer pilot plays under the seat's timing: its decisions take effect D + L
+        # steps after the state they answer and its camera image is the seat's, camera_latency_steps late
+        timing = parity.seat_timing(cfg, _decl())
+        self.D = timing.lead()
+        self.cam_latency = timing.latency("camera")
         if self.kind == "match":
             import npc as NPCMOD
             self.opponent_level = opponent_level_of(cfg)
@@ -601,7 +606,7 @@ OPPONENT_TEXT = {
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-10+core-0.2", [HERE], ("render",)
+    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-11+core-0.2", [HERE], ("render",)
 
     def build(self, cfg):
         return Drone(cfg)

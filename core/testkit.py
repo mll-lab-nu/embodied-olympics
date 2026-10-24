@@ -3,6 +3,7 @@ loads the sport like the core does and plays in-process matches of the sport's b
 
     python3 -m core.testkit tests    PLUGIN [--json OUT]     stage 2: the generic tests + the sport's exploit tests
     python3 -m core.testkit fairness PLUGIN [--json OUT]     stage 4: first-order and seat advantage of built-ins
+    python3 -m core.testkit parity PLUGIN [--json OUT]       the parity rows of stage 2 only (core 0.4.5)
 
 Tests (each one result row {name, ok, detail}):
   determinism        the same match twice in-process gives the same digest; its episode replays in a fresh process
@@ -33,6 +34,12 @@ Tests (each one result row {name, ok, detail}):
                      the core scrubs them in hidden-seed matches
   continuous_score   sport.toml [score] (core 0.2.14): well formed; the values of every no_draw match are finite, within
                      its range and not below the forfeit value; a side that never started gets the forfeit value
+  parity             core 0.4.5 (core/parity.py; Chi 10-24): every format with a platform opponent x level x action
+                     level: a short in-process match of the reference players ([check] parity_steps control steps,
+                     default 2000; turn: 40 actions); the platform side's measured action delay (decision -> effect)
+                     and observation age by channel against the seat's D + L and latencies; FAIL on an advantage
+                     (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
+                     declare for that format, level and track; handicaps are listed
 """
 from __future__ import annotations
 
@@ -558,11 +565,70 @@ def t_seed_private(sport, plugin, decl, seed=987123):
                 if where else "the sport shows the seed nowhere")]
 
 
+def platform_formats(decl, sport):
+    """The formats with a platform opponent: one side, and `opponent = true` (or levels and a winner to beat)."""
+    out = []
+    for fmt, f in (decl.get("formats") or {}).items():
+        if len({(f.get("sides") or {}).get(s, s) for s in f["seats"]}) != 1 or f.get("opponent") is False:
+            continue
+        if f.get("opponent") is True:
+            out.append((fmt, f))
+            continue
+        if f.get("levels"):
+            cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(f["seats"]), seed=1)
+            if sport.build(cfg).tiebreaks():
+                out.append((fmt, f))
+    return out
+
+
+def t_parity(sport, plugin, decl, seed=3):
+    """core 0.4.5 (module text): the platform opponents play under the seat's timing and information."""
+    from . import parity
+    out = []
+    steps = int((decl.get("check") or {}).get("parity_steps", 2000))
+    levels_act = (decl.get("modes") or {}).get("action_levels", ["high"])
+    bad_decl = parity.problems(decl)
+    if bad_decl:
+        out.append(row("parity:declarations", False, bad_decl))
+    for fmt, f in platform_formats(decl, sport):
+        for level in (f.get("levels") or [None]):
+            for act in levels_act:
+                cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(f["seats"]), seed=seed,
+                                  first=(f.get("first") or [f["seats"][0]])[0], action_level=act,
+                                  sides=f.get("sides"), level=level)
+                cfg = parity.with_timing(cfg, decl, None, sport.protocol or "realtime")
+                name = f"parity:{fmt}:L{level}:{act}"
+                try:
+                    r = local.play(sport, cfg, local.make_players(sport, cfg, {s: "reference" for s in cfg.seats},
+                                                                  plugin=plugin),
+                                   render=sport.protocol == "turn", plugin=plugin, max_steps=steps, max_actions=40)
+                except Exception:  # noqa: BLE001
+                    out.append(row(name, False, traceback.format_exc()[-600:]))
+                    continue
+                timing = parity.seat_timing(cfg, decl)
+                dec = parity.declared_for(decl, fmt, level, parity.track_of(cfg, decl))
+                reps = r.get("platform_parity") or {None: None}
+                fails, notes = [], []
+                for side, rep in reps.items():
+                    diffs = parity.compare(rep, timing, dec)
+                    fails += [dict(d, side=side) for d in parity.undeclared(diffs)]
+                    notes += [f"{d['what']}{':' + d['channel'] if d.get('channel') else ''} {d['direction']}"
+                              + (f" (declared {d['declared']})" if d.get("declared") else "") for d in diffs]
+                    if rep:
+                        notes.append(f"{side}: delay {rep.get('action_delay_steps')} vs seat {timing.lead()}; age "
+                                     f"{rep.get('observation_age_steps')}")
+                out.append(row(name, not fails, {"undeclared": fails[:4], "notes": notes[:6]} if fails or notes
+                               else "parity"))
+    if not out:
+        out.append(row("parity", True, "no format with a platform opponent"))
+    return out
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
     for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private):
+              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private, t_parity):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)
@@ -635,7 +701,12 @@ def fairness(plugin, matches=None):
 
 def main(argv):
     cmd, plugin = argv[0], os.path.abspath(argv[1])
-    res = tests(plugin) if cmd == "tests" else fairness(
+    if cmd == "parity":                                 # core 0.4.5: only the parity rows (the all-sports sweep)
+        sport, decl = load_plugin(plugin), spec_mod.load(plugin)
+        res = t_parity(sport, plugin, decl)
+    else:
+        res = None
+    res = res if res is not None else tests(plugin) if cmd == "tests" else fairness(
         plugin, int(argv[argv.index("--matches") + 1]) if "--matches" in argv else None)
     if "--json" in argv:
         Path(argv[argv.index("--json") + 1]).write_text(json.dumps(res, indent=1))

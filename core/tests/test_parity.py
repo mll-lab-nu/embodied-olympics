@@ -1,0 +1,140 @@
+"""Platform parity (core 0.4.5, core/parity.py): a platform side plays under the seat's timing and information.
+
+  - PlatformLink: commands decided at k take effect at k + D + L in order; sense() returns the snapshot the seat's
+    channel delivers (k - latency); the report measures both; clear() drops the queued ones
+  - ActionQueue: a platform command with decided_step is held until decided_step + D + L (the core's timing fields
+    are stripped before Match.apply); one without is applied at once and counted untimed
+  - compare / undeclared: an advantage needs a sport.toml [[asymmetry]] declaration, a handicap is reported only,
+    an unmeasured side fails
+  - with_timing: the Host's numbers in MatchConfig.timing (only for a match with a platform side), read back by
+    seat_timing; problems() checks the declarations
+Run in the sim image:
+    docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_parity.py
+"""
+from __future__ import annotations
+
+import sys
+import time
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from core import parity  # noqa: E402
+from core.acts import ActionQueue  # noqa: E402
+from core.sport import MatchConfig  # noqa: E402
+
+
+def test_link_delays_commands_and_views():
+    t = parity.SeatTiming(react=2, plan=1, camera=4)
+    link = parity.PlatformLink(t, "P")
+    got = {}
+    for k in range(20):
+        v = link.sense("camera", k, {"k": k})
+        s = link.sense("state", k, {"k": k})
+        assert s["k"] == k
+        assert (v is None) == (k < 4) and (v is None or v["k"] == k - 4), (k, v)
+        if k % 5 == 0:
+            link.submit(k, [{"cmd": k}])
+        for c in link.due(k):
+            got[c["cmd"]] = k
+    assert got == {0: 3, 5: 8, 10: 13, 15: 18}, got
+    rep = link.report()
+    assert rep["action_delay_steps"] == {"min": 3, "p50": 3, "max": 3, "n": 4}, rep
+    assert rep["observation_age_steps"]["camera"]["min"] == 4 and rep["observation_age_steps"]["state"]["max"] == 0
+    link.submit(30, [{"x": 1}, {"x": 2}])
+    assert link.clear() == 2 and link.report()["dropped"] == 2
+
+
+class _M:
+    def __init__(self, cmds):
+        self.k, self.dt, self.cmds = 0, 0.01, cmds
+
+    def unit(self):
+        return 0
+
+    def platform_commands(self, k, wait=True):
+        return self.cmds.pop(k, [])
+
+
+class _Layer:
+    delay_steps = 0
+
+
+def test_queue_holds_platform_commands_until_their_effect_step():
+    applied = []
+    m = _M({0: [("P", {"type": "a", "decided_step": 0, "info_steps": {"camera": -2}})],
+            1: [("P", {"type": "untimed"})], 4: [("P", {"type": "b", "decided_step": 2})]})
+    q = ActionQueue(_Layer(), 2, 0, plan=1, apply=lambda s, low, item, when: applied.append((m.k, s, low)) or {},
+                    seats=lambda: [])
+    for k in range(8):
+        m.k = k
+        q.apply_due(m)
+    assert applied == [(1, "P", {"type": "untimed"}), (3, "P", {"type": "a"}), (5, "P", {"type": "b"})], applied
+    rep = q.parity_report()["P"]
+    assert rep["commands"] == 3 and rep["untimed"] == 1, rep
+    assert rep["action_delay_steps"]["min"] == 3, rep          # b decided at 2 arrived at 4: in effect at 5
+    assert rep["observation_age_steps"]["camera"]["min"] == 2, rep
+    m.cmds = {8: [("P", {"type": "c", "decided_step": 8})]}
+    m.k = 8
+    q.apply_due(m)
+    q.drop_all("unit_over")
+    assert q.parity_report()["P"]["dropped"] == 1
+
+
+def test_compare_needs_a_declaration_for_an_advantage():
+    t = parity.SeatTiming(react=2, camera=10)
+    fast = {"commands": 5, "decisions": 5, "untimed": 0, "action_delay_steps": {"min": 0, "p50": 0, "max": 0},
+            "observation_age_steps": {"camera": {"min": 5, "p50": 5, "max": 5}, "truth": {"min": 0, "p50": 0,
+                                                                                         "max": 0}}}
+    d = parity.compare(fast, t, [])
+    kinds = sorted((x["what"], x.get("channel"), x["direction"]) for x in d)
+    assert kinds == [("action_delay", None, "advantage"), ("observation", "camera", "advantage"),
+                     ("observation", "truth", "advantage")], kinds
+    assert len(parity.undeclared(d)) == 3
+    dec = [{"id": "X1", "what": "observation", "channel": "truth", "text": "reads the true course: declared"}]
+    assert len(parity.undeclared(parity.compare(fast, t, dec))) == 2
+    slow = {"commands": 5, "decisions": 5, "untimed": 0, "action_delay_steps": {"min": 2, "p50": 4, "max": 9},
+            "observation_age_steps": {"camera": {"min": 10, "p50": 30, "max": 40}}}
+    d = parity.compare(slow, t, [])
+    assert {x["direction"] for x in d} == {"handicap"} and not parity.undeclared(d), d
+    assert parity.undeclared(parity.compare(None, t, []))[0]["what"] == "unmeasured"
+
+
+def test_timing_in_the_config_and_the_declarations():
+    decl = {"timing": {"reaction_delay_steps": 3, "layer_delay_steps": {"skill": 5, "joint": 0}},
+            "observation": {"latency_steps": 2}, "tracks": {"athlete": "high", "engineer": "low"},
+            "asymmetry": [{"id": "A1", "what": "observation", "channel": "truth", "levels": [2, 3],
+                           "formats": ["match"], "text": "level 2 and 3 know the true course"}]}
+    cfg = MatchConfig(sport="x", format="match", seats=("A",), seed=1, level=2, action_level="high")
+    c2 = parity.with_timing(cfg, decl)
+    assert c2.timing["reaction_delay_steps"] == 3 and c2.timing["layer_delay_steps"] == 5, c2.timing
+    assert MatchConfig.from_json(c2.to_json()).timing == c2.timing
+    assert parity.seat_timing(c2).lead() == 8 and parity.seat_timing(c2).latency("camera") == 2
+    duel = MatchConfig(sport="x", format="duel", seats=("A", "B"), seed=1)
+    assert parity.with_timing(duel, decl).timing is None and "timing" not in duel.to_json()
+    assert parity.track_of(c2, decl) == "athlete"
+    assert [a["id"] for a in parity.declared_for(decl, "match", 2, "athlete")] == ["A1"]
+    assert parity.declared_for(decl, "match", 1, "athlete") == []
+    assert parity.problems(decl) == []
+    assert parity.problems({"asymmetry": [{"id": "B", "what": "speed", "text": "x"}]})
+    assert parity.seat_timing(cfg, decl, "turn").lead() == 0
+
+
+def main():
+    tests = [v for k, v in globals().items() if k.startswith("test_")]
+    ok = 0
+    for f in tests:
+        t = time.time()
+        try:
+            f()
+            ok += 1
+            print(f"ok   {f.__name__} ({time.time() - t:.1f} s)")
+        except Exception:  # noqa: BLE001
+            print(f"FAIL {f.__name__}\n{traceback.format_exc()}")
+    print(f"{ok}/{len(tests)} passed")
+    return 0 if ok == len(tests) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

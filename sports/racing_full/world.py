@@ -187,6 +187,8 @@ class World:
         self.commands['A'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
         self.defender = D.RefDriver(self.tr.raceline(), self.def_v, self.def_a) if self.passing else None
         self.def_queue = []
+        if getattr(self, 'platform_link', None) is not None:
+            self.platform_link.clear('unit_over')
         self.st = {s: dict(idx=0, prog=None, laps=0, lap_start=None, lap_valid=True, limits=0, limit_out=False,
                            limit_in_k=0, last_limit_k=-10 ** 9, yellow_viol=False, dnf=False, lap_times=[], slow_k=0)
                    for s in self.seats}
@@ -250,9 +252,15 @@ class World:
                 v_keep = max(0.0, vA + 0.5 * (gap - 18.0))
                 if vB > v_keep:
                     cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (vB - v_keep)))
-            self.def_queue.append(cmd)
-            if len(self.def_queue) > 1:
-                q = self.def_queue.pop(0); B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
+            link = getattr(self, 'platform_link', None)   # core 0.4.5 (core/parity.py): the seat's act timing
+            if link is None:
+                self.def_queue.append(cmd)
+                if len(self.def_queue) > 1:
+                    q = self.def_queue.pop(0); B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
+            else:                                      # decided now, in effect at k + D + L (D = 3), as the attacker's
+                link.submit(self.k, [cmd], {'truth': self.k})   # its true state and the attacker's (no seat channel)
+                for q in link.due(self.k):
+                    B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
             self._slipstream()
         for _ in range(NSUB):
             for c in self.cars.values():

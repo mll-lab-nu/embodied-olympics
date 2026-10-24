@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import VERSION
 from . import deploys as deploys_mod
+from . import parity as parity_mod
 from . import reviews as reviews_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
@@ -268,6 +269,9 @@ class Service(Views, PhaseRules):
         self.fx = fixture if fixture is not None else taskspec_mod.fixture(cfg.seats, environ)
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
+        # core 0.4.5 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
+        # (so the episode header carries it and a replay builds the same platform side)
+        self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
         self.m = sport.build(cfg)
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
@@ -813,6 +817,32 @@ class Service(Views, PhaseRules):
         res.pop("detail", None)                      # = sport_fields (final_fields), already in final.json
         return res
 
+    def parity_final(self) -> dict:
+        """With the lock held (core 0.4.5, core/parity.py): every platform side's measured timing (the queue's for
+        Match.platform_commands, the plugin's Match.platform_report for a side inside the world) against the seat's
+        timing and the sport's [[asymmetry]] declarations: {side: {report..., differences, undeclared}}."""
+        reports: dict = {}
+        sched = getattr(self, "sched", None)
+        for side, rep in (sched.parity_report() if sched is not None and hasattr(sched, "parity_report")
+                          else {}).items():
+            reports[side] = rep
+        try:
+            own = self.m.platform_report() if own_hook(self.m, "platform_report") else {}
+        except Exception as exc:  # noqa: BLE001  (a report never breaks the match)
+            own = {"_error": {"error": f"{type(exc).__name__}: {exc}"}}
+        for side, rep in (own or {}).items():
+            reports[str(side)] = rep if side not in reports else {**reports[side], "world": rep}
+        if not reports:
+            return {}
+        timing = parity_mod.seat_timing(self.cfg, self.decl)
+        dec = parity_mod.declared_for(self.decl, self.cfg.format, self.cfg.level,
+                                      parity_mod.track_of(self.cfg, self.decl))
+        out = {}
+        for side, rep in reports.items():
+            diffs = parity_mod.compare(rep, timing, dec)
+            out[side] = {**rep, "differences": diffs, "undeclared": len(parity_mod.undeclared(diffs))}
+        return out
+
     def slots_view(self, seat) -> dict:
         """/spec `slots` (eo-seat/1 9.8; core 0.4.0, IMPL-CORE item 7): your seat, side and robots; your teammates
         and the opposing sides by their pseudonyms only (the fixture's codes: RO_FIXTURE / RO_SEAT_CODES; empty when
@@ -833,12 +863,22 @@ class Service(Views, PhaseRules):
         platform = getattr(self.cfg, "platform", None) or {}
         for pside, c in platform.items():
             out["opponents"].append({"side": pside, "kind": "platform", "category": platform_category(c),
-                                     "robots": list(c.get("robots") or [])})
+                                     "robots": list(c.get("robots") or []), "parity": self.parity_text()})
         if not platform and len(self.cfg.side_list()) == 1 and self.m.tiebreaks():
             lvl = f" (level L{self.cfg.level})" if self.cfg.level is not None else ""
             out["opponents"].append({"side": "opponent", "kind": "platform",
-                                     "category": f"a player built into the world{lvl}", "robots": []})
+                                     "category": f"a player built into the world{lvl}", "robots": [],
+                                     "parity": self.parity_text()})
         return out
+
+    def parity_text(self) -> dict:
+        """/spec slots: a platform opponent's timing and information against yours (core 0.4.5, core/parity.py), with
+        the sport's declared asymmetries of this level ([[asymmetry]])."""
+        timing = parity_mod.seat_timing(self.cfg, self.decl)
+        lines = parity_mod.asymmetry_lines(self.decl, self.cfg.format, parity_mod.track_of(self.cfg, self.decl),
+                                           self.cfg.level)
+        return {"rule": parity_mod.rule_text(timing, getattr(self.m, "dt", None) or None),
+                "declared_asymmetries": lines or "none"}
 
     def continuity_view(self, seat) -> dict:
         """/spec `continuity`: fresh, or persistent and this seat's place in its line (the fixture's carry_in), what is

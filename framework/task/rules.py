@@ -164,6 +164,26 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
                          f"{'yes' if dv.get('affects_result', True) else 'no'} |")
     else:
         lines.append("None declared.")
+    if f.get("opponent") or any(sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or []):
+        # core 0.4.5 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
+        # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
+        lines += ["", "## The platform opponent's timing and information", "",
+                  "The opponent the platform runs plays under your timing and your information: its commands take "
+                  "effect as many control steps after the world state they answer as your actions do after they "
+                  "arrive, and it sees the world only through what your seat gets, with the same latency. Slower is "
+                  "allowed (a level's reaction delay). Every exception in its favour is declared here:", ""]
+        rows = [a for a in d.get("asymmetry") or [] if isinstance(a, dict)
+                and (not a.get("formats") or t["format"] in a["formats"])
+                and (not a.get("tracks") or ts.get("track") in a["tracks"])]
+        if rows:
+            lines += ["| id | levels | what | exception |", "|---|---|---|---|"]
+            for a in rows:
+                lv = ", ".join(f"L{str(x).lstrip('Ll')}" for x in a["levels"]) if a.get("levels") else "every level"
+                what = a.get("what", "-") + (f" ({a['channel']})" if a.get("channel") else "")
+                lines.append(f"| {a.get('id', '-')} | {lv} | {what} | "
+                             f"{str(a.get('text', '')).replace('|', '/').replace(chr(10), ' ')} |")
+        else:
+            lines.append("None declared.")
     return "\n".join(lines) + "\n"
 
 

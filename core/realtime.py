@@ -917,6 +917,7 @@ class RealtimeService(Service):
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
         ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
+        parity = self.parity_final()             # core 0.4.5: the platform sides' timing against the seat's
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency
@@ -949,6 +950,7 @@ class RealtimeService(Service):
                     "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
                     "platform_commands": p_acts, "platform_late": p_late, "platform": platform,
+                    **({"platform_parity": parity} if parity else {}),
                     "costs": rep, "slow_steps": costs.slow}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)

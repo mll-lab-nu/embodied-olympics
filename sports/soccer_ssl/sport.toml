@@ -11,7 +11,7 @@ name = "soccer_ssl"
 title = "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A)"
 summary = "wheeled robot soccer 11 v 11 under the RoboCup Small Size League rules (Division A): twenty-two omnidirectional SSL robots after TIGERs Mannheim's v2020 (kicker, chip kicker, dribbler; their real speed, acceleration, kick and dribbler limits) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, a shoot-out when level, an automatic referee for every rule an SSL auto-referee judges, and the robots' own ball placement after every stoppage; on the Athlete track you command your eleven robots with three skills (move to a pose, optionally by a time and at a speed; kick flat or chipped along the robot's heading, now or the moment the ball reaches it; spin the dribbler), on the Engineer track you drive each robot as its firmware does (its body velocity or its four wheel speeds, the kicker, the dribbler; no move skill) and see the game through the four overhead cameras of the shared vision, 40 ms late; in the `match` format you command the blue team against a scripted team, in the `duel` format another player commands the yellow team (Division B 5 v 5 formats: previews)"
 protocol = "realtime"
-revision = "soccer_ssl-3"             # soccer_ssl-3: SSL-Vision detections, the tracker and the GC message as the main perception (Chi 10-22; the camera images: previews); soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement, goal
+revision = "soccer_ssl-4"             # soccer_ssl-4 (core 0.4.5, Chi 10-24): the scripted team under the player's timing (its commands in effect D = 2 steps after the state they answer, core/parity.py; before: at once); soccer_ssl-3: SSL-Vision detections, the tracker and the GC message as the main perception (Chi 10-22; the camera images: previews); soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement, goal
                                       # substitution area, 5 s timings, no aimless kick), the physical kicker (robot
                                       # ssl_robot ssl-2), world soccer_ssl-world-2; soccer_ssl-1: Division B 5 v 5
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; twenty-two planar SSL robots (bodies/ssl_robot: the library's PlanarBase servo at the real limits, a solenoid plunger and a chip shovel behind a break beam that push the ball through contact, a contact dribbler with a capped grip); a golf ball sliding and rolling on carpet (condim 6, elliptic cone), chip bounces; robot-robot, robot-ball, wall and goal contacts)"
@@ -550,3 +550,14 @@ b1 = 1                                # 1 m dribbling, 6.5 m/s, defense areas, c
 b2 = 2                                # when to pass, shoot, chip, fall back; reading the opponent's defence
 b3 = 2                                # passing, running off the ball, defensive roles for five robots
 physics = ["friction_rolling", "spin_bounce", "collision", "inertia_latency"]
+
+# Platform parity (core 0.4.5, core/parity.py; Chi 10-24): the scripted team's commands take effect D + L = 2 control
+# steps after the state they answer, as your acts do, and in the main formats it sees what a player of its team sees
+# (SSL-Vision's packets 40 ms after capture, its own robots' sensors, the referee). Every remaining difference in its
+# favour is declared here (core/testkit t_parity fails on any other).
+[[asymmetry]]
+id = "SP1"
+what = "observation"
+channel = "truth"
+formats = ["match_cam", "match_b", "match_onboard"]
+text = "in the preview formats (overhead camera images, Division B, onboard cameras) the scripted team reads the true positions of the ball and the robots (team frame, no images, no detector), late only by its level's own reaction delay (L1 0.4 s, L2 0.2 s, L3 none), while you get camera images: a preview simplification, the main formats (SSL-Vision detections) have none"

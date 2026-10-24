@@ -1267,7 +1267,17 @@ class World:
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
-            for name, cmd in c.decide(self).items():
+            got = c.decide(self)
+            link = getattr(c, "link", None)       # core 0.4.5 (core/parity.py): the seat's act timing (e = k + D + L)
+            if link is None:
+                pairs = got.items()
+            else:
+                cmds = [(name, cmd) for name, cmd in got.items() if cmd is not None]
+                if cmds:
+                    f = getattr(c, "info_steps", None)
+                    link.submit(self.k, cmds, f(self.k) if f is not None else {"truth": self.k})
+                pairs = link.due(self.k)
+            for name, cmd in pairs:
                 if cmd is not None:
                     self._set_prog(name, cmd)
         for r in ROBOTS:                        # in-place penalties: the robot stands (HSL Law 12.1)

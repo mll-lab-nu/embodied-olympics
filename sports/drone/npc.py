@@ -389,6 +389,7 @@ class PeerPilot:
         self.brain, self.jobs, self.n_jobs = None, [], 0
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "waited_s": 0.0}
         self.heat_no, self.ctl = None, None
+        self.views, self.views_heat = [], None          # core 0.4.5: [(k, render snapshot)] of this heat (parity)
 
     # ---------------------------------------------------------------- the world (deterministic, replayed)
     def start(self, world):
@@ -458,21 +459,39 @@ class PeerPilot:
             if late > 0:
                 self.timing["late"] += 1
                 self.timing["late_steps_max"] = max(self.timing["late_steps_max"], late)
-            out.append((R.NPC, {**body, **({"late_steps": late} if late > 0 else {})}))
+            out.append((R.NPC, {**body, **({"late_steps": late} if late > 0 else {}),
+                                "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.5
+        # core 0.4.5 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
+        # camera_latency_steps before the decision (the seat's frame of step c arrives at c + L_cam); before, it drew
+        # the image of the decision step itself, 20 ms fresher than a player's
+        lat = int(getattr(match, "cam_latency", 0) or 0)
+        if not self.rl and match.flying(R.NPC):
+            if self.views_heat != heat.number:
+                self.views, self.views_heat = [], heat.number
+            self.views.append((int(k), {"state": match.render_state(), "cams": match.cameras(R.NPC)}))
+            while len(self.views) > 1 and self.views[1][0] <= int(k) - lat:
+                self.views.pop(0)
         if not self.jobs and k % PEER_EVERY == 0 and match.flying(R.NPC):
+            view = None if self.rl else next((v for kk, v in self.views if kk <= int(k) - lat), None)
+            k_view = None if self.rl or view is None else self.views[0][0]
+            if not self.rl and view is None:             # no image delivered yet (the heat's first steps)
+                return out
             if self.brain is None:
                 self.brain = self._start(match)
             st = match.observe(R.NPC)
             st.update(step=int(k), world="running", seat=R.NPC)
             if self.rl:                                  # the RL level: the true world state, no image
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
+                info = {"state": int(k), "truth": int(k)}
             else:
-                render = {"state": match.render_state(), "cams": match.cameras(R.NPC)}
-                job = {"state": _plain(st), "render": _plain(render)}
+                job = {"state": _plain(st), "render": _plain(view)}
+                info = {"state": int(k), "camera": int(k_view)}
+                if PEER.get(self.level, {}).get("true_course"):
+                    info["truth"] = int(k)               # the true course (declared, sport.toml [[asymmetry]])
             self.n_jobs += 1
             self.timing["jobs"] += 1
             self.jobs.append({"id": self.n_jobs, "k_eff": int(k) + int(match.D), "heat": heat.number,
-                              "fut": self.brain.submit(job)})
+                              "fut": self.brain.submit(job), "decided": int(k), "info": info})
         return out
 
     @staticmethod

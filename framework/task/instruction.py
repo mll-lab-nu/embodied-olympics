@@ -90,6 +90,37 @@ def opponent_kind(ts) -> str | None:
     return None
 
 
+def parity_sentence(ts, ctx) -> str:
+    """Core 0.4.5 (core/parity.py; Chi 10-24): a platform opponent plays under the seat's timing and information; the
+    sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
+    act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
+    if ts["protocol"] == "realtime":
+        lead = int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0)
+        dt = tm.get("control_dt_s")
+        when = (f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
+                + " after the world state they answer, as yours do")
+        lat = max([int(c.get("latency_steps") or 0) for c in sens.get("cameras") or []] or [0])
+        sees = ("it sees the world only through what your seat gets"
+                + (f", camera images {plural(lat, 'control step')} late as yours" if lat else ""))
+        text = f"- The platform runs it under your timing and information: its commands take effect {when}, and {sees}."
+    else:
+        text = ("- The platform runs it under your information: it acts on its turn and sees the world only through "
+                "what your seat gets.")
+    decl = ctx.get("decl") or {}
+    fmt = (ctx.get("task") or {}).get("format")
+    lines = []
+    for a in decl.get("asymmetry") or []:
+        if not isinstance(a, dict) or (a.get("formats") and fmt not in a["formats"]) or \
+                (a.get("tracks") and ts["track"] not in a["tracks"]):
+            continue
+        lv = a.get("levels")
+        who = ", ".join(f"L{str(x).lstrip('Ll')}" for x in lv) if lv else "every level"
+        lines.append(f"{who}: {a['text']}")
+    if lines:
+        text += " Declared exceptions (sport.toml asymmetry; `game spec` names those of your level): " + "; ".join(lines) + "."
+    return text
+
+
 def win_sentence(ts) -> str:
     return ts["termination"]["rule"]["text"]
 
@@ -274,6 +305,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         else:
             pseud = "" if platform else "; its pseudonym for this competition is in `game spec`"
             may.append(f"- Your opponent is {kind}{pseud}. You may study how it plays and adapt your strategy to it.")
+    if platform:
+        may.append(parity_sentence(ts, ctx))
     if team:
         may.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
 
