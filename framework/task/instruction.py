@@ -161,7 +161,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
             "keeps playing after your session ends when you start it in a session of its own: "
             f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
-            "holds (a command it is still running, or one put in the background with `&` alone) can end with it.")
+            "holds (a command it is still running, or one put in the background with `&` alone) can end with it. "
+            "The platform saves each program you deploy (its files, weights and command line) and may rerun it "
+            "offline for diagnostics; that never changes your result, and you need not package anything.")
 
     # Your robot and interface
     robot = (f"Your robot{', ' + body + ',' if body else ''} is held to the real robot's limits; `game spec` lists "

@@ -92,8 +92,11 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
     elif p is not None and lim and p / lim >= 0.9:
         add(50, "long_prep", f"准备用了 {_s(p)} s，占上限的 {round(100 * p / lim)}%")
     # program switches in the match
-    if dep["switches_in_match"] >= 4 and not any(c["kind"] == "comeback" for c in out):
+    cfg_only = ((dep.get("controllers") or {}).get("in_match") or {}).get("config_only") or 0
+    if dep["switches_in_match"] + cfg_only >= 4 and not any(c["kind"] == "comeback" for c in out):
         t = f"比赛中换了 {dep['switches_in_match']} 次程序（共 {dep['count']} 次部署，{dep['versions']} 个版本）"
+        if cfg_only:
+            t += f"，另有 {cfg_only} 次只改了程序读取的配置/数据文件"
         if dep["switches_in_first_quarter"]:
             t += f"，{dep['switches_in_first_quarter']} 次在比赛的前 1/4" + ("（按模拟时间）" if dep.get("quarter_clock") == "sim" else "")
         if dep["after_last_switch"]:
