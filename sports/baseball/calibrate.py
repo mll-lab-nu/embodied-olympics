@@ -9,6 +9,7 @@
     python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
     python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
     python3 calibrate.py swings-check [WORKERS]                    # swings.json's swings run again in today's world
+    python3 calibrate.py swings-valid [WORKERS]                    # the blends' validity map (swings.json "valid")
     python3 calibrate.py throws-check hand PART PARTS WORKERS OUT  # a part of throws.json's cells run again (an array)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
@@ -994,6 +995,8 @@ def put_swings(entries: list):
         data["swings"].append(e)
     data["swings"].sort(key=lambda s: (s["height"], s["y"]))
     data["stand"] = list(STAND)
+    if data.pop("valid", None) is not None:
+        print("the blends' validity map dropped (the swings changed): rebuild it, calibrate.py swings-valid")
     with open(batting.PATH, "w") as f:
         json.dump(data, f, separators=(",", ":"))
 
@@ -1004,20 +1007,24 @@ def save_swing(S: Swing, u, result: dict):
 
 
 def stored_swing(height: float, y: float) -> dict:
-    """swings.json's swing at the target (height, y)."""
+    """swings.json's swing at the target (height, y), else the one at the nearest target (a tie: the faster)."""
     with open(batting.PATH) as f:
-        return next(s for s in json.load(f)["swings"] if abs(s["height"] - height) + abs(s["y"] - y) < 1e-6)
+        swings = json.load(f)["swings"]
+    return min(swings, key=lambda s: (round(math.hypot(s["height"] - height, s["y"] - y), 6), -s["contact"]["speed"]))
 
 
 def swing_legs(height: float, y: float, gens: int, workers: int, out: str, seed: int = 1, max_s: float | None = None):
-    """swings.json's swing at (height, y) searched again with the legs moving (from it, the legs held: LEG_ZERO; its
-    contact's time free within CONTACT_MAX; at most max_s s): the best swing as an entry (swing_entry), its
-    parameters and run, the stored one's contact, into `out` (an array's task; swings-merge puts them into
-    swings.json); the best so far into out + ".part" every 10 generations."""
+    """swings.json's swing at (height, y) searched again with the legs moving (from it, or at a new target from the
+    stored swing at the nearest one: stored_swing; its legs as stored, or held: LEG_ZERO; its contact's time free
+    within CONTACT_MAX; at most max_s s): the best swing as an entry (swing_entry), its parameters and run, the stored
+    one's contact (none at a new target), into `out` (an array's task; swings-merge puts them into swings.json); the
+    best so far into out + ".part" every 10 generations."""
     old = stored_swing(height, y)
-    u0 = np.r_[np.asarray(old["u"], float)[:29], Swing.encode_legs(LEG_ZERO)]
-    rec = {"target": [height, y], "old": {"speed": old["contact"]["speed"], "t": old["contact"]["t"]}, "gens": gens,
-           "seed": seed}
+    u0 = np.asarray(old["u"], float)
+    u0 = u0 if len(u0) > 29 else np.r_[u0, Swing.encode_legs(LEG_ZERO)]
+    own = abs(old["height"] - height) + abs(old["y"] - y) < 1e-6
+    rec = {"target": [height, y], "old": {"speed": old["contact"]["speed"] if own else None, "t": old["contact"]["t"],
+                                          "from": [old["height"], old["y"]]}, "gens": gens, "seed": seed}
 
     def dump(best, g, path):
         f, u, res = best
@@ -1040,7 +1047,8 @@ def swing_legs(height: float, y: float, gens: int, workers: int, out: str, seed:
 
 def swings_merge(paths: list):
     """swing_legs's results (OUT.json, or a task's OUT.json.part checkpoint: its entry made here) into swings.json:
-    each whose entry keeps every limit and is faster at its contact than the stored swing there."""
+    each whose entry keeps every limit and is faster at its contact than the stored swing there (any at a new
+    target). The blends' validity map is dropped (put_swings): rebuild it (swings-valid)."""
     keep = []
     for p in paths:
         with open(p) as f:
@@ -1052,7 +1060,7 @@ def swings_merge(paths: list):
                 rec["why"] = str(e)
         e, old = rec.get("entry"), rec["old"]["speed"]
         new = e["contact"]["speed"] if e else None
-        take = e is not None and new > old
+        take = e is not None and (old is None or new > old)
         print(rec["target"], "stored", old, "new", new, "taken" if take else "kept the stored", rec.get("why", ""))
         if take:
             keep.append(e)
@@ -1216,6 +1224,61 @@ def swings_check(workers: int):
     with mp.get_context("fork").Pool(min(workers, len(swings))) as pool:
         for r in pool.map(_swing_check, swings):
             print(json.dumps(r), flush=True)
+
+
+VALID_N = 13                                    # the validity map's nodes along the zone's height and width
+_V = None
+
+
+def keeps(r: dict) -> bool:
+    """A swing's run (Swing.run) within every limit at its hard value (no search margin: SPEED_KEEP, POWER_KEEP):
+    standing (no fall, the pelvis above SWING_STAND, turned at most SWING_TURN, still at the end), both feet in the
+    box, the joints within their speeds, the power within the cap, the self-collisions and the grip within theirs."""
+    return "why" not in r and not r["fell"] and r["box_m"] <= 0.0 and r["overspeed"] <= 1.0 and \
+        power_pen(r["power_w"]) == 0.0 and r["force_n"] <= FORCE_N and r["depth_m"] <= DEPTH_M and \
+        r["zmin"] >= SWING_STAND and r["turn_deg"] <= SWING_TURN and r["settle_deg"] <= SETTLED_TURN and \
+        r["grip_m"] <= GRIP_M
+
+
+def _valid_init():
+    global _V
+    _V = Swing(0.53, 0.0)
+
+
+def _valid_node(target) -> dict:
+    """The blend of the stored swings (no map: batting.blended of the grid as is) at a contact (height, y) run as a
+    swing (Swing.run): whether it keeps every limit (keeps), its contact's speed, peak power and fall."""
+    h, y = target
+    rows, legs, _ = batting.blended(h, y, batting.GRID)
+    _V.height, _V.y = h, y
+    r = _V.run(rows, legs=legs)
+    return {"ok": keeps(r), "speed": (r.get("contact") or {}).get("speed", 0.0), "peak_w": r.get("power_w", [0.0])[0],
+            "fell": bool(r.get("fell", True))}
+
+
+def swings_valid(workers: int):
+    """The blends' validity map into swings.json ("valid"; batting.usable): the blend at each node of a VALID_N x
+    VALID_N grid over the strike zone (its height ZONE_LO to ZONE_HI, across the plate +-ZONE_HALF; a contact beyond
+    the stored ones blends as at their edge) run as a swing; per node whether it keeps every limit (keeps), its speed,
+    peak power and fall. A blend whose cell of the map has a node that does not keep them is not used: the stored
+    swing nearest to its contact is (batting._weights)."""
+    import multiprocessing as mp
+    zs = np.round(np.linspace(F.ZONE_LO, F.ZONE_HI, VALID_N), 4)
+    ys = np.round(np.linspace(-F.ZONE_HALF, F.ZONE_HALF, VALID_N), 4)
+    with mp.get_context("fork").Pool(workers, initializer=_valid_init) as pool:
+        res = pool.map(_valid_node, [(float(z), float(y)) for z in zs for y in ys])
+    grid = [res[i * VALID_N:(i + 1) * VALID_N] for i in range(VALID_N)]
+    valid = {"z": zs.tolist(), "y": ys.tolist(), **{k: [[r[k] for r in row] for row in grid]
+                                                     for k in ("ok", "speed", "peak_w", "fell")}}
+    with open(batting.PATH) as f:
+        data = json.load(f)
+    data["valid"] = valid
+    with open(batting.PATH, "w") as f:
+        json.dump(data, f, separators=(",", ":"))
+    n = sum(r["ok"] for r in res)
+    print(f"{n} of {len(res)} nodes keep every limit ({sum(r['fell'] for r in res)} fall); written", batting.PATH)
+    for z, row in zip(zs, grid):
+        print(f"z {z:.3f}", " ".join("." if r["ok"] else ("F" if r["fell"] else "x") for r in row))
 
 
 def throws_check(side: str, part: int, parts: int, workers: int, out: str):
@@ -1460,6 +1523,9 @@ if __name__ == "__main__":
         sys.exit()
     if kind == "swings-check":
         swings_check(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        sys.exit()
+    if kind == "swings-valid":
+        swings_valid(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
     if kind == "throws-check":                 # throws-check hand PART PARTS WORKERS OUT.json (an array's job)
         throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])

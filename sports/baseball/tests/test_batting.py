@@ -40,6 +40,7 @@ def test_swing_legs_lowered_from_the_held_stance():
     w = _batter()
     team, arb = w.team, w.team.arbs[R.BATTER]
     plan = batting.plan((team.k + 60) * arb.dt, 0.53, 0.0, arb, arb.target()[12:29])
+    plan.pop("legs", None)                               # the stored swings move the legs: held ones first
     held = batting.commands(team, R.BATTER, plan)
     zero = batting.commands(team, R.BATTER, {**plan, "legs": np.zeros((len(plan["rows"]), 12))})
     assert zero == held                                  # no offsets: the legs held, as before
@@ -54,3 +55,26 @@ def test_swing_legs_lowered_from_the_held_stance():
     assert np.allclose(np.asarray(moved[0]["q"])[:, 12:], np.asarray(held[0]["q"])[:, 12:])
     assert moved[1] == held[1]                           # released after the same rows
     assert all(team.command(R.BATTER, c) is None for c in moved)
+
+
+def test_blend_falls_back_to_the_nearest_stored_swing_where_the_map_says_unsafe():
+    V = batting.VALID                                    # swings.json carries its blends' map (calibrate.py
+    assert V is not None                                 # swings-valid; put_swings drops it when the swings change)
+    ok = np.asarray(V["ok"], bool)
+    assert ok.shape == (len(V["z"]), len(V["y"])) and ok.any()
+    i, j = len(V["z"]) // 2, len(V["y"]) // 2
+    h, y = 0.5 * (V["z"][i] + V["z"][i + 1]), 0.5 * (V["y"][j] + V["y"][j + 1])
+    good = {**V, "ok": np.ones_like(ok).tolist()}
+    bad = {**V, "ok": [[not (a == i and b == j) for b in range(ok.shape[1])] for a in range(ok.shape[0])]}
+    rows, legs, t = batting.blended(h, y, batting.GRID, good)
+    assert np.array_equal(rows, batting.blended(h, y, batting.GRID)[0])   # every node safe: the blend as is
+    rows, legs, t = batting.blended(h, y, batting.GRID, bad)              # a corner of its cell not: the nearest
+    s = batting.nearest(h, y, batting.GRID)
+    assert np.array_equal(rows, np.asarray(s["rows"])) and t == s["contact"]["t"]
+    assert np.array_equal(legs, np.asarray(s["legs"])) if s.get("legs") else legs is None
+    for z, yy in [(a, b) for a in V["z"] for b in V["y"]] + [(0.2, -0.5), (0.9, 0.5)]:   # the stored map's verdict
+        safe = batting.usable(V, z, yy)
+        rows, _, t = batting.blended(z, yy)
+        if not safe:
+            s = batting.nearest(z, yy, batting.GRID)
+            assert np.array_equal(rows, np.asarray(s["rows"])) and batting.contact(z, yy)["t"] == t == s["contact"]["t"]
