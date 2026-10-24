@@ -13,6 +13,7 @@ per seat, each seat's containers sharing its resource pool), a gateway identity 
     events(h)                 platform events so far: container start / exit / OOM, harness exits, egress cut, ...
     wait(h, deadline)         until the world reports the match over, the world dies, or the wall cap
     collect(h, run_dir)       the world's files, the gateway logs, each seat's workspace, the carry-out snapshots
+                              (core dumps left out and recorded: crash_files.py, platform/crash_artifacts.json)
     release(h) -> delivered   tear everything down (also after a failure) and report what was actually delivered
 
 Every method after provision() must work on a handle whose provisioning failed halfway: release() always cleans up.

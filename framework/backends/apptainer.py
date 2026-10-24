@@ -48,6 +48,7 @@ from pathlib import Path
 from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import base
+from . import crash_files
 from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
@@ -1040,34 +1041,36 @@ class ApptainerBackend(Backend):
         self._await_link(h)
         self._note_reclaims(h)
         missing = []
+        crashes = crash_files.Ledger(run_dir, h.events)
         world = run_dir / "world"
         try:
-            self.tr.get(f"{h.rdir}/world_data", world, extra=("--exclude", "server.pid"))
+            self._get_clean(f"{h.rdir}/world_data", world, crashes, extra=("--exclude", "server.pid"))
         except SiteError as e:
             missing.append({"name": "world_report", "reason": f"the world's /data could not be copied ({e})"[:300]})
         (world / "server.pid").unlink(missing_ok=True)
         for s in h.plan.entries:
             sd = run_dir / "seats" / s
             try:
-                self.tr.get(f"{h.rdir}/seats/{s}/fs/app/output", sd / "output")
+                self._get_clean(f"{h.rdir}/seats/{s}/fs/app/output", sd / "output", crashes, seat=s)
             except SiteError:
                 missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
             try:
-                self.tr.get(f"{h.rdir}/seats/{s}/fs/logs/agent", sd / "agent")
+                self._get_clean(f"{h.rdir}/seats/{s}/fs/logs/agent", sd / "agent", crashes, seat=s)
             except SiteError:
                 pass
             if h.kinds.get(s) == "adapter":
                 try:
-                    self.tr.get(f"{h.rdir}/seats/{s}/driver", run_dir / "platform" / "seats" / s,
-                                extra=("--exclude", "spec.json"))
+                    self._get_clean(f"{h.rdir}/seats/{s}/driver", run_dir / "platform" / "seats" / s, crashes,
+                                    seat=s, extra=("--exclude", "spec.json"))
                 except SiteError:
                     pass
         try:
             self._poll(h, force=True)
             self.tr.get(f"{h.rdir}/status", run_dir / "platform" / "apptainer" / "status")
-            self.tr.get(f"{h.rdir}/logs", run_dir / "platform" / "apptainer" / "logs")
+            self._get_clean(f"{h.rdir}/logs", run_dir / "platform" / "apptainer" / "logs", crashes)
         except SiteError:
             pass
+        crash_rows = crashes.write()
         images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
                   "seat_runtime": next((v.get("id") for k, v in h.images.items()
                                         if k in h.plan.task.services.values()), None),
@@ -1094,7 +1097,24 @@ class ApptainerBackend(Backend):
             self._ckpt_collect(h, run_dir)
         return {"missing": missing, "carry_out": carry_out, "world_env": wenv, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
-                "numeric": h.numeric, "seat_runtime": runtime}
+                "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
+
+    def _get_clean(self, remote: str, local: Path, crashes, seat: str | None = None, extra=()) -> None:
+        """tr.get without the crash artefacts (core dumps, framework/backends/crash_files.py): listed on the submit
+        side first and left out of the copy, so they never travel; whatever the copy still brought is removed here.
+        Each one is recorded (platform/crash_artifacts.json, a crash_artifact_excluded event)."""
+        rows = []
+        try:
+            r = self.tr.run(crash_files.scan_cmd(remote.rstrip("/")), timeout=300)
+            if r.returncode == 0:
+                rows = crash_files.parse_scan(r.stdout.decode(errors="replace"), remote.rstrip("/"))
+        except SiteError:
+            rows = []                      # no listing: the copy runs as before, prune() below still applies
+        try:
+            self.tr.get(remote, local, extra=(*extra, *crash_files.rsync_excludes(rows)))
+        finally:
+            crashes.note(local, rows, seat)
+            crashes.note(local, crash_files.prune(local), seat)
 
     def release(self, h: ApptainerHandle) -> dict:
         if h.released:

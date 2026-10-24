@@ -170,6 +170,9 @@ def _platform_lines(a) -> list:
                  + (f"，赛后错误 {m['after_match_end']}" if m.get("after_match_end") else "") + "。")
     for s, e in (p["harness_exits"] or {}).items():
         L.append(f"- {s} 的 agent 进程退出：相对比赛结束 {_s(e['vs_match_end_s'])} s（code {e['code']}）。")
+    for c in p.get("crash_artifacts") or []:
+        L.append(f"- core dump（未收集）：{c.get('seat') or '世界/平台'} {c.get('path')}，{_g((c.get('bytes') or 0) / 1e9)} GB，"
+                 f"{c.get('kind')}。")
     L.append(f"- 比赛墙钟 {_s(p['match_wall_s'])} s，其中复盘窗口暂停 {_s(p['paused_in_reviews_s'])} s。")
     return L
 
