@@ -881,6 +881,22 @@ class Soccer:
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
                                     "it ends your robot walks back onto the field itself" % S.HALF_W},
+            "referee": {"robot_radius_m": S.ROBOT_R,
+                        "distances": "from a robot's edge = the distance from its trunk centre minus robot_radius_m "
+                                     "(the HSL GameController autoreferee's)",
+                        "local_game_stuck": {"ball_moved_at_most_m": S.LOCAL_STUCK_M, "for_s": S.LOCAL_STUCK_S,
+                                             "robot_within_m": S.LOCAL_STUCK_NEAR_M,
+                                             "then": "the robot nearest the ball (of those within) gets a removal "
+                                                     "penalty that does not count towards the increments"},
+                        "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
+                                              "then": "dropped ball"},
+                        "clear_ball": {"touching_with_centre_within_m_of_trunk": S.ROBOT_R, "for_s": S.CLEAR_BALL_S,
+                                       "touch_gap_s": S.TOUCH_DEBOUNCE_S,
+                                       "placed_ahead_of_edge_m": S.CLEAR_BALL_M, "penalty": None},
+                        "untangling": {"locked_s": S.UNTANGLE_S, "moving_less_than_m": S.UNTANGLE_MOVE_M,
+                                       "moved_to_from_ball_m": S.UNTANGLE_BALL_M,
+                                       "locked": "two opponents touching each other (gaps up to %g s) or both "
+                                                 "touching the ball" % S.PUSH_GAP_S, "penalty": None}},
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
