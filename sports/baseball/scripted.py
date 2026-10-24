@@ -543,7 +543,8 @@ class Team:
                 if chaser not in self.down:
                     self.scoop(chaser, (xc, yc))
                     self.down[chaser] = (xc, yc)
-                elif math.dist(self.down[chaser], (xc, yc)) > TRACK_TOL:          # the way moved: the glove after it
+                elif math.dist(self.down[chaser], (xc, yc)) > TRACK_TOL and crouched:   # the way moved: the glove
+                    # after it, once crouched (a scoop sent on the way down crouched it afresh: it slid and fell)
                     self.send({"type": "scoop", "entity": chaser, "x": float(xc), "y": float(yc)})
                     self.down[chaser] = (xc, yc)
                 return
