@@ -2347,7 +2347,7 @@ def test_client_retries_a_connection_dropped_before_the_reply():
 
 
 def test_one_failed_meter_read_is_no_lost_meter():
-    """core 0.4.5: a meter file that cannot be read for a moment (a shared file system failing one read of the file the
+    """core 0.4.6: a meter file that cannot be read for a moment (a shared file system failing one read of the file the
     proxy is replacing; 2026-10-24 void) is read again; it counts only if it stays unreadable or invalid."""
     from core.metering import think_clock as tc
     d = Path(tempfile.mkdtemp(prefix="core-meter-"))

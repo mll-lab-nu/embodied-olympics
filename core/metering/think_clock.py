@@ -16,7 +16,7 @@ class MeterError(RuntimeError):
 
 
 READ_RETRY_S = 1.0              # a meter file that cannot be read or is invalid is read again for up to this long
-READ_RETRY_STEP_S = 0.01        # before it counts (core 0.4.5): one failed read is no lost meter
+READ_RETRY_STEP_S = 0.01        # before it counts (core 0.4.6): one failed read is no lost meter
 
 
 def _read_once(path):
