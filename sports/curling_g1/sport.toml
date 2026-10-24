@@ -389,7 +389,7 @@ shared_physics = ["plugin.py", "sport.toml", "curling.py", "duel_core.py", "deli
                                       # delivery.seat_pose), the throw contract (the optional diagnostic's), cameras
 public_practice = ["seat", "lowlevel/seat.py", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
 private_official = ["skill.py", "calibration.json", "slide_pose.json",
-                    "curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md",
+                    "curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py",
                     "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
                     "lowlevel/cases/hidden.jsonl"]   # the platform's throw skill (10-22, Engineer only: skill.py, its
                                       # calibration and the slide pose with the skill's side table), the official
