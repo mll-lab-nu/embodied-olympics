@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bb4639255e0b7d357c6a8e91a1a48efbf14d08f8eb01df82d1d458e474be6673",
+   "digest": "sha256:461a968d7cfe748ce78e733af9b6410751bc94f09044799ad2c50a211d30c896",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:a2490e96808ff7e618638b2a76bf5a772b303ee855ebb5d3b5453745622021bf",
-   "ref": "beachvolleyball-judge@beachvolleyball-14"
+   "digest": "sha256:376a3ed94cae08784e4f2cc1d45be454a2147c07a38f430878c23b4dc6f213cd",
+   "ref": "beachvolleyball-judge@beachvolleyball-15"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:730aae6b4d7a7ca638d03afad2d4be6bd8d2ebd0519038c33cfccd5a983a174a",
+   "digest": "sha256:4b4b7fb97d30035ebc5d2ca2c319783a8b177846f59c3eadec9ff13d23f72081",
    "in": "seat_runtime",
-   "ref": "beachvolleyball-practice@beachvolleyball-14"
+   "ref": "beachvolleyball-practice@beachvolleyball-15"
   },
   "practice_npc": {
-   "digest": "sha256:9fd43e2c3d081d2813f25d9b72fd23af26e2471fd4eb66588ff8d0df7ecafb9f",
+   "digest": "sha256:9a09e682c078fe9c3c89cb68be4e2abdc360ba977982fb1361491d3715c70a9f",
    "in": "official_runtime",
-   "ref": "beachvolleyball-practice-npc@beachvolleyball-14"
+   "ref": "beachvolleyball-practice-npc@beachvolleyball-15"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -34,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:f5b663dd102db0fe1179b963de5a8fa379cd202ffa990649c7799fddff94e961",
+   "digest": "sha256:43353e49cab1d590f2512cddb958b87f39ee1e4ef4d29e0e532cfc83d616f381",
    "in": "seat_runtime",
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f0d622f1c732c5fd04878813cd921823a5bc3459feab06b3762df4cf613f2924",
+   "digest": "sha256:51cd601fceee5c33fd01fbd40f2e169c04f11140d9f75a499c9efc7d9c6c5cac",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:411777e1c65e6bce41e7f23018347af9894736839c3e7d926a18502f494c5e85",
    "in": "seat_runtime",
-   "ref": "beachvolleyball-toolkit@beachvolleyball-14"
+   "ref": "beachvolleyball-toolkit@beachvolleyball-15"
   },
   "world_decl": {
-   "digest": "sha256:6fd550f6f4fa810bd30eb4c64817a0df2a2546399a2f74a95f85a569eb713659",
+   "digest": "sha256:78c3fb95b57570e166607b78884268d89d5d67181492224187f7c1e46441a08b",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world-decl@beachvolleyball-14"
+   "ref": "beachvolleyball-world-decl@beachvolleyball-15"
   },
   "world_plugin": {
-   "digest": "sha256:667eba9531145ce87c2bf7f0a8131192fb869ced6b3c1c1d65e460eef5dba991",
+   "digest": "sha256:8208a219c2abb7f40d902ae53c3e996d322b48f64104c16ecd9a59a7eadcee7a",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world@beachvolleyball-14"
+   "ref": "beachvolleyball-world@beachvolleyball-15"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:7025def1e34a6dc2b835647645c4346eaadfd9ae8cf9242b38bd393d45571574",
+   "digest": "sha256:f6a54f88e4d9d52ccc005c53b4f0441ce5b1aaaceb06395c28b34abf73b07d44",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -123,16 +123,16 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:4d45b4537185958b012a13898ef015947fa9f9e0722bdeece2965b21029f6c25",
+   "source": "sha256:693e2cd6970f2d0793d05e15bdab9c1784696a07435ae3ee1271784db09e3657",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "beachvolleyball-14"
+  "sport_revision": "beachvolleyball-15"
  },
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:4327a1e6b1fe9186c09e1b020d6e115d35a35c557bcaafecaaf0f67a590a6a8c",
+  "digest": "sha256:d594e4063558986bc356fe5f293aee89fa5e436688dfca88249d6275469ffcb6",
   "path": "taskspec.json"
  }
 }
