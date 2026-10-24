@@ -26,8 +26,9 @@ Fielding (tactics.py): the fielder with the earliest catch chases it (a ball on 
 middle of the scoop's reach, still and facing it, then the scoop: crouched, the glove down; one in the air: the
 glove's pocket up to it; the catcher only near the plate), the one nearest first base covers it (waiting off the
 runner's way, on the bag once a teammate is about to field it); the holder stands up if crouched, steps on first if it
-is near, else turns and throws to the bag, the coverer's glove meeting the throw there; once the batter-runner is on
-first (or out) the holder brings the ball into the infield (time).
+is near, else turns and throws to the bag, the coverer receiving it there (receiving.catch_throw: on the open-control
+arbiter, built as the throw is given; a throw it missed is chased again); once the batter-runner is on first (or out)
+the holder brings the ball into the infield (time).
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ import field as F
 import fielding
 import lowcmd
 import poses
+import receiving
 import robots as R
 import rules
 import skills
@@ -134,7 +136,7 @@ def warm(open_control: bool = False):
     releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the BOSS too,
     match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
     stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
-    arbiter the quick throw's releases (throwing._releases)."""
+    arbiter the receiver's table and models (receiving.warm) and the quick throw's releases (throwing._releases)."""
     key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
@@ -144,6 +146,8 @@ def warm(open_control: bool = False):
             throwing.stacked(T)
     catching.planner()
     catching.data()
+    if open_control:
+        receiving.warm()                        # the receiver's IK table and models (catch_throw)
     if open_control and getattr(throwing, "QUICK", None):
         throwing._releases("runner")            # the quick throw's releases on the runner (its first call ~0.1 s)
 
@@ -195,6 +199,8 @@ class _Own:
 class Team:
     OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Boss): its
                                                 # glove's reach its own (the world's refuses an open-control robot)
+    THROW_SEEN = 0                              # control steps a throw has flown before its receiver is given the
+                                                # ball's state (PeerTeam: its sight's new way)
 
     def __init__(self, match, side: str, level: int):
         self.m, self.side, self.lv, self.level = match, side, LEVELS[level], level
@@ -204,7 +210,8 @@ class Team:
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
         self.unit = None
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
-        self.throws = {"quick": 0, "not": {}}   # its quick throws made, and why not (final.json opponent)
+        self.throws = {"quick": 0, "not": {}, "received": 0, "caught": 0}   # its quick throws made, why not, the
+                                                # throws its receivers met and caught (final.json opponent)
         if self.OPEN:
             self.reach = fielding.Reacher()     # its glove's reaches, in its program (fielding.Reacher's, FastReach)
             self.reach.ik = FastReach()
@@ -228,6 +235,9 @@ class Team:
             self.targets = {}                          # runner -> the base it runs to
             self.ease_due = {}                         # role -> the step by which its throw's rows have begun
             self.quick = {}                            # role -> its quick throw under way (throwing.QuickThrow)
+            self.recv = {}                             # role -> [its catch of our throw (receiving.Receiver), the
+                                                       # step it ends by if the ball has not left the hand]
+            self.k_free = None                         # the step the ball left the hand (None: held)
             if self.OPEN:                              # its own reaches end with the play (the world's: match.reset);
                 self.reach.jobs.clear()                # one left on moved a placed pitcher's arms: it fell
         if self.OPEN:
@@ -247,6 +257,7 @@ class Team:
                                                         # now (QuickThrow.step at its own step; before field, its
                                                         # first command was never sent and the aim's rows jerked the
                                                         # arms 0.4 s into the sling, 3 kW)
+        self.receives()
 
     def send(self, cmd):
         """A skill's act through the high level's lowering, once per distinct act and role in this pitch (a glove
@@ -473,7 +484,8 @@ class Team:
         infield."""
         m, W, geo = self.m, self.m.W, self.geo
         pos = {r: tuple(W.team.pos(R_OF[r])) for r in FIELD_ROLES}
-        busy = {r for r in FIELD_ROLES if m.k < self.busy.get(r, 0)}       # scooping, throwing
+        busy = {r for r in FIELD_ROLES if m.k < self.busy.get(r, 0)} | set(self.recv)   # scooping, throwing,
+                                                                                        # receiving
         bag, _ = tactics.first_base_spots(geo)
         holder = W.hands.holder
         fallen = {r for r in FIELD_ROLES if W.fallen(R_OF[r])}
@@ -512,6 +524,9 @@ class Team:
             speed = math.hypot(*W.team.vel(R_OF[chaser]))
             moving = speed > STILL_MPS or abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL   # (a turn going on turns
                                                                                            # its scoop away)
+            if chaser in self.down and W.team.arbs[R_OF[chaser]].owner["legs"] == "walk":
+                self.down.pop(chaser)                        # its crouch lost (the walker has its legs: it moves):
+                self.busy.pop(chaser, None)                  # no scoop sent again from there (it toppled)
             crouched = self.crouched(chaser)
             in_time = near is not None and (near[0] >= (fielding.SCOOP_S if crouched else geo["scoop_s"]) or
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
@@ -526,11 +541,7 @@ class Team:
                     return                                                   # not ready without the time: no crouch
                 _, xc, yc = near
                 if chaser not in self.down:
-                    self.move(chaser, pos[chaser], W.team.heading(R_OF[chaser]))      # stop where it is
-                    self.to_bag = True
-                    self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xc), "y": float(yc)},
-                                 geo["scoop_s"])
-                    self.runner_height(chaser)               # the crouch has the legs: the runner's height back
+                    self.scoop(chaser, (xc, yc))
                     self.down[chaser] = (xc, yc)
                 elif math.dist(self.down[chaser], (xc, yc)) > TRACK_TOL:          # the way moved: the glove after it
                     self.send({"type": "scoop", "entity": chaser, "x": float(xc), "y": float(yc)})
@@ -564,10 +575,7 @@ class Team:
                 return
             if low and math.dist(pos[chaser], (sx, sy)) < ARRIVE and still and facing and t <= geo["scoop_s"] + 0.2 \
                     and math.dist((xr, yr), reach) <= IN_REACH and not self.stagger(chaser):
-                self.to_bag = True
-                self.act_for(chaser, {"type": "scoop", "entity": chaser, "x": float(xr), "y": float(yr)},
-                             geo["scoop_s"])
-                self.runner_height(chaser)
+                self.scoop(chaser, (xr, yr))
                 return
             if self.low(chaser, lambda z: z < LOW_Z) and (
                     math.dist(pos[chaser], (sx, sy)) > FINE_TOL[0] or not facing):
@@ -643,7 +651,8 @@ class Team:
         d = math.dist(to, pos[role])
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
         self.ease_due[role] = m.k + round(THROW_S / DT) + 100       # its arms back to the ready pose after it
-        self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
+        if not self.receiver(pos[role], m.k + round(THROW_S / DT)):
+            self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
         self.thrown = True
 
     def quick_throw(self, role, pos, bag):
@@ -681,8 +690,9 @@ class Team:
         self.ease_due[role] = qt.release_k + 200         # its arms back to the ready pose after the sling
         self.thrown = True
         x, y, z = qt.meet[:3]
-        self.send(glove(self.cover, (x, y, max(z, fielding.POCKET_STAND[0])), (pos[role][0] - x, pos[role][1] - y,
-                                                                               OPEN_UP * d)))
+        if not self.receiver(pos[role], qt.release_k):
+            self.send(glove(self.cover, (x, y, max(z, fielding.POCKET_STAND[0])), (pos[role][0] - x, pos[role][1] - y,
+                                                                                   OPEN_UP * d)))
 
     def quick_steps(self):
         """Each control step, every quick throw under way: what it sends now (QuickThrow.step: the throw, its aim at
@@ -703,6 +713,8 @@ class Team:
         glove's lowest, fielding.POCKET_STAND, up to the air's AIR_Z: the quick throw chosen for it, low) nearest its
         ready pocket, open against it; the table throw's meet without a hop."""
         W = self.m.W
+        if self.cover in self.recv:                     # its receiver's (receives)
+            return
         if not (self.OPEN and self.lv.get("throw") == "quick"):
             self.send(meet(self.geo, W, self.cover, ball=self.ball()))
             return
@@ -722,6 +734,50 @@ class Team:
         pt = P[j]
         d = Fl[min(j + 1, len(Fl) - 1), 1:4] - Fl[max(j - 1, 0), 1:4]
         self.send(glove(self.cover, pt, -d))
+
+    def receiver(self, frm, release_k: int) -> bool:
+        """The coverer's catch of our throw from frm released by step release_k (receiving.catch_throw, on the
+        open-control arbiter: its joints commands), built as the throw is given (it turns to face the thrower and
+        plants first); False off it (the glove's reach then: receive)."""
+        if not self.OPEN or self.cover is None:
+            return False
+        i = R_OF[self.cover]
+        rc = receiving.catch_throw(self.m.W.team, i, self.cover, self.m.k,
+                                   set_height=lambda h, r=self.cover: self.runner_height(r, h), face_from=frm)
+        self.recv[self.cover] = [rc, release_k + round(RECV_LATE_S / DT)]
+        self.k_free = None
+        self.reach.stop(i)                              # its own glove's reach, if any, ended (its catch: the
+                                                        # receiver's)
+        self.moves.pop(self.cover, None)
+        self.sent.pop(self.cover, None)
+        self.throws["received"] += 1
+        return True
+
+    def receives(self):
+        """Each control step, every receiver under way (receiver): its command now (Receiver.step: the ball as the
+        team knows it once it has left the hand THROW_SEEN steps, the glove holding it). One done, its robot down, or
+        the ball still in the thrower's hand RECV_LATE_S past the release ends (its held legs back to the walker);
+        the ball not caught, no throw on its way (field: a chase again)."""
+        m, W = self.m, self.m.W
+        h = W.hands.holder
+        self.k_free = None if h is not None else m.k if self.k_free is None else self.k_free
+        for role, (rc, late) in list(self.recv.items()):
+            i = R_OF[role]
+            held = h == (i, "glove")
+            if held and not rc.caught:
+                self.throws["caught"] += 1
+            stuck = h is not None and not held and m.k > late
+            if rc.done or W.fallen(i) or stuck:
+                del self.recv[role]
+                if stuck and rc.held is not None:
+                    self.do({"type": "joints", "entity": role, "walk": [0.0, 0.0, 0.0]})
+                if h is None:
+                    self.thrown = False
+                continue
+            seen = h is None and m.k - self.k_free >= self.THROW_SEEN
+            cmd = rc.step(m.k, ball=self.ball() if seen else None, holding=held)
+            if cmd:
+                self.do(cmd)
 
     def runner(self, role):
         """role's runner policy while it has the legs, or None."""
@@ -874,6 +930,26 @@ class Team:
         self.busy[role] = self.m.k + round(seconds / DT)
         self.moves.pop(role, None)
 
+    def scoop(self, role, xy):
+        """role's scoop of the ball at xy (skills: crouched, the glove down), its walk stopped first (stop), the
+        coverer to the bag; the crouch has the legs: the runner's height back to its nominal."""
+        i = R_OF[role]
+        if not fielding.crouched(float(self.m.W.data.qpos[self.m.W.team.rigs[i].fqadr + 2])):
+            self.stop(role)                              # (crouched already: the scoop's reach only, legs kept)
+        self.to_bag = True
+        self.act_for(role, {"type": "scoop", "entity": role, "x": float(xy[0]), "y": float(xy[1])},
+                     self.geo["scoop_s"])
+        self.runner_height(role)
+
+    def stop(self, role):
+        """role's walk stopped where it is, now: a move would wait for a motion under way to end (skills move: a
+        throw's or an ease's rows) and a crouch's plan sent after it drops only its plan part (waiting.later), so its
+        walk took the legs mid-crouch (the runner stood it up hard, it toppled); a walk sent now drops it."""
+        self.moves.pop(role, None)
+        self.sent.pop(role, None)                        # (its next act sent whatever it sent before)
+        self.do({**self.m.W.team.lower(R_OF[role], {"goal": None, "face": None, "wait": False, "rows": None}),
+                 "entity": role})
+
     def move(self, role, xy, face, tol=None, hold_face=False):
         """A move, sent again only if its point or facing changed by tol (m, rad; MOVE_TOL: each move restarts the
         walk); hold_face: facing `face` all the way (a chaser comes in facing the ball, turning as it walks: no turn on
@@ -969,6 +1045,8 @@ AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near it
 QUICK_REACH = 14.5                              # m: a holder this near the coverer's glove throws (quick_throw: one hop
                                                 # caught 90 % up to 14.5 m, R4's throw study), farther it runs it in
 QUICK_AFTER_S = 0.3                             # s: the thrower left alone this long after its release
+RECV_LATE_S = 0.5                               # s: a receiver ends if the ball is still in the thrower's hand this
+                                                # long past the throw's release (it never left)
 QUICK_ACROSS = 0.7                              # m: the coverer's glove meets the throw this near its pelvis
 STAND_BUSY = fielding.STAND_S + fielding.STAND_HOLD_S + 0.1   # s: a stand and its legs' release (a walk sent with it
                                                                # is refused)
@@ -1188,6 +1266,7 @@ class PeerTeam(Team):
     execution (LEVELS, RUNNER).
     """
     OPEN = True
+    THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
 
     def __init__(self, match, side: str, level: int):
         super().__init__(match, side, level)
