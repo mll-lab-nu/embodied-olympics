@@ -41,11 +41,16 @@ def _data() -> dict:
 
 def load() -> list[list[dict]]:
     """The calibrated swings as a grid: rows by the calibration's target height, each by its target y; a swing is
-    {height, y (the targets), contact: {t, x, y, z, speed, ...}, limits, u, rows}."""
+    {height, y (the targets), contact: {t, x, y, z, speed, ...}, limits, u, rows}. A target with no swing that keeps
+    every limit leaves a hole: the grid is the larger of every height by the complete columns and the complete rows
+    by every y."""
     at = {(s["height"], s["y"]): s for s in _data().get("swings", [])}
-    heights = sorted({h for h, _ in at})
-    ys = sorted(y for y in {y for _, y in at} if all((h, y) in at for h in heights))   # complete columns only
-    return [[at[h, y] for y in ys] for h in heights]
+    heights, ys = sorted({h for h, _ in at}), sorted({y for _, y in at})
+    cols = [y for y in ys if all((h, y) in at for h in heights)]
+    rows = [h for h in heights if all((h, y) in at for y in ys)]
+    if len(rows) * len(ys) > len(heights) * len(cols):
+        heights, cols = rows, ys
+    return [[at[h, y] for y in cols] for h in heights]
 
 
 def load_valid() -> dict | None:
