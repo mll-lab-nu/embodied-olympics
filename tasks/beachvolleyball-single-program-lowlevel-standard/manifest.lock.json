@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:461a968d7cfe748ce78e733af9b6410751bc94f09044799ad2c50a211d30c896",
+   "digest": "sha256:66229b0781e1e9705a5688073e3e8cf2a1b6e579d158df5fa0a3a32162c31573",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4b4b7fb97d30035ebc5d2ca2c319783a8b177846f59c3eadec9ff13d23f72081",
+   "digest": "sha256:b77e8b99dc4f0313eb6a8d9a05e55f7047d8fcf64fab6f4f32e654cb754ed855",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-15"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:51cd601fceee5c33fd01fbd40f2e169c04f11140d9f75a499c9efc7d9c6c5cac",
+   "digest": "sha256:d658b8793edc776da47f04e9bab5466723aeba61dcbaf30553a6ba259eac1cfe",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-15"
   },
   "world_plugin": {
-   "digest": "sha256:8208a219c2abb7f40d902ae53c3e996d322b48f64104c16ecd9a59a7eadcee7a",
+   "digest": "sha256:94de86af2ba8666f58e3c3ddb8b3911f75fc3156ee4c459e392e432ff1259362",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-15"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:00da6a7b4af247588deeca2714b9ad0f6b0090c0c0c9960c88fe33d6591202ba",
+  "digest": "sha256:1421e54b65704d37a32799bc3682059507e7d75ba3aeca5449b37c52c5e2ed52",
   "path": "instruction.md"
  },
  "private": {
@@ -93,10 +93,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "integrity.tolerance",
@@ -132,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:d594e4063558986bc356fe5f293aee89fa5e436688dfca88249d6275469ffcb6",
+  "digest": "sha256:6532abd5489fa9c79a098d6b6604f18cdf4dfebc22f367fcbb2efd6f0bd6c2c8",
   "path": "taskspec.json"
  }
 }
