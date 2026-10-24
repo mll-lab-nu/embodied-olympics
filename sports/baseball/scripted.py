@@ -210,8 +210,9 @@ class Team:
         self.memory = {}                        # speed -> [pitches, batter on base]: the batters' record
         self.unit = None
         self.pa = None                          # (inning, top, plate appearances) of the batter last pitched to
-        self.throws = {"quick": 0, "not": {}, "received": 0, "caught": 0}   # its quick throws made, why not, the
-                                                # throws its receivers met and caught (final.json opponent)
+        self.throws = {"quick": 0, "not": {}, "received": 0, "caught": 0, "fly": 0, "fly_caught": 0}   # its quick
+                                                # throws made, why not, the throws its receivers met and caught, the
+                                                # fly balls its receivers met and caught (final.json opponent)
         if self.OPEN:
             self.reach = fielding.Reacher()     # its glove's reaches, in its program (fielding.Reacher's, FastReach)
             self.reach.ik = FastReach()
@@ -229,12 +230,12 @@ class Team:
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
             self.approach = None                       # (the chaser's ball point, the way it faces it, head-on)
             self.held = None                           # the holder last seen
-            self.to_bag = False                        # the coverer on the bag (a teammate about to field it)
             self.moved = {}                            # role -> the control step of its last move sent
             self.racing = False                        # the holder walks the ball to the bag (it is there first)
             self.targets = {}                          # runner -> the base it runs to
             self.ease_due = {}                         # role -> the step by which its throw's rows have begun
             self.quick = {}                            # role -> its quick throw under way (throwing.QuickThrow)
+            self.flying = {}                           # role -> the step its stop under a fly ball was sent (fly)
             self.recv = {}                             # role -> [its catch of our throw (receiving.Receiver), the
                                                        # step it ends by if the ball has not left the hand]
             self.k_free = None                         # the step the ball left the hand (None: held)
@@ -485,9 +486,10 @@ class Team:
     def field(self, only=None):
         """Every REPLAN steps of a play (only: these fielders; a loose pitch: the catcher): the chaser to the ball (the
         ball on the ground at the middle of its scoop's reach: there, still and facing it, the scoop; in the air, the
-        glove's pocket up to it), the coverer waiting by first base; the holder stands up if crouched, turns to the coverer and throws it (skills) or steps on the
-        bag; a throw on its way: the coverer's glove to it; the batter-runner on first or out: the ball into the
-        infield."""
+        glove's pocket up to it; a fly ball one can reach: fly), the coverer on first base (beside it once the
+        batter-runner is about there: first_taken); the holder stands up if crouched, walks the ball to the bag if it
+        is there sooner (race_s), else turns to the coverer and throws it (skills); a throw on its way: the coverer's
+        glove to it; the batter-runner on first or out: the ball into the infield."""
         m, W, geo = self.m, self.m.W, self.geo
         pos = {r: tuple(W.team.pos(R_OF[r])) for r in FIELD_ROLES}
         busy = {r for r in FIELD_ROLES if m.k < self.busy.get(r, 0)} | set(self.recv)   # scooping, throwing,
@@ -508,6 +510,8 @@ class Team:
             near_plate = math.hypot(*track[-1][1:3]) < CATCHER_FIELDS if track else False
             free = {r: pos[r] for r in (only or FIELD_ROLES) if r not in fallen and (r not in busy or r in self.down)
                     and (r != "catcher" or near_plate or only)}
+            if self.OPEN and not self.ball_landed() and self.fly(free, pos, bag, br):
+                return                                       # a fly ball one of them can be under: caught there
             chaser, plans = tactics.assign(geo, free, track)
             kept = self.chaser in plans and plans[self.chaser] is not None
             if kept and chaser != self.chaser and plans[chaser][0] > plans[self.chaser][0] - SWITCH_S:
@@ -518,7 +522,7 @@ class Team:
             if (self.cover is None or self.cover == chaser or self.cover in fallen) and only is None:
                 self.cover = min((r for r in FIELD_ROLES if r not in (chaser, "catcher") and r not in fallen),
                                  key=lambda r: math.dist(pos[r], bag), default=None)
-            if self.cover is not None and self.to_bag and chaser is not None and not self.first_taken(bag):
+            if self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
                 self.move(self.cover, bag, math.atan2(pos[chaser][1] - bag[1], pos[chaser][0] - bag[0]))
             elif self.cover is not None:
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)
@@ -606,7 +610,6 @@ class Team:
             far = math.dist(pos[chaser], (sx, sy)) > NEAR_SPOT     # a far spot moves with the ball: fewer restarts
             self.move(chaser, (sx, sy), face, CHASE_TOL if far else FINE_TOL if low else MOVE_TOL, hold_face=True)
             if not low and t <= 0.4:
-                self.to_bag = True
                 self.send(glove(chaser, (x, y, z), -bv))
             return
         role = ROLE_OF[holder[0]]
@@ -633,7 +636,7 @@ class Team:
             return
         self.thrown = False                                  # caught (or the throw never left): no throw on its way
         runner = self.runner_xy(br[1])
-        if self.racing or math.dist(pos[role], bag) + RACE_M < math.dist(runner, bag):
+        if self.racing or self.race_s(pos[role], bag) + RACE_S < math.dist(runner, bag) / RUNNER_GUESS:
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
@@ -643,7 +646,7 @@ class Team:
         if self.cover is None or self.cover in fallen or self.cover == role and math.dist(pos[role], bag) >= RUN_BAG:
             self.cover = min((r for r in FIELD_ROLES if r not in (role, "catcher") and r not in fallen),
                              key=lambda r: math.dist(pos[r], bag), default=role)    # none up: it runs it over
-        if role != self.cover and self.first_taken(bag):
+        if role != self.cover and self.first_taken(bag, throw=True):
             self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
         elif role != self.cover:
             self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))   # on the bag now
@@ -760,23 +763,83 @@ class Team:
         d = Fl[min(j + 1, len(Fl) - 1), 1:4] - Fl[max(j - 1, 0), 1:4]
         self.send(glove(self.cover, pt, -d))
 
-    def receiver(self, frm, release_k: int) -> bool:
-        """The coverer's catch of our throw from frm released by step release_k (receiving.catch_throw, on the
-        open-control arbiter: its joints commands), built as the throw is given (it turns to face the thrower and
-        plants first); False off it (the glove's reach then: receive)."""
-        if not self.OPEN or self.cover is None:
+    def receiver(self, frm, release_k: int, role=None) -> bool:
+        """The coverer's (or role's: a fly ball's) catch of the ball from frm released by step release_k
+        (receiving.catch_throw, on the open-control arbiter: its joints commands), built as the throw is given (it
+        turns to face the thrower and plants first); False off it (the glove's reach then: receive)."""
+        role = role or self.cover
+        if not self.OPEN or role is None:
             return False
-        i = R_OF[self.cover]
-        rc = receiving.catch_throw(self.m.W.team, i, self.cover, self.m.k,
-                                   set_height=lambda h, r=self.cover: self.runner_height(r, h), face_from=frm)
-        self.recv[self.cover] = [rc, release_k + round(RECV_LATE_S / DT)]
+        i = R_OF[role]
+        rc = receiving.catch_throw(self.m.W.team, i, role, self.m.k,
+                                   set_height=lambda h, r=role: self.runner_height(r, h), face_from=frm)
+        self.recv[role] = [rc, release_k + round(RECV_LATE_S / DT)]
         self.k_free = None
         self.reach.stop(i)                              # its own glove's reach, if any, ended (its catch: the
                                                         # receiver's)
-        self.moves.pop(self.cover, None)
-        self.sent.pop(self.cover, None)
-        self.throws["received"] += 1
+        self.moves.pop(role, None)
+        self.sent.pop(role, None)
+        self.throws["received" if role == self.cover else "fly"] += 1
         return True
+
+    def fly(self, free, pos, bag, br) -> bool:
+        """A batted ball in the air (fly_catch): the free fielder soonest under it (on foot at its level's caps:
+        race_s) walks to its spot facing the ball's way in; there (FLY_NEAR) or FLY_RECV_S before the ball, stopped,
+        then its catch (receiver: in the air, or on the hop) once slower than FLY_STILL or FLY_LAST_S before it; the
+        coverer to first meanwhile. False: none can be there (the chase's)."""
+        role = next(iter(self.recv), None)
+        if role is not None and role != self.cover:
+            return True                                  # its catch under way (receives)
+        plan = self.fly_catch(free)
+        if plan is None:
+            return False
+        role, t, spot, face = plan
+        self.chaser = role
+        if self.cover is None or self.cover == role:
+            self.cover = min((r for r in free if r not in (role, "catcher")), key=lambda r: math.dist(pos[r], bag),
+                             default=None)
+        if self.cover is not None and br is not None and not self.first_taken(bag):
+            self.move(self.cover, bag, math.atan2(pos[role][1] - bag[1], pos[role][0] - bag[0]))
+        near = math.dist(pos[role], spot) < FLY_NEAR
+        if not (near or t <= FLY_RECV_S):
+            self.flying.pop(role, None)
+            self.move(role, spot, face, MOVE_TOL)
+            return True
+        if role not in self.flying:
+            self.stop(role)
+            self.flying[role] = self.m.k
+            return True
+        if math.hypot(*self.m.W.team.vel(R_OF[role])) < FLY_STILL or t <= FLY_LAST_S:
+            self.receiver(self.ball()[0][:2], self.m.k, role)
+        return True
+
+    def fly_catch(self, free) -> tuple | None:
+        """A fly ball's catch: (role, t s from now, the spot (x, y) to stand at, the facing) for the free fielder
+        soonest there of those that can be (race_s within the time; the chaser kept while it can), the ball coming down
+        through FLY_Z (its flight: receiving.predict, before its first landing) inside the fence; or None."""
+        p, v, w = self.ball()
+        if p[2] < FLY_Z[0] or not free:
+            return None
+        tr = receiving.predict(p, v, w, t_max=FLY_T, h=0.02)
+        tr = tr[tr[:, 4] == 0]
+        down = np.flatnonzero((tr[1:, 3] < tr[:-1, 3]) & (tr[1:, 3] <= FLY_Z[1]) & (tr[1:, 3] >= FLY_Z[0])) + 1
+        if not len(down):
+            return None
+        j = int(down[-1])                                # the lowest: the most time
+        t, x, y = (float(c) for c in tr[j, :3])
+        if math.hypot(x, y) > self.geo["fence"] - 1.0:
+            return None
+        vx, vy = tr[j, 1:3] - tr[j - 1, 1:3]
+        face = math.atan2(-vy, -vx)
+        fwd, left = FLY_POCKET
+        spot = (x - fwd * math.cos(face) + left * math.sin(face), y - fwd * math.sin(face) - left * math.cos(face))
+        need = {r: self.race_s(xy, spot) for r, xy in free.items()}
+        role = min(need, key=need.get)
+        if self.chaser in need and (need[self.chaser] <= t or self.chaser in self.flying):
+            role = self.chaser                           # the chaser keeps it while it makes it
+        if need[role] > t and role not in self.flying:
+            return None
+        return role, t, spot, face
 
     def receives(self):
         """Each control step, every receiver under way (receiver): its command now (Receiver.step: the ball as the
@@ -790,7 +853,7 @@ class Team:
             i = R_OF[role]
             held = h == (i, "glove")
             if held and not rc.caught:
-                self.throws["caught"] += 1
+                self.throws["caught" if role == self.cover else "fly_caught"] += 1
             stuck = h is not None and not held and m.k > late
             if rc.done or W.fallen(i) or stuck:
                 del self.recv[role]
@@ -837,15 +900,17 @@ class Team:
         if pol is not None and getattr(pol, "height_nominal", None) is not None:
             pol.set_height(pol.height_nominal if h is None else h)
 
-    def first_taken(self, bag) -> bool:
+    def first_taken(self, bag, throw: bool = False) -> bool:
         """Is a runner of the other side still at first base, or the batter-runner about to reach it with no throw
-        on its way (the coverer on the bag would run into it: obstruction)?"""
+        on its way or to come (throw: a teammate holds the ball to throw it there; the coverer on the bag would run
+        into it: obstruction)? (The sight team's batter-runner is RUNNER_GUESS from the contact on, ahead of the
+        players' walker by 1-2 m: the coverer stepped off as the holder turned to throw, and the throw waited for it.)"""
         m = self.m
         starts = {r["rid"]: r["start"] for r in m.game.runners()}
         for rid, s in m.slots.items():
             d = math.dist(self.runner_xy(s), bag)
             if starts.get(rid, 0) >= 1 and d < FIRST_TAKEN or starts.get(rid) == 0 and d < RUNNER_CLOSE and \
-                    not self.thrown:
+                    not (self.thrown or throw):
                 return True
         return False
 
@@ -878,6 +943,10 @@ class Team:
         cmd = catching.to_crouch(m.W)
         if "rejected" not in self.do({**cmd, "entity": "catcher"}):
             self.busy["catcher"] = m.k + len(cmd["q"])
+
+    def race_s(self, frm, to) -> float:
+        """s a fielder at frm takes on foot to `to` at its level's forward cap (runner_caps), its start and stop."""
+        return math.dist(frm, to) / runner_caps(self.level)[0] + RACE_LAG_S
 
     def batter_runner(self):
         """The batter-runner still short of first base: (its lineup id, its slot), or None."""
@@ -956,14 +1025,13 @@ class Team:
         self.moves.pop(role, None)
 
     def scoop(self, role, xy):
-        """role's scoop of the ball at xy (skills: crouched, the glove down), its walk stopped first (stop), the
-        coverer to the bag; the crouch has the legs: the runner's height back to its nominal."""
+        """role's scoop of the ball at xy (skills: crouched, the glove down), its walk stopped first (stop); the
+        crouch has the legs: the runner's height back to its nominal."""
         i = R_OF[role]
         if not fielding.crouched(float(self.m.W.data.qpos[self.m.W.team.rigs[i].fqadr + 2])):
             self.stop(role)                              # (crouched already: the scoop's reach only, legs kept)
         self.settling.pop(role, None)
         self.scooped[role] = self.m.k
-        self.to_bag = True
         self.act_for(role, {"type": "scoop", "entity": role, "x": float(xy[0]), "y": float(xy[1])},
                      self.geo["scoop_s"])
         self.runner_height(role)
@@ -1175,8 +1243,18 @@ THROW_STILL = (0.2, 0.3)                        # m/s, rad/s: a holder this slow
                                                 # sways at 0.1-0.3 rad/s: a stricter gate held the throw for seconds)
 CATCH_OUT, CATCH_Z = 0.5, 1.0                   # m: the coverer's glove held out towards the thrower, its height
 OPEN_UP = 0.2                                   # the coverer's glove open towards the thrower and this much up per m
-RACE_M = 0.8                                    # m: a holder this much nearer first base than the batter-runner
-                                                # walks the ball there (no throw: as fast, and surer)
+RACE_S = 1.0                                    # s: a holder there this much sooner than the batter-runner (on foot at
+                                                # its level's caps: race_s) walks the ball there (no throw: surer)
+RACE_LAG_S = 1.1                                # s: a walk's start and stop (RUNNER_LAG: speeding up, slowing down)
+FLY_Z = (0.8, 1.3)                              # m: the ball's centre this high coming down where a standing receiver
+                                                # takes a fly ball (fly_catch: chest to high)
+FLY_T = 4.0                                     # s: a fly ball's flight predicted this far
+FLY_POCKET = (0.30, 0.15)                       # m: the catch's point ahead of and left of the pelvis (receiving
+                                                # POCKET_READY, GLOVE_SIDE)
+FLY_NEAR = 0.4                                  # m: a fly ball's catcher this near its spot stops there
+FLY_RECV_S = 1.4                                # s: or the ball this soon down: it stops where it is
+FLY_STILL = 0.3                                 # m/s: stopped this slow, its catch (receiving.catch_throw) begins
+FLY_LAST_S = 0.8                                # s: or the ball this soon down
 RUN_BAG = 2.5                                   # m: a holder this near first base runs the ball to it
 THROW_REACH = 10.5                              # m: a holder farther from its target walks the ball nearer first (the
                                                 # fielder's table's fastest, 10.5 m/s at up to 40 deg, carries ~11 m)
