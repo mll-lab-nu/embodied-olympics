@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:402ec1cb55f0e815f01765557e55f507d5c6e650bbee10926fb0e6ebb729964d",
+   "digest": "sha256:a0b22460e2aa8880e426ac60aef89c50a4736654ccdb3a9724de527a75309631",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.5"
   },
   "judge": {
-   "digest": "sha256:4b6019285ff5c71202cf467186512a4a9ec1ca49c72b8931850dc22cecf11662",
+   "digest": "sha256:e925452daeeadeb81f1a97a211afbe48074cd519985986a53c3040e2b44f741e",
    "ref": "drone-judge@drone-race-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:12450ecbac2f0e7570355cf9765b517f7f46c62dbaede767310259516209386b",
+   "digest": "sha256:e56b13a35420e9445d663c9bb4f3d890c1be8852b96970e9b618a7bc1be6764b",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-10+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.5"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81e0d4143d562869af18a55c2955c21c6b03c6adf21388f7175de64603c97969",
+   "digest": "sha256:75b76aed2eb2ef50d72a3ab941ce7fab217b53bd9fa4144fb0d1d2ed39582ad0",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -48,7 +48,7 @@
    "ref": "drone-world-decl@drone-race-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:fa000d346b39e5f40123e4bd2110f89f27ee00d8d45f988c991e54f9a4b37ad9",
+   "digest": "sha256:b28bb8e637a70ac068071edf29c75cec09b91280ce33352843dc35222d329efe",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-10+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:82cd8ecc25e6d8668fbc9a8afd1c20e3e8d0564c03d3f4cf848e37016798f76d",
+  "digest": "sha256:12a991d9343ebcb1ee552bfa7e85dd7fa29f3696aa82340b54c7478006f34474",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.5",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -115,7 +115,7 @@
   "legacy_task_id": "drone-match-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:087c2aed3e9a5e8b5e69b71fa9e0d2f16d9ef5ed854f506d800c52260e7af430",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-10+core-0.2"
