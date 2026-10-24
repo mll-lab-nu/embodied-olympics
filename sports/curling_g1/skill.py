@@ -1,13 +1,15 @@
 """curling_g1: the platform's high-level delivery skill (Agent as Athlete): a throw {speed, angle, spin} at the release
-line -> the low level's deliver command {push_off, angle, start_x, plan: {k0, rows}} (delivery.py) that releases the
-stone so, at the planners' ideal release point P(angle) = (y_r tan(angle), y_r) (curling.py release_point), from a
-calibration of the noiseless delivery (calibration.json; shared spec: progress/reports/14-curling-g1-impl/design.md).
+line -> the low level's deliver command {push_off, angle, release_s, start_x, plan: {k0, rows}} (delivery.py) that
+releases the stone so, at the planners' ideal release point P(angle) = (y_r tan(angle), y_r) (curling.py
+release_point), from a calibration of the noiseless delivery (calibration.json; shared spec:
+progress/reports/14-curling-g1-impl/design.md). The skill lets go at release_s = delivery.Delivery.planned_release_s of
+the push-off: when the declared slide brings the stone's centre to the release line y_r (1.41 m before the near hog
+line by the stone's front edge).
 
 The plan is the standard handle turn as 20 ms rows (turn_rows; the waist and the left arm hold the pose): the right
 arm turns the handle from the slide pose's 12 o'clock to its start (10 o'clock for ccw, 2 o'clock for cw: TURN_MID -+
 45 deg) in PRETURN_S, PRETURN_GAP_S before the turn; then the quarter turn through 12 in the last TURN_S before the
-planned release (delivery.Delivery.planned_release_s of the push-off: the declared slide, within 1.3 ms of the actual
-release), its rate ramped up in TURN_RAMP_S and held to the turn table's end, 20 deg past the planned release (0.19
+release (the command's release_s), its rate ramped up in TURN_RAMP_S and held to the turn table's end, 20 deg past the planned release (0.19
 s: a release that late still spins). The hand also moves sideways in proportion to the turn (the side gain per spin
 and push-off): the turn's reaction yaws the robot, which carries the stone sideways (a direction offset of 0.4-3 deg
 without it, which start_x could not take out for the planners' ideal release point: it needed 0.04-0.33 m). The plan
@@ -20,7 +22,7 @@ deg) and a sideways shift (x offset: -18..-3 mm). The skill inverts these per sp
 speed: the push-off that gives the requested release speed, the delivery angle that gives the requested direction,
 and the start offset along the hack (start_x) that puts the release on P(angle).
 
-    command(speed, angle, spin) -> {"type": "deliver", "push_off", "angle", "start_x", "plan": {"k0", "rows"}}
+    command(speed, angle, spin) -> {"type": "deliver", "push_off", "angle", "release_s", "start_x", "plan": {"k0", "rows"}}
         delivery.shared().deliver(command(...)) releases at (speed, angle) with the spin, at P(angle)
     release_point(speed, angle, spin) -> (x, y) = P(angle)
 
@@ -97,8 +99,9 @@ def cubic(x: float, xs, ys) -> float:
 
 def skill_key() -> str:
     """The skill's own constants that a calibration depends on (besides the settled pose): stale when they change."""
+    # "release_s": the delivery lets go at the command's time (curling_g1-10; before, at the release line itself)
     k = [TURN_S, TURN_RAMP_S, PRETURN_S, PRETURN_GAP_S, list(SIDE_PUSH), list(NODE_SPEEDS), N_NODES, ANGLE_NODE,
-         LOSS, DIGITS, D.TURN_MID, list(D.PSI_DEG)]
+         LOSS, DIGITS, D.TURN_MID, list(D.PSI_DEG), D.Y_RELEASE, "release_s"]
     return hashlib.sha256(json.dumps(k).encode()).hexdigest()[:16]
 
 
@@ -163,11 +166,13 @@ def side_k(side: dict, spin: str, push_off: float) -> float:
 
 
 def plan_command(dl, push_off: float, angle: float, start_x: float, spin: str, kside: float) -> dict:
-    """The deliver command of a push-off, delivery angle, start offset and the standard turn for spin (rounded to
-    DIGITS decimals; the turn is timed from the rounded values, as the delivery sees them)."""
+    """The deliver command of a push-off, delivery angle, start offset and the standard turn for spin, released at the
+    planned release (rounded to DIGITS decimals; the turn and the release are timed from the rounded values, as the
+    delivery sees them)."""
     push_off, angle, start_x = (round(float(v), DIGITS) for v in (push_off, angle, start_x))
     k0, rows = turn_rows(dl, push_off, angle, spin, kside)
-    return {"type": "deliver", "push_off": push_off, "angle": angle, "start_x": start_x,
+    return {"type": "deliver", "push_off": push_off, "angle": angle,
+            "release_s": round(dl.planned_release_s(push_off, angle), DIGITS), "start_x": start_x,
             "plan": {"k0": k0, "rows": rows}}
 
 

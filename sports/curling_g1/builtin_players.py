@@ -8,7 +8,7 @@
   Random     uniform random valid throws (the generic tests: no draw, whitelist, determinism).
 At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
 deliver command of the same throw without a plan (deliver_for): the push-off that reaches the release line at the
-speed by the declared slide (/spec delivery), the delivery angle = the throw's; no handle turn, so the stone does not
+speed by the declared slide (/spec delivery), let go there, the delivery angle = the throw's; no handle turn, so the stone does not
 spin and runs straight (the reference's aim counts on the curl and misses by it: a valid low-level player, not a good
 one; the low level's reference skill is lowlevel/reference).
 
@@ -59,7 +59,7 @@ BODY_TOP_Z = 0.107
 TOP_R = 0.105                       # the coloured top's radius (inside the grey ring)
 V_MAX = 3.2                         # the top release speed at the release line ([spec] throw)
 PATH_V = 4.0                        # the paths' top speed (covers V_MAX)
-RELEASE_Y = 8.5                     # the release line ([spec] world release_line_y)
+RELEASE_Y = 8.5                     # the release line ([spec] world release_line_y): our players let go there
 DT = 0.001
 G = 9.80665
 
@@ -77,13 +77,15 @@ def release_point(speed, angle_deg, spin):
 def deliver_for(spec, speed, angle_deg):
     """The low level's deliver command for a throw (speed, angle) at the release line, without a plan: the push-off
     that brings the stone to the release line at `speed` when robot and stone slow at the declared slide deceleration
-    from the stone's start ([spec] delivery: slide_decel_m_s2, stone_start_m, y_release_m), the delivery angle the
-    throw's (both within the action ranges). No handle turn: the stone gets no spin."""
+    from the stone's start ([spec] delivery: slide_decel_m_s2, stone_start_m), the release when it gets there, the
+    delivery angle the throw's (both within the action ranges). No handle turn: the stone gets no spin."""
     dv = spec["delivery"]
     a = max(-dv["angle_max_deg"], min(dv["angle_max_deg"], float(angle_deg)))
-    d = dv["y_release_m"] / math.cos(math.radians(a)) - dv["stone_start_m"]
-    push = math.sqrt(float(speed) ** 2 + 2.0 * dv["slide_decel_m_s2"] * d)
-    return {"type": "deliver", "push_off": round(min(push, dv["push_off_max_m_s"]), 6), "angle": round(a, 6)}
+    d = RELEASE_Y / math.cos(math.radians(a)) - dv["stone_start_m"]
+    dec = dv["slide_decel_m_s2"]
+    push = round(min(math.sqrt(float(speed) ** 2 + 2.0 * dec * d), dv["push_off_max_m_s"]), 6)
+    release = (push - math.sqrt(max(push * push - 2.0 * dec * d, 0.0))) / dec
+    return {"type": "deliver", "push_off": push, "angle": round(a, 6), "release_s": round(release, 6)}
 
 
 class Path:

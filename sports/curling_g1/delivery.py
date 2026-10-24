@@ -16,19 +16,24 @@ One delivery, both action levels:
      held); the stone held by a floating grip (model_xml); the ice's Coulomb friction applied by the sport
      (IceFriction). A spin is the plan's own handle turn (the high level's: skill.py's standard turn as rows, built
      from the settled turn and side tables here);
-  4. the release when the stone's centre reaches Y_RELEASE; from then on the right arm is the platform's, at both
-     levels: it stops at its targets of the release and lifts the hand off the handle (the lift of the turn table's
-     configuration nearest to them); AFTER_S more of the robot (falls, touches of the moving stone), then the robot
-     leaves the sheet (not simulated).
+  4. the release at the thrower's time release_s (the first 1 ms step at or after it; WCF R5(e): the hand must let
+     go before the stone reaches the near hog line, HOG_Y: a stone whose front edge reaches it still held is removed
+     from play); from then on the right arm is the platform's, at both levels: it stops at its targets of the release
+     and lifts the hand off the handle (the lift of the turn table's configuration nearest to them); AFTER_S more of
+     the robot (falls, touches of the moving stone), then the robot leaves the sheet (not simulated). The platform's
+     skill (skill.py, the high level) releases at planned_release_s: when the stone's centre reaches Y_RELEASE by the
+     declared slide.
 
-Results: the stone's state at the release line (x, y = Y_RELEASE, vx, vy, its yaw rate omega and the spin rule's
-verdict), the release time, a fall (before the release: a delivery fault, the stone is removed from play; after it:
-recorded only), a robot touch of the moving stone after the release (it removes the stone, R9-like), the sensor log
-every 20 ms up to log_s (joints, joint speeds, pelvis attitude in the delivery frame and gyro) with the
-self-collision record at log_s. The slide is the declared model to about 1 ms: with the pose held the release comes
-within 1.3 ms of planned_release_s (robot and stone slowing together at `decel`, the push-off along the angle), so
-cut_s (CUT_M short of the line by that model, from the COMMANDED push-off) ends the player's sensors before the
-actual release. Deterministic: float64, no clock, no random numbers; the same input gives the same output bit for bit.
+Results: the stone's state at the release (x, y, vx, vy, its yaw rate omega and the spin rule's verdict), the release
+time, a fall (before the release: a delivery fault, the stone is removed from play; after it: recorded only), a robot
+touch of the moving stone after the release (it removes the stone, R9-like), the sensor log every 20 ms up to log_s
+(joints, joint speeds, pelvis attitude in the delivery frame and gyro) with the self-collision record at log_s. The
+slide is the declared model to about 1 ms: with the pose held the stone reaches a line within 1.3 ms of the declared
+slide's time (robot and stone slowing together at `decel`, the push-off along the angle). cut_s ends the player's
+sensors at the release (its time is the command's, whatever the execution scatter) or, for a release too late, CUT_M
+before the stone's front edge reaches the near hog line by that model from the COMMANDED push-off, so the sensors
+never show the scatter's effect on the release (E7). Deterministic: float64, no clock, no random numbers; the same
+input gives the same output bit for bit.
 
 Frame: the curling game's (curling.py): the hack is the origin, +y down the sheet, +x right, the ice at z = 0.
 Delivery angles in degrees from +y, + = towards +x (right), as the game's.
@@ -50,8 +55,8 @@ Contact bits of the model:
      volumes) touch nothing
 
     D = shared()                                               # built once per process (about 0.5 s)
-    r = D.run(push_off, angle, rows=Q, k0=k0, start_x=sx, log_s=D.cut_s(push_off, angle))   # Q: rows of 17 targets
-    r = D.run(push_off, angle)                                 # no plan: the pose held, no turn (no spin)
+    r = D.run(push_off, angle, rows=Q, k0=k0, start_x=sx, release_s=t, log_s=D.cut_s(push_off, angle, t))
+    r = D.run(push_off, angle, release_s=t)                    # no plan: the pose held, no turn (no spin)
     D.check_plan(Q, k0)                                        # None or why the plan is refused (run raises it)
     D.spec()                                                   # the plan interface's numbers (row joints, ranges, ...)
 
@@ -113,29 +118,32 @@ ROW_STEPS = int(round(ROW_DT / DT))
 LOG_STEPS = ROW_STEPS                    # the sensor log: every 20 ms
 MAX_ROWS = int(LL["max_rows"])           # 300 rows (6 s at 20 ms)
 MAX_K0 = 1000                            # the first row's step at most (20 s; a delivery is over by then)
-T_MAX = 30.0                             # s: a delivery whose stone never reaches the release line stops here
+T_MAX = 30.0                             # s: the latest release (a delivery stops here)
 CHECK_STEPS = 10                         # the fall check every 10 ms
 
 # ---------------------------------------------------------------------------------------------------------- the sheet
-Y_RELEASE = 8.5                          # m: the grip opens when the stone's centre reaches this line (1.56 m before
-                                         # the near hog line, y = 10.059)
+Y_RELEASE = 8.5                          # m: the platform's release line (skill.py): its skill lets go when the stone's
+                                         # centre reaches it by the declared slide (1.56 m before the near hog line)
+HOG_Y = 10.059                           # m: the near hog line (curling.NEAR_HOG_Y): the hand must let go before the
+                                         # stone's front edge (its centre y + STONE_R) reaches it (WCF R5(e))
 AFTER_S = 1.0                            # s of the robot after the release (falls, touches of the stone)
 PUSH_OFF_MAX = 3.45                      # m/s: the low level's push-off range is 0 .. this (the action layer checks it); the
                                          # slide then releases at up to ~3.23 m/s, the human top (curling.V_MAX 3.2)
 ANGLE_MAX_DEG = 5.0                      # deg: the delivery angle's range is +- this (the action layer checks it)
 PUSH_OFF_LIMIT = 4.5                     # m/s: run() refuses more (the execution scatter may push a command a little
 ANGLE_LIMIT_DEG = 10.0                   # beyond the action ranges; the spike tested 2.4-4.2 m/s, +-2 deg)
-STOPPED = 0.005                          # m/s: a stone slower than this before the release line never reaches it
+STOPPED = 0.005                          # m/s: a held stone slower than this has stopped (no release)
 START_X_MAX = 0.05                       # m: robot and stone may start this far left or right of their place in the
                                          # hack (start_x: within the hack's width), at both levels
-CUT_M = 0.6                              # m: the player's sensors end when the stone, by the declared slide from the
-                                         # commanded push-off, is this far short of the release line (cut_s): more than
+CUT_M = 0.6                              # m: the player's sensors end at the release, or for a release too late when the
+                                         # stone's front edge, by the declared slide from the commanded push-off, is this
+                                         # far short of the near hog line (cut_s): more than
                                          # the push-off scatter moves the stone by then (5 sigma of the player's 0.004
                                          # m/s: at most 0.18 m, the 9 s slide to a 0.5 m/s release) plus what arm and
                                          # waist can push it ahead of the pose's grip (under 0.35 m: in the pose the
                                          # grip is 0.433 m from the shoulder, of the arm's 0.466 m reach; single-joint
                                          # moves to the joints' limits pushed it 0.017 m at most or toppled the robot),
-                                         # so the actual release never falls inside the sensors (E7)
+                                         # so a hog-line fault never falls inside the sensors (E7)
 SENSOR_DIGITS = 4                        # the sensors' resolution: 1e-4 rad, rad/s, quaternion units (a G1 joint
                                          # encoder resolves about 4e-4 rad); with the same command the push-off scatter
                                          # changes the sensors by less than this at in-play speeds (E7: 1e-6..8e-6 for
@@ -147,7 +155,8 @@ SENSOR_NOISE = {"joints": 5e-4, "joint_speeds": 0.02, "pelvis_quat": 5e-4, "pelv
                                          # in the samples (E7); rehearsals and tests (no key) are noiseless
 FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s fault reasons (the stone leaves play)
 FAULT_TOUCH = "delivery fault: the robot touched the stone after the release"
-FAULT_NO_RELEASE = "delivery fault: the stone did not reach the release line"
+FAULT_HOG = "delivery fault: the stone reached the near hog line before the release (R5(e))"
+FAULT_NO_RELEASE = "delivery fault: the stone stopped before the release"
 
 # ---------------------------------------------------------------------------------------------------------- the ice
 MU_FOOT = 0.01                           # the sliding foot's and the trailing toe's slider soles (must be equal: with a
@@ -777,30 +786,39 @@ class Delivery:
         a, q = self.decel, v * v - 2.0 * self.decel * s
         return math.inf if q < 0.0 or v <= 0.0 else (v - math.sqrt(q)) / a
 
-    def path_m(self, angle: float) -> float:
-        """The stone's slide (m) from its start to the release line along the delivery angle (deg): it starts r0
-        from the hack point on the ray of the angle (start_x moves it along the hack, not along the ray)."""
-        return Y_RELEASE / math.cos(math.radians(angle)) - self.r0
+    def path_m(self, angle: float, y: float) -> float:
+        """The stone's slide (m) from its start until its centre reaches y along the delivery angle (deg): it starts
+        r0 from the hack point on the ray of the angle (start_x moves it along the hack, not along the ray)."""
+        return y / math.cos(math.radians(angle)) - self.r0
+
+    def time_to_y(self, push_off: float, angle: float, y: float) -> float:
+        """When the stone's centre reaches y by the declared slide (robot and stone from push_off along the angle,
+        slowing at decel); inf if it stops short. The pose held: within 1.3 ms of the actual time."""
+        return self.time_to_line(self.path_m(angle, y), push_off)
 
     def planned_release_s(self, push_off: float, angle: float) -> float:
-        """When the stone reaches the release line by the declared slide (robot and stone from push_off along the
-        angle, slowing at decel); inf if it stops short. The pose held: within 1.3 ms of the actual release."""
-        return self.time_to_line(self.path_m(angle), push_off)
+        """The platform skill's release: when the stone's centre reaches Y_RELEASE by the declared slide."""
+        return self.time_to_y(push_off, angle, Y_RELEASE)
 
-    def cut_s(self, push_off: float, angle: float) -> float:
-        """The end of the player's sensors for a COMMANDED push-off and angle (never the actual ones, E7): when the
-        stone is CUT_M short of the release line by the declared slide, or when the slide stops if it stops before
-        that (it then never reaches the line), at most T_MAX."""
-        t = self.time_to_line(self.path_m(angle) - CUT_M, push_off)
-        return min(t if math.isfinite(t) else max(push_off, 0.0) / self.decel, T_MAX)
+    def hog_s(self, push_off: float, angle: float) -> float:
+        """When the stone's front edge reaches the near hog line by the declared slide (a release at or after it is a
+        hog-line fault, give or take the slide's 1.3 ms and the execution scatter); inf if it stops short."""
+        return self.time_to_y(push_off, angle, HOG_Y - STONE_R)
+
+    def cut_s(self, push_off: float, angle: float, release_s: float) -> float:
+        """The end of the player's sensors for a COMMANDED push-off, angle and release (never the actual push-off,
+        E7): the release, or earlier when the stone's front edge is CUT_M short of the near hog line by the declared
+        slide, or when the slide stops if it stops before that, at most T_MAX."""
+        t = self.time_to_y(push_off, angle, HOG_Y - STONE_R - CUT_M)
+        return min(float(release_s), t if math.isfinite(t) else max(push_off, 0.0) / self.decel, T_MAX)
 
     def spec(self) -> dict:
         """What a player needs to know of the delivery: the plan interface, the sensors, the declared slide."""
         return {"row_joints": list(ROW_JOINTS), "row_dt_s": ROW_DT, "max_rows": MAX_ROWS, "max_k0": MAX_K0,
                 "pose_targets": [float(v) for v in self.pose_row], "lo": [float(v) for v in self.A.lo],
                 "hi": [float(v) for v in self.A.hi], "speed_rad_s": [float(v) for v in self.robot.speed],
-                "log_joints": list(LOG_JOINTS), "log_dt_s": LOG_STEPS * DT, "y_release_m": Y_RELEASE,
-                "after_s": AFTER_S, "push_off_max_m_s": PUSH_OFF_MAX, "angle_max_deg": ANGLE_MAX_DEG,
+                "log_joints": list(LOG_JOINTS), "log_dt_s": LOG_STEPS * DT, "hog_line_y_m": HOG_Y,
+                "stone_radius_m": STONE_R, "release_max_s": T_MAX, "after_s": AFTER_S, "push_off_max_m_s": PUSH_OFF_MAX, "angle_max_deg": ANGLE_MAX_DEG,
                 "start_x_max_m": START_X_MAX, "slide_decel_m_s2": round(self.decel, 6),
                 "stone_start_m": round(self.r0, 6), "sensors_cut_m": CUT_M}
 
@@ -810,23 +828,25 @@ class Delivery:
     # -------------------------------------------------------------- the delivery
     def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None,
                 frames_every: float | None = None) -> dict:
-        """The low level's deliver command {push_off, angle, start_x (optional, 0), plan (optional): {k0, rows}} after
-        the execution scatter (dv, da): run() at push_off + dv (at least 0) and angle + da, the sensor log ending at
-        cut_s of the COMMANDED push-off and angle; with sensor_key (a match's throw) the sensors get SENSOR_NOISE.
-        frames_every: run()'s (the replay videos only)."""
+        """The low level's deliver command {push_off, angle, release_s, start_x (optional, 0), plan (optional): {k0,
+        rows}} after the execution scatter (dv, da): run() at push_off + dv (at least 0) and angle + da, released at
+        the command's release_s, the sensor log ending at cut_s of the COMMANDED push-off, angle and release; with
+        sensor_key (a match's throw) the sensors get SENSOR_NOISE. frames_every: run()'s (the replay videos only)."""
         dv, da = scatter
         plan = cmd.get("plan")
         return self.run(max(float(cmd["push_off"]) + dv, 0.0), float(cmd["angle"]) + da,
                         rows=plan["rows"] if plan else None, k0=plan["k0"] if plan else 0,
-                        start_x=cmd.get("start_x", 0.0), log_s=self.cut_s(cmd["push_off"], cmd["angle"]),
+                        start_x=cmd.get("start_x", 0.0), release_s=cmd["release_s"],
+                        log_s=self.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"]),
                         after_s=after_s, sensor_key=sensor_key, frames_every=frames_every)
 
     def run(self, push_off: float, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *,
-            log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None,
+            release_s: float, log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None,
             frames_every: float | None = None) -> dict:
         """One delivery: push_off (m/s) along the delivery angle (deg from +y, + = right), robot and stone turned
         about the hack point by the angle and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the
-        hack. rows=None: the pose's targets held (no handle turn: no spin). rows given: the upper-body targets
+        hack. release_s: the hand lets go at the first step at or after it (s from the push-off, 0..T_MAX).
+        rows=None: the pose's targets held (no handle turn: no spin). rows given: the upper-body targets
         (ROW_JOINTS) of one row per 20 ms from row step k0 (row i: the targets move linearly from the row before, the
         first from the pose's, to row i over [(k0 + i) ROW_DT, (k0 + i + 1) ROW_DT]); before k0 the pose's targets
         hold, after the last row the last row's. From the release on the right arm is the platform's (it stops at
@@ -835,23 +855,25 @@ class Delivery:
         push-off and angle). after_s: the robot after the release (calibration: 0). Raises ValueError on a bad
         request. Returns dict(x, y, vx, vy, w, fault, fell, omega, spin, speed, direction_deg, t_release, released,
         fell_t, touched_stone, touched_t, log, log_self_collisions, self_collisions, diag): the stone's state at the
-        release line for the ice model (x, y, vx, vy; not released: where it stopped, at rest) and its spin by the
-        spin rule (w = sign(omega) pi/2 rad/s if |omega| >= SPIN_OMEGA, else 0; spin 'ccw' / 'cw' / None); fault
-        None or the reason the stone leaves play (FAULT_FALL: the robot fell before the release, FAULT_TOUCH: it
-        touched the moving stone after it, FAULT_NO_RELEASE: the stone never reached the line); fell: a fall at any
-        time; the times from the push-off; log every 20 ms up to log_s, log_self_collisions the rig's record
+        release for the ice model (x, y, vx, vy; not released: where it was, at rest) and its spin by the spin rule
+        (w = sign(omega) pi/2 rad/s if |omega| >= SPIN_OMEGA, else 0; spin 'ccw' / 'cw' / None); fault None or the
+        reason the stone leaves play (FAULT_FALL: the robot fell before the release, FAULT_HOG: the stone's front edge
+        reached the near hog line before it, FAULT_NO_RELEASE: the stone stopped before it, FAULT_TOUCH: the robot
+        touched the moving stone after it); fell: a fall at any time; the times from the push-off; log every 20 ms up to log_s, log_self_collisions the rig's record
         (bodies/selfcollision.py) at log_s, self_collisions at the end (the only non-scalar fields: these and
         diag). frames_every (s; the replay videos only, None in a match): also "frames", the robot's qpos (its free
         joint and its joints, Addr.robot_q) and the stone's (its free joint) every frames_every s of simulated time
         from the start to the end of the run, [{t, robot, stone}]; recorded, never fed back (every other field is
         the same with or without it; None: no "frames" key)."""
-        push_off, angle, start_x, log_s = float(push_off), float(angle), float(start_x), float(log_s)
+        push_off, angle, start_x, release_s, log_s = (float(v) for v in (push_off, angle, start_x, release_s, log_s))
         if not (math.isfinite(push_off) and 0.0 <= push_off <= PUSH_OFF_LIMIT):
             raise ValueError(f"push_off must be 0..{PUSH_OFF_LIMIT} m/s")
         if not (math.isfinite(angle) and abs(angle) <= ANGLE_LIMIT_DEG):
             raise ValueError(f"angle must be within +-{ANGLE_LIMIT_DEG} deg")
         if not (math.isfinite(start_x) and abs(start_x) <= START_X_MAX):
             raise ValueError(f"start_x must be within +-{START_X_MAX} m")
+        if not (math.isfinite(release_s) and 0.0 <= release_s <= T_MAX):
+            raise ValueError(f"release_s must be 0..{T_MAX} s")
         if math.isnan(log_s):
             raise ValueError("log_s must be a time (s) or inf")
         if frames_every is not None and not (math.isfinite(frames_every) and frames_every > 0.0):
@@ -865,12 +887,12 @@ class Delivery:
             k0 = int(k0)
         m, d, A = self.m, self.d, self.A
         try:
-            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key,
-                             frames_every)
+            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x,
+                             math.ceil(round(release_s / DT, 6)), log_s, after_s, sensor_key, frames_every)
         finally:
             m.geom_conaffinity[A.handle_geoms] = HELD_AFF     # the model as built (the release changes these)
 
-    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key=None,
+    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, k_rel, log_s, after_s, sensor_key=None,
              frames_every=None):
         # the start: the settled state turned about the origin by the delivery angle, moved start_x along the hack,
         # at rest; the push-off
@@ -930,22 +952,23 @@ class Delivery:
             if k_end is not None and k >= k_end:
                 break
             ys, vys = d.qpos[sq + 1], d.qvel[sv + 1]
-            if not released and ys >= Y_RELEASE:          # the release (kit/grip.release: the stone keeps its velocity)
+            if not released and k >= k_rel:               # the release (kit/grip.release: the stone keeps its velocity)
                 grip.release(m, d, A.eq)
                 m.geom_conaffinity[A.handle_geoms] = FREE_AFF     # from now on the hand's link hits the handle too
                 released, t_rel = True, t
-                vx, vy = float(d.qvel[sv]), float(vys)
-                back = (ys - Y_RELEASE) / vy              # the state at the line itself (under one step back)
                 wz = float((d.xmat[A.stone].reshape(3, 3) @ d.qvel[sv + 3:sv + 6])[2])
-                rel = dict(x=float(d.qpos[sq]) - vx * back, y=Y_RELEASE, vx=vx, vy=vy, omega=wz,
-                           t_release=t - back)
+                rel = dict(x=float(d.qpos[sq]), y=float(ys), vx=float(d.qvel[sv]), vy=float(vys), omega=wz,
+                           t_release=t)
                 rel_arm = tgt[RIGHT].copy()               # the arm stops there; the lift of the nearest table entry
                 lift_d = self.lift[int(np.argmin(np.sum((self.turn - rel_arm) ** 2, axis=1)))]
                 k_end = k + int(round(after_s / DT))
                 if k_end == k:
                     break
+            if not released and ys >= HOG_Y - STONE_R:
+                fault = FAULT_HOG                         # still held at the near hog line (R5(e))
+                break
             if not released and (vys < STOPPED or t >= T_MAX):
-                fault = FAULT_NO_RELEASE                  # the stone never reaches the release line
+                fault = FAULT_NO_RELEASE                  # the stone stopped before the release
                 break
             if plan is not None:                          # the upper body's targets: the plan's rows
                 kr = k - k0 * ROW_STEPS
@@ -1039,7 +1062,7 @@ def _cmd_run(a) -> None:
     t0 = time.perf_counter()
     D = Delivery(a.file)
     t1 = time.perf_counter()
-    r = D.run(a.push_off, a.angle)
+    r = D.run(a.push_off, a.angle, release_s=D.planned_release_s(a.push_off, a.angle))
     t2 = time.perf_counter()
     for k in ("log", "log_self_collisions"):
         r.pop(k)
@@ -1052,7 +1075,8 @@ def main(argv=None) -> None:
     ap.add_argument("--file", default=str(POSE_FILE))
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("pose", help="regenerate the settled block of slide_pose.json")
-    r = sub.add_parser("run", help="one delivery, the pose held (a throw with its turn: python3 skill.py)")
+    r = sub.add_parser("run", help="one delivery, the pose held, released at the platform's release line (a throw "
+                                   "with its turn: python3 skill.py)")
     r.add_argument("--push-off", type=float, default=3.0)
     r.add_argument("--angle", type=float, default=0.0)
     a = ap.parse_args(argv)

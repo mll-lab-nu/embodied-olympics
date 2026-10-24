@@ -9,7 +9,7 @@ test test_the_players_robot_model_is_the_sports checks they have not drifted fro
                       the handle (the hold's relpose): the model for the player's IK
   seat/slide.json     the numbers of the delivery that are not in the models: the pose's targets, the locked legs'
                       targets, gains and feed-forward, the hand's lift after the release (the platform's: by the
-                      nearest arm configuration of its turn table), the release line, the fall rule, the sensors' end,
+                      nearest arm configuration of its turn table), the near hog line, the fall rule, the sensors' end,
                       the row interface (seat/lib/slide.py reads it)
 
 Both models load their mesh files from bodies/unitree_g1/meshes beside them (the seat's copy of the robot library,
@@ -93,7 +93,7 @@ def slide_json(dl) -> str:
         "lift_s": D.LIFT_S,
         "dt_s": D.DT, "row_dt_s": D.ROW_DT, "max_rows": D.MAX_ROWS, "max_k0": D.MAX_K0, "t_max_s": D.T_MAX,
         "check_steps": D.CHECK_STEPS,
-        "y_release_m": D.Y_RELEASE, "after_s": D.AFTER_S, "stopped_m_s": D.STOPPED,
+        "hog_line_y_m": D.HOG_Y, "stone_radius_m": D.STONE_R, "after_s": D.AFTER_S, "stopped_m_s": D.STOPPED,
         "push_off_max_m_s": D.PUSH_OFF_MAX, "angle_max_deg": D.ANGLE_MAX_DEG, "start_x_max_m": D.START_X_MAX,
         "push_off_limit_m_s": D.PUSH_OFF_LIMIT, "angle_limit_deg": D.ANGLE_LIMIT_DEG,
         "sensors_cut_m": D.CUT_M, "sensor_digits": D.SENSOR_DIGITS,
@@ -104,7 +104,7 @@ def slide_json(dl) -> str:
                 "law": "per slider contact on the ice F = -mu N v_t / max(|v_t|, v_eps) at the contact point (N: the "
                        "contact's normal force of the last step, v_t: the point's velocity along the ice; mu: the "
                        "slider geom's friction[0] in delivery.xml), summed per body into xfrc_applied"},
-        "faults": {"fall": D.FAULT_FALL, "touch": D.FAULT_TOUCH, "no_release": D.FAULT_NO_RELEASE},
+        "faults": {"fall": D.FAULT_FALL, "hog": D.FAULT_HOG, "no_release": D.FAULT_NO_RELEASE, "touch": D.FAULT_TOUCH},
         "contacts": {"about": "the stone is solid to the robot: the granite collides with every robot part (conaffinity "
                               "in delivery.xml), the handle with every robot part but the holding hand's link (its "
                               "collision mesh has contype 16) while the stone is held; at the release the handle's "

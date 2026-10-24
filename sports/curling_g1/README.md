@@ -8,16 +8,17 @@ is the delivery. Not published (`publish = false`); no hidden seeds yet.
 **The delivery** (`delivery.py`, MuJoCo, 1 ms steps): the full G1 of `bodies/unitree_g1` in a curler's slide pose (left
 foot sliding, right leg trailing on its toe, left palm on a slider pad, right hand on a floating grip), legs locked at
 `body.toml`'s gain caps, waist and arms on the library's servo, the ice's Coulomb friction applied by the sport. The
-platform pushes robot and stone off together along the delivery angle (D7, at most 3.45 m/s); the grip opens when
-the stone reaches the release line y = 8.5 m (D4); the stone's state there starts its FCV1 path. A fall before the
-release is a delivery fault (the stone leaves play). The spin is the handle's turn at the release (D10).
+platform pushes robot and stone off together along the delivery angle (D7, at most 3.45 m/s); the grip opens at the
+thrower's release time, which must come before the stone's front edge reaches the near hog line (R5(e), D4: else the
+stone leaves play); the stone's state there starts its FCV1 path. A fall before the release is a delivery fault (the
+stone leaves play). The cameras draw a grip adapter on the right wrist and a stabiliser under the left palm (D15). The spin is the handle's turn at the release (D10).
 
 **Two action levels.** High (Agent as Athlete): `{"type": "throw", speed, angle, spin}` at the release line; the
 platform's skill (`skill.py`) lowers it to the deliver command (push-off, delivery angle, start offset and the handle's
 standard turn as 20 ms rows; noiseless within 0.001 m/s, 0.01 deg, 2 mm). Low (Agent as Robotics Engineer):
-`{"type": "deliver", push_off, angle, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
+`{"type": "deliver", push_off, angle, release_s, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
 keeps the deliver command; the execution noise acts on the push-off and the angle. Each reply carries the robot's
-sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks (Engineer only, 2026-10-22):
+sensors up to `sensors_until_s` (the commanded release, before the grip opens, E7/E14). Tasks (Engineer only, 2026-10-22):
 `curling_g1-{match,duel}-program-lowlevel-standard` (low). The high level has no task in this release; its code stays
 (the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Chess
 clocks: 3600 s per player in the match format, 2400 s in the duel (D13: the duel's worst case fits the verifier's
@@ -31,7 +32,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 |---|---|
 | `sport.toml` | declarations: deviations D1-D14, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors, delays), exploits E1-E24, the practice world (`[devworld]`: opponents none and self; `[package]`: the public files), the bounds (`[termination]`, `[timing]` failure_rule), tasks |
 | `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release); the practice world (`practice_config`: opponent none = `EmptySheet`, self = a duel world; `place_stones`; `practice_truth`) |
-| `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`planned_release_s`, `cut_s`) |
+| `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`time_to_y`, `planned_release_s`, `hog_s`, `cut_s`) |
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check); private (`[package] private_official`): never in a seat or a practice tree |
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables; private (the side table is the skill's): a practice tree builds the same delivery from `seat/` (`delivery.seat_pose`, bit for bit) |
 | `curling.py` | FCV1 ice times kd, collisions, rules, `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone; `Match(level, kd)` builds the scripted team, `Match(None, kd)` has none) |

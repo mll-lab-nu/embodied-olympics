@@ -194,7 +194,7 @@
   "max_unit_sim_s": 550,
   "max_units": 7,
   "rule": {
-   "ref": "curling_g1/match@curling_g1-9",
+   "ref": "curling_g1/match@curling_g1-10",
    "text": "The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws."
   },
   "wall_bound_s": 6800.2

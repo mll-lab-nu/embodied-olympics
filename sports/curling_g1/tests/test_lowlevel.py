@@ -82,7 +82,7 @@ def test_the_practice_trees_delivery_is_the_matchs():
         assert np.array_equal(getattr(full, a), getattr(seat, a)), a
     assert seat.side is None and full.r0 == seat.r0 and np.array_equal(full.m.eq_data, seat.m.eq_data)
     dump = lambda r: json.dumps(r, sort_keys=True, default=lambda o: o.tolist() if hasattr(o, "tolist") else repr(o))
-    for cmd in ({"push_off": 2.6, "angle": 2.0}, K.command(2.2, 1.0, "ccw"), K.command(2.9, -2.0, "cw")):
+    for cmd in ({"push_off": 2.6, "angle": 2.0, "release_s": 3.5}, K.command(2.2, 1.0, "ccw"), K.command(2.9, -2.0, "cw")):
         assert dump(full.deliver(cmd, (0.003, -0.01), sensor_key=(7, 3))) == dump(
             seat.deliver(cmd, (0.003, -0.01), sensor_key=(7, 3))), cmd
 
@@ -93,7 +93,7 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
     bit: the release state, the faults, the sample times of the sensor log, the self-collision records and the whole
     physical state at the end (every joint's position and speed, robot and stone), for plans with a handle turn (the
     reference skill's), the pose held, a plan that throws the robot over and one that swings the forearm into the
-    handle while it is held; and the plan check refuses what the match's refuses, with the same reasons. The sensor values themselves are not
+    handle while it is held, and a release too late for the hog line; and the plan check refuses what the match's refuses, with the same reasons. The sensor values themselves are not
     compared (the match may add sensor noise to them; the physics underneath is this state)."""
     import numpy as np
     import delivery as D
@@ -106,21 +106,28 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
     twist[:, 0] = np.maximum(twist[:, 0] - np.arange(1, 61) * rh.drive.speed[0] * 0.006, rh.A.lo[0])
     twist[:, 1] = np.maximum(twist[:, 1] - np.arange(1, 61) * rh.drive.speed[1] * 0.006, rh.A.lo[1])
     cmds = [ref.throw(2.25, 1.3, "ccw"), ref.throw(1.2, -3.0, "cw"),
-            {"type": "deliver", "push_off": 3.0, "angle": -2.0, "start_x": 0.03},
-            {"type": "deliver", "push_off": 2.0, "angle": 0.0, "plan": {"k0": 10, "rows": over.round(6).tolist()}},
-            {"type": "deliver", "push_off": 2.45, "angle": 0.0, "plan": {"k0": 20, "rows": twist.round(6).tolist()}}]
+            {"type": "deliver", "push_off": 3.0, "angle": -2.0, "start_x": 0.03, "release_s": 2.9},
+            {"type": "deliver", "push_off": 3.0, "angle": 1.0, "release_s": 4.5},                 # past the hog line
+            {"type": "deliver", "push_off": 2.0, "angle": 0.0, "release_s": 4.0,
+             "plan": {"k0": 10, "rows": over.round(6).tolist()}},
+            {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": 3.0,
+             "plan": {"k0": 20, "rows": twist.round(6).tolist()}}]
+    faults = set()
     for cmd in cmds:
         plan = cmd.get("plan") or {}
         args = (cmd["push_off"], cmd["angle"], plan.get("rows"), plan.get("k0", 0), cmd.get("start_x", 0.0))
-        cut = dl.cut_s(cmd["push_off"], cmd["angle"])
-        a = dl.run(*args[:2], rows=args[2], k0=args[3], start_x=args[4], log_s=cut)
-        b = rh.run(*args, log_s=cut)
+        cut = dl.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"])
+        assert cut == rh.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"])
+        a = dl.run(*args[:2], rows=args[2], k0=args[3], start_x=args[4], release_s=cmd["release_s"], log_s=cut)
+        b = rh.run(*args, release_s=cmd["release_s"], log_s=cut)
+        faults.add(a["fault"])
         for k in ("x", "y", "vx", "vy", "omega", "t_release", "speed", "direction_deg", "spin", "released", "fault",
                   "fell", "fell_t", "touched_stone", "touched_t", "log_self_collisions", "self_collisions"):
             assert a[k] == b[k], (cmd["push_off"], cmd["angle"], k, a[k], b[k])
         assert [s["t"] for s in a["log"]] == [s["t"] for s in b["log"]], (cmd["push_off"], cmd["angle"])
         for k in ("time", "qpos", "qvel"):
             assert np.array_equal(getattr(dl.d, k), getattr(rh.d, k)), (cmd["push_off"], cmd["angle"], k)
+    assert faults == {None, D.FAULT_HOG, D.FAULT_FALL}, faults
     pose = list(slide.K["pose_targets"])                          # the match's plan check, refusals included
     for rows, k0 in (([pose], 0), ([[10 ** 400] + pose[1:]], 0), ([pose[:16]], 0), ([pose], 1.5), ("rows", 0)):
         assert rh.check_plan(rows, k0) == dl.check_plan(rows, k0), (str(rows)[:40], k0)
@@ -176,11 +183,11 @@ def test_exploit_skill_sees_only_the_observation():
     class Rec:
         def throw(self, speed, angle, spin, *, state=None, spec=None):
             seen.append(state)
-            return {"type": "deliver", "push_off": 2.0, "angle": 0.0}
+            return {"type": "deliver", "push_off": 2.0, "angle": 0.0, "release_s": 3.0}
 
     class Bad:
         def throw(self, speed, angle, spin, *, state=None, spec=None):
-            return {"type": "deliver", "push_off": 9.0, "angle": 0.0}
+            return {"type": "deliver", "push_off": 9.0, "angle": 0.0, "release_s": 3.0}
 
     m = P.SPORT.build(ev.cfg(1, "high", fmt="duel"))
     seat = m.to_move()
@@ -230,9 +237,12 @@ def test_exploit_open_robot_control():
     skill = bp._load_skill("throw", "test")             # our reference skill (lowlevel/reference), a library
     req = {"type": "throw", "speed": 2.2, "angle": 0.5, "spin": "ccw"}
     rows = skill.throw(2.2, 0.5, "ccw")["plan"]["rows"]
-    for body in (req, {"type": "deliver", "push_off": 9.0, "angle": 0.0},
-                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 0, "rows": [rows[0][:16]]}},
-                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 0, "rows": [[9.0] * 17]}}):
+    for body in (req, {"type": "deliver", "push_off": 9.0, "angle": 0.0, "release_s": 3.0},
+                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "release_s": 3.0,
+                  "plan": {"k0": 0, "rows": [rows[0][:16]]}},
+                 {"type": "deliver", "push_off": 2.5, "angle": 0.0, "release_s": 3.0,
+                  "plan": {"k0": 0, "rows": [[9.0] * 17]}},
+                 {"type": "deliver", "push_off": 2.5, "angle": 0.0}):
         try:
             parse_action(low, "A", body, m, ctx)
             raise AssertionError(f"{body} passed")
@@ -249,7 +259,7 @@ def test_exploit_open_robot_control():
     oracle = bp.OpenReference(spec, "A", 1, ref=Fixed())
     sent = oracle.act({"state": m.observe("A")})
     assert sent == skill.throw(2.2, 0.5, "ccw") and sent["plan"]["rows"]
-    for seat, body in (("A", sent), ("B", {"type": "deliver", "push_off": 2.6, "angle": -1.0})):
+    for seat, body in (("A", sent), ("B", {"type": "deliver", "push_off": 2.6, "angle": -1.0, "release_s": 3.3})):
         assert m.to_move() == seat
         cmd = parse_action(low, seat, body, m, ctx)
         got, info = low.lower(seat, cmd, None, m)

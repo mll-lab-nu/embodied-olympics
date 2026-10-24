@@ -41,7 +41,7 @@ def test_deterministic_bit_for_bit():
     the release by itself."""
     cmd = K.command(2.65, 1.0, "ccw")
     a = dl().deliver(cmd)
-    dl().run(1.9, -2.0, rows=lean_plan(), k0=5)
+    dl().run(1.9, -2.0, rows=lean_plan(), k0=5, release_s=5.0)
     b = dl().deliver(cmd)
     assert same(a, b)
     assert a["released"] and a["fault"] is None
@@ -53,8 +53,8 @@ def test_b9_every_throw_request_is_feasible():
     """Robot and mode rule 2: every throw of the high level's ranges is a valid low-level command the robot delivers.
     At the corners of the ranges (speed 0.5 and 3.2 m/s, angle -5 and +5 deg, both spins) and in the middle, the
     skill's deliver command is inside the low level's ranges and the body's limits (check_plan), and its noiseless
-    delivery releases within TOL of the request (speed, direction) at the planners' ideal point P(angle), with the
-    spin; the robot stays up through the release and the 1 s after it, does not touch the stone and does not hit
+    delivery releases within TOL of the request (speed, direction) at the planners' ideal point P(angle) (its x;
+    the release's y within the declared slide's error and one step of the line), with the spin; the robot stays up through the release and the 1 s after it, does not touch the stone and does not hit
     itself."""
     for speed, angle, spin in [(v, a, sp) for v in K.SPEED_RANGE for a in (-5.0, 5.0) for sp in K.SPINS] + \
             [(2.13, 0.0, "ccw")]:
@@ -69,39 +69,57 @@ def test_b9_every_throw_request_is_feasible():
         assert r["released"] and r["fault"] is None and not r["fell"] and not r["touched_stone"], what
         assert abs(r["speed"] - speed) <= TOL_SPEED, what
         assert abs(r["direction_deg"] - angle) <= TOL_DIR, what
-        assert abs(r["x"] - x) <= TOL_X and r["y"] == y, what
+        assert abs(r["x"] - x) <= TOL_X and abs(r["y"] - y) < 0.008, what
         assert r["spin"] == spin and r["w"] == (math.pi / 2 if spin == "ccw" else -math.pi / 2), what
         assert r["self_collisions"]["events"] == 0, what
 
 
 def test_plan_holding_the_pose_is_no_plan():
     """Rows that hold the pose's targets deliver exactly as no plan (the pose held): no handle turn, no spin."""
-    h = dl().run(3.0, 0.5)
-    r = dl().run(3.0, 0.5, rows=[list(dl().pose_row)] * 5, k0=3)
+    h = dl().run(3.0, 0.5, release_s=2.9)
+    r = dl().run(3.0, 0.5, rows=[list(dl().pose_row)] * 5, k0=3, release_s=2.9)
     assert same(h, r)
     assert h["spin"] is None and h["w"] == 0.0 and abs(h["omega"]) < D.SPIN_OMEGA and not h["fell"]
 
 
 def test_the_declared_slide():
-    """The pose held, the release comes within 2 ms of planned_release_s (the declared slide: robot and stone slowing
-    together at decel) from low to high push-off; cut_s lies CUT_M of the slide before it."""
+    """The pose held, released at planned_release_s (the declared slide: robot and stone slowing together at decel)
+    from low to high push-off: the hand lets go at the first step at or after it, the stone's centre within 8 mm of
+    the release line (the slide within 1.3 ms of the declared one, plus that step). cut_s is the release, or for a
+    release too late CUT_M of the slide before the stone's front edge reaches the near hog line (hog_s)."""
     for p in (1.35, 2.2, 3.45):
-        r = dl().run(p, 2.0, after_s=0.0)
         t = dl().planned_release_s(p, 2.0)
-        assert abs(r["t_release"] - t) < 0.002, (p, r["t_release"], t)
-        cut = dl().cut_s(p, 2.0)
-        assert abs(dl().time_to_line(dl().path_m(2.0) - D.CUT_M, p) - cut) < 1e-12 and cut < t
+        r = dl().run(p, 2.0, release_s=t, after_s=0.0)
+        assert 0.0 <= r["t_release"] - t < D.DT and abs(r["y"] - D.Y_RELEASE) < 0.008, (p, r["t_release"], t, r["y"])
+        assert dl().cut_s(p, 2.0, t) == t
+        late = dl().cut_s(p, 2.0, D.T_MAX)
+        assert late == dl().time_to_y(p, 2.0, D.HOG_Y - D.STONE_R - D.CUT_M) < dl().hog_s(p, 2.0), (p, late)
+
+
+def test_a_release_at_the_hog_line_is_a_delivery_fault():
+    """WCF R5(e): the hand lets go when the thrower says, at any time before the stone reaches the near hog line. A
+    release late enough that the stone's front edge reaches the hog line still held is a delivery fault (the stone is
+    never released, it leaves play); the sensors end CUT_M of the slide before that. An early release is legal."""
+    p = 3.0
+    hog = dl().hog_s(p, 0.0)
+    r = dl().run(p, 0.0, release_s=hog + 0.01, log_s=dl().cut_s(p, 0.0, hog + 0.01))
+    assert r["fault"] == D.FAULT_HOG and not r["released"] and r["vx"] == r["vy"] == r["w"] == 0.0, r["fault"]
+    assert abs(r["y"] + D.STONE_R - D.HOG_Y) < 0.01 and r["log"][-1]["t"] < hog - 0.1, (r["y"], r["log"][-1]["t"])
+    r = dl().run(p, 0.0, release_s=hog - 0.01)
+    assert r["fault"] is None and r["released"] and r["y"] + D.STONE_R < D.HOG_Y, r["y"]
+    r = dl().run(p, 0.0, release_s=1.0)
+    assert r["fault"] is None and r["released"] and 3.0 < r["y"] < 3.5 and abs(r["t_release"] - 1.0) < 1e-12
 
 
 def test_a_falling_plan_is_a_delivery_fault():
     """Lifting the palm and leaning: the robot falls before the release, the stone is never released."""
-    r = dl().run(2.5, 0.0, rows=lean_plan(), k0=10)
+    r = dl().run(2.5, 0.0, rows=lean_plan(), k0=10, release_s=5.0)
     assert r["fault"] == D.FAULT_FALL and r["fell"] and not r["released"] and r["fell_t"] < 2.0, r["fell_t"]
     assert r["log"][-1]["t"] <= r["fell_t"]
 
 
 def test_no_push_off_no_release():
-    r = dl().run(0.0, 0.0)
+    r = dl().run(0.0, 0.0, release_s=1.0)
     assert r["fault"] == D.FAULT_NO_RELEASE and not r["released"] and r["vx"] == r["vy"] == r["w"] == 0.0
 
 
@@ -141,7 +159,7 @@ def test_the_stone_is_solid_to_the_robot_while_held():
             assert hits(g, h, int(m.geom_conaffinity[g]), held) == (not (g in hand and h != granite)), (g, h)
             assert m.body_contype[body(g)] & m.body_conaffinity[A.stone], g     # the broad phase passes the pair
     assert not any(m.geom_contype[g] & D.FREE_AFF for g in range(m.ngeom) if m.geom_contype[g] == 8)
-    r = dl().run(2.45, 0.0, rows=waist_twist_plan(), k0=20, frames_every=0.005)
+    r = dl().run(2.45, 0.0, rows=waist_twist_plan(), k0=20, release_s=3.0, frames_every=0.005)
     assert r["fault"] == D.FAULT_FALL and 0.5 < r["fell_t"] < 0.8, (r["fault"], r["fell_t"])
     d2, f6, worst = mujoco.MjData(m), np.zeros(6), 0.0
     for f in r["frames"]:
@@ -155,15 +173,16 @@ def test_the_stone_is_solid_to_the_robot_while_held():
 
 
 def test_sensor_log():
-    """Every 20 ms from the push-off to log_s (Delivery.deliver: cut_s of the commanded push-off and angle, before the
-    release): joints and joint speeds (29), the pelvis attitude in the delivery frame (the same at the start for every
+    """Every 20 ms from the push-off to log_s (Delivery.deliver: cut_s of the commanded push-off, angle and release:
+    the release, before the grip opens): joints and joint speeds (29), the pelvis attitude in the delivery frame (the same at the start for every
     delivery angle) and gyro, at SENSOR_DIGITS; nothing else (no linear velocities, no release time); the
     self-collision record given with it is the one at log_s."""
     cmd = K.command(3.2, -1.0, "cw")
     r = dl().deliver(cmd)
     log = r["log"]
     assert [round(e["t"], 3) for e in log] == [round(0.02 * i, 3) for i in range(len(log))]
-    assert log[-1]["t"] <= dl().cut_s(cmd["push_off"], cmd["angle"]) < log[-1]["t"] + 0.02 < r["t_release"]
+    cut = dl().cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"])
+    assert cut == cmd["release_s"] and log[-1]["t"] <= cut < log[-1]["t"] + 0.02 and cut <= r["t_release"]
     q = 10 ** -D.SENSOR_DIGITS
     for e in log:
         assert set(e) == {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
@@ -171,9 +190,10 @@ def test_sensor_log():
         assert abs(np.linalg.norm(e["pelvis_quat"]) - 1.0) < 1e-3 and len(e["pelvis_gyro"]) == 3
         assert all(abs(round(x / q) * q - x) < 1e-9 for x in e["joints"] + e["pelvis_gyro"])
     assert log[0]["joints"][12:] == [round(float(v), D.SENSOR_DIGITS) for v in dl().q_start[dl().A.row_q]]
-    assert dl().run(2.0, 4.0)["log"][0]["pelvis_quat"] == dl().run(2.0, -3.0)["log"][0]["pelvis_quat"]
+    assert (dl().run(2.0, 4.0, release_s=0.5)["log"][0]["pelvis_quat"] ==
+            dl().run(2.0, -3.0, release_s=0.5)["log"][0]["pelvis_quat"])
     full = dl().run(cmd["push_off"], cmd["angle"], rows=cmd["plan"]["rows"], k0=cmd["plan"]["k0"],
-                    start_x=cmd["start_x"])
+                    start_x=cmd["start_x"], release_s=cmd["release_s"])
     assert full["log"][:len(log)] == log and len(full["log"]) > len(log)
     assert r["log_self_collisions"]["pairs"] == r["self_collisions"]["pairs"]
 
@@ -194,7 +214,7 @@ def test_bad_requests_are_refused():
         why = dl().check_plan(rows, k0)
         assert why, (rows if len(str(rows)) < 80 else "...", k0)
         try:
-            dl().run(2.0, 0.0, rows=rows, k0=k0)
+            dl().run(2.0, 0.0, rows=rows, k0=k0, release_s=3.0)
             raise AssertionError(f"run accepted {why}")
         except ValueError:
             pass
@@ -202,9 +222,11 @@ def test_bad_requests_are_refused():
     for kw in (dict(push_off=-0.1, angle=0.0), dict(push_off=math.inf, angle=0.0), dict(push_off=2.0, angle=12.0),
                dict(push_off=2.0, angle=0.0, log_s=math.nan),
                dict(push_off=2.0, angle=0.0, start_x=D.START_X_MAX + 0.001), dict(push_off=2.0, angle=0.0,
-                                                                                    start_x=math.nan)):
+                                                                                    start_x=math.nan),
+               dict(push_off=2.0, angle=0.0, release_s=-0.001), dict(push_off=2.0, angle=0.0, release_s=math.nan),
+               dict(push_off=2.0, angle=0.0, release_s=D.T_MAX + 0.001)):
         try:
-            dl().run(**kw)
+            dl().run(**{"release_s": 3.0, **kw})
             raise AssertionError(f"run accepted {kw}")
         except ValueError:
             pass

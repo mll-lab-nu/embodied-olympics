@@ -176,13 +176,51 @@ ROBOT_ACCENT = tuple(float(v) for v in NAVY.split())                    # the to
 STRIPES = (("0.93 0.74 0.1 1", 0.262), ("0.8 0.07 0.09 1", 0.244))     # its chest stripes (colour, height on the
                                                                         # torso): both teams' colours, the same robot
                                                                         # throws both teams' stones
+GEAR = "0.1 0.1 0.11 1"                                                 # the drawn grip adapter and stabiliser: black
+                                                                        # rubber (deviation D15: drawn only)
+ADAPTER = ((0.0125, 0.017, -0.0055), (0.05, 0.033, 0.0215))             # the grip adapter: a block in the handle's
+                                                                        # frame (centre, half sizes, m) from the grip bar
+                                                                        # (the wrist flange is welded to it) down onto the
+                                                                        # stone's drawn handle (its top 27 mm lower)
+STABILISER = (0.05, 0.09, 0.02)                                         # half sizes (m): a block flat on the ice under
+                                                                        # the left palm pad, its long side forward
+
+
+def _gear(root) -> None:
+    """Deviation D15 (drawn only: no mass, no contact; the delivery's physics is the weld and the palm pad): the G1
+    has no hand, so its right wrist flange (right_mount, welded to the stone's grip bar) carries a grip adapter
+    clamped on the stone's handle (a block placed by the hold's relpose), and its left wrist (left_mount) a
+    stabiliser, a block flat on the ice round the delivery's palm pad (placed from the settled pose: the left arm
+    holds it through the slide)."""
+    S = DV.seat_pose()
+    rel = S["settled"]["relpose"]                                 # the handle in right_mount's frame (pos, quat)
+    Rr = np.zeros(9)
+    mujoco.mju_quat2Mat(Rr, np.array(rel[3:7], float))
+    a_pos = np.array(rel[:3], float) + Rr.reshape(3, 3) @ np.array(ADAPTER[0])
+    m = mujoco.MjModel.from_xml_string(DV.model_xml(S))           # the left wrist in the settled start
+    d = mujoco.MjData(m)
+    d.qpos[:] = S["settled"]["start_qpos"]
+    mujoco.mj_kinematics(m, d)
+    b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "left_mount")
+    Rl = d.xmat[b].reshape(3, 3)
+    pad = d.xpos[b] + Rl @ np.array(S["palm_pad"]["pos"], float)
+    s_pos = Rl.T @ (np.array([pad[0], pad[1], STABILISER[2]]) - d.xpos[b])
+    s_quat = DV.quat_of(Rl.T)                                     # the world's axes in the wrist's frame
+    fmt = lambda v: " ".join(f"{float(x):.6f}" for x in v)                                   # noqa: E731
+    for bd in root.iter("body"):
+        if bd.get("name") == "right_mount":
+            ET.SubElement(bd, "geom", name="grip_adapter", type="box", pos=fmt(a_pos), quat=fmt(rel[3:7]),
+                          size=fmt(ADAPTER[1]), rgba=GEAR, contype="0", conaffinity="0", group="2", mass="0")
+        elif bd.get("name") == "left_mount":
+            ET.SubElement(bd, "geom", name="stabiliser", type="box", pos=fmt(s_pos), quat=fmt(s_quat),
+                          size=fmt(STABILISER), rgba=GEAR, contype="0", conaffinity="0", group="2", mass="0")
 
 
 def _robot(xml: str) -> str:
     """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount; its head camera on the
     sport's tilt HEAD_PITCH), a team top (the torso
     navy with two thin chest stripes in the teams' colours, the maker's mark covered in navy), the shells satin
-    titanium and the joints graphite; its pelvis free (render states pose it: READY_QPOS, or a delivery's frame); no
+    titanium and the joints graphite, the grip adapter and the stabiliser drawn on its wrists (_gear); its pelvis free (render states pose it: READY_QPOS, or a delivery's frame); no
     motors, no self-collision pairs."""
     root = ET.fromstring(xml)
     DV.BODY.mount(root, "", (READY_XY[0], READY_XY[1], 0.0), READY_YAW, hand=None, arm="right", lod=ROBOT_LOD,
@@ -201,6 +239,7 @@ def _robot(xml: str) -> str:
     for rgba, z in STRIPES:
         ET.SubElement(torso, "geom", type="box", pos=f"0.083 0 {z}", size="0.014 0.093 0.006", rgba=rgba,
                       contype="0", conaffinity="0", group="2", mass="0")
+    _gear(root)
     return ET.tostring(root, encoding="unicode")
 
 

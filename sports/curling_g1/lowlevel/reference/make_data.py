@@ -109,7 +109,7 @@ def base(S, R) -> dict:
     K, m, A = S.K, R.m, R.A
     mr, ms = float(m.body_subtreemass[A.pelvis]), float(m.body_subtreemass[A.stone])
     decel = float(-m.opt.gravity[2]) * (K["ice"]["mu_foot"] * mr + K["ice"]["mu_stone"] * ms) / (mr + ms)
-    return {"y_release_m": K["y_release_m"], "stone_y0_m": float(R.q_start[A.sq + 1]), "decel_m_s2": decel,
+    return {"y_release_m": T.RELEASE_Y, "stone_y0_m": float(R.q_start[A.sq + 1]), "decel_m_s2": decel,
             "row_dt_s": K["row_dt_s"], "max_rows": K["max_rows"], "pose_targets": K["pose_targets"],
             "push_off_max_m_s": K["push_off_max_m_s"], "angle_max_deg": K["angle_max_deg"],
             "start_x_max_m": K["start_x_max_m"]}
@@ -117,7 +117,8 @@ def base(S, R) -> dict:
 
 def run(R, cmd, after_s=0.0):
     p = cmd.get("plan") or {}
-    return R.run(cmd["push_off"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"], after_s=after_s)
+    return R.run(cmd["push_off"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"],
+                 release_s=cmd["release_s"], after_s=after_s)
 
 
 def side_gains(R, D):

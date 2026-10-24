@@ -12,20 +12,23 @@ faults for the same command: the sport's test test_exploit_toolkit_rehearses_the
           the motor curves); the rig's self-collision record
 
     R = Rehearsal()
-    r = R.run(push_off, angle, rows=Q, k0=0, start_x=0.0, log_s=R.cut_s(push_off, angle))   # Q: rows of 17 targets
+    t = R.time_to_y(push_off, angle, 8.5)                      # your release: here when the stone's centre reaches 8.5 m
+    r = R.run(push_off, angle, rows=Q, k0=0, start_x=0.0, release_s=t, log_s=R.cut_s(push_off, angle, t))
     r["speed"], r["direction_deg"], r["x"], r["omega"], r["spin"], r["fault"], r["t_release"], r["log"]
 
 A delivery: robot and stone turned about the hack point (the origin) by the angle, moved start_x along the hack, both
 given the velocity push_off along the angle at t = 0; the upper body follows the plan (row i: the targets move
 linearly from the row before, the first from the pose's, to row i over [(k0 + i), (k0 + i + 1)] x 20 ms; before k0
-the pose's targets hold, after the last row the last row's); the grip opens when the stone's centre reaches the release
-line (y_release_m); from then on the right arm is the platform's: it keeps its targets at the release plus the lift
-of the nearest arm configuration of slide.json lift_table (minimum jerk over lift_s); after_s more of the robot (falls,
+the pose's targets hold, after the last row the last row's); the grip opens at release_s (the first dt_s step at or
+after it); from then on the right arm is the platform's: it keeps its targets at the release plus the lift of the
+nearest arm configuration of slide.json lift_table (minimum jerk over lift_s); after_s more of the robot (falls,
 touches of the moving stone). The sensor log (every 20 ms: joints, joint speeds, the pelvis attitude in the delivery
-frame and its gyro) ends at log_s: the match gives the player its log up to cut_s(push_off, angle), with
-Gaussian sensor noise added (slide.json sensor_noise_1sigma; this log is noiseless). Faults: a
-fall before the release (pelvis drop_m lower or the torso tilt_deg off in roll or pitch since the push-off, or a robot
-body other than the slider soles and the palm pad on the ice) or a touch of the moving stone after it, or no release.
+frame and its gyro) ends at log_s: the match gives the player its log up to cut_s(push_off, angle, release_s), with
+Gaussian sensor noise added (slide.json sensor_noise_1sigma; this log is noiseless). Faults: a fall before the release
+(pelvis drop_m lower or the torso tilt_deg off in roll or pitch since the push-off, or a robot body other than the
+slider soles and the palm pad on the ice), the stone's front edge (centre y + stone_radius_m) at the near hog line
+(hog_line_y_m) before the release (WCF R5(e)), the stone stopped before the release, or a touch of the moving stone
+after it.
 Spin: the stone's yaw rate omega at the release; |omega| >= spin_omega_rad_s is a spin (ccw: omega > 0).
 Contacts (slide.json contacts): the stone is solid to the robot throughout, but while held its handle ignores the
 holding hand's link (delivery.xml's conaffinity); from the release on the handle gets released_conaffinity (the hand
@@ -258,36 +261,44 @@ class Rehearsal:
         a, q = self.decel, v * v - 2.0 * self.decel * s
         return math.inf if q < 0.0 or v <= 0.0 else (v - math.sqrt(q)) / a
 
-    def path_m(self, angle: float) -> float:
-        """The stone's slide (m) from its start to the release line along the delivery angle (deg)."""
-        return K["y_release_m"] / math.cos(math.radians(angle)) - self.r0
+    def path_m(self, angle: float, y: float) -> float:
+        """The stone's slide (m) from its start until its centre reaches y along the delivery angle (deg)."""
+        return y / math.cos(math.radians(angle)) - self.r0
 
-    def planned_release_s(self, push_off: float, angle: float) -> float:
-        """When the stone reaches the release line by the declared slide (the pose held: within about 1 ms)."""
-        return self.time_to_line(self.path_m(angle), push_off)
+    def time_to_y(self, push_off: float, angle: float, y: float) -> float:
+        """When the stone's centre reaches y by the declared slide (the pose held: within about 1 ms); inf if it
+        stops short."""
+        return self.time_to_line(self.path_m(angle, y), push_off)
 
-    def cut_s(self, push_off: float, angle: float) -> float:
-        """The end of the match's sensors for a commanded push-off and angle: the stone sensors_cut_m short of the
-        release line by the declared slide (or when the slide stops, if earlier), at most t_max_s."""
-        t = self.time_to_line(self.path_m(angle) - K["sensors_cut_m"], push_off)
-        return min(t if math.isfinite(t) else max(push_off, 0.0) / self.decel, K["t_max_s"])
+    def hog_s(self, push_off: float, angle: float) -> float:
+        """When the stone's front edge reaches the near hog line by the declared slide: release before it."""
+        return self.time_to_y(push_off, angle, K["hog_line_y_m"] - K["stone_radius_m"])
+
+    def cut_s(self, push_off: float, angle: float, release_s: float) -> float:
+        """The end of the match's sensors for a commanded push-off, angle and release: the release, or earlier when
+        the stone's front edge is sensors_cut_m short of the near hog line by the declared slide (or when the slide
+        stops, if earlier), at most t_max_s."""
+        t = self.time_to_y(push_off, angle, K["hog_line_y_m"] - K["stone_radius_m"] - K["sensors_cut_m"])
+        return min(float(release_s), t if math.isfinite(t) else max(push_off, 0.0) / self.decel, K["t_max_s"])
 
     def check_plan(self, rows, k0=0) -> str | None:
         return check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, self.drive.speed)
 
     def run(self, push_off: float, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *,
-            log_s: float = math.inf, after_s: float | None = None) -> dict:
-        """One delivery of {push_off, angle, start_x, plan: {k0, rows}} (rows None: the pose held). log_s: the sensor
-        log and its self-collision record end there (the match's: cut_s(push_off, angle)). after_s: the robot after
-        the release (default slide.json after_s; 0 stops at the release). Raises ValueError where the match refuses
-        the command."""
-        push_off, angle, start_x, log_s = float(push_off), float(angle), float(start_x), float(log_s)
+            release_s: float, log_s: float = math.inf, after_s: float | None = None) -> dict:
+        """One delivery of {push_off, angle, release_s, start_x, plan: {k0, rows}} (rows None: the pose held). log_s:
+        the sensor log and its self-collision record end there (the match's: cut_s(push_off, angle, release_s)).
+        after_s: the robot after the release (default slide.json after_s; 0 stops at the release). Raises ValueError
+        where the match refuses the command."""
+        push_off, angle, start_x, release_s, log_s = (float(v) for v in (push_off, angle, start_x, release_s, log_s))
         if not (math.isfinite(push_off) and 0.0 <= push_off <= K["push_off_limit_m_s"]):
             raise ValueError(f"push_off must be 0..{K['push_off_limit_m_s']} m/s")
         if not (math.isfinite(angle) and abs(angle) <= K["angle_limit_deg"]):
             raise ValueError(f"angle must be within +-{K['angle_limit_deg']} deg")
         if not (math.isfinite(start_x) and abs(start_x) <= K["start_x_max_m"]):
             raise ValueError(f"start_x must be within +-{K['start_x_max_m']} m")
+        if not (math.isfinite(release_s) and 0.0 <= release_s <= K["t_max_s"]):
+            raise ValueError(f"release_s must be 0..{K['t_max_s']} s")
         if math.isnan(log_s):
             raise ValueError("log_s must be a time (s) or inf")
         plan = None
@@ -300,13 +311,13 @@ class Rehearsal:
         after_s = K["after_s"] if after_s is None else after_s
         m, A = self.m, self.A
         try:
-            return self._run(push_off, angle, plan, k0, start_x, log_s, after_s)
+            return self._run(push_off, angle, plan, k0, start_x, math.ceil(round(release_s / DT, 6)), log_s, after_s)
         finally:
             m.geom_conaffinity[A.handle_geoms] = self.handle_aff    # the model as built (the release changes these)
 
-    def _run(self, push_off, angle, plan, k0, start_x, log_s, after_s):
+    def _run(self, push_off, angle, plan, k0, start_x, k_rel, log_s, after_s):
         m, d, A, rob, ice = self.m, self.d, self.A, self.drive, self.ice
-        y_rel, stopped, t_max = K["y_release_m"], K["stopped_m_s"], K["t_max_s"]
+        hog, stopped, t_max = K["hog_line_y_m"] - K["stone_radius_m"], K["stopped_m_s"], K["t_max_s"]
         mujoco.mj_resetData(m, d)
         d.qpos[:] = self.q_start
         th = -math.radians(angle)                           # + angle = towards +x = a turn about -z
@@ -350,19 +361,21 @@ class Rehearsal:
             if k_end is not None and k >= k_end:
                 break
             ys, vys = d.qpos[sq + 1], d.qvel[sv + 1]
-            if not released and ys >= y_rel:                # the release: the weld off, the stone keeps its velocity
+            if not released and k >= k_rel:                 # the release: the weld off, the stone keeps its velocity
                 d.eq_active[A.eq] = 0
                 m.geom_conaffinity[A.handle_geoms] = K["contacts"]["released_conaffinity"]   # the hand's link too
                 released, t_rel = True, t
-                vx, vy = float(d.qvel[sv]), float(vys)
-                back = (ys - y_rel) / vy                    # the state at the line itself (under one step back)
                 wz = float((d.xmat[A.stone].reshape(3, 3) @ d.qvel[sv + 3:sv + 6])[2])
-                rel = dict(x=float(d.qpos[sq]) - vx * back, y=y_rel, vx=vx, vy=vy, omega=wz, t_release=t - back)
+                rel = dict(x=float(d.qpos[sq]), y=float(ys), vx=float(d.qvel[sv]), vy=float(vys), omega=wz,
+                           t_release=t)
                 rel_arm = tgt[RIGHT].copy()                 # the arm stops there; the lift of the nearest table row
                 lift_d = self.lift[int(np.argmin(np.sum((self.lift_arm - rel_arm) ** 2, axis=1)))]
                 k_end = k + int(round(after_s / DT))
                 if k_end == k:
                     break
+            if not released and ys >= hog:                  # still held at the near hog line (R5(e))
+                fault = K["faults"]["hog"]
+                break
             if not released and (vys < stopped or t >= t_max):
                 fault = K["faults"]["no_release"]
                 break

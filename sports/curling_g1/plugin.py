@@ -9,7 +9,8 @@ the stone's release on.
 The files: curling.py (ice, collisions, rules, scripted team, curling.Match), duel_core.py (duel_core.Duel =
 curling.Match with two seats), render.py (the MuJoCo scene, the arena cameras' poses and the G1's head camera),
 delivery.py (the G1's slide delivery: push-off out of the hack, locked legs, the plan's upper-body rows, the release at
-curling.RELEASE_Y), skill.py (the platform's delivery skill: a throw at the release line -> a deliver command). The
+the command's release_s, before the near hog line), skill.py (the platform's delivery skill: a throw at the release
+line curling.RELEASE_Y -> a deliver command released there). The
 ice's deceleration scale kd (ice_kd below) is drawn per seed and never shown; the scripted team plays on the true
 ice (deviation D8).
 The four groups of contract ②:
@@ -17,8 +18,9 @@ The four groups of contract ②:
                real throw of both teams is the G1's delivery (make_deliver: MuJoCo, one model per process); the
                scripted team's throws go through the platform's skill (the high level)
   actions      two levels (sport.toml [modes]). low (Agent as Robotics Engineer, DeliverLayer): {"type": "deliver",
-               push_off, angle, start_x, plan: {k0, rows}}, the push-off out of the hack, the delivery angle, the start
-               along the hack and the upper body's joint targets (17 per row, one row per 20 ms; parse_deliver). high
+               push_off, angle, release_s, start_x, plan: {k0, rows}}, the push-off out of the hack, the delivery
+               angle, when the hand lets go, the start along the hack and the upper body's joint targets (17 per row,
+               one row per 20 ms; parse_deliver). high
                (Agent as Athlete, ThrowLayer): {"type": "throw", speed, angle, spin}, the stone's state at the release
                line, lowered by the platform's skill (skill.command) to a deliver command: the episode log keeps the
                deliver command (framework rule 3). Both copy the chess clocks at the throw into the command
@@ -56,13 +58,14 @@ from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
-REVISION = "curling_g1-9"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-10"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,
                                         # boss.py), the rules review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
                                         # player's; 8: the G1's head camera in the observation, the robot waits in
                                         # the hack; 9: the BOSS reads the player's issued commands (their spins);
+                                        # 10: the thrower chooses the release (release_s), before the near hog line;
                                         # curling: 2 noise streams, 3 hidden ice kd and
                                         # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
@@ -85,12 +88,16 @@ LOW_SCHEMA = {"deliver": {
     "angle": {**NUM, "min": -DV.ANGLE_MAX_DEG, "max": DV.ANGLE_MAX_DEG, "unit": "deg",
               "doc": "the delivery angle from the centre line, + = to the right (+x): robot and stone start turned about "
                      "the hack point by it and slide along it"},
+    "release_s": {**NUM, "min": 0.0, "max": DV.T_MAX, "unit": "s",
+                  "doc": "when the hand lets go of the stone (s after the push-off; the first 1 ms step at or after it): "
+                         "before the stone's front edge reaches the near hog line (WCF R5(e)), else the stone is "
+                         "removed from play"},
     "start_x": {**NUM, "min": -DV.START_X_MAX, "max": DV.START_X_MAX, "default": 0.0, "unit": "m",
                 "doc": "optional (0): robot and stone start this far to the right (+) or left along the hack"},
     "plan": {"type": "object", "keys": ["k0", "rows"], "optional": True,
              "doc": "optional (none: the slide pose held, no handle turn, so no spin): the upper body's plan; the legs "
-                    "stay locked, the grip and the release at the release line are the platform's, and from the "
-                    "release on the right arm is the platform's (it stops and lifts the hand off the handle)",
+                    "stay locked, and from the release on the right arm is the platform's (it stops and lifts the "
+                    "hand off the handle)",
              "fields": {"k0": {"type": "integer", "min": 0, "max": DV.MAX_K0, "default": 0,
                                "doc": "the 20 ms step after the push-off at which the rows start"},
                         "rows": {"type": "rows", "len": len(DV.ROW_JOINTS), "max_rows": DV.MAX_ROWS, "unit": "rad",
@@ -152,7 +159,7 @@ def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
     first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
     the execution scatter (push_off + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
-    release line (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
+    release (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
     touch and release times and the actual release (the match log only, never a player), the lowered command's
     scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key).
     frames_every (the replay videos only, render.Recorder): also "frames", the delivery's (delivery.Delivery.run)."""
@@ -161,7 +168,8 @@ def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
                              "t_release", "speed", "direction_deg", "omega")}
     if cmd["type"] == "throw":
-        out.update(push_off=low["push_off"], delivery_angle=low["angle"], start_x=low["start_x"])
+        out.update(push_off=low["push_off"], delivery_angle=low["angle"], release_s=low["release_s"],
+                   start_x=low["start_x"])
     out["robot"] = robot_record(low, r)
     if frames_every is not None:
         out["frames"] = r["frames"]
@@ -171,10 +179,11 @@ def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
 def robot_record(low: dict, r: dict) -> dict:
     """What the thrower may know of its robot in a delivery (the reply's your_delivery; observe's your_last_delivery
     without the samples): the sensors every 20 ms from the push-off to sensors_until_s = cut_s of the COMMANDED
-    push-off and angle (delivery.Delivery.cut_s: before the actual release whatever the scatter, so they never give
-    the actual release, E7), the self-collision record up to then, whether the robot fell before the release and the
+    push-off, angle and release (delivery.Delivery.cut_s: the release, or before a hog-line fault whatever the
+    scatter, so they never give the scatter's effect, E7), the self-collision record up to then, whether the robot fell before the release and the
     delivery fault (the stone left play: also in the throw as heard)."""
-    return {"sensors_until_s": round(DV.shared().cut_s(low["push_off"], low["angle"]), 3), "sensors": r["log"],
+    return {"sensors_until_s": round(DV.shared().cut_s(low["push_off"], low["angle"], low["release_s"]), 3),
+            "sensors": r["log"],
             "self_collisions": r["log_self_collisions"], "fell": r["fault"] == DV.FAULT_FALL, "fault": r["fault"]}
 
 
@@ -738,7 +747,7 @@ class Curling:
         """The fully open practice (package 1): a practice world's ground truth, never in a match (the match's kd and
         release stay hidden): every stone (id, team 0 = yellow, position, velocity, angle, spin), the practice ice's
         deceleration scale kd, the end, the throw in the end, the score, the hammer and each team's last release (the
-        stone's actual state at the release line and the delivery's fault: what the sensors never show)."""
+        stone's actual state at the release and the delivery's fault: what the sensors never show)."""
         g = match.g
         keys = ("id", "team", "x", "y", "vx", "vy", "a", "w")
         last = {}

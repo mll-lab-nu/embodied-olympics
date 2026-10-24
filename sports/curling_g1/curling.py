@@ -15,11 +15,12 @@ Coordinates (DigitalCurling's): metres; the hack is the origin, +y runs down the
 right as seen from the hack. Near hog line y = 10.059, far hog line 32.004, tee line 38.405 (tee (0, 38.405)), back
 line 40.234, house radius 1.829, sheet |x| <= 2.375, stone radius 0.145.
 
-The delivery (curling_g1): a Unitree G1 slides from the hack along the delivery line and lets go of the stone at the
-release line y = RELEASE_Y; a throw is the stone's state there (speed, direction, spin). The stone's path starts at its
-release state (Sheet.throw_from). Match.deliver(team, command, noise) turns a command into that state: the low level's
-deliver command (push-off, delivery angle, start offset, upper-body plan) or a throw (speed, angle, spin at the
-release: the scripted team's, lowered by the platform's skill) with the team's execution noise (plugin.make_deliver:
+The delivery (curling_g1): a Unitree G1 slides from the hack along the delivery line and lets go of the stone when
+the thrower says (before the near hog line, WCF R5(e)); a throw is the stone's state at the release line y = RELEASE_Y
+(speed, direction, spin), where the platform's skill lets go. The stone's path starts at its release state
+(Sheet.throw_from). Match.deliver(team, command, noise) turns a command into that state: the low level's deliver
+command (push-off, delivery angle, release time, start offset, upper-body plan) or a throw (speed, angle, spin at the
+release line: the scripted team's, lowered by the platform's skill) with the team's execution noise (plugin.make_deliver:
 the robot, MuJoCo; the default ideal_deliver: throws only, no robot, for curling.py on its own and fast tests). The
 planners aim from the release point of the release model (release_point); the skill releases there.
 
@@ -59,10 +60,11 @@ SPIN_W = math.pi / 2      # |omega| at release (as DigitalCurling)
 V_MIN, V_MAX = 0.5, 3.2
 MASTER_V = 4.0            # the master paths' top speed [m/s] (covers V_MAX; the original's release top, same speed grid)
 ANGLE_MAX_DEG = 5.0
-RELEASE_Y = 8.5           # the release line [m]: the robot's grip opens when the stone's centre reaches it (design.md)
+RELEASE_Y = 8.5           # the release line [m]: the platform's skill lets go when the stone's centre reaches it
 NEAR_HOG_Y = 10.059       # the near hog line [m]: hack line to tee line 3.658 m + tee line to hog line 6.401 m (WCF)
 DELIVERY_FAULT = "delivery fault"  # every reason a delivery removes its stone starts so (delivery.FAULT_*: the robot
-                                   # fell before the release, touched the stone after it, the stone never reached it)
+                                   # fell before the release, the stone reached the near hog line or stopped still
+                                   # held, the robot touched the stone after the release)
 
 N_STONES = 5              # per team per end
 N_ENDS = 4

@@ -34,16 +34,16 @@ THROW = SkillContract(
                          "direction"},
         "spin": {"type": "enum", "values": ["ccw", "cw"], "doc": "ccw curls to the left (-x), cw to the right (+x)"},
     },
-    returns="one low-level command {type: deliver, push_off, angle, start_x, plan: {k0, rows}} (game spec at the low "
-    "level: the push-off, the delivery angle, the start offset along the hack and the upper body's joint targets, one "
-    "row of 17 per 20 ms from step k0)",
-    measured="the stone's state at the release line in the delivery WITHOUT execution scatter, from the robot ready in "
+    returns="one low-level command {type: deliver, push_off, angle, release_s, start_x, plan: {k0, rows}} (game spec "
+    "at the low level: the push-off, the delivery angle, when the hand lets go, the start offset along the hack and the "
+    "upper body's joint targets, one row of 17 per 20 ms from step k0)",
+    measured="the stone's state at the release in the delivery WITHOUT execution scatter, from the robot ready in "
     "the hack (the command through the low level's own check, then the sport's delivery, the robot simulated 1 s after "
     "the release): speed_err_m_s = |release speed - speed|, direction_err_deg = |release direction - angle|, "
     f"release_x_err_m = |release x - {Y_RELEASE} tan(angle)| (the release point P(angle) every planner aims from); "
     "wrong_spin = 1 unless the spin rule's verdict (the stone's yaw rate at the release, |omega| >= 0.5 rad/s, its "
-    "sign) is the requested spin; faults = 1 for a delivery fault (the robot fell before the release, it touched the "
-    "moving stone after it, or the stone never reached the release line); fell (after the release: recorded only) is "
+    "sign) is the requested spin; faults = 1 for a delivery fault (the robot fell before the release, the stone reached "
+    "the near hog line or stopped still held, or the robot touched the moving stone after the release); fell (after the release: recorded only) is "
     "reported, not judged; where the stone comes to rest is not judged here (the competition test and the match "
     "judge it)",
     tolerances=(Tolerance("speed_err_m_s", 0.004, text="the release speed within 0.004 m/s (the execution scatter's "

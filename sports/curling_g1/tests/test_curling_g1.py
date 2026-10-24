@@ -41,14 +41,16 @@ def ramp(goal, n, frac=1.0):
 def test_exploit_bad_throws_are_refused():
     """Both levels: a throw (high) or a deliver command's scalars (low) out of range or malformed is refused (400) and
     changes nothing; a throw is not a low-level act nor a deliver command a high-level one."""
-    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0}
+    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0, "release_s": 3.0}
     bad = {"high": ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 3.25}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0},
                     {**DRAW, "spin": "left"}, {**DRAW, "spin": "CCW"}, {"type": "throw", "speed": 2.4, "angle": 0.0},
                     {**DRAW, "speed": float("nan")}, {**DRAW, "angle": float("inf")}, {**DRAW, "sweep": True},
                     {**DRAW, "type": "sweep"}, {**DRAW, "speed": "2.4"}, go),
            "low": ({**go, "push_off": 3.46}, {**go, "push_off": -0.01}, {**go, "angle": 5.01}, {**go, "start_x": 0.051},
                    {**go, "start_x": -0.06}, {"type": "deliver", "angle": 1.0}, {**go, "push_off": "2"},
-                   {**go, "push_off": float("nan")}, {**go, "spin": "ccw"}, {**go, "plan": None}, DRAW)}
+                   {**go, "push_off": float("nan")}, {**go, "spin": "ccw"}, {**go, "plan": None}, DRAW,
+                   {k: v for k, v in go.items() if k != "release_s"}, {**go, "release_s": -0.01},
+                   {**go, "release_s": DV.T_MAX + 0.01}, {**go, "release_s": float("inf")}, {**go, "release_s": "3"})}
     for cfg in (DUEL, MATCH):
         m = SPORT.build(cfg)
         d0 = m.state_digest()
@@ -373,7 +375,7 @@ def test_release_state_starts_the_path():
     m = SPORT.build(DUEL)
     rec = throw(m, "A", DRAW)["rec"]
     rel = rec["release"]
-    assert rel["fault"] is None and rel["spin"] == "ccw" and rec["spin"] == "ccw" and rel["y"] == C.RELEASE_Y
+    assert rel["fault"] is None and rel["spin"] == "ccw" and rec["spin"] == "ccw" and abs(rel["y"] - C.RELEASE_Y) < 0.06
     assert abs(rel["speed"] - DRAW["speed"]) < 0.02 and abs(rel["direction_deg"] - DRAW["angle"]) < 0.15   # 3 sigma
     assert abs(rel["x"] - C.RELEASE_Y * math.tan(math.radians(DRAW["angle"]))) < 0.03
     alone = C.Sheet(m.g.kd)
@@ -438,7 +440,8 @@ def test_delivery_fault_removes_only_the_thrown_stone():
     assert m.g.sheet.stones
     before = [dict(s) for s in m.g.sheet.stones]
     seat = m.to_move()
-    body = {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 10, "rows": lean_plan()}}
+    body = {"type": "deliver", "push_off": 2.5, "angle": 0.0, "release_s": 4.0,
+            "plan": {"k0": 10, "rows": lean_plan()}}
     info = throw(m, seat, body)
     rec = info["rec"]
     assert rec["removed"] == [[rec["sid"], DV.FAULT_FALL]] and rec["collisions"] == 0, rec
@@ -481,7 +484,7 @@ def test_fall_after_the_release_keeps_the_stone():
     for goal, frac, delay, want in ((palm, 0.5, 0.31, None), (swing, 0.98, 0.07, DV.FAULT_TOUCH)):
         seat = m.to_move()
         before = [dict(s) for s in m.g.sheet.stones]
-        body = {"type": "deliver", "push_off": 2.45, "angle": 0.0,
+        body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(t_rel, 6),
                 "plan": {"k0": round((t_rel + 0.1 - delay) / DV.ROW_DT), "rows": rows(goal, frac)}}
         info = throw(m, seat, body)
         rec, rel = info["rec"], info["rec"]["release"]
@@ -489,7 +492,7 @@ def test_fall_after_the_release_keeps_the_stone():
         rep = SPORT.action_layer("low").reply(seat, body, info, m)
         yd = rep["your_delivery"]
         assert yd["fell"] is False and yd["fault"] == want
-        assert yd["sensors"][-1]["t"] <= yd["sensors_until_s"] < rel["t_release"]
+        assert yd["sensors"][-1]["t"] <= yd["sensors_until_s"] <= rel["t_release"]
         text = json.dumps(rep, default=float) + json.dumps(m.observe(seat), default=float)
         assert not any(k in text for k in ("t_release", "fell_t", "touched_t")), text[:200]
         if want is None:
@@ -534,7 +537,7 @@ def test_exploit_bad_plans_are_refused():
     m = SPORT.build(LOW)
     layer = SPORT.action_layer("low")
     d0 = m.state_digest()
-    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0}
+    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0, "release_s": 3.0}
     plans = [{"k0": 0, "rows": []}, {"k0": 0, "rows": [pose] * (DV.MAX_ROWS + 1)}, {"k0": 0, "rows": [pose[:16]]},
              {"k0": 0, "rows": [pose[:16] + [float("nan")]]}, {"k0": 0, "rows": [out]}, {"k0": 0, "rows": [fast]},
              {"k0": 0, "rows": [pose, fast]}, {"k0": -1, "rows": [pose]}, {"k0": 1.5, "rows": [pose]},
@@ -556,9 +559,10 @@ def test_exploit_bad_plans_are_refused():
 
 
 def test_exploit_sensors_never_give_the_release():
-    """E7 for the robot: the sensors end at sensors_until_s (the commanded push-off and angle), before the actual
-    release whatever the scatter (draws up to 5 sigma, also at the slowest releases); the same command under different
-    draws gives the same sample times and values within 1e-4 (their resolution) at in-play speeds; the samples hold
+    """E7 for the robot: the sensors end at sensors_until_s (the commanded push-off, angle and release: the release,
+    whose time is the command's whatever the scatter, draws up to 5 sigma, also at the slowest releases); the same
+    command under different draws gives the same release time, the same sample times and values within 1e-4 (their
+    resolution) at in-play speeds; the samples hold
     no velocity of the stone or the robot. In a match the samples carry the sensors' noise (SENSOR_NOISE, its own
     stream per throw): under one noise key the scatter still moves them by 1e-4 at most, while the noise is ~5e-4.
     Through the plugin: the same throw in two matches whose scatter differs replies with the same sensors_until_s and
@@ -567,24 +571,26 @@ def test_exploit_sensors_never_give_the_release():
     keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
     draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
     for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "push_off": 2.6,
-                                                                           "angle": -2.0}):
-        until = dl.cut_s(cmd["push_off"], cmd["angle"])
-        logs = []
+                                                                           "angle": -2.0, "release_s": 3.3}):
+        until = dl.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"])
+        logs, t_rel = [], set()
         for sc in draws:
             r = dl.deliver(cmd, sc)
-            assert r["released"] and r["log"][-1]["t"] <= until < r["t_release"], (cmd["push_off"], sc)
+            assert r["released"] and r["log"][-1]["t"] <= until <= r["t_release"], (cmd["push_off"], sc)
             logs.append(r["log"])
+            t_rel.add(r["t_release"])
+        assert len(t_rel) == 1 and until == cmd["release_s"], t_rel
         for log in logs[1:]:
             assert [e["t"] for e in log] == [e["t"] for e in logs[0]]
             for a, b in zip(logs[0], log):
                 assert set(a) == set(b) == keys
                 for k in keys - {"t"}:
                     assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= 1e-4 + 1e-9, (k, a["t"])
-    slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the release most
-    until = dl.cut_s(slow["push_off"], slow["angle"])
+    slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the stone most
+    until = dl.cut_s(slow["push_off"], slow["angle"], slow["release_s"])
     for sc in ((0.02, 0.1), (-0.02, -0.1)):
         r = dl.deliver(slow, sc)
-        assert r["log"][-1]["t"] <= until < r["t_release"] - 0.3, (sc, until, r["t_release"])
+        assert r["log"][-1]["t"] <= until <= r["t_release"] < until + DV.DT, (sc, until, r["t_release"])
     cmd, key = SK.command(2.13, 3.1, "cw"), [7, 1, 1, 2]
     clean, a, b = dl.deliver(cmd), dl.deliver(cmd, draws[1], sensor_key=key), dl.deliver(cmd, draws[2], sensor_key=key)
     for x, y, z in zip(a["log"], b["log"], clean["log"]):
@@ -609,6 +615,28 @@ def test_exploit_sensors_never_give_the_release():
                    for u, v in zip(x[k], y[k]))
 
 
+def test_exploit_a_late_release_is_a_hog_line_violation():
+    """WCF R5(e): a deliver command whose release comes after the stone reaches the near hog line (its front edge) is
+    a delivery fault: the stone is removed from play and moves nothing, the reply says why, and the sensors end
+    CUT_M of the declared slide before the hog line (the fault's time, which the scatter moves, never shows). The
+    same command released before the line is a legal throw."""
+    dl = DV.shared()
+    hog = dl.hog_s(2.45, 0.0)
+    m = SPORT.build(LOW)
+    late = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(hog + 0.3, 6)}
+    info = throw(m, "A", late)
+    rec = info["rec"]
+    assert rec["removed"] == [[rec["sid"], DV.FAULT_HOG]] and not m.g.sheet.stones, rec["removed"]
+    assert DV.FAULT_HOG.startswith(C.DELIVERY_FAULT) and rec["release"]["t_release"] is None
+    rep = SPORT.action_layer("low").reply("A", late, info, m)
+    assert any(DV.FAULT_HOG in w for w in rep["your_throw"]["removed_why"]), rep["your_throw"]
+    yd = rep["your_delivery"]
+    assert yd["fault"] == DV.FAULT_HOG and not yd["fell"] and yd["sensors"][-1]["t"] <= yd["sensors_until_s"] < hog - 0.1
+    ok = {**late, "release_s": round(hog - 0.3, 6)}
+    rel = throw(m, m.to_move(), ok)["rec"]["release"]
+    assert rel["fault"] is None and rel["y"] + C.R < C.NEAR_HOG_Y, rel
+
+
 def test_exploit_self_collision_recorded_not_penalised():
     """A low-level plan that swings the right shoulder out (roll to half its range) brings the arm into the robot's
     own body: the delivery goes on (no fault; the stone, released at about 2.13 m/s, comes to rest in the house) and the
@@ -618,7 +646,8 @@ def test_exploit_self_collision_recorded_not_penalised():
     j = DV.ROW_JOINTS.index("right_shoulder_roll_joint")
     goal[j] += 0.5 * (dl.A.hi[j] - goal[j])
     m = SPORT.build(LOW)
-    body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "plan": {"k0": 10, "rows": ramp(goal, 60, 0.5)}}
+    body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(dl.planned_release_s(2.45, 0.0), 6),
+            "plan": {"k0": 10, "rows": ramp(goal, 60, 0.5)}}
     info = throw(m, "A", body)
     rec = info["rec"]
     assert rec["release"]["fault"] is None and not rec["removed"] and len(m.g.sheet.stones) == 1, rec
@@ -642,7 +671,7 @@ def test_exploit_right_arm_is_the_platforms_after_the_release():
     for _ in range(40):                                                  # after the planned release + 0.19 s
         prev = [p + max(-s, min(s, g - p)) for p, g, s in zip(prev, goal, step)]
         more.append([round(v, 6) for v in prev])
-    kw = dict(start_x=cmd["start_x"])
+    kw = dict(start_x=cmd["start_x"], release_s=cmd["release_s"])
     a = dl.run(cmd["push_off"], cmd["angle"], rows=rows, k0=k0, **kw)
     b = dl.run(cmd["push_off"], cmd["angle"], rows=rows + more, k0=k0, **kw)
     assert (k0 + len(rows)) * DV.ROW_DT > a["t_release"] and a["fault"] is None
@@ -738,7 +767,7 @@ def test_delivery_frames_are_recorded_only():
     assert "frames" not in a and a == b
     assert [f["t"] for f in fr[:3]] == [0.0, 0.1, 0.2] and fr[-1]["t"] == round(a["diag"]["sim_s"], 3)
     assert all(len(f["robot"]) == 7 + len(DV.LOG_JOINTS) and len(f["stone"]) == 7 for f in fr)
-    assert fr[-1]["stone"][1] > DV.Y_RELEASE > fr[0]["stone"][1]
+    assert fr[-1]["stone"][1] > a["y"] > fr[0]["stone"][1]
 
 
 def test_replay_videos_show_the_delivery_and_change_nothing():

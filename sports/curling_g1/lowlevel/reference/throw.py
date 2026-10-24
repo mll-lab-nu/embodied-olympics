@@ -10,8 +10,9 @@ The motion (the plan: the right arm only; the waist and the left arm hold the po
   for psi come from an IK table (data.json turn); with the turn, the hand moves sideways (to the right of the delivery
   line) by k_side x the angle turned (data.json side: the joints per metre), which cancels the stone's sideways drift
   from the robot's yaw (the turn's reaction): k_side per spin over the push-off (data.json side_gain).
-  The planned release time: the slide from the push-off at the declared deceleration (robot and stone together,
-  mu_foot and mu_stone of slide.json over their masses in delivery.xml) to the release line.
+  The release (the command's release_s): when the slide from the push-off at the declared deceleration (robot and
+  stone together, mu_foot and mu_stone of slide.json over their masses in delivery.xml) brings the stone's centre to
+  our release line RELEASE_Y (8.5 m: its front edge 1.41 m before the near hog line, slide.json hog_line_y_m).
 The numbers (data.json tables, per spin, at delivery angles 0 and ANGLE_NODE): the release speed, the direction offset
 (release direction - delivery angle) and the x offset (release x - y_r tan(delivery angle)) at each push-off node, for
 start_x = 0. throw() inverts them: the push-off for the speed (cubic in push_off^2 over speed^2), the delivery angle
@@ -31,6 +32,7 @@ TURN_RATE = 0.9                    # rad/s: the turn's rate at the release (the 
 TURN_S, RAMP_S, OVER_S = 0.5, 0.2, 0.15
 PRE_S, PRE_LEAD = 0.6, 2.0         # the pre-turn: PRE_S long, starting PRE_LEAD before the release (or at the push-off)
 ANGLE_NODE = 5.0
+RELEASE_Y = 8.5                    # m: where we let go (the stone's centre; the platform's skill lets go there too)
 _DATA = None
 
 
@@ -44,7 +46,7 @@ def data():
 
 # ------------------------------------------------------------------ the plan
 def t_release(push_off, angle, D):
-    """The planned release time (s from the push-off): the slide at the declared deceleration to the release line."""
+    """The release time (s from the push-off): the slide at the declared deceleration to the release line."""
     a = math.radians(angle)
     s = D["y_release_m"] / math.cos(a) - D["stone_y0_m"]
     q = push_off * push_off - 2.0 * D["decel_m_s2"] * s
@@ -101,10 +103,14 @@ def side_gain(push_off, spin, D):
 
 
 def command(push_off, angle, start_x, spin, D, k_side=None):
-    """The deliver command (the numbers as the match rounds them: 6 decimals)."""
+    """The deliver command (the numbers as the match rounds them: 6 decimals). A push-off that never reaches the
+    release line lets go when the slide stops (the stone then stops still held: a delivery fault)."""
     push_off, angle, start_x = round(push_off, 6), round(angle, 6), round(start_x, 6)
     k = side_gain(push_off, spin, D) if k_side is None else k_side
-    out = {"type": "deliver", "push_off": push_off, "angle": angle, "start_x": start_x}
+    t_rel = t_release(push_off, angle, D)
+    release = t_rel if t_rel is not None else push_off / D["decel_m_s2"]
+    out = {"type": "deliver", "push_off": push_off, "angle": angle, "release_s": round(release, 6),
+           "start_x": start_x}
     p = plan(push_off, angle, spin, k, D)
     if p is not None:
         out["plan"] = {"k0": p[0], "rows": p[1]}
