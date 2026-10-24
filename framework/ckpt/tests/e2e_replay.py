@@ -5,8 +5,8 @@
      deploys the task's reference player into /app/output/bot, runs it from there, and writes a weights file), seat
      B the reference player; the controller snapshots are taken as for any seat (compose: the stand-in needs
      `docker exec` to start its program)
-  2. the playable check of A's last snapshot on BACKEND: a clean seat, the snapshot's files restored, its recorded
-     process started -> playable yes
+  2. the playable check of A's default target on BACKEND (its last deploy row's process, the final files): a clean
+     seat, the files restored, that process started -> playable yes
   3. the playable check of A's first snapshot (before anything was deployed: nothing to start) -> playable no
   4. eo replay-controller: A's last snapshot vs the reference player on SEEDS in parallel -> metrics.json
 
@@ -79,7 +79,8 @@ def main(argv=None) -> int:
         log(f"source match {rec['run_id']}: {rec['state']} valid={rec['outcome']['valid']} {rd}")
     kw = {"backend": a.backend, "site": a.site, "scheduler": a.scheduler}
     last = replay.playable(rd, "A", log=log, **kw)
-    log(f"playable (last snapshot {last['snapshot']}): {last['playable']} {last['match'].get('applied')} applied, "
+    log(f"playable (default: deploy {last.get('deploy')}, snapshot {last['snapshot']}, {last.get('files')} files): "
+        f"{last['playable']} {last['match'].get('applied')} applied, "
         f"{last['match'].get('observations')} observations; launch {last['launch']}")
     if last["playable"] != "yes":
         bad.append(f"the last snapshot is not playable: {last.get('why_not')}")

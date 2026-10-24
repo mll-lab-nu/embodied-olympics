@@ -115,7 +115,8 @@ def register(sub) -> None:
     p.add_argument("run", help="the Run directory whose snapshot is replayed")
     p.add_argument("--seat", required=True)
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--snapshot", type=int, default=None, help="snapshot n (default: the seat's last)")
+    g.add_argument("--snapshot", type=int, default=None, help="snapshot n (default: the last deploy "
+                   "row's process, with the final files when only config / data / weights changed after it)")
     g.add_argument("--deploy", type=int, default=None, help="the snapshot linked to this deploy row")
     p.add_argument("--vs", default="oracle", help="the task's other entrant seats: an entry (oracle, nop, a file) or "
                    "RUN_DIR:SEAT[#N] (another snapshot)")
