@@ -37,7 +37,7 @@ KIND = "controller"
 RESTARTS = 3
 PLATFORM_ENV = ("HOME", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOSTNAME", "TERM", "SEAT", "SIM_URL", "LANG", "LC_ALL",
                 "USER", "LOGNAME", "SHELL", "MAIL", "PYTHONUNBUFFERED", "TMPDIR")
-PLATFORM_PREFIX = ("RO_", "RCB_", "THINK_", "CLAUDE", "CODEX", "ANTHROPIC", "OPENAI", "AZURE", "OPENROUTER", "NODE_",
+PLATFORM_PREFIX = ("RO_", "RCB_", "THINK_", "ANTHROPIC", "OPENAI", "AZURE", "OPENROUTER", "NODE_",
                    "NPM_", "NVM_", "HARBOR", "EO_", "APPTAINER", "SINGULARITY", "SLURM", "GIT_", "SSH_", "XDG_",
                    "DEBIAN", "GPG_", "PYTHON_SHA", "PYTHON_VERSION", "PYTHON_PIP", "PIP_", "COLUMNS", "LINES",
                    "CUDA_VISIBLE", "NVIDIA_")
@@ -68,10 +68,22 @@ def pick(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | No
     return int(rows[-1]["n"])
 
 
+def _harness_prefixes() -> tuple:
+    """The model harnesses' own variables: each harness of players/players.toml by its first word, upper-cased, as a
+    prefix (so the core names no harness; an empty tuple when the roster cannot be read)."""
+    try:
+        from framework.run import entries  # noqa: PLC0415
+        names = {str(p.get("harness")) for p in entries.roster() if p.get("harness") not in (None, "builtin")}
+    except Exception:  # noqa: BLE001
+        return ()
+    return tuple(sorted({n.replace("_", "-").split("-")[0].upper() for n in names if n}))
+
+
 def _clean_env(env: dict) -> dict:
     out = {}
+    drop = PLATFORM_PREFIX + _harness_prefixes()
     for k, v in (env or {}).items():
-        if v == "<redacted>" or k in PLATFORM_ENV or k.startswith(PLATFORM_PREFIX):
+        if v == "<redacted>" or k in PLATFORM_ENV or k.startswith(drop):
             continue
         out[k] = v
     return out
