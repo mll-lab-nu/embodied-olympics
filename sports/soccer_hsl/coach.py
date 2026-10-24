@@ -116,6 +116,12 @@ COACH_LEVELS["3kw"] = dict(COACH_LEVELS[3], **_KW)
 # third round: the support defender engages a carrier as well (goal-side wait tackle), with the goalkeeper rush
 COACH_LEVELS["2e"] = dict(COACH_LEVELS[2], **_KW, engage=True, keeper_rush=True)
 COACH_LEVELS["2em"] = dict(COACH_LEVELS[2], **_KW, engage=True, keeper_rush=True, press_moving=True)
+# fourth round: both field robots go goal-side of a carrier ("g"), the tackle clears to the wing ("s": aim 0.5 rad
+# toward the nearer touchline); L3 with the wing clearance
+COACH_LEVELS["2es"] = dict(COACH_LEVELS["2e"], tackle_aim=0.5)
+COACH_LEVELS["2eg"] = dict(COACH_LEVELS["2e"], engage_all=True)
+COACH_LEVELS["2egs"] = dict(COACH_LEVELS["2e"], engage_all=True, tackle_aim=0.5)
+COACH_LEVELS["3kws"] = dict(COACH_LEVELS["3kw"], tackle_aim=0.5)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
@@ -371,6 +377,12 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
                               round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
                 if lat < 0:
                     cmd["foot"] = "left"
+                if lv.get("tackle_aim"):                 # a clearance to the wing (toward the nearer touchline)
+                    sgn = 1.0 if float(ball[1]) >= 0 else -1.0
+                    cmd["aim"] = round(sgn * float(lv["tackle_aim"]), 3)
+                    cmd["foot"] = "left" if sgn > 0 else "right"
+                    if cmd["foot"] == "right":
+                        cmd.pop("foot")
                 return cmd
             return go(ball - 0.5 * u, face=face)
     if role == "striker":
@@ -698,7 +710,7 @@ class Coach:
                   if o[0] != team and not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
             if od and min(od) < 0.8 and min(od) < min(dist.values()) - 0.1:
                 for r in field:
-                    if out[r] == "support":
+                    if out[r] == "support" or (self.lv.get("engage_all") and out[r] == "striker"):
                         out[r] = "tackle"
         if self.lv.get("mark") and s is not None and self.style == "positional":
             # prototype: the opponents have the ball (their robot nearest it, within 0.6 m, nearer than ours by 0.1 m)
