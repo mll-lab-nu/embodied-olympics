@@ -63,9 +63,10 @@ THROW_AZ = ((5.0, 58.9), (6.0, 56.6), (7.0, 54.3), (8.0, 49.5), (9.0, 36.0), (10
 THROW_PREP_S = 2.06                                        # s: a fielder's throw's command to its release (the set
                                                            # position, standing still, the lead, the swing: the same)
 WALK, TURN_S = 0.7, 0.5                                    # m/s, s: planning's walking speed and turn
-ROLL_DECEL, BOUNCE = 0.5, (0.4, 0.85)                      # m/s^2; normal restitution, tangential speed kept: the
+ROLL_DECEL, BOUNCE = 1.25, (0.35, 0.87)                    # m/s^2; normal restitution, tangential speed kept: the
                                                            # ball's bounces and roll as the world gives them (fitted:
-                                                           # 1.0 m mean miss over 3 s, 6-16 m/s, -25 to 25 deg)
+                                                           # 0.71 m mean miss over 3 s, 6-16 m/s, -25 to 25 deg; the
+                                                           # roll the world's, screen/rollfit.py)
 
 
 def geometry() -> dict:
