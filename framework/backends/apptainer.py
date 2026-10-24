@@ -52,11 +52,13 @@ from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
 from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
-from .base import Backend, BackendError, EventLog, Plan
+from .base import Backend, BackendError, EventLog, Plan, TransportFault
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
 POLL_S = 3.0
 WALL_CAP_MARGIN_S = float(os.environ.get("EO_WALL_CAP_MARGIN_S", 300))
+LINK_WARN_S = float(os.environ.get("EO_LINK_WARN_S", 300))       # the submit side unreachable this long: said once
+LINK_PATIENCE_S = float(os.environ.get("EO_LINK_PATIENCE_S", 1800))  # after the match: how long to wait for it
 CONTROLLER = {"cpus": 1, "mem_mb": 2048}              # the job controller and the egress proxies (the batch step)
 
 
@@ -85,6 +87,9 @@ class ApptainerHandle:
         self.homes: dict = {}
         self.harness_info: dict = {}
         self.poll_lock = threading.Lock()
+        self.link_down_since: float | None = None   # the submit side unreachable since (None: reachable)
+        self.link_fails = 0
+        self.link_warned = False
 
 
 class ApptainerBackend(Backend):
@@ -578,20 +583,34 @@ class ApptainerBackend(Backend):
                 last = time.time()
             time.sleep(10)
 
-    def _poll(self, h: ApptainerHandle, force: bool = False) -> dict:
+    def _poll(self, h: ApptainerHandle, force: bool = False, strict: bool = False, retries: int = 4) -> dict:
         """The controller's summary and its new events (one round trip), every event into the Run's EventLog (one
-        poll at a time: the Runner's integrity monitor polls from its own thread)."""
+        poll at a time: the Runner's integrity monitor polls from its own thread). When the submit side cannot be
+        reached the last summary stands (`strict`: TransportFault instead); the outage is the platform's own event
+        (platform_link_lost / platform_link_restored), never the world's."""
         with h.poll_lock:
-            return self._poll_locked(h, force)
+            return self._poll_locked(h, force, strict, retries)
 
-    def _poll_locked(self, h: ApptainerHandle, force: bool = False) -> dict:
+    def _poll_locked(self, h: ApptainerHandle, force: bool = False, strict: bool = False, retries: int = 4) -> dict:
         if not force and time.time() - h.summary_at < 1.0:
             return h.summary
         sep = "\n@@EO-EVENTS@@\n"
         q = shlex.quote(h.rdir)
-        r = self.tr.run(f"cat {q}/status/summary.json 2>/dev/null; printf '{sep.strip()}\\n'; "
-                        f"tail -c +{h.ev_offset + 1} {q}/status/events.jsonl 2>/dev/null", timeout=120)
-        text = (r.stdout or b"").decode(errors="replace")
+        try:
+            r = self.tr.run(f"cat {q}/status/summary.json 2>/dev/null; printf '{sep.strip()}\\n'; "
+                            f"tail -c +{h.ev_offset + 1} {q}/status/events.jsonl 2>/dev/null", timeout=120,
+                            retries=retries)
+            text = (r.stdout or b"").decode(errors="replace")
+            err = None if sep.strip() + "\n" in text else \
+                f"rc {r.returncode}: {(r.stderr or b'').decode(errors='replace').strip()[-300:]}"
+        except SiteError as e:                     # the command timed out over ssh
+            text, err = "", str(e)[-300:]
+        if err is not None:                        # the shell never ran: no reading, nothing about the job
+            self._link_down(h, err)
+            if strict:
+                raise TransportFault(err)
+            return h.summary
+        self._link_up(h)
         head, _, evs = text.partition(sep.strip() + "\n")
         try:
             h.summary = json.loads(head) if head.strip() else h.summary
@@ -798,21 +817,61 @@ class ApptainerBackend(Backend):
         return {"queued": fault}
 
     def live_metrics(self, h: ApptainerHandle) -> dict:
+        """base.Backend.live_metrics from the job controller's summary: the world's final.json and the controller's
+        own judgment of the Host's beat (jobctl.Beat, on the node's clock: `heartbeat.node`, with the summary's time
+        `t` so the monitor also sees a controller that stopped writing). TransportFault when the submit side cannot
+        be reached (one quick retry: the monitor backs off on its own)."""
         from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
-        final = (self._poll(h) or {}).get("final")
+        sm = self._poll(h, strict=True, retries=1) or {}
+        final = sm.get("final")
         out = integrity_of(final)
-        if (final or {}).get("phase") == "over":
-            return {**out, "over": True}
         hb = heartbeat_of(final)
+        if hb and isinstance(sm.get("heartbeat"), dict):
+            hb["node"] = {**sm["heartbeat"], "t": sm.get("t")}
+        if (final or {}).get("phase") == "over":
+            return {**out, "over": True, **({"heartbeat": hb} if hb else {})}
         if hb:
             out["heartbeat"] = hb
         if h.tail is None:
             h.tail = GatewayTail(model_seats(h.plan), lambda s, off: (self.tr.read(
-                f"{h.rdir}/world_data/think_calls_{s}.jsonl", off) or b"").decode(errors="replace"))
-        access = h.tail.access()
+                f"{h.rdir}/world_data/think_calls_{s}.jsonl", off, retries=1) or b"").decode(errors="replace"))
+        try:
+            access = h.tail.access()
+        except SiteError as e:                     # the gateway logs could not be read: the next poll reads them
+            self._link_down(h, str(e)[-300:])
+            raise TransportFault(str(e)[-300:]) from e
         if access:
             out["model_access"] = access
         return out
+
+    def _link_down(self, h: ApptainerHandle, err: str) -> None:
+        now = time.time()
+        h.link_fails += 1
+        if h.link_down_since is None:
+            h.link_down_since, h.link_warned = now, False
+            h.events.add("platform_link_lost", where="transport", error=err)
+            self.log(f"job {h.jid}: the submit side is unreachable ({err[-160:]}); the match goes on, retrying")
+        elif not h.link_warned and now - h.link_down_since >= LINK_WARN_S:
+            h.link_warned = True
+            h.events.add("platform_link_long", where="transport", down_s=round(now - h.link_down_since, 1),
+                         failures=h.link_fails, error=err)
+            self.log(f"job {h.jid}: the submit side unreachable for {now - h.link_down_since:.0f} s; the match "
+                     "goes on, retrying")
+
+    def _link_up(self, h: ApptainerHandle) -> None:
+        if h.link_down_since is None:
+            h.link_fails = 0
+            return
+        down = time.time() - h.link_down_since
+        h.events.add("platform_link_restored", where="transport", down_s=round(down, 1), failures=h.link_fails)
+        self.log(f"job {h.jid}: the submit side reachable again after {down:.0f} s ({h.link_fails} failed reads)")
+        h.link_down_since, h.link_fails, h.link_warned = None, 0, False
+
+    def _await_link(self, h: ApptainerHandle) -> None:
+        """After the match: wait (up to LINK_PATIENCE_S) for an unreachable submit side before the steps that must
+        write or copy there (the reclaim, the collection); a match that ended well is not lost to an outage."""
+        if not self.tr.await_link(LINK_PATIENCE_S, log=self.log):
+            self.log(f"job {h.jid}: the submit side still unreachable after {LINK_PATIENCE_S:g} s")
 
     # ------------------------------------------------------------------ start, events, wait
     def start(self, h: ApptainerHandle) -> None:
@@ -902,6 +961,7 @@ class ApptainerBackend(Backend):
         """Match end + grace: every seat's steps (its pool, its sidecars, its driver) stopped by the controller."""
         if h.reclaimed or not h.jid:
             return
+        self._await_link(h)
         self._note_reclaims(h)
         h.events.tearing_down()
         self._ctl(h, "reclaim")
@@ -920,6 +980,7 @@ class ApptainerBackend(Backend):
     # ------------------------------------------------------------------ collect and release
     def collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
         run_dir = Path(run_dir)
+        self._await_link(h)
         self._note_reclaims(h)
         missing = []
         world = run_dir / "world"

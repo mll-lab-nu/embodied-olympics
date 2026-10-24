@@ -19,7 +19,8 @@ What it does:
      cpus, memory) or, locally, a systemd user scope (memory, pids) pinned with taskset to its reserved cpuset; a step
      waits for the sockets the steps before it offer
   4. the loop: status/summary.json every 2 s (each step alive / its exit, the world's final.json, the harness exits,
-     the seats' readiness), status/events.jsonl as things happen, the platform's commands from RUN_DIR/ctlq/
+     the seats' readiness, the Host's heartbeat judged here on the node's clock: Beat), status/events.jsonl as
+     things happen, the platform's commands from RUN_DIR/ctlq/
      (kill_world, stall_world:<s>, reclaim, stop), the end of the job's time
   5. the end: every step stopped (seats first, then the world), status/done
 
@@ -262,6 +263,39 @@ def carry_out():
             event("carry_out_failed", seat=s, error=repr(e)[:400])
 
 
+class Beat(object):
+    """The Host's heartbeat judged next to the world, on this node's clock (the submit side may lose its link to the
+    node for minutes while the world runs on): the Host rewrites final.json every second (elapsed_s grows) and,
+    while the match runs, its step count grows. host_s / world_s: for how long the Host has not beaten / the
+    running world not stepped (a review freeze or the preparation do not step by rule); worst_s: the longest such
+    stall so far, so a stall the submit side could not see while it was cut off still shows once it reads again."""
+
+    def __init__(self):
+        self.beat = self.steps = None            # (value, time it last changed)
+        self.phase = None
+        self.worst = (0.0, None, None)           # (seconds, "host" | "world", when it began)
+
+    def see(self, fin, t):
+        if isinstance(fin, dict) and fin:
+            if self.beat is None or fin.get("elapsed_s") != self.beat[0]:
+                self.beat = (fin.get("elapsed_s"), t)
+            if self.steps is None or fin.get("steps") != self.steps[0] or fin.get("phase") != self.phase:
+                self.steps = (fin.get("steps"), t)
+            self.phase = fin.get("phase")
+        if self.beat is None:                    # no Host yet
+            return None
+        host = t - self.beat[1]
+        world = t - self.steps[1] if self.phase == "running" else 0.0
+        if self.phase != "over" and max(host, world) > self.worst[0]:
+            kind = "host" if host >= world else "world"
+            self.worst = (max(host, world), kind, self.beat[1] if kind == "host" else self.steps[1])
+        return {"host_s": round(host, 1), "world_s": round(world, 1), "phase": self.phase,
+                "worst_s": round(self.worst[0], 1), "worst_kind": self.worst[1], "worst_from": self.worst[2]}
+
+
+BEAT = Beat()
+
+
 def node_record():
     rc, ver = sh([PLAN.get("apptainer") or "apptainer", "--version"], timeout=60)
     topo = {}
@@ -319,8 +353,10 @@ def harness_exits():
 def summary():
     fin = read_json(os.path.join(R, PLAN["world_final"]))
     ready = {s: os.path.exists(os.path.join(R, p)) for s, p in (PLAN.get("seat_ready") or {}).items()}
+    t = now()
     write_json(os.path.join(STATUS, "summary.json"),
-               {"t": now(), "job": JOB or None, "steps": {s.name: s.view() for s in STEPS}, "final": fin,
+               {"t": t, "job": JOB or None, "steps": {s.name: s.view() for s in STEPS}, "final": fin,
+                "heartbeat": BEAT.see(fin, t),
                 "harness": harness_exits(), "seats_ready": ready, "stopping": STOPPING.is_set(),
                 "reclaimed": sorted(RECLAIMED)})
 
@@ -343,7 +379,10 @@ def handle(cmd):
         secs = float(cmd.partition(":")[2] or 5)
         world.signal("STOP")
         event("world_stalled", step=world.name, seconds=secs)
-        time.sleep(secs)
+        t_end = time.time() + secs
+        while time.time() < t_end:                # the summary goes on (the beat it reports shows the stall)
+            time.sleep(max(0.0, min(1.0, t_end - time.time())))
+            summary()
         world.signal("CONT")
         event("world_resumed", step=world.name)
     elif cmd == "reclaim":

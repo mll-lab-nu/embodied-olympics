@@ -35,6 +35,12 @@ class BackendError(RuntimeError):
     """A backend failure during provision / start / collect (the Run is aborted, sealed, judged, cleaned up)."""
 
 
+class TransportFault(BackendError):
+    """Backend.live_metrics could not reach the match (a remote backend's ssh or transport failure, a timeout): a
+    fault of the platform's communication, which says nothing about the world. The Runner's monitor retries with a
+    back-off and never takes it for a stalled world; the match goes on."""
+
+
 class Refused(RuntimeError):
     """The pre-start check refused the match (the Run is `refused`; nothing was started)."""
 
@@ -401,7 +407,10 @@ class Backend(abc.ABC):
         """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
         `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
         backend cannot read them yet. The Runner's monitor (framework/run/monitor.py) compares them with the Task's
-        tolerance."""
+        tolerance. `heartbeat` is the Host's beat (heartbeat_of), with `node` when a controller next to the world
+        judged it there (its own clock: host_s / world_s, how long the Host has not beaten / the world not stepped,
+        worst_s the longest such stall so far). A backend that cannot reach the match raises TransportFault (no
+        reading at all from a backend that can always reach it, {}: the world's container frozen or gone)."""
         return {}
 
     def force_end(self, h, why: str = "") -> dict:
