@@ -113,6 +113,9 @@ COACH_LEVELS["2kwm"] = dict(COACH_LEVELS[2], **_KW, mark=1.2)
 COACH_LEVELS["2kwpk"] = dict(COACH_LEVELS[2], **_KW, press_moving=True, keeper_rush=True)
 COACH_LEVELS["2kwpkm"] = dict(COACH_LEVELS[2], **_KW, press_moving=True, keeper_rush=True, mark=1.2)
 COACH_LEVELS["3kw"] = dict(COACH_LEVELS[3], **_KW)
+# third round: the support defender engages a carrier as well (goal-side wait tackle), with the goalkeeper rush
+COACH_LEVELS["2e"] = dict(COACH_LEVELS[2], **_KW, engage=True, keeper_rush=True)
+COACH_LEVELS["2em"] = dict(COACH_LEVELS[2], **_KW, engage=True, keeper_rush=True, press_moving=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
@@ -345,7 +348,12 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
             return dict(type="kick", power=1.0, style="push")
         if np.hypot(*ep) < 0.6:
             return go(Pp, face=face, vmax=min(lv["vmax"], 0.3))
-    if lv.get("ktackle") and role == "striker" and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
+    if role == "tackle":                                 # prototype: the goal-side defender engages a carrier
+        w_ = own - ball
+        w_ = w_ / max(float(np.hypot(*w_)), 1e-6)
+        if behind >= -0.25 or float(np.hypot(*rel)) >= 1.6:
+            return go(ball + 1.0 * w_, face=face_ball)
+    if lv.get("ktackle") and role in ("striker", "tackle") and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
         # prototype (tactics study 10-24): an opponent at the ball and this robot goal-side of it: the in-walk kick
         # through the ball (a clearance / tackle; with the steering kick it finds a ball the carrier moves)
         my_d = float(np.hypot(*rel))
@@ -684,6 +692,14 @@ class Coach:
                   if o[0] != team and not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
             if od and min(od) < 0.8 and float(tr["robots"][gk]["xy"][0]) < float(ball[0]) - 0.2:
                 out[gk] = "striker"
+        if self.lv.get("engage") and s is not None and self.style == "positional":
+            # prototype: the opponents have the ball: the support (goal-side) defender engages the carrier too
+            od = [float(np.hypot(*(np.asarray(tr["robots"][o]["xy"], float) - ball))) for o in ROBOTS
+                  if o[0] != team and not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
+            if od and min(od) < 0.8 and min(od) < min(dist.values()) - 0.1:
+                for r in field:
+                    if out[r] == "support":
+                        out[r] = "tackle"
         if self.lv.get("mark") and s is not None and self.style == "positional":
             # prototype: the opponents have the ball (their robot nearest it, within 0.6 m, nearer than ours by 0.1 m)
             od = [float(np.hypot(*(np.asarray(tr["robots"][o]["xy"], float) - ball))) for o in ROBOTS
