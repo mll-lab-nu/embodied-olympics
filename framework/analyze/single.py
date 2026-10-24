@@ -509,7 +509,7 @@ def _post_match(d: RunData, seat) -> dict | None:
         return None
     fb = rec.get("fallback") or {}
     return {"submitted": rec.get("submitted"), "written": (rec.get("controller_toml") or {}).get("written"),
-            "playable": rec.get("playable"), "reason": rec.get("reason"), "harness_at_end": rec.get("harness_at_end"),
+            "playable": rec.get("playable"), "reason": rec.get("reason"), "harness_at_end": rec.get("harness_at_end"), "asked": rec.get("asked"),
             "fallback": bool(fb.get("used")), "fallback_playable": fb.get("playable"),
             "fallback_reason": fb.get("reason"), "usage_after_end": rec.get("usage_after_end")}
 

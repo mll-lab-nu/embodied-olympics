@@ -63,7 +63,8 @@ def _program_lines(x) -> list:
                      + (f"；回退到最后一次部署的程序，可玩 {yn.get(pm['fallback_playable'], pm['fallback_playable'])}"
                         if pm.get("fallback") else "")
                      + (f"；终场时 harness {'已退出' if pm['harness_at_end'] == 'exited' else '仍在运行'}"
-                        if pm.get("harness_at_end") else "") + "。"]
+                        if pm.get("harness_at_end") else "")
+                     + ("，终场时被唤醒" if pm.get("asked") == "woken" else "") + "。"]
     L = ctl + [f"- 部署 **{p['count']}** 次，**{p['versions']}** 个不同版本（{ph}）；比赛中换程序 **{p['switches_in_match']}** 次"
          + (f"，其中 {p['switches_in_first_quarter']} 次在比赛的前 1/4（按{'模拟' if p.get('quarter_clock') == 'sim' else '墙钟'}时间）"
             if p["switches_in_first_quarter"] else "")

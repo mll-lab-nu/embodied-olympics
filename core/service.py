@@ -512,7 +512,8 @@ class Service(Views, PhaseRules):
         final_program = post_match, its text and bounds in deliverables.post_match, written by the framework's
         instruction templates), in every reply that carries the seat's state; `left_s`: the window that is left. The
         result is already decided: nothing the seat does now changes it (affects_result false). None during the match,
-        with another option, or when the TaskSpec gives no text."""
+        with another option, or when the TaskSpec gives no text. A harness adapter that re-wakes an exited session
+        takes this as its full-time wake point: `text` is the whole prompt, `left_s` bounds the wake's wall time."""
         if self.phase != "over" or self.ts.options.get("final_program") != "post_match":
             return None
         pm = (self.ts.data.get("deliverables") or {}).get("post_match")

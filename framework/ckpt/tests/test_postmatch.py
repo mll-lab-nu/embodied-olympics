@@ -186,6 +186,23 @@ class Fallback(Shape):
         self.assertEqual((rec["submitted"], calls), ("missing", [False]))
         self.assertEqual(rec["controller_toml"]["file_from_the_match"]["written"], "during_match")
 
+    def test_an_exited_agent_woken_at_full_time_is_asked(self):
+        """The wake hook: an adapter that re-wakes an exited harness for the post-match request records it (why
+        full_time); that agent counts as asked, and what it writes after the whistle is its submission."""
+        self.end()
+        self.toml('entry = "python3 /app/output/runner.py"\n')
+        self.events({"ev": "harness_exit", "seat": "A", "t": END_T - 600, "code": 0})
+        agent = self.r.rd / "seats" / "A" / "agent"
+        agent.mkdir(parents=True)
+        (agent / "harness_wakes.jsonl").write_text(json.dumps({"n": 3, "why": "review", "start": 900.0}) + "\n"
+                                                   + json.dumps({"n": 4, "why": "full_time", "start": END_T + 2,
+                                                                 "end": END_T + 70, "calls": 3}) + "\n")
+        play, calls = self.play([{"playable": "yes", "reason": "ok"}])
+        rec = postmatch.check(self.r.rd, "A", TASK, play=play)
+        self.assertEqual((rec["harness_at_end"], rec["asked"], rec["submitted"]), ("exited", "woken", "submitted"))
+        self.assertEqual(rec["wake"]["calls"], 3)
+        self.assertTrue(isinstance(calls[0], dict))
+
     def test_usage_after_the_whistle_and_the_record_files(self):
         self.end()
         self.toml('entry = "python3 /app/output/runner.py"\n')

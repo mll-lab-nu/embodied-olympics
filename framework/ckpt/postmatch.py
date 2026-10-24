@@ -15,7 +15,13 @@ After the Run is judged, the platform (the Runner, Runner option post_match_chec
                  ignored, i.e. the program process of the seat's last deploy row (#361), and that is recorded too
 The result never touches the match: it is written after verdict.json, to controllers/postmatch.json (one record per
 seat) and the seat's `post_match` in controllers/summary.json, outside the Run's evidence. Also recorded: whether the
-harness was still running at the final whistle (`harness_at_end`) and the model calls after it (`usage_after_end`).
+harness was still running at the final whistle (`harness_at_end`), how the request reached the agent (`asked`:
+in_session | woken | never) and the model calls after it (`usage_after_end`).
+
+The wake hook: a seat adapter that re-wakes an exited harness (the review-window wake) treats the world's
+`post_match` as a full-time wake point: it reads the request from the over state (text = the prompt, left_s = the
+wall that is left, file, token_budget) and records the wake in /logs/agent/harness_wakes.jsonl with why = full_time;
+this module then counts that agent as asked (`woken`), not as gone.
 
     settings(task) -> dict | None              the Task's post-match step (None: off)
     submission(run_dir, seat, file) -> dict
@@ -160,6 +166,36 @@ def harness_at_end(run_dir: Path, seat: str, end: float | None) -> str | None:
     return "running"
 
 
+WAKES = "harness_wakes.jsonl"          # a seat adapter's wake record (seats/<seat>/agent/): one row per wake
+
+
+def woken_at_full_time(run_dir: Path, seat: str) -> dict | None:
+    """The seat's full-time wake, when its adapter re-woke an exited harness for the post-match request (a row with
+    why = full_time in /logs/agent/harness_wakes.jsonl, collected to seats/<seat>/agent/): {start, end, calls,
+    stopped}; None when there was none."""
+    f = Path(run_dir) / "seats" / seat / "agent" / WAKES
+    try:
+        lines = f.read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("why") == "full_time":
+            return {k: r.get(k) for k in ("start", "end", "calls", "stopped")}
+    return None
+
+
+def asked(at_end: str | None, wake: dict | None) -> str:
+    """How the request reached the agent: in_session (its harness still ran at the whistle and reads the world's
+    replies) | woken (its harness had exited; the adapter woke it at full time with the request) | never."""
+    if wake:
+        return "woken"
+    return "never" if at_end == "exited" else "in_session"
+
+
 def usage_after_end(run_dir: Path, seat: str, end: float | None) -> dict | None:
     """The seat's model calls that started after the final whistle (world/think_calls_<seat>.jsonl): calls, output
     tokens and, when the meter recorded them, input tokens."""
@@ -201,12 +237,15 @@ def check(run_dir: Path, seat: str, task=None, play=None, run_check: bool = True
     end = end_time(run_dir)
     sub = submission(run_dir, seat, file)
     at_end = harness_at_end(run_dir, seat, end)
-    if at_end == "exited" and sub["status"] != "missing" and sub.get("written") != "post_match":
-        # never asked (its harness had exited before the whistle): no submission; the file is noted, not used
+    wake = woken_at_full_time(run_dir, seat)
+    how = asked(at_end, wake)
+    if how == "never" and sub["status"] != "missing" and sub.get("written") != "post_match":
+        # never asked (its harness had exited before the whistle, nobody woke it): no submission; the file is noted
         sub = {"path": file, "status": "missing", "why": "the harness had exited before the final whistle",
                "file_from_the_match": {k: sub.get(k) for k in ("sha256", "written", "entry")}}
     rec = {"seat": seat, "submitted": sub["status"], "controller_toml": sub, "affects_result": False,
-           "harness_at_end": at_end, "usage_after_end": usage_after_end(run_dir, seat, end),
+           "harness_at_end": at_end, "asked": how, "wake": wake,
+           "usage_after_end": usage_after_end(run_dir, seat, end),
            "window_s": (st or {}).get("window_s"), "token_budget": (st or {}).get("token_budget"),
            "playable": None, "reason": None, "fallback": None}
     if not run_check:
