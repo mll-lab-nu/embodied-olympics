@@ -15,7 +15,7 @@ This match is part of a series against changing opponents; your seat carries ove
 ## Your robot and interface
 Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface and your robot's model; nothing else.
-- Control: control step 10 ms; up to 3 actions in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
+- Control: control step 10 ms; up to 3 actions in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to three control steps (0.15 s of wall time) after it arrives; a program that waits for each reply acts at most every three steps: to act at every step, send your next acts without waiting for the replies (`ro_client`: `Seat.act(cmd, wait=False)`).
 - What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images; your robot's own state; the referee's information (the fields: `game spec`).
 
 ## Practice and resources

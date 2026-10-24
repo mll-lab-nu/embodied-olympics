@@ -14,7 +14,7 @@ The winner: rally scoring: the side that wins a rally scores; the set goes to 15
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills (`hit`); the platform executes each one within the robot's limits.
-- Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
+- Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.2 s of wall time) after it arrives.
 - What you see: three cameras (`head1`, `head2`, `sideline`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources

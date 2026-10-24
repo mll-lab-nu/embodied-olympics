@@ -14,7 +14,7 @@ The winner: more points after 4 minutes (or 11 points in regulation) wins; if le
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, its meshes, licenses, robot spec, falcon policy, falcon weights, an inverse-kinematics library and practice simulator; nothing else.
-- Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`.
+- Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.2 s of wall time) after it arrives.
 - What you see: one camera (`head`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources

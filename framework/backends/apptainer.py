@@ -45,7 +45,7 @@ import threading
 import time
 from pathlib import Path
 
-from framework.run import alloc, canon, ids, stop
+from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import base
 from . import docker as dk
@@ -146,8 +146,12 @@ class ApptainerBackend(Backend):
                             "min_driver": self.site.min_driver()},
                     "network": {"networks_per_match": "none: loopback-only namespaces and unix-socket relays",
                                 "address_pool_free": 0},
-                    "snapshot": {"supported": False, "method": "not yet (persistent lines run on the docker backends)",
-                                 "max_size": "0B"},
+                    "snapshot": {"supported": True,
+                                 "method": "the seat's declared roots unpacked on the node before any step starts "
+                                           "(digest checked) and packed there once the seats are reclaimed; the "
+                                           "deterministic tar built on this side (framework/run/carry.py); over the "
+                                           "quota: carry_nothing",
+                                 "max_size": size_text(carry.cap_bytes())},
                     "seat_auth": "address",
                     "events": ["job_submitted", "job_start", "step_start", "container_exit", "oom_kill",
                                "harness_start", "harness_exit", "harness_reclaimed", "match_start", "match_end",
@@ -318,6 +322,7 @@ class ApptainerBackend(Backend):
             for s, ev in plan.entries.items():           # a frozen controller: its own /solution
                 if replay.is_controller(ev):
                     b.uploads[f"seats/{s}/solution"] = replay.solution_dir(ev, task)
+            self._carry_job(h)
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
@@ -339,6 +344,7 @@ class ApptainerBackend(Backend):
                      f"{fmt_time(tlim)})")
             self._await_start(h)
             self._await_ready(h)
+            self._carry_in_check(h)
             self._await_drivers(h)
             if getattr(h, "node_creds", None):
                 self._credentials_check(h)
@@ -475,6 +481,90 @@ class ApptainerBackend(Backend):
             link.finalize(run_dir, cfg["store"], seats=list(h.plan.entries))
         except Exception as e:  # noqa: BLE001  (a diagnostic: never fails the Run)
             self.log(f"controller snapshots: collect failed: {type(e).__name__}: {e}")
+
+    # ------------------------------------------------------------------ persistent carry (framework/run/carry.py)
+    def _seat_paths(self, h: ApptainerHandle, s: str) -> tuple[str | None, list, list, list, list]:
+        """(the seat user's home, include, exclude, skip, mounts [[seat path, node path]]) of a seat's snapshot."""
+        from .apptainer_plan import SEAT_WRITABLE  # noqa: PLC0415
+        svc = h.plan.task.services[s]
+        c = h.bundle.containers.get(svc)
+        home = c.home[1] if c is not None and c.home else None
+        sp = (h.plan.snapshot_paths or {}).get(s) or {"include": ["/app/output", "$HOME"], "exclude": []}
+        hm = home or "/nonexistent-home"
+        inc = [p for p in entmod.expand_home(sp.get("include") or [], hm) if home or not p.startswith(hm)]
+        mounts = [[p, f"$R/seats/{s}/fs{p}"] for p in SEAT_WRITABLE] + [["/tmp", f"$NT/work/{svc}/tmp"]]
+        if home:
+            mounts.append([home, f"$R/seats/{s}/home"])
+        return (home, inc, entmod.expand_home(sp.get("exclude") or [], hm),
+                entmod.expand_home(sp.get("skip") or [], hm), mounts)
+
+    def _carry_job(self, h: ApptainerHandle) -> None:
+        """job.json `carry` (persistent): each seat's roots, where they are on the node, its carry-in tar (uploaded
+        with the bundle; the node unpacks it before any step starts: carry_node.py) and whether to pack a
+        carry-out once the seats are reclaimed."""
+        plan, b = h.plan, h.bundle
+        if not plan.carry_out and not plan.carry_in:
+            return
+        spec = {}
+        for s in plan.entries:
+            home, inc, exc, skip, mounts = self._seat_paths(h, s)
+            h.homes[s] = home
+            spec[s] = {"include": inc, "exclude": exc, "skip": skip, "mounts": mounts}
+            cin = plan.carry_in.get(s)
+            if cin:
+                tar = Path(cin["tar"])
+                b.uploads[f"carry_in/{s}"] = tar
+                spec[s]["in_tar"] = f"carry_in/{s}/{tar.name}"
+        b.job["carry"] = spec
+        b.job["carry_out"] = bool(plan.carry_out)
+
+    def _carry_in_check(self, h: ApptainerHandle) -> None:
+        """The node unpacked each carry-in before the seats started: its loaded state's digest must be the snapshot's
+        (as ComposeBackend checks after loading; a mismatch is the Run's provisioning failure)."""
+        if not h.plan.carry_in:
+            return
+        got = self.tr.read_json(f"{h.rdir}/status/carry_in.json") or {}
+        for s, c in h.plan.carry_in.items():
+            r = got.get(s) or {}
+            home, inc, exc, skip, _m = self._seat_paths(h, s)
+            canon.write_json(h.plan.run_dir / "carry" / f"{s}.in.json",
+                             {"expected": c["digest"], "loaded": r.get("digest"), "include": inc,
+                              "roots": r.get("roots"), "exclude": exc, "skip": skip,
+                              **({"unmapped": r["unmapped"]} if r.get("unmapped") else {}),
+                              **({"error": r["error"]} if r.get("error") else {})})
+            h.events.add("carry_in_loaded", seat=s, digest=r.get("digest"), expected=c["digest"])
+            if r.get("digest") != c["digest"]:
+                raise BackendError(f"seat {s}: the loaded state {r.get('digest') or r.get('error')} is not the "
+                                   f"carry-in snapshot {c['digest']}")
+
+    def _carry_out(self, h: ApptainerHandle, run_dir: Path) -> dict:
+        """The carry-out snapshots: the node packs each reclaimed seat's roots (carry_node.pack), this side builds
+        and stores the snapshot from those streams exactly as the docker backends do (base.snapshot_streams)."""
+        if not h.plan.carry_out or not h.jid:
+            return {}
+        if not h.reclaimed:
+            self._reclaim(h)
+        out = {}
+        for s in h.plan.entries:
+            ok = base_poll(lambda: self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json") or
+                           self.tr.exists(f"{h.rdir}/status/done.json"), 900)
+            raw = Path(run_dir) / "carry" / f"{s}.raw"
+            try:
+                if not ok or not self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json"):
+                    raise BackendError(f"seat {s}: the node packed no carry-out")
+                self.tr.get(f"{h.rdir}/carry_out/{s}", raw)
+                roots = json.loads((raw / "roots.json").read_text())
+                home, inc, exc, skip, _m = self._seat_paths(h, s)
+                files = [open(raw / name, "rb") for _r, name in roots]
+                try:
+                    out[s] = base.snapshot_streams(h.plan, h.events, s, [(r, f) for (r, _n), f in zip(roots, files)],
+                                                   inc, exc, home or "", run_dir, skip=skip)
+                finally:
+                    for f in files:
+                        f.close()
+            finally:
+                shutil.rmtree(raw, ignore_errors=True)
+        return out
 
     def _credentials(self, h: ApptainerHandle) -> None:
         """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
@@ -937,8 +1027,11 @@ class ApptainerBackend(Backend):
                        **({"installed_image": h.harness_info[s]} if s in h.harness_info else {})}
                    for s, ev in h.plan.entries.items()}
         canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
-        self._ckpt_collect(h, run_dir)
-        return {"missing": missing, "carry_out": {}, "world_env": wenv, "events": list(h.events.rows),
+        try:
+            carry_out = self._carry_out(h, run_dir)
+        finally:
+            self._ckpt_collect(h, run_dir)
+        return {"missing": missing, "carry_out": carry_out, "world_env": wenv, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
                 "numeric": h.numeric, "seat_runtime": runtime}
 

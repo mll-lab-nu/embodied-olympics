@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a48a8f050460d9ea3107a3b3474b0c95783965cd2f7b60d0d15a5d1b319f1010",
+   "digest": "sha256:acb1e4ba1db7246b01a42568bc437c04836a4c11de70276752251e158f8d6174",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.6"
   },
   "judge": {
-   "digest": "sha256:5bc4d2a079b38b3d24eef7ede6ea4fe1cac511eb9fda3001ceec8aaa7ef643b2",
+   "digest": "sha256:a30c430baa2e7e39a32fd4a644a391940ae572f262c66a27bf70ed9a5b9affb7",
    "ref": "soccer_ssl-judge@soccer_ssl-3"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:512fd878c98e618d312033d5f9fa978e1581e145e46c16c652aeb48549ea592d",
+   "digest": "sha256:4c77c0a4db1fcf2614080b4aa471729d6afcfdc48fe60cb2636758d08c85e9b3",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-3"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.6"
   },
   "robot_assets": {
    "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:50c36ccfb99969e63c564430f783325061af1b73a3db113bad13a2449e840ee5",
+   "digest": "sha256:94bb19910b28e05274c5bf5ef3a6e390fbf75fd004704336dd8c813682ecb528",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0d1ed56c244322ad43de99d5f979da234b8e23802d0031c7479b8966fb59dcf3",
+  "digest": "sha256:823046d11ce68165606dba40bf813ccc8a680596aea90c4ce7be7b87c5a110bb",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

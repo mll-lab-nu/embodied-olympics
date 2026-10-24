@@ -14,7 +14,7 @@ The winner: time_trial: no opponent (success by the score). passing: the attacke
 ## Your robot and interface
 Your robot is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`drive`, `none`). Provided toolkit: the joint interface and your robot's model; nothing else.
-- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
+- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to four control steps (0.4 s of wall time) after it arrives; a program that waits for each reply acts at most every four steps: to act at every step, send your next acts without waiting for the replies (`ro_client`: `Seat.act(cmd, wait=False)`).
 - What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources

@@ -14,8 +14,8 @@ You play alone; success is a valid, complete match with a score of at least 1.
 ## Your robot and interface
 Your robot is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills (`fly`); the platform executes each one within the robot's limits.
-- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you two control steps (20 ms of game time) after it is taken.
+- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to four control steps (0.4 s of wall time) after it arrives; a program that waits for each reply acts at most every four steps: to act at every step, send your next acts without waiting for the replies (`ro_client`: `Seat.act(cmd, wait=False)`).
+- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you two control steps (20 ms of game time) after it is taken. An `observe` call returns when its image is delivered (up to 0.2 s of wall time); `game status` returns your robot's state at once.
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.
