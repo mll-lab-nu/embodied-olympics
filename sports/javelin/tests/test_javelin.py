@@ -408,8 +408,8 @@ def test_a_plan_sent_ahead_waits_at_the_stand():
 def test_kit_a_boss_reads_the_players_commands():
     """What a BOSS may read of the player (kit.throwing.field: rival): the commands its robot took in its last trial
     (World.sent), which replayed in another world under the same wind and timing error throw the same trial, its best
-    mark and its timing error of the round."""
-    bp, m = players(), SPORT.build(SINGLE)
+    mark and its timing error of the round (the field in the world's process, to see what it is given)."""
+    bp, m = players(), SPORT.match(SPORT.ev, SINGLE)
     seat = on_turn(m)
     bib, got, real = m.bib[seat], [], m.field.throw
     m.field.throw = lambda *a: (got.append(a[-1]), real(*a))[1]
@@ -627,6 +627,21 @@ def test_scripted_athletes_throw_during_the_review():
     assert m.pending is None and all(t["bib"] != m.bib["A"] for t in field)
     assert m.current == m.series.next() and m.who[m.current[1]] == "A" and m.on_turn("A")
 
+
+def test_kit_field_process_throws_the_same_trials():
+    """kit.throwing.fieldproc: the scripted athletes thrown ahead in their own process (SPORT.build attaches it)
+    throw the same trials as one by one in the world's process (the match without it)."""
+    out = []
+    for m in (SPORT.build(SINGLE), SPORT.match(SPORT.ev, SINGLE)):
+        out.append(m.ahead is not None)
+        seat_ = on_turn(m)
+        m.apply(seat_, LOW.parse(seat_, STANCE, m, {}))
+        m.apply(seat_, LOW.parse(seat_, PLAN, m, {}))
+        while m.phase().state == PLAYING:
+            m.step()
+        m.resume()
+        out.append([(t["round"], t["bib"], t["mark"], t["foul"], t.get("bold")) for t in m.trials])
+    assert out[0] and not out[2] and len(out[1]) > 1 and out[1] == out[3]
 
 def test_spec_has_the_skill_contract():
     """game spec skill_contract (the low level's prompt points at it): the throw's request ranges, tolerances and

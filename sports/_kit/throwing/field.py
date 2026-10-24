@@ -5,7 +5,8 @@ aim (their facings spread evenly over `spread` degrees). A level's bold techniqu
 if there is one: farther, valid less often) is what its athletes throw from round BOLD_FROM on while they do not lead
 the final (they react to the standings, the player's marks included). They do not read the wind. A boss level
 ({boss = true}) is the sport's own BOSS (ThrowEvent.boss, opt-in: None by default): it picks each throw itself
-(boss.throw(world, i, n, wind, jitter_s, rival) -> the world's result and what the trial record adds; rival: what a
+(boss.throw(world, i, n, wind, jitter_s, rival) -> the world's result and what the trial record adds, the same as
+boss.pick(world, boss.options(world, i, n, wind, jitter_s), i, n, wind, jitter_s, rival); rival: what a
 BOSS may read of the player, its best mark so far, its number of trials, the commands its robot took in its last trial
 (World.sent, for World.replay) and its gripper timing error of the round). A level whose data is not in the tree (a
 practice tree without the sport's private files) is refused."""
@@ -41,6 +42,25 @@ class Field:
         start = stance["x"], stance["y"], float(np.radians(stance["facing"]))     # as sport.start(stance)
         r = world.throw(plan["rows"], plan["release_s"], start, wind, jitter_s, qd=plan["qd"])
         return r, {"bold": True} if behind else {}
+
+    def options(self, world, i: int, rnd: int, wind, jitter_s: float) -> dict:
+        """What scripted athlete i may throw in round rnd, thrown before the player's trial before it has ended
+        (fieldproc): {behind: throw(...)} for each way it may go (both from BOLD_FROM on; one throw if its level has
+        no bold technique), or the BOSS's own (boss.options(world, i, n, wind, jitter_s))."""
+        if self.boss is not None:
+            return self.boss.options(world, i, SIZE - 1, wind, jitter_s)
+        out = {False: self.throw(world, i, False, wind, jitter_s)}
+        if rnd >= BOLD_FROM:
+            out[True] = (out[False][0], {"bold": True}) if self.bold is self.tech else \
+                self.throw(world, i, True, wind, jitter_s)
+        return out
+
+    def pick(self, world, opts: dict, i: int, behind: bool, wind, jitter_s: float, rival: dict | None) -> tuple:
+        """The trial throw(world, i, behind, wind, jitter_s, rival) gives, from its options (a BOSS's own pick may
+        throw more in `world`: boss.pick(world, opts, i, n, wind, jitter_s, rival))."""
+        if self.boss is not None:
+            return self.boss.pick(world, opts, i, SIZE - 1, wind, jitter_s, rival)
+        return opts[behind]
 
     def commands(self, i: int, bold: bool = False) -> tuple[dict, dict]:
         """The low-level commands (stance, plan) of scripted athlete i (0..6): its level's technique, or the bold one."""
