@@ -489,8 +489,9 @@ class QuickThrow:
     world, t s after the command's next step starts, hops 0/1); `p`, the share of the selection's draws caught."""
 
     def __init__(self, entity, cmd, k: int, lead: int, n: int, heading: float, meet, p, cell, turn=None,
-                 track: bool = False):
+                 track: bool = False, release=None):
         self.entity, self.k, self.heading0, self.meet, self.p, self.cell = entity, k, heading, meet, p, cell
+        self.release = release                          # the release planned: (position, velocity, spin) world
         self.cmd = {"entity": entity, **cmd, "open": round((lead * SUB + n) * 0.001, 3)}
         self.aim_k = k + lead + QUICK["drive_k"]
         self.release_k = k + 1 + (lead * SUB + n) // SUB
@@ -537,8 +538,9 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     "runner" or "falcon", default from its control), each aimed by the waist (its median flight's miss across taken
     out, at most AIM_MAX), the ones whose median flight a receiver takes (in the air or on one hop: _caught) nearest the
     middle of its window, flown for the selection's draws (DRAWS: D9's timing scatter, the calibration stances'
-    spread); the one caught most often, then the soonest there. Returns (QuickThrow, None), or (None, why): no
-    calibration, not under open control, the receiver too far off its facing (turn first), or out of reach. track:
+    spread); the one caught most often, then the soonest there (QuickThrow.release: its release as planned). Returns
+    (QuickThrow, None), or (None, why): no calibration, not under open control, the receiver too far off its facing
+    (turn first), or out of reach. track:
     the aim kept on to the release (QuickThrow; default TRACK). low: the receiver's lowest pocket on a hop (HOP_Z's
     by default, a low reach; a receiver that stays standing: fielding.POCKET_STAND's 0.45). air: the pocket's heights
     a throw in the air is chosen for (AIR_Z by default; a narrower band: where the receiver catches best), AIR_Z's
@@ -600,7 +602,12 @@ def quick_throw(team, i: int, entity: str, to, k: int, legs: str | None = None, 
     cb, sb = math.cos(bearing), math.sin(bearing)
     meet = (float(xy[0] + D * cb), float(xy[1] + D * sb), float(c[j, 2]),
             round(float((lead * SUB + T["n"][j]) * 0.001 + c[j, 0]), 3), int(c[j, 3]))
+    p1, w1, sp1, el1, az1 = _states(T, np.array([float(j)]), facing + float(yaw[j]) - bearing)   # the bearing's
+    v1 = sp1[0] * np.array([math.cos(el1[0]) * math.cos(az1[0]), math.cos(el1[0]) * math.sin(az1[0]),   # frame
+                            math.sin(el1[0])])
+    turn = lambda a: np.array([cb * a[0] - sb * a[1], sb * a[0] + cb * a[1], a[2]])   # noqa: E731
+    release = (turn(p1[0]) + np.r_[xy, 0.0], turn(v1), turn(w1[0]))
     return QuickThrow(entity, cmd, k, lead, int(T["n"][j]), facing, meet, float(share[b]),
                       {"legs": legs, "n": int(T["n"][j]), "yaw": round(float(yaw[j]), 4),
                        "speed": float(T["speed"][j]), "elevation": float(T["el"][j]), "D": round(D, 3)},
-                      QUICK["releases"][legs].get("turn"), TRACK if track is None else track), None
+                      QUICK["releases"][legs].get("turn"), TRACK if track is None else track, release), None

@@ -199,6 +199,7 @@ class _Own:
 class Team:
     OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Boss): its
                                                 # glove's reach its own (the world's refuses an open-control robot)
+    OWN_FLIGHT = False                          # its quick throw's receiver given the planned flight (receives)
     THROW_SEEN = 0                              # control steps a throw has flown before its receiver is given the
                                                 # ball's state (PeerTeam: its sight's new way)
 
@@ -564,7 +565,8 @@ class Team:
                     return                                                   # not ready without the time: no crouch
                 _, xc, yc = near
                 if chaser not in self.down:
-                    self.scoop(chaser, (xc, yc))
+                    if not self.scoop(chaser, (xc, yc)):
+                        return                                       # not poised for the crouch yet
                     self.down[chaser] = (xc, yc)
                 elif math.dist(self.down[chaser], (xc, yc)) > TRACK_TOL and crouched:   # the way moved: the glove
                     # after it, once crouched (a scoop sent on the way down crouched it afresh: it slid and fell)
@@ -674,8 +676,7 @@ class Team:
         if throw is None:
             self.move(role, bag, None)                       # no throw there it can make: run the ball over
             return
-        if math.hypot(*W.team.vel(i)) > THROW_STILL[0] or abs(W.team.turn_rate(i)) > THROW_STILL[1] or \
-                (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
+        if not self.steady(role, THROW_STILL, THROW_N) or (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
             if self.moves.get(role) is not None and self.moves[role][1] is None:
                 self.move(role, pos[role], W.team.heading(i))   # walking the ball in: within reach, it stops
             return                                           # about still (its turn done) for the throw
@@ -708,8 +709,7 @@ class Team:
         if abs((face - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) > FACE_TOL:
             self.move(role, pos[role], face, (TURN_POS_TOL, FACE_TOL / 2), hold_face=True)
             return
-        if math.hypot(*W.team.vel(i)) > THROW_STILL[0] or abs(W.team.turn_rate(i)) > THROW_STILL[1] or \
-                (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
+        if not self.steady(role, THROW_STILL, THROW_N) or (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
             return
         if math.dist(pos[self.cover], cover_spot(pos[role])[0]) > ARRIVE or \
                 math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
@@ -731,6 +731,8 @@ class Team:
         if not self.receiver(pos[role], qt.release_k):
             self.send(glove(self.cover, (x, y, max(z, fielding.POCKET_STAND[0])), (pos[role][0] - x, pos[role][1] - y,
                                                                                    OPEN_UP * d)))
+        elif self.OWN_FLIGHT and qt.release is not None:  # its receiver follows the throw's flight as planned
+            self.recv[self.cover].append((qt.release_k, receiving.predict(*qt.release)))
 
     def quick_steps(self):
         """Each control step, every quick throw under way: what it sends now (QuickThrow.step: the throw, its aim at
@@ -855,11 +857,12 @@ class Team:
         """Each control step, every receiver under way (receiver): its command now (Receiver.step: the ball as the
         team knows it once it has left the hand THROW_SEEN steps, the glove holding it). One done, its robot down, or
         the ball still in the thrower's hand RECV_LATE_S past the release ends (its held legs back to the walker);
-        the ball not caught, no throw on its way (field: a chase again)."""
+        the ball not caught, no throw on its way (field: a chase again). OWN_FLIGHT: a quick throw's receiver given
+        the throw's flight as planned (from its release on) instead."""
         m, W = self.m, self.m.W
         h = W.hands.holder
         self.k_free = None if h is not None else m.k if self.k_free is None else self.k_free
-        for role, (rc, late) in list(self.recv.items()):
+        for role, (rc, late, *own) in list(self.recv.items()):
             i = R_OF[role]
             held = h == (i, "glove")
             if held and not rc.caught:
@@ -878,7 +881,13 @@ class Team:
                     self.thrown = False
                 continue
             seen = h is None and m.k - self.k_free >= self.THROW_SEEN
-            cmd = rc.step(m.k, ball=self.ball() if seen else None, holding=held)
+            if own and h is None:                        # the throw's flight as planned, from now
+                k_rel, F_ = own[0]
+                t = (m.k - k_rel) * DT
+                tr = F_[F_[:, 0] >= t] - np.array([t, 0.0, 0.0, 0.0, 0.0])
+                cmd = rc.step(m.k, track=tr if len(tr) > 1 else None, holding=held)
+            else:
+                cmd = rc.step(m.k, ball=self.ball() if seen else None, holding=held)
             if cmd:
                 self.do(cmd)
 
@@ -1072,17 +1081,35 @@ class Team:
         self.busy[role] = self.m.k + round(seconds / DT)
         self.moves.pop(role, None)
 
-    def scoop(self, role, xy):
+    def scoop(self, role, xy) -> bool:
         """role's scoop of the ball at xy (skills: crouched, the glove down), its walk stopped first (stop); the
-        crouch has the legs: the runner's height back to its nominal."""
+        crouch has the legs: the runner's height back to its nominal. Standing, only once poised (else nothing sent:
+        False)."""
         i = R_OF[role]
         if not fielding.crouched(float(self.m.W.data.qpos[self.m.W.team.rigs[i].fqadr + 2])):
+            if not self.poised(role):
+                return False
             self.stop(role)                              # (crouched already: the scoop's reach only, legs kept)
         self.settling.pop(role, None)
         self.scooped[role] = self.m.k
         self.act_for(role, {"type": "scoop", "entity": role, "x": float(xy[0]), "y": float(xy[1])},
                      self.geo["scoop_s"])
         self.runner_height(role)
+        return True
+
+    def poised(self, role) -> bool:
+        """Is standing role balanced for a crouch: its centre of mass's capture point along its heading (the centre of
+        mass ahead of the ankles' middle plus its forward speed times sqrt(z / g)) at least CROUCH_CP? (The crouch
+        sits the hips back: from a backward drift with the centre of mass over the ankles, at -0.034 and -0.040 m, it
+        sat down; at 0.0 and +0.07 m it held: round 4's scoop falls, 5 of 9, screen probe of L3 s3, s13, s15.)"""
+        W, i = self.m.W, R_OF[role]
+        team = W.team
+        h = team.heading(i)
+        u = np.array([math.cos(h), math.sin(h)])
+        com = np.asarray(W.data.subtree_com[team.rigs[i].base_body][:3], float)
+        ahead = float((com[:2] - team.feet_xy(i)) @ u)
+        vf = float(np.asarray(team.vel(i)[:2], float) @ u)
+        return ahead + vf * math.sqrt(max(com[2], 0.1) / 9.81) >= CROUCH_CP
 
     def settle(self, role, ball):
         """A ball at rest about role's scoop's reach (SETTLE_NEAR): the ball brought to the reach's middle by a turn
@@ -1109,8 +1136,7 @@ class Team:
             if self.steady(role, SETTLE_STILL):
                 if self.stagger(role):
                     self.act_for(role, *self.prep(role))     # lowered (v2) first
-                else:
-                    self.scoop(role, ball)
+                elif self.scoop(role, ball):
                     self.down[role] = tuple(ball)
             return
         if self.settling.get(role) == "stop":
@@ -1139,12 +1165,13 @@ class Team:
                 rolling and t < FINE_T:
             return False
         if h is None or isinstance(h, tuple):
-            if math.hypot(*team.vel(i)) > HAND_V or abs(team.turn_rate(i)) > HAND_W:
+            if math.hypot(*team.vel(i)) > HAND_V or abs(team.turn_rate(i)) > HAND_W or \
+                    team.steadiness(i)[0] > HAND_TILT:
                 return False
             self.stop(role)
             self.handing[role] = k
             return True
-        if not self.steady(role, HAND_STILL, HAND_N):
+        if not self.steady(role, HAND_STILL, HAND_N) or team.steadiness(i)[0] > HAND_TILT:
             if (k - h) * DT <= HAND_WAIT_S:
                 return True
             self.handing[role] = ("off", k + round(HAND_RETRY_S / DT))   # not steady: the runner's own way in a while
@@ -1319,6 +1346,8 @@ FACE_TOL, TURN_STILL = 0.1, 0.1                 # rad: the holder faces its thro
                                                 # chaser turning slower (and still: STILL_MPS) scoops
 THROW_STILL = (0.2, 0.3)                        # m/s, rad/s: a holder this slow and turning throws (a standing G1
                                                 # sways at 0.1-0.3 rad/s: a stricter gate held the throw for seconds)
+THROW_N = 3                                     # plans running (steady): a gate on one moment passed between swings
+                                                # of 0.6-1.6 rad/s; the throws went 0.9 m wide, or high and late
 CATCH_OUT, CATCH_Z = 0.5, 1.0                   # m: the coverer's glove held out towards the thrower, its height
 OPEN_UP = 0.2                                   # the coverer's glove open towards the thrower and this much up per m
 RACE_S = 1.0                                    # s: a holder there this much sooner than the batter-runner (on foot at
@@ -1369,6 +1398,12 @@ HAND_V, HAND_W = 0.4, 0.8                       # m/s, rad/s: slowed to this (th
 HAND_S = 0.3                                    # s: the square's hold and hand-off (skills SQUARE_HOLD, the gate)
 HAND_WAIT_S, HAND_RETRY_S = 1.5, 1.0           # s: stopped for FALCON, steady by then or not handed (again after)
 HAND_STILL, HAND_N = (0.2, 0.5), 2              # m/s, rad/s; plans running: steady for the hand-off
+HAND_TILT = 0.2                                 # rad: and its pelvis tilted less (the square holds its legs where
+                                                # they are: tilted 0.28 and drifting forward it tipped on, past the
+                                                # hand-off's gate, g1team HANDOFF_TILT 0.3, and fell on its held legs:
+                                                # 3 of round 4's 9 falls; one handed at 0.17 stood)
+CROUCH_CP = -0.015                              # m: a standing fielder crouches for a scoop only with its capture
+                                                # point this far behind its ankles' middle at most (poised)
 STEADY_N = 3                                    # plans running: still on FALCON (its stepping sways the pelvis)
 FALCON_SETTLE_S = 0.8                           # s: on FALCON, not still this soon after a move sent (its lag: 0.65 s)
 FALCON_KEEP = 1.5                               # m: a move this short on FALCON keeps it (farther: the runner)
@@ -1418,8 +1453,11 @@ class Sight:
     def record(self, p):
         self.ring = (self.ring + [np.asarray(p, float)])[-(LAT + 1):]
 
-    def look(self, flight: bool):
-        """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet."""
+    def look(self, flight: bool, ground: bool = True):
+        """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet; else one camera's
+        ray on the ground if they do not, unless not `ground` (its own throw in the air: a look of it there from one
+        camera, on the ground 5-30 m beyond, restarted its way (Track's JUMP) and its receiver found no catch, 0 of 6
+        of round 4's quick throws caught; screen probe of L2 s34's)."""
         if not self.ring:
             return None
         p, rng = self.ring[0], self.rng
@@ -1440,7 +1478,7 @@ class Sight:
             q, gap = BP.closest(a.pos, rays[0], b.pos, rays[1])
             if q is not None and gap < (BP.PAIR_FLIGHT if flight else BP.PAIR_M):
                 out = q
-        if out is None and not flight and rays[0] is not None and rays[0][2] < -1e-6:
+        if out is None and not flight and ground and rays[0] is not None and rays[0][2] < -1e-6:
             out = a.pos + rays[0] * (BL.RADIUS - a.pos[2]) / rays[0][2]      # one camera: on the ground
         if out is not None:
             out = out + (0.0, 0.0, Z_BIAS) + (off if gross < OUTLIER else 0.0)
@@ -1584,6 +1622,11 @@ class PeerTeam(Team):
     """
     OPEN = True
     THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
+    OWN_FLIGHT = True                           # (its two cameras both see a throw to first seldom, 0-4 looks of
+                                                # it: its receiver found no catch point, 0 of 6 of round 4's quick
+                                                # throws caught; the flight its own program planned instead: 1 of 9
+                                                # held on screen/receive.py's quick throws to first, 9 of 9 on the
+                                                # true ball: it drifts 0.15 m off by the catch)
 
     def __init__(self, match, side: str, level: int):
         super().__init__(match, side, level)
@@ -1603,8 +1646,9 @@ class PeerTeam(Team):
             self.track_key = key
             self.track = Track("pitch" if key[1] else "play")
             self.k_play = m.k if m.stage == "play" else None
-        if m.stage in ("pitch", "play") and m.k % LOOK == 0:
-            self.track.add((m.k - LAT) * DT, self.sight.look(m.stage == "pitch"))
+        if m.stage in ("pitch", "play") and m.k % LOOK == 0:   # (its own throw on its way: in the air, no look
+            self.track.add((m.k - LAT) * DT, self.sight.look(m.stage == "pitch", ground=not self.thrown))  # put
+                                                                                        # on the ground)
         super().act()
 
     # ------------------------------------------------------------------ what it knows (sight and referee)

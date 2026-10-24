@@ -379,6 +379,7 @@ BLEND_RAD = 0.35                 # rad: a point's voxels blended when their join
 POCKET_READY = (0.30, 0.20, 0.10)   # m: the receiver's preferred pocket in the pelvis's frame (ahead, left, up)
 # the stances
 LOW_S = 0.6                      # s: the runner v2 down to LOW_H (its height command)
+PATH_CHECKS = (0.25, 0.5, 0.75)  # the shares of a glove's way checked clear of the legs (_clear)
 CROUCH_S = 0.6                   # s: the legs down to the crouch (held at the caps, their static torques fed forward:
                                  # from FALCON's stance 0 falls in 18 at 0.5-1.0 s; the half crouches fell)
 STAND_S, STAND_HOLD_S = fielding.STAND_S, fielding.STAND_HOLD_S
@@ -981,9 +982,21 @@ class Receiver:
         p_fk, n_fk = M.pocket(bp, bq, np.r_[legs, q17])
         miss, face = _path_miss(p_fk, P, j), _angle(n_fk, nj)
         if miss > MISS_OK or face > FACE_OK or M.glove_low() < GROUND_GAP or M.leg_gap() < LEG_GAP or \
-                not self._balanced(bp, bq, legs, q17):
+                not self._balanced(bp, bq, legs, q17) or not self._clear(bp, bq, legs, q17):
             return None
         return q17, p_fk, miss, face
+
+    def _clear(self, bp, bq, legs, q17) -> bool:
+        """Does the glove arm's way in joint space from its targets now to q17 keep LEG_GAP from the legs (checked at
+        PATH_CHECKS of the way; a crouch's low point between the knees: the wrist caught on the hip on its way and
+        stayed there, 0.35 m short of a 0.19 m hop)?"""
+        M = models()
+        q0 = self.team.arbs[self.i].target()[UPPER].astype(float)
+        for f in PATH_CHECKS:
+            M.pocket(bp, bq, np.r_[legs, q0 + f * (q17 - q0)])
+            if M.leg_gap() < LEG_GAP:
+                return False
+        return True
 
     def _balanced(self, bp, bq, legs, q17) -> bool:
         """On held legs (planted or crouched): is the centre of mass over the feet with the arm there, within COM_HELD
