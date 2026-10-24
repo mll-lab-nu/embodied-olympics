@@ -44,7 +44,7 @@ import numpy as np
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from kit import timeline, wind as windmod
-from kit.throwing import field as fieldmod, library, robot as R, scene, venue as rules
+from kit.throwing import field as fieldmod, fieldproc, library, robot as R, scene, venue as rules
 from kit.throwing.series import Series, compare
 from kit.throwing.world import (GROUPS, HIDDEN, MAX_ROWS, RATE_HZ, READY_GAINS, TRIAL_CAP_S, WALKER, WALKERS, PowerMeter,
                                 World, player_model, world_xml)
@@ -91,6 +91,8 @@ class Throws(MatchBase):
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
+        self.ahead = None                             # their process (fieldproc.Ahead: attach()), else this one
+        self.asked: set = set()                       # the turns (round, bib) it was asked to throw ahead
         self.field_turns()
         self.begin()
 
@@ -110,6 +112,25 @@ class Throws(MatchBase):
         for nx, r, how in done:
             self.record(nx, r, how)
         self.current = self.series.next()
+        if self.current is None and self.ahead is not None:     # the series is over: the field's process ends
+            self.ahead.close()
+            self.ahead = None
+
+    def attach(self, ahead) -> None:
+        """The scripted athletes' trials thrown in their own process from now on (fieldproc.Ahead)."""
+        self.ahead = ahead
+        self.begin_ahead()
+
+    def begin_ahead(self) -> None:
+        """A player on turn in round r: the field's process throws ahead the rest of round r and round r + 1 (each
+        turn once), the ones next due first."""
+        if self.ahead is None or self.current is None:
+            return
+        rnd = self.current[0]
+        turns = [(n, b) for n in (rnd, rnd + 1) if n <= self.ev.rounds for b in self.series.order(n)
+                 if self.who[b] == FIELD and len(self.series.marks[b]) < n and (n, b) not in self.asked]
+        self.asked.update(turns)
+        self.ahead.prepare(turns)
 
     def later(self):
         """The scripted athletes' next trials thrown in a thread while the world is frozen for the player's review
@@ -125,31 +146,22 @@ class Throws(MatchBase):
         self.pending[0].start()
 
     def field_throws(self, series) -> list:
-        """The scripted athletes throw, in their own world, until a player is on turn (or the series ends), each mark
-        recorded on `series` (a copy of the final's) as they go, so a bold technique sees the standings of its
-        moment: [(the turn, the world's result, what the record adds: bold, the BOSS's choice)]."""
-        out = []
-        player = next(iter(self.bib.values()))
-        while (nx := series.next()) is not None and self.who[nx[1]] == FIELD:
-            behind = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1], series)
-            rival = {"best": series.best(player), "trials": len(series.marks[player]), "sent": self.sent.get(player),
-                     "jitter_s": self.conditions(nx[0], player)[1]}
-            r, how = self.field.throw(self.F, self.scripted.index(nx[1]), behind, *self.conditions(*nx), rival)
-            series.record(nx[1], judge(self.ev, r)[0])
-            out.append((nx, r, how))
-        return out
+        """The scripted athletes' turn on `series` (a copy of the final's; field_turn), in their process if attached,
+        else in their world here."""
+        sent = self.sent.get(next(iter(self.bib.values())))
+        if self.ahead is not None:
+            return self.ahead.turn(series, sent)
+        return field_turn(self.ev, series, self.who, sent, self.jitters,
+                          lambda nx, i, behind, rival: self.field.throw(self.F, i, behind, *self.conditions(*nx), rival))
 
     def behind(self, bib: int, series=None) -> bool:
-        """Is this athlete's best mark below the final's (or `series`') best so far (or has it none while someone has
-        one)?"""
-        series = self.series if series is None else series
-        best = {b: series.best(b) or 0.0 for b in series.marks}
-        return best[bib] < max(best.values())
+        return behind_in(self.series if series is None else series, bib)
 
     def begin(self):
         """The player on turn: its robot stands ready and the trial's clock starts."""
         if self.current is not None:
             self.W.begin(start(READY[self.ev.venue.kind]), *self.conditions(*self.current))
+            self.begin_ahead()
 
     def conditions(self, rnd, bib) -> tuple:
         """The round's wind (every athlete's) and the athlete's own gripper timing error: its stream is its bib's,
@@ -384,6 +396,31 @@ def judge(ev, r) -> tuple[float | None, str | None]:
     return rules.mark(ev.venue, L["pos"]), None
 
 
+def field_turn(ev, series, who: dict, sent, jitters: dict, throw) -> list:
+    """The scripted athletes throw until a player is on turn (or the series ends), each mark recorded on `series` as
+    they go, so a bold technique sees the standings of its moment: [(the turn, the world's result, what the record
+    adds: bold, the BOSS's choice)]. throw(turn, i, behind, rival) -> (result, how) throws scripted athlete i (Field:
+    throw here, pick in the field's process); rival: what a BOSS may read of the player (field.py), with `sent` the
+    commands its robot took in its last trial."""
+    out = []
+    scripted = [b for b, s in who.items() if s == FIELD]
+    player = next(b for b, s in who.items() if s != FIELD)
+    while (nx := series.next()) is not None and who[nx[1]] == FIELD:
+        behind = nx[0] >= fieldmod.BOLD_FROM and behind_in(series, nx[1])
+        rival = {"best": series.best(player), "trials": len(series.marks[player]), "sent": sent,
+                 "jitter_s": jitters[player][nx[0] - 1]}
+        r, how = throw(nx, scripted.index(nx[1]), behind, rival)
+        series.record(nx[1], judge(ev, r)[0])
+        out.append((nx, r, how))
+    return out
+
+
+def behind_in(series, bib: int) -> bool:
+    """Is this athlete's best mark below the series' best so far (or has it none while someone has one)?"""
+    best = {b: series.best(b) or 0.0 for b in series.marks}
+    return best[bib] < max(best.values())
+
+
 def line(v, on: str) -> str:
     """What the robot touched as the referee names it (`on`: "line" or "board", the stop board's top)."""
     if on == "board":
@@ -600,7 +637,12 @@ class ThrowSport:
         self._inloop: dict = {}
 
     def build(self, cfg):
-        return self.match(self.ev, cfg)
+        """The match; a single final's scripted athletes throw in their own process (fieldproc)."""
+        m = self.match(self.ev, cfg)
+        if m.field is not None:
+            m.attach(fieldproc.Ahead(os.path.join(self.here, "plugin.py"), int(cfg.level or 1), m.who, m.scripted,
+                                     m.winds, m.jitters))
+        return m
 
     def action_layer(self, level):
         return HighLayer(self.ev) if level == "high" else (self.inloop_layer() or PlanLayer(self.ev))
