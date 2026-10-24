@@ -2345,5 +2345,68 @@ def test_client_retries_a_connection_dropped_before_the_reply():
     finally:
         srv.close()
 
+
+def test_one_failed_meter_read_is_no_lost_meter():
+    """core 0.4.6: a meter file that cannot be read for a moment (a shared file system failing one read of the file the
+    proxy is replacing; 2026-10-24 void) is read again; it counts only if it stays unreadable or invalid."""
+    from core.metering import think_clock as tc
+    d = Path(tempfile.mkdtemp(prefix="core-meter-"))
+    usage = d / "think_usage_A.json"
+    good = {"epoch": "e1", "requests": 3, "model_calls_completed": 2, "act_calls_completed": 0, "in_flight": 1}
+    usage.write_text(json.dumps(good))
+    clock = tc.ThinkClock(usage_file=str(usage), mode="model", act_rule="program", read_retry_s=1.0)
+    assert clock.decided_by_model() and clock.last_call()["program"]
+    for broken in (None, '{"epoch": "e1", "requ'):                  # gone for a moment, then half written
+        if broken is None:
+            usage.unlink()
+        else:
+            usage.write_text(broken)
+        threading.Timer(0.15, lambda: usage.write_text(json.dumps(good))).start()
+        t0 = time.monotonic()
+        assert clock.decided_by_model()
+        assert 0.1 < time.monotonic() - t0 < 0.9
+    usage.write_text("{")                                             # stays unparsable: still a lost meter
+    t0 = time.monotonic()
+    try:
+        clock.check_ready()
+    except tc.MeterError as e:
+        assert "unparsable" in str(e) and time.monotonic() - t0 >= 0.95, e
+    else:
+        raise AssertionError("a meter that stays unreadable is a lost meter")
+    usage.unlink()
+    quick = tc.ThinkClock(usage_file=str(usage), mode="model", act_rule="program", read_retry_s=0.0)
+    try:
+        quick.check_ready()
+    except tc.MeterError as e:
+        assert "FileNotFoundError" in str(e), e
+    else:
+        raise AssertionError("a missing meter is a lost meter")
+    usage.write_text(json.dumps(dict(good, requests=0, model_calls_completed=0)))
+    try:
+        quick.check_ready()
+    except tc.MeterError as e:
+        assert "no model request yet" in str(e), e
+    else:
+        raise AssertionError("a meter without a model request is not ready")
+    usage.write_text(json.dumps(dict(good, epoch="e2")))              # restarts are never retried away
+    try:
+        clock.check_ready()
+    except tc.MeterError as e:
+        assert "restarted" in str(e), e
+    else:
+        raise AssertionError("a restarted meter is an error")
+    usage.unlink()
+    threading.Timer(0.15, lambda: usage.write_text(json.dumps(good))).start()
+    assert tc.read_usage(str(usage), retry_s=1.0) == good and tc.read_usage(str(d / "none.json")) == {}
+    # the final record's read (no retry: the lock may be held) falls back to the last valid reading of the match
+    from types import SimpleNamespace
+    from core.seats import validity_fields
+    usage.unlink()
+    seats = {"A": SimpleNamespace(meter=clock, mode="model"),
+             "B": SimpleNamespace(meter=tc.ThinkClock(usage_file=str(d / "never.json"), mode="model"), mode="model")}
+    v = validity_fields(seats, lambda st: True)
+    assert clock.last_good["requests"] == 3 and v["meter_error"] == {"A": False, "B": True}, v
+    shutil.rmtree(d, ignore_errors=True)
+
 if __name__ == "__main__":
     sys.exit(main())
