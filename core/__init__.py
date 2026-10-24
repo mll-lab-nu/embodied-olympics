@@ -4,7 +4,10 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.4"   # 0.4.4 (seed leak audit 10-23): a hidden-seed match's world plays the keyed world seed
+VERSION = "0.4.5"   # 0.4.5 (2026-10-24 void on a parallel file system): a model meter that cannot be read or is
+# invalid counts only if it stays so for metering/think_clock.READ_RETRY_S (1 s); one failed read of the file the proxy
+# is replacing no longer ends the match as technical_error; the error names why (e.g. FileNotFoundError, unparsable)
+# 0.4.4 (seed leak audit 10-23): a hidden-seed match's world plays the keyed world seed
 # seeds.world_seed(sport, seed, salt) (2^62 + 62 bits of a salted sha256), never the six-digit seed, which the public
 # world code inverts from what a seat sees early; the episode header names the scheme (seed_hidden.world), the replay
 # rebuilds it, scrub() hides it too; development seeds, practice and golden replays unchanged
