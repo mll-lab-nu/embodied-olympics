@@ -9,7 +9,8 @@ what no player knows:
                   the ball before the ball is hit, and it aims where their walking commands take their robots
 Its play: the levels' receive planned a step a play (scripted.py receive: a stance by the runner's previews, the arm
 aimed on them and planned again near the contact, the waist turning the trunk upright) on the true ball, its stance
-taken early for a ball it foresees (their service once tossed, their hits);
+taken early for a ball it foresees (their service once its commands are in force: the server's arm plan or
+the toss; their hits);
 a pass and an attack (two touches); its services at the receivers' weak spots (short, just behind the net: the hardest
 to receive; or a deep corner: the spot farthest from both receivers), as low as legal; its attacks to the open space (the point of the
 other half farthest from where their robots are going)."""
@@ -46,9 +47,22 @@ class Boss(S.Team):
 
     def play(self):
         r = self.m.rally
-        if r.tossed and not r.served and self.m.server not in self.robots:   # their service under way: where their
-            return self.away(self.m.side_of_robot(self.robots[0]))           # stroke in force sends it (foresee)
+        if not r.served and self.m.server not in self.robots and (r.tossed or self.serve_in_force()):
+            h = self.m.side_of_robot(self.robots[0])     # their service under way: where their stroke in force sends
+            if r.tossed:                                 # it (foresee); before the toss, our block once it is seen,
+                return self.away(h)                      # else as the levels (our receivers where they wait)
+            self.plans()
+            path = self.foresee(h)
+            if path is not None and self.coming(path, h):
+                return self.plan_block(path, h, 1, None)
         super().play()
+
+    def serve_in_force(self) -> bool:
+        """Their server's arms under a plan with rows still to come (or one waiting for its step): its service's
+        commands in force, which foresee plays on before the toss."""
+        i, W = self.m.server, self.m.W
+        P = W.arbs[i].plans.get("arms")
+        return W.pending[i] is not None or (P is not None and P["i"] < len(P["Q"]))
 
     def them(self) -> list:
         return [j for j in range(4) if self.m.team[j] != self.m.team[self.robots[0]]]

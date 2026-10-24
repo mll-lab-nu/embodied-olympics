@@ -223,11 +223,11 @@ digest = "sha256:ed43f1199190f6e7dc7f9695f4e376cc731d060047c7e07d190318469e5bff3
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-duel-program-lowlevel-standard"
-digest = "sha256:98213c9369edb24d8645b4bc25a7461027290bd9284fb80e9c290569f8cd4eeb"
+digest = "sha256:97869922873dac1d36e6885a249ce97a9161bcfb5851243dbed931b89cba8e64"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
-digest = "sha256:d390b23d7ba32201a63e9b9edee63b36caaa14d56ec3c71dc88478f39e622206"
+digest = "sha256:b2311335dbe8138fc5958cc3ce60d85a2e8aa56e1f1409e396efd5cb99f9fc08"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-lowlevel-standard"
