@@ -6,8 +6,9 @@
 script values: "valid" (the world ends the match, A wins), "agent_fault" (a seat no-show: decided against it),
 "platform_fault" (the world dies before finalising), "refuse" (the pre-start check refuses), "provision_error".
 live={attempt: [readings, ...]}: what live_metrics() returns while the match runs, one reading a call (the last one
-repeats); such a match runs until the Runner's monitor aborts it (abort(): the Host ends it, reason aborted, with the
-Host's fault {code: integrity_abort, where}) or LIVE_WAIT_S passes (then it completes as "valid").
+repeats; an exception in the list is raised instead: base.TransportFault, the match out of reach); such a match runs
+until the Runner's monitor aborts it (abort(): the Host ends it, reason aborted, with the Host's fault {code:
+integrity_abort, where}), a reading says `over`, or LIVE_WAIT_S passes (then it completes as "valid").
 """
 from __future__ import annotations
 
@@ -141,7 +142,12 @@ class FakeBackend(Backend):
     def live_metrics(self, h) -> dict:
         if not h.live:
             return {}
-        return dict(h.live.pop(0) if len(h.live) > 1 else h.live[0])
+        r = h.live.pop(0) if len(h.live) > 1 else h.live[0]
+        if isinstance(r, BaseException):
+            raise r
+        if r.get("over"):
+            h.over_seen = True
+        return dict(r)
 
     def force_end(self, h, why: str = "") -> dict:
         h.killed = True
@@ -159,7 +165,8 @@ class FakeBackend(Backend):
     def wait(self, h, deadline):
         time.sleep(0.05)
         t = time.time()
-        while h.live and h.aborted is None and not h.killed and time.time() - t < LIVE_WAIT_S:
+        while h.live and h.aborted is None and not h.killed and not getattr(h, "over_seen", False) and \
+                time.time() - t < LIVE_WAIT_S:
             time.sleep(0.01)
         w = h.plan.run_dir / "world"
         w.mkdir(parents=True, exist_ok=True)
