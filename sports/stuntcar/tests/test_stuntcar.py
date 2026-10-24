@@ -253,22 +253,22 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
 
 def test_each_format_states_its_own_rules():
     """Each flat format's Rules texts ([formats.<f>] rule_keys -> [spec] keys, the instruction's Rules bullets) describe
-    that format's scoring and not another's: the trick formats D x E and novelty, the long jump the distance."""
+    that format's scoring and not another's: the trick formats D x E and novelty, the distance flight the distance."""
     from core import spec as spec_mod
     decl = spec_mod.load(str(Path(S.__file__).parent / "plugin.py"))
-    text = {f: " ".join(decl["spec"][k] for k in decl["formats"][f]["rule_keys"]) for f in ("trick", "trickopen", "longjump")}
+    text = {f: " ".join(decl["spec"][k] for k in decl["formats"][f]["rule_keys"]) for f in ("trick", "trickopen", "distanceflight")}
     for f in ("trick", "trickopen"):
-        assert "D x E" in text[f] and "novelty" in text[f] and "Long jump" not in text[f], f
-    assert "distance" in text["longjump"] and "take-off line" in text["longjump"] and "stop line" in text["longjump"]
-    assert "x novelty" not in text["longjump"] and "D x E" not in text["longjump"] and "trickopen" not in text["longjump"]
-    assert "reference program's best distance" in text["longjump"]
+        assert "D x E" in text[f] and "novelty" in text[f] and "Distance flight" not in text[f], f
+    assert "distance" in text["distanceflight"] and "take-off line" in text["distanceflight"] and "stop line" in text["distanceflight"]
+    assert "x novelty" not in text["distanceflight"] and "D x E" not in text["distanceflight"] and "trickopen" not in text["distanceflight"]
+    assert "reference program's best distance" in text["distanceflight"]
 
 
 def test_one_airborne_event_per_jump():
     """The airborne event fires once per kept jump, at its lift-off time, not for every start bounce the referee drops
-    (a long jump of the reference program, level 2, seed 1)."""
+    (a distance flight of the reference program, level 2, seed 1)."""
     from core import local
-    cfg = MatchConfig(sport="stuntcar", format="longjump", seats=("A",), seed=1, first="A", action_level="low", level=2)
+    cfg = MatchConfig(sport="stuntcar", format="distanceflight", seats=("A",), seed=1, first="A", action_level="low", level=2)
     seen, box = [], {}
     build = SPORT.build
 
@@ -317,9 +317,9 @@ def test_practice_worlds_log_their_tricks(tmp_path=None):
         g["PRACTICE_TRICK_LOG"] = old
 
 
-def test_exploit_longjump_rules():
-    """E7: the long jump measures from the take-off line; a take-off past it or a hard landing scores 0."""
-    ev = S.Event(3, 1, "longjump")
+def test_exploit_distanceflight_rules():
+    """E7: the distance flight measures from the take-off line; a take-off past it or a hard landing scores 0."""
+    ev = S.Event(3, 1, "distanceflight")
     run = ev.run
     ok = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0))
     assert not ok["fail"] and ok["points"] == ok["distance_m"] == round(ev.course["jumps"][0]["zone"]["x0"] + 5.0, 3)
@@ -351,7 +351,7 @@ def test_b9_reference_flies_flat_cases():
     command is refused, and every event passes its format's success line."""
     import builtin_players as bp
     low = SPORT.action_layer("low")
-    for fmt, level, seed in (("trick", 1, 2), ("longjump", 3, 1)):
+    for fmt, level, seed in (("trick", 1, 2), ("distanceflight", 3, 1)):
         cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
         m = SPORT.build(cfg)
         spec = SPORT.spec(cfg, "A", m)
@@ -381,8 +381,8 @@ def test_b9_reference_flies_flat_cases():
 def test_exploit_start_bounce_is_no_jump():
     """E9: a wheelie / bounce at the start (full rear bells and full wheel torque from standing: the car leaves the
     floor for ~0.5 s but its CG rises < 0.1 m) is no jump: it neither ends the run's jump nor scores; a real hop after
-    it still counts (trick, trickopen, longjump)."""
-    for fmt in ("trick", "trickopen", "longjump"):
+    it still counts (trick, trickopen, distanceflight)."""
+    for fmt in ("trick", "trickopen", "distanceflight"):
         ev = S.Event(1, 2, fmt)
         run = ev.run
         u = np.zeros(S.NN)

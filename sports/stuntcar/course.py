@@ -13,8 +13,8 @@ Formats (sport.toml [formats]):
   trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 5 scored runs; the total = the best runs
               of the three best different signatures (the full rules are stated; the objective is open: score as
               high as possible). Task A since 10-23
-  longjump    (gen-2, flat ground) the long jump: a take-off line on the flat floor, a seeded row beyond it, a long
-              landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
+  distanceflight (gen-2, flat ground) the distance flight: a take-off line on the flat floor, a seeded row beyond it,
+              a long landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
 
 What the seed draws (per level ranges in LEVEL): kicker angle and radius, the row (vehicle types, number, gaps, gap
 before it), the landing (deck, or a hill shaped round a nominal path), the pad (distance, lateral offset, size), the
@@ -42,7 +42,7 @@ LEVEL = {
     4: dict(n=(5, 6), pool=["suv", "van", "pickup"], semi=True, gap=(1.2, 2.0), hill=True, theta=(16.0, 20.0),
             air=(150.0, 190.0), cross=5.0, head=5.0, gust=2.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
 }
-# gen-2 flat-ground formats (trick, longjump): the row by level and the run conditions (the fill is the rated 690 bar
+# gen-2 flat-ground formats (trick, distanceflight): the row by level and the run conditions (the fill is the rated 690 bar
 # for every run; the conditions draw wind, gusts, friction and the start pose as for the ramp formats)
 FLAT_LEVEL = {
     1: dict(n=(2, 3), pool=["sedan", "hatch", "suv"], truck=False, n_sedans=(0, 0), gap=(0.8, 1.2), cross=1.5, head=3.0,
@@ -52,10 +52,13 @@ FLAT_LEVEL = {
     3: dict(n=(0, 0), pool=[], truck=True, n_sedans=(0, 2), gap=(0.25, 0.25), cross=4.0, head=5.0, gust=1.5,
             row_gap=(6.0, 8.0)),
 }
-FLAT_FORMATS = ("trick", "longjump", "trickopen")
+FLAT_FORMATS = ("trick", "distanceflight", "trickopen")
 FILL_BAR = 690.0                     # gen-2 flat formats: every run is filled to the rated 10,000 psi (provisional, 10-21)
-FLAT_START = {"trick": -18.0, "longjump": -40.0, "trickopen": -18.0}
-LONGJUMP_ROW_X = (24.0, 30.0)        # the long jump's row: its near face this far beyond the take-off line
+# the course draw's stream label per format: trickopen flies the trick show's courses; the distance flight keeps the
+# label of its first name (longjump), so that its seeded courses stay the same worlds
+COURSE_STREAM = {"trickopen": "trick", "distanceflight": "longjump"}
+FLAT_START = {"trick": -18.0, "distanceflight": -40.0, "trickopen": -18.0}
+FLIGHT_ROW_X = (24.0, 30.0)        # the distance flight's row: its near face this far beyond the take-off line
 LONGJUMP_ZONE_END = 170.0            # the stop line: the car must have stopped before it (a run-off for ~25 m/s landings)
 RUNUP = 110.0
 CORRIDOR = 4.0                       # landing corridor half width (m)
@@ -178,18 +181,18 @@ def _flat_row(rng, lv, x):
 
 
 def generate_flat(seed, lv, fmt):
-    """trick / longjump (gen-2): a flat floor, no kicker. The jump's `kicker` is a flat marker: `lip` = where a jump may
-    start counting (just past the start), `takeoff_line` (longjump) = the line the car must leave the floor before."""
+    """trick / distanceflight (gen-2): a flat floor, no kicker. The jump's `kicker` is a flat marker: `lip` = where a jump may
+    start counting (just past the start), `takeoff_line` (distanceflight) = the line the car must leave the floor before."""
     if lv not in FLAT_LEVEL:
         raise ValueError("level must be 1, 2 or 3")
-    rng = rng_for(seed, f"course/{'trick' if fmt == 'trickopen' else fmt}/{lv}")   # trickopen: the trick show's courses
+    rng = rng_for(seed, f"course/{COURSE_STREAM.get(fmt, fmt)}/{lv}")
     start = FLAT_START[fmt]
     if fmt in ("trick", "trickopen"):
         row = _flat_row(rng, lv, float(rng.uniform(*FLAT_LEVEL[lv]["row_gap"])))
         zone = dict(x0=round(row[-1]["x_max"] + 2.5, 3), x1=round(row[-1]["x_max"] + 90.0, 3))
         line = None
     else:
-        row = _flat_row(rng, lv, float(rng.uniform(*LONGJUMP_ROW_X)))
+        row = _flat_row(rng, lv, float(rng.uniform(*FLIGHT_ROW_X)))
         zone = dict(x0=round(row[-1]["x_max"] + 2.5, 3), x1=LONGJUMP_ZONE_END)
         line = 0.0
     kick = dict(x0=start + 1.0, R=0.0, theta_deg=0.0, pts=[], lip=[start + 1.0, 0.0], w=0.0, flat=True, takeoff_line=line)

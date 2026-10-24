@@ -16,11 +16,11 @@
              jump, scored straight, then the roll again if it ever landed; precision: the same with one jump (10-17: the
              practice roll shows whether a roll lands on this pad); standard: the level's trick.
              It reads only its INS estimate, the referee's calls and /spec.
-  FlatReference  (gen-2, formats trick and longjump; the open Engineer tasks' oracle) its own flight controller
+  FlatReference  (gen-2, formats trick and distanceflight; the open Engineer tasks' oracle) its own flight controller
              (FlatPilot, a copy of replica.StuntPlatform without the fan, its outputs held 0.1 s, its state rolled
              forward by the 30 ms reaction delay): trick: practice a straight hop and a roll, then scored a right roll,
              a left roll (two measurably different tricks for the best-two rule) and an air 180 if both landed, else
-             the roll that did not; longjump: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
+             the roll that did not; distanceflight: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
              right before the take-off line, a 6 m hop over the row and a powered landing (replica S6). `plan` forces
              one trick (measurement: straight, roll, roll_left, yaw180, roll2, bigjump).
   Random     random valid skill (high) or thrust (low) commands.
@@ -1260,7 +1260,7 @@ class FlatReference:
     def trick_for(self, run, practice_runs, results):
         if self.plan:
             return self.plan
-        if self.fmt == "longjump":
+        if self.fmt == "distanceflight":
             return "bigjump"
         if run <= practice_runs:
             return ("straight", "roll")[(run - 1) % 2]
@@ -1454,6 +1454,6 @@ class Oracle:
     def __new__(cls, spec, seat, seed=0, **kw):
         low = (spec or {}).get("action_level") == "low"
         course = ((spec or {}).get("stunt") or spec or {}).get("course") or {}
-        if course.get("flat"):                       # gen-2 flat formats (trick, longjump): the open-control reference
+        if course.get("flat"):                       # gen-2 flat formats (trick, distanceflight): the open-control reference
             return FlatReference(spec, seat, seed, **kw)
         return (LowReference if low else Reference)(spec, seat, seed, **kw)

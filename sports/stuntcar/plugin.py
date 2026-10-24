@@ -358,7 +358,7 @@ class StuntSport:
                                          "trickopen": "up to three scored jumps count, each its points x novelty (min(1, max(0.1, "
                                                       "d / 0.4)), d = the trajectory distance to the jumps counted before it; the "
                                                       "selection and order with the highest total count); points per run as in trick",
-                                         "longjump": "the longest clean scored jump: the distance in metres from the take-off line "
+                                         "distanceflight": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],
                                 **({"success": "a clean landing (execution >= 6) of the level's trick"}

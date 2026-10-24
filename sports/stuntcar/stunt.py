@@ -22,7 +22,7 @@ landing hill (level 3). Design and every parameter's source or estimate: review-
   Brakes   (gen-2) four friction brakes (<= 3,000 N m per wheel, est.) with an anti-lock system, on top of the motors; a command that runs out
            leaves the car in its safe state: every valve closed, the motors off, the brakes full on
 
-gen-2 flat-ground formats (trick, longjump; provisional decisions 10-21): every run filled to the rated 690 bar; a jump
+gen-2 flat-ground formats (trick, distanceflight; provisional decisions 10-21): every run filled to the rated 690 bar; a jump
 counts once the car has been off the floor for 5 control steps; landing roll beyond 30 deg fails (5-30 deg costs
 execution), pitch beyond 15 deg fails; an air 180 (yaw) adds 0.6 to the degree of difficulty like one roll; the long
 jump measures from the take-off line to the first touchdown (a take-off past the line is a foul). No hard g line in the
@@ -428,7 +428,7 @@ def scene_xml(c, physics=True):
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
         k = j["kicker"]
-        if k.get("flat"):                       # gen-2 flat formats: no kicker; the long jump's take-off line is painted
+        if k.get("flat"):                       # gen-2 flat formats: no kicker; the distance flight's take-off line is painted
             if k.get("takeoff_line") is not None:
                 world.append(_box(f"takeoff{i}", (k["takeoff_line"] - 0.1, 0, 0.004), (0.1, hw, 0.004), (0.95, 0.20, 0.15, 1),
                                   contact=False))
@@ -447,7 +447,7 @@ def scene_xml(c, physics=True):
             world.append(_box(f"zone{i}", ((z["x0"] + z["x1"]) / 2, 0, 0.002), ((z["x1"] - z["x0"]) / 2, hw, 0.002), (0.20, 0.36, 0.30, 1),
                               contact=False))
             world.append(_box(f"zone{i}_line", (z["x0"], 0, 0.004), (0.15, hw, 0.004), (0.95, 0.95, 0.95, 1), contact=False))
-            if c.get("takeoff_line") is not None:   # the long jump's stop line
+            if c.get("takeoff_line") is not None:   # the distance flight's stop line
                 world.append(_box(f"zone{i}_stop", (z["x1"], 0, 0.004), (0.15, hw, 0.004), (0.95, 0.20, 0.15, 1), contact=False))
     if c["pad"]:
         p = c["pad"]
@@ -603,7 +603,7 @@ def quat_mat(q):
 # ------------------------------------------------------------------------------------------------ scoring (est.)
 SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sink_ok=1.5, att_ok_deg=5.0,
              four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=30.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5,
-             dd_truck=0.3, longjump_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
+             dd_truck=0.3, flight_sink_max=3.0, airborne_steps=5, tip_up=0.5, tip_s=1.0,
              jump_min_air_s=0.3, jump_min_rise_m=0.5,      # gen-2 flat formats (10-22): shorter / lower hops are no jump
              # gen-2 trick show (Chi 10-23, evening): the degree of difficulty is measured from the car's attitude
              # trajectory in the air, independent of axis labels and of any trick list (flight_content, trick_difficulty)
@@ -639,7 +639,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
-RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "longjump": 30.0, "trickopen": 30.0}
+RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0, "trick": 30.0, "distanceflight": 30.0, "trickopen": 30.0}
 
 
 def conditions(rng, level, fmt=None):
@@ -1208,8 +1208,8 @@ class Run:
             res["pad_miss_m"] = round(miss, 3)
             if fail is None and (abs(dx) > pad["lx"] / 2 or abs(dy) > pad["ly"] / 2):
                 fail = "landed off the pad"
-        if fail is None and line is not None and abs(mt["touchdown_vn"]) > sc["longjump_sink_max"]:
-            fail = f"hard landing (sink {abs(mt['touchdown_vn']):.2f} m/s > {sc['longjump_sink_max']} m/s)"
+        if fail is None and line is not None and abs(mt["touchdown_vn"]) > sc["flight_sink_max"]:
+            fail = f"hard landing (sink {abs(mt['touchdown_vn']):.2f} m/s > {sc['flight_sink_max']} m/s)"
         res["fail"] = fail
         if fail:
             res.update(dd=0.0, execution=0.0, points=0.0, deductions={})
@@ -1236,7 +1236,7 @@ class Run:
         ex = max(0.0, 10.0 - sum(ded.values()))
         dd = meas[0] if meas is not None else dd_of(c, spec_j, res["turns"])
         res.update(dd=round(dd, 3), execution=round(ex, 3), points=round(dd * ex, 3), deductions=ded)
-        if line is not None:                            # the long jump: the distance is the score (clean landings only)
+        if line is not None:                            # the distance flight: the distance is the score (clean landings only)
             res["distance_m"] = round(td - line, 3)
             res["points"] = res["distance_m"]
         return res
@@ -1338,7 +1338,7 @@ def _r(v, n=3):
 # ------------------------------------------------------------------------------------------------ the event
 FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
            "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
-           "trick": dict(practice=2, scored=3), "longjump": dict(practice=1, scored=3),
+           "trick": dict(practice=2, scored=3), "distanceflight": dict(practice=1, scored=3),
            "trickopen": dict(practice=2, scored=5)}
 
 
@@ -1408,12 +1408,12 @@ class Event:
     def total(self):
         """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
         best two scored runs; slopestyle: the best scored run; standard: the run's points; trick (gen-2): as bigair;
-        longjump (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening): the counted
+        distanceflight (gen-2): the longest clean scored jump (m); trick and trickopen (gen-2, Chi 10-23 evening): the counted
         jumps (2 / 3) each score points x novelty against the jumps counted before it (diverse_total)."""
         s = sorted(self.scored(), key=lambda r: -r["points"])
         if not s or s[0]["points"] <= 0:
             return 0.0
-        if self.fmt in ("standard", "slopestyle", "longjump"):
+        if self.fmt in ("standard", "slopestyle", "distanceflight"):
             return round(s[0]["points"], 3)
         if self.fmt == "precision":
             return round(sum(r["points"] for r in s[:2]), 3)
@@ -1439,12 +1439,12 @@ class Event:
 
 
 TRICKOPEN_SIGNATURES = 3
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "longjump": 55.0, "trickopen": 35.0}   # trick, longjump
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 35.0}   # trick, distanceflight
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
 # L1-L3 x seeds 1-20: trickopen 58/60 events >= 35 (medians 46.7 / 41.6 / 45.2), trick 58/60 >= 20 (medians 35.1 / 27.4 /
-# 28.1); longjump
+# 28.1); distanceflight
 # 24/24 >= 55 m at L1-L3 x seeds 1-8 (medians 70.2 / 76.1 / 70.2 m); sport.toml
 
 
