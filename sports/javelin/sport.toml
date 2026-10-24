@@ -6,7 +6,8 @@ name = "javelin"
 title = "Javelin throw"
 summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
 protocol = "realtime"
-revision = "javelin-17"               # bump on any change that alters play (17: the BOSS reads the player's
+revision = "javelin-18"               # bump on any change that alters play (18: the javelin's axial drag from
+                                      # wind-tunnel data (D12: k_axial 0.35 -> 0.15); 17: the BOSS reads the player's
                                       # commands (D11 (4)): it replays the player's last trial to know the mark to beat;
                                       # 16: the fall rule of our five sports (D1:
                                       # ground load on the parts but the feet, the torso's tilt, the pelvis's height) and
@@ -86,6 +87,11 @@ affects_result = true
 id = "D11"
 rule = "TR 25.5"
 text = "single format, level 4 (the BOSS, sports/javelin/boss.py): its 7 scripted robots are privileged, unlike levels 1-3 and the player: (1) information: before each throw each knows the round's true wind (the simulator's number, not read from the windsocks) and its own gripper timing error of that trial (a player meets it only as scatter), and moves its release time against that error (its hand lets go when it plans); (2) offline computation: a table of every candidate throw's mark over a grid of winds (boss.json) and wind specialists, techniques searched offline for one known wind without robustness to scatter (boss_techniques.json; kit_offline.throwing.optimize --wind --exact); (3) computation during the final: the seven share out the candidates in the table's order for the true wind (robot i takes the i-th, the (i+7)-th, ...), each rehearses the first 3 of its share (up to 6 while none beats its target, see (4)) in its own world under the true conditions and throws the farthest valid one (the world is deterministic: the rehearsal is its trial), so the field's best of a round is at least the best of the table's top 21; (4) the player's commands: it reads every command the player's robot took in its last trial (the stance, each plan with its rows, release time, gains and feed-forward, each walk and handback) and replays them in its own world under the round's true wind and the player's true timing error of the round, which gives the mark the player throws this round if it repeats that trial; its target is that mark or the player's best so far, whichever is farther (one replay a round). Its candidates: the event's techniques (techniques.json) and the specialists, each with its release shifted by -10 to +20 ms in 2 ms steps, all under the whole-body power cap of our robots ([spec] power_cap_kw: the specialists are searched under it, and a candidate whose trial goes over it is left out of the table). The specialists release the javelin faster than the techniques of levels 1-3 (about 15-17 m/s, D7: up to 14.0 m/s) and 8 of the 15 fail when the hand lets go 1 ms earlier (the javelin leaves more than 30 deg off its flight, D10, or the robot falls): only a thrower that knows its timing error can use them. The same robot, limits, physics and referee as every athlete"
+affects_result = true
+[[deviations]]
+id = "D12"
+rule = "-"
+text = "the javelin's flight is a model (flight): its axial drag k_axial = 0.15 gives an axial force coefficient on the frontal area of 12 x 0.15 = 1.8 along the axis (1.35 at 30 deg), inside the wind-tunnel range 1.2-2.3 of Seo et al. 2023 (Scientific Reports 13:391, women's 600 g javelins); the normal force is within 15 % of their data at 5-15 deg. No wind-tunnel data exist for the 500 g javelin or at 12-16 m/s. Gravity alone was checked against the release data of 83 real throws and is farther off (13 % short, none landing tip first)"
 affects_result = true
 
 [body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
@@ -232,7 +238,7 @@ arc_radius_m = 8.0
 sector_deg = 28.96
 runway_width_m = 4.0
 implement = { mass_kg = 0.5, length_m = 2.0, tip_to_cg_m = 0.83, diameter_m = 0.022, head_length_m = 0.25, pitch_inertia_kg_m2 = 0.155 }
-aero = { cp_behind_cg_m = 0.196, k_lift = 0.03, k_cross = 0.7, k_axial = 0.35, k_damp = 0.6 }
+aero = { cp_behind_cg_m = 0.196, k_lift = 0.03, k_cross = 0.7, k_axial = 0.15, k_damp = 0.6 }   # k_axial: D12
 air_density_kg_m3 = 1.2
 gravity_m_s2 = 9.81
 flight = "the javelin flies as a rigid body under gravity and an air load on its velocity relative to the air u = v - wind: with q = 0.5 rho |u|^2, S = length x diameter and the angle a between u and the javelin's axis, a normal force q S (k_lift sin a cos a + k_cross sin^2 a) against the part of u across the axis, acting at the centre of pressure cp_behind_cg_m behind the centre of mass (it turns the nose down along the path); an axial drag q (12 pi d^2 / 4) k_axial cos a |cos a| along the axis; and a pitch damping torque -q S k_damp length^3 / (8 |u|) times the angular velocity across the axis. So a javelin let go with a tumble (an angular velocity across its axis) keeps turning, slowed by the air the more the faster the air passes it: in a tail wind the air passes slower, the turn is slowed less and it may land tail first (in a head wind, more, and it may turn too little); one let go along its path with little tumble turns its nose down with the path, the centre of pressure being behind the centre of mass, in any wind of the event"
@@ -263,7 +269,7 @@ body = "observation.body: last_release (the javelin's state as your hand let it 
 field = "single format: you and 7 scripted robots of the configured level (1-4) contest one final; you succeed by winning it. At levels 1-3 the scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind. Level 4 is the BOSS, privileged (deviation D11): each of its robots knows the round's true wind and its own gripper timing error, rehearses its best candidate throws for them in its own world (the event's techniques and techniques searched for a given wind) and throws the farthest valid one"
 practice = "Engineer task only (the Athlete task has none): the practice service (game practice) and the practice sandbox in your seat (/opt/practice: the public code of this world, opponent none only), never scored, not part of the match, hold finals of their own, never with the scripted robots (their techniques and the library of throws are not in them): opponent none, your final alone (six rounds, only your robot throws, judged and measured as in the match, no winner); opponent npc (the practice service only), a final of two with the practice partner, a program of its own on a second robot that reads the windsocks and throws on its own trials (about as strong as level 1; not the scripted robots of any level); practice seed S plays the world seed 1 000 000 + S"
 field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 }, "4" = { boss = true } }
-reference_m = 16.27                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
+reference_m = 16.36                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
 rounds = 6
 
 [tiebreaks]
