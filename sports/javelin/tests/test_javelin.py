@@ -405,6 +405,23 @@ def test_a_plan_sent_ahead_waits_at_the_stand():
     assert off < 1e-9 and sank < 2e-4, (off, sank)
 
 
+def test_kit_a_boss_reads_the_players_commands():
+    """What a BOSS may read of the player (kit.throwing.field: rival): the commands its robot took in its last trial
+    (World.sent), which replayed in another world under the same wind and timing error throw the same trial, its best
+    mark and its timing error of the round."""
+    bp, m = players(), SPORT.build(SINGLE)
+    seat = on_turn(m)
+    bib, got, real = m.bib[seat], [], m.field.throw
+    m.field.throw = lambda *a: (got.append(a[-1]), real(*a))[1]
+    rec = throw(m, STANCE, *bp.plans(SPORT.spec(SINGLE, seat, m), 1.0, m.k))
+    full = [t for t in m.trials if t["bib"] == bib][-1]
+    r = world.World(SPORT.ev).replay(m.sent[bib], *m.conditions(rec["round"], bib))
+    assert throwing_sport.judge(SPORT.ev, r)[0] == rec["mark"] is not None
+    assert [round(x, 3) for x in r["landing"]["pos"][:2]] == full["landing"]
+    assert got and all(g["sent"] is m.sent[bib] and g["best"] == rec["mark"] and g["trials"] == 1
+                       and g["jitter_s"] in m.jitters[bib] for g in got)
+
+
 def test_reference_throws_back_to_back_trials():
     """Its trials can follow one another with nobody's in between (the scripted athletes throw while the world is
     frozen): each round's trial starts with its stance again."""
@@ -555,13 +572,13 @@ def test_kit_practice_and_boss_hooks():
         def __init__(self, ev):
             self.ev = ev
 
-        def throw(self, world, i, n, wind, jitter_s):
-            return {"world": world}, {"boss": [i, n, wind, jitter_s]}
+        def throw(self, world, i, n, wind, jitter_s, rival):
+            return {"world": world}, {"boss": [i, n, wind, jitter_s, rival]}
     ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}}, boss=None)
     assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
     f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
     assert f.boss.ev.boss is Boss
-    assert f.throw("w", 2, True, 0.5, 0.001) == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001]})
+    assert f.throw("w", 2, True, 0.5, 0.001, "r") == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001, "r"]})
 
 
 def test_reference_mark_is_the_score_unit():
@@ -682,5 +699,23 @@ def test_boss_level_records_its_choice():
     m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "level": 4, "seed": 5}))
     assert m.field.boss is not None and m.bib["A"] == 2
     t = m.trials[0]
-    assert t["bib"] == 1 and set(t["boss"]) == {"technique", "shift_ms", "rehearsed"} and not t.get("bold")
+    assert t["bib"] == 1 and set(t["boss"]) == {"technique", "shift_ms", "rehearsed", "target"} and not t.get("bold")
+    assert t["boss"]["target"] == 0.0                             # nothing of the player's yet
     assert m.final_fields()["field_level"] == 4
+
+
+def test_boss_reads_the_players_commands():
+    """Level 4 against the player (D11 (4)): a BOSS robot after the player in a round replays the player's trial just
+    thrown (its commands, the round's wind, the player's timing error), so its target is that trial's mark; a target
+    out of reach makes it rehearse MORE further candidates of its share."""
+    import boss                                   # the sport's own (private_official)
+    bp, m = players(), SPORT.build(MatchConfig(**{**SINGLE.__dict__, "level": 4, "seed": 5}))
+    seat = on_turn(m)
+    rec = throw(m, STANCE, *bp.plans(SPORT.spec(m.cfg, seat, m), 1.0, m.k))
+    i = next(k for k, t in enumerate(m.trials) if t["bib"] == m.bib[seat])
+    after = [t for t in m.trials[i + 1:] if t["round"] == 1]
+    assert rec["mark"] and after and all(t["boss"]["target"] == rec["mark"] for t in after), (rec, after)
+    b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
+    far = {"best": 99.0, "trials": 1, "sent": None, "jitter_s": 0.0}
+    assert [b.throw(w, 0, 7, np.zeros(3), 0.0, r)[1]["boss"]["rehearsed"] for r in (None, far)] == \
+        [boss.REHEARSE, boss.REHEARSE + boss.MORE]
