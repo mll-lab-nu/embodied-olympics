@@ -267,6 +267,7 @@ class BilliardsMatch(MatchBase):
             g.execute = self.execute
             self.mt = E8.Match.__new__(E8.Match)             # eightball.Match with the guarded game
             self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
+            self.mt.read = [] if E8.LEVELS[level].get("boss") else None   # the BOSS reads your strokes (Match.shot)
             self.mt.opening = None                           # follow() below, once execute is wired
             self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
             self.g = g
@@ -989,7 +990,8 @@ class Billiards:
             match.update(opponent="scripted computer opponent", opponent_level=m.mt.level,
                          opponent_kind=("BOSS: privileged (the true positions, the platform's stroke on the true "
                                         "table, a finer aim, the wide search, its best few candidates stroked for "
-                                        "real before it chooses)" if boss else
+                                        "real before it chooses, and your strokes read: each shot's call and cue "
+                                        "direction, to estimate how precisely you aim)" if boss else
                                         "peer: it looks with your head camera (four looks a turn, the platform's "
                                         "detector) and strokes at the table it perceives"),
                          breaker="you" if m.g.breaker == 0 else "opponent",

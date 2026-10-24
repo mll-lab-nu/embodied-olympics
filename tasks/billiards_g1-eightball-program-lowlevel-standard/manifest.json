@@ -87,7 +87,6 @@
    "sports/billiards_g1/stroke_codec.py"
   ],
   "deny": [
-   "sports/billiards_g1/HANDOFF.md",
    "sports/billiards_g1/builtin_players.py",
    "sports/billiards_g1/grade.py",
    "sports/billiards_g1/lowlevel/boundary/stroke.py",

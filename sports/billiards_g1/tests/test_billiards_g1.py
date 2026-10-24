@@ -471,3 +471,19 @@ def test_exploit_unplayable_stroke_refused():
         assert "cannot play" in refused(m, seat, {**BREAK, "bridge": "rest"})
         assert "speed" in refused(m, seat, {**BREAK, "cue_y": 0.15})
         assert m.state_digest() == d0 and m.k == 0
+
+
+def test_boss_reads_the_players_aim():
+    """The BOSS reads the player's strokes (eightball.read_error): a straight pot into the top-right pocket stroked at
+    the centre of the aims that pot it reads as about no error, 0.4 deg off as about 0.4 deg; a safety or a break is not
+    read; the estimate starts at READ_PRIOR and moves towards the errors read (read_sigma)."""
+    d = np.array([1.0, 1.0]) / math.sqrt(2.0)
+    aim = E8.POCKET_AIM["rt"]
+    table = {"cue": tuple(aim - 1.0 * d), "9": tuple(aim - 0.4 * d)}
+    st = {"contact": True, "V0": 1.2, "a": 0.0, "b": 0.0, "theta": 0.0}
+    errs = [E8.read_error(table, {"call": "9:rt", "stroke": dict(st, phi=45.0 + off)}) for off in (0.0, 0.4)]
+    assert abs(errs[0]) < 0.1 and abs(errs[1] - 0.4) < 0.1, errs
+    assert E8.read_error(table, {"call": "safety", "stroke": dict(st, phi=45.0)}) is None
+    assert E8.read_error(table, {"break": True, "call": None, "stroke": dict(st, phi=45.0)}) is None
+    assert E8.read_sigma([]) == E8.READ_PRIOR[0]
+    assert E8.read_sigma([1.0] * 20) > E8.READ_PRIOR[0] > E8.read_sigma([0.05] * 20)

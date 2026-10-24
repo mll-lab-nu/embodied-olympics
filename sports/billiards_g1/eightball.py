@@ -1202,15 +1202,17 @@ def _distinct(g: Game, p: int, lv: dict, rng: np.random.Generator, first: dict, 
     return out
 
 
-def trial_value(g: Game, p: int, dec: dict, lv: dict) -> float:
+def trial_value(g: Game, p: int, dec: dict, lv: dict, read: list | None = None) -> float:
     """The BOSS's trial of a decision: the stroke made for real on the true table (Game.execute, rehearsed as the
     BOSS strokes), its measured cue state on pooltool at the TRIAL_SCATTER draws, each outcome scored (TRIAL_SCORE;
-    a made call: 1 + gamma x its next pot's chance), weighted."""
+    a made call: 1 + gamma x its next pot's chance; otherwise the table it leaves, judged with the other player's aim
+    error as read from its strokes, read_sigma), weighted."""
     pos = g.table_for(dec)
     st = g.execute(p, pos, dict(dec, rehearse=lv.get("rehearse", True)))
     if stroke_fault(st):
         return TRIAL_SCORE["foul"]
     sigma = math.hypot(lv["aim_sigma_deg"], EXEC_AIM_DEG)
+    other = sigma if read is None else math.hypot(read_sigma(read), EXEC_AIM_DEG)
     kitchen = g.ball_in_hand == "kitchen"
     c = parse_call(dec.get("call"))
     call = None if c in (None, "safety") else c
@@ -1234,22 +1236,90 @@ def trial_value(g: Game, p: int, dec: dict, lv: dict) -> float:
             score = 1.0 + PLAN["gamma"] * best_pot_prob(out["positions"].get("cue"), newpos,
                                                         _next_targets(g, p, call[0], newpos) or [], sigma)
         else:
-            score = TRIAL_SCORE["pass"] * _leave_value(g, p, out, sigma)
+            score = TRIAL_SCORE["pass"] * _leave_value(g, p, out, other)
         total += w * score
     return total
 
 
-def boss_decision(g: Game, p: int, lv: dict, rng: np.random.Generator) -> dict:
-    """The BOSS's decision: the best of its candidates (boss_candidates, at most lv["trials"]) by trial_value; the
-    planner's own without a stroke to try (Game.execute None: the cue machine)."""
+# billiards_g1: the BOSS reads the player's strokes (10-22: a BOSS may read its opponent's commands; levels 1-3 do
+# not). After each of the player's shots (Match.shot) it reads the shot's call (ball and pocket) and the cue direction
+# the player's joint command produced (the stroke stage's measurement, before the execution scatter), finds on the
+# true table the aims that pot the called ball in the called pocket with that stroke's speed, spin and elevation
+# (pooltool, no scatter; aim_window) and keeps the player's aim error from their centre (read_error). Its trials then
+# judge the table they leave the player with that player's error (read_sigma), not with the BOSS's own.
+READ_PRIOR = (0.35, 4)       # deg, shots: the estimate starts at LEVELS[2]'s aim error, worth 4 shots
+READ_CAP = 2.0               # deg: one shot's error counts at most this much (a wild stroke does not swamp the rest)
+READ_SEARCH = (0.3, 4)       # deg, steps: a potting aim searched from the ghost-ball aim, this far apart, each side
+READ_EDGE = (1.5, 4)         # deg, halvings: each edge of the potting aims bisected within this bracket
+
+
+def aim_window(table: dict, ball: str, pocket: str, st: dict) -> tuple | None:
+    """(lo, hi) in degrees: the aims that pot ball in pocket on table with st's speed, spin and elevation, around the
+    potting aim nearest the ghost-ball aim (st's own first, if it pots); None when no aim within READ_SEARCH pots."""
+    a, b = float(st["a"]), float(st["b"])
+    r = math.hypot(a, b)
+    if r > SPIN_MAX:
+        a, b = a * SPIN_MAX / r, b * SPIN_MAX / r
+
+    def pots(phi: float) -> bool:
+        try:
+            out = simulate(table, phi % 360.0, float(st["V0"]), a, b, theta=float(st.get("theta") or 0.0))[1]
+        except Exception:  # noqa: BLE001  (an engine failure: not a potting aim)
+            return False
+        return out["pocket_of"].get(ball) == pocket
+
+    ob, cue = np.asarray(table[ball], dtype=float), np.asarray(table["cue"], dtype=float)
+    u = POCKET_AIM[pocket] - ob
+    gv = ob - 2 * R * u / float(np.linalg.norm(u)) - cue
+    ghost = math.degrees(math.atan2(gv[1], gv[0]))
+    step, n = READ_SEARCH
+    tries = [float(st["phi"])] + [ghost + s * k * step for k in range(n + 1) for s in ((1,) if k == 0 else (1, -1))]
+    c = next((x for x in tries if pots(x)), None)
+    if c is None:
+        return None
+    span, halvings = READ_EDGE
+    edges = []
+    for s in (-1, 1):
+        inside, outside = c, c + s * span
+        for _ in range(halvings):
+            mid = 0.5 * (inside + outside)
+            inside, outside = (mid, outside) if pots(mid) else (inside, mid)
+        edges.append(0.5 * (inside + outside))
+    return edges[0], edges[1]
+
+
+def read_error(table: dict, rec: dict) -> float | None:
+    """The player's aim error (deg) in a shot record rec made on table (the balls as its stroke found them): its
+    measured cue direction less the centre of the aims that pot its call (aim_window); None for a break, a void shot,
+    a safety, a stroke that never met the cue ball, or a call no nearby aim pots."""
+    st, call = rec.get("stroke") or {}, rec.get("call")
+    if rec.get("break") or rec.get("void") or call in (None, "safety") or not st.get("contact") or "cue" not in table:
+        return None
+    ball, pocket = call.split(":")
+    win = aim_window(table, ball, pocket, st)
+    if win is None:
+        return None
+    return round((float(st["phi"]) - 0.5 * (win[0] + win[1]) + 180.0) % 360.0 - 180.0, 4)
+
+
+def read_sigma(read: list) -> float:
+    """The player's aim error (deg, 1 sigma) from the errors read so far, starting from READ_PRIOR."""
+    s0, n0 = READ_PRIOR
+    return math.sqrt((n0 * s0 ** 2 + sum(min(abs(e), READ_CAP) ** 2 for e in read)) / (n0 + len(read)))
+
+
+def boss_decision(g: Game, p: int, lv: dict, rng: np.random.Generator, read: list | None = None) -> dict:
+    """The BOSS's decision: the best of its candidates (boss_candidates, at most lv["trials"]) by trial_value, with
+    the other player's aim errors read so far (read); the planner's own without a stroke to try (Game.execute None:
+    the cue machine)."""
     cands = boss_candidates(g, p, lv, rng)[:lv["trials"]]
     if g.execute is None or len(cands) == 1:
         return cands[0]
-    vals = [trial_value(g, p, d, lv) for d in cands]
+    vals = [trial_value(g, p, d, lv, read) for d in cands]
     return cands[int(np.argmax(vals))]
 
 
-def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator) -> dict:
+def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator, read: list | None = None) -> dict:
     """The scripted opponent's decision for player p: the break; with ball in hand a cue position for a straight pot;
     the easiest legal pot, called (ball and pocket); with no pot, a firm hit on its nearest ball. Level 1 then still
     calls that ball into the pocket nearest to it; level 2 calls safety, avoids shots whose cue ball heads for a pocket,
@@ -1268,7 +1338,7 @@ def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator) -> 
                    speed=V_RANGE[1])
         return dec
     if lv.get("trials"):
-        return boss_decision(g, p, lv, rng)
+        return boss_decision(g, p, lv, rng, read)
     if lv["select"] == "plan":
         return plan_decision(g, p, lv, rng)
     kitchen = g.ball_in_hand == "kitchen"
@@ -1313,6 +1383,7 @@ class Match:
 
     def __init__(self, level: int, seed: int, breaker: int = 0, keep_systems: bool = False):
         self.level, self.seed = int(level), int(seed)
+        self.read = [] if LEVELS[self.level].get("boss") else None    # the BOSS's reading: the player's aim errors
         self.g = Game(self.seed, int(breaker), keep_systems=keep_systems)
         self.opening = self.follow()
 
@@ -1340,7 +1411,7 @@ class Match:
         REFUSED.clear()
         try:
             for i in range(REDECIDE + 1):
-                d = opponent_decision(view, 1, self.level, rng)
+                d = opponent_decision(view, 1, self.level, rng, self.read)
                 if view is not self.g:                       # a peer: its stroke is planned on the table it sees,
                     d = self.legal(dict(d, view=dict(view.pos)))   # a placement or call its eyes got wrong: legal
                 elif boss:
@@ -1367,7 +1438,14 @@ class Match:
         return d
 
     def shot(self, dec: dict) -> dict:
-        return self.g.shoot(0, dec)
+        """The player's shot; the BOSS then reads it (read_error, on the table the stroke found)."""
+        table = self.g.table_for(dec)
+        rec = self.g.shoot(0, dec)
+        if self.read is not None:
+            e = read_error(table, rec)
+            if e is not None:
+                self.read.append(e)
+        return rec
 
     def state_sha(self) -> str:
         return self.g.state_sha()
