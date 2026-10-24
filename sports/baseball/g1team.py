@@ -87,6 +87,21 @@ def lead_in(arb, now, rows, seconds: float | None = None) -> tuple[np.ndarray, i
     return Q, len(Q) - len(rows)
 
 
+def motion_end(team, i) -> tuple[int, np.ndarray] | None:
+    """The control step robot i's planned upper-body motion under way (a swing's, a pitch's, a throw's, a reach's)
+    ends and its 17 waist and arm targets then, or None."""
+    arb = team.arbs[i]
+    plans = {g: arb.plans.get(g) for g in ("waist", "arms") if arb.owner[g] == "plan"}
+    left = max((len(P["Q"]) - P["i"] for P in plans.values() if P is not None), default=0)
+    if left <= 0:
+        return None
+    q = arb.target()[12:29].copy()
+    for g, P in plans.items():
+        if P is not None:
+            q[np.asarray(arb.GROUPS[g]) - 12] = P["Q"][-1]
+    return team.k + left, q
+
+
 class Gravity:
     """The gravity and velocity torques of a player's waist and arms with its implement (the batter's bat) on the
     planner's model (robots.arm_model_xml: the pelvis upright and fixed), for a walk plan's rows and their speeds: what

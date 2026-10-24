@@ -100,7 +100,7 @@ name = "sim_field"
 kind = "library"
 file = "/opt/ro/sim/field.py"
 source = "field.py"
-sha256 = "2bdce84c8241e911bbbc7f22a2d4fa3e40027fc5f96edab7e36d001498fe2b6c"
+sha256 = "50968f6703440ae70735836c723d8860153cd721b0cb8d689dc23970f2d76c29"
 version = "1.0.0"
 api = ["the field's geometry (/spec field, constants only, no simulator): BASE (the base path), base_xy(b), PITCH, MOUND, CATCHER, BATTER_SPOT, the plate and the strike zone (ZONE_X, ZONE_LO, ZONE_HI, ZONE_HALF, in_zone), the boxes, FENCE, BACKSTOP, fair(x, y), station_problem(x, y), default_stations(), infield(x, y)"]
 

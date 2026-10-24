@@ -35,6 +35,7 @@ import rules
 from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, sha_json
+from g1team import motion_end
 from referee import PITCH_CLOCK, PITCH_CLOCK_ON, Umpire
 from world import DT, FALL_DAMPING, World
 
@@ -194,8 +195,8 @@ class Baseball(MatchBase):
         elif kind == "batter_runner":
             s = self.slots.get(d["who"])
             if s is not None and self.W.bat_held(s):   # the batter-runner drops its bat (a bat boy takes it away),
-                from skills import motion_end          # once its swing has run its rows: the bat leaves the field at
-                end = motion_end(self.W.team, s)       # once, and let go within 0.05 s of the contact its momentum
+                end = motion_end(self.W.team, s)       # once its swing has run its rows: the bat leaves the field at
+                                                       # once, and let go within 0.05 s of the contact its momentum
                 if end is None:                        # went with it and the batter tipped over on its held legs
                     self.W.drop_bat()                  # (round 10: 2 batter falls, a third strike not caught then)
                 else:
