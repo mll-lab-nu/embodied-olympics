@@ -13,8 +13,9 @@ one branch of the arm), blended over the point's voxels and corrected by one lin
 (Models.correct, 0.03 ms), checked by forward kinematics: no IK at play. The move: a quintic from the targets' state,
 there LEAD_S before the ball, sent with its speeds and inverse dynamics (the toolkit's model, the base as measured) at
 the caps. Legs: FALCON's held where they stand while it receives (plant: its walker steps away as the arm reaches),
-the platform's crouch (fielding.CROUCH_LEGS, CROUCH_S) for a low ball; the runner v2 keeps its legs, lowered (LOW_H)
-for a low ball. On the catch the arm comes to rest (HOLD_S), the glove comes in (BACK_S), held legs stand back up and
+the platform's crouch (fielding.CROUCH_LEGS, CROUCH_S) for a low ball; the runner v2's too once it stands still
+(RUNNER_PLANT; on its walker the body swayed into the ball), unless it had to turn to face the throw: then it keeps its
+walker, lowered (LOW_H) for a low ball. On the catch the arm comes to rest (HOLD_S), the glove comes in (BACK_S), held legs stand back up and
 go back to the walker.
 
 receiver.npz: `python3 receiving.py table [WORKERS] [PART PARTS] [OUT]` (the envelope: forward kinematics of SAMPLES
@@ -371,6 +372,8 @@ JUMP_RAD, JUMP_S = 0.4, 0.5      # rad, s: a new pose differing from the kept on
 KEEP_COST = 0.08                 # a new point replaces the kept one only if it costs this much less
 FAR_X = 0.55                     # m: a point farther ahead of the pelvis costs FAR_COST per m more (balance)
 FAR_COST, SIDE_COST = 2.0, 0.5   # per m: and one off the body's middle (the glove side 0.25 m) costs this much
+KNOTS = False                    # glove moves along the pocket's straight way (Receiver._knots): off (batch 5: the
+                                 # glove's fingers hit the torso on the way, FALCON's quick throws 97 -> 92 %)
 TRIES = 8                        # points checked by forward kinematics per plan at most
 BLEND_RAD = 0.35                 # rad: a point's voxels blended when their joints agree within this
 POCKET_READY = (0.30, 0.20, 0.10)   # m: the receiver's preferred pocket in the pelvis's frame (ahead, left, up)
@@ -389,7 +392,9 @@ COM_HELD = ((-0.03, 0.045), 0.06)   # m: on held legs, a pose's centre of mass a
                                  # the legs were taken (com0: balanced) within these (a pose leaning the waist back
                                  # tipped the robot over backwards)
 COM_CROUCH = ((0.0, 0.10), 0.06)   # m: and in the crouch (its centre 0.02-0.10 ahead of the stand's with the glove out:
-                                 # 1 fall in 30 held reaches)
+                                 # 1 fall in 30 held reaches) of CROUCH_C0
+CROUCH_C0 = (0.012, 0.0)         # m: FALCON's standing centre of mass as its legs are taken (the crouch's legs are the
+                                 # same from any stance; the runner's stand leans 0.25 rad forward: its centre 0.074)
 TILT_ABORT = math.radians(10.0)  # rad: planted legs pitching more than this from their stance's (as it came in force)
                                  # in spite of the balance go back to the walker (it steps)
 SETTLE_STEPS = 5                 # control steps after a held stance comes in force its tilt is taken
@@ -408,6 +413,9 @@ ALIGN_LATE_S = 0.9               # s: no turn or step this near the ball's arriv
                                  # glove tracked a moving body)
 STANCE_LATE_S = 1.0              # s: a lower stance taken only this long or more before the ball (lowered late, the
                                  # runner's pelvis still moved as the ball came)
+RUNNER_PLANT = True              # the runner v2's legs held too once it stands still, as FALCON's (on its walker the
+                                 # body swayed as the arm reached: the ball hit the body, not the glove)
+RUNNER_TURN_WALKER = True        # a runner that must turn to face the throw receives on its walker
 FOOT_DOWN_Z, PLANT_WAIT_S = 0.04, 0.6   # m, s: the legs are taken only with both feet's sites this low (standing:
                                  # 0.035) and the pelvis about still; not so within this long, it receives on the walker
 # after the catch
@@ -680,12 +688,12 @@ class Receiver:
         arb = team.arbs[i]
         self.legs = legs or ("runner" if team.control[i][1] is not None else "falcon")
         self.set_height = set_height
+        self.plant = (self.legs == "falcon" or RUNNER_PLANT) if plant is None else plant
         if stances is None:
-            stances = ("stand", "low") if self.legs == "runner" and set_height is not None else \
-                ("stand",) if self.legs == "runner" else ("stand", "crouch")
+            stances = ("stand", "crouch") if self.plant or self.legs == "falcon" else \
+                ("stand", "low") if set_height is not None else ("stand",)
         T = table_data()
         self.stance_ix = {s: T.stances.index(s) for s in stances}
-        self.plant = self.legs == "falcon" if plant is None else plant
         self.stance, self.k_stance = "stand", k           # the stance in force (or being taken: in force from k_stance)
         self.held = None                                  # the legs held: {legs: the walker's when taken, tau0: their
                                                           # torques then, tau: the torques in force}
@@ -727,7 +735,7 @@ class Receiver:
             return 0.0
         if s == "low":
             return LOW_S
-        return CROUCH_S + (LOW_S if self.legs == "runner" and self.stance == "stand" else 0.0)
+        return CROUCH_S + (LOW_S if self.legs == "runner" and self.held is None and self.stance == "stand" else 0.0)
 
     # ------------------------------------------------------------------ each control step
     def step(self, k: int, ball=None, track=None, holding: bool = False) -> dict | None:
@@ -741,6 +749,9 @@ class Receiver:
             tr = np.asarray(track, float) if track is not None else predict(*ball)
             if tr.shape[1] < 5:
                 tr = np.c_[tr, np.zeros(len(tr))]
+        if self.legs == "runner":                         # the runner's legs held only once it faces the throw
+            walk = self._align(k, tr)
+            return self._with_walk(self._step(k, tr, holding), walk)
         return self._with_walk(self._step(k, tr, holding), self._align(k, tr))
 
     def _step(self, k: int, tr, holding: bool) -> dict | None:
@@ -788,8 +799,9 @@ class Receiver:
                 return self._stand_up(k)
             self._phase("back", k)
             return self._back(k)
-        if tr is None or k - self.k_last < REPLAN or self.plant and self.held is None:
-            return None                                   # FALCON's arm waits for its legs held (it would step)
+        if tr is None or k - self.k_last < REPLAN or self.plant and self.held is None and self.legs == "falcon":
+            return None                                   # FALCON's arm waits for its legs held (it would step; the
+                                                          # runner's moves as it turns, its legs held once still)
         self.k_last = k
         return self.plan(k, tr)
 
@@ -845,11 +857,19 @@ class Receiver:
             return {"type": "joints", "entity": self.entity, "walk": [0.0, 0.0, 0.0]}
         if not self.aligning and (abs(err) > TURN_ON or abs(side) > SHIFT_ON) and not late:
             self.aligning = True
+            if self.legs == "runner" and self.plant and RUNNER_TURN_WALKER:
+                self._walker()
         if self.aligning and k % 2 == 0:
             vy = float(np.clip(SHIFT_GAIN * side, -SHIFT_RATE, SHIFT_RATE)) if abs(side) >= SHIFT_OFF else 0.0
             wz = float(np.clip(TURN_GAIN * err, -TURN_RATE, TURN_RATE)) if abs(err) >= TURN_OFF else 0.0
             return {"type": "joints", "entity": self.entity, "walk": [0.0, vy, wz]}
         return None
+
+    def _walker(self):
+        """The runner turned: it receives on its walker (held once it has turned, its arm then lagged the ball)."""
+        self.plant = False
+        if self.set_height is not None and self.stance == "stand":
+            self.stance_ix = {s: table_data().stances.index(s) for s in ("stand", "low")}
 
     def _feet_down(self) -> bool:
         """Are both feet on the ground and the pelvis about still (the walker between steps)?"""
@@ -961,11 +981,11 @@ class Receiver:
     def _balanced(self, bp, bq, legs, q17) -> bool:
         """On held legs (planted or crouched): is the centre of mass over the feet with the arm there, within COM_HELD
         (COM_CROUCH) of where it was as the legs were taken? On the walker: yes (it steps)."""
-        if not self.plant and self.stance != "crouch" and (self.goal is None or self.goal["s"] != "crouch"):
+        if self.held is None and self.stance != "crouch" and (self.goal is None or self.goal["s"] != "crouch"):
             return True
         fwd, side = models().balance(bp, bq, np.r_[legs, q17])
-        c0 = self.com0 if self.com0 is not None else (0.5 * sum(COM_FWD), 0.0)
         crouch = np.allclose(legs, STANCES["crouch"], atol=0.2)
+        c0 = CROUCH_C0 if crouch else self.com0 if self.com0 is not None else (0.5 * sum(COM_FWD), 0.0)
         (lo, hi), aside = COM_CROUCH if crouch else COM_HELD
         return lo <= fwd - c0[0] <= hi and abs(side - c0[1]) <= aside
 
@@ -1107,7 +1127,7 @@ class Receiver:
         once the runner is low): the legs' rows (_legs_rows) to send with the arm's now, or None."""
         prev, self.stance, self.k_stance = self.stance, s, k + round(self._delay(s) / DT)
         self.tilt_ref = None
-        if s == "low" or (s == "crouch" and self.legs == "runner" and prev == "stand"):
+        if s == "low" or (s == "crouch" and self.legs == "runner" and prev == "stand" and self.held is None):
             if self.set_height is not None:
                 self.set_height(LOW_H)
             if s == "crouch":
@@ -1132,13 +1152,15 @@ class Receiver:
 
     def _plant_legs(self, k: int) -> dict:
         """FALCON's legs taken where they stand, held at the caps with the stance's static torques (the walker steps
-        away as the arm reaches out: 1-1.4 m; held, 2-4 cm), the arms where they are."""
+        away as the arm reaches out: 1-1.4 m; held, 2-4 cm), the arm's move in force kept."""
         now = self._legs()
         tau = models().stance_torques("stand")
         self.held = {"legs": now.copy(), "tau0": tau, "tau": tau}
         q_now, _ = self._now(k)
         self.com0 = models().balance(*self._base(), np.r_[now, q_now])
-        return self._with_legs(k, self._send(k, q_now[None], np.zeros((1, 17)), hold_rows=0), (now[None], tau[None]))
+        Q, V, k0 = self.rows if self.rows is not None else (q_now[None], np.zeros((1, 17)), k)
+        j = min(max(k - k0, 0), len(Q) - 1)                # the arm's move in force goes on
+        return self._with_legs(k, self._send(k, Q[j:], V[j:], hold_rows=0), (now[None], tau[None]))
 
     def _with_legs(self, k: int, cmd: dict, legs) -> dict:
         """cmd (the upper rows) with the legs' rows as one joints command of all 29 (the shorter part's last row
@@ -1193,7 +1215,7 @@ class Receiver:
         """Rows to q_goal over n steps from the targets in force: along the pocket's straight way when the arm is
         about at rest (_knots), else (moving, or no table way) the quintic in joint space."""
         q_now, v_now = self._now(k)
-        knots = self._knots(k, q_goal) if float(np.max(np.abs(v_now))) < 0.3 else None
+        knots = self._knots(k, q_goal) if KNOTS and float(np.max(np.abs(v_now))) < 0.3 else None
         return path_rows(knots, n) if knots is not None else quintic_rows(q_now, v_now, q_goal, n)
 
     def _rest(self, k: int) -> dict:
@@ -1240,8 +1262,8 @@ def catch_throw(team, i: int, entity: str, k: int, legs: str | None = None, set_
     throw from control step k: a Receiver, whose step(k, ball=(p, v, w) | track=rows, holding=bool) called every
     control step until it is done gives the joints command to send (or None). legs: "runner" or "falcon" (default
     from its control); set_height(h): the runner v2's pelvis height command (h None: its nominal), given to allow the
-    low stance; stances: the stances allowed (default: FALCON stand and crouch, the runner stand and low); plant: the
-    legs held where they stand while it receives (default on FALCON: its walker steps away as the arm reaches);
+    low stance; stances: the stances allowed (default: stand and crouch; the runner on its walker stand and low); plant:
+    the legs held where they stand while it receives (default: on, RUNNER_PLANT; a runner that turns keeps its walker);
     face_from: the thrower's (x, y), faced (its walker turning it) until the ball flies, then the ball's way."""
     return Receiver(team, i, entity, k, legs, set_height, stances, plant, face_from)
 
