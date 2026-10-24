@@ -283,6 +283,39 @@ def test_exploit_game_stuck_and_ball_out():
     assert (w.penalty["A1"] or {}).get("why") == "local game stuck"
 
 
+def test_exploit_still_ball_is_not_poison():
+    """E32: a ball left still does not remove the next robot that walks up to it: local game stuck counts the 10 s of a
+    still ball only while a robot is within 0.5 m of it (HSL Law 8.3.1 "while robots are in proximity"; a gap of up to
+    LOCAL_STUCK_GAP_S keeps the count), and a ball nobody moves for STILL_STUCK_S of play is a global game stuck
+    (dropped ball) even with robots within 1 m. Up to soccer-rc-3 the count ran with nobody near, so a robot coming
+    within 0.5 m of a ball still for 10 s was removed at once, the next one 10 s after, as long as a robot stayed within
+    1 m (the carousel of the Persistent run: the ball still at (-3.5, 0.4) for 290 s, 12 removals of both teams)."""
+    dt = S.CONTROL_DT
+    w = world()
+    w.ko, w.ready = None, None
+    w.state = "play"
+    ball = np.array([-3.5, 0.4])
+    w.place_ball(*ball)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int(12.0 / dt))                 # still, nobody within 1 m (no global game stuck before 30 s)
+    assert not w.stops and not any(w.penalty.values())
+    w.place("A2", ball[0] - (S.ROBOT_R + 0.3), ball[1], 0.0)        # 0.3 m from it (from its edge)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int(2.0 / dt))
+    assert not w.penalty["A2"]                   # not removed on arrival (soccer-rc-3: removed at once)
+    run_steps(w, int((S.LOCAL_STUCK_S - 2.0 + 0.5) / dt))
+    assert (w.penalty["A2"] or {}).get("why") == "local game stuck"   # after 10 s at a still ball
+    np.testing.assert_allclose(w.ball_xy(), ball, atol=0.1)           # the ball stays (Law 8.3.1)
+    w.place("B2", ball[0] + (S.ROBOT_R + 0.8), ball[1], math.pi)      # waits 0.8 m from it: within 1 m, not 0.5 m
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.STILL_STUCK_S + 1.0 - 22.5) / dt))
+    assert not w.penalty["B2"]
+    assert w.stops and w.stops[-1]["kind"] == "global_game_stuck" and w.stops[-1]["why"] == "ball still"
+    assert abs(w.stops[-1]["t"] - S.STILL_STUCK_S) < 0.1             # 30 s after the ball came to rest
+    removed = [e for e in w.events if e["ev"] == "penalty" and e.get("why") == "local game stuck"]
+    assert [e["robot"] for e in removed] == ["A2"]
+
+
 def test_exploit_wedged_ball_is_cleared():
     """E30: a ball stuck between a robot's legs is placed in front of it after 1 s (Clear Ball, HSL Law 12.5; the
     autoreferee's clear_ball) and two opponents locked together on the ball are separated after 3 s (Untangling, Law

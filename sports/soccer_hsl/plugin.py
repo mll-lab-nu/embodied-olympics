@@ -886,10 +886,17 @@ class Soccer:
                                      "(the HSL GameController autoreferee's)",
                         "local_game_stuck": {"ball_moved_at_most_m": S.LOCAL_STUCK_M, "for_s": S.LOCAL_STUCK_S,
                                              "robot_within_m": S.LOCAL_STUCK_NEAR_M,
+                                             "counted": "the for_s are counted only while a robot is within "
+                                                        "robot_within_m of the still ball; nobody there for more than "
+                                                        "%g s and they start again; the ball stays where it is"
+                                                        % S.LOCAL_STUCK_GAP_S,
                                              "then": "the robot nearest the ball (of those within) gets a removal "
                                                      "penalty that does not count towards the increments"},
                         "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
-                                              "then": "dropped ball"},
+                                              "then": "dropped ball",
+                                              "also": "a ball that has not moved %g m in %g s of play, whoever is "
+                                                      "near it (stoppage why: ball still)"
+                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S)},
                         "clear_ball": {"touching_with_centre_within_m_of_trunk": S.ROBOT_R, "for_s": S.CLEAR_BALL_S,
                                        "touch_gap_s": S.TOUCH_DEBOUNCE_S,
                                        "placed_ahead_of_edge_m": S.CLEAR_BALL_M, "penalty": None},

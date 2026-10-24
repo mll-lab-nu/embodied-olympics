@@ -67,7 +67,7 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-3"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-4"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
@@ -100,6 +100,19 @@ PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s;
 # (15 s in soccer-2v2-4..11 for the 5 s swing kick)
 LOCAL_STUCK_S, LOCAL_STUCK_M, GLOBAL_STUCK_S = 10.0, 0.1, 30.0
 LOCAL_STUCK_NEAR_M, GLOBAL_STUCK_NEAR_M = 0.5, 1.0          # from the robot's edge (the autoreferee's distances)
+# world soccer-rc-4 (D5, E32): local game stuck's 10 s are 10 s of a still ball WITH a robot in proximity (Law 8.3.1:
+# "the ball has not moved significantly for 10 s while robots are in proximity to the ball"); with nobody within
+# LOCAL_STUCK_NEAR_M for more than LOCAL_STUCK_GAP_S the count starts again. The autoreferee times the ball's stillness
+# alone: a ball left still for 10 s removed any robot the moment it came within 0.5 m, and the next one 10 s later
+# (ADHOC-20261024T024609-b75bfe: all three of a team at once, an empty-net goal; a Persistent run: 12 removals of both
+# teams in turn at one ball over 290 s)
+LOCAL_STUCK_GAP_S = 1.0
+# ... and a ball that has not moved LOCAL_STUCK_M in STILL_STUCK_S of play is a global game stuck (dropped ball) whoever is
+# near it (our reading of Law 8.3 "play has stalled and intervention is required"; HL 2025 Law 8, virtual competition:
+# a dropped ball when "the ball has moved less than 5 centimeters in the last 2 minutes of play"): without it robots
+# waiting 0.5-1 m from a ball that nobody plays stop both the local and the global count (a stall of 357 s in the
+# screening) and the carousel at one ball is at most two removals long
+STILL_STUCK_S = GLOBAL_STUCK_S
 ROBOT_R = 0.20                              # the autoreferee's PlayerPose radius: a robot's approximate radius at ground
                                             # level standing upright (ESTIMATE for the T1: the circle round its standing
                                             # footprint, feet 0.22 m long, outer edges about 0.32 m apart)
@@ -579,7 +592,9 @@ class World:
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
         self.stuck_anchor = None
-        self.stuck_k = 0
+        self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
+        self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
+        self.still_anchor, self.still_k = None, 0        # the ball still in play, whoever is near (STILL_STUCK_S)
         self.global_k = 0
         self.clear_k = {r: None for r in ROBOTS}         # step since the ball is stuck between a robot's legs
         self.tangle = {}                                 # (A robot, B robot) -> locked together since (Law 12.8)
@@ -656,6 +671,7 @@ class World:
         mark): the delayed reset. A dropped ball and a period's start: the ball on the centre mark now."""
         self.kickoff_index += 1
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
         self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         for r in ROBOTS:
             if self.penalty[r] and not self.penalty[r].get("pso"):
@@ -830,6 +846,7 @@ class World:
         kind = rd["kind"]
         self.event("playing", kind=kind)
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
         self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         if kind == "kickoff":
             self.state = "kickoff"
@@ -1547,9 +1564,13 @@ class World:
         near = [r for r, e in edge.items() if e <= LOCAL_STUCK_NEAR_M]
         if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or \
                 (self.fk is not None and not self.fk["in_play"]):         # no game stuck before a free kick is taken
-            self.stuck_anchor, self.stuck_k = bxy, 0
-        else:
-            self.stuck_k += 1
+            self.stuck_anchor, self.stuck_k, self.stuck_away_k = bxy, 0, 0
+        else:                                             # 10 s of a still ball while robots are in proximity
+            self.stuck_away_k = 0 if near else self.stuck_away_k + 1
+            if self.stuck_away_k * CONTROL_DT > LOCAL_STUCK_GAP_S:
+                self.stuck_k = 0                          # nobody near it: the 10 s start again
+            elif near:
+                self.stuck_k += 1
         if BOARDS and self.state == "play" and self.stuck_k * CONTROL_DT > BOARD_STUCK_S and self._at_board(bxy):
             self._replace_ball(bxy)                       # instead of kick-ins, goal kicks and corners
             bxy = self.ball_xy()
@@ -1561,6 +1582,13 @@ class World:
         self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
             return self._stop("global_game_stuck", "dropped")
+        if self.still_anchor is None or np.hypot(*(bxy - self.still_anchor)) > LOCAL_STUCK_M or \
+                self.state != "play" or (self.fk is not None and not self.fk["in_play"]):
+            self.still_anchor, self.still_k = bxy, 0
+        else:
+            self.still_k += 1
+        if self.still_k * CONTROL_DT > STILL_STUCK_S:  # nobody plays a still ball (STILL_STUCK_S): dropped ball
+            return self._stop("global_game_stuck", "dropped", why="ball still")
         self._period_end()
 
     def _clear_ball(self, bxy):
@@ -1733,6 +1761,7 @@ class World:
         self.last_touch = None
         self.pk = None
         self.stuck_anchor, self.stuck_k, self.global_k = np.asarray(spot, float), 0, 0
+        self.still_anchor = None
         self.fk = dict(team=team, kind=kind, k0=self.k, spot=np.asarray(spot, float), in_play=False, kicker=None,
                        other=False, indirect=kind == "kick_in")
         self.restarts[team][kind] += 1
