@@ -53,7 +53,7 @@
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5af7c59fc90244609b77d34d2b0a812b63ac663bd0b5219a3b37eb10ad2f3dab",
+   "digest": "sha256:0e4d6a7a388459312a0591c8b2a77b57c81dec5eab7a80a68e399c3b763aff91",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8f9fada97935da9fb95c8e9b4d63246d118561e9c66e6ebbff3ebfd7f0052589",
+   "source": "sha256:ef4dab615cfdb1be4c8bee774233a64c318f1561f88cd52cdc6bfb28f83bf027",
    "stale": null
   },
   "resolver": "framework.task.lock",
