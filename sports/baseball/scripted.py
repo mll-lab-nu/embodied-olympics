@@ -238,6 +238,9 @@ class Team:
             self.recv = {}                             # role -> [its catch of our throw (receiving.Receiver), the
                                                        # step it ends by if the ball has not left the hand]
             self.k_free = None                         # the step the ball left the hand (None: held)
+            self.settling = {}                         # role -> settle's state ("move", "stop": a ball at rest
+                                                       # brought into its scoop's reach)
+            self.scooped = {}                          # role -> the control step its scoop was sent
             if self.OPEN:                              # its own reaches end with the play (the world's: match.reset);
                 self.reach.jobs.clear()                # one left on moved a placed pitcher's arms: it fell
         if self.OPEN:
@@ -491,7 +494,7 @@ class Team:
         fallen = {r for r in FIELD_ROLES if W.fallen(R_OF[r])}
         br = self.batter_runner()                            # the batter-runner short of first: (rid, slot) or None
         for r in fallen:                                     # its commands lost: sent afresh once it is stood up
-            for d in (self.moves, self.sent, self.busy, self.down):
+            for d in (self.moves, self.sent, self.busy, self.down, self.settling, self.scooped):
                 d.pop(r, None)
         if holder is None:
             if self.thrown:                                  # our throw on its way: the coverer's glove to it
@@ -517,6 +520,13 @@ class Team:
             elif self.cover is not None:
                 self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)
             if chaser is None or chaser in busy and chaser not in self.down:
+                return
+            k_scoop = self.scooped.get(chaser)
+            if k_scoop is not None and self.crouched(chaser) and m.k >= self.busy.get(chaser, 0) and \
+                    (m.k - k_scoop) * DT > geo["scoop_s"] + SCOOP_GIVEUP_S:
+                for d in (self.scooped, self.down, self.settling):   # its scoop missed (the glove short of the
+                    d.pop(chaser, None)                              # ball): up, for another try
+                self.act_for(chaser, {"type": "stand", "entity": chaser}, STAND_BUSY)
                 return
             reach = self.scoop_reach(chaser)                 # the ball comes by within its reach: the head down on
             low_track = [(t, x, y) for t, x, y, z, _ in track if z <= geo["radius"] + 0.03]   # its way, kept there
@@ -557,6 +567,11 @@ class Team:
             t, (x, y, z), low = plans[chaser]
             face, head_on, v = None, False, bv
             rolling = math.hypot(v[0], v[1]) > SLOW_BALL
+            if low and not rolling and math.dist(self.scoop_reach(chaser), (x, y)) < (
+                    SETTLE_OUT if chaser in self.settling else SETTLE_NEAR):
+                self.settle(chaser, (x, y))                  # a ball at rest by it: brought into its scoop's reach
+                return
+            self.settling.pop(chaser, None)
             if self.approach is not None and math.dist(self.approach[0], (x, y)) < APPROACH_KEEP and (
                     rolling or not self.approach[2]):
                 face, head_on = self.approach[1:]            # the same ball's point: the same way in (a head-on
@@ -599,8 +614,9 @@ class Team:
         if role in busy:
             return                                           # scooping, standing up, throwing
         if self.crouched(role):
-            self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)   # up first, the ball held
-            return
+            self.sent.pop(role, None)                    # (sent again while it is down: one refused in its catch's
+            self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)   # step left it crouched) up first,
+            return                                                              # the ball held
         if br is None:                                       # no force at first: the ball into the infield
             if not F.infield(*pos[role]) and not F.near_home(*pos[role]):
                 self.move(role, (F.PITCH, 0.0), None)
@@ -937,10 +953,51 @@ class Team:
         i = R_OF[role]
         if not fielding.crouched(float(self.m.W.data.qpos[self.m.W.team.rigs[i].fqadr + 2])):
             self.stop(role)                              # (crouched already: the scoop's reach only, legs kept)
+        self.settling.pop(role, None)
+        self.scooped[role] = self.m.k
         self.to_bag = True
         self.act_for(role, {"type": "scoop", "entity": role, "x": float(xy[0]), "y": float(xy[1])},
                      self.geo["scoop_s"])
         self.runner_height(role)
+
+    def settle(self, role, ball):
+        """A ball at rest about role's scoop's reach (SETTLE_NEAR): the ball brought to the reach's middle by a turn
+        in place (the navigator's, as a holder turns to throw) once it is the reach's distance away (within
+        SETTLE_RING), else by a short move to the spot facing that way (no move restarted for less than SETTLE_TOL:
+        each restarts the walk; the runner's small moves and stops sway 0.1-0.3 m/s, its heading drifts: a chaser
+        left to settle at a fixed spot circled the ball for seconds); within IN_REACH: stopped, about still
+        (SETTLE_STILL), lowered (v2: prep), then the scoop at the ball; down with it out of reach: up first."""
+        W = self.m.W
+        i = R_OF[role]
+        if self.low(role, lambda z: z < LOW_Z):              # down, the ball out of its scoop's reach: up first
+            self.settling.pop(role, None)
+            self.act_for(role, {"type": "stand", "entity": role}, STAND_BUSY)
+            return
+        if W.team.arbs[i].owner["legs"] != "walk":           # its legs not the walker's (being handed back): waits
+            return
+        (x, y), h = W.team.pos(i), W.team.heading(i)
+        f0, l0 = self.geo["scoop_reach"]
+        face = math.atan2(ball[1] - y, ball[0] - x) - math.atan2(l0, f0)   # the ball at the reach's bearing
+        if math.dist(self.scoop_reach(role), ball) <= IN_REACH:
+            if self.settling.get(role) != "stop":
+                self.stop(role)
+                self.settling[role] = "stop"
+            if math.hypot(*W.team.vel(i)) < SETTLE_STILL[0] and abs(W.team.turn_rate(i)) < SETTLE_STILL[1]:
+                if self.stagger(role):
+                    self.act_for(role, *self.prep(role))     # lowered (v2) first
+                else:
+                    self.scoop(role, ball)
+                    self.down[role] = tuple(ball)
+            return
+        if self.settling.get(role) == "stop":
+            self.moves.pop(role, None)                       # stopped: a move afresh
+        self.settling[role] = "move"
+        if abs(math.dist((x, y), ball) - math.hypot(f0, l0)) <= SETTLE_RING:
+            self.move(role, (x, y), face, (TURN_POS_TOL, SETTLE_TOL[1]), hold_face=True)   # turned in place
+        else:
+            spot = (ball[0] - f0 * math.cos(face) + l0 * math.sin(face), ball[1] - f0 * math.sin(face) -
+                    l0 * math.cos(face))
+            self.move(role, spot, face, SETTLE_TOL, hold_face=True)
 
     def stop(self, role):
         """role's walk stopped where it is, now: a move would wait for a motion under way to end (skills move: a
@@ -1087,6 +1144,13 @@ CATCHER_WAIT = 0.1                              # s: the catcher left to its cat
 FIRST_TAKEN = 1.2                               # m: a runner this near the coverer's spot on first is still there
 RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
                                                 # the coverer steps off the bag
+SETTLE_NEAR, SETTLE_OUT = 0.6, 1.0              # m: a ball at rest this near the middle of a chaser's scoop's reach is
+                                                # brought into it (settle), until it is this far
+SETTLE_RING = 0.08                              # m: the ball this near the reach's distance from the pelvis: a turn
+SETTLE_TOL = (0.1, 0.15)                        # m, rad: settle's move sent again for a change this large
+SETTLE_STILL = (0.15, 0.3)                      # m/s, rad/s: stopped this slow and turning, it scoops
+SCOOP_GIVEUP_S = 1.0                            # s: crouched this long past its scoop's time, the ball not in the
+                                                # glove, it stands up for another try
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only
 
 
