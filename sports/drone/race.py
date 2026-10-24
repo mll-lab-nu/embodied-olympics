@@ -262,8 +262,9 @@ def course(seed, level):
     """The seeded circuit: N gates on a perturbed ellipse round the hall's centre, counter-clockwise, gate 1 at the
     bottom facing +x. Rejection-sampled until the lap is >= 250 m / LAPS, the gates are >= 7 m apart, each gate faces
     the next one, the start is clear and everything is inside the hall."""
-    if type(seed) is not int or not 0 <= seed < 2**32 or type(level) is not int or level not in LEVELS:
-        raise ValueError("seed must be uint32; level must be 1, 2 or 3")
+    if type(seed) is not int or not 0 <= seed < 2**64 or type(level) is not int or level not in LEVELS:
+        raise ValueError("seed must be an integer in [0, 2**64) (a hidden-seed match plays the core's world seed, "
+                         "core/seeds.py world_seed); level must be 1, 2 or 3")
     rng = np.random.Generator(np.random.PCG64(seed))
     cfg = LEVELS[level]
     n = cfg["count"]

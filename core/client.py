@@ -21,6 +21,17 @@ A built-in player is an object made by factory(spec, seat, seed) with
 Acts (core 0.3.0): Seat.call("act", body) adds a request_id (core/acts.py) and, when the connection drops before the
 reply, sends the act again with the same id (the service applies it at most once); Seat.act([act, ...]) sends a batch
 (one act per entity of the seat, all taking effect at the same control step).
+
+Act timing (core 0.4.5). In real time the reply to an act comes once the act has taken effect: at the control-step
+boundary e = r + D + L after its receipt step r (/spec action), i.e. after up to D + L + 1 control steps, at most
+(D + L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most once every
+D + L + 1 control steps (e.g. D = 3: every 4th step), and one that also waits for an image (an observation with
+images returns when its newest frame is delivered, after the camera latency) less often still. To act at every control
+step, send acts without waiting for their replies, up to /spec action.in_flight_per_robot per robot:
+Seat.act(cmd, wait=False) returns at once a concurrent.futures.Future of the reply (its request_id as .request_id);
+the act is sent from the Seat's own sender threads, with the same request id and resend rule as a blocking act, so it
+still takes effect at most once. The effect step and the information delay are the same either way (e = r + D + L);
+only the loop's rate changes. `status` returns the seat's state at once (no image).
 """
 from __future__ import annotations
 
@@ -30,6 +41,7 @@ import importlib
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -255,17 +267,48 @@ class Seat:
     twice: it returns {"error", "http_status": -1}, and the loop goes on as after a refused call."""
     MIN_GAP_S = 0.06
     NOT_REPEATED = ("say",)
+    MAX_SENDERS = 64                     # wait=False: at most this many sender threads per Seat
 
     def __init__(self, base: str, seat: str, timeout: float = 600, ident: "Ident | None" = None):
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
         self.ident = ident or Ident("client")    # D3: the act's program (headers; core/deploys.py)
+        self._pace = threading.Lock()            # MIN_GAP_S between this Seat's calls, from any thread
+        self._pool = None                        # wait=False: the sender threads (made at the first such act)
 
-    def act(self, action, request_id: str | None = None) -> dict:
-        """One act (a dict) or a batch (a list of acts, each naming its entity); the reply as call() returns it."""
+    def act(self, action, request_id: str | None = None, wait: bool = True):
+        """One act (a dict) or a batch (a list of acts, each naming its entity). wait=True: the reply as call()
+        returns it, once the act took effect. wait=False (core 0.4.5): a concurrent.futures.Future of that reply,
+        returned at once (.request_id: the act's id); see the module text, Act timing."""
         body = {"acts": list(action)} if isinstance(action, list) else dict(action)
-        if request_id is not None:
-            body["request_id"] = request_id
-        return self.call("act", body)
+        body["request_id"] = request_id if request_id is not None else new_request_id()
+        if wait:
+            return self.call("act", body)
+        fut = self.senders().submit(self.call, "act", body)
+        fut.request_id = body["request_id"]
+        return fut
+
+    def senders(self):
+        """The sender threads of wait=False acts (made once): as many as the seat may have open requests (/spec
+        request_limits.open_requests, less one for the caller's own calls), and MIN_GAP_S lowered to the seat's
+        request rate (1 / request_limits.rate_per_s) when that is faster."""
+        if self._pool is None:
+            from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+            lim = {}
+            try:
+                lim = self.call("spec").get("request_limits") or {}
+            except (OSError, ValueError):
+                pass
+            n = max(1, min(self.MAX_SENDERS, int(lim.get("open_requests") or 5) - 1))
+            if lim.get("rate_per_s"):
+                self.MIN_GAP_S = min(self.MIN_GAP_S, 1.0 / float(lim["rate_per_s"]))
+            self._pool = ThreadPoolExecutor(n, thread_name_prefix=f"ro-act-{self.seat}")
+        return self._pool
+
+    def close(self):
+        """Wait for the wait=False acts still under way and stop the sender threads."""
+        if self._pool is not None:
+            self._pool.shutdown(wait=True)
+            self._pool = None
 
     def session(self, deadline_s: float | None = None) -> dict:
         """POST /session until the match has opened (the start barrier t0, core/phases.py): the reply with "t0".
@@ -281,8 +324,10 @@ class Seat:
         if ep == "act" and isinstance(body, dict) and "request_id" not in body:
             body = {**body, "request_id": new_request_id()}      # resent with the same id after a dropped reply
         for i in range(tries):
-            time.sleep(max(0.0, self.last + self.MIN_GAP_S - time.monotonic()))
-            self.last = time.monotonic()
+            with self._pace:                 # each call takes the next free slot, MIN_GAP_S after the previous one
+                slot = max(time.monotonic(), self.last + self.MIN_GAP_S)
+                self.last = slot
+            time.sleep(max(0.0, slot - time.monotonic()))
             req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}",
                                          data=None if body is None else json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json",
