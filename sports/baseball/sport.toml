@@ -200,7 +200,9 @@ slowdown = 5                          # the user's option C (2026-10-22): the wo
 start_timeout_s = 1800
 ready_timeout_s = 120                 # each review between half-innings (the user's option C)
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (a swing and a pitch
-                                      # carry their own times)
+                                      # carry their own times); checked 10-23: the world adds no delay of its own
+                                      # (Match.do hands a command to the robot's arbiter at the step it is applied;
+                                      # a later start is the player's own k0 or open)
 replay_timeout_s = 7200               # the fresh-process replay: a 33k-step match of five G1s took 1052 s on a loaded
                                       # box (the default 600 voided it); nine G1s cost about twice that a step
 
@@ -214,11 +216,32 @@ max_units = 4
 max_unit_sim_s = 286.0
 max_sim_s = 1144.0
 
+[safe_action]                         # eo-taskspec/1 action.safe_action: what a side's robots do while its program sends
+                                      # nothing (or after it died), and after the side left; the low level only (the
+                                      # tasks this release generates)
+[safe_action.engineer]
+on_silence = "hold_last"              # the OpenArbiter keeps the last command in force (lowcmd.py: a joints or plan
+                                      # command's last row stays the target, a walk velocity is held until replaced, a
+                                      # walk_plan stands after its last row or at its goal); each pitch's placing
+                                      # (Match.reset, World.stand_ready) puts every robot back with no command in force
+on_exit = "stop"                      # no Match.retire: a side that leaves ends the match, no robot plays on (so no
+                                      # Match.failsafe)
+text = "If your program sends nothing (or dies), each of your robots keeps the last command in force: joint targets stay at their last row (with their gains and feed-forward torques), a walk goes on at its velocity, a walk_plan ends standing after its last row or at its goal; a runner sent off with a walk keeps walking until the umpire calls time. Before every pitch the platform places all robots again (the runners on their bases, the batter in the box with the bat, the pitcher on the rubber with the ball, the catcher in its box, the fielders at their stations) with no command in force: the batter's, the pitcher's and the catcher's legs held at their stance, the others standing on the walking policy, every waist and arm held at the ready pose. So a silent batter takes every pitch, a silent pitcher is charged a ball by the pitch timer (15 s, 18 s with a runner on base), a fallen robot is stood up 3 s later where it lies, and each half-inning still ends at 3 outs, the 4th run or its time limit. When your side resigns the match ends."
+
 [observation]
 fields = ["game", "robots", "stations"]
 renderer = "mujoco"
 frame_budget_ms = 1500                # up to 5 head tiles (320 x 240), the broadcast (960 x 540) and the centre field (640 x 360) of nine G1s on the CPU (OSMesa: 373 ms the fielding side, 156 ms the batting side with one robot, measured 2026-10-21)
 columns = 3
+latency_steps = 9                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 9, a later one is a render miss), one value for all cameras: a seat's head
+                                      # cameras and venue cameras are drawn in one job from the state at the request
+                                      # (Match.cameras, core Views.camera_job), so every image is equally old. Measured
+                                      # in the image (OSMesa, --cpus 4, host-2 at load ~11, 30 drawings a side, 10-23):
+                                      # the fielding side's 7 tiles p50 317, p99 355 ms; the batting side's 3 tiles
+                                      # (batter, broadcast, centre field) p50 157, p99 206 ms; at slowdown 5 a control
+                                      # step is 50 ms of wall time, so an image delivered as drawn is 8 (fielding) / 5
+                                      # (batting) steps old at p99: L = 8 + 1 = 9 (recalibrate live on a reserved pool)
 cameras = "every player sees the head camera of each of its G1s on the field (320 x 240, 80 degrees, looking 0.3 rad down; a G1 has no neck, so a head camera turns only with the trunk) and two fixed venue cameras, the same for both sides, kept for these reasons (the user's decision 2026-10-22): the batter's head camera faces the plate across its box and cannot follow the pitch from the release (the pitcher stands 90 degrees to its side; turning the trunk to look would break the stance it swings from), so the centre-field camera (640 x 360, behind the pitcher, as on TV) shows the pitch from the release to the plate; the broadcast camera (960 x 540, behind the backstop) shows the whole diamond, the runners and the fielders' plays at once, which no robot's head camera covers (a fielder sees only ahead of it)"
 
 [spec]                                # the rule constants: /spec shows them

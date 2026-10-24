@@ -240,7 +240,7 @@ def video(level: int, out: str, seed: int = 1, seconds: float = 400.0, keep: flo
     full = str(Path(out).with_suffix(".full.mp4"))
     writer = imageio.get_writer(full, fps=fps, codec="libx264", quality=8, macro_block_size=4,
                                 ffmpeg_params=["-pix_fmt", "yuv420p"])
-    n_frames, marks, last = 0, [], None
+    n_frames, marks, last, held = 0, [], None, None
     name = {1: "L1 (peer)", 2: "L2 (peer)", 3: "L3 (peer)", 4: "L4 (BOSS)"}[level]
     while m.k * m.dt < seconds and m.phase().state != "finished":
         if m.review:
@@ -263,17 +263,22 @@ def video(level: int, out: str, seed: int = 1, seconds: float = 400.0, keep: flo
         if m.k % every == 0:
             mine = m.on_field("A")
             head = "catcher" if "catcher" in mine else m.entity_of(m.batter_slot()) if m.batter_slot() is not None \
-                else next(iter(mine))
-            cams = [c for c in m.cameras("A") if c["name"] in ("broadcast", head)]
-            cams = [{**c, "width": 720, "height": 540} if c["name"] != "broadcast" else c for c in cams]
-            img = cam.draw(m.render_state(), sorted(cams, key=lambda c: c["name"] != "broadcast"), 2)
+                else next(iter(mine), None)
+            cams = {c["name"]: c for c in m.cameras("A")}
+            if head is not None:
+                held, label = {**cams[head], "width": 720, "height": 540}, f"the reference's {head}: head camera"
+            else:   # side A bats with no robot on the field (an out with the bases empty, a half-inning's end, until
+                    # the next pitch's placing): the last head camera's view held (the centre-field camera if none)
+                held = held or {**cams["centrefield"], "width": 720, "height": 540}
+                label = f"held: {held['name']} camera (no robot of the reference on the field)"
+            img = cam.draw(m.render_state(), [cams["broadcast"], held], 2)
             fr = Image.open(io.BytesIO(img["png"])).convert("RGB")
             dr = ImageDraw.Draw(fr)
             g = m.game_view("A")
             dr.text((8, 6), f"official opponent {name} vs the reference (side A) | inning {g['inning']} {g['half']} "
                             f"| runs reference {g['runs']['you']} - {g['runs']['opponent']} {name[:2]} | "
                             f"{g['balls']}-{g['strikes']}, {g['outs']} out | {g['stage']}", fill=(255, 255, 0))
-            dr.text((968, 6), f"the reference's {head}: head camera", fill=(255, 255, 0))
+            dr.text((968, 6), label, fill=(255, 255, 0))
             writer.append_data(np.asarray(fr))
             n_frames += 1
     writer.close()

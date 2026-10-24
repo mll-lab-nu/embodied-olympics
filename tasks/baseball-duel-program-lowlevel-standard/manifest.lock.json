@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:65f5649029aab2ec60f70a5a6c99f81cc1f08fbb6414316cc922be70af8c4e0a",
+   "digest": "sha256:22c0559414652a2e3b5e65181902a59d1ba08fde98468cc37b724d8fe49eab16",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-5+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2922097c226dc0f7cd9655998e2d45a8aeb874759c03de89ddd978d2d34c1688",
+   "digest": "sha256:48f12782c779b7c42ff87c0b693f81ed450b756b50a8e020c831ad0c444d5c58",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "baseball-toolkit@baseball-g1-5+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:7f95348ffdb4d3246e6aa597b0d3391e0b610b67052ba2ba02623cc74d08d209",
+   "digest": "sha256:fa82675a27af41e3727788c171ad0d76604424f71a775e8b5dda0be564eebb0d",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-5+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:838671c216eac9406fc43bde102afa44ca6abe673957d2611f2731b7e0e863e1",
+   "digest": "sha256:0b5b5655d0a0b5fc09b790d4078b43bf5658e9ac1a1ae1714f8d5357cb5ced51",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-5+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0c65ac31e38dbccd65b922cfc3b300b4c63c81ec76631cc6157b42eeb24107ae",
+  "digest": "sha256:350d267f5e014e9e8d95b315f40cc5cd83eb754c8f815370631daeec8aa2326b",
   "path": "instruction.md"
  },
  "private": {},
@@ -74,22 +74,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "sensors.cameras[b1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[broadcast].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[centrefield].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -120,7 +104,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:e1d545d2b47ea99f8b61eaa69a9642a95b6d96849384917268facd748390847a",
+   "source": "sha256:03ed55b69bdbf6f1921bbd8f3ded9cfc185286b1c204720250a1444bfe7529b6",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -129,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:34fb8e47c9e9d7f7d3adfd23791d69b6b425ce14ee53d161190461d030c2af7d",
+  "digest": "sha256:f453ce5a70214d356e6e59a6fb0b1057a159c769775e99f1046d6a09724f3dfe",
   "path": "taskspec.json"
  }
 }
