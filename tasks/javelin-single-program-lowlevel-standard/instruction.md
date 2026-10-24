@@ -14,8 +14,8 @@ The winner: the better best mark wins; if equal, the second best mark, then the 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`handback`, `plan`, `stance`, `walk`). Provided toolkit: the joint interface, your robot's model, thrower model, g1 model, g1 body, g1 declaration, g1 falcon, g1 package, g1 license, g1 meshes, g1 meshes 25k, g1 policy license falcon, g1 policy falcon g1 29dof npz, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
-- Control: control step 10 ms; one action in flight per robot. Exact command formats: `game spec`.
-- What you see: three cameras (`behind`, `side`, `head`), 640×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you 20 control steps (200 ms of game time) after it is taken.
+- Control: control step 10 ms; one action in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.1 s of wall time) after it arrives.
+- What you see: three cameras (`behind`, `side`, `head`), 640×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you 20 control steps (200 ms of game time) after it is taken. An `observe` call returns when its image is delivered (up to 2 s of wall time); `game status` returns your robot's state at once.
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none or the practice partner `npc` (a program of its own, not the official opponent; in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
