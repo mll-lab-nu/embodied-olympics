@@ -299,11 +299,11 @@ digest = "sha256:5ea5649cb550aee61b24439cb34aebee36b39bb57d60a8621a274db8c8877fd
 
 [[tasks]]
 name = "robot-coding-bench/sim3d-duel-program-standard"
-digest = "sha256:613192188c8d48a139783fb117dd5682eacf509a14b39f1d95ee0b8a1505937a"
+digest = "sha256:6376f7c55c6eab8b6aa44137d14944b5b09fd11621f23f6dac00c981981ff955"
 
 [[tasks]]
 name = "robot-coding-bench/sim3d-match-program-standard"
-digest = "sha256:0f8e0b4b9d313570ba04cb3437cdb7f6875522c72065b9780ee72fc0ec309a9e"
+digest = "sha256:841ec0825b600a82fc97069eb2c7b6957bbdf0f6bed42401d2068615df2937f1"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-divb-duel-wallclock-program-standard"
