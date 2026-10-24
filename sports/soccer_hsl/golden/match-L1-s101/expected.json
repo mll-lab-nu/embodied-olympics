@@ -8,20 +8,20 @@
   "winner": "opponent",
   "k": 66568
  },
- "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)",
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-6, recorded with docker on host-1, pids/memory-limited)",
  "re_recorded": {
-  "why": "world soccer-rc-4 (sport revision soccer-rc-5): local game stuck counts its 10 s only while a robot is within 0.5 m of the still ball, and a ball still for 30 s of play is dropped: the local-stuck calls of this match change, 4:0 -> 3:3, L1 on the shoot-out",
+  "why": "world soccer-rc-5 (sport revision soccer-rc-6): the Law 7.6 allowance; no global game stuck in this match, so no time added: the same state, score and k (3:3, L1 on the shoot-out), re-recorded for the revision in the episode header",
   "previous": {
    "expect": {
-    "state_sha": "a039aee46e0d9229077688686997665f31def5af97c1393cbcc60d2f5ff9c885",
+    "state_sha": "c36593afff6b29d50f55c22cf4517010c2efcbb5130592c9e804e95977a0eb97",
     "scores": {
-     "A": 4,
-     "opponent": 0
+     "A": 3,
+     "opponent": 3
     },
-    "winner": "A",
-    "k": 64700
+    "winner": "opponent",
+    "k": 66568
    },
-   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-4, recorded with docker on host-1, pids/memory-limited)"
+   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)"
   }
  }
 }
