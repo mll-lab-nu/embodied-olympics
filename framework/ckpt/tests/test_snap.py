@@ -28,9 +28,10 @@ def seat(tmp: Path):
     (tmp / "home" / ".claude").mkdir(parents=True)
     (tmp / "home" / ".claude" / "session.json").write_text("{}")
     (tmp / "home" / ".claude" / ".credentials.json").write_text("secret")
-    rules = snap.Rules(["/app", "/home/player"], exclude=["/home/player/.claude/.credentials.json"],
-                       markers=["claude", "codex"], home="/home/player", small_max=1 << 20)
-    reader = snap.LocalReader([("/app", str(tmp / "app")), ("/home/player", str(tmp / "home"))], rules)
+    home = "/home/player"                       # the gen-2 seat user's home (a seat path, never a host path)
+    rules = snap.Rules(["/app", home], exclude=[home + "/.claude/.credentials.json"],
+                       markers=["claude", "codex"], home=home, small_max=1 << 20)
+    reader = snap.LocalReader([("/app", str(tmp / "app")), (home, str(tmp / "home"))], rules)
     return rules, reader
 
 
