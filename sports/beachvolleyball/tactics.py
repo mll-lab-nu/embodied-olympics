@@ -116,20 +116,21 @@ class Flight:
 
 
     def block_aim(self, B, v_in, h: int, target, court, rise=0.8, over=False, m_eff=BLOCK_MEFF, normals=None,
-                  v_s=None):
+                  v_s=None, swing=0.0):
         """A block's normal (a still palm of effective mass m_eff) for a ball whose centre meets it at B coming in at
         v_in, defending half h of the court (half length, half width, the net's top, the antennae's y): of the normals
         (BLOCK_ELEV x BLOCK_AZ) whose ball rises at least `rise` and comes down in our half (0.3 m inside its lines,
         0.5 m off the net, not crossing it), the most rise less 0.1 x the distance to target (x, y); else the most
         rise of those it sends over the net (inside the antennae, down in the other half 0.3 m inside its lines); over:
-        those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving).
+        those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving);
+        swing: the palm's speed along each normal on top (m/s: an active block, plan.block_push).
         (n, v_out, "pass" | "return") or None."""
         half_l, half_w, net_top, ant_y = court
         el, az = np.meshgrid(BLOCK_ELEV, BLOCK_AZ)
         N = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()] \
             if normals is None else np.atleast_2d(np.asarray(normals, float))
         v_in = np.asarray(v_in, float)
-        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float))
+        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float)) - swing
         N, un = N[un < 0], un[un < 0]
         V = v_in - ((1 + self.e) * m_eff / (m_eff + self.m) * un)[:, None] * N
         land, top, cross = self.fly(B, V, t_max=5.0)

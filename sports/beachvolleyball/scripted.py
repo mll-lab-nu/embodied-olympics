@@ -103,6 +103,8 @@ DEFEND = 4.0                                           # m off the net: where th
 GIVE = 0.8                                             # m: the partner keeps at least this far from where the hitter
                                                        # stands (two robots after one ball meet arm to arm)
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
+                                                       # (a tech's "rise"; its "swing", m/s: the levels' and the
+                                                       # BOSS's receive an active block, plan.block_push)
 SERVE_TURN = 0.7                                       # rad: the server faces at most this far off the net
 SERVE_AT = 150                                         # control steps from the whistle to a service's rows: as its
                                                        # recipes were rehearsed (servefit.SETTLES), FALCON's stance
@@ -502,7 +504,8 @@ class Team:
         if not walked:                                       # the walk: previewed, its goal moved
             tp, tR, v = W.preview(who, self.rx_walk(who, goal, yaw), int(round(t * P.RATE)))["trunk"]
             braced, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
-            d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (np.r_[stand, tp[2]], braced), near)
+            d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (np.r_[stand, tp[2]], braced), near,
+                             swing=self.tech.get("swing", 0.0))
             b.update(goal=self.rx_aim(stand, goal + (stand - tp[:2]) + (0.0 if d is None else d[:2])), tz=float(tp[2]),
                      tR=tR, v=v, miss=math.dist(stand, tp[:2]))
             self.send(who, self.rx_walk(who, b["goal"], yaw))
@@ -559,7 +562,8 @@ class Team:
         out = []
         for arm, az in arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]:
             got = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], tz,
-                               self.role(nxt) == 3, RISE, az, self.tech.get("iters", BEST_ITERS))
+                               self.role(nxt) == 3, self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
+                               self.tech.get("swing", 0.0))
             if got is None or got[0] < 0.3:
                 continue
             out += [(self.rx_short(i, got[3], got[4], got[0]) + RX_AZ_COST * az, i, arm, az, got) for i in robots]
@@ -588,7 +592,9 @@ class Team:
 
     def rx_rows(self, arms, arm, t, q, fix=False):
         """A block's arm rows from the arms sent now to `arm`'s angles q, t s before the contact (plan.block_rows; too
-        soon for its move, or fix: the late move, plan.block_fix)."""
+        soon for its move, or fix: the late move, plan.block_fix; tech "swing": an active block, plan.block_push)."""
+        if self.tech.get("swing"):
+            return P.block_push(self.m.body, arms, t, arm, q, self.tech["swing"], fix)
         rows = None if fix else P.block_rows(self.m.body, arms, t, arm, q)
         return rows if rows is not None else P.block_fix(self.m.body, arms, t, arm, q)
 
@@ -724,8 +730,9 @@ class Team:
             tp, tR = (np.asarray(x, float) for x in trunk)
             tR, waist = self.braced(tR, waist, n)
             got = P.block_meet(m.body, self.flight, now["arm_targets"], arm, n, (tp, tR), path, h,
-                               (h * SET[0], SET[1]), COURT[:4], RISE, self.tech.get("iters", BEST_ITERS),
-                               np.r_[v[:2], 0.0], self.tech.get("normals"), over)
+                               (h * SET[0], SET[1]), COURT[:4], self.tech.get("rise", RISE),
+                               self.tech.get("iters", BEST_ITERS), np.r_[v[:2], 0.0], self.tech.get("normals"), over,
+                               self.tech.get("swing", 0.0))
             rows = None if got is None else rows_of(got[0], got[1])
             if rows is None:
                 break
