@@ -207,7 +207,7 @@ digest = "sha256:e10b3ed5780503f0e77bc0cc790a74e2c6e46299301c4e3297ff4d8b53a05b9
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
-digest = "sha256:62a237d67656eb1bed41b1b6478de3aca722226f2092ee9981753f3db61b3f03"
+digest = "sha256:3307820234a651f463df1a32b60ef4016ff6d7fbdc610bd52c94c2129b652547"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-lowlevel-standard"
