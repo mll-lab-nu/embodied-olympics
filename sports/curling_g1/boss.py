@@ -4,13 +4,13 @@ Its privileges (sport.toml deviation D11):
   the true ice    it plans on the match's kd (as levels 2 and 3, deviation D8)
   its execution   it reads its own execution scatter's draw before it throws and cancels it (curling.Match._throw: the
                   delivery gets no scatter), so its stones leave as planned, up to the platform skill's accuracy
-  the player      it models the player's replies with the player's documented execution scatter, among the shots
-                  the player has thrown: before each of its throws it reads every command the player has issued in
-                  the match, replayed by the world's delivery without the scatter (curling.Match.player_shots: the
-                  speed and spin each command makes), and answers its candidates only with replies of a spin the
-                  player has used within cfg["speed_margin"] of the speeds it has thrown (all replies before the
-                  player's first stone, or when none is left); with cfg["unseen_weight"] w > 0 the reply's value is
-                  (1 - w) x that + w x the worst among all replies
+  the player      it models the player's replies with the player's documented execution scatter, in the spins the
+                  player uses: before each of its throws it reads every command the player has issued in the match,
+                  replayed by the world's delivery without the scatter (curling.Match.player_spins: the spin each
+                  command makes), and once the player has thrown cfg["min_reads"] stones it answers its candidates
+                  only with replies of a spin the player has used (all replies before that, or when none is left).
+                  Against a player that uses both spins this changes nothing (the reference: 117 of seeds 1-120 the
+                  same score); against one that never turns the other way it guards that side (curling_g1-9)
 The search (plan): builtin_players' model of the laws (model_throw: the FCV1 ice times kd, the collision law, the hog
 line and free guard zone rules; event-driven, about 1 ms a throw, within a few mm of curling.Sheet) and its candidate
 shots (shots: draws, guards, freezes, come-arounds, taps, hits from a tap to a firm takeout, a throw-away; both
@@ -46,15 +46,12 @@ def _reply(st, shots, ctx, n, fgz, kd, cfg, sig):
                for w, sn in B.scatter(best, sig))
 
 
-def thrown(shots, played, margin, least=1):
-    """`shots` [(kind, (speed, angle, spin))] the player could reply with, kept to the ones it has thrown: a spin of
-    `played` [(speed, spin)] (curling.Match.player_shots) within `margin` m/s of its speeds; all when `played` has
-    fewer than `least` throws or nothing is kept."""
-    if len(played) < max(1, least):
+def thrown(shots, spins, least=1):
+    """`shots` [(kind, (speed, angle, spin))] the player could reply with, kept to the spins it has thrown (`spins`:
+    curling.Match.player_spins); all when it has thrown fewer than `least` stones or nothing is kept."""
+    if len(spins) < max(1, least):
         return shots
-    spins = {sp for _, sp in played}
-    lo, hi = min(v for v, _ in played) - margin, max(v for v, _ in played) + margin
-    kept = [(k, s) for k, s in shots if s[2] in spins and lo <= s[0] <= hi]
+    kept = [(k, s) for k, s in shots if s[2] in set(spins)]
     return kept or shots
 
 
@@ -85,16 +82,12 @@ def plan(sheet: C.Sheet, ctx: dict, fgz: bool, cfg: dict) -> dict:
     best, bv = None, -1e9
     for i in pick:
         _, kind, s, st1 = one[i]
-        every = B.shots(st1, 1, rfgz, rlast, kd, "reply")
-        replies = thrown(every, ctx.get("player_shots") or [], cfg.get("speed_margin", 0.0), cfg.get("min_reads", 1))
-        w = cfg.get("unseen_weight", 0.0) if replies is not every else 0.0
-        need = len(replies) + 2 + (len(every) + 2 if w else 0)
-        if best is not None and need > budget:
+        replies = thrown(B.shots(st1, 1, rfgz, rlast, kd, "reply"), ctx.get("player_spins") or [],
+                         cfg.get("min_reads", 1))
+        if best is not None and len(replies) + 2 > budget:
             break
-        budget -= need
+        budget -= len(replies) + 2
         v = _reply(st1, replies, ctx, k + 1, rfgz, kd, cfg, sig)
-        if w:                                           # the shots it has not thrown count with this weight
-            v = (1.0 - w) * v + w * _reply(st1, every, ctx, k + 1, rfgz, kd, cfg, sig)
         if v > bv + 1e-9:
             best, bv = (kind, s), v
     return {"kind": best[0], "throw": best[1]}

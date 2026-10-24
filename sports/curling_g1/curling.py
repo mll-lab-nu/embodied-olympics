@@ -659,21 +659,21 @@ class Match:
         ctx = {"d": self.score[1] - self.score[0], "end": self.end, "hammer": int(self.hammer == 1), "k": self.k,
                "left_me": self.stones_left(1), "left_opp": 0 if self.forfeit else self.stones_left(0)}
         if self.L.get("reads_commands"):
-            ctx["player_shots"] = self.player_shots()
+            ctx["player_spins"] = self.player_spins()
         return ctx
 
-    def player_shots(self) -> list[tuple[float, str | None]]:
+    def player_spins(self) -> list[str | None]:
         """The BOSS's read of the player's commands (D11; the user 10-22: the commands the player has issued), before
         it plans each throw: every throw command of the player in this match (Match.decisions, all ends) replayed once
-        by the world's delivery without the execution scatter (the release the command makes; never the scatter drawn
-        for it) on the true ice, as (speed m/s, spin: "ccw", "cw" or None); delivery faults are left out. The player's
-        next command is not issued yet when the BOSS throws (turn protocol). Cached per command."""
-        cache = self.__dict__.setdefault("_shot_reads", [])
+        by the world's delivery without the execution scatter (never the scatter drawn for it), and the spin it makes:
+        "ccw", "cw" or None; delivery faults are left out. The player's next command is not issued yet when the BOSS
+        throws (turn protocol). Cached per command."""
+        cache = self.__dict__.setdefault("_spin_reads", [])
         cmds = [d["cmd"] for d in self.decisions if d["type"] == "throw"]
         for cmd in cmds[len(cache):]:
             rel = self.deliver(0, cmd, (0.0, 0.0), None)
-            cache.append(None if rel.get("fault") else (float(rel["speed"]), rel.get("spin")))
-        return [s for s in cache if s is not None]
+            cache.append(False if rel.get("fault") else rel.get("spin"))
+        return [s for s in cache if s is not False]
 
     def opponent_throw(self) -> dict:
         if self.opponent is None:

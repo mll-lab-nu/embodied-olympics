@@ -775,22 +775,22 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
 
 def test_boss_reads_the_players_commands():
     """The BOSS reads the player's issued commands before it plans (curling_g1-9, D11): each command replayed once
-    without the scatter (Match.player_shots: speed and spin), and it answers its candidates only with replies of a
-    spin the player has used near its speeds; levels 1-3 read none."""
+    without the scatter (Match.player_spins), and after min_reads of the player's stones it answers its candidates
+    only with replies of a spin the player has used; levels 1-3 read none."""
     import boss
     import builtin_players as B
     m = C.Match(4, 1.0)
     m.L["seed"], m.hammer = 11, 1                              # the player throws the first stone
-    assert m.context()["player_shots"] == []
+    assert m.context()["player_spins"] == []
     m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4, "spin": "ccw"})
-    shots = m.context()["player_shots"]
-    assert shots == [(2.13, "ccw")], shots                     # the command's release, not the scatter drawn for it
-    assert m.log[-1]["release"]["speed"] != 2.13
+    assert m.context()["player_spins"] == ["ccw"]
     replies = B.shots([(0.0, 38.4, 0)], 1, False, False, 1.0, "reply")
-    kept = boss.thrown(replies, shots, 0.2)
-    assert kept and all(s[2] == "ccw" and abs(s[0] - 2.13) <= 0.2 for _, s in kept)
-    assert boss.thrown(replies, [], 0.2) == replies
-    assert "player_shots" not in C.Match(3, 1.0).context()
+    assert {s[2] for _, s in replies} == {"ccw", "cw"}
+    assert boss.thrown(replies, ["ccw"] * 4, 5) == replies     # fewer than min_reads stones: every reply
+    kept = boss.thrown(replies, ["ccw"] * 5, 5)
+    assert kept and all(s[2] == "ccw" for _, s in kept)
+    assert boss.thrown(replies, ["ccw", "cw"] * 3, 5) == replies
+    assert "player_spins" not in C.Match(3, 1.0).context()
 
 
 def test_scripted_levels_and_the_boss():
