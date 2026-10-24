@@ -122,6 +122,8 @@ COACH_LEVELS["2es"] = dict(COACH_LEVELS["2e"], tackle_aim=0.5)
 COACH_LEVELS["2eg"] = dict(COACH_LEVELS["2e"], engage_all=True)
 COACH_LEVELS["2egs"] = dict(COACH_LEVELS["2e"], engage_all=True, tackle_aim=0.5)
 COACH_LEVELS["3kws"] = dict(COACH_LEVELS["3kw"], tackle_aim=0.5)
+# a reference that decides: carry while the lane is free and the goal far, shoot near the goal or when blocked
+COACH_LEVELS["ref_mix"] = dict(COACH_LEVELS["reference"], mix=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
@@ -390,7 +392,22 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
             ref["_act"] = "press"                        # (Coach limits its time: UNSTICK press_s)
             return go(ball - 0.2 * u, face=face)          # the repulsion stays on (soccer-rc-3)
-    if lv.get("dribble") and role == "striker" and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
+    drib = bool(lv.get("dribble"))
+    if lv.get("mix") and role == "striker":
+        # prototype (tactics study 10-24): carry the ball while the lane to the goal is free and the goal is far; shoot
+        # when near the goal or when an opponent stands in the lane close ahead (a decision, Competitive)
+        gd_ = float(np.hypot(*(goal - ball)))
+        ug = (goal - ball) / max(gd_, 1e-6)
+        blocked = False
+        for o in robots:
+            if o[0] == me[0] or robots[o]["bench"] or robots[o]["fallen"]:
+                continue
+            q = np.asarray(robots[o]["xy"], float) - ball
+            along_, across_ = float(q @ ug), abs(float(q[0] * ug[1] - q[1] * ug[0]))
+            if 0.0 < along_ < lv.get("mix_block_m", 1.5) and across_ < 0.6:
+                blocked = True
+        drib = gd_ > lv.get("mix_shoot_m", 3.0) and not blocked
+    if drib and role == "striker" and not ref.get("kickoff_touch") and ref.get("aim_point") is None:
         # screening (ability-demand test): no kick in open play, the models' dribble: behind the ball on the line to
         # the aim, then walk through it
         if behind > -0.15:
