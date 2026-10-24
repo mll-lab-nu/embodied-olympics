@@ -103,6 +103,55 @@ def test_peers_get_no_truth():
     assert all(S.look(False) is None for _ in range(20))
 
 
+def test_ray_track_follows_a_throw_seen_by_one_camera():
+    """A throw to first seen by the broadcast camera alone (Sight's rays, L2): the ray track on the planned release
+    (0.2 m/s, 0.05 m off per axis) ends nearer the true flight than the plan (across the camera's line of sight
+    within 4 cm), a gross outlier dropped; and a batted ball's from a paired look, no velocity known."""
+    import receiving
+    import world as WD
+    p0, v0, w0 = np.array([14.0, 6.0, 1.3]), np.array([-1.0, -11.0, 2.5]), np.array([-15.0, 5.0, -12.0])
+    true = receiving.predict(p0 + (0.03, -0.05, 0.02), v0 + (0.2, 0.15, -0.2), w0, t_max=1.2, h=0.005)
+    true = true[true[:, 4] == 0]
+    S = scripted.Sight(2, np.random.default_rng(3))
+    rt = scripted.RayTrack(0.0, p0, v0, w0, scripted.THROW_PRIOR)
+    plan = scripted.RayTrack(0.0, p0, v0, w0, scripted.THROW_PRIOR, rays=False)
+    t_end = float(true[-1, 0]) - 0.05
+    looks = np.arange(0.05, t_end, scripted.LOOK * WD.DT)
+    for j, t in enumerate(looks):
+        S.ring = [np.array([np.interp(t, true[:, 0], true[:, c]) for c in (1, 2, 3)])]
+        S.look(False, ground=False)
+        rays = [r for r in S.rays if r[0][0] < 0.0]      # the broadcast camera's alone (behind the backstop)
+        if j == len(looks) // 2 and rays:                # another white spot, 0.6 m off
+            c, d, sg = rays[0]
+            rays = [(c, scripted.BP.unit(S.ring[0] + (0.0, 0.6, 0.3) - c), sg)]
+        rt.add(t, rays)
+    at = np.array([np.interp(t_end, true[:, 0], true[:, c]) for c in (1, 2, 3)])
+    e_ray, e_plan = rt.pos(t_end) - at, plan.pos(t_end) - at
+    los = scripted.BP.unit(at - S.cams[0][0].pos)       # one camera: its depth the prior's (and gravity's) only
+    across = lambda e: float(np.linalg.norm(e - (e @ los) * los))    # noqa: E731
+    assert rt.trusted() and not rt.lost and len(rt.rays) < len(looks), len(rt.rays)
+    assert across(e_ray) < 0.04 < across(e_plan) and np.linalg.norm(e_ray) < 0.8 * np.linalg.norm(e_plan), \
+        (e_ray, e_plan)
+    rows = rt.rows(0.5)
+    assert rows[0, 0] == 0.0 and np.allclose(rows[0, 1:4], rt.pos(0.5))
+    # a batted ball: two cameras near the plate, a paired look its start, no velocity known
+    bat = receiving.predict((0.3, 0.1, 0.9), (14.0, 5.0, 9.0), (0.0, 0.0, 0.0), t_max=2.0, h=0.005)
+    bat = bat[bat[:, 4] == 0]
+    S = scripted.Sight(2, np.random.default_rng(4))
+    bt = None
+    for t in np.arange(0.05, float(bat[-1, 0]) - 0.1, scripted.LOOK * WD.DT):
+        S.ring = [np.array([np.interp(t, bat[:, 0], bat[:, c]) for c in (1, 2, 3)])]
+        S.look(False, ground=False)
+        if bt is None and S.paired is not None:
+            bt = scripted.RayTrack(t, S.paired, np.zeros(3), np.zeros(3), scripted.BAT_PRIOR)
+        if bt is not None:
+            bt.add(t, S.rays)
+    t1 = float(bat[-1, 0]) - 0.1
+    at = np.array([np.interp(t1, bat[:, 0], bat[:, c]) for c in (1, 2, 3)])
+    assert bt is not None and bt.trusted() and np.linalg.norm(bt.pos(t1) - at) < 0.6   # (23 m out: one ray put it
+    #                                                                       on the ground 5-30 m off)
+
+
 def test_peer_commands_go_through_the_players_interface():
     """The peer's commands are the players' (SideLayer refuses a platform reach or an unknown field); its reach is
     its own plans."""

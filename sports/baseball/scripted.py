@@ -199,7 +199,6 @@ class _Own:
 class Team:
     OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Boss): its
                                                 # glove's reach its own (the world's refuses an open-control robot)
-    OWN_FLIGHT = False                          # its quick throw's receiver given the planned flight (receives)
     THROW_SEEN = 0                              # control steps a throw has flown before its receiver is given the
                                                 # ball's state (PeerTeam: its sight's new way)
 
@@ -731,8 +730,16 @@ class Team:
         if not self.receiver(pos[role], qt.release_k):
             self.send(glove(self.cover, (x, y, max(z, fielding.POCKET_STAND[0])), (pos[role][0] - x, pos[role][1] - y,
                                                                                    OPEN_UP * d)))
-        elif self.OWN_FLIGHT and qt.release is not None:  # its receiver follows the throw's flight as planned
-            self.recv[self.cover].append((qt.release_k, receiving.predict(*qt.release)))
+        self.planned(qt)
+
+    def planned(self, qt):
+        """Its quick throw qt given (the release planned: QuickThrow.release); PeerTeam's sight follows it from
+        there."""
+
+    def flight_rows(self):
+        """The loose ball's flight from now as rows (t s from now, x, y, z, hops) for its receivers, or None (then
+        ball(): the platform's team's true state)."""
+        return None
 
     def quick_steps(self):
         """Each control step, every quick throw under way: what it sends now (QuickThrow.step: the throw, its aim at
@@ -857,12 +864,12 @@ class Team:
         """Each control step, every receiver under way (receiver): its command now (Receiver.step: the ball as the
         team knows it once it has left the hand THROW_SEEN steps, the glove holding it). One done, its robot down, or
         the ball still in the thrower's hand RECV_LATE_S past the release ends (its held legs back to the walker);
-        the ball not caught, no throw on its way (field: a chase again). OWN_FLIGHT: a quick throw's receiver given
-        the throw's flight as planned (from its release on) instead."""
+        the ball not caught, no throw on its way (field: a chase again). PeerTeam: its sight's flight from now
+        (flight_rows) instead, once it has one."""
         m, W = self.m, self.m.W
         h = W.hands.holder
         self.k_free = None if h is not None else m.k if self.k_free is None else self.k_free
-        for role, (rc, late, *own) in list(self.recv.items()):
+        for role, (rc, late) in list(self.recv.items()):
             i = R_OF[role]
             held = h == (i, "glove")
             if held and not rc.caught:
@@ -881,11 +888,9 @@ class Team:
                     self.thrown = False
                 continue
             seen = h is None and m.k - self.k_free >= self.THROW_SEEN
-            if own and h is None:                        # the throw's flight as planned, from now
-                k_rel, F_ = own[0]
-                t = (m.k - k_rel) * DT
-                tr = F_[F_[:, 0] >= t] - np.array([t, 0.0, 0.0, 0.0, 0.0])
-                cmd = rc.step(m.k, track=tr if len(tr) > 1 else None, holding=held)
+            rows = self.flight_rows() if h is None else None
+            if rows is not None:
+                cmd = rc.step(m.k, track=rows if len(rows) > 1 else None, holding=held)
             else:
                 cmd = rc.step(m.k, ball=self.ball() if seen else None, holding=held)
             if cmd:
@@ -1434,6 +1439,20 @@ REST_LOOKS, REST_MIN, REST_V = 20, 8, 0.2   # looks, looks, m/s: a ball on the g
                                 # ball moved 6-10 cm and rolled at 0.4-0.7 m/s)
 REST_JUMP = 0.5                 # m: two looks running this far off the mean of those start them afresh (Track.rested)
 PITCH_BOX = ((2.5, BP.Eye.FIRST_X), (-1.2, 1.2), (0.3, 2.2))   # a pitch's first look (clear of the pitcher's hand)
+THROW_PRIOR = (0.06, 0.2)       # m, m/s per axis: its quick throw's planned release (QuickThrow.release) as the ray
+                                # track's prior (the true flights about it, screen/receive.py's quick throws to first:
+                                # 0.01-0.11 m, 0.03-0.48 m/s, rms per axis 0.05 m, 0.17 m/s; the plan alone drifted
+                                # 0.12-0.75 m off by the catch)
+BAT_PRIOR = (0.05, 30.0)        # m, m/s: a batted ball's, from its first paired look in the play (any velocity)
+HOP_PRIOR = (0.10, 1.5)         # m, m/s: after a bounce, the hop's predicted state (receiving.HOP)
+RAY_FLOOR = 0.005               # m: a ray's error across at least this (the spot's own size)
+RAY_GATE = (0.15, 3.7)          # m, sigma: a ray this far across the prediction (both: the ray's error and the
+                                # fit's together; 3.7: 99.9 % of 2-D) is another white spot (OUTLIER_M), not fitted
+RAY_LOST = 3                    # looks running with no ray kept: the ball's way changed (a catch, a deflection)
+RAY_RELIN = (0.05, 0.3)         # m, m/s: a correction this large re-integrates the nominal flight about it
+RAY_TRUST = 1.0                 # m/s: its velocity known this well (the fit's standard error, the worst axis): used
+RAY_T = 3.0                     # s: the nominal flight predicted this far
+BAT_TRUST_S = 0.3               # s: a batted ball's ray track not trusted this long after its start is dropped
 
 
 def camera(c: dict) -> BP.Cam:
@@ -1449,6 +1468,9 @@ class Sight:
         self.cams = [(camera(c), c["width"], c["height"]) for c in (BROADCAST, CENTREFIELD)]
         self.scale, self.rng = SIGHT[level], rng
         self.ring: list = []                    # the ball's true centre over the last LAT + 1 control steps
+        self.rays: list = []                    # the last look's rays: (camera centre, unit direction to the spot,
+        self.paired = None                      # its angular error, rad), the spot's error as the look's; its pair's
+                                                # point (two rays that met), or None
 
     def record(self, p):
         self.ring = (self.ring + [np.asarray(p, float)])[-(LAT + 1):]
@@ -1457,7 +1479,9 @@ class Sight:
         """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet; else one camera's
         ray on the ground if they do not, unless not `ground` (its own throw in the air: a look of it there from one
         camera, on the ground 5-30 m beyond, restarted its way (Track's JUMP) and its receiver found no catch, 0 of 6
-        of round 4's quick throws caught; screen probe of L2 s34's)."""
+        of round 4's quick throws caught; screen probe of L2 s34's). Its rays (rays: each camera's that saw it, the
+        spot's errors as the point's) and its pair's point (paired) for RayTrack."""
+        self.rays, self.paired = [], None
         if not self.ring:
             return None
         p, rng = self.ring[0], self.rng
@@ -1472,12 +1496,16 @@ class Sight:
                 rays.append(None)
                 continue
             rays.append(cam.ray(uv[0] + e[0], uv[1] + e[1]))
+            q = cam.pos + rays[-1] * depth / float(rays[-1] @ cam.fw) + (0.0, 0.0, Z_BIAS) + \
+                (off if gross < OUTLIER else 0.0)                    # the spot's error as a point look's
+            self.rays.append((cam.pos, BP.unit(q - cam.pos), SIGMA_PX * self.scale / cam.f))
         (a, _, _), (b, _, _) = self.cams
         out = None
         if rays[0] is not None and rays[1] is not None:
             q, gap = BP.closest(a.pos, rays[0], b.pos, rays[1])
             if q is not None and gap < (BP.PAIR_FLIGHT if flight else BP.PAIR_M):
                 out = q
+                self.paired = q + (0.0, 0.0, Z_BIAS) + (off if gross < OUTLIER else 0.0)
         if out is None and not flight and ground and rays[0] is not None and rays[0][2] < -1e-6:
             out = a.pos + rays[0] * (BL.RADIUS - a.pos[2]) / rays[0][2]      # one camera: on the ground
         if out is not None:
@@ -1584,6 +1612,139 @@ class Track:
         return p0 + v * dt - np.array([0.0, 0.0, 0.5 * BP.G * dt * dt]), v - np.array([0.0, 0.0, BP.G * dt])
 
 
+class RayTrack:
+    """A ball in flight from its looks' rays (Sight.rays: a camera's centre, the unit direction to the spot, at the
+    look's frame time): its way the nominal flight (receiving.predict from a state at t0: gravity, drag, lift, the
+    turf's hop) moved by a correction, x(t) = N(t) + dp + dv (t - t0), fitted by least squares over every ray since
+    t0 (two constraints across each, weighted by its camera's angular error times the range) and the state's prior
+    (prior: its error per axis, m and m/s); a correction large enough re-integrates the nominal about it (RAY_RELIN).
+    A pair of rays is the paired look's triangulation, each ray with its own weight. A ray RAY_GATE off the fit is
+    dropped (another white spot); RAY_LOST running: the way changed (a catch, a deflection), lost. Past the nominal's
+    landing (a bounce) a new fit from its hop's predicted state (HOP_PRIOR) over the rays since. rays=False: the prior
+    alone (its planned flight)."""
+
+    def __init__(self, t0, p, v, w, prior, rays: bool = True):
+        self.use, self.w, self.lost, self.miss, self.hops = rays, np.asarray(w, float), False, 0, 0
+        self.start(t0, p, v, prior)
+
+    def start(self, t0, p, v, prior):
+        self.t0, self.prior = float(t0), np.repeat(np.asarray(prior, float), 3)
+        self.x_prior = np.r_[np.asarray(p, float), np.asarray(v, float)]
+        self.rays: list = []                    # (t, centre, across 1, across 2, angular error)
+        self.AtA = np.diag(self.prior ** -2.0)
+        self.nominal(self.x_prior)
+
+    def nominal(self, x):
+        self.x_nom, self.d = np.array(x, float), np.zeros(6)
+        N = receiving.predict(x[:3], x[3:], self.w, t_max=RAY_T, h=0.005)
+        N[:, 0] += self.t0
+        N[:, 4] += self.hops
+        self.N = N
+        hop = np.flatnonzero(N[:, 4] > self.hops)
+        self.t_land = float(N[hop[0] - 1, 0]) if len(hop) else math.inf
+
+    def pos(self, t):
+        return self.pos_many(np.array([float(t)]))[0]
+
+    def at(self, t):
+        """(position, velocity) at time t."""
+        e = 0.5 * DT
+        return self.pos(t), (self.pos(t + e) - self.pos(t - e)) / (2 * e)
+
+    def rows(self, t):
+        """Its flight from time t on: rows (t s from t, x, y, z, hops)."""
+        N = self.N[self.N[:, 0] > t]
+        out = np.vstack([np.r_[t, self.pos(t), N[0, 4] if len(N) else self.hops][None], N])
+        out[1:, 1:4] += self.d[:3] + self.d[3:] * (out[1:, :1] - self.t0)
+        out[:, 0] -= t
+        return out
+
+    def add(self, t, rays):
+        """A look's rays at frame time t (none before t0)."""
+        if self.lost or not self.use or t < self.t0 - 1e-9 or not rays:
+            return
+        if t > self.t_land + DT:                # past its landing: the hop's state, a new fit from there
+            hop = np.flatnonzero(self.N[:, 4] > self.hops)
+            j = int(hop[0])
+            if j + 1 < len(self.N):
+                th = float(self.N[j, 0])
+                p, v = self.at(th + 1e-6)[0], (self.pos(float(self.N[j + 1, 0])) - self.pos(th)) / max(
+                    float(self.N[j + 1, 0]) - th, 1e-6)
+                self.hops += 1
+                self.w = np.zeros(3)
+                self.start(th, p, v, HOP_PRIOR)
+        kept = 0
+        for c, d, sig in rays:
+            a = np.cross(d, (0.0, 0.0, 1.0))
+            a = BP.unit(a if np.linalg.norm(a) > 1e-6 else np.cross(d, (1.0, 0.0, 0.0)))
+            ray = (float(t), np.asarray(c, float), a, np.cross(d, a), float(sig))
+            if self.gate(ray):
+                self.rays.append(ray)
+                kept += 1
+        if kept:
+            self.fit()
+        self.miss = 0 if kept else self.miss + 1
+        if self.miss >= RAY_LOST:
+            self.lost = True
+
+    def gate(self, ray) -> bool:
+        """Is the ray within RAY_GATE of the fit's prediction (across it: RAY_GATE[0] m at least, else RAY_GATE[1]
+        times the ray's and the prediction's error together)? Else another white spot."""
+        t, c, a, b, sig = ray
+        q = self.pos(t) - c
+        tau = t - self.t0
+        try:
+            cov = np.linalg.inv(self.AtA)
+        except np.linalg.LinAlgError:
+            return True
+        J = np.array([np.r_[a, tau * a], np.r_[b, tau * b]])
+        S = J @ cov @ J.T + np.eye(2) * max(sig * float(np.linalg.norm(q)), RAY_FLOOR) ** 2
+        r = np.array([q @ a, q @ b])
+        return math.hypot(*r) < RAY_GATE[0] or float(r @ np.linalg.solve(S, r)) < RAY_GATE[1] ** 2
+
+    def fit(self):
+        """The correction over its rays."""
+        R_ = self.rays
+        T = np.array([r[0] for r in R_])
+        C, E1, E2 = (np.array([r[k] for r in R_]) for k in (1, 2, 3))
+        self.solve(T, C, E1, E2, np.array([r[4] for r in R_]))
+
+    def pos_many(self, T):
+        N = self.N
+        Nt = np.stack([np.interp(T, N[:, 0], N[:, c]) for c in (1, 2, 3)], 1)
+        return Nt + self.d[:3] + (T - self.t0)[:, None] * self.d[3:]
+
+    def solve(self, T, C, E1, E2, sig):
+        """The correction (least squares: the rays across, the prior), re-integrating the nominal (RAY_RELIN)."""
+        for _ in range(3):
+            A = [np.diag(1.0 / self.prior)]
+            y = [(self.x_prior - self.x_nom) / self.prior]
+            if len(T):
+                Nt = np.stack([np.interp(T, self.N[:, 0], self.N[:, c]) for c in (1, 2, 3)], 1)
+                S = np.maximum(sig * np.linalg.norm(Nt - C, axis=1), RAY_FLOOR)
+                tau = (T - self.t0)[:, None]
+                for E in (E1, E2):
+                    A.append(np.c_[E, tau * E] / S[:, None])
+                    y.append(-np.einsum("ij,ij->i", E, Nt - C) / S)
+            A, y = np.vstack(A), np.concatenate(y)
+            self.d, *_ = np.linalg.lstsq(A, y, rcond=None)
+            self.AtA = A.T @ A
+            if np.linalg.norm(self.d[:3]) < RAY_RELIN[0] and np.linalg.norm(self.d[3:]) < RAY_RELIN[1]:
+                return
+            self.nominal(self.x_nom + self.d)    # re-integrated about the corrected state, solved again
+        self.d = np.zeros(6)                     # (the last re-integration's: its nominal is the fit)
+
+    def trusted(self) -> bool:
+        """Its velocity known within RAY_TRUST (every axis's standard error), not lost."""
+        if self.lost:
+            return False
+        try:
+            cov = np.linalg.inv(self.AtA)
+        except np.linalg.LinAlgError:
+            return False
+        return bool(np.sqrt(np.max(np.diag(cov)[3:])) <= RAY_TRUST)
+
+
 class SideLayer(lowcmd.PlanLayer):
     """The players' low-level interface for a side: lowcmd.PlanLayer's parse and checks, for the robots that side
     commands now (the open-control schema, joints included)."""
@@ -1607,7 +1768,9 @@ class PeerTeam(Team):
                 high (the ball's lit top), OUTLIER of the looks a white spot taken for the ball. Fitted to the camera
                 reference's looks at pitches (screen/fit_sight.py); after the contact the cameras' geometry only (the
                 reference's own eye, which looks for new white spots, sees a batted ball in 3-47 % of its looks). Its
-                fits of the flight are its own (Track).
+                fits of the flight are its own: Track's of its looks' points; RayTrack's of their rays (a ball in the
+                air seen by one camera: its own quick throw from the release it planned, a batted ball from its first
+                paired look in the play), its receivers' flight (flight_rows) and its fielders' ball.
       referee   the observation's game and its own robots' state; never the other side's robots (a runner where the
                 referee's bases put it, assumed RUNNER_GUESS m/s along its way from the contact).
       commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
@@ -1622,11 +1785,13 @@ class PeerTeam(Team):
     """
     OPEN = True
     THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
-    OWN_FLIGHT = True                           # (its two cameras both see a throw to first seldom, 0-4 looks of
-                                                # it: its receiver found no catch point, 0 of 6 of round 4's quick
-                                                # throws caught; the flight its own program planned instead: 1 of 9
-                                                # held on screen/receive.py's quick throws to first, 9 of 9 on the
-                                                # true ball: it drifts 0.15 m off by the catch)
+    RAYS = True                                 # its ray tracks fit its looks' rays (False: a throw's planned
+                                                # flight alone). Its two cameras both see a throw to first seldom
+                                                # (0-4 paired looks of it) and one camera's look put it on the
+                                                # ground: its receiver found no catch point, 0 of 6 of round 4's
+                                                # quick throws caught; the planned flight alone drifts 0.15 m off
+                                                # by the catch (1 of 9 held on screen/receive.py's quick throws to
+                                                # first, 9 of 9 on the true ball)
 
     def __init__(self, match, side: str, level: int):
         super().__init__(match, side, level)
@@ -1635,6 +1800,9 @@ class PeerTeam(Team):
         self.layer = SideLayer()
         self.track, self.track_key = Track("play"), None
         self.k_play = None                      # the step its play began (the stage turned to play)
+        self.rt, self.rt_kind, self.rt_k0 = None, None, None   # its ray track of the ball in flight (RayTrack):
+                                                # its own quick throw's ("throw", from its planned release at step
+                                                # rt_k0) or the batted ball's ("bat", once per play: "tried")
         self.refused: dict = {}                 # its commands the interface refused (why -> count): none expected
 
     # ------------------------------------------------------------------ each control step
@@ -1646,13 +1814,56 @@ class PeerTeam(Team):
             self.track_key = key
             self.track = Track("pitch" if key[1] else "play")
             self.k_play = m.k if m.stage == "play" else None
-        if m.stage in ("pitch", "play") and m.k % LOOK == 0:   # (its own throw on its way: in the air, no look
-            self.track.add((m.k - LAT) * DT, self.sight.look(m.stage == "pitch", ground=not self.thrown))  # put
-                                                                                        # on the ground)
+            self.rt, self.rt_kind = None, None
+        h = m.W.hands.holder                    # its own robot holding the ball (its robots' state): no flight
+        if h is not None and m.entity_of(h[0]) in m.roles_of(self.side) and self.rt is not None and \
+                (self.rt_kind != "throw" or m.k > self.rt_k0 + 2):
+            self.rt, self.rt_kind = None, "tried"
+        if m.stage in ("pitch", "play") and m.k % LOOK == 0:
+            self.see(m)
         super().act()
+
+    def see(self, m):
+        """A look: its Track's point (no ground point while a throw of its own or a batted ball's ray track is in the
+        air: one camera's look put the ball on the ground there), its rays to the ray track; a batted ball's ray track
+        begun at its first paired look in the play, dropped if not trusted within BAT_TRUST_S."""
+        t = (m.k - LAT) * DT
+        air = self.thrown or self.rt_kind == "bat" and self.rt is not None and self.rt.hops == 0 and \
+            t <= self.rt.t_land
+        self.track.add(t, self.sight.look(m.stage == "pitch", ground=not air))
+        if m.stage != "play":
+            return
+        if self.rt is not None:
+            self.rt.add(t, self.sight.rays)
+            if self.rt_kind == "bat" and not self.rt.trusted() and t - self.rt.t0 > BAT_TRUST_S:
+                self.rt, self.rt_kind = None, "tried"
+        elif self.rt_kind is None and m.ump.batted and self.sight.paired is not None:
+            self.rt = RayTrack(t, self.sight.paired, np.zeros(3), np.zeros(3), BAT_PRIOR, self.RAYS)
+            self.rt_kind = "bat"
+            self.rt.add(t, self.sight.rays)
+
+    def planned(self, qt):
+        if qt.release is not None:              # its quick throw's flight: from the release planned
+            self.rt = RayTrack(qt.release_k * DT, *qt.release, THROW_PRIOR, self.RAYS)
+            self.rt_kind, self.rt_k0 = "throw", qt.release_k
+
+    def flight(self):
+        """Its ray track while it holds (trusted; a batted ball's to its landing, then its Track's looks), or None."""
+        rt = self.rt
+        if rt is None or not rt.trusted() or self.rt_kind == "bat" and (rt.hops or self.m.k * DT > rt.t_land):
+            return None
+        return rt
+
+    def flight_rows(self):
+        rt = self.flight()
+        return None if rt is None else rt.rows(self.m.k * DT)
 
     # ------------------------------------------------------------------ what it knows (sight and referee)
     def ball(self) -> tuple:
+        rt = self.flight()
+        if rt is not None:
+            p, v = rt.at(self.m.k * DT)
+            return p, v, rt.w
         got = self.track.at(self.m.k * DT)
         if got is None:
             p = self.track.pts[-1][1] if self.track.kind == "play" and self.track.pts else np.array([F.PITCH, 0, 1.0])
@@ -1671,6 +1882,8 @@ class PeerTeam(Team):
         return p, v, w
 
     def ball_landed(self) -> bool:
+        if self.rt_kind == "bat" and self.rt is not None and self.rt.trusted():
+            return bool(self.rt.hops) or self.m.k * DT > self.rt.t_land
         return self.track.kind == "play" and self.track.landed
 
     def ball_free_deep(self) -> bool:
