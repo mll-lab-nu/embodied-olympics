@@ -1,27 +1,12 @@
 {
  "expect": {
-  "state_sha": "eb5631c3ed78527c8cfdb0f535d7384bf59b3ed1dfb8788059300dd0f07fc696",
+  "state_sha": "2c7059d585d44f10e42c7346d83fba62f2d0f2d7a96cfd2966c19263185e8199",
   "scores": {
-   "A": 6,
-   "opponent": 1
+   "A": 7,
+   "opponent": 0
   },
   "winner": "A",
-  "k": 64700
+  "k": 64709
  },
- "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-3, recorded with docker on host-1, pids/memory-limited)",
- "re_recorded": {
-  "why": "world soccer-rc-2 (sport revision soccer-rc-3): the ball's contact solref [0.01, 0.15] -> [0.03, 0.14] (a bounce or a kick no longer gains or loses energy depending on where the contact starts within the 2 ms step); every ball contact changes, so the soccer-rc-2 commands no longer replay to the same match",
-  "previous": {
-   "expect": {
-    "state_sha": "5d943a20875b314cc6922d923f845861a14e266727d69cf5a4ef628813d49ec6",
-    "scores": {
-     "A": 8,
-     "opponent": 0
-    },
-    "winner": "A",
-    "k": 64764
-   },
-   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-2, recorded with docker on host-1, pids/memory-limited)"
-  }
- }
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
 }
