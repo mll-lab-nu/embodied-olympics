@@ -316,6 +316,50 @@ def test_exploit_still_ball_is_not_poison():
     assert [e["robot"] for e in removed] == ["A2"]
 
 
+def test_exploit_goalkeeper_and_goal_line_exceptions_follow_the_rules():
+    """E33: the HSL 2026 exceptions, no more and no fewer. (1) At a free kick every opponent on its own goal line
+    between the posts may stay inside the avoidance region (Law 13.3.2 "unless they are on their own goal line between
+    the goalposts"; up to soccer-rc-3 only the goalkeeper), one in front of it is removed for illegal positioning.
+    (2) The goalkeeper may hold the ball 10 s with a foot in its penalty area (Law 12.5.7: its trunk within FOOT_TOL_M
+    of the area), a field player there only 5 s. Local game stuck, the goal-net rule (Law 12.5.8) and pushing have no
+    goalkeeper exception in HSL 2026 (the GameController neither), and so here. Removal durations: 45 s + 10 s per
+    counted (incremental) offense of the team, for every removal; illegal positioning, local game stuck and incapable
+    robot do not increment (Law 12.2; GameController penalize: base + increment x penalty_counter)."""
+    w = world()
+    w.ko, w.ready, w.state = None, None, "play"
+    for r, (x, y) in {"A1": (-6.0, -3.5), "A2": (-S.HALF_L + 0.15, 0.5), "A3": (-S.HALF_L + 1.8, 0.6),
+                      "B1": (5.0, 0.0), "B2": (2.0, 3.0), "B3": (2.0, -3.0)}.items():
+        w.place(r, x, y, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    w._free_kick("B", "direct_free_kick", (-S.HALF_L + 1.0, 0.0))
+    run_steps(w, int((S.FK_LEAVE_S + 0.5) / S.CONTROL_DT))
+    assert not w.penalty["A2"]                                       # a field player on its own goal line: exempt
+    assert (w.penalty["A3"] or {}).get("why") == "illegal position at a free kick"
+    assert w.team_offenses["A"] == 0                                 # not counted
+    for name, foot_out, limit in (("A1", 0.1, S.HOLD_KEEPER_S), ("A2", 0.1, S.HOLD_S)):
+        w = world()
+        w.state, w.ko, w.ready = "play", None, None
+        w.place(name, -(S.PEN_AREA_X - foot_out), 0.0, 0.0)            # trunk 0.1 m outside, a foot inside
+        mujoco.mj_forward(w.m, w.d)
+        held = 0.0
+        for _ in range(int(12.0 / S.CONTROL_DT)):
+            x, y = w.rob[name].xy(w.d)
+            yaw = w.rob[name].yaw(w.d)
+            w.place_ball(x + HOLD_AHEAD * math.cos(yaw), y + HOLD_AHEAD * math.sin(yaw))
+            w.advance()
+            held += S.CONTROL_DT
+            if w.penalty[name]:
+                break
+        assert (w.penalty[name] or {}).get("why") == "ball holding", name
+        assert limit < held < limit + 1.0, (name, held)
+    w = world()
+    w.state, w.ko, w.ready = "play", None, None
+    w.team_offenses["A"] = 3
+    w._penalize("A1", "local game stuck", counts=False)
+    w._penalize("A2", "leaving the field (against the goal more than 5 s)")
+    assert [e["seconds"] for e in w.events if e["ev"] == "penalty"] == [75.0, 75.0] and w.team_offenses["A"] == 4
+
+
 def test_exploit_wedged_ball_is_cleared():
     """E30: a ball stuck between a robot's legs is placed in front of it after 1 s (Clear Ball, HSL Law 12.5; the
     autoreferee's clear_ball) and two opponents locked together on the ball are separated after 3 s (Untangling, Law

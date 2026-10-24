@@ -91,6 +91,8 @@ REENTRY_GRACE_S = 20.0                      # a robot back from a removal penalt
 PK_TIME_S = 60.0                            # HSL Law 14.1 penalty kick time limit
 HOLD_R, HOLD_S = 0.16, 5.0                  # ball holding: ball centre within 0.16 m of a standing robot's trunk, 5 s
 HOLD_KEEPER_S = 10.0                        # HSL Law 12: the goalkeeper in its own penalty area may hold 10 s
+FOOT_TOL_M = 0.15                           # a robot's feet reach about 0.15 m beyond its trunk (D5: the referee's allowance;
+                                            # the goalkeeper's 10 s apply with a foot in its penalty area, world soccer-rc-4)
 PUSH_WINDOW_S, PUSH_MIN_V, PUSH_LONG_S = 0.5, 0.15, 5.0
 PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s; pushing an opponent 0.6 m back is pushing
 # HSL Law 8.3 game stuck with the GameController autoreferee's numbers (world soccer-rc-3; game_controller_autoreferee
@@ -1515,8 +1517,8 @@ class World:
                 continue
             if np.hypot(*(bxy - self.rob[r].xy(d))) < 0.35 and self._covers_ball(r, bxy):
                 self.hold[r] += 1
-                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER
-                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)))) else HOLD_S
+                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER       # Law 12.5.7: "at least one
+                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)), FOOT_TOL_M)) else HOLD_S
                 if self.hold[r] * CONTROL_DT > lim:
                     self._penalize(r, "ball holding")
                     self.hold[r] = 0
@@ -1742,11 +1744,12 @@ class World:
 
     def _fk_violator(self, r, team, kind, spot, margin):
         """An opponent of the free kick's team inside its avoidance region (the centre circle radius around the ball;
-        at a goal kick also the kicking team's penalty area); its goalkeeper on its own goal line between the posts is
-        exempt."""
+        at a goal kick also the kicking team's penalty area); a robot on its own goal line between the posts is exempt,
+        any of them (HSL Law 13.3.2 "unless they are on their own goal line between the goalposts"; world soccer-rc-4:
+        up to soccer-rc-3 only the goalkeeper)."""
         xy = self.rob[r].xy(self.d)
         p = to_team(r[0], xy)
-        if GOALKEEPER and int(r[1:]) == GOALKEEPER and p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
+        if p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
             return False
         if np.hypot(*(xy - np.asarray(spot))) < CENTER_R - margin:
             return True
