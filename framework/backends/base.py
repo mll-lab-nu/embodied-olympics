@@ -143,9 +143,14 @@ CHECK_CATEGORY = {
     "seat_adapters": "harness",
     "harbor_pinned_fork": "harness",
     "termination_bounds": "timing",           # spec1021/deadline (#280): an official Run needs the Task's worst-case
-}                                             # bound; a dev Run only warns (the row stays ok), never a waiver
+    #                                           bound; a dev Run only warns (the row stays ok), never a waiver
+    "site_reachable": "topology",             # ApptainerBackend: its site answers and runs a container with no network
+    "job_time_limit": "resource_shape",       # ApptainerBackend under a scheduler: the job's time covers the bound
+    "gpu_driver": "resource_shape",           # ApptainerBackend: the site's NVIDIA driver is new enough (also checked
+    #                                           inside every GPU seat at provisioning, never waived there)
+}
 PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
-                   ("credentials.", "harness"), ("carry.", "snapshot"))
+                   ("credentials.", "harness"), ("carry.", "snapshot"), ("egress.", "harness"))
 assert not set(WAIVABLE_CATEGORIES) & set(NEVER_WAIVED + NEVER_WAIVED_UNLISTED)
 assert set(CHECK_CATEGORY.values()) | {c for _, c in PREFIX_CATEGORY} <= set(CATEGORIES)
 
@@ -216,6 +221,11 @@ class Backend(abc.ABC):
 
     def descriptor(self) -> dict:
         return {"id": self.backend_id, "kind": self.kind, "version": self.version, "certification": self.certification}
+
+    def executes_here(self) -> bool:
+        """True when the match runs on this machine (its load and GPUs are the Run's admission check,
+        framework/run/admission.py); a backend that runs it on a scheduler's node or a remote host says False."""
+        return True
 
     # ---------------------------------------------------------------- the contract
     @abc.abstractmethod

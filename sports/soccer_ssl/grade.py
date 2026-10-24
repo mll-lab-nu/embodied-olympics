@@ -1,6 +1,6 @@
 """soccer_ssl's part of reward.json (the common part is core/grading.py): numbers only, from final.json alone (the
 verifier has no simulator). Per seat: its team's goals for and against (regular time), the goal margin, fouls and
-cards; per match: the shoot-out goals and how it ended."""
+cards, its robots' ball placements (Division A); per match: the shoot-out goals and how it ended."""
 
 TEAM_OF = {"A": "blue", "B": "yellow"}
 HOW = {"REGULAR_TIME": 0, "EARLY_TERMINATION": 1, "SHOOTOUT": 2}
@@ -30,6 +30,10 @@ def evaluate(d):
         out[f"{seat}_fouls"] = int(fouls.get(team, 0))
         out[f"{seat}_yellow_cards"] = int((cards.get(team) or {}).get("yellow", 0))
         out[f"{seat}_red_cards"] = int((cards.get(team) or {}).get("red", 0))
+        pl = (f.get("placements") or {}).get(team) or {}
+        if pl:  # Division A: the robots' ball placements
+            out[f"{seat}_placements_succeeded"] = int(pl.get("succeeded", 0))
+            out[f"{seat}_placements_failed"] = int(pl.get("failed", 0))
         if so:
             out[f"{seat}_shootout_goals"] = int(so.get(team, 0))
     opp = f.get("opponent") or {}
