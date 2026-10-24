@@ -69,12 +69,12 @@ def test_blend_falls_back_to_the_nearest_stored_swing_where_the_map_says_unsafe(
     rows, legs, t = batting.blended(h, y, batting.GRID, good)
     assert np.array_equal(rows, batting.blended(h, y, batting.GRID)[0])   # every node safe: the blend as is
     rows, legs, t = batting.blended(h, y, batting.GRID, bad)              # a corner of its cell not: the nearest
-    s = batting.nearest(h, y, batting.GRID)
+    s = batting.nearest(h, y)
     assert np.array_equal(rows, np.asarray(s["rows"])) and t == s["contact"]["t"]
     assert np.array_equal(legs, np.asarray(s["legs"])) if s.get("legs") else legs is None
     for z, yy in [(a, b) for a in V["z"] for b in V["y"]] + [(0.2, -0.5), (0.9, 0.5)]:   # the stored map's verdict
         safe = batting.usable(V, z, yy)
         rows, _, t = batting.blended(z, yy)
         if not safe:
-            s = batting.nearest(z, yy, batting.GRID)
+            s = batting.nearest(z, yy)
             assert np.array_equal(rows, np.asarray(s["rows"])) and batting.contact(z, yy)["t"] == t == s["contact"]["t"]

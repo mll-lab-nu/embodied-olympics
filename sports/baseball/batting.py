@@ -72,10 +72,10 @@ def usable(valid: dict, height: float, y: float) -> bool:
     return bool(np.all(np.asarray(valid["ok"], bool)[i:i + 2, j:j + 2]))
 
 
-def nearest(height: float, y: float, grid: list[list[dict]]) -> dict:
-    """The stored swing whose contact is nearest to (height, y)."""
-    return min((s for row in grid for s in row), key=lambda s: math.hypot(s["contact"]["z"] - height,
-                                                                         s["contact"]["y"] - y))
+def nearest(height: float, y: float) -> dict:
+    """The stored swing whose contact is nearest to (height, y), of every stored swing (also one off GRID: a row or
+    column the grid left out for a hole)."""
+    return min(_data().get("swings", []), key=lambda s: math.hypot(s["contact"]["z"] - height, s["contact"]["y"] - y))
 
 
 def _bilinear(C: np.ndarray, u) -> tuple[np.ndarray, tuple]:
@@ -104,9 +104,9 @@ def _solve(f, target: float, hi: float) -> float:
 def _weights(height: float, y: float, grid: list[list[dict]], valid: dict | None = None) -> list[tuple[dict, float]]:
     """The stored swings and weights whose contacts blend (bilinearly) to (height, y), clipped to the grid: grid
     coordinates (along the heights, along y) solved in turn, each for its own coordinate of the contacts; where the
-    validity map (valid) says the blend there is not safe (usable), the nearest stored swing alone."""
+    validity map (valid) says the blend there is not safe (usable), the nearest stored swing alone (nearest)."""
     if valid is not None and not usable(valid, height, y):
-        return [(nearest(height, y, grid), 1.0)]
+        return [(nearest(height, y), 1.0)]
     C = np.array([[(s["contact"]["z"], s["contact"]["y"]) for s in row] for row in grid])
     n, m = C.shape[:2]
     u = [0.0, 0.0]
