@@ -270,8 +270,8 @@ class Transport:
     def mkdir(self, *paths: str) -> None:
         self.run("mkdir -p " + " ".join(shlex.quote(p) for p in paths), check=True)
 
-    def _rsync(self, src: str, dst: str, timeout: float, extra=()) -> None:
-        argv = ["rsync", "-a", "--delete", *extra]
+    def _rsync(self, src: str, dst: str, timeout: float, extra=(), delete: bool = True) -> None:
+        argv = ["rsync", "-a", *(["--delete"] if delete else []), *extra]
         if self.remote:
             argv += ["-e", "ssh " + " ".join(self.ssh_opts())]
         for attempt in range(5):
@@ -287,10 +287,11 @@ class Transport:
         src = str(local) + ("/" if Path(local).is_dir() else "")
         self._rsync(src, (f"{self.site.ssh}:" if self.remote else "") + remote, timeout, extra)
 
-    def get(self, remote: str, local: str | Path, timeout: float = 3600, extra=()) -> None:
+    def get(self, remote: str, local: str | Path, timeout: float = 3600, extra=(), delete: bool = True) -> None:
+        """A directory of the submit side into a local one (delete=False: merged, nothing local removed)."""
         Path(local).mkdir(parents=True, exist_ok=True)
         self._rsync((f"{self.site.ssh}:" if self.remote else "") + remote.rstrip("/") + "/", str(local), timeout,
-                    extra)
+                    extra, delete=delete)
 
     def pipe_in(self, producer: list[str], remote_cmd: str, timeout: float = 3600, login: bool = False) -> None:
         """`producer | <remote_cmd>`: bytes from a local command (docker save, a credential extraction) straight

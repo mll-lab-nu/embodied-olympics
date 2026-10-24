@@ -60,6 +60,7 @@ class Plan:
     snapshot_cap: int | None = None                # bytes: the Task's snapshot quota (the same for every entrant)
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
+    controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
@@ -403,6 +404,11 @@ class Backend(abc.ABC):
         self.world_exec(h, "printf %s " + _shq(req) + " > " + self.ABORT_FILE + " && kill -USR2 $(cat /data/server.pid)")
         return {"abort": reason, "where": where}
 
+    def world_final(self, h) -> dict | None:
+        """The world's final.json as it is now (the Host rewrites it every second while the match runs); None when the
+        backend cannot read it."""
+        return None
+
     def live_metrics(self, h) -> dict:
         """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
         `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
@@ -561,9 +567,18 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     credential paths and without what the harness reinstalls (skip: its program, package caches), size-capped, into
     the content-addressed store; carry/<seat>.out.json and the manifest as evidence. Shared by ComposeBackend and
     HarborBackend."""
+    return snapshot_streams(plan, events, seat, container_streams(cid, include), include, exclude, home, run_dir,
+                            skip=skip)
+
+
+def snapshot_streams(plan: Plan, events: EventLog, seat: str, streams: list, include: list, exclude: list, home: str,
+                     run_dir: Path, skip: list | None = None) -> dict:
+    """snapshot_seat from the seat's root streams [(seat path, tar bytes or binary file of `docker cp <path> -`)]
+    however the backend read them (ApptainerBackend: packed on the node, framework/backends/apptainer_node/
+    carry_node.py)."""
     from framework.run import carry  # noqa: PLC0415
     tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
-    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
+    man = carry.build(streams, exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
     plan.snapshot_store.put(tmp, man, plan.run_id, seat)        # taken over the cap too (kept, never carried)

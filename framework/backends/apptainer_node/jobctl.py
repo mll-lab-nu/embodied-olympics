@@ -216,6 +216,95 @@ class Step(object):
 STOPPING = threading.Event()
 RECLAIMED = set()
 STEPS = []
+CKPT = []                                         # the controller-snapshot process (ckpt_node.py), when the plan asks
+
+
+def ckpt_start():
+    """The seats' controller snapshots (ckpt_node.py): outside every container, at the lowest CPU and I/O priority."""
+    if not PLAN.get("ckpt") or CKPT:
+        return
+    argv = ["nice", "-n", "19"]
+    rc, _ = sh(["sh", "-c", "command -v ionice"], timeout=10)
+    if rc == 0:
+        argv += ["ionice", "-c3"]
+    argv += [sys.executable, os.path.join(R, "ctl", "ckpt_node.py"), R]
+    out = open(os.path.join(STATUS, "ckpt.log"), "ab")
+    try:
+        p = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, EO_NT=NT), cwd=R,
+                             start_new_session=True)
+    except OSError as e:
+        event("ckpt_failed", error=repr(e)[:200])
+        return
+    CKPT.append(p)
+    event("ckpt_start", pid=p.pid)
+
+
+def ckpt_stop(wait_s=None):
+    """Before the seats stop: each seat's last snapshot (SIGTERM), then the process ends (bounded)."""
+    if not CKPT or CKPT[0].poll() is not None:
+        return
+    p = CKPT[0]
+    wait_s = float(wait_s if wait_s is not None else (PLAN.get("ckpt") or {}).get("stop_wait_s") or 180)
+    try:
+        p.send_signal(signal.SIGTERM)
+    except OSError:
+        return
+    t = time.time()
+    while p.poll() is None and time.time() - t < wait_s:
+        time.sleep(0.5)
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    event("ckpt_stop", code=p.poll(), waited_s=round(time.time() - t, 1))
+
+
+CARRIED = []                                      # the carry-out packed (persistent)
+
+
+def _carry_seats():
+    import carry_node                              # noqa: E402  (ctl/carry_node.py)
+    expand = lambda p: p.replace("$R", R).replace("$NT", NT)  # noqa: E731
+    return carry_node, dict((s, carry_node.Seat(c, expand)) for s, c in sorted((PLAN.get("carry") or {}).items()))
+
+
+def carry_in():
+    """Persistent: each seat's carry-in snapshot unpacked into its roots before any step starts (carry_node.load),
+    the loaded state's digest to status/carry_in.json. A failure is the job's (ApptainerBackend compares digests)."""
+    if not any(c.get("in_tar") for c in (PLAN.get("carry") or {}).values()):
+        return True
+    cn, seats = _carry_seats()
+    out = {}
+    for s, seat in seats.items():
+        tar = (PLAN["carry"][s] or {}).get("in_tar")
+        if not tar:
+            continue
+        try:
+            got = cn.load(seat, os.path.join(R, tar))
+            ents = cn.entries(seat, got["roots"])
+            out[s] = {"digest": cn.digest(ents), "roots": got["roots"], "unmapped": got["unmapped"],
+                      "entries": len(ents)}
+            event("carry_in", seat=s, digest=out[s]["digest"], roots=got["roots"])
+        except Exception as e:  # noqa: BLE001
+            out[s] = {"error": repr(e)[:400]}
+            event("carry_in_failed", seat=s, error=repr(e)[:400])
+    write_json(os.path.join(STATUS, "carry_in.json"), out)
+    return all("digest" in v for v in out.values())
+
+
+def carry_out():
+    """Persistent: once the seats are stopped, each seat's declared roots packed for the submit side (once)."""
+    if CARRIED or not PLAN.get("carry_out"):
+        return
+    CARRIED.append(True)
+    cn, seats = _carry_seats()
+    for s, seat in seats.items():
+        try:
+            done = cn.pack(seat, os.path.join(R, "carry_out", s))
+            event("carry_out_packed", seat=s, roots=[d[0] for d in done])
+        except Exception as e:  # noqa: BLE001
+            event("carry_out_failed", seat=s, error=repr(e)[:400])
 
 
 class Beat(object):
@@ -341,6 +430,7 @@ def handle(cmd):
         world.signal("CONT")
         event("world_resumed", step=world.name)
     elif cmd == "reclaim":
+        ckpt_stop()
         for s in STEPS:
             if s.spec.get("kind") in ("seat", "sidecar", "driver"):
                 RECLAIMED.add(s.name)
@@ -349,6 +439,7 @@ def handle(cmd):
                 s.stop(wait_s=10)
         for seat in sorted({s.spec.get("seat") for s in STEPS if s.spec.get("seat")}):
             event("seat_reclaimed", seat=seat)
+        carry_out()
     elif cmd == "stop":
         STOPPING.set()
 
@@ -457,6 +548,10 @@ def main():
             event("job_failed", why="prepare")
             finish()
             return 3
+    if not carry_in():
+        event("job_failed", why="carry_in")
+        finish()
+        return 5
     end_at = job_end_epoch()
     margin = float(PLAN.get("job_end_margin_s") or 600)
     for spec in PLAN["steps"]:
@@ -468,6 +563,7 @@ def main():
         STEPS.append(st)
         st.start()
         summary()
+    ckpt_start()
     ready_at = None
     last = 0.0
     while True:
@@ -500,11 +596,13 @@ def main():
 
 def finish():
     STOPPING.set()
+    ckpt_stop()
     for s in reversed(STEPS):
         if s.spec.get("kind") != "world":
             s.stop(wait_s=10)
     for s in STEPS:
         s.stop(wait_s=20)
+    carry_out()
     summary()
     event("job_end")
     if not PLAN.get("keep_node_tmp"):
