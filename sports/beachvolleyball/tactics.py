@@ -140,7 +140,8 @@ class Flight:
         own = up & np.isnan(cross[:, 0]) & (x >= 0.5) & (x <= half_l - 0.3) & inside
         ret = up & (cross[:, 0] - self.r > net_top) & (np.abs(cross[:, 1]) + self.r < ant_y) & \
             (x <= -0.5) & (x >= 0.3 - half_l) & inside
-        near = top - 0.1 * np.hypot(land[:, 0] - target[0], land[:, 1] - target[1])
+        near = top - (0.1 if not swing else 1.0) * np.hypot(land[:, 0] - target[0], land[:, 1] - target[1])
+                                                     # (an active block's passes all rise `rise`: the one nearest target)
         for kind, ok, score in (("return", ret, top), ("pass", own, near))[::1 if over else -1]:
             if ok.any():
                 j = int(np.argmax(np.where(ok, score, -np.inf)))

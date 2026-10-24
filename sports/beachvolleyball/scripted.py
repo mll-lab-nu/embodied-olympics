@@ -76,6 +76,10 @@ PLAN_LEAD = 20                 # control steps from a play's snapshot to its eff
 SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
                                # cluster A node, 80 control steps at x10; the server stands still meanwhile)
 
+SWING, SWING_RISE = 2.0, 2.0                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
+                                                       # pushing along its normal at 2 m/s through the contact (the most
+                                                       # the arm's joint speeds give, plan.block_push), its pass rising
+                                                       # 2 m (the partner's attack needs its time)
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
@@ -89,7 +93,8 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
               "families": ("mid", "short", "deep"), **RX},
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
               "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", **RX}}
+              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
+              **RX}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
@@ -842,7 +847,9 @@ class Team:
         speed = 0.5 * self.m.W.walking[i]["vx_max_m_s"]             # (on average: it speeds up, turns, stops)
 
         def can(rows, t, stand):
-            walk = np.hypot(stand[:, 0] - st["x"], stand[:, 1] - st["y"]) / speed + 0.6
+            d = np.hypot(stand[:, 0] - st["x"], stand[:, 1] - st["y"])
+            walk = d / speed + np.where((d < 0.08) & bool(self.tech.get("swing")), 0.0, 0.6)   # (an active pass's
+                                                     # partner already there: no start and stop)
             return (t > walk + lead[rows]) & (h * stand[:, 0] > NET_CLEAR)
         got = T.attack_aim(self.flight, tab, path, target, self.over(h), can)
         return None if got is None else got[1:]
