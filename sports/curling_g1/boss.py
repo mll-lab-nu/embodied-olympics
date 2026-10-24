@@ -46,11 +46,11 @@ def _reply(st, shots, ctx, n, fgz, kd, cfg, sig):
                for w, sn in B.scatter(best, sig))
 
 
-def thrown(shots, played, margin):
+def thrown(shots, played, margin, least=1):
     """`shots` [(kind, (speed, angle, spin))] the player could reply with, kept to the ones it has thrown: a spin of
-    `played` [(speed, spin)] (curling.Match.player_shots) within `margin` m/s of its speeds; all when `played` is
-    empty or nothing is kept."""
-    if not played:
+    `played` [(speed, spin)] (curling.Match.player_shots) within `margin` m/s of its speeds; all when `played` has
+    fewer than `least` throws or nothing is kept."""
+    if len(played) < max(1, least):
         return shots
     spins = {sp for _, sp in played}
     lo, hi = min(v for v, _ in played) - margin, max(v for v, _ in played) + margin
@@ -86,7 +86,7 @@ def plan(sheet: C.Sheet, ctx: dict, fgz: bool, cfg: dict) -> dict:
     for i in pick:
         _, kind, s, st1 = one[i]
         every = B.shots(st1, 1, rfgz, rlast, kd, "reply")
-        replies = thrown(every, ctx.get("player_shots") or [], cfg.get("speed_margin", 0.0))
+        replies = thrown(every, ctx.get("player_shots") or [], cfg.get("speed_margin", 0.0), cfg.get("min_reads", 1))
         w = cfg.get("unseen_weight", 0.0) if replies is not every else 0.0
         need = len(replies) + 2 + (len(every) + 2 if w else 0)
         if best is not None and need > budget:
