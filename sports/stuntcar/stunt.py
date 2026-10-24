@@ -887,6 +887,15 @@ class Jump:
         self.lift = 0
 
 
+def jump_confirmed(run, j):
+    """A jump is announced once the referee keeps it: in the flat formats after jump_min_air_s in the air with a CG rise
+    of jump_min_rise_m (shorter or lower hops are dropped), or at its touchdown; elsewhere at once."""
+    if not run.c.get("flat") or j.mt["touchdown_t"] is not None:
+        return True
+    t = run.k * DT
+    return (t - j.airborne_t >= SCORE["jump_min_air_s"] and j.mt["max_height"] - j.z0 >= SCORE["jump_min_rise_m"])
+
+
 class Run:
     """One attempt on the course: the car at rest on the run-up, the gas and the conditions of this run; the command
     in force (ten nozzle throttles, four wheel torques, until a step); the referee's measurements and its result."""
@@ -970,6 +979,7 @@ class Run:
             self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "brake": 1.0, "steer": self.cmd.get("steer", 0.0),
                         "until": self.k}
         u, wheels = self.cmd["u"], self.cmd["wheels"]
+        u = air_thrust_gate(AIR_THRUST.get(self.fmt, "free"), u, self._free > 0, CAR["m_dry"] + float(self.tank.m))
         brake = float(self.cmd.get("brake", 0.0)) * CAR["T_brake_max"]
         self.thr.new_noise(self.rng_noise)
         fan_fb = self.fan.update(m, d, DT) if self.fan is not None else None
@@ -1330,6 +1340,31 @@ FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, sc
            "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2),
            "trick": dict(practice=2, scored=3), "longjump": dict(practice=1, scored=3),
            "trickopen": dict(practice=2, scored=5)}
+
+
+# What the nozzles may do while no wheel touches the floor, per format (the long-jump question, 10-24): "free" (every
+# nozzle, as on the reference car), "no_main" (the rear main bells close in the air: they only drive the run-up),
+# "attitude" (no main; the corner-down jets' collective thrust capped at a quarter of the car's weight: attitude control
+# and a little cushioning, no hover), "ballistic" (every valve closed in the air).
+AIR_THRUST = {}
+AIR_ATTITUDE_CAP = 0.25
+
+
+def air_thrust_gate(rule, u, airborne, mass_kg):
+    """The valve command after the format's airborne rule (AIR_THRUST): a copy when it changes anything."""
+    if rule == "free" or not airborne:
+        return u
+    u = np.array(u, dtype=float)
+    if rule == "ballistic":
+        return np.zeros_like(u)
+    u[GROUPS["main"]] = 0.0
+    if rule == "attitude":
+        lift = GROUPS["lift"]
+        tot = float(sum(u[k] * NOZZLES[k][3] for k in lift))
+        cap = AIR_ATTITUDE_CAP * mass_kg * G
+        if tot > cap:
+            u[lift] = u[lift] * (cap / tot)
+    return u
 
 
 class Event:

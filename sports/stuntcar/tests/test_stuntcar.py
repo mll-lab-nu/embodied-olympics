@@ -251,6 +251,51 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     assert abs(ta.distance(hold, flip) - S.trajectory_distance(hold, flip)) < 1e-9
 
 
+def test_each_format_states_its_own_rules():
+    """Each flat format's Rules texts ([formats.<f>] rule_keys -> [spec] keys, the instruction's Rules bullets) describe
+    that format's scoring and not another's: the trick formats D x E and novelty, the long jump the distance."""
+    from core import spec as spec_mod
+    decl = spec_mod.load(str(Path(S.__file__).parent / "plugin.py"))
+    text = {f: " ".join(decl["spec"][k] for k in decl["formats"][f]["rule_keys"]) for f in ("trick", "trickopen", "longjump")}
+    for f in ("trick", "trickopen"):
+        assert "D x E" in text[f] and "novelty" in text[f] and "Long jump" not in text[f], f
+    assert "distance" in text["longjump"] and "take-off line" in text["longjump"] and "stop line" in text["longjump"]
+    assert "x novelty" not in text["longjump"] and "D x E" not in text["longjump"] and "trickopen" not in text["longjump"]
+    assert "reference program's best distance" in text["longjump"]
+
+
+def test_one_airborne_event_per_jump():
+    """The airborne event fires once per kept jump, at its lift-off time, not for every start bounce the referee drops
+    (a long jump of the reference program, level 2, seed 1)."""
+    from core import local
+    cfg = MatchConfig(sport="stuntcar", format="longjump", seats=("A",), seed=1, first="A", action_level="low", level=2)
+    seen, box = [], {}
+    build = SPORT.build
+
+    def capture(c):
+        m = build(c)
+        step = m.step
+
+        def stepped():
+            ev = step()
+            seen.extend(ev or [])
+            return ev
+        m.step = stepped
+        box["m"] = m
+        return m
+    SPORT.build = capture
+    try:
+        local.play(SPORT, cfg, local.make_players(SPORT, cfg, {"A": "reference"}, plugin=PLUGIN), plugin=PLUGIN, render=False)
+    finally:
+        del SPORT.build
+    res = box["m"].ev.results
+    air = [e for e in seen if e["kind"] == "airborne"]
+    for r in res:
+        n = len([e for e in air if e["run"] == r["run"]])
+        assert n == len(r.get("jumps") or []), (r["run"], n, len(r.get("jumps") or []))
+    assert air and all(e["t"] > 0 for e in air)
+
+
 def test_practice_worlds_log_their_tricks(tmp_path=None):
     """The practice world (Sport.practice_config) appends every finished run's trick to the practice trick log."""
     import tempfile

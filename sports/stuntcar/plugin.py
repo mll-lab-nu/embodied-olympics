@@ -97,8 +97,10 @@ class Stunt(MatchBase):
         run.step()
         self.k += 1
         events = []
-        if len(run.jumps) > before[0]:
-            events.append({"kind": "airborne", "run": run.number, "jump": len(run.jumps), "t": round(run.k * S.DT, 3)})
+        for i, j in enumerate(run.jumps):        # one airborne event per jump, once it is a jump (a start bounce that the
+            if not getattr(j, "announced", False) and S.jump_confirmed(run, j):   # referee drops is none)
+                j.announced = True
+                events.append({"kind": "airborne", "run": run.number, "jump": i + 1, "t": round(j.airborne_t, 3)})
         for i, j in enumerate(run.jumps):
             if j.mt["touchdown_t"] is not None and (i >= len(before[1]) or before[1][i] is None):
                 events.append({"kind": "touchdown", "run": run.number, "jump": i + 1, "t": round(j.mt["touchdown_t"], 3)})
