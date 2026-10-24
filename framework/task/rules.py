@@ -56,10 +56,10 @@ def _texts(x):
             yield from _texts(v)
 
 
-def _spec_rule_texts(d: dict) -> list[tuple[str, str]]:
+def _spec_rule_texts(d: dict, keys=RULE_KEYS) -> list[tuple[str, str]]:
     sp = d.get("spec") or {}
     out = []
-    for k in RULE_KEYS:
+    for k in keys:
         v = sp.get(k)
         if isinstance(v, str) and v.strip():
             out.append((k, v))
@@ -72,7 +72,8 @@ def _spec_rule_texts(d: dict) -> list[tuple[str, str]]:
 
 def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
     """Up to MAX_BULLETS short rule statements: the format's own line (game_format / tiebreaks / success), the
-    sentences of the sport's [spec] rule texts, then the deviations that change the result, shortest first."""
+    sentences of the sport's [spec] rule texts (RULE_KEYS, or the format's own list `[formats.<f>] rule_keys` when its
+    rules differ from the sport's other formats), then the deviations that change the result, shortest first."""
     out: list[str] = []
     seen: set = {cap(ts["termination"]["rule"]["text"]).lower()[:60]}     # the Goal states it already
 
@@ -90,7 +91,8 @@ def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
 
     f = d["formats"][t["format"]]
     solo = len(f["seats"]) == 1 and not f.get("opponent")
-    for k, text in _spec_rule_texts(d):
+    keys = f.get("rule_keys") or RULE_KEYS     # a format may name its own [spec] rule texts (its rules differ)
+    for k, text in _spec_rule_texts(d, tuple(keys)):
         for s in sentences(text)[:4]:
             if len(out) >= MAX_BULLETS:
                 break
