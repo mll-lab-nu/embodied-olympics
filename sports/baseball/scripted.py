@@ -528,9 +528,9 @@ class Team:
             if self.cover in self.recv:
                 pass                                         # its catch's glove still coming back (receives)
             elif self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
-                self.move(self.cover, *cover_spot(pos[chaser]))
+                self.cover_move(pos, *cover_spot(pos[chaser]))
             elif self.cover is not None:
-                self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)
+                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)
             if chaser is None or chaser in busy and chaser not in self.down:
                 return
             k_scoop = self.scooped.get(chaser)
@@ -645,7 +645,7 @@ class Team:
         if self.racing or self.race_s(pos[role], bag) + RACE_S < math.dist(runner, bag) / RUNNER_GUESS:
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
-                self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
+                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
             if math.dist(pos[role], bag) > ARRIVE:
                 self.move(role, bag, None)
             return
@@ -655,9 +655,9 @@ class Team:
         if role != self.cover and self.cover in self.recv:
             pass                                             # its catch's glove still coming back (receives)
         elif role != self.cover and self.first_taken(bag, throw=True):
-            self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
+            self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
         elif role != self.cover:
-            self.move(self.cover, *cover_spot(pos[role]))   # on the bag now, facing the holder
+            self.cover_move(pos, *cover_spot(pos[role]))   # on the bag now, facing the holder
         if math.dist(pos[role], bag) < RUN_BAG or role == self.cover:
             if math.dist(pos[role], bag) > ARRIVE:           # runs the ball to the bag; on it, stands still
                 self.move(role, bag, None)
@@ -818,7 +818,7 @@ class Team:
             self.cover = min((r for r in free if r not in (role, "catcher")), key=lambda r: math.dist(pos[r], bag),
                              default=None)
         if self.cover is not None and br is not None and not self.first_taken(bag) and self.cover not in self.recv:
-            self.move(self.cover, *cover_spot(pos[role]))
+            self.cover_move(pos, *cover_spot(pos[role]))
         near = math.dist(pos[role], spot) < FLY_NEAR
         if not (near or t <= FLY_RECV_S):
             self.flying.pop(role, None)
@@ -928,6 +928,56 @@ class Team:
                     side = 1.0 if off >= 0.0 else -1.0
                     to = a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]])
                     self.move(role, (float(to[0]), float(to[1])), None)
+
+    def cover_move(self, pos, to, face):
+        """The coverer to `to` facing `face`, unless its walk there crosses the way of a runner bound for second or
+        beyond (yield_spot): then it waits off that way on its own side and crosses behind the runner once it has
+        passed. (The first baseman's station is behind the first-second path; walking from it to the bag or beside
+        it, it ran into the runner from first (L3 s34's repro): in 26 of the level's 29 obstruction awards of round 6
+        the coverer stood within 0.6 m of that path, OBR 6.01(h). A fielder gives a runner the base path unless it
+        holds the ball or fields it: OBR Definitions, Obstruction.)"""
+        spot = self.yield_spot(pos[self.cover], to)
+        if spot is None:
+            self.move(self.cover, to, face)
+        else:
+            self.move(self.cover, spot, None)
+
+    def yield_spot(self, p, q):
+        """Where a fielder walking from p to q waits for a runner bound for second or beyond (off its base, or forced
+        off it) whose way to its next base that walk crosses or comes YIELD_LANE near, ahead of the runner, the
+        runner (at RUNNER_GUESS) there before the fielder is CLEAR_M past it (at its walk) plus YIELD_S: on its own
+        side, CLEAR_M + CLEAR_OUT off the way (or farther, where it stands); None if no runner is in the way. The
+        batter-runner's way to first is not: the coverer takes the bag for a throw there (first_taken)."""
+        m = self.m
+        p, q = np.asarray(p, float), np.asarray(q, float)
+        for r in m.game.runners():
+            if r["base"] < 1 or r["base"] >= rules.HOME or r["rid"] not in m.slots or \
+                    r["on_base"] and not r["forced"]:
+                continue
+            a = np.asarray(self.runner_xy(m.slots[r["rid"]]), float)
+            u = np.asarray(F.base_xy(r["base"] + 1), float) - a
+            L = float(np.hypot(*u))
+            if L < 1e-6:
+                continue
+            u /= L
+            op, oq = (float(u[0] * (z - a)[1] - u[1] * (z - a)[0]) for z in (p, q))   # left of the way
+            if op * oq <= 0.0 and abs(op - oq) > 1e-9:
+                x = p + (q - p) * (op / (op - oq))           # the walk crosses the way at x
+                t_cov = (float(np.hypot(*(x - p))) + CLEAR_M) / self.geo["walk"]
+            elif min(abs(op), abs(oq)) < YIELD_LANE:
+                x = p if abs(op) < abs(oq) else q            # it comes near it there (and may stay)
+                t_cov = math.inf
+            else:
+                continue
+            tx = float((x - a) @ u)
+            if not -CLEAR_OUT < tx <= L + CLEAR_M or tx / RUNNER_GUESS >= t_cov + YIELD_S:
+                continue                                     # behind the runner, or across well before it
+            side = (1.0 if op >= 0.0 else -1.0) if abs(op) > 1e-3 else (-1.0 if oq >= 0.0 else 1.0)
+            t = min(max(float((p - a) @ u), 0.0), L)
+            off = side * max(abs(op), CLEAR_M + CLEAR_OUT)
+            to = a + t * u + off * np.array([-u[1], u[0]])
+            return float(to[0]), float(to[1])
+        return None
 
     def runner(self, role):
         """role's runner policy while it has the legs, or None."""
@@ -1339,6 +1389,10 @@ CLEAR_M = 1.6                                   # m: a fielder with nothing to d
                                                 # beside the second-third path; the players' runner rounding second
                                                 # swung 0.6 m out and ran into it: obstruction, 6.01(h))
 CLEAR_OUT = 0.3                                 # m
+YIELD_LANE = 0.8                                # m: a coverer's walk this near a runner's way ahead of it (or across
+                                                # it) waits for the runner (yield_spot; round 6's obstructing coverer
+                                                # stood 0.05-0.6 m from the first-second path)
+YIELD_S = 1.0                                   # s: unless across CLEAR_M past it this long before the runner
 RECV_LATE_S = 0.5                               # s: a receiver ends if the ball is still in the thrower's hand this
                                                 # long past the throw's release (it never left)
 QUICK_ACROSS = 0.7                              # m: the coverer's glove meets the throw this near its pelvis
