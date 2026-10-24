@@ -193,6 +193,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   "recorded, and your clock runs until then.")
     end = (f"- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may "
            "resign with `game resign` (your side loses).")
+    if (ts.get("deliverables") or {}).get("post_match"):    # decided 10-24: the step itself comes after the whistle
+        end += (" When it has ended, `game status` gives one short post-match step; it never changes your result.")
     stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
             "keeps playing after your session ends when you start it in a session of its own: `game program start "
             "\"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program restart "
@@ -368,6 +370,25 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def post_match_text(pm: dict) -> str:
+    """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
+    deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.7), so
+    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget}."""
+    budget = int(pm["token_budget"])
+    budget_txt = f"{budget // 1000}k" if budget >= 1000 and budget % 1000 == 0 else str(budget)
+    f = pm["file"]
+    return (f"The match is over and its result is final: nothing you do now changes it. One last short step, never "
+            f"scored (within {minutes(pm['window_s'])} and about {budget_txt} output tokens; skip it if you cannot): "
+            f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a clean "
+            "seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
+            "working directory, `deps` = what it needs (its own program and data files, and the pip packages it "
+            "imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", "
+            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not "
+            "change or restart the program. The platform restarts it from this file to check that it joins and acts; "
+            "without the file, or if that fails, it restarts the process of your last deploy instead. Then end your "
+            "session.")
+
+
 def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
@@ -393,4 +414,4 @@ def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) ->
     return "".join(text)
 
 
-__all__ = ["render", "opponent_kind", "SERIES_CAP_GB"]
+__all__ = ["render", "opponent_kind", "post_match_text", "SERIES_CAP_GB"]

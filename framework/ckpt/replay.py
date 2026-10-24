@@ -28,6 +28,9 @@ The seat's files are restored, never edited: unstored files (over the weights qu
     controller_entry(run_dir, seat, snapshot=None, deploy=None) -> EntryView
     solution_dir(entry, task) -> Path          (the backends call it for a `controller` entry)
     run_matches(...) / playable(...)           framework/ckpt/cli.py: eo replay-controller
+A declaration may also come from outside the snapshots (`declare`): the post-match step's controller.toml, which
+the seat writes after the final whistle (framework/ckpt/postmatch.py) and comes first; declare=False ignores every
+controller.toml (that step's fallback: the last deploy's program process).
 The replays are diagnostics: unofficial ad-hoc fixtures (a diagnostic seed is passed as the fixture's recorded seed
 override), never shown to the agent, never changing its match result.
 """
@@ -100,7 +103,18 @@ def _changed(seat_dir: Path, a: int, b: int) -> dict:
     return out
 
 
-def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> dict:
+def _declaration(seat_dir: Path, store: snap.Store, man: dict, declare=None) -> dict | None:
+    """What a replay takes as the entrant's declaration: `declare` itself when it is one (the post-match step's
+    controller.toml, framework/ckpt/postmatch.py), none when it is False (the fallback: the last deploy's program),
+    else the controller.toml the snapshot holds."""
+    if declare is False:
+        return None
+    if isinstance(declare, dict):
+        return declare
+    return link.declared(seat_dir, store, man)
+
+
+def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None, declare=None) -> dict:
     """What a replay restores and starts: {n: the snapshot whose files are restored, files: final | deploy | fielded |
     snapshot, deploy: the deploy row whose program process is started (None: none at or before n), deploy_snapshot,
     changed_after_deploy, loaded, runs_snapshot, programs}. snapshot: that snapshot, with the last deploy linked at or
@@ -109,7 +123,9 @@ def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | 
     (link.fielded(): the newest config / data / weights files, so the final files when only those changed after it,
     unless a config version is shown unread; program files the process never loaded are restored as it ran them:
     `programs` {path: entry} over that snapshot's files; loaded, runs_snapshot); without a recorded process, the final
-    files when the /app/output program files are still the deployed ones, else that deploy's snapshot."""
+    files when the /app/output program files are still the deployed ones, else that deploy's snapshot. declare
+    (_declaration): a declaration given from outside the snapshots (the final files with it), or False (any
+    controller.toml ignored)."""
     ctl = Path(run_dir) / "controllers"
     rows = link.rows_of(ctl / seat)
     if not rows:
@@ -127,7 +143,7 @@ def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | 
             raise KeyError(f"seat {seat}: no snapshot linked to deploy {deploy}")
         return {"n": int(hit["snapshot"]), "files": "deploy", "deploy": hit, "deploy_snapshot": int(hit["snapshot"])}
     last = rows[-1]
-    dec = link.declared(ctl / seat, _store(run_dir), link.manifest(ctl / seat, last["n"]) or {})
+    dec = _declaration(ctl / seat, _store(run_dir), link.manifest(ctl / seat, last["n"]) or {}, declare)
     if not linked or (dec and dec.get("entry")):        # controller.toml in the final files: what it says, first
         return {"n": int(last["n"]), "files": "final", "deploy": linked[-1] if linked else None}
     d = linked[-1]
@@ -147,9 +163,9 @@ def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | 
     return {**out, "n": dn, "files": "deploy"}
 
 
-def pick(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> int:
+def pick(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None, declare=None) -> int:
     """The snapshot number whose files a replay restores (target())."""
-    return target(run_dir, seat, snapshot, deploy)["n"]
+    return target(run_dir, seat, snapshot, deploy, declare)["n"]
 
 
 def _helpers() -> tuple:
@@ -241,11 +257,12 @@ def _cwd_of(argv: list, files: list) -> str:
     return "/app/output"
 
 
-def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store, tgt: dict | None = None) -> dict:
-    """What the replay starts (see the module text): source declared | deploy | recorded | none."""
+def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store, tgt: dict | None = None, declare=None) -> dict:
+    """What the replay starts (see the module text): source declared | deploy | recorded | none. declare: as in
+    target() (a given declaration wins; False: the snapshot's controller.toml is ignored)."""
     ctl = Path(run_dir) / "controllers" / seat
     man = link.manifest(ctl, n) or {}
-    dec = link.declared(ctl, store, man)
+    dec = _declaration(ctl, store, man, declare)
     if dec and dec.get("entry"):
         argv = dec["entry"] if isinstance(dec["entry"], list) else ["bash", "-lc", dec["entry"]]
         return {"source": "declared", "declared": dec, "snapshot": n,
@@ -284,18 +301,18 @@ def launch_of(run_dir: Path, seat: str, n: int, store: snap.Store, tgt: dict | N
 
 
 def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None,
-                     store_dir: Path | None = None):
+                     store_dir: Path | None = None, declare=None):
     """A built-in Entry that replays one controller snapshot (the record pins the snapshot's digest and what it
     starts). The directory it names holds the manifest and launch.json; solution_dir() builds the rest."""
     from framework.run import entries  # noqa: PLC0415
     run_dir = Path(run_dir).resolve()
-    tgt = target(run_dir, seat, snapshot, deploy)
+    tgt = target(run_dir, seat, snapshot, deploy, declare)
     n = tgt["n"]
     store = _store(run_dir)
     man = link.manifest(run_dir / "controllers" / seat, n)
     if tgt.get("programs"):                         # the program files the process ran (link.fielded())
         man = link.with_programs(man, tgt["programs"])
-    launch = launch_of(run_dir, seat, n, store, tgt)
+    launch = launch_of(run_dir, seat, n, store, tgt, declare)
     launch["missing"] = sorted(man.get("unstored") or {})
     launch["files"] = tgt["files"]                  # final | deploy | snapshot: which snapshot's files are restored
     for k in ("deploy_snapshot", "changed_after_deploy", "loaded", "runs_snapshot"):
@@ -645,14 +662,15 @@ def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel
 
 
 def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYABLE_ACTS, match_s=300, log=None,
-             **kw) -> dict:
+             declare=None, **kw) -> dict:
     """The playable check: the snapshot restarted in a clean seat for a short match on a fixed seed (the task's first
     public dev seed), ended once it has `acts` applied acts or after `match_s` s of match time. playable = it joined
     and at least `acts` of its acts were accepted and took effect (playable_verdict; observations are recorded, not
     required). -> controllers/playable.json (one row per check, with `reason`) and the seat's `playable` in
-    controllers/summary.json."""
+    controllers/summary.json (by snapshot; "<n>/<launch>" for a check with a `declare` given: the post-match step's
+    controller.toml, or its fallback)."""
     run_dir = Path(run_dir).resolve()
-    ev = controller_entry(run_dir, seat, snapshot, deploy)
+    ev = controller_entry(run_dir, seat, snapshot, deploy, declare=declare)
     c = ev.record["harness"]["args"]["controller"]
     tv, changed = _task_of(run_dir)
     seed = seed if seed is not None else (tv.dev_seeds or [1])[0]
@@ -671,6 +689,7 @@ def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYA
     canon.write_json(ctl / "playable.json", {"schema": "eo-controller-playable/1", "checks": rows})
     summ = canon.read_json(ctl / "summary.json", {}) or {}
     if seat in (summ.get("seats") or {}):
-        summ["seats"][seat].setdefault("playable", {})[str(c["snapshot"])] = row["playable"]
+        key = str(c["snapshot"]) if declare is None else f"{c['snapshot']}/{c['launch']}"
+        summ["seats"][seat].setdefault("playable", {})[key] = row["playable"]
         canon.write_json(ctl / "summary.json", summ)
     return row

@@ -88,6 +88,15 @@ def cmd_replay(a) -> int:
     kw = {"vs": a.vs, "level": a.level, "backend": a.backend, "site": a.site, "scheduler": a.scheduler,
           "grace_s": a.grace}
     log = lambda m: print(f"[replay-controller] {m}", flush=True)  # noqa: E731
+    if a.post_match:                    # the post-match step's check of a Run (framework/ckpt/postmatch.py)
+        from framework.run import tasks  # noqa: PLC0415
+        from . import postmatch  # noqa: PLC0415
+        fx = canon.read_json(Path(a.run) / "fixture.json", {}) or {}
+        task = tasks.resolve((fx.get("task") or {}).get("key"))
+        res = postmatch.run(Path(a.run), [a.seat], task, log=log, acts=a.acts, match_s=a.match_s, **kw)
+        print(json.dumps(res["seats"][a.seat], indent=1))
+        r = res["seats"][a.seat]
+        return 0 if r.get("playable") == "yes" or (r.get("fallback") or {}).get("playable") == "yes" else 1
     if a.playable:
         row = replay.playable(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
                               seed=int(a.seeds.split(",")[0]) if a.seeds else None, acts=a.acts,
@@ -133,6 +142,9 @@ def register(sub) -> None:
     p.add_argument("--out", default=None, help="metrics.json's directory (default <run>/controllers/replays/...)")
     p.add_argument("--playable", action="store_true", help="the playable check: one short match on the first dev "
                    "seed (or --seeds' first), ended after --acts applied acts or --match-s s")
+    p.add_argument("--post-match", action="store_true", help="the post-match step's check: the seat's controller.toml "
+                   "(collected after the post-match window) checked for playability, else the fallback (the last "
+                   "deploy's program); controllers/postmatch.json")
     p.add_argument("--acts", type=int, default=20)
     p.add_argument("--match-s", type=float, default=300)
     p.set_defaults(f=cmd_replay)

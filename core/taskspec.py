@@ -30,7 +30,11 @@ Options (OPTIONS below; the generator applies --variant > the task entry's optio
                                                        from the agent's own tool call (core/reviews.py);
                                                        seat: a research variant, any process of the seat (core 0.4.0's
                                                        default before 10-21; core/sources.py)
-    final_program      optional | required             required: the instructions ask for /app/output/final/run.sh
+    final_program      optional | required | post_match   post_match (the default, decided 10-24): after the final
+                                                       whistle the world's replies carry the TaskSpec's post-match
+                                                       request (deliverables.post_match: write controller.toml for
+                                                       the last fielded program; never scored); optional: no request;
+                                                       required: the instructions ask for /app/output/final/run.sh
     act.limits         derived | {"rate_per_s", "open_requests"}    the HTTP limits per seat (core/acts.py)
     api.outage_rule    unrecovered_or_cap              the verifier's rule for model-API failures
 
@@ -78,7 +82,7 @@ DEFAULTS: dict = {
     "timing.t0": "barrier",
     "timing.match_cap": "void",
     "review.source": "shell",                # the lead 10-21 (rule 3): only the agent's own tool call (core/reviews.py)
-    "final_program": "optional",
+    "final_program": "post_match",           # 10-24: the post-match controller.toml request (never scored)
     "act.limits": "derived",
     "api.outage_rule": "unrecovered_or_cap",
 }
@@ -88,7 +92,7 @@ CHOICES: dict = {
     "timing.t0": ("barrier", "service_start"),
     "timing.match_cap": ("void",),
     "review.source": ("shell", "seat"),
-    "final_program": ("optional", "required"),
+    "final_program": ("optional", "required", "post_match"),
     "api.outage_rule": ("unrecovered_or_cap",),
 }
 OPTIONS = tuple(DEFAULTS)

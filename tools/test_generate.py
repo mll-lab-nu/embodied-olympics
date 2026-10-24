@@ -68,9 +68,10 @@ class Options(unittest.TestCase):
         o = g.task_options(d, t)
         self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
         # the lead's decision 10-21 (rule 3): review.source = shell, the review written by the model itself (it was
-        # seat, any process of the seat, from fw_pattern_1020.md §7 decision 3 until then)
+        # seat, any process of the seat, from fw_pattern_1020.md §7 decision 3 until then); 10-24: final_program =
+        # post_match, the controller.toml request after the final whistle (core 0.4.7)
         self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
-                         ("barrier", "shell", "optional", "derived"))
+                         ("barrier", "shell", "post_match", "derived"))
         self.assertEqual(o["timing.slowdown"], 10.0)                    # [timing] slowdown
         cd = sportlib.decl("curling")                                    # turn-based: no slowdown
         ct = dict(g.tasks_of("curling"))["curling-match-program-standard"]
