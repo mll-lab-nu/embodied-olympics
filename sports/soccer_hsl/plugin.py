@@ -770,6 +770,8 @@ class Soccer:
                          "policy",
             "match": {"players_per_team": S.N, "goalkeeper": None if not S.GOALKEEPER else S.GOALKEEPER,
                       "halves": 2, "half_s": S.HALF_S,
+                      "added_time": "a period lasts half_s plus referee.added_s (HSL Law 7.6; whole minutes, at "
+                                    "most %g s, for global game stuck: /spec referee)" % S.ALLOWANCE_MAX_S,
                       "first_kickoff": "us" if m.first == team else "them",
                       "opponent": "scripted team" if m.single else "another player", "opponent_level":
                           m.level if m.single else None,
@@ -896,7 +898,14 @@ class Soccer:
                                               "then": "dropped ball",
                                               "also": "a ball that has not moved %g m in %g s of play, whoever is "
                                                       "near it (stoppage why: ball still)"
-                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S)},
+                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S),
+                                              "time_added": "HSL Law 7.6 allowance for time lost: each call (either "
+                                                            "kind) adds %g s (the %g s nobody played the ball, the "
+                                                            "dropped ball's ready and set) to the period's time lost; "
+                                                            "the period runs on by that total rounded up to whole "
+                                                            "minutes, at most %g s a period, from the call (referee "
+                                                            "added_s)" % (S.GLOBAL_STUCK_S + S.READY_S + S.SET_S,
+                                                                          S.GLOBAL_STUCK_S, S.ALLOWANCE_MAX_S)},
                         "clear_ball": {"touching_with_centre_within_m_of_trunk": S.ROBOT_R, "for_s": S.CLEAR_BALL_S,
                                        "touch_gap_s": S.TOUCH_DEBOUNCE_S,
                                        "placed_ahead_of_edge_m": S.CLEAR_BALL_M, "penalty": None},

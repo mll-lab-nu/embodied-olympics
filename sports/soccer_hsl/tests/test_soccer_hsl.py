@@ -312,6 +312,7 @@ def test_exploit_still_ball_is_not_poison():
     assert not w.penalty["B2"]
     assert w.stops and w.stops[-1]["kind"] == "global_game_stuck" and w.stops[-1]["why"] == "ball still"
     assert abs(w.stops[-1]["t"] - S.STILL_STUCK_S) < 0.1             # 30 s after the ball came to rest
+    assert w.added_s == 120.0                    # E31: the still-ball drop adds its 77 s too (Law 7.6, soccer-rc-6)
     removed = [e for e in w.events if e["ev"] == "penalty" and e.get("why") == "local game stuck"]
     assert [e["robot"] for e in removed] == ["A2"]
 
@@ -358,6 +359,44 @@ def test_exploit_goalkeeper_and_goal_line_exceptions_follow_the_rules():
     w._penalize("A1", "local game stuck", counts=False)
     w._penalize("A2", "leaving the field (against the goal more than 5 s)")
     assert [e["seconds"] for e in w.events if e["ev"] == "penalty"] == [75.0, 75.0] and w.team_offenses["A"] == 4
+
+
+def test_exploit_stalling_costs_no_clock():
+    """E31: keeping every robot off a still ball does not run the clock down: each global game stuck adds the 30 s
+    nobody played the ball and the dropped ball's ready and set (77 s) to the period's time lost, and the period runs
+    on by that total rounded up to whole minutes (HSL Law 7.6 Allowance for time lost), told at once."""
+    def stall(w):
+        w.ko, w.ready = None, None
+        w.state = "play"
+        w.place_ball(0.0, 3.0)                   # nobody within 1 m of it (from their edges)
+        mujoco.mj_forward(w.m, w.d)
+        run_steps(w, int((S.GLOBAL_STUCK_S + 1) / S.CONTROL_DT))
+        assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+        w.resume()
+    w = world()
+    assert w.added_s == 0 and w.referee("A")["added_s"] == 0
+    stall(w)
+    lost = S.GLOBAL_STUCK_S + S.CONTROL_DT + S.READY_S + S.SET_S
+    assert abs(w.lost_s - lost) < 1e-6 and w.added_s == 120.0             # 77 s: 2 whole minutes
+    assert w.referee("A")["added_s"] == w.referee("B")["added_s"] == 120.0
+    assert [e["added_s"] for e in w.events if e["ev"] == "time_added"] == [120.0]
+    stall(w)
+    assert w.added_s == 180.0                                              # 154 s: 3 minutes
+    w2 = world()
+    for _ in range(5):
+        w2._allow_time(77.0)
+    assert w2.added_s == S.ALLOWANCE_MAX_S == 300.0                        # 385 s: capped at 5 minutes a period
+    w.ko, w.ready, w.state = None, None, "play"                            # the half runs on past HALF_S ...
+    w.place_ball(*w.rob["A2"].xy(w.d) + np.array([0.6, 0.0]))
+    mujoco.mj_forward(w.m, w.d)
+    w.period_k = int(round((S.HALF_S + 170.0) / S.CONTROL_DT))
+    run_steps(w, 10)
+    assert w.period == 1 and not w.stopped
+    w.period_k = int(round((S.HALF_S + 180.0) / S.CONTROL_DT))             # ... and ends after the added time
+    w.d.qvel[w._bv:w._bv + 2] = 0.0
+    run_steps(w, 5)
+    assert w.stops[-1]["kind"] == "half_time" and w.period == 2
+    assert w.added_s == 0 and w.lost_s == 0                                # the allowance is per period
 
 
 def test_exploit_wedged_ball_is_cleared():
@@ -1176,7 +1215,7 @@ def test_termination_bounds_follow_the_rules():
     PSO_TIME_S + 10 s each, every kick but the last a unit. The world's restarts behave as assumed."""
     tb = P.DECL["termination"]
     rs = S.READY_S + S.SET_S
-    per_period = S.HALF_S + S.BALL_STOP_EXT_S
+    per_period = S.HALF_S + S.ALLOWANCE_MAX_S + S.BALL_STOP_EXT_S          # the allowance for time lost (Law 7.6)
     stops = int(per_period // rs) + 1
     kicks = 2 * (S.PSO_KICKS + S.PSO_SD_ROUNDS)
     assert tb["max_units"] >= 2 * stops + 2 + (kicks - 1), (tb, stops, kicks)
