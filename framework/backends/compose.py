@@ -131,8 +131,8 @@ class ComposeBackend(Backend):
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and str(entry.player.get("agent_import_path") or
-                                 (entry.record["harness"]["adapter"] or {}).get("ref")) in ("oracle", "nop"):
-            return None
+                                 (entry.record["harness"]["adapter"] or {}).get("ref")) in ("oracle", "nop", "controller"):
+            return None                      # controller: a frozen controller snapshot (framework/ckpt/replay.py)
         if ms.is_adapter(entry):
             return None                      # one of our seat adapters, in a seat driver (model_seats.py)
         return "ComposeBackend launches the built-in entries and the seat adapters of players/harnesses only"
@@ -436,7 +436,9 @@ class ComposeBackend(Backend):
                 h.harness_done[s] = True
                 continue
             h.p.exec(svc, "rm -rf /solution && mkdir -p /solution /logs/agent", timeout=120, user="root")
-            h.p.cp_in(sol, svc, "/solution", contents=True)
+            from framework.ckpt import replay  # noqa: PLC0415
+            h.p.cp_in(replay.solution_dir(ev, task) if replay.is_controller(ev) else sol, svc, "/solution",
+                      contents=True)
             self._own(h, s, ["/solution", "/logs/agent"])            # the harness runs as the seat's user
             h.p.exec(svc, "cd /solution && (bash /solution/solve.sh > /logs/agent/oracle.txt 2>&1; "
                           "echo $? > /logs/agent/harness_exit.code)", detach=True, timeout=60)
@@ -551,6 +553,9 @@ class ComposeBackend(Backend):
         if access:
             out["model_access"] = access
         return out
+
+    def world_final(self, h: ComposeHandle) -> dict | None:
+        return self._final(h)
 
     def _final(self, h: ComposeHandle) -> dict | None:
         txt = h.p.read("sim", "/data/final.json")
