@@ -874,6 +874,9 @@ class Service(Views, PhaseRules):
     def parity_text(self) -> dict:
         """/spec slots: a platform opponent's timing and information against yours (core 0.4.5, core/parity.py), with
         the sport's declared asymmetries of this level ([[asymmetry]])."""
+        if not parity_mod.checked(self.decl):
+            return {"rule": "not yet checked for this sport (the platform opponents' timing and information may "
+                            "differ from yours)", "declared_asymmetries": "none"}
         timing = parity_mod.seat_timing(self.cfg, self.decl)
         lines = parity_mod.asymmetry_lines(self.decl, self.cfg.format, parity_mod.track_of(self.cfg, self.decl),
                                            self.cfg.level)

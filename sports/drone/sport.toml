@@ -495,3 +495,6 @@ channel = "truth"
 formats = ["match"]
 levels = [3]
 text = "the RL racing policy reads the true world state instead of a camera: its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity (D11)"
+
+[parity]                              # core 0.4.5 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

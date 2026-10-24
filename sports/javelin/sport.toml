@@ -288,3 +288,6 @@ id = "TP1"
 what = "unmeasured"
 formats = ["single"]
 text = "the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; they observe nothing and never react (they do not even read the wind), so they have no action latency or observation to compare with yours"
+
+[parity]                              # core 0.4.5 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

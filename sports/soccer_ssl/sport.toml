@@ -561,3 +561,6 @@ what = "observation"
 channel = "truth"
 formats = ["match_cam", "match_b", "match_onboard"]
 text = "in the preview formats (overhead camera images, Division B, onboard cameras) the scripted team reads the true positions of the ball and the robots (team frame, no images, no detector), late only by its level's own reaction delay (L1 0.4 s, L2 0.2 s, L3 none), while you get camera images: a preview simplification, the main formats (SSL-Vision detections) have none"
+
+[parity]                              # core 0.4.5 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

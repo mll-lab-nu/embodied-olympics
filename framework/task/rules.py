@@ -164,7 +164,8 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
                          f"{'yes' if dv.get('affects_result', True) else 'no'} |")
     else:
         lines.append("None declared.")
-    if f.get("opponent") or any(sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or []):
+    if (d.get("parity") or {}).get("checked") and (f.get("opponent") or any(
+            sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or [])):
         # core 0.4.5 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
         # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
         lines += ["", "## The platform opponent's timing and information", "",

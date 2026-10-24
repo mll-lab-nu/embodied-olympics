@@ -97,8 +97,9 @@ def parity_sentence(ts, ctx) -> str:
     if ts["protocol"] == "realtime":
         lead = int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0)
         dt = tm.get("control_dt_s")
-        when = (f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
-                + " after the world state they answer, as yours do")
+        when = ((f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
+                 + " after the world state they answer, as yours do") if lead else
+                "at the next control step after the world state they answer, as yours do")
         lat = max([int(c.get("latency_steps") or 0) for c in sens.get("cameras") or []] or [0])
         sees = ("it sees the world only through what your seat gets"
                 + (f", camera images {plural(lat, 'control step')} late as yours" if lat else ""))
@@ -305,7 +306,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         else:
             pseud = "" if platform else "; its pseudonym for this competition is in `game spec`"
             may.append(f"- Your opponent is {kind}{pseud}. You may study how it plays and adapt your strategy to it.")
-    if platform:
+    if platform and ((ctx.get("decl") or {}).get("parity") or {}).get("checked"):   # core/parity.checked
         may.append(parity_sentence(ts, ctx))
     if team:
         may.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")

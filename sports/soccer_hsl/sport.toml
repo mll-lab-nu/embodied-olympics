@@ -490,3 +490,16 @@ b1 = 2                                # kick-off, pushing, ball holding, illegal
 b2 = 2                                # positioning against the opponents, when to shoot or defend
 b3 = 0                                # not declared (soccer-2v2-9 screening, 代你决定 2026-10-12): no coordinated plan beats every robot going for the ball (head to head with the in-walk kick: striker + cover 4/3/33, striker + presser 7/4/29 of 40), so coordination is not measured; nor passing or division of labour (owner's decision 2026-10-12; docs/screening/soccer.md sections 12-13); team tactics are the wheeled 5 v 5's
 physics = ["locomotion", "contact"]
+
+# Platform parity (core 0.4.5, core/parity.py; Chi 10-24): the scripted team's commands go through the act timing
+# (D + L = 0 here, as yours) and its camera model (field of view, range, the detector's hit rates and range error, no
+# occlusion) delivers at the players' 10-step camera latency; every remaining difference in its favour:
+[[asymmetry]]
+id = "HP1"
+what = "observation"
+channel = "truth"
+formats = ["team_match"]
+text = "the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry"
+
+[parity]                              # core 0.4.5 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

@@ -275,6 +275,13 @@ def split(low):
 
 
 # ---------------------------------------------------------------------------------------------- declarations
+def checked(decl: dict) -> bool:
+    """sport.toml [parity] checked = true: the sport's platform sides meet the rule (core/testkit t_parity passes with
+    its [[asymmetry]] declarations), so the instruction, RULES.md and /spec state it; a sport without it states
+    nothing (its opponents are not yet held to the rule)."""
+    return bool((decl.get("parity") or {}).get("checked"))
+
+
 def declarations(decl: dict) -> list[dict]:
     """sport.toml [[asymmetry]], each {id, what, channel?, levels?, formats?, tracks?, text}."""
     return [dict(a) for a in (decl.get("asymmetry") or []) if isinstance(a, dict)]
@@ -423,5 +430,5 @@ def asymmetry_lines(decl: dict, fmt: str | None = None, track: str | None = None
 
 
 __all__ = ["SeatTiming", "PlatformLink", "ParityStats", "Dist", "host_timing", "with_timing", "seat_timing", "split",
-           "declarations", "declared_for", "problems", "applies", "compare", "undeclared", "rule_text",
+           "checked", "declarations", "declared_for", "problems", "applies", "compare", "undeclared", "rule_text",
            "asymmetry_lines", "track_of", "CHANNELS", "WHAT", "TIMING_KEYS"]
