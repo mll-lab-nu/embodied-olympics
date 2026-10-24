@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c2ebfd87acd6ce8fe4269541e62e5e14fcc53602d9ac12d7163b1ab5ae404f0e",
+   "digest": "sha256:68cf0d359d4995fa1735e5a1f71a3a6248ea3fca41bb7c0952af0aef822a56ff",
    "in": "official_runtime",
    "ref": "eo-host@0.4.6"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8c7b8c4ae91dd9aa875b890faf44ead9f8380a036ff222ae2256025a7760943c",
+   "digest": "sha256:89e3d2f47f3bb06bb86b00b29b22f30467bf8d18a392dccf164a86cf18da0971",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:434c19f9a631688032ad5da3dd7c61eb2d798094f4e0ac5cc6febddded67515b",
+  "digest": "sha256:1f9ea1e5846a9062cbd5cda8c5d2ab3eecbb0b2b466e5d902a692762704c9a86",
   "path": "instruction.md"
  },
  "private": {

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eeaed237bed5c746f6bb9afa0ee68f5bd2baf008a1b740d09621f71b5158e953",
+   "digest": "sha256:55e6ff0b8670a3617cc43906ffc3e58761c802ea104a9dacd7eb77a51d26eafe",
    "in": "official_runtime",
    "ref": "eo-host@0.4.6"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e1cff2001cfae887da5aff5416f08d03c5ac148155815e48a7fa5a747b840344",
+   "digest": "sha256:afabd79905aa834570037102d120ab994c15d009c4ef82b854c7e38077abb1e6",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fa6bd91a8bc142c10cc3447e8d0a84bd50df14c51026613df6a39f317f53f933",
+  "digest": "sha256:f764823f22985cec3f8e3ed38f1163a94d40e075e266e178f03b088befb9e852",
   "path": "instruction.md"
  },
  "private": {

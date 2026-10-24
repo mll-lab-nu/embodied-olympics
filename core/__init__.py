@@ -7,6 +7,13 @@ no physics, and changes only in its own commits with a version bump (VERSION) an
 VERSION = "0.4.6"   # 0.4.6 (2026-10-24 void on a parallel file system): a model meter that cannot be read or is
 # invalid counts only if it stays so for metering/think_clock.READ_RETRY_S (1 s); one failed read of the file the proxy
 # is replacing no longer ends the match as technical_error; the error names why (e.g. FileNotFoundError, unparsable)
+# 0.4.5 (act latency, 10-23): ro_client Seat.act(cmd, wait=False) sends an act from the Seat's
+# sender threads and returns a Future of its reply at once (the same request id and at-most-once rule), so a program
+# can keep up to in_flight_per_robot acts in flight and act at every control step; Seat's MIN_GAP_S pacing is
+# thread-safe; /spec arbitration and the realtime instruction say that an act's reply comes after its effect (up to
+# D + L + 1 control steps) and how to act every step; an act stops counting against in_flight_per_robot at the
+# boundary where it takes effect (it was when its request thread woke after it: a program sending one act per step
+# could meet 429 in_flight right after a boundary); no change to the timing, the effect steps or the records
 # 0.4.4 (seed leak audit 10-23): a hidden-seed match's world plays the keyed world seed
 # seeds.world_seed(sport, seed, salt) (2^62 + 62 bits of a salted sha256), never the six-digit seed, which the public
 # world code inverts from what a seat sees early; the episode header names the scheme (seed_hidden.world), the replay
