@@ -103,6 +103,22 @@ class Submission(Shape):
         self.assertEqual((s["status"], s["written"]), ("submitted", "during_match"))
 
 
+    def test_a_snapshot_taken_after_the_whistle_is_still_post_match(self):
+        """The snapshotter also snapshots during the post-match window (controller.toml is a program file), so the
+        file may be in a snapshot: one taken at or after the whistle still means post_match."""
+        text = 'entry = "python3 /app/output/runner.py"\n'
+        self.end({"/app/output/controller.toml": text})
+        self.toml(text)
+        idx = self.r.seat / "index.jsonl"
+        rows = [json.loads(x) for x in idx.read_text().splitlines()]
+        rows[-1]["t"] = END_T + 8                     # the snapshot the write triggered
+        idx.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(postmatch.submission(self.r.rd, "A")["written"], "post_match")
+        rows[-1]["t"] = END_T - 8
+        idx.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        self.assertEqual(postmatch.submission(self.r.rd, "A")["written"], "during_match")
+
+
 class Precedence(Shape):
     """What the replay starts: the submission, else (fallback) the last deploy's program; never the guard."""
 

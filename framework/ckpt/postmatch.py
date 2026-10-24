@@ -63,15 +63,27 @@ def _local(run_dir: Path, seat: str, file: str) -> Path:
     return Path(run_dir) / "seats" / seat / "output" / rel
 
 
-def _snapshot_sha(run_dir: Path, seat: str, file: str, which: int) -> str | None:
-    """The sha256 of `file` in the seat's first (which=0: the start, a persistent match's carried state) or last
-    (which=-1: taken as the match ended) controller snapshot; None if absent."""
+def _first_seen(run_dir: Path, seat: str, file: str, sha: str) -> tuple:
+    """(n, t, is_first_row) of the first controller snapshot of the seat that holds `file` with this content; (None,
+    None, False) when none does (written after the last snapshot)."""
     ctl = Path(run_dir) / "controllers" / seat
     rows = link.rows_of(ctl)
-    if not rows:
-        return None
-    hit = ((link.manifest(ctl, rows[which]["n"]) or {}).get("files") or {}).get(file)
-    return hit[0] if hit else None
+    for i, r in enumerate(rows):
+        hit = ((link.manifest(ctl, r["n"]) or {}).get("files") or {}).get(file)
+        if hit and hit[0] == sha:
+            return r["n"], r.get("t"), i == 0
+    return None, None, False
+
+
+def written_when(run_dir: Path, seat: str, file: str, sha: str, end: float | None) -> str:
+    """post_match | during_match | carried: when the seat's file got this content. The snapshotter takes a snapshot
+    whenever a program / config file changes (also during the post-match window), so the first snapshot holding it
+    tells: none, or one taken at or after the final whistle -> post_match; the seat's first snapshot (its carried
+    state in a persistent line) -> carried; else during_match."""
+    n, t, first = _first_seen(run_dir, seat, file, sha)
+    if n is None or (t is not None and end is not None and float(t) >= end):
+        return "post_match"
+    return "carried" if first else "during_match"
 
 
 def submission(run_dir: Path, seat: str, file: str = DEFAULT_FILE) -> dict:
@@ -84,10 +96,7 @@ def submission(run_dir: Path, seat: str, file: str = DEFAULT_FILE) -> dict:
         return {**out, "status": "missing"}
     raw = p.read_bytes()
     out["sha256"] = hashlib.sha256(raw).hexdigest()
-    if _snapshot_sha(run_dir, seat, file, -1) != out["sha256"]:
-        out["written"] = "post_match"
-    else:
-        out["written"] = "carried" if _snapshot_sha(run_dir, seat, file, 0) == out["sha256"] else "during_match"
+    out["written"] = written_when(run_dir, seat, file, out["sha256"], end_time(run_dir))
     if len(raw) > MAX_BYTES:
         return {**out, "status": "invalid", "error": f"{len(raw)} bytes (at most {MAX_BYTES})"}
     try:

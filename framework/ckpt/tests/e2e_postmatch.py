@@ -14,7 +14,8 @@
   The match's verdict.json is the same before and after the checks.
 
     python3 framework/ckpt/tests/e2e_postmatch.py --task drone-duel-engineer --runs DIR
-        [--backend compose|apptainer --site SITE_FILE --scheduler slurm|local]
+        [--backend compose|apptainer --site SITE_FILE --scheduler slurm|local] [--from-run RUN_DIR]
+    (--from-run: skip step 1, check that Run's seat A again)
 """
 from __future__ import annotations
 
@@ -115,6 +116,7 @@ def main(argv=None) -> int:
     ap.add_argument("--backend", default="compose", choices=("compose", "apptainer"))
     ap.add_argument("--site", default=None)
     ap.add_argument("--scheduler", default=None)
+    ap.add_argument("--from-run", default=None)
     a = ap.parse_args(argv)
     root = Path(a.runs).resolve()
     os.environ["EO_RUNS_DIR"] = str(root)
@@ -122,15 +124,18 @@ def main(argv=None) -> int:
     log = lambda *x: print("[e2e-postmatch]", *x, flush=True)  # noqa: E731
     tv = tasks.resolve(a.task)
     bad = []
-    ents = {"A": standin_entry(tv, root), "B": entries.resolve("oracle")}
-    for ev in ents.values():
-        entries.keep(ev, runner.runs_root() / "_entries")
-    fixture = fx.make(tv, ents, created_by="cli", rerun={"max_runs": 1, "on_faults": ["platform"]})
-    be = make("apptainer", site=a.site, scheduler=a.scheduler) if a.backend == "apptainer" else make("compose")
-    recs = runner.Runner(be, options={"grace_s": 90}).run(fixture)
-    rec = recs[-1]
-    rd = runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}"
-    log(f"source match {rec['run_id']}: {rec['state']} valid={rec['outcome']['valid']} {rd}")
+    if a.from_run:
+        rd = Path(a.from_run).resolve()
+    else:
+        ents = {"A": standin_entry(tv, root), "B": entries.resolve("oracle")}
+        for ev in ents.values():
+            entries.keep(ev, runner.runs_root() / "_entries")
+        fixture = fx.make(tv, ents, created_by="cli", rerun={"max_runs": 1, "on_faults": ["platform"]})
+        be = make("apptainer", site=a.site, scheduler=a.scheduler) if a.backend == "apptainer" else make("compose")
+        recs = runner.Runner(be, options={"grace_s": 90}).run(fixture)
+        rec = recs[-1]
+        rd = runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}"
+        log(f"source match {rec['run_id']}: {rec['state']} valid={rec['outcome']['valid']} {rd}")
     verdict = (rd / "verdict.json").read_text()
     seen = canon.read_json(rd / "seats" / "A" / "output" / "standin" / "seen.json", {}) or {}
     log(f"the stand-in saw: during the match post_match={seen.get('during')}; after the whistle "
