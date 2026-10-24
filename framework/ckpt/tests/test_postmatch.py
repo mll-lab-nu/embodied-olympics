@@ -253,6 +253,12 @@ class TaskSide(unittest.TestCase):
             self.assertTrue(ts["deliverables"]["post_match"]["text"], d)
             errs, _ = task_spec.validate(ts, [])
             self.assertFalse([e for e in errs if "post_match" in e], d)
+            # the world reads the runtime file (environment/sim/taskspec.json): the same request must be there
+            rt = d.parent / "environment" / "sim" / "taskspec.json"
+            if rt.is_file():
+                rts = json.loads(rt.read_text())
+                self.assertEqual((rts.get("deliverables") or {}).get("post_match"), ts["deliverables"]["post_match"], rt)
+                self.assertEqual(rts["options"]["final_program"], "post_match", rt)
             md = (d.parent / "instruction.md").read_text()
             self.assertNotIn("controller.toml", md, d)
             self.assertIn("you need not package anything", md, d)
