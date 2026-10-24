@@ -68,7 +68,7 @@ affects_result = false
 [[deviations]]
 id = "D8"
 rule = "4.11"
-text = "a 60-shot limit per player replaces the stalemate rule: a player out of shots passes; when both have used all 60 the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break"
+text = "a 30-shot limit per player replaces the stalemate rule: a player out of shots passes; when both have used all 30 the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break (30 shots: billiards_g1 runs within the platform's wall-time limit, 8100 s with the 5 % safety margin; in 240 racks of the reference against the BOSS a player took at most 28 shots, 95 % of the racks at most 21, the opponent at most 30)"
 affects_result = true
 [[deviations]]
 id = "D9"
@@ -78,7 +78,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "none (simulation)"
-text = "a shot the physics engine cannot resolve (a rare internal failure of pooltool) is simulated again from the same position with the aim nudged by 0.001 degree steps in a fixed order (+0.001, -0.001, +0.002, ... up to +-0.03) until it resolves; the shot report says so (physics_retry). If none resolves, the shot is void (billiards-3): nothing moves (a cue placement is undone too), no foul, and the same player shoots again with the same ball in hand; the shot number advances (a new execution draw) but the shot does not count towards the player's 60; the shot report says so (void). Deterministic: the replay does the same"
+text = "a shot the physics engine cannot resolve (a rare internal failure of pooltool) is simulated again from the same position with the aim nudged by 0.001 degree steps in a fixed order (+0.001, -0.001, +0.002, ... up to +-0.03) until it resolves; the shot report says so (physics_retry). If none resolves, the shot is void (billiards-3): nothing moves (a cue placement is undone too), no foul, and the same player shoots again with the same ball in hand; the shot number advances (a new execution draw) but the shot does not count towards the player's 30; the shot report says so (void). Deterministic: the replay does the same"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -129,9 +129,14 @@ affects_result = true
 [formats.eightball]
 seats = ["A"]
 opponent = true                       # the scripted opponent of eightball.py (RCB_LEVEL 1-3); success = winning the rack
+clock_s = 2700                        # the player's chess clock (tools/generate.py: a format's own, #352): the worst case,
+                                      # 1800 + 0.2 + 2700 + [termination.eightball] max_platform_s 3060 = 7560.2 s, its
+                                      # safety cap (+ 5 %) 7939 s, within the verifier's wait of 8100 s
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
+clock_s = 1900                        # each player's: 1800 + 0.2 + 2 x 1900 + [termination] max_platform_s 2060 =
+                                      # 7660.2 s, its safety cap 8044 s, within 8100 s
 
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["low"]               # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets, plan updates);
@@ -187,29 +192,31 @@ note = "Your toolkit is /opt/robot/toolkit.toml: the stroke stage itself (/opt/r
 engineer = "low"                      # track (the release plan: Engineer only, open robot control; as tabletennis_g1)
 
 [termination]                         # finite bounds (framework/task/spec.py termination_bounds; derived from the rules):
-                                      # a unit is a shot; each player has at most 60 counted shots (D8) and the engine's void
-                                      # shots (D10) are bounded by 20 in a row per player, so at most 2 x 60 + 2 x 20 = 160
-max_units = 160
+                                      # a unit is a shot; each player has at most 30 counted shots (D8) and the engine's void
+                                      # shots (D10) are bounded by 20 in a row per player, so at most 2 x 30 + 2 x 20 = 100
+max_units = 100
 max_unit_sim_s = 10                   # the stroke's time limit in MuJoCo (D16, the shot clock); the table runs on pooltool's
                                       # event time, not stepped
-max_sim_s = 1600                      # 160 x 10 s
-max_platform_s = 3300                 # duel: the service's own work on the players' shots, not on their clocks: at most 160
-                                      # strokes x 5 s (plan p95 1.2 s + stroke 1.6 s + pooltool, with margin) = 800 s, plus
-                                      # the head camera's images (billiards_g1-3): per shot each seat at most 12 looks and
-                                      # one view from where it stands (cached per state), 13 images x 0.6 s (drawn + PNG:
-                                      # 0.41-0.47 s on one cluster A core, docs/screening/billiards_g1/headcam/results.json) for
-                                      # both seats (one drawing at a time): 160 x 2 x 7.8 s = 2496 s
+max_sim_s = 1000                      # 100 x 10 s
+max_platform_s = 2060                 # duel: the service's own work on the players' shots, not on their clocks: at most 100
+                                      # strokes x 5 s (plan p95 1.2 s + stroke 1.6 s + pooltool, with margin) = 500 s, plus
+                                      # the head camera's images (billiards_g1-3; drawn with the seat's clock stopped, core
+                                      # turn.py): per shot each seat at most 12 looks and one view from where it stands
+                                      # (cached per state), 13 images x 0.6 s (drawn + PNG: 0.41-0.47 s on one cluster A core,
+                                      # docs/screening/billiards_g1/headcam/results.json) for both seats (one drawing at a
+                                      # time): 100 x 2 x 7.8 s = 1560 s
 
 [termination.eightball]
-max_platform_s = 5000                 # + the scripted opponent's turns: at most 80 shots x 45 s (its planning, perception
+max_platform_s = 3060                 # + the scripted opponent's turns: at most 50 shots x 45 s (its planning, perception
                                       # and stroke; the BOSS's up to 6 trial strokes: 13 s mean, 24 s at most measured; a
                                       # peer's four looks and up to 3 re-decisions: 11-20 s mean, 44 s at most per shot on
-                                      # one cluster A core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s =
-                                      # 4000 s, plus the player's images: 80 shots x 13 x 0.6 s = 624 s, plus the BOSS's
-                                      # reading of the player's shots: 80 x at most 17 pooltool runs x 0.2 s = 272 s
+                                      # one cluster A core, 15 racks, screen/opp_refusals.py) = 2250 s and 50 player strokes x
+                                      # 5 s = 250 s, plus the player's images: 50 shots x 13 x 0.6 s = 390 s, plus the
+                                      # BOSS's reading of the player's shots: 50 x at most 17 pooltool runs x 0.2 s = 170 s
 
 [timing]
-clock_s = 3600                        # each player's chess clock, running only on its own turn
+clock_s = 2700                        # each player's chess clock, running only on its own turn ([formats.<format>] clock_s
+                                      # sets each format's: eightball 2700 s, duel 1900 s)
 start_timeout_s = 1800
 failure_rule = "the safe action: if you do not act, nothing moves and your chess clock runs on your turn (out of time: you lose the match); a stroke command is played whole, and a stroke that does not reach the cue ball within 10 s, or a robot that falls, is a shot-clock foul (D16); between your strokes the robot is not driven (it is teleported to the next stance)"
 
@@ -243,14 +250,14 @@ called_shots = "you stay at the table only if the called ball is pocketed in the
 groups = "on an open table you may hit any object ball except the 8 first, unless a group has been completely pocketed: then you may claim that group and shoot (and call) the 8. The groups are decided when a player legally pockets its called ball: that ball's group (solids 1-7 or stripes 9-15) becomes the shooter's, the other group the opponent's"
 fouls = "after the break: the cue ball is potted; an object ball is driven off the table; no ball is hit; the first ball hit is not one you may hit first; after the first contact no ball is potted and no ball reaches a cushion; the robot, its cue or its bridge touches a ball before the stroke (WPA 3.6); no stroke reaches the cue ball within 10 s (WPA 3.14); with ball in hand above the head string, the first ball contacted lies above the head string and the cue ball had not crossed the head string before that contact. Balls potted on a foul stay down; after a foul the other player has ball in hand anywhere"
 eight_ball = "once your group is cleared you are on the 8 and call it into a pocket: you win by pocketing it in the called pocket on a legal shot; you lose if you pocket it before your group is cleared, in a pocket you did not call (or on a safety), on a foul, or drive it off the table"
-shot_limit = "60 shots each; a player who has used all 60 passes (ball in hand stays); when both have, the player with fewer balls left in its group wins (an open table counts as 7), then the player with more chess-clock time left"
+shot_limit = "30 shots each; a player who has used all 30 passes (ball in hand stays); when both have, the player with fewer balls left in its group wins (an open table counts as 7), then the player with more chess-clock time left"
 eightball_format = "one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-4 (`game spec` match.opponent_level). Levels 1-3 are peers: they see what you can see (each of their turns four looks with the same head camera, from the middle of each side and each end facing the table's centre, read by the platform's ball detector: each ball from the look where it is nearest and not occluded; a ball no look shows is not on the table they plan on) and the same robot strokes for them at the table they perceive. Level 4 is the BOSS, privileged: it reads the true positions, the platform's stroke plans on the true table, it aims finer (0.05 degrees) and searches widely, and before each shot it strokes its best few candidates for real on the true table and plays the one whose outcomes score best. It also reads your strokes: after each of your shots, your call and the cue direction your joint command produced (the stroke's measurement), from which it estimates how precisely you aim; it judges the table its candidates leave you with that estimate (levels 1-3 read nothing of yours). Every level plays only strokes the robot can play: levels 1-3 decide again on the same table without a stroke the platform cannot stroke (at most 3 times, then it is a shot-clock foul); the BOSS tries its strokes first. At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.6 degrees) plays no position and plans no safety (with no pot it hits its nearest ball firmly); level 2 (0.35 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot); level 3 (0.15 degrees) plays position and searches its safeties more widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off); level 4, the BOSS (0.05 degrees), searches as level 3 and strokes its best few candidates for real before it chooses (above). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
 duel_format = "seat A (player 0) against seat B (player 1); a coin toss drawn from the seed decides who breaks (FIRST_PLAYER if it falls 0, else the other player; `game spec` match.breaker and match.you_break say who)"
 observation = "the state: your group and the opponent's (open, solids, stripes; `(on the 8)` once cleared), the balls left in each group, the shots taken, the balls on the table by number, who broke (the coin toss in the duel), the shots since your last one (who, the call and whether it was made, the first ball hit, the balls potted and their pockets, fouls, the groups assigned, whether the cue ball was placed; no coordinates) and, on your turn, break_shot, ball_in_hand (none, above the head string, anywhere), on_the_8, call_required. One PNG of 1280 x 720: your robot's head camera (the G1's head_left, a RealSense D435i's colour stream: vertical field of view 58 degrees, straight ahead of its torso), drawn by MuJoCo: the table with its cushions, pockets and sights under a light canopy in a dark hall, and your robot's own arms, cue and bridge when they are in view. Without a query: the view from where your robot stands now (upright in its carry posture at your last stroke's stance, facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y). A look, game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}': the robot placed kinematically for the image (nothing in the match moves) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table; refused elsewhere); optional \"q\": its 29 joint angles (robot.joints order), the body posed with both feet where the carry posture has them (e.g. your address posture); optional \"bridge\": rest (default) or hand, the bridge it holds; at most 12 looks per shot (the 13th is refused; the count starts again with the next shot; the observation's looks_left). Each image's camera is in the observation's `cameras` (pinhole, OpenCV axes, the robot's frame: the floor at z = 0, ball centres at z = table.ball_centre_z): p_cam = R_world_to_camera @ (p_world - position_world), u = fx x / z + cx, v = fy y / z + cy (pixels from the image's top-left corner); a ball's outline in the image is the cone of rays tangent to it. Solids are coloured all over, the 8 black, stripes white with a coloured band; each object ball shows its number on a white disc on top; the cue ball is plain white"
 
 [tiebreaks]
 order = ["rack", "balls_left", "chess_clock", "did_not_break"]
-text = "the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break"
+text = "the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 30-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -403,16 +410,11 @@ id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one l
 format = "eightball"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 10800                # 3 h: the start (start_timeout_s 1800) + the player's chess clock (3600) + the
-                                       # platform's work (eightball max_platform_s 5000); the default 7200 is shorter
 [[tasks]]
 id = "billiards_g1-duel-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 12600                # 3.5 h: the start (1800) + both chess clocks (2 x 3600) + the platform's work
-                                       # (duel max_platform_s 3300); with the default 7200 s a duel of two players who
-                                       # use their clocks was stopped mid-match (Luna vs Luna, 10-24)
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # ball positions from the head camera's images (choosing where to look; back-projection)
