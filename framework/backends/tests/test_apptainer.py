@@ -1,0 +1,644 @@
+#!/usr/bin/env python3
+"""Unit tests of ApptainerBackend (framework/backends/apptainer*.py, apptainer_node/): no apptainer, no docker, no
+cluster. The site file and its defaults; the job plan made from a task's compose file (steps, the relay topology:
+each seat reaches only the world, its own gateway and its own practice; the seed only in the world's env); the relays
+(the caller's source address, the egress allowlist); the exec channel of a model seat; the job controller under a
+mocked `srun` / `squeue` / `scancel` (Slurm) and under the local scheduler (taskset).
+
+    python3 framework/backends/tests/test_apptainer.py
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import apptainer as ab, apptainer_plan as ap, apptainer_site as site_mod, base  # noqa: E402
+from framework.backends.seat_env import ExecChannelEnvironment  # noqa: E402
+from framework.run import entries, tasks  # noqa: E402
+from framework.run.tests import shapes  # noqa: E402
+
+NODE = REPO / "framework" / "backends" / "apptainer_node"
+TT = shapes.duel()
+
+
+def tt_view():
+    d = tasks.locate(TT)
+    if (d / "manifest.lock.json").is_file() and not (d / "task.toml").is_file():
+        tasks.ensure_package(d)
+    return tasks.view(TT)
+
+
+def wait_for(fn, timeout=20.0, every=0.1):
+    t = time.time() + timeout
+    while time.time() < t:
+        v = fn()
+        if v:
+            return v
+        time.sleep(every)
+    return None
+
+
+class SiteFile(unittest.TestCase):
+    def test_defaults_and_overrides(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "mysite.toml"
+            f.write_text('[site]\nscheduler = "slurm"\nssh = "login.example"\nworkdir = "/shared/eo"\n'
+                         'setup = ["module load apptainer"]\n[slurm]\naccount = "acct"\npartition = "cpu"\n'
+                         'memory = false\n[egress.allow]\nazure = ["my.endpoint.example:443"]\n')
+            s = site_mod.Site.load(str(f))
+            self.assertEqual((s.name, s.scheduler, s.ssh), ("mysite", "slurm", "login.example"))
+            self.assertEqual(s.allow("anthropic"), ["api.anthropic.com:443"])
+            self.assertEqual(s.allow("chatgpt"), ["chatgpt.com:443"])
+            self.assertEqual(s.allow("azure"), ["my.endpoint.example:443"])
+            self.assertEqual(s.allow("nowhere"), [])
+            self.assertNotIn("acct", json.dumps(s.describe()))          # the Run records no account name
+            self.assertFalse(s.slurm_memory())
+            self.assertEqual(site_mod.Site.load(str(f), scheduler="local").scheduler, "local")
+            sched = site_mod.Scheduler(s, site_mod.Transport(s))
+            script = sched.batch_script("/shared/eo/runs/x", "eo-x", 19, 45056, 7200)
+            self.assertIn("#SBATCH -A acct", script)
+            self.assertIn("#SBATCH -p cpu", script)
+            self.assertIn("#SBATCH -t 02:00:00", script)
+            self.assertNotIn("--mem", script)                          # the site's nodes declare no memory
+            self.assertIn("module load apptainer", script)
+            f.write_text('[site]\nscheduler = "slurm"\n')
+            with self.assertRaises(site_mod.SiteError):                 # a Slurm site needs a shared workdir
+                site_mod.Site.load(str(f))
+
+    def test_where_the_match_runs(self):
+        """The Runner's admission checks this machine's load only when the match runs here (framework/run/admission.py):
+        the local scheduler on this machine; not a Slurm job, not a site reached over ssh."""
+        here = ab.ApptainerBackend(site=site_mod.Site(scheduler="local"), log=lambda *a: None)
+        job = ab.ApptainerBackend(site=site_mod.Site(scheduler="slurm", workdir="/shared/eo"), log=lambda *a: None)
+        remote = ab.ApptainerBackend(site=site_mod.Site(scheduler="local", ssh="box.example"), log=lambda *a: None)
+        self.assertEqual([b.executes_here() for b in (here, job, remote)], [True, False, False])
+        self.assertTrue(base.Backend.executes_here(here))
+
+    def test_times(self):
+        self.assertEqual(site_mod.parse_time("2-00:00:00"), 172800)
+        self.assertEqual(site_mod.parse_time("04:00:00"), 14400)
+        self.assertEqual(site_mod.parse_time("30"), 1800)
+        self.assertEqual(site_mod.fmt_time(8700), "02:25:00")
+        self.assertEqual(site_mod.fmt_time(90000), "1-01:00:00")
+        self.assertEqual(site_mod.size_mb("8g"), 8192)
+        self.assertEqual(site_mod.size_mb("512M"), 512)
+
+    def test_new_check_rows_have_categories(self):
+        self.assertEqual(base.category_of("site_reachable"), "topology")
+        self.assertEqual(base.category_of("job_time_limit"), "resource_shape")
+        self.assertEqual(base.category_of("egress.A"), "harness")
+        self.assertEqual(base.category_of("seat_cpuset"), "resource_shape")   # affinity-only sites: dev waives
+
+
+class JobPlan(unittest.TestCase):
+    def make(self, kinds=None, adapters=None, egress=None):
+        tv = tt_view()
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        kinds = kinds or {s: "oracle" for s in tv.seats}
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "4242", "RCB_SEED": "4242", "RO_SEAT_CODES": "A=x,B=y",
+                                          "FIRST_PLAYER": "A"},
+                               seat_env={s: entries.seat_env(ents[s], s) for s in tv.seats}, entries=ents,
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        s = site_mod.Site(name="t", scheduler="slurm", workdir="/shared")
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "driver": "/i/d.sif",
+                **{f"seat:{x}": "/i/s.sif" for x in tv.seats}}
+        return tv, ap.build(tv, plan, sifs=sifs, entry_kinds=kinds, egress=egress or {}, site=s, adapters=adapters)
+
+    def test_steps_and_isolation(self):
+        tv, b = self.make()
+        names = [st["name"] for st in b.steps]
+        self.assertEqual(names[0], "world")
+        self.assertIn("seat_A", names)
+        self.assertIn("seat_B", names)
+        seat_a = next(st for st in b.steps if st["name"] == "seat_A")
+        self.assertIn(tv.services["A"], seat_a["members"])
+        self.assertIn("practice_a", seat_a["members"])                 # the practice sidecar shares the seat's pool
+        self.assertEqual(seat_a["cpus"], int(float(tv.per_seat["cpus"])))
+        # each seat reaches the world's match port and its own gateway only
+        sa, sb = tv.services["A"], tv.services["B"]
+        self.assertEqual(sorted(b.clients[("sim", sa)]), [8000, 18090])
+        self.assertEqual(sorted(b.clients[("sim", sb)]), [8000, 18091])
+        self.assertNotIn(("practice_b", sa), b.clients)
+        script = b.files[f"steps/seat_A.sh"]
+        self.assertNotIn("seat_b", script.replace(sa, ""))             # nothing of seat B is mounted into seat A
+        self.assertNotIn("practice_b", script)
+        self.assertIn("--net --network none", script)
+        # the world knows each caller by its own address; the caller's relays dial from it
+        hosts = b.files["ctl/hosts/sim"]
+        src = b.containers[sa].src
+        self.assertIn(f"{src} {sa}", hosts)
+        self.assertIn(f"@{src}", b.files["ctl/relays/sim.txt"])
+        # the seed only in the world's env (0600, node-local), never in the files
+        self.assertIn("4242", b.world_env)
+        self.assertFalse(any("4242" in t for t in b.files.values()))
+        self.assertEqual(b.probes["A"]["other_ports"], [18091])
+        self.assertIn(sb, b.probes["A"]["others"])
+        self.assertEqual(b.job["egress"], [])                          # oracle seats: no egress at all
+        self.assertNotIn("HTTPS_PROXY", b.world_env)
+
+    def test_steps_wait_only_for_earlier_servers(self):
+        _, b = self.make()
+        started = set()
+        for st in b.steps:
+            for n in st["needs"]:
+                server = n.split("/")[1].split("--")[0]
+                self.assertIn(server, started, (st["name"], n))
+            started |= set(st["members"])
+
+    def test_model_seat_egress_and_driver(self):
+        tv = tt_view()
+        kinds = {tv.seats[0]: "adapter", tv.seats[1]: "oracle"}
+        spec = {"seat": tv.seats[0], "container": "unix:/eo/x/exec.sock"}
+        _, b = self.make(kinds=kinds, adapters={tv.seats[0]: (spec, "play well\n")},
+                         egress={tv.seats[0]: ["api.anthropic.com:443"]})
+        s0 = tv.seats[0]
+        self.assertEqual([e["allow"] for e in b.job["egress"]], [["api.anthropic.com:443"]])
+        self.assertIn(f"RO_SEAT_ENV_HTTPS_PROXY_{s0}='http://127.0.0.1:3128'", b.world_env)
+        self.assertNotIn(f"RO_SEAT_ENV_HTTPS_PROXY_{tv.seats[1]}", b.world_env)
+        drv = next(st for st in b.steps if st["name"] == f"driver_{s0}")
+        self.assertEqual(drv["needs"], [f"x/{s0.lower()}/exec.sock"])
+        self.assertEqual(json.loads(b.files[f"seats/{s0}/driver/spec.json"])["container"], "unix:/eo/x/exec.sock")
+        self.assertEqual(b.files[f"seats/{s0}/driver/instruction.md"], "play well\n")
+        self.assertEqual(b.job["harness"][s0]["kind"], "adapter")
+
+    def test_subst(self):
+        env = {"A": "1", "E": ""}
+        self.assertEqual(ap.subst("${A:-x}", env), "1")
+        self.assertEqual(ap.subst("${E:-x}", env), "x")
+        self.assertEqual(ap.subst("${E-x}", env), "")
+        self.assertEqual(ap.subst("${N:-${A:-z}}", env), "1")
+        self.assertEqual(ap.subst("${N}", env), "")
+
+
+GPU_COMPOSE = """
+services:
+  main:
+    depends_on: [sim]
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    cpus: 4
+    mem_limit: 8g
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+      RO_SEED: "${DUEL_SEED:-1}"
+  player:
+    build:
+      context: .
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 12g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+    environment:
+      SEAT: A
+  practice:
+    image: sha256:aaaa
+    command: ["python3", "-m", "core.practice"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 4g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    networks:
+      play:
+        aliases: [practice]
+      npc: {}
+  practice_npc:
+    image: sha256:aaaa
+    command: ["python3", "/srv/npc_server.py", "serve"]
+    cpus: 1
+    mem_limit: 1g
+    networks:
+      npc:
+        aliases: [npc]
+networks:
+  play: {internal: true}
+  npc: {internal: true}
+  egress: {}
+volumes:
+  agent_output: {}
+"""
+
+
+class GpuPlan(unittest.TestCase):
+    """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
+    for one GPU, the seat and its practice run with --nv, the world and the NPC get none."""
+
+    def build(self, scheduler="slurm", reservation=None, gres=None):
+        d = Path(tempfile.mkdtemp(prefix="eo-gpu-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "environment" / "docker-compose.yaml").write_text(GPU_COMPOSE)
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        task = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "7"}, seat_env={"A": entries.seat_env(ent, "A")},
+                               entries={"A": ent}, reservation=reservation or {}, run_dir=Path("/tmp/x/run-1"),
+                               run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler=scheduler, workdir="/shared", gpu={"gres": gres} if gres else {})
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"}
+        return ap.build(task, plan, sifs=sifs, entry_kinds={"A": "oracle"}, egress={}, site=site)
+
+    def test_gpu_steps(self):
+        b = self.build(gres="gpu:a100:{n}")
+        steps = {st["name"]: st for st in b.steps}
+        self.assertEqual((steps["seat_A"]["gpus"], steps["seat_A"]["gres"]), (1, "gpu:a100:1"))
+        self.assertEqual(sorted(steps["seat_A"]["members"]), ["player", "practice"])
+        self.assertEqual((steps["world"]["gpus"], steps["world"]["gres"]), (0, ""))
+        self.assertEqual(steps["practice_npc"]["gpus"], 0)
+        seat = b.files["steps/seat_A.sh"]
+        self.assertEqual(seat.count("--nv"), 2)                      # the seat and its practice
+        self.assertIn("APPTAINERENV_CUDA_VISIBLE_DEVICES", seat)
+        self.assertIn("seat_entry.sh player oracle gpu", seat)
+        self.assertNotIn("--nv", b.files["steps/world.sh"])
+        self.assertNotIn("--nv", b.files["steps/practice_npc.sh"])
+        self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
+
+    def test_local_gpu_device(self):
+        b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "1", "RCB_POOL_CPUS_A": "4-9"}})
+        st = next(x for x in b.steps if x["name"] == "seat_A")
+        self.assertEqual((st["gpu_devices"], st["gres"]), ("1", "gpu:1"))
+
+    def test_site_gpu(self):
+        s = site_mod.Site(gpu={"per_node": 4, "model": "NVIDIA A100-SXM4-40GB", "gres": "gpu:{n}"})
+        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 525))
+        sched = site_mod.Scheduler(s, site_mod.Transport(s))
+        self.assertIn("#SBATCH --gres=gpu:1", sched.batch_script("/r", "x", 12, 1000, 3600, gpus=1))
+        self.assertNotIn("--gres", sched.batch_script("/r", "x", 12, 1000, 3600))
+        self.assertEqual(ab._major("535.104.05"), 535)
+        self.assertEqual(ab._gpu_text({"devices": [{"name": "A100", "uuid": "GPU-1"}]}), "A100 GPU-1")
+        self.assertEqual(base.category_of("gpu_driver"), "resource_shape")
+
+
+SEAT_COMPOSE = """
+services:
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+  player:
+    build:
+      context: {context}
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    mem_limit: 12g
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+networks:
+  play: {{internal: true}}
+  egress: {{}}
+volumes:
+  agent_output: {{}}
+"""
+
+
+class SeatImage(unittest.TestCase):
+    """The seat image's build context and the seat's volumes come from the compose file, whatever its layout (the
+    generator writes the context as environment/seat or as the environment directory itself)."""
+
+    def task(self, context: str):
+        d = Path(tempfile.mkdtemp(prefix="eo-seat-ctx-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment" / "seat").mkdir(parents=True)
+        (d / "environment" / "docker-compose.yaml").write_text(SEAT_COMPOSE.format(context=context))
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        return SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+
+    def test_context_from_the_compose_file(self):
+        for context, want in ((".", "environment"), ("./seat", "seat")):
+            t = self.task(context)
+            ctx, dockerfile = ab._seat_context(t)
+            self.assertEqual((ctx, dockerfile), ((t.path / "environment" / ("seat" if want == "seat" else "")).resolve(),
+                                                 "Dockerfile"), context)
+
+    def test_no_build_is_an_error(self):
+        t = self.task(".")
+        (t.path / "environment" / "docker-compose.yaml").write_text(
+            SEAT_COMPOSE.format(context=".").replace("    build:\n      context: .\n", "    image: x\n"))
+        with self.assertRaises(ab.BackendError):
+            ab._seat_context(t)
+
+    def test_the_seats_output_volume_is_the_backends(self):
+        t = self.task(".")
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={}, seat_env={"A": entries.seat_env(ent, "A")}, entries={"A": ent},
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        b = ap.build(t, plan, sifs={"world": "/w.sif", "seat": "/s.sif", "seat:A": "/s.sif"},
+                     entry_kinds={"A": "oracle"}, egress={}, site=site_mod.Site(scheduler="slurm", workdir="/shared"))
+        seat = b.files["steps/seat_A.sh"]
+        self.assertNotIn("agent_output", seat)              # not bound over the backend's writable /app
+        self.assertIn('"$R/seats/A/fs/app:/app"', seat)
+
+
+class Relays(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="eo-relay-")
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            p.kill()
+            p.wait()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def relay(self, *specs):
+        p = subprocess.Popen([sys.executable, str(NODE / "relay.py"), *specs], stderr=subprocess.DEVNULL)
+        self.procs.append(p)
+        return p
+
+    @staticmethod
+    def peer_server():
+        """A TCP server on 127.0.0.1 answering each connection with the caller's address."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)
+
+        def loop():
+            while True:
+                c, addr = srv.accept()
+                c.sendall(addr[0].encode())
+                c.close()
+        threading.Thread(target=loop, daemon=True).start()
+        return srv.getsockname()[1]
+
+    def test_unix_to_tcp_with_source_address(self):
+        port = self.peer_server()
+        sock = os.path.join(self.d, "w.sock")
+        self.relay(f"unix:{sock}=tcp:127.0.0.1:{port}@127.0.0.12")
+        self.assertTrue(wait_for(lambda: os.path.exists(sock)))
+        self.assertEqual(stat.S_IMODE(os.stat(sock).st_mode), 0o600)
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(sock)
+        self.assertEqual(s.recv(64), b"127.0.0.12")              # the world sees the caller's own address
+        s.close()
+        # the caller's side: TCP on its loopback -> the unix socket
+        free = socket.socket()
+        free.bind(("127.0.0.1", 0))
+        lport = free.getsockname()[1]
+        free.close()
+        self.relay(f"tcp:127.0.0.1:{lport}=unix:{sock}")
+        got = wait_for(lambda: _try_recv(lport))
+        self.assertEqual(got, b"127.0.0.12")
+
+    def test_connect_proxy_allowlist(self):
+        port = self.peer_server()
+        sock = os.path.join(self.d, "eg.sock")
+        self.relay(f"connect:{sock}=127.0.0.1:{port}")
+        self.assertTrue(wait_for(lambda: os.path.exists(sock)))
+        for target, want in ((f"127.0.0.1:{port}", b"200"), ("example.com:443", b"403")):
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(sock)
+            s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+            head = s.recv(200)
+            self.assertIn(want, head.split(b"\r\n")[0], target)
+            s.close()
+
+
+def _try_recv(port):
+    try:
+        s = socket.create_connection(("127.0.0.1", port), 1)
+        data = s.recv(64)
+        s.close()
+        return data or None
+    except OSError:
+        return None
+
+
+class ExecChannel(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="eo-exec-"))
+        self.sock = str(self.d / "exec.sock")
+        self.p = subprocess.Popen([sys.executable, str(NODE / "exec_agent.py"), self.sock], stderr=subprocess.DEVNULL,
+                                  cwd=self.d)
+        self.assertTrue(wait_for(lambda: os.path.exists(self.sock)))
+        self.env = ExecChannelEnvironment("unix:" + self.sock, "seat_a", default_user="player")
+
+    def tearDown(self):
+        self.p.kill()
+        self.p.wait()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def run_(self, coro):
+        return asyncio.run(coro)
+
+    def test_exec(self):
+        r = self.run_(self.env.exec("echo out; echo err >&2; echo $FOO; pwd; exit 3", cwd=str(self.d),
+                                    env={"FOO": "bar"}, user="root"))
+        self.assertEqual(r.return_code, 3)
+        self.assertEqual(r.stdout.split(), ["out", "err", "bar", str(self.d)])
+        with self.env.scoped_exec_env({"BAZ": "1"}):
+            self.assertEqual(self.run_(self.env.exec("echo $BAZ")).stdout.strip(), "1")
+        t = time.time()                                    # a background child keeps the pipe: no wait for it
+        r = self.run_(self.env.exec("sleep 30 & echo started"))
+        self.assertLess(time.time() - t, 10)
+        self.assertEqual(r.stdout.strip(), "started")
+        with self.assertRaises(RuntimeError):
+            self.run_(self.env.exec("sleep 10", timeout_sec=1))
+
+    def test_files(self):
+        src = self.d / "src"
+        (src / "sub").mkdir(parents=True)
+        (src / "a.txt").write_text("A")
+        (src / "sub" / "b.txt").write_text("B")
+        dst = self.d / "in"
+        self.run_(self.env.upload_dir(src, str(dst)))
+        self.assertEqual((dst / "sub" / "b.txt").read_text(), "B")
+        self.run_(self.env.upload_file(src / "a.txt", str(dst / "c.txt")))
+        self.assertEqual((dst / "c.txt").read_text(), "A")
+        self.assertTrue(self.run_(self.env.is_dir(str(dst))))
+        self.assertTrue(self.run_(self.env.is_file(str(dst / "c.txt"))))
+        out = self.d / "out"
+        self.run_(self.env.download_dir(str(dst), out))
+        self.assertEqual((out / "sub" / "b.txt").read_text(), "B")
+        self.run_(self.env.download_file(str(dst / "a.txt"), out / "x.txt"))
+        self.assertEqual((out / "x.txt").read_text(), "A")
+
+
+FAKE_SRUN = r"""#!/bin/bash
+# a stand-in for srun: record the options, run the step's command (the words after the options)
+echo "$@" >> "$FAKE_LOG"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -c|-J|-N|-n) shift 2;;
+    --*|-N1|-n1) shift;;
+    *) break;;
+  esac
+done
+exec "$@"
+"""
+
+
+class Controller(unittest.TestCase):
+    """jobctl.py with stand-in steps (shell scripts, no containers)."""
+
+    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False):
+        self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
+        r = self.d / "R"
+        (r / "ctl").mkdir(parents=True)
+        for f in NODE.iterdir():
+            if f.suffix in (".py", ".sh"):
+                shutil.copy2(f, r / "ctl" / f.name)
+        (r / "steps").mkdir()
+        (r / "logs" / "seat").mkdir(parents=True)
+        (r / "world_data").mkdir()
+        py = sys.executable
+        (r / "steps" / "world.sh").write_text(
+            f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_world.json"\n'
+            'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n'
+            'exec sleep 300\n')
+        (r / "steps" / "seat_A.sh").write_text(
+            f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_seat_A.json"\n'
+            'touch "$EO_R/logs/seat/ready"\nexec sleep 300\n')
+        (r / "world.env").write_text("SECRET='1'\n")
+        job = {"schema": "eo-apptainer-job/1", "slug": "t", "scheduler": scheduler, "local_limits": "none",
+               "node_tmp": str(self.d / "nt"), "apptainer": "true", "nt_dirs": ["k", "eg"], "egress": [],
+               "prepare": ["echo prepared > $EO_R/prepared.txt"], "srun_mem": srun_mem, "cpu_bind": "cores",
+               "steps": [{"name": "world", "kind": "world", "seat": None, "members": ["sim"], "cpus": 2,
+                          "mem_mb": 1024, "pids": 64, "cpuset": cpuset, "script": "steps/world.sh", "needs": []},
+                         {"name": "seat_A", "kind": "seat", "seat": "A", "members": ["seat_a"], "cpus": 2,
+                          "mem_mb": 2048, "pids": 64, "cpuset": cpuset, "script": "steps/seat_A.sh",
+                          "needs": ["k/w.sock"]}],
+               "harness": {"A": {"kind": "builtin", "exit_file": "seats/A/harness_exit.code"}},
+               "seat_ready": {"A": "logs/seat/ready"}, "world_final": "world_data/final.json",
+               "world_step": "world", "srun_extra": [], "ready_timeout_s": 30, "job_gpus": 1 if gpu else 0}
+        if gpu:
+            job["steps"][1].update(gpus=1, gres="gpu:1", gpu_devices="0")
+        (r / "job.json").write_text(json.dumps(job))
+        bin_ = self.d / "bin"
+        bin_.mkdir()
+        for name, text in (("srun", FAKE_SRUN), ("squeue", "#!/bin/bash\nexit 0\n"),
+                           ("scancel", "#!/bin/bash\necho \"$@\" >> \"$FAKE_LOG\"\n")):
+            (bin_ / name).write_text(text)
+            (bin_ / name).chmod(0o755)
+        env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", FAKE_LOG=str(self.d / "srun.log"),
+                   SLURM_JOB_ID="4242" if scheduler == "slurm" else "")
+        self.r = r
+        self.p = subprocess.Popen([sys.executable, str(r / "ctl" / "jobctl.py"), str(r)], env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def tearDown(self):
+        if self.p.poll() is None:
+            os.killpg(self.p.pid, 9)
+        self.p.wait()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def summary(self):
+        try:
+            return json.loads((self.r / "status" / "summary.json").read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def events(self):
+        p = self.r / "status" / "events.jsonl"
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.is_file() else []
+
+    def cmd(self, c):
+        (self.r / "ctlq" / f"{time.time():.6f}").write_text(c + "\n")
+
+    def test_slurm_steps_commands_and_end(self):
+        self.setup_run("slurm")
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        self.assertFalse((self.r / "world.env").exists())               # moved to the node, deleted here
+        node = json.loads((self.r / "status" / "node.json").read_text())
+        self.assertIsInstance(node["load_1m"], float)                   # the node's load at the start (admission)
+        self.assertTrue((self.d / "nt" / "eo-t" / "world.env").is_file())
+        self.assertEqual((self.r / "prepared.txt").read_text().strip(), "prepared")
+        log = (self.d / "srun.log").read_text()
+        self.assertIn("--exact -N1 -n1 -c 2 -J eo-world --kill-on-bad-exit=0 --mem=1024M --cpu-bind=cores", log)
+        self.assertIn("-c 2 -J eo-seat_A", log)
+        self.cmd("kill_world")
+        self.assertTrue(wait_for(lambda: any(e["ev"] == "step_exit" and e["step"] == "world" for e in self.events())))
+        self.cmd("reclaim")
+        self.assertTrue(wait_for(lambda: any(e["ev"] == "seat_reclaimed" for e in self.events())))
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+        self.assertFalse((self.d / "nt" / "eo-t").exists())              # the node's scratch removed
+        self.assertTrue(wait_for(lambda: self.p.poll() is not None, 30))
+
+    def test_slurm_gpu_step(self):
+        self.setup_run("slurm", gpu=True)
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        log = (self.d / "srun.log").read_text()
+        self.assertIn("-J eo-world --kill-on-bad-exit=0 --mem=1024M --cpu-bind=cores --gres=none", log)
+        self.assertIn("-J eo-seat_A --kill-on-bad-exit=0 --mem=2048M --cpu-bind=cores --gres=gpu:1", log)
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+    def test_slurm_without_memory(self):
+        self.setup_run("slurm", srun_mem=False)
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        self.assertNotIn("--mem", (self.d / "srun.log").read_text())
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+    def test_local_pins_cpus(self):
+        self.setup_run("local", cpuset="0")
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        res = json.loads((self.r / "status" / "res_seat_A.json").read_text())
+        self.assertEqual(res["cpus_allowed"], "0")
+        self.assertFalse((self.d / "srun.log").exists())                 # no srun locally
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+
+class Helpers(unittest.TestCase):
+    def test_whole_cores(self):
+        sib = {"0": "0,16", "16": "0,16", "1": "1,17", "17": "1,17", "2": "2,18", "18": "2,18"}
+        self.assertEqual(ab._whole_cores("0-1,16-17", sib), 2)
+        self.assertEqual(ab._whole_cores("0-2,16", sib), 1)
+        self.assertEqual(ab._whole_cores("0-5", {}), 6)                   # no topology: every CPU
+
+    def test_routes(self):
+        ev = SimpleNamespace(player={"route": "chatgpt"}, record={})
+        self.assertEqual(ab._route(ev), "chatgpt")
+        ev = SimpleNamespace(player={}, record={"model": {"provider": "anthropic",
+                                                          "route": {"gateway_route": "default"}}})
+        self.assertEqual(ab._route(ev), "anthropic")
+        ev = SimpleNamespace(player={}, record={"model": {"provider": "none", "route": {"gateway_route": "none"}}})
+        self.assertEqual(ab._route(ev), "none")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""eo analyze (framework/analyze): the post-match analysis of synthetic sealed Runs. No docker, no model.
+
+    python3 framework/analyze/tests/test_analyze.py
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.analyze import compare, findings, load, render, single  # noqa: E402
+from framework.analyze.cli import run_one  # noqa: E402
+
+T0 = 1_800_000_000.0
+
+
+class Run:
+    """A synthetic Run directory: one entrant seat A against a non-entrant opponent unless told otherwise."""
+
+    def __init__(self, root: Path, name="FX-1", seats=("A",), protocol="realtime"):
+        self.dir = root / name / "run-1"
+        (self.dir / "world").mkdir(parents=True)
+        (self.dir / "task").mkdir()
+        self.seats = list(seats)
+        self.protocol = protocol
+        self.rows = [{"ev": "header", "ts": T0 - 60, "wall": 0, "sport": "demo", "protocol": protocol,
+                      "cfg": {"seats": self.seats, "track": "athlete"}, "taskspec": {"id": "demo-match"}},
+                     {"ev": "t0", "ts": T0, "wall": 60}]
+        self.t = T0
+        self.calls = {s: [] for s in seats}
+        self.unit = 0
+        self.fixture = {"fixture_id": name, "task": {"key": "demo-match"}, "seed": {"kind": "dev", "value": 1},
+                        "continuity": "fresh", "seats": {s: {"entry": f"model{s}@v1"} for s in seats}}
+        self.verdict = {"valid": True, "termination": "completed", "faults": [], "winner": None,
+                        "diagnostics": {"integrity": {"world_lag_max_s": 0.2}, "model_api": {}}}
+        self.taskspec = {"timing": {"prepare_s": 1800.0}, "integrity": {"tolerance": {"world_lag_max_s": 2.0}},
+                         "review": {"submitter": "agent"}}
+
+    def at(self, dt):
+        self.t += dt
+        return self.t
+
+    def row(self, ev, dt=0.0, **kw):
+        self.rows.append({"ev": ev, "ts": self.at(dt), "wall": self.t - T0 + 60, **kw})
+
+    def start(self, prep_s=100.0):
+        self.row("ready", prep_s, seat="A", unit=0, why="", plan="", source="agent")
+        self.row("match_start", 0.1, k=0)
+        self.row("run", 0.0, k=0)
+
+    def deploy(self, sha, dt=1.0, seat="A"):
+        n = 1 + sum(1 for r in self.rows if r["ev"] == "deploy" and r.get("seat") == seat)
+        self.row("deploy", dt, seat=seat, n=n, program_sha=sha, actor="program", source="client", first_k=None)
+
+    def point(self, winner, how, score, dt=10.0, review=None, source="agent", **extra):
+        self.unit += 1
+        self.row("event", dt, k=self.unit * 100, events=[{"kind": "point", "winner": winner, "how": how,
+                                                          "score": score, **extra}])
+        self.row("unit_over", 0.0, k=self.unit * 100, unit=self.unit, reason=how)
+        if review is not None:
+            self.row("ready", 1.0, seat="A", unit=self.unit, why=review[0], plan=review[1], source=source)
+        self.row("resume", 0.5, k=self.unit * 100)
+        self.row("run", 0.0, k=self.unit * 100)
+
+    def call(self, seat="A", dt=0.5, tool=None, out=10, rid=None):
+        self.calls[seat].append({"t0": self.t + dt, "t1": self.t + dt + 0.2, "model_call": True, "status": 200,
+                                 "output_tokens": out, "response_id": rid,
+                                 "tool_calls": [tool] if tool else []})
+
+    def finish(self, scores, winner=None):
+        while self.rows[-1]["ev"] in ("run", "resume", "ready"):   # the last unit ended the match: no review
+            self.rows.pop()
+        self.row("end", 0.0, k=self.unit * 100, reason="match_over")
+        self.verdict["winner"] = winner
+        self.verdict["diagnostics"]["world_end"] = {"scores": scores}
+        self.write()
+        return self.dir
+
+    def write(self):
+        (self.dir / "world" / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in self.rows))
+        for s, cs in self.calls.items():
+            (self.dir / "world" / f"think_calls_{s}.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cs))
+            (self.dir / "world" / f"think_usage_{s}.json").write_text(json.dumps(
+                {"model_calls_completed": len(cs), "input_tokens": 1000 * len(cs), "output_tokens": 10 * len(cs)}))
+        (self.dir / "run.json").write_text(json.dumps({"run_id": f"{self.fixture['fixture_id']}/run-1",
+                                                       "state": "judged", "timeline": {}, "sessions": {}}))
+        (self.dir / "fixture.json").write_text(json.dumps(self.fixture))
+        (self.dir / "verdict.json").write_text(json.dumps(self.verdict))
+        (self.dir / "task" / "taskspec.json").write_text(json.dumps(self.taskspec))
+
+
+def comeback_run(root, name="FX-1", serve_faults=0):
+    """0:2 down, the agent switches programs while trailing and wins 5:2; reviews by the agent, one plan acted on."""
+    r = Run(root, name)
+    r.start(prep_s=600)
+    r.deploy("v1")
+    r.point("opponent", "missed: no paddle contact", [0, 1], review=("missed it", "move the base forward"))
+    r.call(tool={"name": "Edit", "input": {"file_path": "/app/output/player.py"}})
+    r.deploy("v2", dt=2.0)
+    r.point("opponent", "serve_fault:out: the service went long", [0, 2], server="you",
+            review=("serve long", "lower the serve speed"))
+    r.deploy("v3", dt=2.0)
+    for i in range(5):
+        r.point("you", "the opponent missed the ball", [i + 1, 2], review=("good", "no changes"))
+    return r.finish({"A": 5, "OPPONENT": 2}, winner="A")
+
+
+class Analyze(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="eo-analyze-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_comeback_versions_reviews_losses(self):
+        a = single.analyze(load.load(comeback_run(self.tmp)))
+        x = a["seats"]["A"]
+        sc = x["score"]
+        self.assertEqual((sc["for"], sc["against"]), (5, 2))
+        self.assertEqual((sc["max_deficit"], sc["deficit_at"]), (2, [0, 2]))
+        self.assertEqual(sc["longest_run"]["self"], 5)
+        self.assertEqual(x["result"], "won")
+        p = x["programs"]
+        self.assertEqual((p["count"], p["versions"], p["switches_in_match"], p["switches_while_trailing"]),
+                         (3, 3, 2, 2))
+        self.assertEqual([d["phase"] for d in p["deploys"]], ["match", "match", "match"])
+        self.assertEqual(p["deploys"][0]["lost_while_live"], 1)
+        self.assertEqual(x["prep"]["prep_s"], 600.1)   # the match starts 0.1 s after the ready
+        rv = x["reviews"]
+        self.assertEqual((rv["due"], rv["submitted"], rv["missing"]), (6, 6, 0))
+        self.assertEqual(rv["sources"], {"agent": 6})
+        self.assertEqual(rv["items"][0]["follow"], "changed_program")
+        self.assertEqual(rv["items"][2]["follow"], "kept_as_planned")
+        cls = {c["class"]: c["n"] for c in x["losses"]["by_class"]}
+        self.assertEqual(cls, {"no_contact": 1, "own_serve_fault": 1})
+        texts = [f["text"] for f in a["findings"]]
+        self.assertTrue(texts[0].startswith("从 0:2 落后反超，5:2 胜"), texts)
+        self.assertIn("2 次是在落后时换的", texts[0])
+        md = render.markdown(a)
+        for h in ("## 一句话发现", "## 1. 比分走势", "## 2. 程序版本时间线", "## 3. 准备期怎么用的", "## 4. 复盘",
+                  "## 5. 失分归因", "## 6. 平台和完整性"):
+            self.assertIn(h, md)
+
+    def test_program_reviews_short_prep_own_faults(self):
+        r = Run(self.tmp)
+        r.fixture["continuity"] = "persistent"
+        r.fixture["carry_in"] = {"A": {"position": 3, "of": 3, "from_run": "FX-0/run-1", "snapshot": "sha256:x"}}
+        r.start(prep_s=15)
+        r.deploy("v1")
+        plan = "keep tracking with both cameras"
+        seq = [("opponent", "serve_fault:out: long"), ("opponent", "serve_fault:out: long"),
+               ("you", "the opponent's return went out"), ("opponent", "missed: no paddle contact"),
+               ("opponent", "serve_fault:out: long"), ("opponent", "missed: no paddle contact")]
+        f = a = 0
+        for w, how in seq:
+            f, a = (f + 1, a) if w == "you" else (f, a + 1)
+            r.point(w, how, [f, a], review=(how, plan), source="program")
+        a_ = single.analyze(load.load(r.finish({"A": 1, "OPPONENT": 5}, winner="OPPONENT")))
+        texts = [x["text"] for x in a_["findings"]]
+        self.assertIn("5 个失分里 3 个是自己发球失误（serve_fault:out ×3）", texts)
+        self.assertTrue(any(t.startswith("复盘 5/5 由程序代交") and "PLAN 只有 1 种写法" in t for t in texts), texts)
+        self.assertTrue(any(t.startswith("准备只用了 15 s（上限 1800 s）") and "带着上一场的快照开赛" in t
+                            and "比赛中没有换程序" in t for t in texts), texts)
+        self.assertEqual(a_["seats"]["A"]["reviews"]["template"], 3)    # 5 submissions, 3 share the same text
+
+    def test_teams_and_entities(self):
+        """Dict scores with side labels, entities named after their side (A1, B2): falls are counted per side."""
+        r = Run(self.tmp)
+        r.start()
+        r.deploy("v1")
+        r.row("event", 5.0, events=[{"ev": "fall", "k": 10, "t": 0.2, "robot": "A1"},
+                                    {"ev": "fall", "k": 11, "t": 0.22, "robot": "A2"},
+                                    {"ev": "fall", "k": 12, "t": 0.24, "robot": "A1"},
+                                    {"ev": "fall", "k": 13, "t": 0.26, "robot": "B1"}])
+        r.unit += 1
+        r.row("event", 5.0, events=[{"ev": "goal", "k": 50, "t": 1.0, "team": "B", "robot": "B1",
+                                     "score": {"A": 0, "B": 1}},
+                                    {"ev": "stoppage", "kind": "goal", "k": 50, "t": 1.0, "score": {"A": 0, "B": 1}}])
+        r.row("unit_over", 0, unit=1, reason="goal")
+        a = single.analyze(load.load(r.finish({"A": 0, "OPPONENT": 1}, winner="OPPONENT")))
+        x = a["seats"]["A"]
+        self.assertEqual(len(x["score"]["units"]), 1)               # the stoppage repeats the score: one unit
+        self.assertEqual(x["losses"]["by_family"][0]["family"], "goal")
+        falls = next(i for i in x["incidents"] if i["ev"] == "fall")
+        self.assertEqual((falls["self"], falls["other"]), (3, 1))
+        self.assertAlmostEqual(a["sim_dt_s"], 0.02)
+        self.assertTrue(any("本方摔倒 3 次，对方 1 次" in f["text"] for f in a["findings"]))
+
+    def test_turn_based_scores_from_final(self):
+        r = Run(self.tmp, protocol="turn")
+        r.start()
+        r.deploy("v1")
+        r.row("cmd", 1.0, seat="A", k=1)
+        r.row("review", 1.0, seat="A", after_action=1, why="drew", plan="same", source="program")
+        r.row("cmd", 1.0, seat="A", k=2)
+        d = r.finish({"A": 3, "opponent": 1}, winner="A")
+        final = {"ends": [{"end": 0, "score": [2, 0]}, {"end": 1, "score": [2, 1]}, {"end": 2, "score": [3, 1]}]}
+        (d / "world" / "final.json").write_text(json.dumps(final))
+        a = single.analyze(load.load(d))
+        sc = a["seats"]["A"]["score"]
+        self.assertEqual(a["score_source"], "final.json:ends")
+        self.assertEqual([(u["for"], u["against"]) for u in sc["units"]], [(2, 0), (2, 1), (3, 1)])
+        self.assertEqual(a["seats"]["A"]["reviews"]["due"], 1)       # the last command ended the match
+
+    def test_credential_files_are_never_read(self):
+        d = comeback_run(self.tmp)
+        agent = d / "seats" / "A" / "agent"
+        agent.mkdir(parents=True)
+        line = json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 7,
+                                                                                   "output_tokens": 1}}}) + "\n"
+        for name in (".env", "auth.txt", "credentials.jsonl", "token.log", "agent.txt"):
+            (agent / name).write_text(line.replace("m1", name))
+        h = load.load(d).harness["A"]
+        self.assertEqual(sorted(h["responses"]), ["agent.txt"])
+        self.assertEqual(h["files"], ["agent.txt"])
+
+    def test_list_orientation_from_the_named_winner(self):
+        r = Run(self.tmp)
+        r.start()
+        r.point("you", "the opponent missed the ball", [0, 1])      # the World lists (opponent, you) here
+        r.point("opponent", "missed: no paddle contact", [1, 1])
+        a = single.analyze(load.load(r.finish({"A": 1, "OPPONENT": 1})))
+        u = a["seats"]["A"]["score"]["units"]
+        self.assertEqual([(x["for"], x["against"], x["won"]) for x in u], [(1, 0, True), (1, 1, False)])
+
+    def _goal(self, r, score, team, robot, typ="GOAL"):
+        r.unit += 1
+        r.row("event", 10.0, events=[{"t": r.unit * 10.0, "type": typ, "team": team, "robot": robot,
+                                      "kicked_by": robot, "score": score}])
+        r.row("unit_over", 0.0, unit=r.unit, reason="goal")
+        r.row("resume", 0.5)
+        r.row("run", 0.0)
+
+    def _colour_run(self, goals, final_scores, final_extra, seats=("A",), name="SSL-1"):
+        r = Run(self.tmp, name=name, seats=seats)
+        r.start()
+        r.deploy("v1")
+        sc = {"blue": 0, "yellow": 0}
+        for team, robot in goals:
+            sc[team] += 1
+            self._goal(r, dict(sc), team, robot)
+        r.row("event", 1.0, events=[{"type": "MATCH_END", "score": dict(sc)}])     # repeats the score: no unit
+        d = r.finish({k.upper() if k == "opponent" else k: v for k, v in final_scores.items()})
+        (d / "world" / "final.json").write_text(json.dumps({"scores": final_scores, "score": dict(sc), "first": "A",
+                                                            "sport_fields": {"score": dict(sc), **final_extra}}))
+        return single.analyze(load.load(d))
+
+    def test_colour_labels_single_seat_with_an_own_goal(self):
+        """An SSL-like one-seat match scored by team colour: blue (the seat) and yellow (the platform team) must not
+        both fold into the opponent; an own goal by a yellow robot is a blue goal (the 1:5 that read 0:6)."""
+        a = self._colour_run([("blue", "yellow1"), ("yellow", "yellow7"), ("yellow", "yellow4")],
+                             {"A": 1, "opponent": 2}, {"first_kickoff": "blue"})
+        self.assertEqual(a["score_labels"], {"map": {"blue": "A", "yellow": "opponent"}, "source": "final score"})
+        x = a["seats"]["A"]
+        u = x["score"]["units"]
+        self.assertEqual([(v["for"], v["against"], v["won"]) for v in u], [(1, 0, True), (1, 1, False), (1, 2, False)])
+        self.assertTrue(u[0]["own_goal"])
+        self.assertEqual(u[0]["how"], "own_goal (yellow1)")
+        self.assertEqual(u[1]["how"], "GOAL (yellow7)")
+        self.assertEqual(x["losses"]["scorers"], {"self": {"yellow1 (own goal)": 1}, "other": {"yellow7": 1,
+                                                                                               "yellow4": 1}})
+        self.assertEqual(x["programs"]["deploys"][0]["won_while_live"], 1)
+        self.assertEqual(x["programs"]["deploys"][0]["lost_while_live"], 2)
+        self.assertIn("1:0 1:1 1:2", render.markdown(a))
+
+    def test_colour_labels_on_a_draw_use_the_first_kickoff(self):
+        """A 1:1 draw cannot pair colours with seats by the score; final.json's first_kickoff (the first seat's
+        colour) does, here with the seat playing yellow."""
+        a = self._colour_run([("blue", "blue3"), ("yellow", "yellow2")], {"A": 1, "opponent": 1},
+                             {"first_kickoff": "yellow"}, name="SSL-2")
+        self.assertEqual(a["score_labels"]["map"], {"blue": "opponent", "yellow": "A"})
+        self.assertEqual(a["score_labels"]["source"], "final score + first_kickoff")
+        u = a["seats"]["A"]["score"]["units"]
+        self.assertEqual([(v["for"], v["against"], v["won"]) for v in u], [(0, 1, False), (1, 1, True)])
+
+    def test_colour_labels_two_seats(self):
+        a = self._colour_run([("yellow", "yellow1"), ("blue", "blue2"), ("yellow", "yellow1")],
+                             {"A": 1, "B": 2}, {}, seats=("A", "B"), name="SSL-3")
+        self.assertEqual(a["score_labels"]["map"], {"yellow": "B", "blue": "A"})
+        self.assertEqual(a["seats"]["B"]["score"]["for"], 2)
+        self.assertEqual(a["seats"]["A"]["score"]["against"], 2)
+
+    def test_colour_labels_without_a_final_score_follow_side_order(self):
+        r = Run(self.tmp, name="SSL-4")
+        r.start()
+        self._goal(r, {"blue": 0, "yellow": 1}, "yellow", "yellow1")
+        d = r.finish(None)
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["score_labels"], {"map": {"blue": "A", "yellow": "opponent"},
+                                             "source": "side order (unverified)"})
+        self.assertEqual(a["seats"]["A"]["score"]["against"], 1)
+
+    def test_sim3d_like_list_scores(self):
+        """sim3d: list scores [left, right] with the scoring side as an index and no named winner; the seat plays
+        left. Oriented by the verdict's final scores (a loss), and a draw keeps the seat first."""
+        for name, goals, final in (("S3-1", [1, 0, 1], {"A": 1, "OPPONENT": 2}), ("S3-2", [1, 0], {"A": 1, "OPPONENT": 1})):
+            r = Run(self.tmp, name=name)
+            r.start()
+            sc = [0, 0]
+            for i, side in enumerate(goals):
+                sc[side] += 1
+                r.unit += 1
+                r.row("event", 10.0, events=[{"kind": "goal", "side": side, "k": 500 * (i + 1), "play_time": 10.0 * i,
+                                              "score": list(sc)}])
+            a = single.analyze(load.load(r.finish(final)))
+            u = a["seats"]["A"]["score"]["units"]
+            want = [(sum(1 for g in goals[:i + 1] if g == 0), sum(1 for g in goals[:i + 1] if g == 1))
+                    for i in range(len(goals))]
+            self.assertEqual([(v["for"], v["against"]) for v in u], want, name)
+            self.assertIsNone(a["score_labels"])
+
+    def test_void_run_and_series(self):
+        dirs = []
+        for i, faults in enumerate((4, 1, 0)):
+            r = Run(self.tmp, name=f"FX-{i}")
+            r.start(prep_s=[1400, 360, 11][i])
+            r.deploy("v1")
+            f = a = 0
+            for j in range(5):
+                a += 1
+                r.point("opponent", "serve_fault:out: long" if j < faults else "missed: no paddle contact", [f, a],
+                        review=("x", f"plan {j}"))
+            dirs.append(r.finish({"A": 0, "OPPONENT": 5}, winner="OPPONENT"))
+        v = json.loads((dirs[1] / "verdict.json").read_text())
+        v["valid"] = False
+        v["faults"] = [{"class": "platform", "code": "integrity"}]
+        (dirs[1] / "verdict.json").write_text(json.dumps(v))
+        outs = [single.analyze(load.load(d)) for d in dirs]
+        self.assertEqual(outs[1]["findings"][0]["text"], "本场作废（platform:integrity），世界比分不计成绩")
+        c = compare.compare(outs)
+        texts = [f["text"] for f in c["findings"]]
+        self.assertIn("2 场有效比赛 0 胜，得失分 0:10；另有 1 场作废", texts)
+        self.assertIn("自己发球失误失分 4→0（逐场）", texts)
+        self.assertIn("准备时间 1400→11 s", texts)
+        self.assertEqual(c["trends"]["loss_classes"]["own_serve_fault"], [4, 1, 0])
+        self.assertIn("| 3 |", compare.markdown(c))
+
+    def test_cli_writes_next_to_the_run_and_into_out(self):
+        d = comeback_run(self.tmp)
+        run_one(d)
+        self.assertTrue((d / "analysis.json").is_file() and (d / "analysis.md").is_file())
+        self.assertEqual(json.loads((d / "analysis.json").read_text())["schema"], "eo-analysis/1")
+        from framework import cli  # noqa: PLC0415
+        out = self.tmp / "out"
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(cli.main(["analyze", str(d.parent), "--out", str(out), "--json"]), 0)
+            self.assertTrue((out / "analysis.md").is_file())
+            self.assertEqual(cli.main(["analyze", "--compare", str(d), str(d), "--out", str(out)]), 0)
+        self.assertIn("系列赛后分析", buf.getvalue())
+        self.assertTrue((out / "compare.md").is_file())
+
+    def test_a_run_that_never_started(self):
+        d = self.tmp / "FX-9" / "run-1"
+        d.mkdir(parents=True)
+        (d / "run.json").write_text(json.dumps({"run_id": "FX-9/run-1", "state": "judged"}))
+        (d / "fixture.json").write_text(json.dumps({"seats": {"A": {"entry": "m@v1"}}}))
+        (d / "verdict.json").write_text(json.dumps({"valid": False, "faults": [{"class": "platform",
+                                                                                "code": "world_exit"}]}))
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["findings"][0]["kind"], "void")
+        self.assertIn("## 6. 平台和完整性", render.markdown(a))
+
+    def test_a_deploy_in_a_review_window(self):
+        r = Run(self.tmp)
+        r.start()
+        r.deploy("v1")
+        r.unit = 1
+        r.row("event", 5.0, k=100, events=[{"kind": "point", "winner": "opponent", "how": "missed", "score": [0, 1]}])
+        r.row("unit_over", 0.0, k=100, unit=1, reason="missed")
+        r.deploy("v2", dt=1.0)
+        r.row("ready", 1.0, seat="A", unit=1, why="missed", plan="move", source="agent")
+        r.row("resume", 0.5, k=100)
+        r.row("run", 0.0, k=100)
+        r.point("you", "the opponent missed the ball", [1, 1])
+        a = single.analyze(load.load(r.finish({"A": 1, "OPPONENT": 1})))
+        self.assertEqual([d["phase"] for d in a["seats"]["A"]["programs"]["deploys"]], ["match", "review"])
+
+    def test_delay_faults_are_serve_faults_with_a_sub_count(self):
+        """Chi 10-22: serve faults = technique faults + delay faults; both are reported."""
+        dirs = []
+        for i, hows in enumerate((["serve_fault:out: long", "serve_fault:undue_delay: you did not toss within 5 s",
+                                   "serve_fault:dropped: the toss fell", "missed: no paddle contact"],
+                                  ["serve_fault:undue_delay: you did not toss within 5 s", "missed: no contact"])):
+            r = Run(self.tmp, name=f"FD-{i}")
+            r.start()
+            for j, how in enumerate(hows):
+                r.point("opponent", how, [0, j + 1])
+            dirs.append(r.finish({"A": 0, "OPPONENT": len(hows)}, winner="OPPONENT"))
+        outs = [single.analyze(load.load(d)) for d in dirs]
+        top = outs[0]["seats"]["A"]["losses"]["by_class"][0]
+        self.assertEqual((top["class"], top["n"], top["technique"], top["delay"]), ("own_serve_fault", 3, 2, 1))
+        self.assertTrue(outs[0]["findings"][0]["text"].startswith("4 个失分里 3 个是自己发球失误（技术失误 2，拖延 1；"))
+        self.assertIn("3（技术 2 + 拖延 1）", render.markdown(outs[0]))
+        c = compare.compare(outs)
+        self.assertEqual(c["trends"]["serve_delay"], [1, 1])
+        self.assertIn("自己发球失误失分 3→1（逐场），其中拖延 1→1、技术失误 2→0", [f["text"] for f in c["findings"]])
+        self.assertIn("（技术失误 2→0，拖延 1→1）", compare.markdown(c))
+
+    def test_loss_classes(self):
+        for how, want in (("serve_fault:dropped: the toss fell", "own_serve_fault"),
+                          ("A let the ball bounce twice", "no_contact"), ("fall (A1)", "fall"),
+                          ("fault: after your hit the ball hit your own half", "own_fault"),
+                          ("goal (B2)", "opponent_scored"), ("own_goal (A1)", "own_goal"), ("mercy", "other")):
+            self.assertEqual(single.loss_class(how)[0], want, how)
+        self.assertEqual(findings.MAX_FINDINGS, 5)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

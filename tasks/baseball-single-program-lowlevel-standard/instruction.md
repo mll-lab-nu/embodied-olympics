@@ -9,11 +9,11 @@ The winner: more runs; level after the two innings (not from the rulebook): more
 - Play: the world runs on its own clock at 1/5 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
 - Reviews: after every scoring unit, the world freezes for up to 120 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`align`, `batch`, `drop_bat`, `joints`, `plan`, `release`, `walk`, `walk_plan`). Provided toolkit: the joint interface, robot model batter, robot model fielder, an inverse-kinematics library, robot sim, sim robots, sim field, bodies package, bodies limits, bodies servo, bodies selfcollision, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`align`, `batch`, `drop_bat`, `joints`, `plan`, `release`, `walk`, `walk_plan`). Provided toolkit: the joint interface, robot model batter, robot model fielder, an inverse-kinematics library, a one-robot simulator with the match's execution chain, sim robots, sim field, bodies package, bodies limits, bodies servo, bodies selfcollision, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
 - Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
 - What you see: three cameras (`b1`, `broadcast`, `centrefield`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
@@ -35,4 +35,4 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Interfering with the match service, other seats or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your toolkit: `/opt/ro/toolkit.toml`
