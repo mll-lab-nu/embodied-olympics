@@ -8,15 +8,21 @@ seven scripted robots with privileges, each declared in sport.toml [[deviations]
                winds; and rehearsals: the seven share out the candidates in the table's order for the true wind (robot i
                takes the i-th, the (i+7)-th, ...), each throws its first REHEARSE in its own world under the true
                conditions and keeps the farthest valid one (the world is deterministic, so the kept rehearsal is its
-               trial); if none is valid, up to MORE further ones of its share until one is. So the field's best of a
-               round is the best of the table's top 7 x REHEARSE candidates
+               trial); if none beats the player's mark (below), up to MORE further ones of its share until one does.
+               So the field's best of a round is at least the best of the table's top 7 x REHEARSE candidates
+  the player   it reads the commands the player's robot took in its last trial (kit.throwing.field: rival; the stance,
+               every plan with its rows, release time, gains and feed-forward, every walk and handback) and replays
+               them in its own world under the round's true wind and the player's true timing error of the round: the
+               mark the player throws this round if it repeats its last trial. Its target is that mark or the player's
+               best so far, whichever is farther (one replay a round, kept for the round's other robots; a robot after
+               the player in the round replays the trial just thrown, so its target is that trial's own mark)
   candidates   every technique of techniques.json and the specialists of boss_techniques.json (each the farthest valid
                technique of a search in one wind without robustness: optimize.py --wind --exact), each with its release
                shifted (kit_offline.throwing.boss SHIFTS_MS)
 
 The robot, its limits, the physics and the referee are everyone's: the privilege is information and computation only.
-It does not read the player's commands (a javelin throw has nothing to answer) and has no bold technique (it knows how
-each throw ends). Each aims as its technique does (its own facing).
+It has no bold technique (it knows how each throw ends): what the player's commands change is how far down its share
+it searches. Each aims as its technique does (its own facing).
 
 The runtime only, private_official (sport.toml [package]): the official simulator's field builds it through the plugin
 (plugin.py make_boss, ThrowEvent.boss; kit.throwing.field), a practice tree has neither it nor its data. The table and
@@ -36,7 +42,7 @@ from kit.throwing import technique
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE, SPECIALIST_FILE = "boss.json", "boss_techniques.json"
 REHEARSE = 3                              # candidates a robot rehearses, of its share, best rated first
-MORE = 3                                  # further ones of its share if none of those is valid (the first valid stands)
+MORE = 3                                  # further ones of its share while none beats the target (the farthest valid stands)
 
 
 def load(here: str) -> dict | None:
@@ -82,6 +88,7 @@ class Boss:
                       ((n, s, shifted(t, s)) for n, s, t in candidates(ev, data))]
         self.axes = [np.asarray(data["grid"][k], float) for k in ("wind_x", "wind_y")]
         self.marks = np.asarray(data["marks"], float).reshape(len(self.cands), *(len(a) for a in self.axes))
+        self.seen = (None, 0.0)               # (which trial, wind and timing error; the replay's mark)
 
     def rate(self, wind) -> np.ndarray:
         """Each candidate's mark (0: not valid) in the table at this wind (bilinear in the grid, clamped at its
@@ -94,17 +101,32 @@ class Boss:
             out = (1.0 - u) * out[:, i] + u * out[:, i + 1]
         return out
 
-    def throw(self, world, i: int, size: int, wind, jitter_s: float) -> tuple[dict, dict]:
+    def target(self, world, wind, rival: dict | None) -> float:
+        """The mark to beat: the player's best so far, or its last trial's commands replayed in `world` under this
+        wind and the player's timing error of the round, whichever is farther (0 without a player)."""
+        if not rival:
+            return 0.0
+        best = rival["best"] or 0.0
+        if rival["sent"] is None:
+            return best
+        key = (rival["trials"], tuple(np.round(np.asarray(wind, float), 6)), rival["jitter_s"])
+        if self.seen[0] != key:
+            from kit.throwing.sport import judge
+            self.seen = (key, judge(self.ev, world.replay(rival["sent"], wind, rival["jitter_s"]))[0] or 0.0)
+        return max(best, self.seen[1])
+
+    def throw(self, world, i: int, size: int, wind, jitter_s: float, rival: dict | None = None) -> tuple[dict, dict]:
         """Scripted robot i's (0 .. size - 1) trial in `world` (the scripted athletes' own) under the round's true wind
-        and its true timing error: the result of its farthest valid rehearsal (or of its first, none being valid) and
-        what it threw."""
+        and its true timing error, against the player (`rival`, see target): the result of its farthest valid
+        rehearsal (or of its first, none being valid) and what it threw."""
         from kit.throwing.sport import judge
+        goal = self.target(world, wind, rival)
         rated = self.rate(wind)
         share = sorted(range(len(self.cands)), key=lambda c: (-rated[c], c))[i::size]
         best = first = None
         n = 0                                            # rehearsals
         for c in share[:REHEARSE + MORE]:
-            if n >= REHEARSE and best is not None:
+            if n >= REHEARSE and best is not None and best[0] > goal:
                 break
             r = trial(world, *self.cands[c][2], wind, jitter_s)
             n += 1
@@ -113,4 +135,5 @@ class Boss:
             if mark is not None and (best is None or mark > best[0]):
                 best = (mark, r, c)
         r, c = best[1:] if best else first
-        return r, {"boss": {"technique": self.cands[c][0], "shift_ms": self.cands[c][1], "rehearsed": n}}
+        return r, {"boss": {"technique": self.cands[c][0], "shift_ms": self.cands[c][1], "rehearsed": n,
+                            "target": round(goal, 2)}}
