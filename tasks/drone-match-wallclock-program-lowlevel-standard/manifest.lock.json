@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:28e0b7d9b632ca0bd77376bff2b1309f2503235681d793f4f93c368b4c13c40a",
+   "digest": "sha256:1992aa6e66ad0f8771510e532b1aa23a70fa95fc7c150bfb49984f8a16a9bb6d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-10+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9bf0a8a1e1d3f3ae59439616528392f0a7979b656c28a2b95be7dad421374bcb",
+   "digest": "sha256:d699779be32a51d07d32b01d5bf9b1b6776787376af4d8192050974108b64315",
    "ref": "build:environment"
   },
   "toolkit": {

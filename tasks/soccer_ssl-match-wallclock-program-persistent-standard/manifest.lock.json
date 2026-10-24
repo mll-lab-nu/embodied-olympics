@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1f861c357a0e7f662fcb23f7f6d1442a2d6ce8486cd2861ac6fd1dff441a9df1",
+   "digest": "sha256:649f5a9779cf8e647ede4e521130dad626acbd1df602979d221d42e10e8e01a0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-3"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a6609c3f356b9126660ee442486350fffe9e376e864f1f6553be8784321b6968",
+   "digest": "sha256:107f3078e2cd8ee99b59e2826167abe0d820dd0bd975d910ed01ba97481fafba",
    "ref": "build:environment"
   },
   "world_decl": {

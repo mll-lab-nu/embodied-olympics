@@ -565,7 +565,8 @@ def t_seed_private(sport, plugin, decl, seed=987123):
 def t_world_seed(sport, plugin, decl, steps=40):
     """core 0.4.4 (core/seeds.py world_seed): a hidden-seed match's world plays the keyed world seed, an int64 in
     [2^62, 2^63). Every format (and opponent level) builds at such a seed, its built-in players start from it, and the
-    world runs `steps` steps; the same seed builds the same world twice (state digest)."""
+    world runs `steps` steps; the same seed plays the same world twice (the state digest after those steps: a digest
+    taken right at build may differ in a float's sign bit, -0.0 against 0.0, in an unused control)."""
     from . import seeds as seeds_mod
     out = []
     lv = [int(x) for x in ((decl.get("official") or {}).get("levels") or [])]
@@ -576,14 +577,17 @@ def t_world_seed(sport, plugin, decl, steps=40):
             cfg = dataclasses.replace(cfg0, level=level)
             name = f"world_seed:{fmt}" + (f"/L{level}" if level is not None else "")
             try:
-                same = sport.build(cfg).state_digest() == sport.build(cfg).state_digest()
                 names = {s: "reference" for s in cfg.seats}
-                try:
-                    players = local.make_players(sport, cfg, names, plugin=plugin)
-                except KeyError:                       # no reference player: the world alone
-                    players = {s: Idle() for s in cfg.seats}
-                r = local.play(sport, cfg, players, plugin=plugin, max_actions=20, max_steps=steps)
-                out.append(row(name, same, {"k": r["k"], "same_build": same}))
+
+                def run():
+                    try:
+                        players = local.make_players(sport, cfg, names, plugin=plugin)
+                    except KeyError:                   # no reference player: the world alone
+                        players = {s: Idle() for s in cfg.seats}
+                    return local.play(sport, cfg, players, plugin=plugin, max_actions=20, max_steps=steps)
+                r, r2 = run(), run()
+                same = r["digest"] == r2["digest"] and r["k"] == r2["k"]
+                out.append(row(name, same, {"k": r["k"], "same_world": same}))
             except Exception:  # noqa: BLE001
                 out.append(row(name, False, traceback.format_exc()[-600:]))
     return out
