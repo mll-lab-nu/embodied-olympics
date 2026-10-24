@@ -76,7 +76,10 @@ class Seat:
 
 def validity_fields(seats: dict[str, Seat], need_meter) -> dict:
     """Metering and model-API validity of every seat (the one rule of api_errors.py)."""
-    usage = {s: read_usage(st.meter.usage_file) for s, st in seats.items()}
+    # (core 0.4.6) a read that fails here (the lock may be held: no retry) falls back to the last valid reading the
+    # seat's meter checked during the match; a meter that was never valid still has none
+    usage = {s: read_usage(st.meter.usage_file) or (dict(st.meter.last_good) if need_meter(st) else {})
+             for s, st in seats.items()}
     meter = {s: bool(need_meter(seats[s]) and (not usage[s].get("epoch") or not usage[s].get("requests")))
              for s in seats}
     apis = {s: seat_api_errors(seats[s].meter.usage_file, usage[s]) for s in seats}
