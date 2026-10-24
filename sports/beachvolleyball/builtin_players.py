@@ -196,7 +196,11 @@ class Navigator:
                 abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
         if k > 1.0:
             b, self.v = b / k, self.v / k
-        return np.array([b[0], b[1] / w["vy_gain"], turn])
+        return np.array([b[0], b[1] / w["vy_gain"], turn + self.yaw_ff(b[0])])
+
+    def yaw_ff(self, vx: float) -> float:
+        """The turn added at a forward command vx (the walker's yaw_ff: its own turn as it runs, cancelled)."""
+        return float(np.interp(vx, *zip(*self.w["yaw_ff"]))) if "yaw_ff" in self.w else 0.0
 
     def twin(self) -> "Navigator":
         """A copy to predict with: the same goal and state (a step replaces its arrays, never changes them)."""
@@ -234,7 +238,7 @@ def predict(nav: Navigator, state: dict, steps: int):
         act = act + np.array([(b[0] - act[0]) / ((lag[0] if b[0] > act[0] else lag[1]) * RATE),
                               (b[1] - act[1]) / (lag[2] * RATE)])
         p = p + rz(h) @ act / RATE
-        h += cmd[2] / RATE
+        h += (cmd[2] - nav.yaw_ff(cmd[0])) / RATE                   # (the walker's own turn: cancelled)
     return out, p
 
 

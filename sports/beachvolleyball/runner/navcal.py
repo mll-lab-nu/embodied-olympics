@@ -2,7 +2,9 @@
 the platform's alone (world.py World, no looks; World.give for the runner) walks to a goal by the world's navigation
 (a walk_plan goal: navigate.py Navigator), facing +x all the way (hold_face, as a receiver facing the net), from
 standing, DISTS away in DIRS. Per dash: the time until within 20 and 10 cm and until there (within navigate.ARRIVED,
-stopped: the navigator done), the overshoot past the goal, a fall.
+stopped: the navigator done), the overshoot past the goal, a fall. The robot starts at x = X0, in its own half
+(revision 15's net, 1.56 m, bottom 0.56 m, stands at x = 0 and stops a robot placed there; the dashes measure
+relative motion only).
 
     python3 navcal.py dash [--walker runner|falcon] [--accel A] [--lag F,B,S] [--jobs N] [--out OUT.json]
     python3 navcal.py fit OUT.json        the lags (and vy_gain) whose first-order model (navigate.rows) follows the
@@ -27,6 +29,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parents[2]), str(HERE.parents[2] / "f
 DISTS = (1.0, 2.0, 4.0)
 DIRS = (0.0, 45.0, 90.0, -90.0, 135.0, 180.0)        # deg from +x (the way the robot faces)
 T_MAX = 15.0                                         # s
+X0 = -5.0                                            # m: the start (a 4 m dash forward ends at x = -1, short of the net)
 
 
 def dash(job) -> dict:
@@ -50,7 +53,7 @@ def dash(job) -> dict:
     w = WD.World(PL.S, [0.0, 0.0, 0.0], [], looks=False, n=1)
     if walker == "runner":
         w.give(0, WD.RUNNER)
-    w.place(0, 0.0, 0.0, 0.0)
+    w.place(0, X0, 0.0, 0.0)
     for _ in range(30):                              # settle on its feet (the match's 0.3 s)
         w.step()
     p0 = w.ground_xy(0)

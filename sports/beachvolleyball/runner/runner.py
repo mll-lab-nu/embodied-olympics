@@ -44,12 +44,17 @@ N_LEG, N_JOINT = 12, 29
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
-CAP = (3.0, 1.0, 1.0, 1.57)                         # validate.py's CONTROL envelope (no fall in 80 x 20 s); the
+CAP = (3.0, 1.0, 1.0, 2.5)                          # validate.py's CONTROL envelope (no fall in 80 x 20 s), the turn
+                                                    # its training range's (yaw_ff on top of the heading's 1.57); the
 ACCEL = (5.0, 5.0, 10.0)                            # navigator caps forward and backward apart (vx_back_max_m_s)
+# The fixed v1 (iteration 8699) as B9 ran it at the 1.56 m net (113/300; dev/pingyue-bv-rx2 292198a87, 36134d81f):
+# yaw_ff from its open-loop sweep in the match's world (it turns left as it runs, +0.17 rad/s at 1 m/s to +0.41 at 3,
+# at wz 0; these wz cancel it), vy_gain and LAG from navcal.py fit
 WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
-           "stand_trunk_m": 0.78, "vy_gain": 0.93, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
-           "heading_gain_1_s": 3.0}
-LAG = (0.2, 0.3, 0.25)                              # s: speeding up forwards, slowing down (or backwards), sideways
+           "stand_trunk_m": 0.78, "vy_gain": 0.85, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
+           "heading_gain_1_s": 3.0, "yaw_ff": ((0.0, 0.0), (1.0, -0.3), (1.5, -0.6), (2.0, -0.9), (2.5, -1.3),
+                                                (3.0, -1.7))}
+LAG = (0.3, 0.35, 0.2)                              # s: speeding up forwards, slowing down (or backwards), sideways
 HEIGHT_RANGE = (0.55, 0.80)                         # m: the pelvis height command (v2), its training range
 HEIGHT_NOMINAL = 0.78                               # m: the walking height (the match's stand_trunk_m)
 

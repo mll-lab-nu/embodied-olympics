@@ -12,7 +12,8 @@ spot more), then facing `face` (as with hold_face).
 walking (sport.toml [spec] walking): vx_max_m_s, vy_max_m_s, wz_max_rad_s, accel_m_s2, vy_gain (the share of a
 sideways command the policy reaches), min_speed_m_s, min_turn_rad_s (slower commands it takes as 0),
 heading_gain_1_s (the turn per rad of heading error); vx_back_max_m_s, if given, the backward cap (else vx_max_m_s:
-one cap both ways).
+one cap both ways); yaw_ff, if given: [(forward command m/s, turn rad/s)], a turn added by the forward command (a
+policy that turns by itself as it runs: its drift cancelled; the walker's cap bounds the sum).
 Around the other robots (others, x and y each): a robot within PASS_CLEAR of the straight way to the goal (ahead, not
 at the goal) is passed PASS_SIDE beside it, on the side away from the way (the detour point); the way is checked every
 PASS_EVERY control steps and the detour dropped within PASS_NEAR of its point.
@@ -132,7 +133,11 @@ class Navigator:
                 abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
         if k > 1.0:
             b, self.v = b / k, self.v / k
-        return np.array([b[0], b[1] / w["vy_gain"], turn])
+        return np.array([b[0], b[1] / w["vy_gain"], turn + self.yaw_ff(b[0])])
+
+    def yaw_ff(self, vx: float) -> float:
+        """The turn added at a forward command vx (the walker's yaw_ff: its own turn as it runs, cancelled)."""
+        return float(np.interp(vx, *zip(*self.w["yaw_ff"]))) if "yaw_ff" in self.w else 0.0
 
     def twin(self) -> "Navigator":
         """A copy to predict with: the same goal and state (a step replaces its arrays, never changes them)."""
@@ -175,5 +180,5 @@ def predict(nav: Navigator, state: dict, steps: int):
         act = act + np.array([(b[0] - act[0]) / ((lag[0] if b[0] > act[0] else lag[1]) * RATE),
                               (b[1] - act[1]) / (lag[2] * RATE)])
         p = p + rz(h) @ act / RATE
-        h += cmd[2] / RATE
+        h += (cmd[2] - nav.yaw_ff(cmd[0])) / RATE                   # (the walker's own turn: cancelled)
     return out, p

@@ -66,10 +66,10 @@ a goal 1, 2 or 4 m away, facing +x all the way, in six directions, from standing
 
 | Item | Value | Why |
 |---|---|---|
-| `CAP` (fwd, back, side, turn) | 3.0, 1.0, 1.0 m/s, 1.57 rad/s | validate.py's CONTROL envelope (no fall in 80 x 20 s of random commands inside it, arms random, 5 N s palm impulses); the navigator caps forward and backward apart (`vx_back_max_m_s`, 2026-10-22); a dash to a far goal covers 2.70 m in 1.5 s forward (1.71 m at the old 1.5 cap) |
+| `CAP` (fwd, back, side, turn) | 3.0, 1.0, 1.0 m/s, 2.5 rad/s | the turn: the training range's (`yaw_ff` on top of the heading's 1.57); validate.py's CONTROL envelope (no fall in 80 x 20 s of random commands inside it, arms random, 5 N s palm impulses); the navigator caps forward and backward apart (`vx_back_max_m_s`, 2026-10-22); a dash to a far goal covers 2.70 m in 1.5 s forward (1.71 m at the old 1.5 cap) |
 | `ACCEL` | 5, 5, 10 per s | 4-6 m/s^2 tried: 5 the best with overshoot <= 6 cm |
-| `LAG` (up, down or back, side) | 0.2, 0.3, 0.25 s | the lags that predict the robot best 1 s ahead (`navcal.py fit`): 0.2, 0.45, 0.25 (RMS 0.13 m forwards, 0.07 m sideways); a down lag of 0.45 brakes 0.4 s early, so 0.3 (RMS 0.14 m; 0.25 overshoots 9 cm) |
-| `WALKING` | vx_max 3.0, vx_back_max 1.0, vy_max 1.0, wz_max 1.57, accel 5.0, vy_gain 0.93, min_speed 0.3, min_turn 0.9, heading_gain 3.0 | the cap; vy_gain fitted; the dead zones (no walk below 0.25 m/s, no turn below 0.8 rad/s); the lags and the time-to-goal table below were fitted at the 1.5 cap |
+| `LAG` (up, down or back, side) | 0.3, 0.35, 0.2 s | the fixed v1 (iteration 8699) as B9 ran it at the 1.56 m net (113/300; 94/300 with the old 0.2, 0.3, 0.25, vy_gain 0.93, no `yaw_ff`): `navcal.py fit` on dev/pingyue-bv-rx2 36134d81f. Before (2026-10-22): the lags that predict the robot best 1 s ahead (`navcal.py fit`): 0.2, 0.45, 0.25 (RMS 0.13 m forwards, 0.07 m sideways); a down lag of 0.45 brakes 0.4 s early, so 0.3 (RMS 0.14 m; 0.25 overshoots 9 cm) |
+| `WALKING` | vx_max 3.0, vx_back_max 1.0, vy_max 1.0, wz_max 1.57, accel 5.0, vy_gain 0.85, min_speed 0.3, min_turn 0.9, heading_gain 3.0, yaw_ff -0.3 rad/s at 1 m/s to -1.7 at 3 | the cap; vy_gain fitted; yaw_ff: the runner turns left as it runs (+0.17 rad/s at 1 m/s to +0.41 at 3, at wz 0, open loop in the match's world), the navigator adds this turn to cancel it; the dead zones (no walk below 0.25 m/s, no turn below 0.8 rad/s); the lags and the time-to-goal table below were fitted at the 1.5 cap |
 
 Time to a goal (s; median over six directions, worst in brackets; within 20 cm / there: within 5 cm and stopped):
 
