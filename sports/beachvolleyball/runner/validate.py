@@ -56,7 +56,8 @@ TRAIN_CAP = (3.5, 1.5, 1.2, 2.5)                       # forward, backward, side
 SAFE = dict(fwd=2.0, back=0.8, side=0.5, turn=1.57)     # the coordinator's envelopes (2026-10-21)
 CONTROL = dict(fwd=3.0, back=1.0, side=1.0, turn=1.57)
 V2 = dict(fwd=3.0, back=1.2, side=1.0, turn=1.57)         # the runner v2's targets (2026-10-23)
-ENVELOPES = {"safe": SAFE, "control": CONTROL, "v2": V2}
+MATCH = dict(fwd=3.0, back=1.0, side=1.0, turn=2.5)      # the match's CAP (runner.py): the yaw feed-forward needs 2.5
+ENVELOPES = {"safe": SAFE, "control": CONTROL, "v2": V2, "match": MATCH}
 LEG_SPEED = None                                        # filled from body.toml at Sim()
 
 UB_RANGE = {"waist_yaw_joint": (-0.8, 0.8), "waist_roll_joint": (-0.25, 0.25), "waist_pitch_joint": (-0.3, 0.45)}
