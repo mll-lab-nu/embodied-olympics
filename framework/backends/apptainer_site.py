@@ -32,11 +32,17 @@ except ImportError:  # python 3.10
 
 DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
                  "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": []}
-SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30"]
+SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
+            "-o", "ServerAliveCountMax=3"]
 
 
 class SiteError(RuntimeError):
     pass
+
+
+class LinkError(SiteError):
+    """The submit side could not be reached (ssh could not connect, or a command over ssh timed out): a fault of the
+    connection, which says nothing about the command or about the match on the node."""
 
 
 @dataclass
@@ -175,6 +181,16 @@ class Transport:
             opts += ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/eo-cm-%C", "-o", "ControlPersist=15m"]
         return opts
 
+    def drop_master(self) -> None:
+        """Close our own ssh master connection (ssh_multiplex) after a reset or a hung request: the next command opens
+        a fresh one. A master of the operator's own ssh config is never touched (it may need a person to reopen)."""
+        if not (self.remote and self.site.ssh_multiplex):
+            return
+        try:
+            subprocess.run(["ssh", *self.ssh_opts(), "-O", "exit", self.site.ssh], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
     def argv(self, cmd: str, login: bool = False) -> list[str]:
         shell = ["bash", "-lc" if login else "-c", cmd]
         if not self.remote:
@@ -184,28 +200,54 @@ class Transport:
     def run(self, cmd: str, input: bytes | None = None, timeout: float = 120, login: bool = False,
             check: bool = False, retries: int = 4) -> subprocess.CompletedProcess:
         """One command on the submit side; an ssh connection failure (exit 255 before the command ran: a reset, a
-        refused or throttled connection) is retried with a back-off, never the command's own failure."""
+        refused or throttled connection) is retried with a back-off (our own master connection dropped first, so the
+        retry opens a fresh one), never the command's own failure. A remote command that times out raises LinkError
+        (not retried: it may have run)."""
         for attempt in range(retries + 1):
             try:
                 r = subprocess.run(self.argv(cmd, login), input=input, capture_output=True, timeout=timeout)
             except subprocess.TimeoutExpired as e:
-                raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after "
-                                f"{timeout:g} s: {cmd[:120]}") from e
-            err = (r.stderr or b"").decode(errors="replace")
-            if not (self.remote and r.returncode == 255 and _ssh_connect_error(err)) or attempt == retries:
+                self.drop_master()                 # a hung master would hang the next command too
+                raise (LinkError if self.remote else SiteError)(
+                    f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after {timeout:g} s: "
+                    f"{cmd[:120]}") from e
+            if not self.link_failed(r) or attempt == retries:
                 break
+            self.drop_master()
             time.sleep(5 * (attempt + 1))
         if check and r.returncode != 0:
             raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'} (rc {r.returncode}): "
                             f"{cmd[:160]}: {(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
         return r
 
+    def link_failed(self, r: subprocess.CompletedProcess) -> bool:
+        """ssh could not connect (exit 255 before the command ran)."""
+        return self.remote and r.returncode == 255 and _ssh_connect_error((r.stderr or b"").decode(errors="replace"))
+
+    def await_link(self, bound_s: float, every_s: float = 5.0, log=None) -> bool:
+        """Until a trivial command gets through (the link is back) or `bound_s` seconds passed; True when it did. The
+        wait between tries doubles up to a minute. Always True on this machine."""
+        if not self.remote:
+            return True
+        t0, wait = time.time(), every_s
+        while True:
+            try:
+                if self.run("true", timeout=60, retries=0).returncode == 0:
+                    return True
+            except SiteError:
+                pass
+            if time.time() - t0 >= bound_s:
+                return False
+            (log or self.log)(f"ssh {self.site.ssh}: unreachable for {time.time() - t0:.0f} s, retrying")
+            time.sleep(min(wait, max(0.0, bound_s - (time.time() - t0))))
+            wait = min(60.0, wait * 2)
+
     def text(self, cmd: str, **kw) -> str:
         return (self.run(cmd, **kw).stdout or b"").decode(errors="replace")
 
-    def read(self, path: str, offset: int = 0) -> bytes | None:
+    def read(self, path: str, offset: int = 0, retries: int = 4) -> bytes | None:
         q = shlex.quote(path)
-        r = self.run(f"[ -f {q} ] && tail -c +{int(offset) + 1} {q}", timeout=120)
+        r = self.run(f"[ -f {q} ] && tail -c +{int(offset) + 1} {q}", timeout=120, retries=retries)
         return r.stdout if r.returncode == 0 else None
 
     def read_json(self, path: str):
@@ -349,7 +391,13 @@ class Scheduler:
         return pid
 
     def state(self, jid: str) -> str:
-        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN."""
+        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN (also: the submit side unreachable)."""
+        try:
+            return self._state(jid)
+        except LinkError:
+            return "UNKNOWN"
+
+    def _state(self, jid: str) -> str:
         if self.kind == "slurm":
             r = self.tr.run(f"squeue -h -j {int(jid)} -o %T", timeout=60)
             if r.returncode != 0:
@@ -360,6 +408,8 @@ class Scheduler:
             return "RUNNING" if st in ("RUNNING", "COMPLETING") else ("PENDING" if st in ("PENDING", "CONFIGURING")
                                                                     else st)
         r = self.tr.run(f"kill -0 {int(jid)} 2>/dev/null", timeout=30)
+        if self.tr.link_failed(r):
+            return "UNKNOWN"                       # the submit side unreachable: nothing known about the job
         return "RUNNING" if r.returncode == 0 else "DONE"
 
     def start_estimate(self, jid: str) -> str | None:
