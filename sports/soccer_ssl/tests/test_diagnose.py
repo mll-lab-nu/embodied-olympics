@@ -46,7 +46,7 @@ def test_reference_diagnosis_short_match():
     assert meet
     for c in meet:      # a meet claim's implied point lies within 0.25 m of the true ball path, its truth on it
         assert math.hypot(c["implied"][0] - c["truth"][0], c["implied"][1] - c["truth"][1]) <= 0.25 + 1e-3
-        assert c["k_obs"] == c["k_cmd"] - 2          # in-process: every act takes effect D = 2 steps later
+        assert c["k_obs"] == c["k_cmd"] - __import__("diagnose").D_STEPS    # in-process: every act takes effect D steps later
     m = s["metrics"]["A"]
     assert m["a1_jitter"]["capability"] == "A1" and m["b3_swarm"]["capability"] == "B3"
     assert s["linkage"]["A"]["with_observation"] == s["linkage"]["A"]["acts"] > 0

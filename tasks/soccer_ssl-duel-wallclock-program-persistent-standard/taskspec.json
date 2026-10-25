@@ -1,10 +1,10 @@
 {
  "action": {
   "batch": true,
-  "in_flight_per_robot": 3,
+  "in_flight_per_robot": 2,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 2,
+  "reaction_delay_steps": 1,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
@@ -301,7 +301,7 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/duel@soccer_ssl-5",
+   "ref": "soccer_ssl/duel@soccer_ssl-6",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
   "wall_bound_s": 22800.2
