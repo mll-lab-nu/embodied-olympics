@@ -827,6 +827,75 @@ def test_exploit_step_kick_needs_a_reachable_step():
     assert w.fallen["A1"] is None and w.stats["A1"]["falls"] == 0
 
 
+def _kick_speed_scan(w, start, off, aim, foot, power=1.0):
+    """one in-walk kick of A1 at a ball 0.8 m ahead, off its foot's line by off (m): the largest |qd| / URDF speed of
+    the kicking leg's joints over every physics step while the kick drives that leg (wind-up, swing, retract), and
+    whether the kick swung"""
+    vl = np.tile(np.asarray(S.T1["limits"]["leg"]["speed_rad_s"], float), 2)
+    r = w.rob["A1"]
+    w.place("A1", -3.0, 0.0, 0.0)
+    w.fallen["A1"] = None
+    w.place_ball(-6.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 25)
+    if start == "walk":
+        run_steps(w, 50, lambda w_, i: w_.command("A1", dict(type="walk", v=[0.5, 0.0, 0.0])))
+    yaw = r.yaw(w.d)
+    u = np.array([math.cos(yaw), math.sin(yaw)])
+    left = np.array([-u[1], u[0]])
+    line = S.STEP["line_m"] if foot == "left" else -S.STEP["line_m"]
+    w.place_ball(*(r.xy(w.d) + 0.8 * u + (line + off) * left))
+    mujoco.mj_forward(w.m, w.d)
+    w.command("A1", dict(type="kick", style="step", power=power, aim=aim, foot=foot, v=[0.5, 0.0, 0.0]))
+    worst, swung = [0.0], [False]
+    step0 = mujoco.mj_step
+
+    def step(m, d):
+        step0(m, d)
+        p = w.prog["A1"]
+        kk = p.get("kicker") if p.get("type") == "kick" and p.get("style") == "step" else None
+        if kk is not None and kk.overriding():
+            c = kk.legcols[kk.foot]
+            swung[0] = True
+            worst[0] = max(worst[0], float(np.max(np.abs(d.qvel[r.jv][c]) / vl[c])))
+    mujoco.mj_step = step
+    try:
+        run_steps(w, int(2.6 / S.CONTROL_DT))
+    finally:
+        mujoco.mj_step = step0
+    return worst[0], swung[0]
+
+
+def test_exploit_step_kick_joint_speeds_within_limits():
+    """The in-walk kick never drives a joint past the real T1's speed limit (bodies/booster_t1 [limits.leg]
+    speed_rad_s): over every physics step of the wind-up, swing and retract the kicking leg's six joints stay within
+    the URDF speeds, from standing and walking, the ball on or off the foot's line, either foot, straight and aimed;
+    with the approach as it is (the command's v) and with the self-aligning prototype (KICK_PROTO track + auto). Before
+    10-25 the wind-up alone flexed the knee at up to 1.25 x the limit and aimed kicks reached 1.7 x."""
+    w = _alone(x=-3.0)
+    swings = 0
+    for start, off, aim, foot, power in (("stand", 0.05, 0.0, "right", 1.0), ("walk", 0.0, 0.0, "right", 1.0),
+                                         ("stand", 0.0, 0.3, "left", 1.0), ("walk", 0.0, 0.0, "right", 0.0)):
+        worst, swung = _kick_speed_scan(w, start, off, aim, foot, power)
+        assert worst <= 1.0, ("as is", start, off, aim, foot, power, worst)
+        swings += swung
+    assert swings >= 1, swings
+    old = dict(S.KICK_PROTO)
+    S.KICK_PROTO.update(track=True, auto_foot=True)             # the self-aligning prototype
+    try:
+        swings = 0
+        for start, off, aim, foot, power in (("stand", 0.0, 0.0, "right", 1.0), ("walk", -0.15, 0.0, "right", 1.0),
+                                             ("stand", -0.3, -0.6, "right", 1.0), ("walk", 0.15, 0.3, "left", 1.0),
+                                             ("stand", 0.3, 0.6, "left", 1.0), ("walk", 0.0, 0.0, "right", 0.0)):
+            worst, swung = _kick_speed_scan(w, start, off, aim, foot, power)
+            assert worst <= 1.0, ("prototype", start, off, aim, foot, power, worst)
+            swings += swung
+        assert swings >= 5, swings
+    finally:
+        S.KICK_PROTO.clear()
+        S.KICK_PROTO.update(old)
+
+
 # ------------------------------------------------------------------------------------------------ team_match
 def test_team_match_format():
     """team_match: one seat per robot of team A (A1, A2: one side) against the scripted team B of the level; each seat

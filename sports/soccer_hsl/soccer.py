@@ -194,7 +194,8 @@ STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
 STEP_DOC = ("approach: the walking policy walks on with the command's v until the kicking foot lifts off with the ball "
             "in reach (at most 2 s, else kick_cancelled); wind-up (0.08 s, the walking policy keeps the support leg "
             "and balance); swing through the ball (about 0.1-0.2 s); the foot back to a short step (0.08 s); the policy "
-            "puts it down and steps to a stop (0.6 s); contact typically 0.5-1.5 s after the command")
+            "puts it down and steps to a stop (0.6 s); the kicking leg's joints stay within their speed limits; contact "
+            "typically 0.5-1.5 s after the command")
 SWING_ZONE = dict(ahead=(0.26, 0.38), right=(0.02, 0.10))   # where the ball should lie for a swing (robot frame)
 SWING_NOMINAL_S = 0.01 * sum(v for k, v in SK.PARAMS.items() if k.startswith("n_")) + 0.2   # + the swing
 # where the ball's centre should lie (robot frame: ahead, left) for a swing at a given aim (step-2 drill, right foot;
@@ -1051,7 +1052,7 @@ class World:
                                 foot=cmd.get("foot"), version=KICK_RL)
             else:
                 kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot,
-                                  params=KICK_PROTO or None)
+                                  params=KICK_PROTO or None, vel_limits=T1["limits"]["leg"]["speed_rad_s"])
             self.prog[name] = dict(type="kick", style="step", power=p, aim=aim, foot=foot, k0=self.k, kicker=kk, v=v)
             self.stats[name]["kicks"] += 1
         elif t == "kick":
