@@ -32,6 +32,7 @@ the holder brings the ball into the infield (time).
 """
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -1148,6 +1149,8 @@ class Team:
                 min((lo - r) % 360.0, (r - hi) % 360.0) > THROW_AZ_OUT:
             return None                                  # its direction outside the table's (THROW_AZ_OUT)
         for speed in [s for s in THROW_SPEEDS if s >= speed]:
+            if throw_carry(speed + 0.5) + CARRY_MARGIN < math.dist(frm, to):
+                continue                                 # it cannot carry that far (speed + 0.5: the clip below)
             sp, el, az = tactics.throw_to(self.geo, (*frm, RELEASE_Z), (*to, CATCH_Z), speed)
             for _ in range(3):
                 rel = (az - math.degrees(facing) + 180.0) % 360.0 - 180.0
@@ -1385,6 +1388,31 @@ def glove(role, xyz, face) -> dict:
     return cmd if n < 1e-3 else {**cmd, "face": [round(float(x) / n, 4) for x in face]}
 
 
+@functools.cache
+def table_reach() -> tuple[float, float, float]:
+    """The fielder's table's farthest release point from the pelvis (m), its highest release (m) and its fastest
+    spin (rad/s)."""
+    S = throwing.stacked(throwing.TABLES["fielder"])[0]
+    return (float(np.hypot(S[:, 4], S[:, 5]).max()), float(S[:, 6].max()),
+            float(np.linalg.norm(S[:, 8:11], axis=1).max()))
+
+
+def throw_carry(v0: float) -> float:
+    """The farthest (m) from the thrower's pelvis a throw at most v0 fast and rising at most THROW_EL from the
+    table's highest release passes CATCH_Z high coming down: a bound (no drag; the lift's largest push, c_lift at
+    most 0.09 + 0.6 s with the table's fastest spin, taken against gravity and forward at once; the farthest
+    release point added)."""
+    off, z0, w_max = table_reach()
+    a = BL.K_LIFT / BL.MASS * (0.09 * v0 * v0 + 0.6 * BL.RADIUS * w_max * v0)
+    g, e = 9.81 - a, math.radians(THROW_EL)
+    vx, vz = v0 * math.cos(e), v0 * math.sin(e)
+    disc = vz * vz - 2.0 * g * (CATCH_Z - z0)
+    if disc < 0:
+        return off
+    t = (vz + math.sqrt(disc)) / g
+    return off + vx * t + 0.5 * a * t * t
+
+
 def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     """(elevation, azimuth) deg of a throw released at `at` (world) at `speed` with its release's spin (rad/s in the
     thrower's frame: forward, left, up; a fielder's side-arm throw's lift drops it half a metre over 6 m) passing `to`:
@@ -1516,6 +1544,8 @@ THROW_AZ_OUT, THROW_AZ_NEAR = 25.0, 4.0         # deg, m: a target farther than 
                                                 # move the aim less; throw_for skips the search (each such search took
                                                 # 0.25-0.95 s of the world's step while a holder turned: stage 6's
                                                 # realtime voids)
+CARRY_MARGIN = 0.1                              # m: throw_carry's bound beyond the flights' steps (ball.track's
+                                                # h = 2 ms)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
 STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop
