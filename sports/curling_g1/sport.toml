@@ -154,6 +154,7 @@ checked = true                        # with the [[asymmetry]] declarations); th
 [formats.match]
 seats = ["A"]
 opponent = true                       # the scripted team of curling.py (RCB_LEVEL 1-4; official 2-4; 4 = the BOSS, boss.py); success = winning the match
+levels = [1, 2, 3, 4]                 # the scripted team's levels (the default, a task without a level, stays 1: plugin.py); here so that core/testkit t_parity plays each (it reads [formats.<format>] levels, not [official])
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders

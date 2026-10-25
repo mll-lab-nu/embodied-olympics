@@ -1,15 +1,15 @@
 # Curling (G1) · Fixed opponent · Engineer · Single match
 
 ## Goal
-You control one robot, a legged humanoid (Unitree G1, 29 DOF), from seat `A`. Your opponent is a scripted player built into the world.
+You control one robot, a legged humanoid (Unitree G1, 29 DOF), from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
 The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws.
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Play: you move on your turn; your chess clock (60 minutes) runs only on your turn. Nothing moves while you think.
 - Reviews: after each of your actions, think about why it went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). Play goes on when it is recorded, and your clock runs until then.
-- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
+- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses). When it has ended, `game status` gives one short post-match step; it never changes your result.
+- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `game program start "YOUR_COMMAND"` does that (output in `/app/output/program.log`), and `game program restart "NEW_COMMAND"` replaces it: it stops the running program's process group, never your own shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session. By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
@@ -23,7 +23,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
-- Your opponent is a scripted player built into the world. You may study how it plays and adapt your strategy to it.
+- Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
 - The platform runs it under your information: it acts on its turn and sees the world only through what your seat gets. Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those of your level): every level: the scripted team (every level) acts only on its own turn of the turn protocol and its throw takes effect at once, as your deliver does on yours (no action delay or latency for either side); it decides one throw from the stones at rest and that throw runs through the same G1 delivery as yours, so there is no timing to compare; L1, L2, L3, L4: the scripted team (levels 1-4) reads the true stone positions and the true ice scale kd (D8): you get the three cameras and the house image after each of your throws, and learn the ice from your own throws; a difficulty lever of the levels, as a home team knows its own ice; L4: the BOSS (level 4) also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (replayed without scatter to learn which spins you use) (D11); you never see its scatter, its commands or its program.
 
 ## Rules
