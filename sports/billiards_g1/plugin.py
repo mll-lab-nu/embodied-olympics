@@ -74,6 +74,7 @@ import eightball as E8  # noqa: E402
 import headcam as HC  # noqa: E402  (the players' camera: the G1's head camera, drawn by MuJoCo)
 import stage  # noqa: E402
 import stroke_codec as Z  # noqa: E402  (the compact form of a stroke's columns: public, the seat's toolkit has it)
+from core import parity  # noqa: E402  (core 0.4.7: the scripted opponent's timing and information)
 from core.rng import stream  # noqa: E402
 from core.spec import load  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchBase, MatchConfig, Phase, Refused, SchemaLayer  # noqa: E402
@@ -252,6 +253,7 @@ def look_of(query) -> dict | None:
 class BilliardsMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
+        self.link = None                                     # the scripted opponent's parity link (eightball)
         self.single = len(cfg.side_list()) == 1
         self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
         if self.single and self.practice.get("opponent") == "none":     # practice: no opponent, its turns pass
@@ -270,6 +272,12 @@ class BilliardsMatch(MatchBase):
             self.mt.read = [] if E8.LEVELS[level].get("boss") else None   # the BOSS reads your strokes (Match.shot)
             self.mt.opening = None                           # follow() below, once execute is wired
             self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
+            self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
+            if self.mt.read is not None:
+                self.link.model("truth", "the true table, its trial strokes and your strokes as measured")
+            else:
+                self.link.model("camera", "four fixed looks a turn with the players' head camera, read by the "
+                                          "platform's ball detector (a player: at most 12 looks a shot)")
             self.g = g
             self.player = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
@@ -284,6 +292,7 @@ class BilliardsMatch(MatchBase):
         self._strokes: OrderedDict = OrderedDict()           # (table, request) -> the BOSS's measured stroke
         if self.single and self.mt is not None:
             self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
+            self.platform_played(self.mt.opening)
 
     # ---------------------------------------------------------------- world
     def state_digest(self):
@@ -411,12 +420,27 @@ class BilliardsMatch(MatchBase):
             rec = self.mt.shot(dec)
             self.settle_tie(cmd.get("clock_left_s"))
             opp = self.mt.follow()                           # the scripted opponent, up to the player's next shot
+            self.platform_played(opp)
         else:
             rec = self.d.play(seat, dec)
             opp = []
         self.settle_tie(cmd.get("clock_left_s"))
         self.k += 1
         return {"rec": rec, "opp": opp}
+
+    def platform_played(self, recs: list) -> None:
+        """core 0.4.7 (core/parity.py): each stroke of the scripted opponent is decided and played on its turn, on the
+        table of that moment, as a player's (the turn protocol): levels 1-3 through the state and the players' head
+        camera, the BOSS on the truth (sport.toml [[asymmetry]]). Report only: nothing in the match reads it."""
+        ch = "truth" if self.mt.read is not None else "camera"
+        for r in recs:
+            k = int(r["k"])
+            self.link.submit(k, [k], {"state": k, ch: k})
+            self.link.due(k)
+
+    def platform_report(self):
+        """core 0.4.7: the scripted opponent's measured timing (core/parity.py PlatformLink)."""
+        return {OPP: self.link.report()} if self.link is not None else {}
 
     def settle_tie(self, clocks):
         """A tie at the shot limit goes to the player with more chess-clock time left (the legacy services' rule,
