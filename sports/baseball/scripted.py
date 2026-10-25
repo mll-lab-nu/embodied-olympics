@@ -81,10 +81,12 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
         "dh": 0.01, "swing": (0.95, 0.1), "learn": 1, "extra": True, "throw": "quick"},
     3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
         "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True, "throw": "quick"},
-    4: {"delay": 1.0, "speeds": (10.5,), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
-        "dh": 0.0, "swing": (1.0, 0.0), "learn": 0, "extra": True, "throw": "quick"},
-    #          4: the BOSS (Boss): no error of its own; its scatter cancelled, it pitches at the fastest calibrated
-    #          speed (the batter's least time)
+    4: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
+        "dh": 0.0, "swing": (1.0, 0.0), "learn": 1, "extra": True, "throw": "quick"},
+    #          4: the BOSS (Boss): no error of its own; its scatter cancelled, it pitches level 3's speeds each exactly
+    #          on its spot and learns as levels 2-3 do (the speed the batters did worst against; shade). The
+    #          coordinator's change of 2026-10-25: at 10.5 m/s alone the truth reference's fair balls repeated (19 of
+    #          23 the same 16.1 m/s liner at 22 degrees, landing 27.6 m out: a hit each time)
 }
 RUNNER_POLICY = "runner.runner"                 # the official opponent's running policy: the module with Runner, install
                                                 # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
@@ -2107,8 +2109,9 @@ class Boss(Team):
       commands   your commands as they take effect (match.do -> heard): your batter's joint rows sent before its pitch
                  that run on past it and turn the waist SWING_YAW are a committed swing, and it then throws its chase
                  pitch (CHASE: low and away, under the zone);
-      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact); its batter without timing or
-                 height error, swinging at every strike it reads and at no ball (LEVELS[4]);
+      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 3's
+                 speeds, each exactly on its spot, and level 3's memory of the batters (LEVELS[4] learn); its batter
+                 without timing or height error, swinging at every strike it reads and at no ball (LEVELS[4]);
       legs       the platform's runner at RUNNER[4] (2.5 m/s forward, 1.0 sideways, 2.3 rad/s);
       skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'
                  interface, on the same open-control arbiter as yours (OPEN; placed held as the platform's are).
