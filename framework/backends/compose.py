@@ -36,6 +36,7 @@ from framework.run.tasks import size_text
 from . import docker as dk
 from . import model_seats as ms
 from . import base
+from . import crash_files
 from .base import Backend, BackendError, EventLog, Plan
 
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
@@ -672,8 +673,10 @@ class ComposeBackend(Backend):
         missing = []
         world = run_dir / "world"
         world.mkdir(parents=True, exist_ok=True)
+        crashes = crash_files.Ledger(run_dir, h.events)      # core dumps: removed from the copies, recorded
         if not h.p.cp_out("sim", "/data/.", world):
             missing.append({"name": "world_report", "reason": "the world's /data could not be copied"})
+        crashes.note(world, crash_files.prune(world))
         for f in ("server.pid",):
             (world / f).unlink(missing_ok=True)
         h.inspected = {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.p.project))}
@@ -683,6 +686,9 @@ class ComposeBackend(Backend):
             if not h.p.cp_out(svc, "/app/output/.", sd / "output"):
                 missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
             h.p.cp_out(svc, "/logs/agent/.", sd / "agent")
+            for d in (sd / "output", sd / "agent"):
+                crashes.note(d, crash_files.prune(d), s)
+        crash_rows = crashes.write()
         carry_out = {}
         if h.plan.carry_out:
             for s in h.plan.entries:
@@ -705,7 +711,7 @@ class ComposeBackend(Backend):
         self._ckpt_link(h, run_dir)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
-                "numeric": h.numeric, "seat_runtime": runtime}
+                "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
 
     def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
         """Stop the seat (no compute between matches; already done when the seats were reclaimed at match end +

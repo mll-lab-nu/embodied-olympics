@@ -154,7 +154,13 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
         return {"type": "batch", "commands": out}
     if body.get("type") not in single:
         raise Refused(f"unknown action type {body.get('type')!r}; one of {single + ['batch']}")
+    avoid = None
+    if body.get("type") == "move" and "avoid" in schema.get("move", {}) and "avoid" in body:
+        avoid = avoid_circles(body["avoid"])
+        body = {k: v for k, v in body.items() if k != "avoid"}
     cmd = check_command({k: v for k, v in schema.items() if k in single}, body)
+    if "avoid" in cmd:
+        cmd["avoid"] = avoid
     ents = tuple(str(r) for r in robots)
     ent = cmd.get("entity") if "entity" in cmd else (ents[0] if len(ents) == 1 else None)
     if ent is None:
@@ -165,6 +171,28 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
     if cmd["type"] != "substitute" and not on_field(int(ent)):
         raise Refused(f"robot {ent} is off the field (`substitute` with to = on brings it back)", 409)
     return cmd
+
+
+def avoid_circles(v):
+    """move's `avoid` (skill_api.py): None, or up to K.AVOID_MAX circles [x, y] or [x, y, r] (your frame) ->
+    [[x, y, r], ...] (r defaults to K.AVOID_R); an empty list is None. Raises Refused (HTTP 400)."""
+    if v is None:
+        return None
+    if not isinstance(v, list) or len(v) > K.AVOID_MAX:
+        raise Refused(f"avoid must be a list of at most {K.AVOID_MAX} circles [x, y] or [x, y, r]")
+    out = []
+    for i, c in enumerate(v):
+        if not (isinstance(c, list) and len(c) in (2, 3)
+                and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in c)):
+            raise Refused(f"avoid[{i}] must be [x, y] or [x, y, r] (finite numbers, metres, your frame)")
+        x, y = float(c[0]), float(c[1])
+        r = float(c[2]) if len(c) == 3 else K.AVOID_R
+        if abs(x) > K.X_MAX or abs(y) > K.Y_MAX:
+            raise Refused(f"avoid[{i}]: the centre must be within |x| <= {K.X_MAX:g}, |y| <= {K.Y_MAX:g}")
+        if not 0.0 <= r <= K.AVOID_R_MAX:
+            raise Refused(f"avoid[{i}]: r must be in [0, {K.AVOID_R_MAX:g}]")
+        out.append([round(x, 6), round(y, 6), round(r, 6)])
+    return out or None
 
 
 # ---------------------------------------------------------------------------------------------- the opponents
@@ -288,7 +316,7 @@ class SSLMatch(MatchBase):
             self.opp_vision.capture(self.w)
         self.opp_refused = 0
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
-        # on the state of step k, they take effect at k + D + L (D = 2: 20 ms, as the player's acts), never at once;
+        # on the state of step k, they take effect at k + D + L (D = 1: 10 ms, as the player's acts), never at once;
         # it observes through the seat's channel (state: what Match.observe gives a seat now; SSL-Vision's packets 40 ms
         # after capture in the main formats), and in the preview formats it reads the truth (declared, sport.toml
         # [[asymmetry]] S-P1)
@@ -392,7 +420,7 @@ class SSLMatch(MatchBase):
         args = {k: v for k, v in cmd.items() if k not in ("type", "entity")}
         r = self.w.execute(team, int(cmd["entity"]), cmd["type"], args)
         out = {"robot": int(cmd["entity"]), "skill": cmd["type"], "status": r.get("status")}
-        for k in ("eta", "target", "wait_s", "reason", "until", "vel_body", "slip_rad_s"):
+        for k in ("eta", "target", "max_speed", "avoiding", "wait_s", "reason", "until", "vel_body", "slip_rad_s"):
             if k in r:
                 out[k] = r[k]
         return out
@@ -1036,6 +1064,10 @@ class SSLSport:
                 "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
                 "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
             ) + str(list(robots_of(seat))),
+            # the act timing a program plans with (core/parity.py seat_timing: the task's D + L, else the sport's):
+            # an act takes effect command_delay_steps control steps after the step it arrives at
+            "latency": {"command_delay_steps": parity.seat_timing(cfg, DECL).lead(), "control_dt_s": W.CONTROL_DT,
+                        "vision_delay_s": round(VIS.DELAY_STEPS * W.CONTROL_DT, 3)},
             "match": {
                 "format": cfg.format,
                 "division": m.division,

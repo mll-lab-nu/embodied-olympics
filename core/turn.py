@@ -248,6 +248,9 @@ class TurnService(Service):
             w, side = o.winner, self.cfg.side_of(seat)
             out.update({"reason": self.reason, "won": w == side,
                         "winner": None if w is None else ("you" if w == side else "opponent")})
+            pm = getattr(self, "post_match_view", lambda: None)()   # core 0.4.9: after the whistle (practice: none)
+            if pm:
+                out["post_match"] = pm
             if len(self.cfg.side_list()) > 2:
                 out["place"] = o.ranking.index(side) + 1 if side in o.ranking else None
         return out

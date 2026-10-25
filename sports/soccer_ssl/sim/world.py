@@ -20,6 +20,7 @@ The world additionally uses Rig.reset(pose, data) when the referee moves a robot
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import math
 import os
@@ -271,6 +272,10 @@ class World:
                 kw = {}
             self.rigs[rid] = self.body.rig(m, d, h, None, **kw)
         self.rig_list = [self.rigs[rid] for rid in self.ids]
+        # move's max_speed and avoid (skill_api.py, soccer_ssl-5): each rig's own base limits (a move lowers the speed
+        # for itself) and the detour state of the moves with obstacles
+        self.full_lim = {rid: getattr(self.rigs[rid], "base_lim", None) for rid in self.ids}
+        self.avoid: dict = {}
         self.substep_rigs = [r for r in self.rig_list if hasattr(r, "substep")]
         # line A's fast path (bodies/ssl_robot/body.py Group, what SSL.step_world uses): one plan per control step,
         # one vectorised PD per physics step; the world keeps its own physics loop to see every sub-step's contacts
@@ -335,6 +340,7 @@ class World:
     # ------------------------------------------------------------------------------------------------ robots
     def _reset_robot(self, rid, pose):
         rig = self.rigs[rid]
+        self.avoid.pop(rid, None)  # a robot moved by the handler or the referee forgets its detour
         self.base[rid].set_pose(self.data, pose)
         if getattr(self, "onboard", False) and rid in self.odo:  # the robot handler tells the robot where it stands
             o = self.odo[rid]
@@ -465,11 +471,104 @@ class World:
         self.events.append(res)
         return res
 
+    # ------------------------------------------------------------------------------------------------ move's speed, detours
+    def _set_speed(self, rid, v):
+        """A move's cruise speed limit (skill_api.py max_speed): the rig's base limits with the speed lowered to v;
+        acceleration, braking and jerk stay the robot's. v None or at least the robot's speed: the robot's own limits
+        (a command without max_speed, e.g. one recorded before soccer_ssl-5 or a direct World call). Returns the speed
+        in force."""
+        rig, full = self.rigs[rid], self.full_lim.get(rid)
+        if full is None or not hasattr(rig, "pb"):  # a body without the library's setpoint generator: its own limits
+            return None
+        top = float(np.max(full.speed))
+        if v is None or float(v) >= top - 1e-9:
+            lim = full
+        else:
+            sp = np.minimum(full.speed, float(v)) if isinstance(full.speed, np.ndarray) else float(v)
+            lim = dataclasses.replace(full, speed=sp)
+        rig.base_lim = lim
+        rig.pb.lim = lim
+        return float(np.max(lim.speed))
+
+    AVOID_LOOK = 0.6  # m: a detour aims this far beyond the tangent point (the setpoint generator brakes towards a
+    # pose target, so a robot slows while it goes round: measured about 2.3 m/s past a circle at the default speed)
+    AVOID_EXTRA = 0.01  # m: the tangent is taken at r + this, so the robot's centre passes outside r
+
+    def _detour(self, A, p):
+        """the detour point of a move with obstacles from the robot's position p (world frame), or None when the
+        straight line to the target crosses none of the circles (skill_api.py: the first circle on the way, its
+        tangent on the shorter side, kept for that circle until the move ends)."""
+        gx, gy = A["goal"][0], A["goal"][1]
+        px, py = float(p[0]), float(p[1])
+        dx, dy = gx - px, gy - py
+        D = math.hypot(dx, dy)
+        if D < 1e-6:
+            return None
+        best = None
+        for i, (cx, cy, r) in enumerate(A["circles"]):
+            if r <= 0.0 or math.hypot(gx - cx, gy - cy) < r:  # a target inside the circle: the circle is ignored
+                continue
+            dc = math.hypot(cx - px, cy - py)
+            if dc <= r:  # the robot inside the circle: it leaves on its straight line
+                continue
+            u = ((cx - px) * dx + (cy - py) * dy) / D  # along the line
+            uu = min(max(u, 0.0), D)
+            if math.hypot(px + dx / D * uu - cx, py + dy / D * uu - cy) >= r:
+                continue
+            if best is None or u < best[0]:
+                best = (u, i, cx, cy, r, dc)
+        if best is None:
+            return None
+        _, i, cx, cy, r, dc = best
+        R = min(r + self.AVOID_EXTRA, dc * (1.0 - 1e-9))
+        alpha = math.asin(R / dc)
+        base = math.atan2(cy - py, cx - px)
+        lt = math.sqrt(max(0.0, dc * dc - R * R))
+        side = A["side"].get(i)
+        if side is None:  # the shorter way round: robot -> tangent point -> target
+            lengths = []
+            for sd in (1.0, -1.0):
+                a = base + sd * alpha
+                tx, ty = px + lt * math.cos(a), py + lt * math.sin(a)
+                lengths.append(lt + math.hypot(gx - tx, gy - ty))
+            side = 1.0 if lengths[0] <= lengths[1] else -1.0
+            A["side"][i] = side
+        a = base + side * alpha
+        L = lt + self.AVOID_LOOK
+        lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
+        return (float(np.clip(px + L * math.cos(a), -lx, lx)), float(np.clip(py + L * math.sin(a), -ly, ly)))
+
+    def _avoid_step(self, rid):
+        """once per control step for a move with obstacles: head for the detour point while the straight line is
+        blocked, then the move itself (its t and v_end) once the way is clear."""
+        A = self.avoid[rid]
+        if not self.on_field[rid]:
+            self.avoid.pop(rid, None)
+            return
+        rig = self.rigs[rid]
+        wp = self._detour(A, self.robot_pose(rid)[0])
+        if wp is None:
+            if A["detour"] is not None:
+                A["detour"] = None
+                rig.set_base_target(*A["goal"], t=A["t"], v_end=A["v_end"])
+            return
+        last = A["detour"]
+        if last is None or math.hypot(wp[0] - last[0], wp[1] - last[1]) > 0.02:
+            A["detour"] = wp
+            rig.set_base_target(wp[0], wp[1], A["goal"][2])
+
     def _execute(self, rid, skill, a):
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
+        if skill != "move":
+            self.avoid.pop(rid, None)
+            if skill in FIRMWARE:  # the low level's base commands run at the robot's own limits
+                self._set_speed(rid, None)
         if skill == "move":
+            cap = self._set_speed(rid, a.get("max_speed"))
+            if cap is not None and a.get("max_speed") is not None:
+                res["max_speed"] = round(cap, 4)
             x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
             rot = 0.0
             odom_frame = self.onboard and rid[0] not in self.truth_frame_teams
@@ -483,6 +582,19 @@ class World:
             if rot:
                 vex, vey = math.cos(rot) * vex - math.sin(rot) * vey, math.sin(rot) * vex + math.cos(rot) * vey
             r = rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
+            self.avoid.pop(rid, None)
+            if a.get("avoid"):  # obstacles named by the player (team frame -> world, as the target)
+                circles = []
+                for ox, oy, orad in a["avoid"]:
+                    wx, wy, _ = to_world(s, float(ox), float(oy), 0.0)
+                    if odom_frame:
+                        wx, wy, _ = self.odom_to_world(rid, wx, wy, 0.0)
+                    circles.append((wx, wy, float(orad)))
+                A = dict(goal=(cx, cy, wrap(yaw)), t=a.get("t"), v_end=(vex, vey), circles=circles, side={},
+                         detour=None)
+                self.avoid[rid] = A
+                self._avoid_step(rid)
+                res["avoiding"] = A["detour"] is not None
             res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
@@ -528,6 +640,8 @@ class World:
             if self.on_field[rid]:
                 self._execute(rid, skill, a)
         self.queue = []
+        for rid in list(self.avoid):  # the moves with obstacles: detour or straight, from where the robot is now
+            self._avoid_step(rid)
         d.xfrc_applied[self.ball.body] = 0.0  # (the stub's dribbler; line A uses qfrc_applied: untouched)
         if self.group is not None:
             self.group.step(d)
@@ -752,6 +866,12 @@ class World:
         if "kicker_armed" in st:
             out["kicker_armed"] = st["kicker_armed"]
         tg = st.get("target")
+        A = self.avoid.get(rid)
+        if A is not None:  # a move with obstacles: its own target (the detour point is the controller's)
+            out["avoiding"] = A["detour"] is not None
+            if tg:
+                g = A["goal"]
+                tg = dict(tg, x=g[0], y=g[1], yaw=g[2], t=A["t"], v_end=A["v_end"])
         if tg and not self.onboard:  # onboard: the world target would tell the odometry error
             tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
             ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)

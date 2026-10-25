@@ -170,6 +170,10 @@ class Transport:
     def __init__(self, site: Site, log=None):
         self.site = site
         self.log = log or (lambda *a: None)
+        if self.remote and control_tag() and not site.ssh_multiplex:
+            self.log(f"$EO_SSH_CONTROL_TAG is set but site {site.name!r} has ssh_multiplex = false: ignored, this run "
+                     f"uses the connection of your ssh config (a site you open yourself, e.g. password + 2FA, keeps "
+                     f"that one shared connection)")
 
     @property
     def remote(self) -> bool:
@@ -178,7 +182,9 @@ class Transport:
     def ssh_opts(self) -> list[str]:
         opts = list(SSH_OPTS)
         if self.site.ssh_multiplex:
-            opts += ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/eo-cm-%C", "-o", "ControlPersist=15m"]
+            tag = control_tag()
+            opts += ["-o", "ControlMaster=auto", "-o", f"ControlPath=~/.ssh/eo-cm-{tag + '-' if tag else ''}%C",
+                     "-o", "ControlPersist=15m"]
         return opts
 
     def drop_master(self) -> None:
@@ -308,6 +314,14 @@ class Transport:
         if p1.returncode != 0 or r.returncode != 0:
             raise SiteError(f"{producer[0]} | {remote_cmd[:80]}: rc {p1.returncode}/{r.returncode} "
                             f"{(err1 + (r.stderr or b'').decode(errors='replace'))[-400:]}")
+
+
+def control_tag() -> str:
+    """$EO_SSH_CONTROL_TAG (opt-in, sites with ssh_multiplex = true only): a run with it opens its own multiplexed
+    connection (~/.ssh/eo-cm-<tag>-%C) instead of the one every run on the site shares. sshd caps the sessions on one
+    connection (MaxSessions); a few dozen runs on one shared connection get "Session open refused by peer". Only for a
+    key-authenticated site, where a new connection opens unattended; letters, digits, _ and - (24 at most)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("EO_SSH_CONTROL_TAG", ""))[:24]
 
 
 def _ssh_connect_error(err: str) -> bool:
