@@ -213,14 +213,9 @@ async def _one_wake(agent, environment, rerun, s: dict, n: int, w: dict, kind: s
     after = _last_json(await _x(agent, environment, "game status 2>/dev/null | python3 -c 'import json,sys; d=json.load("
                                 "sys.stdin); n=d.get(\"now\", d); print(json.dumps({\"ready\": n.get(\"ready\"), "
                                 "\"phase\": n.get(\"phase\"), \"step\": n.get(\"step\")}))'", 60)) or {}
-    usage = None                               # the harness's own total for this run (its last turn / result line)
-    if not stopped:
-        tail = await _x(agent, environment, "tail -c 200000 " + " ".join(f"/logs/agent/{f}" for f in TRANSCRIPTS)
-                        + " 2>/dev/null | grep -E '\"type\": ?\"(turn\\.completed|result)\"' | tail -n 1", 60)
-        u = (_last_json(tail) or {}).get("usage")
-        if isinstance(u, dict):
-            usage = {k: u.get(k) for k in ("input_tokens", "cached_input_tokens", "cache_read_input_tokens",
-                                           "cache_creation_input_tokens", "output_tokens") if u.get(k) is not None}
+    # tokens per wake: framework/analyze joins the harness's timestamped responses (its session files) with the
+    # wake's start / end; a resumed Codex turn reports the session's running total, not this wake's
+    usage = None
     sent = None
     if kind == "review" and isinstance(after.get("ready"), dict):
         # sent: this seat is ready in the same window, or the world moved on at once (an early resume); a wake the
