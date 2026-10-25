@@ -70,10 +70,13 @@ ankle_roll = "T1_ankle_roll"
 [limits.leg_published]                 # Booster's newer published leg torques (S5, S6; HSL 2026 team specs S7 agree): used by
                                        # soccer_hsl from soccer-rc-7 (Chi 2026-10-25, review docs ceilgpu D1, rlkick); sports/soccer
                                        # (2 v 2) keeps [limits.leg]. About twice booster_gym's URDF (S1) for the hips and knees.
+speed_rad_s = [12.5, 10.9, 10.9, 11.7, 18.8, 12.4]   # unchanged from [limits.leg]
 torque_nm = [98.8, 68.0, 68.0, 130.5, 73.1, 17.2]
 [limits.leg_published.source]
 torque_nm = "S5 (T1_23dof.urdf / .xml <limit effort> and actuator forcerange: hip pitch 98.8, hip roll / yaw 68, knee 130.5; the parallel ankle's two E4315 motors (43 N m) as series joints with booster_train's ratios 1.7 / 0.4: pitch 73.1, roll 17.2) and S6 (booster_train actuator.py: E8112 98.8 N m, E6408 68, E8116-T1 130.5, BoosterT1AnkleParaWrapper); S7 (HSL 2026 Large team specs, T1: max torque 7 / 36 / 60 / 90 / 130 N m)"
-speed = "unchanged ([limits.leg] speed_rad_s, S1): booster_train's knee points / limits (E8112 7.53 / 15.29, E8116 6.71 / 14.76, E6408 1.88 / 14.66, E4315 8.38 / 12.15 rad/s) are not used yet; the envelope's shape stays the ESTIMATE of [motors]"
+speed_rad_s = "S1 (unchanged, [limits.leg]): booster_train's knee points / limits (E8112 7.53 / 15.29, E8116 6.71 / 14.76, E6408 1.88 / 14.66, E4315 8.38 / 12.15 rad/s, S6) are not used yet; the envelope's shape stays the ESTIMATE of [motors]"
+accel_rad_s2 = "NOT PUBLISHED: Booster publishes no joint acceleration or jerk limit; the motors' torque-speed curve and the torques bound what a joint can do"
+jerk_rad_s3 = "NOT PUBLISHED: Booster publishes no joint acceleration or jerk limit; the motors' torque-speed curve and the torques bound what a joint can do"
 
 [motors_published]                     # the same envelopes ([motors]) at the published torques (Y1 = Y2 = the torque)
 T1_hip_pitch = { Y1 = 98.8, Y2 = 98.8 }
