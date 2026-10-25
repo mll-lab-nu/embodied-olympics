@@ -324,6 +324,11 @@ text = "the in-walk kick (kick style step, soccer-2v2-8) is no free ball-seeking
 test = "test_exploit_step_kick_needs_a_reachable_step"
 
 [[exploits]]
+id = "E34"
+text = "the in-walk kick never drives a leg joint past the real T1's speed limit (bodies/booster_t1 [limits.leg] speed_rad_s): its kicking-leg targets move at most 0.8 x the URDF speeds, so no swing reaches the ball faster than the motors could (before 10-25 the wind-up flexed the knee at up to 1.25 x the limit, aimed kicks reached 1.7 x)"
+test = "test_exploit_step_kick_joint_speeds_within_limits"
+
+[[exploits]]
 id = "E20"
 text = "soccer-rc-1 (HSL Law 7.1, 12.5): a robot in a wrong place at set (the other team's half, a second kicking robot in the centre circle) is removed for illegal positioning; moving in set is an in-place penalty; removal timers stand still in set"
 test = "test_exploit_ready_set_positions_and_motion"
