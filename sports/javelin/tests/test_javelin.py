@@ -497,13 +497,34 @@ def test_kit_practice_and_boss_hooks():
         def __init__(self, ev):
             self.ev = ev
 
-        def throw(self, world, i, n, wind, jitter_s, rival):
-            return {"world": world}, {"boss": [i, n, wind, jitter_s, rival]}
+        def options(self, world, i, n, wind, jitter_s):
+            return {"i": i}
+
+        def pick(self, world, opts, i, n, wind, jitter_s, rival):
+            return {"world": world, "parts": [(0, 0), (290, 300)]}, {"boss": [opts["i"], n, wind, jitter_s, rival]}
     ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}})
     assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
     f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
     assert f.boss.ev.boss is Boss
-    assert f.throw("w", 2, True, 0.5, 0.001, "r") == ({"world": "w"}, {"boss": [2, field.SIZE - 1, 0.5, 0.001, "r"]})
+    r, how = f.throw("w", 2, True, 0.5, 0.001, "r")
+    assert r["world"] == "w" and how == {"boss": [2, field.SIZE - 1, 0.5, 0.001, "r"]}
+    rep = f.parity.report()                                         # its timing (core/parity.py): one decision on
+    assert rep["decisions"] == 1 and rep["commands"] == 2 and "truth" in rep["observation_age_steps"]  # the truth
+    assert rep["action_delay_steps"]["min"] == 0 and rep["action_delay_steps"]["max"] == 10
+
+
+def test_kit_scripted_plans_wait_the_seats_lead():
+    """core/parity.py: a scripted athlete's plan takes effect no sooner than a player's (World.react, the seat's
+    D + L): its first part starts react steps after it is sent; World.throw records each part's (sent, effect)."""
+    st, plan = SPORT.ev.techniques["standing"].commands(SPORT.ev.robot)
+    out = {}
+    for react in (0, 3):
+        w = world.World(SPORT.ev)
+        w.react = react
+        r = w.throw(plan["rows"], plan["release_s"], throwing_sport.start(st), np.zeros(3), qd=plan["qd"])
+        out[react] = r
+        assert r["parts"][0] == (0, react) and all(e - s == 10 for s, e in r["parts"][1:])
+    assert out[3]["release"]["t"] > out[0]["release"]["t"]
 
 
 def test_reference_mark_is_the_score_unit():

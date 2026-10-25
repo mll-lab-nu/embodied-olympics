@@ -17,9 +17,10 @@ its jobs and results are pickles over its stdin and stdout. A turn goes first: t
 played (it throws what it lacks itself); only the one being thrown finishes before it. It ends with its stdin (close(), or
 the world's process gone).
 
-    a = Ahead(plugin, level, who, scripted, winds, jitters)
+    a = Ahead(plugin, level, who, scripted, winds, jitters, lead)
     a.prepare([(round, bib), ...])        # returns at once
     a.turn(series, sent)                  # [(turn, result, how)] of the field's turn, as Throws.field_throws
+    a.parity                              # its Field.parity after the last turn (a BOSS's measured timing)
     a.close()
 """
 from __future__ import annotations
@@ -35,15 +36,16 @@ import traceback
 
 
 class Ahead:
-    def __init__(self, plugin: str, level: int, who: dict, scripted: list, winds: list, jitters: dict):
+    def __init__(self, plugin: str, level: int, who: dict, scripted: list, winds: list, jitters: dict, lead: int = 0):
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), "OMP_NUM_THREADS": "1",
                "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
         self.proc = subprocess.Popen([sys.executable, "-c", "from kit.throwing.fieldproc import main; main()"],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.lock = threading.Lock()             # one exchange at a time (prepare from the world's thread, turn from
         self.waiting = 0                         # the field's); replies owed for jobs sent (prepare sends no reply)
+        self.parity = None
         self._send(("init", {"plugin": plugin, "level": level, "who": who, "scripted": scripted, "winds": winds,
-                             "jitters": jitters}))
+                             "jitters": jitters, "lead": lead}))
 
     def _send(self, job) -> None:
         pickle.dump(job, self.proc.stdin, protocol=pickle.HIGHEST_PROTOCOL)
@@ -63,7 +65,8 @@ class Ahead:
             ok, value = pickle.load(self.proc.stdout)
         if not ok:
             raise RuntimeError(f"the field's process: {value}")
-        return value
+        out, self.parity = value
+        return out
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -90,6 +93,7 @@ def main():
     from kit.throwing import field as fieldmod, scene, sport as sportmod, world as worldmod
     ev = load_plugin(init["plugin"]).ev
     F = worldmod.World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene))
+    F.react = init["lead"]
     fld = fieldmod.Field(ev, init["level"])
     who, scripted, winds, jitters = init["who"], init["scripted"], init["winds"], init["jitters"]
     opts: dict = {}                              # (round, bib) -> Field.options
@@ -142,7 +146,7 @@ def main():
             continue
         try:
             series, sent = job[1], job[2]
-            reply = (True, sportmod.field_turn(ev, series, who, sent, jitters, throw))
+            reply = (True, (sportmod.field_turn(ev, series, who, sent, jitters, throw), fld.parity))
         except BaseException:  # noqa: BLE001  (raised again in the world's process)
             reply = (False, traceback.format_exc()[-2000:])
         pickle.dump(reply, out, protocol=pickle.HIGHEST_PROTOCOL)
