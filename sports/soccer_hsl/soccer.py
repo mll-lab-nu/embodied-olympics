@@ -59,6 +59,15 @@ from bodies import servo as SV  # noqa: E402
 import tomllib  # noqa: E402
 
 T1 = tomllib.loads(open(os.path.join(os.path.dirname(SV.__file__), "booster_t1", "body.toml"), "rb").read().decode())
+# screening switch (tactics study 10-24, coordinator: reader doc ceilgpu D1): SOCCER_T1_TORQUE=published gives the leg
+# motors the torques of Booster's newer published files (booster_assets T1_23dof / booster_train: hip pitch E8112
+# 98.8, hip roll / yaw E6408 68, knee E8116 130.5, the parallel ankle as series joints 73.1 / 17.2 N m; HSL 2026 team
+# specs agree) instead of booster_gym's URDF (45 / 30 / 30 / 60 / 24 / 15); speeds and curve shape unchanged
+if os.environ.get("SOCCER_T1_TORQUE") == "published":
+    _PUB = dict(hip_pitch=98.8, hip_roll=68.0, hip_yaw=68.0, knee=130.5, ankle_pitch=73.1, ankle_roll=17.2)
+    for _k, _v in _PUB.items():
+        T1["motors"][T1["motors"]["assign"][_k]].update(Y1=_v, Y2=_v)
+    T1["limits"]["leg"]["torque_nm"] = [_PUB[k] for k in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")]
 LEG_KEYS = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"] * 2   # JOINT_NAMES' motors
 MODELS_DIR = os.environ.get("RCB_SOCCER_MODELS", os.path.join(HERE, "models"))
 PHYS_DT, SUB = 0.002, 10
@@ -165,6 +174,14 @@ SWING = dict(speed_min=0.8, speed_max=4.0,  # nominal peak foot speed of the swi
              ready_v=0.06, ready_w=9.0, ready_max_s=1.0,   # the kick starts when the robot has stopped and the
              ball_still_v=0.15, cancel_late=True,          # ball rolls slower than 0.15 m/s; else called off at 1 s
              recover_s=0.6)                 # after the hand-back the policy steps in place this long
+# prototype in-walk kick (tactics study 10-24, screening only): SOCCER_KICK_PROTO = comma list of track, auto, quick
+# (step_kick.PARAMS track / auto_foot; quick: a shorter wind-up and retract)
+KICK_PROTO = {}
+for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "").split(",")):
+    KICK_PROTO.update({"track": dict(track=True), "auto": dict(auto_foot=True),
+                       "quick": dict(n_wind=5, n_retract=6)}[_f])
+if os.environ.get("SOCCER_KICK_PARAMS"):                 # screening sweeps: step_kick.PARAMS overrides (JSON)
+    KICK_PROTO.update(json.loads(os.environ["SOCCER_KICK_PARAMS"]))
 # the in-walk kick (style "step", step_kick.py; soccer-2v2-8): aim limits as the swing kick's; the walking command
 # while it waits for the kicking foot's swing when the robot was not walking
 STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
@@ -451,6 +468,9 @@ class World:
                                    np.concatenate([r.tau for r in rs]), PHYS_DT,
                                    **SV.motor_model(T1, LEG_KEYS * len(rs),
                                                     groups=[np.arange(12) + 12 * i for i in range(len(rs))]))
+        if os.environ.get("SOCCER_T1_TORQUE") == "published":   # the model's actuator ranges carry the old torques
+            for r in rs:
+                m.actuator_ctrlrange[r.act, 0], m.actuator_ctrlrange[r.act, 1] = -r.tau, r.tau
         self.cmd_lim = {r: SV.WalkCommand(T1["limits"]["walk"], CONTROL_DT) for r in ROBOTS}
         self._kin = mujoco.MjData(m)                       # the swing kick's kinematics (never the world's data)
         self._jlo = {r: m.jnt_range[[m.joint(r + ":" + n).id for n in JOINT_NAMES], 0].copy() for r in ROBOTS}
@@ -1020,7 +1040,8 @@ class World:
                 v = list(cur["v"])
             else:
                 v = list(STEP["v_default"])
-            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot)
+            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot,
+                              params=KICK_PROTO or None)
             self.prog[name] = dict(type="kick", style="step", power=p, aim=aim, foot=foot, k0=self.k, kicker=kk, v=v)
             self.stats[name]["kicks"] += 1
         elif t == "kick":
@@ -1113,7 +1134,12 @@ class World:
         if p["type"] == "walk":
             return p["v"]
         if p["type"] == "kick" and p["style"] == "step":     # the in-walk kick: the policy walks on (and balances the
-            return p["v"] if p.get("recover_k") is None else (0.0, 0.0, 0.0)   # kick), then steps to a stop
+            if p.get("recover_k") is not None:               # kick), then steps to a stop
+                return (0.0, 0.0, 0.0)
+            kk = p["kicker"]
+            if kk.P.get("track") and kk.phase_name == "approach":   # prototype: the kick steers its approach
+                return kk.approach_cmd(self.d, self.ball_pos(), p["v"])
+            return p["v"]
         if p["type"] == "stand" or p["style"] == "swing":
             return (0.0, 0.0, 0.0)              # a swing kick: the legs are the kick's (the policy stands by)
         # the push: stand, run straight holding the heading until a foot is through the ball (at most run_max_factor x
