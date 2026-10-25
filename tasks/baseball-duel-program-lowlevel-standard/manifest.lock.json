@@ -53,7 +53,7 @@
    "ref": "baseball-world-decl@baseball-g1-5+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:d9127ca3561510105da66c96c1a1781ef136abf101bf164c28e9a88e0ff53ffc",
+   "digest": "sha256:cb06e2251eebba2a4fad95173b539761ab1a05e0c51771cfeabc1d3baff6d14f",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-5+core-0.4"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:03452b7143031225f63438803561b56d89c1677ef5593e79c5ba277507f00d81",
+   "source": "sha256:08587a16b171031a1481dd025fdc9b951d20ac5a5a4495bf66cc8bddf96c2b76",
    "stale": null
   },
   "resolver": "framework.task.lock",

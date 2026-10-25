@@ -1139,8 +1139,14 @@ class Team:
         """The first of THROW_SPEEDS from `speed` on the throw's calibration makes (throwing.choose within
         throwing.TOLERANCE) from a fielder at frm facing `facing` to a teammate's glove at `to`, aimed from that
         release's point at its speed with its spin (aim_throw; a few rounds, within 0.5 m/s), rising at most
-        THROW_EL: (speed, elevation, azimuth), or None."""
+        THROW_EL: (speed, elevation, azimuth), or None (at once for a target outside the table's directions:
+        THROW_AZ_OUT)."""
         T = throwing.TABLES["fielder"]
+        rel, head = throwing.stacked(T)[0][:, 3], math.atan2(to[1] - frm[1], to[0] - frm[0])
+        lo, hi, r = float(rel.min()), float(rel.max()), (math.degrees(head - facing) + 180.0) % 360.0 - 180.0
+        if math.dist(frm, to) > THROW_AZ_NEAR and not lo <= r <= hi and \
+                min((lo - r) % 360.0, (r - hi) % 360.0) > THROW_AZ_OUT:
+            return None                                  # its direction outside the table's (THROW_AZ_OUT)
         for speed in [s for s in THROW_SPEEDS if s >= speed]:
             sp, el, az = tactics.throw_to(self.geo, (*frm, RELEASE_Z), (*to, CATCH_Z), speed)
             for _ in range(3):
@@ -1503,6 +1509,13 @@ THROW_SPEEDS = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.5)   # m/s: a throw to first b
 RELEASE_Z = fielding.RELEASE_AT[2]              # m: a throw's release height, a first guess (throw_for)
 THROW_EL = 40.0                                 # deg: a throw's speed the slowest that rises at most this (the
                                                 # fielder's table reaches 40 deg up at 10.5 m/s: about 10 m)
+THROW_AZ_OUT, THROW_AZ_NEAR = 25.0, 4.0         # deg, m: a target farther than THROW_AZ_NEAR this far outside the
+                                                # fielder's table's release directions (from the facing: -71 to 151
+                                                # deg) has no throw there: the release point's offset (0.74 m: 11 deg
+                                                # at 4 m), aim_throw's turn for the curve and throwing.TOLERANCE's 3 deg
+                                                # move the aim less; throw_for skips the search (each such search took
+                                                # 0.25-0.95 s of the world's step while a holder turned: stage 6's
+                                                # realtime voids)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
 STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop
