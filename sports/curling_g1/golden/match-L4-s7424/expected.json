@@ -1,9 +1,9 @@
 {
  "expect": {
-  "state_sha": "946f1a260518d3cd7ec0ade94f502df015d50126372b087d9283117e78d22b89",
+  "state_sha": "26a755f74e64fb67602d80f5858df5871e64b32dee22ead6a8857168bf4de67e",
   "scores": {
    "A": 1,
-   "opponent": 6
+   "opponent": 5
   },
   "winner": "opponent",
   "k": 20

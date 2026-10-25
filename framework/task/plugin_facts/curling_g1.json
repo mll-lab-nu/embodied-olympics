@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:8d8ff8c3f8e91cf574921dbd30418ef12ce917d95df1273aec3137d01d6c899b",
+ "source": "sha256:324c1c5ab6b44c2e57b02f0b477f5dbd9f5ec49f7a9a6098c30f97edac694cfd",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-program-lowlevel-standard": {

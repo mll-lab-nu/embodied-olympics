@@ -2,45 +2,45 @@
  "boundary": {
   "api_test": {
    "direction_err_deg": {
-    "max": 0.02643,
-    "mean": 0.01632,
-    "median": 0.01507,
-    "p90": 0.02371
+    "max": 0.18158,
+    "mean": 0.01989,
+    "median": 0.01483,
+    "p90": 0.02288
    },
-   "faults_total": 2,
+   "faults_total": 0,
    "fell": {
     "max": 0.0,
     "mean": 0.0,
     "median": 0.0,
     "p90": 0.0
    },
-   "measured": 80,
+   "measured": 82,
    "n": 82,
    "pass_direction_err_deg": 0.9756,
-   "pass_release_x_err_m": 0.9756,
+   "pass_release_x_err_m": 0.8537,
    "pass_speed_err_m_s": 0.0,
    "refused_total": 0,
    "release_x_err_m": {
-    "max": 0.00173,
-    "mean": 0.00108,
-    "median": 0.001,
-    "p90": 0.00156
+    "max": 0.02562,
+    "mean": 0.00553,
+    "median": 0.00219,
+    "p90": 0.01584
    },
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_err_m_s": {
-    "max": 0.40375,
-    "mean": 0.31137,
-    "median": 0.30314,
-    "p90": 0.38191
+    "max": 0.77145,
+    "mean": 0.31516,
+    "median": 0.29837,
+    "p90": 0.36599
    },
    "success": 0,
    "success_rate": 0.0,
    "wrong_spin_total": 82
   },
   "competition_test": {
-   "mean_points_against": 19.75,
+   "mean_points_against": 13.25,
    "mean_points_for": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
@@ -50,26 +50,26 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-21",
+  "date": "2026-10-24",
   "determinism": {
    "calls": 5,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "curling_g1-4",
-  "skill_sha256": "99da3076cebf77d61704c280bd43abe59382bbd89a5b15e24b174d1684dc3951",
+  "revision": "curling_g1-10",
+  "skill_sha256": "8b7fb73c88bfd14177608b2574c3ebce85582bdafd19001f979eda2e10b9d863",
   "toolkit": {
    "id": "curling_g1-g1-low",
-   "version": "1.1.1"
+   "version": "1.2.0"
   }
  },
  "platform": {
   "api_test": {
    "direction_err_deg": {
-    "max": 0.00347,
-    "mean": 0.00136,
-    "median": 0.00116,
-    "p90": 0.00261
+    "max": 0.00398,
+    "mean": 0.00135,
+    "median": 0.0014,
+    "p90": 0.00241
    },
    "faults_total": 0,
    "fell": {
@@ -85,54 +85,54 @@
    "pass_speed_err_m_s": 1.0,
    "refused_total": 0,
    "release_x_err_m": {
-    "max": 1e-05,
-    "mean": 0.0,
-    "median": 0.0,
-    "p90": 1e-05
+    "max": 0.00033,
+    "mean": 7e-05,
+    "median": 3e-05,
+    "p90": 0.0002
    },
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_err_m_s": {
-    "max": 0.00023,
-    "mean": 0.0001,
-    "median": 9e-05,
-    "p90": 0.00017
+    "max": 0.0002,
+    "mean": 8e-05,
+    "median": 7e-05,
+    "p90": 0.00014
    },
    "success": 82,
    "success_rate": 1.0,
    "wrong_spin_total": 0
   },
   "competition_test": {
-   "mean_points_against": 2.0,
-   "mean_points_for": 4.5,
+   "mean_points_against": 3.25,
+   "mean_points_for": 3.0,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_stone_share": 0.6964,
+   "mean_stone_share": 0.528,
    "n": 4,
-   "success": 4,
-   "success_rate": 1.0
+   "success": 2,
+   "success_rate": 0.5
   },
-  "date": "2026-10-21",
+  "date": "2026-10-24",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "curling_g1-4",
+  "revision": "curling_g1-10",
   "skill_sha256": null,
   "toolkit": {
    "id": "curling_g1-g1-low",
-   "version": "1.1.1"
+   "version": "1.2.0"
   }
  },
  "reference": {
   "api_test": {
    "direction_err_deg": {
-    "max": 0.00133,
-    "mean": 0.00034,
-    "median": 0.00028,
-    "p90": 0.00073
+    "max": 0.00215,
+    "mean": 0.00038,
+    "median": 0.00031,
+    "p90": 0.00078
    },
    "faults_total": 0,
    "fell": {
@@ -148,46 +148,46 @@
    "pass_speed_err_m_s": 1.0,
    "refused_total": 0,
    "release_x_err_m": {
-    "max": 1e-05,
-    "mean": 0.0,
-    "median": 0.0,
-    "p90": 1e-05
+    "max": 0.00027,
+    "mean": 5e-05,
+    "median": 3e-05,
+    "p90": 0.00011
    },
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_err_m_s": {
-    "max": 0.00011,
-    "mean": 4e-05,
-    "median": 3e-05,
-    "p90": 7e-05
+    "max": 0.00012,
+    "mean": 3e-05,
+    "median": 2e-05,
+    "p90": 8e-05
    },
    "success": 82,
    "success_rate": 1.0,
    "wrong_spin_total": 0
   },
   "competition_test": {
-   "mean_points_against": 3.0,
-   "mean_points_for": 4.0,
+   "mean_points_against": 2.75,
+   "mean_points_for": 3.0,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_stone_share": 0.5968,
+   "mean_stone_share": 0.5595,
    "n": 4,
    "success": 2,
    "success_rate": 0.5
   },
-  "date": "2026-10-21",
+  "date": "2026-10-24",
   "determinism": {
    "calls": 5,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "curling_g1-4",
-  "skill_sha256": "7eda85f628319d17f40d93fb8f28448beb8c3c85be1f7433d6f3c81ad510fb95",
+  "revision": "curling_g1-10",
+  "skill_sha256": "7322678f684a0ea9b5c5e7508a65b058ede5a590353051e73096b2b42f79120a",
   "toolkit": {
    "id": "curling_g1-g1-low",
-   "version": "1.1.1"
+   "version": "1.2.0"
   }
  }
 }
