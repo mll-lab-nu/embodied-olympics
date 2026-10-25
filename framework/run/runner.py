@@ -312,11 +312,14 @@ class Runner:
         """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model
         seat's controller.toml from the post-match window, its playable check in a clean seat, the fallback to the
         last deploy's program; controllers/postmatch.json. Never part of the evidence or the verdict, never raises.
-        Runner option post_match_check (else $EO_POST_MATCH_CHECK): inline (the default: the replay matches run
-        now, on this backend's kind) | record (the submission only; `eo replay-controller RUN --post-match` checks
-        it later) | off."""
+        Runner option post_match_check (else $EO_POST_MATCH_CHECK): inline (the replay matches run now, on this
+        backend's kind) | record (the submission only; the check is deferred: `eo post-match RUNS...` runs every
+        pending one later, in a batch) | off. Default (postmatch.default_mode): inline when the match ran on this
+        machine, record when a batch scheduler or a remote host ran it (backend.executes_here() False: each check
+        would be one more scheduler job, and the Run would wait for it in the queue)."""
         from framework.ckpt import postmatch  # noqa: PLC0415
-        mode = str(self.options.get("post_match_check") or os.environ.get("EO_POST_MATCH_CHECK") or "inline")
+        mode = str(self.options.get("post_match_check") or os.environ.get("EO_POST_MATCH_CHECK")
+                   or postmatch.default_mode(self.backend))
         if mode == "off" or postmatch.settings(task) is None or not (rec.dir / "controllers").is_dir():
             return
         seats = [s for s, ev in ents.items() if not ev.builtin]

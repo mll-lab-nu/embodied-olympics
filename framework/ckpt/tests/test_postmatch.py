@@ -320,11 +320,14 @@ class RunnerHook(unittest.TestCase):
             p.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_once(self, entry: str, options=None):
+    def run_once(self, entry: str, options=None, here=True):
         from framework.backends.fake import FakeBackend  # noqa: PLC0415
         from framework.run import entries, fixture as fx, runner  # noqa: PLC0415
 
         class WithControllers(FakeBackend):
+            def executes_here(self):
+                return here
+
             def collect(self, h, run_dir):
                 (Path(run_dir) / "controllers").mkdir(parents=True, exist_ok=True)
                 return super().collect(h, run_dir)
@@ -359,6 +362,42 @@ class RunnerHook(unittest.TestCase):
         self.assertEqual(seen, {})
         _, _, seen = self.run_once("opus", options={"post_match_check": "record"})
         self.assertFalse(seen["kw"]["run_check"])
+
+    def test_default_defers_the_check_under_a_batch_scheduler(self):
+        """The default (postmatch.default_mode): inline when the match ran on this machine, record when a scheduler
+        or a remote host ran it (executes_here False); the Runner option and $EO_POST_MATCH_CHECK still win."""
+        os.environ.pop("EO_POST_MATCH_CHECK", None)
+        _, _, seen = self.run_once("opus", here=False)
+        self.assertFalse(seen["kw"]["run_check"])
+        _, _, seen = self.run_once("opus", here=True)
+        self.assertTrue(seen["kw"]["run_check"])
+        _, _, seen = self.run_once("opus", options={"post_match_check": "inline"}, here=False)
+        self.assertTrue(seen["kw"]["run_check"])
+        with mock.patch.dict(os.environ, {"EO_POST_MATCH_CHECK": "inline"}):
+            _, _, seen = self.run_once("opus", here=False)
+        self.assertTrue(seen["kw"]["run_check"])
+
+        class NoMethod:
+            pass
+        self.assertEqual(postmatch.default_mode(NoMethod()), "inline")
+
+
+class Pending(unittest.TestCase):
+    """`eo post-match` finds the Runs with a recorded, unchecked seat (post_match_check = record)."""
+
+    def test_pending_runs(self):
+        tmp = Path(tempfile.mkdtemp(prefix="eo-pm-pending-"))
+        try:
+            for name, rec in (("a/run-1", {"A": {"checked": False}, "B": {"checked": True}}),
+                              ("b/run-1", {"A": {"checked": True}}), ("c/run-2", {"A": {"checked": False}})):
+                d = tmp / name / "controllers"
+                d.mkdir(parents=True)
+                (d / postmatch.FILE).write_text(json.dumps({"schema": postmatch.SCHEMA, "seats": rec}))
+            got = {(p.parent.name + "/" + p.name, tuple(s)) for p, s in postmatch.pending([tmp])}
+            self.assertEqual(got, {("a/run-1", ("A",)), ("c/run-2", ("A",))})
+            self.assertEqual([s for _, s in postmatch.pending([tmp / "c" / "run-2"])], [["A"]])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

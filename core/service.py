@@ -495,7 +495,7 @@ class Service(Views, PhaseRules):
                 self.forfeit(forfeiting, reason)
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
-            self.ended_at = time.monotonic()         # core 0.4.7: the post-match window counts from here
+            self.ended_at = time.monotonic()         # core 0.4.9: the post-match window counts from here
             self.ep.write("end", k=self.m.k, reason=reason)
             self.settle_seats(reason, forfeiting)    # core 0.3.0: every seat's final status
             self.devgate("over")
@@ -508,7 +508,7 @@ class Service(Views, PhaseRules):
         pass
 
     def post_match_view(self) -> dict | None:
-        """core 0.4.7 (decided 10-24): after the final whistle, the TaskSpec's post-match request (option
+        """core 0.4.9 (decided 10-24): after the final whistle, the TaskSpec's post-match request (option
         final_program = post_match, its text and bounds in deliverables.post_match, written by the framework's
         instruction templates), in every reply that carries the seat's state; `left_s`: the window that is left. The
         result is already decided: nothing the seat does now changes it (affects_result false). None during the match,

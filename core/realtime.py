@@ -283,7 +283,7 @@ class RealtimeService(Service):
         self.seen[seat] = self.m.k              # every reply's `now` is a world state the seat has seen
         if self.retired:
             core["retired"] = list(self.retired)
-        pm = getattr(self, "post_match_view", lambda: None)()   # core 0.4.7: after the whistle (practice: none)
+        pm = getattr(self, "post_match_view", lambda: None)()   # core 0.4.9: after the whistle (practice: none)
         if pm:
             core["post_match"] = pm
         return {**core, **self.observation(seat, query, since)}

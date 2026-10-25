@@ -112,6 +112,39 @@ def cmd_replay(a) -> int:
     return 0
 
 
+def cmd_post_match(a) -> int:
+    """eo post-match: the deferred post-match checks (framework/ckpt/postmatch.py; post_match_check = record, the
+    default when a batch scheduler ran the match), one Run after another."""
+    import os  # noqa: PLC0415
+    from framework.run import tasks  # noqa: PLC0415
+    from . import postmatch  # noqa: PLC0415
+    if a.runs_dir:
+        os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+    todo = postmatch.pending(a.paths)
+    if a.list:
+        for rd, seats in todo:
+            print(f"{rd}\t{','.join(seats)}")
+        return 0
+    log = lambda m: print(f"[post-match] {m}", flush=True)  # noqa: E731
+    kw = {"backend": a.backend, "site": a.site, "scheduler": a.scheduler, "grace_s": a.grace}
+    bad = 0
+    for rd, seats in todo:
+        fx = canon.read_json(rd / "fixture.json", {}) or canon.read_json(rd.parent / "fixture.json", {}) or {}
+        try:
+            task = tasks.resolve((fx.get("task") or {}).get("key"))
+            res = postmatch.run(rd, seats, task, log=log, **kw)
+        except Exception as e:  # noqa: BLE001  (one Run's failure never stops the batch)
+            bad += 1
+            log(f"{rd}: {type(e).__name__}: {e}")
+            continue
+        for s, r in res["seats"].items():
+            fb = r.get("fallback") or {}
+            log(f"{rd} {s}: {r.get('submitted')} playable={r.get('playable')}"
+                + (f" fallback={fb.get('playable')}" if fb.get("used") else ""))
+    log(f"{len(todo)} Run(s) checked, {bad} failed")
+    return 1 if bad else 0
+
+
 def register(sub) -> None:
     p = sub.add_parser("controllers", help="the controller snapshots of Runs (each deploy of each seat)")
     p.add_argument("runs", nargs="+", help="Run directories (a Persistent line: in round order)")
@@ -148,3 +181,13 @@ def register(sub) -> None:
     p.add_argument("--acts", type=int, default=20)
     p.add_argument("--match-s", type=float, default=300)
     p.set_defaults(f=cmd_replay)
+    p = sub.add_parser("post-match", help="the deferred post-match checks: every Run under the paths whose "
+                       "controllers/postmatch.json has an unchecked seat (post_match_check = record)")
+    p.add_argument("paths", nargs="+", help="Run directories or directories holding Runs")
+    p.add_argument("--list", action="store_true", help="only list the pending Runs and seats")
+    p.add_argument("--backend", default="compose", choices=("compose", "apptainer"))
+    p.add_argument("--site", default=None)
+    p.add_argument("--scheduler", default=None, choices=("slurm", "local"))
+    p.add_argument("--grace", type=float, default=20.0)
+    p.add_argument("--runs-dir", default=None, help="where the replay Runs go (default: $EO_RUNS_DIR / runs/)")
+    p.set_defaults(f=cmd_post_match)

@@ -397,7 +397,7 @@ def _platform_skip(rel: str) -> bool:
 
 def sandbox_taskspec(text: str) -> str:
     """The sandbox's copy of the runtime TaskSpec without the post-match request's text (deliverables.post_match.text,
-    core 0.4.7): the world shows it only after the final whistle, and /opt/practice is readable during the match
+    core 0.4.9): the world shows it only after the final whistle, and /opt/practice is readable during the match
     (pmpilot 10-25: 4 of 9 drone agents read it there while preparing). The practice world never shows the step."""
     ts = json.loads(text)
     pm = (ts.get("deliverables") or {}).get("post_match")

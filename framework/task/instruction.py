@@ -372,7 +372,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
 
 def post_match_text(pm: dict) -> str:
     """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
-    deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.7), so
+    deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
     nothing about it reaches the agent during the match. pm: {file, window_s, token_budget}."""
     budget = int(pm["token_budget"])
     budget_txt = f"{budget // 1000}k" if budget >= 1000 and budget % 1000 == 0 else str(budget)

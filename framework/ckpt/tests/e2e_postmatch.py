@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The post-match step end to end without a model (framework/ckpt/postmatch.py, core 0.4.7), on any backend:
+"""The post-match step end to end without a model (framework/ckpt/postmatch.py, core 0.4.9), on any backend:
 
   1. a match whose seat A is a stand-in for an agent, seat B the reference player. The stand-in is a built-in
      controller entry (framework/ckpt/replay.py) made from a synthetic snapshot: inside the seat it deploys the

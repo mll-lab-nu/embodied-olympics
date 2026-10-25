@@ -135,7 +135,7 @@ def save(b64, name):
 
 
 def post_match_of(o):
-    """core 0.4.7: the post-match request a reply carries after the final whistle (top level: status / wait / observe
+    """core 0.4.9: the post-match request a reply carries after the final whistle (top level: status / wait / observe
     in real time; `now`: a refused act or ready; `state`: turn-based wait), else None."""
     if not isinstance(o, dict):
         return None

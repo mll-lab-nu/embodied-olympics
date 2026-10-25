@@ -1,4 +1,4 @@
-"""The post-match step (core 0.4.7, decided 10-24): with the TaskSpec option final_program = post_match and a request
+"""The post-match step (core 0.4.9, decided 10-24): with the TaskSpec option final_program = post_match and a request
 in deliverables.post_match, every reply that carries a seat's state has `post_match` after the final whistle and never
 before (realtime and turn); it never changes the result (the same final scores and state as without it); another
 option or a TaskSpec without the text shows nothing. Realtime and turn fixtures, in process. Run in the sim image:

@@ -342,7 +342,7 @@ def build(ctx: dict) -> tuple[dict, list]:
 
 def deliverables(final_program: str) -> dict:
     """TaskSpec `deliverables`: the option final_program, and for post_match (the default, decided 10-24) the
-    post-match request the world shows after the final whistle (core 0.4.7): file, window_s, token_budget
+    post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
     (defaults.toml [post_match]) and its text (instruction.post_match_text)."""
     out = {"final_program": final_program}
     if final_program == "post_match":

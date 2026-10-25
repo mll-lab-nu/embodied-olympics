@@ -1,7 +1,7 @@
 """The post-match step (decided 10-24; review-notes/screening/packaging_ab_1024_zh.md): asking for a runnable final
 program during the match changed how the agents played, so the instructions ask for nothing during the match (only
 the sentence that every deployed program is saved and may be rerun offline). After the final whistle the world's
-replies carry the TaskSpec's request (core 0.4.7, option final_program = post_match, deliverables.post_match): write
+replies carry the TaskSpec's request (core 0.4.9, option final_program = post_match, deliverables.post_match): write
 controller.toml (entry, cwd, deps: the program's own files and the packages it needs, env) for the program fielded
 last, within window_s (inside the grace period the seats live after the match) and about token_budget output tokens.
 
@@ -17,6 +17,12 @@ The result never touches the match: it is written after verdict.json, to control
 seat) and the seat's `post_match` in controllers/summary.json, outside the Run's evidence. Also recorded: whether the
 harness was still running at the final whistle (`harness_at_end`), how the request reached the agent (`asked`:
 in_session | woken | never) and the model calls after it (`usage_after_end`).
+
+Where the check runs (Runner option post_match_check, else $EO_POST_MATCH_CHECK, else default_mode()): inline when
+the match ran on this machine; record when a batch scheduler or a remote host ran it (the submission and the harness
+record are written, `checked` false). The deferred checks then run later, in one batch, where the matches ran:
+    eo post-match RUNS_DIR_OR_RUN [...] [--backend apptainer --site SITE.toml --scheduler slurm] [--list]
+(every Run with an unchecked seat; or one Run: eo replay-controller RUN --seat S --post-match ...).
 
 The wake hook: a seat adapter that re-wakes an exited harness (the review-window wake) treats the world's
 `post_match` as a full-time wake point: it reads the request from the over state (text = the prompt, left_s = the
@@ -43,6 +49,38 @@ SCHEMA = "eo-postmatch/1"
 FILE = "postmatch.json"
 DEFAULT_FILE = "/app/output/controller.toml"
 MAX_BYTES = 64 << 10                     # a declaration, not a program: larger files are refused as invalid
+
+
+def default_mode(backend) -> str:
+    """The Runner's default post_match_check: inline when the match ran on this machine (backend.executes_here()),
+    record when a batch scheduler or a remote host ran it: there each playable check is another scheduler job (7-19
+    cores for a few minutes) and the Run would wait in the queue for it (pmpilot 10-25: 160-320 s, up to 1900 s on a
+    busy cluster). The deferred checks run later with `eo post-match RUNS...` (pending(), run())."""
+    try:
+        here = bool(backend.executes_here())
+    except Exception:  # noqa: BLE001  (a backend without the method runs here)
+        here = True
+    return "inline" if here else "record"
+
+
+def pending(paths) -> list:
+    """[(run_dir, [seat, ...])]: the Runs under `paths` (Run directories or directories holding them) whose
+    controllers/postmatch.json has seats recorded but not checked (post_match_check = record)."""
+    out, seen = [], set()
+    for p in paths:
+        p = Path(p)
+        own = p / "controllers" / FILE
+        files = [own] if own.is_file() else sorted(p.glob(f"**/controllers/{FILE}"))
+        for f in files:
+            rd = f.parent.parent.resolve()
+            if rd in seen:
+                continue
+            seen.add(rd)
+            d = canon.read_json(f, {}) or {}
+            seats = [s for s, r in (d.get("seats") or {}).items() if isinstance(r, dict) and r.get("checked") is False]
+            if seats:
+                out.append((rd, seats))
+    return out
 
 
 def settings(task) -> dict | None:
@@ -310,4 +348,4 @@ def run(run_dir: Path, seats, task, play=None, run_check: bool = True, log=None,
     return out
 
 
-__all__ = ["settings", "submission", "check", "run", "end_time", "SCHEMA", "FILE"]
+__all__ = ["settings", "submission", "check", "run", "end_time", "default_mode", "pending", "SCHEMA", "FILE"]
