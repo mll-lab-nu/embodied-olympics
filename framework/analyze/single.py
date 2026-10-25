@@ -501,6 +501,26 @@ def _controllers(d: RunData, seat, clock: _Clock) -> dict | None:
                                             and not (r.get("changed") or {}).get("program"))}}
 
 
+def _post_match(d: RunData, seat) -> dict | None:
+    """The post-match step's record of the seat (<run>/controllers/postmatch.json, framework/ckpt/postmatch.py): never
+    scored. None when the Run has none."""
+    rec = ((_read_json(Path(d.path) / "controllers" / "postmatch.json") or {}).get("seats") or {}).get(seat)
+    if not isinstance(rec, dict):
+        return None
+    fb = rec.get("fallback") or {}
+    return {"submitted": rec.get("submitted"), "written": (rec.get("controller_toml") or {}).get("written"),
+            "playable": rec.get("playable"), "reason": rec.get("reason"), "harness_at_end": rec.get("harness_at_end"), "asked": rec.get("asked"),
+            "fallback": bool(fb.get("used")), "fallback_playable": fb.get("playable"),
+            "fallback_reason": fb.get("reason"), "usage_after_end": rec.get("usage_after_end")}
+
+
+def _read_json(p: Path):
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def _early(x, sim_end, match_len) -> bool:
     """In the first quarter of the match: by world time when the World records it, else by wall time."""
     if sim_end and x.get("sim_t") is not None:
@@ -720,6 +740,7 @@ def analyze(d: RunData) -> dict:
         view = _score_view(seq, s, clock) if seq and len({k for u in seq for k in u["scores"]}) <= 2 else None
         dep = _deploys(d, s, clock, dt, view)
         dep["controllers"] = _controllers(d, s, clock)
+        dep["post_match"] = _post_match(d, s)
         seats[s] = {"entry": d.entry(s), "result": _result(d, s, view), "score": view,
                     "programs": dep, "prep": _prep(d, s, clock, dep), "reviews": _reviews(d, s, clock, dep),
                     "losses": _losses(view) if view else None, "incidents": _incidents(d, s, sides),

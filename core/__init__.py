@@ -4,7 +4,12 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.8"   # 0.4.8 (replace a program, 10-24): `game program start | restart | stop | status` (core/game.py;
+VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+# new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
+# (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
+# nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command
+# writes the request to stderr before the JSON
+# 0.4.8 (replace a program, 10-24): `game program start | restart | stop | status` (core/game.py;
 # ro_client.program_*): a program starts in a session of its own (setsid), a restart stops the running program's
 # process group (TERM, KILL after a grace; never the caller or its parents: `pkill -f` had killed the agent's own
 # shell three times on 10-23) and starts the new one; every start is a launch row in the seat

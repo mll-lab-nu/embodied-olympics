@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7e5547989291350695bd42c548d336f754f97331b4a6773425c52518198e8f7c",
+   "digest": "sha256:46ab332b5b8afeb099ca01caede55a265d4fd3b8497f8c5ee6ccbeccfa21ad2a",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.8"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:4da6235b1e61901ac01421aac210812fd5da6a73b4b9e5cce45ca4d393ecf30b",
+   "digest": "sha256:e0b5047fc295cda89049ebdf27a18c6b2ede9dec3438b5129c29f9412f9d7a8c",
    "ref": "soccer_ssl-judge@soccer_ssl-5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:da860a8e132b386773a1177f3710913cfec274d7493ac797b625e19a322869d1",
+   "digest": "sha256:4c4c7df6842c9b9cd6c1201fcfe2f1fafa81ffaab1c6fdce12141b490f7d3e97",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-5"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.8"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3613c2c493ed807335ca8cbab7762ce6b28d1ee3f62c15c40fe5a08d90873420",
+   "digest": "sha256:5199b7ef14a6fbda2a1cc6ba01fc3eff97dea835c4a97c6d15b59c1eb1d00565",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:62aa07cbd2b18295b3bd5351fa2a16bf22463f30f228d7763998ef261cf0f33b",
+  "digest": "sha256:95628499e0e2eec017f760b4ba293e8ba4fd472bd4df1d72a1d3ae8ec28e75dc",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.8",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-engineer",
  "taskspec": {
-  "digest": "sha256:013169127f6b591990e6c7123bab99e03c9409f323863c47f3c2cbfc9928fd3e",
+  "digest": "sha256:388dc0eca82bf43cfba1488fedf54e4d7d5af9cfedba520584c6bb8d5bcec738",
   "path": "taskspec.json"
  }
 }
