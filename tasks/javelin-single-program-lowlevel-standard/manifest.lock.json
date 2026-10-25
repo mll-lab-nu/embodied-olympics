@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:68efeee1e82e9cf39e55f6600f73bb9ba0fec9fd3ee78a37ec5ac37439c81aed",
+   "digest": "sha256:7bd09bcd3b412bbdde94f2858a92a001c143330df25b0a5226b0fae7b372a44d",
    "in": "official_runtime",
    "ref": "eo-host@0.4.7"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c09f8a212882c88282cc139ff9ec09c0b53e0a66fff683b8d7651fc671ebce74",
+   "digest": "sha256:4c542b6f41a88e69450d42ad2532999a21971944171fdcf366d2421553937438",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:316fe62d16e94ecb2141c6760209669e0552442fe8a8f5b6b65af0699468f9cf",
+   "digest": "sha256:358f7b8dbb514296c59ff2abc7a15fb0038e281336cda575c8a37a9f5e0ae621",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f19dceb6a9ec890d82fae6724b5ddc88fbc0a09be69b9c2d653fea39943dad45",
+  "digest": "sha256:191be672489998f7713207eaaf7662bd738425109a4acd1ba9e0168a2587efbd",
   "path": "instruction.md"
  },
  "private": {

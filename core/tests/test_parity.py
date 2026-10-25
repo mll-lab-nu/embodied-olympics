@@ -121,6 +121,40 @@ def test_timing_in_the_config_and_the_declarations():
     assert parity.seat_timing(cfg, decl, "turn").lead() == 0
 
 
+def test_action_timing_is_never_declarable():
+    """Information may be a declared difficulty lever; action timing never: stage 1 rejects what = action_delay and no
+    declaration covers a side that acts sooner than the seat (it fails in every gate mode)."""
+    bad = {"asymmetry": [{"id": "X", "what": "action_delay", "text": "the opponent acts at once, a design choice"}]}
+    msg = parity.problems(bad)
+    assert msg and "not declarable" in msg[0], msg
+    t = parity.SeatTiming(react=2)
+    fast = {"commands": 5, "decisions": 5, "untimed": 0, "action_delay_steps": {"min": 0, "p50": 0, "max": 0},
+            "observation_age_steps": {"truth": {"min": 0, "p50": 0, "max": 0}}}
+    dec = bad["asymmetry"] + [{"id": "T", "what": "observation", "channel": "truth", "text": "reads the true course"}]
+    d = parity.compare(fast, t, dec)
+    und = parity.undeclared(d)
+    assert [x["what"] for x in und] == ["action_delay"], und          # the truth is declared, the timing never
+    assert parity.timing_violations(d) and parity.timing_violations(d)[0]["declared"] is None
+    untimed = dict(fast, untimed=3, action_delay_steps=None)
+    assert any(x["what"] == "action_delay" and x["direction"] == "unmeasured" for x in
+               parity.undeclared(parity.compare(untimed, t, dec)))
+    ok = dict(fast, action_delay_steps={"min": 2, "p50": 2, "max": 4})
+    assert not parity.timing_violations(parity.compare(ok, t, dec)) and not parity.undeclared(parity.compare(ok, t, dec))
+
+
+def test_gate_mode():
+    import datetime
+    assert parity.gate_mode(datetime.date(2026, 10, 31), "warn_until 2026-11-01") == "warn"
+    assert parity.gate_mode(datetime.date(2026, 11, 1), "warn_until 2026-11-01") == "fail"
+    assert parity.gate_mode(gate="fail") == "fail" and parity.gate_mode(gate="warn") == "warn"
+    assert parity.gate_mode() in ("warn", "fail")                       # the repository's GATE is well formed
+    try:
+        parity.gate_mode(gate="sometimes")
+        raise AssertionError("a bad GATE must raise")
+    except ValueError:
+        pass
+
+
 def main():
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     ok = 0

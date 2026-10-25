@@ -171,10 +171,11 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
         # core 0.4.7 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
         # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
         lines += ["", "## The platform opponent's timing and information", "",
-                  "The opponent the platform runs plays under your timing and your information: its commands take "
-                  "effect as many control steps after the world state they answer as your actions do after they "
-                  "arrive, and it sees the world only through what your seat gets, with the same latency. Slower is "
-                  "allowed (a level's reaction delay). Every exception in its favour is declared here:", ""]
+                  "The opponent the platform runs plays under your timing and your information. Its action timing "
+                  "always equals yours: its commands take effect as many control steps after the world state they "
+                  "answer as your actions do after they arrive, at every level and with no exception (slower is "
+                  "allowed: a level's reaction delay). It sees the world only through what your seat gets, with the "
+                  "same latency; the exceptions, which concern information only, are declared here:", ""]
         rows = [a for a in d.get("asymmetry") or [] if isinstance(a, dict)
                 and (not a.get("formats") or t["format"] in a["formats"])
                 and (not a.get("tracks") or ts.get("track") in a["tracks"])]

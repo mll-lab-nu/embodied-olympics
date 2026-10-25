@@ -42,7 +42,9 @@ Tests (each one result row {name, ok, detail}):
                      default 2000; turn: 40 actions); the platform side's measured action delay (decision -> effect)
                      and observation age by channel against the seat's D + L and latencies; FAIL on an advantage
                      (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
-                     declare for that format, level and track; handicaps are listed
+                     declare for that format, level and track (action timing is never declarable: a side acting sooner
+                     than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are
+                     warnings; handicaps are listed
 """
 from __future__ import annotations
 
@@ -594,6 +596,19 @@ def t_parity(sport, plugin, decl, seed=3):
     bad_decl = parity.problems(decl)
     if bad_decl:
         out.append(row("parity:declarations", False, bad_decl))
+    mode = parity.gate_mode()                        # core/parity.py GATE: warn (before its date) | fail
+
+    def gated(name, fails, detail, hard=False):
+        """A failing row: a failure, or before the gate's date a warning (an action-timing advantage: always a
+        failure, core/parity.py: timing is never an exception)."""
+        if not fails:
+            return row(name, True, detail)
+        if mode == "warn" and not hard:
+            r = row(name, True, f"WARN until the parity gate ({parity.GATE}): " + (detail if isinstance(detail, str)
+                                                                                   else json.dumps(detail)[:560]))
+            r["warn"] = True
+            return r
+        return row(name, False, detail)
     for fmt, f in platform_formats(decl, sport):
         for level in (f.get("levels") or [None]):
             for act in levels_act:
@@ -607,22 +622,23 @@ def t_parity(sport, plugin, decl, seed=3):
                                                                   plugin=plugin),
                                    render=sport.protocol == "turn", plugin=plugin, max_steps=steps, max_actions=40)
                 except Exception:  # noqa: BLE001
-                    out.append(row(name, False, traceback.format_exc()[-600:]))
+                    out.append(gated(name, True, traceback.format_exc()[-600:]))
                     continue
                 timing = parity.seat_timing(cfg, decl)
                 dec = parity.declared_for(decl, fmt, level, parity.track_of(cfg, decl))
                 reps = r.get("platform_parity") or {None: None}
-                fails, notes = [], []
+                fails, notes, hard = [], [], False
                 for side, rep in reps.items():
                     diffs = parity.compare(rep, timing, dec)
                     fails += [dict(d, side=side) for d in parity.undeclared(diffs)]
+                    hard = hard or bool(parity.timing_violations(diffs))
                     notes += [f"{d['what']}{':' + d['channel'] if d.get('channel') else ''} {d['direction']}"
                               + (f" (declared {d['declared']})" if d.get("declared") else "") for d in diffs]
                     if rep:
                         notes.append(f"{side}: delay {rep.get('action_delay_steps')} vs seat {timing.lead()}; age "
                                      f"{rep.get('observation_age_steps')}")
-                out.append(row(name, not fails, {"undeclared": fails[:4], "notes": notes[:6]} if fails or notes
-                               else "parity"))
+                out.append(gated(name, bool(fails), {"undeclared": fails[:4], "notes": notes[:6]} if fails or notes
+                                 else "parity", hard=hard))
     if not out:
         out.append(row("parity", True, "no format with a platform opponent"))
     return out

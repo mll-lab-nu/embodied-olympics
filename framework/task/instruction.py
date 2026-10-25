@@ -100,10 +100,11 @@ def parity_sentence(ts, ctx) -> str:
         when = ((f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
                  + " after the world state they answer, as yours do") if lead else
                 "at the next control step after the world state they answer, as yours do")
+        when = when + " (no exception)"
         lat = max([int(c.get("latency_steps") or 0) for c in sens.get("cameras") or []] or [0])
         sees = ("it sees the world only through what your seat gets"
                 + (f", camera images {plural(lat, 'control step')} late as yours" if lat else ""))
-        text = f"- The platform runs it under your timing and information: its commands take effect {when}, and {sees}."
+        text = f"- The platform runs it under your timing and information: its commands always take effect {when}, and {sees}."
     else:
         text = ("- The platform runs it under your information: it acts on its turn and sees the world only through "
                 "what your seat gets.")
@@ -118,7 +119,8 @@ def parity_sentence(ts, ctx) -> str:
         who = ", ".join(f"L{str(x).lstrip('Ll')}" for x in lv) if lv else "every level"
         lines.append(f"{who}: {a['text']}")
     if lines:
-        text += " Declared exceptions (sport.toml asymmetry; `game spec` names those of your level): " + "; ".join(lines) + "."
+        text += (" Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those "
+                 "of your level): " + "; ".join(lines) + ".")
     return text
 
 

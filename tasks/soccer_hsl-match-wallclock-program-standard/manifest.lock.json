@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2a03c176a70749b9e080e455c0e8a7faa69792b3b4b8acf951b591ba0b69cecf",
+   "digest": "sha256:705266ca9c7adc3c270915fac8fca488cae173f21a860add572e6b7725aedc2c",
    "in": "official_runtime",
    "ref": "eo-host@0.4.7"
   },
@@ -29,12 +29,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:2e2070c5628db3ea538aba240f997ec9f9a8be2edf4a430d4b9fcab51c9b4526",
+   "digest": "sha256:a4d5c8fc14e31fddc65c94d3564933a057e1d2ee8353934c79453a4a4ce26307",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:212be706e990aa58285fd88e6bef9a37db1852e5ff36473a0c3d1acd645b9075",
+   "digest": "sha256:0428042a9c5a415e3b68f1c753523be5932cfc23a30b9403956e1d62b066aa48",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:26b230ee772f0b6fd05600f2dabe8607e754a28970f724d3023698b288efcdbd",
+  "digest": "sha256:e3c358e31a297c576e18ed1dfb0ed79ec4e9b429c6198059fbc53508ad537731",
   "path": "instruction.md"
  },
  "private": {

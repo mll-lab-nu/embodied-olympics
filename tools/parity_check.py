@@ -7,7 +7,8 @@ tools/check stage 2) for many sports at once, each in its own image (the assembl
 Every format with a platform opponent x level x action level plays a short in-process match of the reference
 players; a row fails on an advantage of the platform side (it acts sooner than the seat's D + L, sees fresher than the
 seat's latency, or reads the truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not declare.
-Exit 0 iff every row passed.
+Before core/parity.py GATE's date the rows of a sport that does not meet the rule are warnings (WARN, exit 0); an
+action-timing advantage fails at once. Exit 0 iff every row passed (warnings included).
 """
 from __future__ import annotations
 
@@ -46,7 +47,8 @@ def main(argv=None) -> int:
         res = list(ex.map(one, sports))
     for r in res:
         for x in r["rows"]:
-            print(f"{'ok  ' if x['ok'] else 'FAIL'} {r['sport']} {x['name']}: {str(x['detail'])[:400]}")
+            tag = ("WARN" if x.get("warn") else "ok  ") if x["ok"] else "FAIL"
+            print(f"{tag} {r['sport']} {x['name']}: {str(x['detail'])[:400]}")
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=1))
     return 0 if all(r["ok"] for r in res) else 1

@@ -10,12 +10,18 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  give: sensors.cameras[].latency_steps, the frame of step c delivered at c + L_cam), with the seat's
                  rate and noise; "truth" names information a seat never gets (the true course, the other robot's true
                  state): always an asymmetry
-    exceptions   any difference in the opponent's favour is declared, per level, format and track, in sport.toml
-                 [[asymmetry]] (id, what = action_delay | observation | unmeasured, channel, levels, formats,
-                 tracks, text: what differs and why; unmeasured: a side with nothing to time, e.g. open-loop throws
-                 or a turn-based opponent that reads only public facts, and why); the instruction (framework/task/instruction.py), `game rules` and the level text
-                 of /spec slots print them; information asymmetry at high levels stays allowed only if declared
-                 (10-22)
+    exceptions   only INFORMATION may differ, and only declared (a difficulty lever: the truth, the true course,
+                 exact poses; guidance: L1 / L2 at parity where possible, privileged information mainly at L3 and
+                 above). ACTION TIMING never differs: a platform side's commands always take effect at the seat's
+                 D + L, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
+                 acts sooner than the seat, and one whose commands carry no decision step). The declarations: sport.toml
+                 [[asymmetry]] (id, what = observation | unmeasured, channel, levels, formats, tracks, text: what
+                 differs and why; unmeasured: a side with nothing to time, e.g. open-loop throws or a turn-based
+                 opponent that reads only public facts, and why); the instruction (framework/task/instruction.py),
+                 `game rules` and the level text of /spec slots print them
+    gate         GATE (below): the t_parity rows of a sport that does not meet the rule are warnings until a date,
+                 then failures (one value: "warn_until YYYY-MM-DD", "warn" or "fail"); an action-timing advantage of
+                 a measured side fails at once, in every mode
 
 The mechanism, one for every sport (the core names none):
 
@@ -44,12 +50,19 @@ from collections import Counter
 from dataclasses import dataclass, replace
 
 CHANNELS = ("state", "camera", "truth")
-WHAT = ("action_delay", "observation", "unmeasured")
+WHAT = ("observation", "unmeasured")           # what a sport may declare: information only, never action timing
+NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take effect at the seat's D + L; only "
+                                  "information may differ: fix the opponent's timing (PlatformLink / decided_step)"}
+# The t_parity gate (core/testkit): "warn_until YYYY-MM-DD" (rows of a sport that does not meet the rule are warnings
+# before that day, failures from it), "warn" (always warnings) or "fail" (failures now). An action-timing advantage of
+# a measured platform side fails in every mode.
+GATE = "warn_until 2026-11-01"
 TIMING_KEYS = ("decided_step", "info_steps")     # the fields a platform command carries for the core (stripped)
 
-RULE = ("A platform opponent plays under your timing and your information: its commands take effect "
-        "{lead} after the world state they answer, as your actions do, and it sees the world only through what "
-        "your seat gets ({channels}), with the same latency{rate}.")
+RULE = ("A platform opponent plays under your timing and your information: its commands always take effect "
+        "{lead} after the world state they answer, as your actions do (no exception), and it sees the world only "
+        "through what your seat gets ({channels}), with the same latency{rate}; a declared exception concerns "
+        "information only.")
 
 
 @dataclass(frozen=True)
@@ -306,7 +319,9 @@ def problems(decl: dict) -> list[str]:
         elif aid in seen:
             out.append(f"{where}: id {aid!r} twice")
         seen.add(aid)
-        if a.get("what") not in WHAT:
+        if a.get("what") in NOT_DECLARABLE:
+            out.append(f"{where}: what = {a.get('what')!r} is not declarable: {NOT_DECLARABLE[a.get('what')]}")
+        elif a.get("what") not in WHAT:
             out.append(f"{where}: what must be one of {list(WHAT)}, not {a.get('what')!r}")
         if a.get("what") == "observation" and a.get("channel") not in CHANNELS:
             out.append(f"{where}: an observation asymmetry names its channel ({list(CHANNELS)})")
@@ -373,16 +388,17 @@ def compare(report: dict | None, timing: SeatTiming, declared: list[dict]) -> li
         return out
     lead = timing.lead()
     ad = report.get("action_delay_steps")
+    # action timing is never declarable (module text): no declaration covers an action_delay row
     if report.get("untimed"):
         out.append({"what": "action_delay", "opponent": f"{report['untimed']} commands without a decision step",
-                    "seat": lead, "direction": "unmeasured", "declared": cover("action_delay")})
+                    "seat": lead, "direction": "unmeasured", "declared": None})
     if ad:
         if ad["min"] < lead:
             out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "advantage",
-                        "declared": cover("action_delay")})
+                        "declared": None, "timing": True})
         elif ad["p50"] > lead:
             out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "handicap",
-                        "declared": cover("action_delay")})
+                        "declared": None})
     for ch, age in (report.get("observation_age_steps") or {}).items():
         if not age:
             continue
@@ -402,6 +418,23 @@ def compare(report: dict | None, timing: SeatTiming, declared: list[dict]) -> li
 def undeclared(diffs: list[dict]) -> list[dict]:
     """The differences that fail the rule: an advantage or an unmeasured side without a declaration."""
     return [d for d in diffs if d["direction"] in ("advantage", "unmeasured") and not d.get("declared")]
+
+
+def timing_violations(diffs: list[dict]) -> list[dict]:
+    """The differences that fail in every gate mode: a measured platform side acting sooner than the seat."""
+    return [d for d in diffs if d.get("what") == "action_delay" and d["direction"] == "advantage"]
+
+
+def gate_mode(today=None, gate: str | None = None) -> str:
+    """GATE today: "warn" or "fail"."""
+    import datetime
+    g = (gate if gate is not None else GATE).strip()
+    if g in ("warn", "fail"):
+        return g
+    if g.startswith("warn_until"):
+        day = datetime.date.fromisoformat(g.split()[1])
+        return "warn" if (today or datetime.date.today()) < day else "fail"
+    raise ValueError(f"core/parity.py GATE {g!r}: warn_until YYYY-MM-DD | warn | fail")
 
 
 def rule_text(timing: SeatTiming, dt: float | None = None, channels: list[str] | None = None) -> str:
@@ -431,4 +464,5 @@ def asymmetry_lines(decl: dict, fmt: str | None = None, track: str | None = None
 
 __all__ = ["SeatTiming", "PlatformLink", "ParityStats", "Dist", "host_timing", "with_timing", "seat_timing", "split",
            "checked", "declarations", "declared_for", "problems", "applies", "compare", "undeclared", "rule_text",
-           "asymmetry_lines", "track_of", "CHANNELS", "WHAT", "TIMING_KEYS"]
+           "asymmetry_lines", "track_of", "timing_violations", "gate_mode", "CHANNELS", "WHAT", "NOT_DECLARABLE",
+           "GATE", "TIMING_KEYS"]
