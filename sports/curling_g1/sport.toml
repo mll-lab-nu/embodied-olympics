@@ -125,6 +125,32 @@ rule = "R5(d) (the stone delivered using the handle)"
 text = "the G1 has no hands: its right wrist flange holds the stone's handle by a weld (the floating grip of D9) and its left palm rests on the slider pad (D9). The cameras and the replay videos draw a grip adapter on the right wrist, a black block clamped on the handle, and a stabiliser, a black block flat on the ice under the left palm; both are drawn only (no mass, no contact): the physics is the weld and the pad. The drawn handle is the standard one (its top 0.146 m above the ice); the weld holds the grip bar 27 mm above that top, which the adapter covers. Like a hand closed on the handle, the weld passes the handle's horizontal force and yaw torque; it does not model fingers, so the grip cannot slip"
 affects_result = false
 
+# Platform parity (core/parity.py, core 0.4.7): the scripted team's timing equals yours; only its information differs.
+[[asymmetry]]
+id = "CP1"
+what = "unmeasured"
+formats = ["match"]
+text = "the scripted team (every level) acts only on its own turn of the turn protocol and its throw takes effect at once, as your deliver does on yours (no action delay or latency for either side); it decides one throw from the stones at rest and that throw runs through the same G1 delivery as yours, so there is no timing to compare"
+
+[[asymmetry]]
+id = "CP2"
+what = "observation"
+channel = "truth"
+levels = [1, 2, 3, 4]
+formats = ["match"]
+text = "the scripted team (levels 1-4) reads the true stone positions and the true ice scale kd (D8): you get the three cameras and the house image after each of your throws, and learn the ice from your own throws; a difficulty lever of the levels, as a home team knows its own ice"
+
+[[asymmetry]]
+id = "CP3"
+what = "observation"
+channel = "truth"
+levels = [4]
+formats = ["match"]
+text = "the BOSS (level 4) also reads its own execution scatter's draw before each of its throws and cancels it, and the deliver commands you sent in this match (replayed without scatter to learn which spins you use) (D11); you never see its scatter, its commands or its program"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
 [formats.match]
 seats = ["A"]
 opponent = true                       # the scripted team of curling.py (RCB_LEVEL 1-4; official 2-4; 4 = the BOSS, boss.py); success = winning the match
