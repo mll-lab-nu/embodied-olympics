@@ -465,8 +465,12 @@ class ApptainerBackend(Backend):
             seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
                         "skip": rules.skip,
                         "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+        from framework.ckpt import postmatch  # noqa: PLC0415
+        pm = postmatch.settings(h.plan.task)          # the post-match step: keep snapshotting through its window, so
+        after = float((pm or {}).get("window_s") or 0)   # the files a submission names are in the last snapshot
         return {"seats": seats, "weights_quota": cfg["weights_quota"], "poll_s": cfg["poll_s"],
-                "small_max": cfg["small_max"], "markers": cfg.get("markers") or [], "stop_wait_s": 180}
+                "small_max": cfg["small_max"], "markers": cfg.get("markers") or [], "stop_wait_s": 180,
+                **({"after_end_s": after + 15.0} if after else {})}
 
     def _ckpt_collect(self, h: ApptainerHandle, run_dir: Path) -> None:
         """The node's controller snapshots into the Run directory (controllers/, never sealed) and their blobs into

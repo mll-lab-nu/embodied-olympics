@@ -35,7 +35,11 @@ from framework.backends import make  # noqa: E402
 from framework.ckpt import postmatch, replay  # noqa: E402
 from framework.run import canon, entries, fixture as fx, runner, tasks  # noqa: E402
 
-TOML = 'entry = "python3 oracle_play.py"\ncwd = "/app/output/bot"\ndeps = ["/app/output/bot/oracle_play.py"]\n'
+TOML = ('entry = "python3 oracle_play.py"\ncwd = "/app/output/late_bot"\n'
+        'deps = ["/app/output/late_bot/oracle_play.py"]\n')
+LATE_S = 45     # pmpilot 10-25: an agent copied its program into a new directory in the window and named the copy; the
+                # stand-in does the same 45 s after the whistle (after the world's grading, ~30 s): the check needs the
+                # files written in the window in the last snapshot
 
 STANDIN = textwrap.dedent('''
     import subprocess, time
@@ -68,8 +72,11 @@ WATCH = textwrap.dedent('''
         time.sleep(3)
     seen["after"] = st.get("post_match")
     json.dump(seen, open("/app/output/standin/seen.json", "w"))
+    time.sleep(%d)
+    import shutil
+    shutil.copytree("/app/output/bot", "/app/output/late_bot")
     open("/app/output/controller.toml", "w").write(TOML)
-''') % TOML
+''') % (TOML, LATE_S)
 
 
 def standin_entry(tv, root: Path):
