@@ -12,13 +12,15 @@ and whose args pin the snapshot's digest): its seat gets /solution = a directory
                   own processes (the harness itself: adapters.toml shell_markers; a script of its package copied into
                   the seat, e.g. the model-request guard) are never started: a match ends with the program gone and only those left, so the last snapshot alone would
                   restart the guard
-Which snapshot's files (the default, no --snapshot / --deploy): the last deploy row's snapshot, or the seat's last
-snapshot when the /app/output program files are still the deployed ones (the files changed after the deploy are only
-config / data / weights files, e.g. a plan.json the running program reads): launch.json `files` = final | deploy |
-snapshot says which was used, `changed_after_deploy` what changed.
+Which snapshot's files (the default, no --snapshot / --deploy): what the last deploy row's process actually ran
+(framework/ckpt/link.py fielded(): its program files as it loaded them, never an edit it did not load, with the newest
+config / data / weights files not shown unread, e.g. a plan.json it re-reads each jump), so the seat's last snapshot
+when only those changed after the deploy: launch.json `files` = final | deploy | fielded | snapshot says which was
+used, `loaded` / `runs_snapshot` / `programs_ran` how, `changed_after_deploy` what changed since what it ran.
     launch.py     opens the seat's session, starts the processes (in a session of their own), sends `start`, answers
-                  each review ("a frozen controller", never changed), restarts a process that exits early (at most
-                  RESTARTS times), records everything in /logs/agent/launch.jsonl
+                  every review window at once ("a frozen controller", never changed: the status's `ready` map says
+                  when this seat still owes one), restarts a process that exits early (at most RESTARTS times),
+                  records everything in /logs/agent/launch.jsonl
     solve.sh      the built-in entry's start (the backends run /solution/solve.sh, as for the reference player)
 The seat's files are restored, never edited: unstored files (over the weights quota) are listed in launch.json
 `missing`. Nothing is installed (the seats have no network; the image is the Task's).
@@ -31,6 +33,7 @@ override), never shown to the agent, never changing its match result.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -44,6 +47,7 @@ from . import link, snap
 
 KIND = "controller"
 RESTARTS = 3
+READY_TRIES = 5                                     # a review's ready, sent again while the status says it is owed
 PLAYABLE_ACTS = 20                                  # the playable check: applied acts that make a controller playable
 PLATFORM_ENV = ("HOME", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOSTNAME", "TERM", "SEAT", "SIM_URL", "LANG", "LC_ALL",
                 "USER", "LOGNAME", "SHELL", "MAIL", "PYTHONUNBUFFERED", "TMPDIR")
@@ -97,12 +101,15 @@ def _changed(seat_dir: Path, a: int, b: int) -> dict:
 
 
 def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None) -> dict:
-    """What a replay restores and starts: {n: the snapshot whose files are restored, files: final | deploy | snapshot,
-    deploy: the deploy row whose program process is started (None: none at or before n), deploy_snapshot,
-    changed_after_deploy}. snapshot: that snapshot, with the last deploy linked at or before it; deploy: that row and
-    its snapshot; neither: the final files when they hold a controller.toml (launch_of starts what it declares), else
-    the seat's last deploy row, with the final files when the /app/output program files are still the deployed ones
-    (only config / data / weights changed after it), else that deploy's snapshot."""
+    """What a replay restores and starts: {n: the snapshot whose files are restored, files: final | deploy | fielded |
+    snapshot, deploy: the deploy row whose program process is started (None: none at or before n), deploy_snapshot,
+    changed_after_deploy, loaded, runs_snapshot, programs}. snapshot: that snapshot, with the last deploy linked at or
+    before it; deploy: that row and its snapshot; neither: the final files when they hold a controller.toml (launch_of
+    starts what it declares), else the seat's last deploy row's process with the files it actually ran
+    (link.fielded(): the newest config / data / weights files, so the final files when only those changed after it,
+    unless a config version is shown unread; program files the process never loaded are restored as it ran them:
+    `programs` {path: entry} over that snapshot's files; loaded, runs_snapshot); without a recorded process, the final
+    files when the /app/output program files are still the deployed ones, else that deploy's snapshot."""
     ctl = Path(run_dir) / "controllers"
     rows = link.rows_of(ctl / seat)
     if not rows:
@@ -126,6 +133,13 @@ def target(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | 
     d = linked[-1]
     dn = int(d["snapshot"])
     out = {"deploy": d, "deploy_snapshot": dn}
+    fv = link.fielded(ctl / seat, rows, linked, link.loaded(ctl / seat, rows, linked, _store(run_dir)))
+    if fv is not None:                              # what the row's process actually ran (link.loaded())
+        ran = int(fv["runs_snapshot"])
+        out.update(loaded=fv["loaded"], runs_snapshot=ran, programs=fv["programs"])
+        if ran != last["n"]:
+            out["changed_after_deploy"] = _changed(ctl / seat, ran, last["n"])
+        return {**out, "n": int(fv["snapshot"]), "files": fv["files"]}
     if dn != last["n"]:
         out["changed_after_deploy"] = _changed(ctl / seat, dn, last["n"])
     if by_n[dn].get("output_sha") == last.get("output_sha"):
@@ -279,12 +293,16 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
     n = tgt["n"]
     store = _store(run_dir)
     man = link.manifest(run_dir / "controllers" / seat, n)
+    if tgt.get("programs"):                         # the program files the process ran (link.fielded())
+        man = link.with_programs(man, tgt["programs"])
     launch = launch_of(run_dir, seat, n, store, tgt)
     launch["missing"] = sorted(man.get("unstored") or {})
     launch["files"] = tgt["files"]                  # final | deploy | snapshot: which snapshot's files are restored
-    for k in ("deploy_snapshot", "changed_after_deploy"):
+    for k in ("deploy_snapshot", "changed_after_deploy", "loaded", "runs_snapshot"):
         if tgt.get(k) is not None:
             launch[k] = tgt[k]
+    if tgt.get("programs"):
+        launch["programs_ran"] = sorted(tgt["programs"])
     if tgt.get("deploy"):
         launch.setdefault("deploy_n", tgt["deploy"].get("deploy_n"))
     rid = (canon.read_json(run_dir / "run.json", {}) or {}).get("run_id") or run_dir.name
@@ -321,13 +339,15 @@ def is_controller(entry) -> bool:
 LAUNCH_PY = r'''#!/usr/bin/env python3
 """A frozen controller (framework/ckpt/replay.py): session, its processes, start, reviews answered, nothing changed."""
 import json, os, subprocess, sys, time
-L = "/logs/agent"
+HERE = os.path.dirname(os.path.abspath(__file__))       # /solution
+L = os.environ.get("EO_REPLAY_LOGS") or "/logs/agent"    # (the tests: a directory of their own)
+POLL_S = float(os.environ.get("EO_REPLAY_POLL_S") or 2)
 os.makedirs(L, exist_ok=True)
 LOG = open(os.path.join(L, "launch.jsonl"), "a")
 def log(ev, **kw):
     LOG.write(json.dumps(dict(kw, ev=ev, t=round(time.time(), 3))) + "\n"); LOG.flush()
-cfg = json.load(open("/solution/launch.json"))
-sess = subprocess.Popen([sys.executable, "-m", "ro_client", "--session"], cwd="/solution",
+cfg = json.load(open(os.path.join(HERE, "launch.json")))
+sess = subprocess.Popen([sys.executable, "-m", "ro_client", "--session"], cwd=HERE,
                         stdout=open(os.path.join(L, "session.txt"), "w"), stderr=subprocess.STDOUT)
 procs = []
 def spawn(i, p):
@@ -344,7 +364,7 @@ for i, p in enumerate(cfg.get("procs") or []):
     procs.append([p, spawn(i, p), 0])
 if not procs:
     log("nothing_to_start", source=cfg.get("source"))
-time.sleep(2)
+time.sleep(POLL_S)
 def game(*a, timeout=60):
     try:
         r = subprocess.run(["game"] + list(a), capture_output=True, text=True, timeout=timeout)
@@ -352,7 +372,24 @@ def game(*a, timeout=60):
     except Exception as e:
         return -1, str(e)
 rc, out = game("start"); log("start", rc=rc, out=out[-300:])
-answered = set()
+try:                                        # this seat's name (the task's client module next to launch.py)
+    import ro_client
+    SEAT = ro_client.settings()["seat"]
+except Exception:
+    SEAT = os.environ.get("SEAT") or ""
+answered = {}
+def review_key(st):
+    """One review window: the world step it froze at (+ the unit counters a status may carry)."""
+    now = st.get("now") if isinstance(st.get("now"), dict) else {}
+    return json.dumps([st.get(x, now.get(x)) for x in ("unit", "units", "k", "step", "run", "heat")] +
+                      [len(st.get("results") or now.get("results") or [])])
+def review_due(st):
+    """This seat still owes the open review its ready: the status's `ready` map, else once per review window."""
+    rd = st.get("ready") if isinstance(st.get("ready"), dict) else (st.get("now") or {}).get("ready")
+    key = review_key(st)
+    if isinstance(rd, dict) and SEAT in rd:
+        return not rd.get(SEAT) and answered.get(key, 0) < READY_TRIES_N, key
+    return key not in answered, key
 while True:
     rc, out = game("status")
     try:
@@ -362,24 +399,25 @@ while True:
     ph = st.get("phase") or (st.get("now") or {}).get("phase")
     if ph == "over" or st.get("done"):
         log("over"); break
-    if ph == "review":
-        key = json.dumps(st.get("unit") or st.get("units") or st.get("k"))
-        if key not in answered:
-            answered.add(key)
-            rc, out = game("ready", "a frozen controller (replay)", "unchanged"); log("ready", rc=rc, out=out[-200:])
+    if ph == "review":                      # every review window, at once (the code is frozen: nothing to review)
+        due, key = review_due(st)
+        if due:
+            answered[key] = answered.get(key, 0) + 1
+            rc, out = game("ready", "a frozen controller (replay)", "unchanged")
+            log("ready", rc=rc, out=out[-200:], review=key, attempt=answered[key])
     for row in procs:
         p, pr, n = row
         if pr is not None and pr.poll() is not None and n < RESTARTS_N and ph not in ("over",):
             log("exited", argv=p["argv"], code=pr.returncode, restarts=n)
             row[1], row[2] = spawn(procs.index(row), p), n + 1
-    time.sleep(2)
+    time.sleep(POLL_S)
 for p, pr, n in procs:
     if pr is not None and pr.poll() is None:
         try:
             os.killpg(pr.pid, 15)
         except OSError:
             pass
-'''.replace("RESTARTS_N", str(RESTARTS))
+'''.replace("RESTARTS_N", str(RESTARTS)).replace("READY_TRIES_N", str(READY_TRIES))
 
 SOLVE_SH = """#!/bin/bash
 # A frozen controller (framework/ckpt/replay.py): its files restored at their seat paths, then launch.py.
@@ -389,12 +427,18 @@ cd /solution && exec python3 /solution/launch.py
 """
 
 
+def launcher_digest() -> str:
+    """sha256[:8] of launch.py + solve.sh: part of a built /solution's directory name."""
+    return hashlib.sha256((LAUNCH_PY + "\0" + SOLVE_SH).encode()).hexdigest()[:8]
+
+
 def solution_dir(entry, task) -> Path:
     """The /solution of a controller entry for this task (built once: files.tar, launch.json, launch.py, solve.sh,
     and the task's own client module for the session)."""
     c = (entry.record["harness"].get("args") or {}).get("controller") or {}
     d = Path(c["dir"])
-    sol = d / f"solution-{str(getattr(task, 'release', '') or 'task').split(':')[-1][:12]}"
+    rel = str(getattr(task, 'release', '') or 'task').split(':')[-1][:12]
+    sol = d / f"solution-{rel}-{launcher_digest()}"        # a changed launch.py / solve.sh: built again
     if (sol / "solve.sh").is_file():
         return sol
     man = canon.read_json(d / "manifest.json")
