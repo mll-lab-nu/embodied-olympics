@@ -18,6 +18,14 @@ where, seat?} and ends the match through the Host's management channel (Backend.
 Host ends it as a platform fault, the Judge gives termination integrity_abort and the fault's class by `where`, and the
 Runner reruns the fixture. The monitor is off only when the Task does not declare at_breach, or for a non-official
 fixture whose Runner option integrity_abort (EO_INTEGRITY_ABORT) is "off" (diagnostic runs that want the whole match).
+
+A backend that cannot reach the match (a remote one whose ssh link is down: base.TransportFault) gives no reading,
+and that says nothing about the world: the monitor retries with a back-off (up to LINK_BACKOFF_MAX_S between tries),
+keeps the match running however long the outage lasts, and judges the heartbeat again on the next reading. Where a
+controller next to the world judges the beat on its own clock (heartbeat.node), its verdict counts, including a stall
+that happened while the link was down. If the match ended normally while the link was down and the node saw a stall
+over max_stall_s in that time, the result stays valid: the monitor only records the platform event
+heartbeat_stall_seen, which the Judge does not turn into a fault (Chi 10-24).
 """
 from __future__ import annotations
 
@@ -25,6 +33,7 @@ import os
 import threading
 
 POLL_S = float(os.environ.get("EO_MONITOR_POLL_S", 5.0))
+LINK_BACKOFF_MAX_S = float(os.environ.get("EO_LINK_BACKOFF_MAX_S", 60.0))
 
 
 def enabled(task, fixture: dict, options: dict) -> bool:
@@ -100,17 +109,25 @@ def arrival_deadline_s(taskspec: dict) -> float:
 class Heartbeat:
     """The world-progress heartbeat (decided 10-21): the Host rewrites final.json every second (core 0.4.0's
     reporter: elapsed_s grows) and, while the match runs, its step count grows. Neither for max_stall_s wall seconds
-    (or no reading at all: the world's container frozen or gone) is a platform hang. During a review freeze and the
-    preparation the world does not step by rule: only the Host's own beat counts then."""
+    (or no reading at all from a backend that reached the match: the world's container frozen or gone) is a platform
+    hang. During a review freeze and the preparation the world does not step by rule: only the Host's own beat
+    counts then. A reading the backend could not take (TransportFault) is never passed here.
+
+    With `node` in the beat (a controller next to the world judged it on its own clock: host_s, world_s, worst_s)
+    that judgment counts, and here only whether the controller's own summary time `t` still moves."""
 
     def __init__(self, limit: float, clock=None):
         import time  # noqa: PLC0415
         self.limit, self.clock = limit, clock or time.time
         self.beat = self.steps = None            # (value, wall time it last changed)
         self.phase = None
+        self.ctl = None                          # (the controller's summary time, wall time it last changed)
 
     def see(self, hb: dict | None) -> dict | None:
         now = self.clock()
+        node = (hb or {}).get("node")
+        if isinstance(node, dict) and isinstance(node.get("host_s"), (int, float)):
+            return self._node(node, now)
         if hb:
             if self.beat is None or hb.get("elapsed_s") != self.beat[0]:
                 self.beat = (hb.get("elapsed_s"), now)
@@ -127,6 +144,19 @@ class Heartbeat:
                     "stalled": "host" if host >= world else "world"}
         return None
 
+    def _node(self, node: dict, now: float) -> dict | None:
+        if self.ctl is None or node.get("t") != self.ctl[0]:
+            self.ctl = (node.get("t"), now)
+        host, world = float(node.get("host_s") or 0), float(node.get("world_s") or 0)
+        worst = max(float(node.get("worst_s") or 0), host, world)   # the longest stall the node saw, this one too
+        ctl = now - self.ctl[1]                  # the controller stopped writing (its node frozen or gone)
+        stalled = max(worst, ctl)
+        if stalled > self.limit:
+            kind = "controller" if ctl > worst else (node.get("worst_kind") or ("host" if host >= world else "world"))
+            return {"metric": "max_stall_s", "value": round(stalled, 1), "limit": self.limit, "where": "world_stall",
+                    "stalled": kind, "judged": "node"}
+        return None
+
 
 class Monitor:
     """One Run's monitor thread: start(), stop(). Integrity breaches and the heartbeat (when integrity.abort =
@@ -141,6 +171,9 @@ class Monitor:
         self.no_arrival_after = arrival_deadline_s(taskspec)
         self.halt = threading.Event()
         self.fired: dict | None = None
+        self.link_down_since: float | None = None   # no reading from the backend since (TransportFault)
+        self.link_fails = 0
+        self.link = {"failures": 0, "outages": 0, "longest_s": 0.0}
         self.thread = threading.Thread(target=self._watch, daemon=True)
 
     def start(self) -> "Monitor":
@@ -154,12 +187,20 @@ class Monitor:
         self.stop()
 
     def _watch(self) -> None:
-        while not self.halt.wait(self.poll_s):
+        from framework.backends.base import TransportFault  # noqa: PLC0415
+        delay = self.poll_s
+        while not self.halt.wait(delay):
+            delay = self.poll_s
             try:
                 readings = self.backend.live_metrics(self.h) or {}
+            except TransportFault as e:              # the match could not be reached: nothing about the world
+                delay = self._link_lost(e)
+                continue
             except Exception:  # noqa: BLE001  (no reading: the heartbeat sees nothing new)
                 readings = {}
+            self._link_back()
             if readings.get("over"):                 # the match is over: the Judge has the rest
+                self._stall_after_the_end(readings.get("heartbeat"))
                 return
             hb = readings.get("heartbeat")
             found = None
@@ -175,6 +216,43 @@ class Monitor:
                 self.end({"metric": "no_arrival", "value": hb.get("elapsed_s"), "limit": self.no_arrival_after,
                           "where": "no_arrival"}, event="no_arrival", reason="no_arrival")
                 return
+
+    def _link_lost(self, e) -> float:
+        """One failed reading: count it, say it once, and wait longer before the next (doubling up to
+        LINK_BACKOFF_MAX_S). The match goes on; the backend records the outage as its own platform event."""
+        import time  # noqa: PLC0415
+        if self.link_down_since is None:
+            self.link_down_since, self.link_fails = time.time(), 0
+            self.log(f"monitor: no reading ({str(e)[:160]}): the link to the match, not the world; retrying")
+        self.link_fails += 1
+        self.link["failures"] += 1
+        return min(LINK_BACKOFF_MAX_S, self.poll_s * (2 ** min(self.link_fails, 8)))
+
+    def _link_back(self) -> None:
+        import time  # noqa: PLC0415
+        if self.link_down_since is None:
+            return
+        down = time.time() - self.link_down_since
+        self.link["outages"] += 1
+        self.link["longest_s"] = max(self.link["longest_s"], round(down, 1))
+        self.log(f"monitor: reading again after {down:.0f} s ({self.link_fails} failed)")
+        self.link_down_since, self.link_fails = None, 0
+
+    def _stall_after_the_end(self, hb) -> None:
+        """The match ended while the monitor could not see it: a stall the node's controller saw in that time is
+        recorded (heartbeat_stall_seen), not acted on: the match's result stays valid (Chi 10-24)."""
+        node = (hb or {}).get("node") or {}
+        worst = node.get("worst_s")
+        if not self.guard or self.heartbeat is None or not isinstance(worst, (int, float)) or \
+                worst <= self.heartbeat.limit:
+            return
+        found = {"metric": "max_stall_s", "value": worst, "limit": self.heartbeat.limit, "where": "world_stall",
+                 "stalled": node.get("worst_kind"), "judged": "node", "from": node.get("worst_from")}
+        self.log(f"heartbeat_stall_seen: {worst} s > {self.heartbeat.limit} s (the match already over)")
+        try:
+            self.backend.record_event(self.h, "heartbeat_stall_seen", **found)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"heartbeat_stall_seen event not recorded: {e}")
 
     def end(self, found: dict, event: str = "integrity_breach", reason: str = "integrity_abort") -> None:
         """Record what happened and end the match through the Host's management channel; a Host that does not end

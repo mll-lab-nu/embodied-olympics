@@ -41,6 +41,7 @@ import threading
 
 import numpy as np
 
+from core import parity
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from kit import timeline, wind as windmod
@@ -88,6 +89,10 @@ class Throws(MatchBase):
         self.trials: list[dict] = []
         self.sent: dict = {}                          # bib -> the commands its robot took in its last trial (World.sent)
         self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) if self.scripted else None     # the scripted athletes' world
+        self.lead = parity.seat_timing(cfg).lead()    # the seat's D + L: no scripted athlete's plan starts sooner
+        if self.F is not None:
+            self.F.react = self.lead
+        self.far = None                               # the field's process's measured BOSS timing (platform_report)
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
@@ -115,6 +120,18 @@ class Throws(MatchBase):
         if self.current is None and self.ahead is not None:     # the series is over: the field's process ends
             self.ahead.close()
             self.ahead = None
+
+    def platform_report(self) -> dict:
+        """Core 0.4.7 (core/parity.py): a BOSS's measured timing, as the field's side (Field.parity, here and in the
+        field's process). A level without a BOSS reports none: its scripted athletes observe nothing and their
+        open-loop throws have nothing to time (the sport declares them unmeasured)."""
+        if self.field is None or self.field.boss is None:
+            return {}
+        st = parity.ParityStats()
+        st.merge(self.field.parity)
+        if self.far is not None:
+            st.merge(self.far)
+        return {FIELD: {"side": FIELD, "seat_timing": parity.seat_timing(self.cfg).to_json(), **st.report()}}
 
     def attach(self, ahead) -> None:
         """The scripted athletes' trials thrown in their own process from now on (fieldproc.Ahead)."""
@@ -150,7 +167,9 @@ class Throws(MatchBase):
         else in their world here."""
         sent = self.sent.get(next(iter(self.bib.values())))
         if self.ahead is not None:
-            return self.ahead.turn(series, sent)
+            out = self.ahead.turn(series, sent)
+            self.far = self.ahead.parity
+            return out
         return field_turn(self.ev, series, self.who, sent, self.jitters,
                           lambda nx, i, behind, rival: self.field.throw(self.F, i, behind, *self.conditions(*nx), rival))
 
@@ -641,7 +660,7 @@ class ThrowSport:
         m = self.match(self.ev, cfg)
         if m.field is not None:
             m.attach(fieldproc.Ahead(os.path.join(self.here, "plugin.py"), int(cfg.level or 1), m.who, m.scripted,
-                                     m.winds, m.jitters))
+                                     m.winds, m.jitters, m.lead))
         return m
 
     def action_layer(self, level):

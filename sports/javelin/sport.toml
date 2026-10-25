@@ -398,3 +398,23 @@ b1 = 0                                # the arc, tip first, the sector, the seri
 b2 = 0                                # risk against the standings: push the technique and risk a fall, or secure a mark
 b3 = 0
 physics = ["ballistics", "wind", "drag"]
+
+# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): levels 1-3 have nothing to time (TP1); the BOSS's timing is
+# measured (Match.platform_report, sports/_kit/throwing/field.py) and it reads the truth (TP2).
+[[asymmetry]]
+id = "TP1"
+what = "unmeasured"
+formats = ["single"]
+levels = [1, 2, 3]
+text = "levels 1-3: the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; during a trial they read nothing (not the wind, no image), and between trials only the public standings choose between their level's two plans from round 4 (the bold one while behind the leader), so they have no action latency or observation to compare with yours"
+
+[[asymmetry]]
+id = "TP2"
+what = "observation"
+channel = "truth"
+formats = ["single"]
+levels = [4]
+text = "level 4 (the BOSS, D11): before each trial its seven scripted robots read what a player never gets: the round's true wind (the simulator's number), their own gripper timing error of that trial, and every command your robot took in your last trial (replayed in their own world under the true wind and your true timing error); each decides once at its trial's start, and its plan takes effect no sooner than yours (the seat's D + L)"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

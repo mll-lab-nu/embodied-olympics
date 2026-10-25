@@ -9,7 +9,7 @@ The winner: more goals after two halves wins (or 10 goals with a lead of more th
 - Play: the world runs on its own clock at 1/5 of real speed and never waits for you; an action takes effect a fixed two control steps (20 ms) after the step at which it arrives.
 - Reviews: after every of, the world freezes for up to 300 s. Think about why the of went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
 
 ## Your robot and interface
 Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the real robot's limits; `game spec` lists them.
@@ -24,6 +24,7 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands always take effect two control steps (20 ms) after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets.
 
 ## Rules
 - Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.

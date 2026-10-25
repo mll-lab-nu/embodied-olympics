@@ -90,6 +90,40 @@ def opponent_kind(ts) -> str | None:
     return None
 
 
+def parity_sentence(ts, ctx) -> str:
+    """Core 0.4.7 (core/parity.py; Chi 10-24): a platform opponent plays under the seat's timing and information; the
+    sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
+    act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
+    if ts["protocol"] == "realtime":
+        lead = int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0)
+        dt = tm.get("control_dt_s")
+        when = ((f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
+                 + " after the world state they answer, as yours do") if lead else
+                "at the next control step after the world state they answer, as yours do")
+        when = when + " (no exception)"
+        lat = max([int(c.get("latency_steps") or 0) for c in sens.get("cameras") or []] or [0])
+        sees = ("it sees the world only through what your seat gets"
+                + (f", camera images {plural(lat, 'control step')} late as yours" if lat else ""))
+        text = f"- The platform runs it under your timing and information: its commands always take effect {when}, and {sees}."
+    else:
+        text = ("- The platform runs it under your information: it acts on its turn and sees the world only through "
+                "what your seat gets.")
+    decl = ctx.get("decl") or {}
+    fmt = (ctx.get("task") or {}).get("format")
+    lines = []
+    for a in decl.get("asymmetry") or []:
+        if not isinstance(a, dict) or (a.get("formats") and fmt not in a["formats"]) or \
+                (a.get("tracks") and ts["track"] not in a["tracks"]):
+            continue
+        lv = a.get("levels")
+        who = ", ".join(f"L{str(x).lstrip('Ll')}" for x in lv) if lv else "every level"
+        lines.append(f"{who}: {a['text']}")
+    if lines:
+        text += (" Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those "
+                 "of your level): " + "; ".join(lines) + ".")
+    return text
+
+
 def win_sentence(ts) -> str:
     return ts["termination"]["rule"]["text"]
 
@@ -161,7 +195,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
             "keeps playing after your session ends when you start it in a session of its own: "
             f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
-            "holds (a command it is still running, or one put in the background with `&` alone) can end with it.")
+            "holds (a command it is still running, or one put in the background with `&` alone) can end with it. "
+            "The platform saves each program you deploy (its files, weights and command line) and may rerun it "
+            "offline for diagnostics; that never changes your result, and you need not package anything.")
 
     # Your robot and interface
     robot = (f"Your robot{', ' + body + ',' if body else ''} is held to the real robot's limits; `game spec` lists "
@@ -274,6 +310,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         else:
             pseud = "" if platform else "; its pseudonym for this competition is in `game spec`"
             may.append(f"- Your opponent is {kind}{pseud}. You may study how it plays and adapt your strategy to it.")
+    if platform and ((ctx.get("decl") or {}).get("parity") or {}).get("checked"):   # core/parity.checked
+        may.append(parity_sentence(ts, ctx))
     if team:
         may.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
 

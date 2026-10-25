@@ -289,6 +289,7 @@ class World:
         self.ready = self.stand()
         self.out: dict = {}
         self.sent: list = []                                       # the trial's commands taken (begin(): a new list)
+        self.react = 0                                             # throw(): steps from a part sent to its start
 
     # ---------------------------------------------------------------- the robot ready, holding the implement
     def stand(self) -> np.ndarray:
@@ -543,22 +544,27 @@ class World:
     def throw(self, targets, release_s: float, start, wind, jitter_s: float = 0.0, gains=None, qd=None,
               lead: int = 10) -> dict:
         """A whole trial from its first control step (a scripted athlete, the offline search): the targets in parts of
-        at most MAX_ROWS rows, each sent `lead` steps before the one before runs out (as a player sends them)."""
+        at most MAX_ROWS rows, each sent `lead` steps before the one before runs out (as a player sends them); the
+        first part starts `react` steps after it is sent (the seat's D + L, core/parity.py: a platform side's commands
+        never take effect sooner than a player's). out["parts"]: each part's (step sent, step it takes effect)."""
         self.begin(start, wind, jitter_s)
         q = np.asarray(targets, float)
         qd = None if qd is None else np.asarray(qd, float)
         n = min(len(q), MAX_ROWS)
-        why = self.set_plan(q[:n], release_s, gains, qd=None if qd is None else qd[:n])
+        self.out["parts"] = [(self.steps, self.steps + self.react)]
+        why = self.set_plan(q[:n], release_s, gains, delay=self.react, qd=None if qd is None else qd[:n])
         if why:
             self.out["refused"].append((self.steps, why))
+        n += self.react
         while not self.step():
             k0 = n - lead
-            if n < len(q) and self.steps == k0:                 # the next part, from row n (lead steps ahead)
-                part = slice(n, min(len(q), n + MAX_ROWS - lead))
+            if n - self.react < len(q) and self.steps == k0:   # the next part, from row n (lead steps ahead)
+                part = slice(n - self.react, min(len(q), n - self.react + MAX_ROWS - lead))
+                self.out["parts"].append((self.steps, self.steps + lead))
                 why = self.set_plan(q[part], None, None, delay=lead, qd=None if qd is None else qd[part])
                 if why:
                     self.out["refused"].append((self.steps, why))
-                n = part.stop
+                n = part.stop + self.react
         return self.out
 
     def replay(self, sent: list, wind, jitter_s: float = 0.0) -> dict:
