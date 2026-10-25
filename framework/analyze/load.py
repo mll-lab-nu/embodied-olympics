@@ -36,6 +36,7 @@ class RunData:
     harness: dict = field(default_factory=dict)  # seat -> what the seat's agent logs say (generic keys only)
     outputs: dict = field(default_factory=dict)  # seat -> files in seats/<seat>/output (names and sizes)
     attempts: list = field(default_factory=list)  # the fixture's other attempts: [{run, valid, faults}]
+    crashes: list = field(default_factory=list)   # crash artefacts left out of the collect: [{path, bytes, kind, seat}]
 
     @property
     def seats(self) -> list:
@@ -268,4 +269,5 @@ def load(ref) -> RunData:
         d.harness[s] = _harness(path / "seats" / s / "agent")
         d.outputs[s] = _outputs(path / "seats" / s / "output")
     d.attempts = _attempts(path, run.get("run_id"))
+    d.crashes = list(_json(path / "platform" / "crash_artifacts.json").get("excluded") or [])
     return d

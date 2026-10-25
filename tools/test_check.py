@@ -385,6 +385,40 @@ class Kit(unittest.TestCase):
                 self.assertEqual([s for s in "abcd" if sportlib.uses_kit(s)], ["a", "b"])
 
 
+class NpcInCheckSim(unittest.TestCase):
+    """A check's sim (assemble_sim with_tests) carries the sport's black-box practice NPC directory ([devworld.npc]
+    dir), so a test that plays against it in-process (soccer_hsl E27) runs in stage 2; a task's sim never does, and the
+    practice sandbox built from either sim leaves it out."""
+
+    def test_npc_only_with_the_tests(self):
+        import gen_package
+        import sportlib
+        for sport in ("soccer_hsl", "sim3d"):
+            d = sportlib.decl(sport)
+            nd = sportlib.npc_dir(d)
+            self.assertEqual(nd, "npc")
+            npc_files = sorted(p.relative_to(sportlib.SPORTS / sport / nd).as_posix()
+                               for p in (sportlib.SPORTS / sport / nd).rglob("*")
+                               if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc"))
+            self.assertTrue(npc_files, sport)
+            with tempfile.TemporaryDirectory() as tmp:
+                task_sim = sportlib.assemble_sim(sport, Path(tmp) / "task")
+                self.assertFalse((task_sim / "sport" / nd).exists(), sport)
+                sim = sportlib.assemble_sim(sport, Path(tmp) / "check", with_tests=True)
+                got = sorted(p.relative_to(sim / "sport" / nd).as_posix() for p in (sim / "sport" / nd).rglob("*")
+                             if p.is_file())
+                self.assertEqual(got, npc_files, sport)
+                man = gen_package.build_sandbox(sim, d, Path(tmp) / "sandbox")
+                self.assertFalse([f for f in man["files"] if f.startswith(f"sport/{nd}/")], sport)
+                self.assertFalse((Path(tmp) / "sandbox" / "sport" / nd).exists(), sport)
+
+    def test_no_npc_declared(self):
+        import sportlib
+        self.assertIsNone(sportlib.npc_dir({}))
+        self.assertIsNone(sportlib.npc_dir({"devworld": {"access": "throughout"}}))
+        self.assertEqual(sportlib.npc_dir({"devworld": {"npc": {"name": "x", "dir": "partner"}}}), "partner")
+
+
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
 class OpenControl(unittest.TestCase):
     """[modes.low] official = "open" (the user's decisions of 2026-10-18 / 10-19; fw-v1): the low task is open robot
