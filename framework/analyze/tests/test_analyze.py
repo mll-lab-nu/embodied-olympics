@@ -369,6 +369,25 @@ class Analyze(unittest.TestCase):
         self.assertEqual(a["findings"][0]["kind"], "void")
         self.assertIn("## 6. 平台和完整性", render.markdown(a))
 
+    def test_core_dumps_left_out_of_the_collect_are_shown(self):
+        r = Run(self.tmp, "FX-C")
+        r.start()
+        r.deploy("v1")
+        r.point("you", "the opponent missed the ball", [1, 0])
+        d = r.finish({"A": 1, "OPPONENT": 0}, winner="A")
+        (d / "platform").mkdir()
+        (d / "platform" / "crash_artifacts.json").write_text(json.dumps({"excluded": [
+            {"seat": "A", "path": "seats/A/output/gait/core.python.1.2.3", "bytes": 1_600_000_000, "kind": "core_dump"},
+            {"seat": "A", "path": "seats/A/output/core.9", "bytes": 1_600_000_000, "kind": "core_dump"}]}))
+        a = single.analyze(load.load(d))
+        self.assertEqual(len(a["platform"]["crash_artifacts"]), 2)
+        f = next(x for x in a["findings"] if x["kind"] == "core_dump")
+        self.assertEqual(f["seat"], "A")
+        self.assertIn("2 个 core dump（共 3.2 GB", f["text"])
+        self.assertIn("seats/A/output/core.9", render.markdown(a))
+        clean = single.analyze(load.load(comeback_run(self.tmp, "FX-D")))
+        self.assertEqual(clean["platform"]["crash_artifacts"], [])
+
     def test_a_deploy_in_a_review_window(self):
         r = Run(self.tmp)
         r.start()

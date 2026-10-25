@@ -29,6 +29,7 @@ from framework.run.fingerprint import PORTABLE_ENV
 from framework.run.tasks import size_text
 from . import docker as dk
 from . import base
+from . import crash_files
 from .base import Backend, BackendError, EventLog, Plan
 from .compose import _container_resources, _net_internal, _seat_group, _svc_of
 
@@ -488,16 +489,21 @@ class HarborBackend(Backend):
         if not (world / "final.json").is_file():
             missing.append({"name": "world_report", "reason": "Harbor collected no final.json"})
         result = canon.read_json(trial / "result.json") or {}
+        crashes = crash_files.Ledger(run_dir, h.events)      # core dumps: not copied, recorded
+
+        def copy(src, dst, seat):
+            rows = []
+            shutil.copytree(src, dst, dirs_exist_ok=True, ignore=crash_files.copytree_ignore(src, rows))
+            crashes.note(dst, rows, seat)
         for s in h.plan.entries:
             src = trial / "artifacts" / "seats" / s / "app" / "output"
             if src.is_dir():
-                shutil.copytree(src, run_dir / "seats" / s / "output", dirs_exist_ok=True)
+                copy(src, run_dir / "seats" / s / "output", s)
             elif len(h.plan.entries) == 1 and (trial / "artifacts" / "app" / "output").is_dir():
-                shutil.copytree(trial / "artifacts" / "app" / "output", run_dir / "seats" / s / "output",
-                                dirs_exist_ok=True)
+                copy(trial / "artifacts" / "app" / "output", run_dir / "seats" / s / "output", s)
             ag = trial / "agents" / s
             if ag.is_dir():
-                shutil.copytree(ag, run_dir / "seats" / s / "agent", dirs_exist_ok=True)
+                copy(ag, run_dir / "seats" / s / "agent", s)
             sr = (result.get("seats") or {}).get(s) or {}
             ex = (sr.get("agent_execution") or {})
             st = (sr.get("agent_setup") or {})
@@ -520,6 +526,7 @@ class HarborBackend(Backend):
                              **({"reclaimed": True} if reclaimed else {}))
             if ex.get("finished_at"):                      # when the seat's adapter returned (Harbor's record)
                 h.events.add("seat_released", at=ids.epoch_of(ex.get("finished_at")), seat=s)
+        crash_rows = crashes.write()
         carry_out = self._carry(h, run_dir) if h.plan.carry_out else {}
         exc = (result.get("exception_info") or {}).get("exception_type")
         if exc:
@@ -542,7 +549,7 @@ class HarborBackend(Backend):
             except Exception as e:  # noqa: BLE001
                 print(f"[harbor] controller snapshots: link failed: {type(e).__name__}: {e}", flush=True)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
-                "images": images, "numeric": h.numeric}
+                "images": images, "numeric": h.numeric, "crash_artifacts": crash_rows}
 
     def _ckpt_start(self, h: HarborHandle, seat_svcs: dict) -> None:
         """Every seat's controller snapshots (framework/ckpt), once Harbor's seat containers run."""

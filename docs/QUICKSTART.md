@@ -86,6 +86,12 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   525 for CUDA 12), the GPU stack's cache directories and a small PyTorch CUDA operation when the image has PyTorch.
   Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
 - Persistent lines are not supported on this backend yet (the pre-start check refuses them).
+- Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
+  sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
+  `EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
+  (`~/.ssh/eo-cm-<tag>-%C`); without it every run shares one, as before. Only for a key-authenticated site, where a
+  new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
+  ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
 
 ## 3. Run a competition
 

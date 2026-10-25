@@ -49,6 +49,12 @@ t0_wait_s = 600                    # the start barrier (core/taskspec.py TIMING_
 lead_s = 0.2
 heartbeat_max_stall_s = 30         # the world-progress heartbeat (10-21): the spec draft's value, not calibrated yet
 
+[post_match]                       # decided 10-24 (packaging_ab_1024): the post-match step (TaskSpec option
+window_s = 240                     # final_program = post_match, the default): after the final whistle the world's
+token_budget = 20000               # replies ask for controller.toml (framework/task/instruction.py post_match_text);
+file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (spec.validate); token_budget: the output
+                                   # tokens the request names (not enforced; the record counts the calls after the end)
+
 [seat]
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
 uid = 1000

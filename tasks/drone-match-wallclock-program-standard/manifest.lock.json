@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1ecf209f7c770b4a20e3967238f3a09fdac3e4c41653f95c6fa733ad2262a499",
+   "digest": "sha256:08dfe228d7a62b944812088449e5e2ac6f72a28f9289f0427215bec7a615cbb6",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.7"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:6cdefdc642e9698b5ea0794ce4dabde6378cfcad4bf11dfed9635d1ca114cab8",
+   "digest": "sha256:31bcb302cf1e70500b709905bfc08880f9a7831bc3c2233a06a32b4c8fee08d1",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fa405f7db94372f50225b9371b6cfcf7209548568590fb45f970610614baf5da",
+   "digest": "sha256:a8a35a248ad53ed38fb32ad6acab2ada5623df5bd26833a7be8c63e3bd494101",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.7"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e6283cf7dfd586265033ae373fa5229675e44e89f50d32e28ef88d4fee5f479e",
+   "digest": "sha256:9e9df4cedef8167f2996793400c96741ef685358c7fe9e69f3d2fa71bc8edfe6",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d7a45d574436706a8d1feb613687d9b5373baf514edd8b3a3834616fc4666d61",
+  "digest": "sha256:09a911c86767bfbb1a5b8ce49fb0accb95e118b91366ad9a027244c300f5b943",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.7",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -123,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:8a3bb87270aa7be75830ae67eb2583801138742c1ca344d2fced88a234777c7a",
+  "digest": "sha256:c44dd1ebfe6afe6599a82612cdae119e3035969a05e822203fb86fbd68203003",
   "path": "taskspec.json"
  }
 }
