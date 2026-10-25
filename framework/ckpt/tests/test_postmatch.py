@@ -275,6 +275,9 @@ class TaskSide(unittest.TestCase):
                 rts = json.loads(rt.read_text())
                 self.assertEqual((rts.get("deliverables") or {}).get("post_match"), ts["deliverables"]["post_match"], rt)
                 self.assertEqual(rts["options"]["final_program"], "post_match", rt)
+            # the seat's files never carry the request (pmpilot 10-25: agents read /opt/practice/taskspec.json)
+            for sb in (d.parent / "environment").glob("**/practice_sandbox/taskspec.json"):
+                self.assertNotIn(ts["deliverables"]["post_match"]["text"][:40], sb.read_text(), sb)
             md = (d.parent / "instruction.md").read_text()
             self.assertNotIn("controller.toml", md, d)
             self.assertIn("you need not package anything", md, d)

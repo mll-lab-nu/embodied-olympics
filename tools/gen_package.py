@@ -395,6 +395,17 @@ def _platform_skip(rel: str) -> bool:
     return any(rel == x or rel.startswith(x + "/") for x in PLATFORM_EXCLUDE)
 
 
+def sandbox_taskspec(text: str) -> str:
+    """The sandbox's copy of the runtime TaskSpec without the post-match request's text (deliverables.post_match.text,
+    core 0.4.7): the world shows it only after the final whistle, and /opt/practice is readable during the match
+    (pmpilot 10-25: 4 of 9 drone agents read it there while preparing). The practice world never shows the step."""
+    ts = json.loads(text)
+    pm = (ts.get("deliverables") or {}).get("post_match")
+    if isinstance(pm, dict):
+        pm.pop("text", None)
+    return json.dumps(ts, indent=1, sort_keys=True) + "\n"
+
+
 def build_sandbox(sim_dir, decl: dict, out) -> dict:
     """The practice sandbox of a task: `out` (replaced) = the task's simulator directory `sim_dir` without
     PLATFORM_EXCLUDE and the sport's private_official files, the transitional cuts applied, plus MANIFEST.json.
@@ -431,6 +442,8 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
         if srel is not None and srel in man["cut"]:
             dst.write_text(sandbox_cut(p.read_text()))
             row["cut"] = True
+        elif rel == "taskspec.json" and "post_match" in p.read_text():
+            dst.write_text(sandbox_taskspec(p.read_text()))   # the post-match request never in the seat's files
         else:
             shutil.copy2(p, dst)
         row["sha256"] = hashlib.sha256(dst.read_bytes()).hexdigest()
