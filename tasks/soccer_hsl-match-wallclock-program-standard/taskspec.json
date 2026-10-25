@@ -219,7 +219,7 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/match@soccer-rc-6+core-0.2",
+   "ref": "soccer_hsl/match@soccer-rc-6a+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
   "wall_bound_s": 35570.2

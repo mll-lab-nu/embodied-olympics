@@ -159,7 +159,7 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "racing_full/time_trial@racing-full-1+core-0.2",
+   "ref": "racing_full/time_trial@racing-full-2+core-0.2",
    "text": "You play alone; success is a valid, complete match with a score of at least 1."
   },
   "wall_bound_s": null
