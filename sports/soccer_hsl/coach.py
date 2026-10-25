@@ -411,7 +411,7 @@ def one_touch_deflection(v_left):
 # The levels as peers (Chi 2026-10-21: L1-L3 see what a player sees, with the same latency): CamView turns the world's
 # true state into what the team's own head cameras give, with the geometry of the players' cameras (game spec camera:
 # 80 degree vertical field of view on 480 x 360 tiles, the floor from about 0.55 m ahead of the trunk), the camera
-# latency the players get (sport.toml [observation] latency_steps, 5 steps at the screening) and the white-ball
+# latency the players get (core 0.4.7: the seat's declared camera latency, 10 steps; CAM's 5 was the screening's) and the white-ball
 # detector's measured reach (docs/screening/soccer_hsl.md: 83 % of the balls within 10 m found, 62 % at 6-10 m): a
 # ball or an opponent counts as seen by a robot when it is ahead of the robot's head camera within its field of view
 # and range, then found with that probability; its position carries a range-proportional error; the team keeps the
@@ -423,10 +423,14 @@ CAM = dict(hfov=2.0 * math.atan(math.tan(math.radians(40.0)) * 480.0 / 360.0), n
 
 
 class CamView:
-    def __init__(self, team, seed):
+    def __init__(self, team, seed, latency_steps=None):
+        """latency_steps: the players' camera latency (core 0.4.7, core/parity.py: the seat's declared camera latency,
+        taskspec sensors / sport.toml [observation] latency_steps, which the plugin hands the coach); None: CAM's."""
         self.team = team
         self.rng = np.random.default_rng([int(seed), 4242, ord(team)])
-        self.q = deque(maxlen=CAM["latency_steps"] + 1)
+        self.latency = int(CAM["latency_steps"] if latency_steps is None else latency_steps)
+        self.q = deque(maxlen=self.latency + 1)
+        self.k_frame = None                                # the step of the frame the cameras show now
         self.reset()
 
     def reset(self):
@@ -452,13 +456,16 @@ class CamView:
 
     def __call__(self, w, tr):
         """The team's view: tr (World.truth, team frame) with the ball and the opponents as the cameras give them."""
-        self.q.append(tr)
-        old = self.q[0]                                   # the frame the cameras show (latency_steps ago)
-        rob = old["robots"]
+        self.q.append((w.k, tr))
+        # the frame the cameras show (latency_steps ago); none yet in the first latency_steps steps after a reset
+        # (core 0.4.7: a player's first frame arrives latency_steps after it is taken, too)
+        full = len(self.q) == self.q.maxlen
+        self.k_frame, old = self.q[0] if full else (None, None)
+        rob = old["robots"] if full else {}
         cams = [(np.asarray(rob[r]["xy"], float), float(rob[r]["yaw"])) for r in TEAM_ROBOTS[self.team]
-                if not rob[r]["fallen"] and not rob[r]["bench"]]
+                if not rob[r]["fallen"] and not rob[r]["bench"]] if full else []
         u = self.rng.random(2)                             # the draws of this step, used or not (determinism)
-        d = self._sees(cams, old["ball"])
+        d = self._sees(cams, old["ball"]) if full else None
         if d is not None:
             nb = np.asarray(old["ball"], float) + self.rng.normal(0.0, CAM["noise"] * d, 2)
             if self.ball_k is not None and 0 < w.k - self.ball_k <= 25:
@@ -471,7 +478,7 @@ class CamView:
         for o in ROBOTS:
             if o[0] == self.team:
                 continue
-            od = None if rob[o]["bench"] else self._sees(cams, rob[o]["xy"])
+            od = None if not full or rob[o]["bench"] else self._sees(cams, rob[o]["xy"])
             if od is not None:
                 self.opps[o] = (np.asarray(rob[o]["xy"], float) + self.rng.normal(0.0, CAM["noise"] * od, 2),
                                 float(rob[o]["yaw"]), w.k)
@@ -583,6 +590,16 @@ class Coach:
             out[s] = "striker"
         return out
 
+    def info_steps(self, k):
+        """core 0.4.7 (core/parity.py): the steps of the information its decision at k answers: the camera frame
+        (CamView) for the ball and the opponents, its own robots now (exact, as the coach formats' players, D14); a
+        true-state level (screening "1t" .. "3t"): the truth."""
+        if self.lv.get("obs") == "camera" and self.cam is not None:
+            if self.cam.k_frame is None:                   # no frame yet: its own robots and memory only
+                return {"state": int(k)}
+            return {"camera": int(self.cam.k_frame), "state": int(k)}
+        return {"truth": int(k)}
+
     def _unstick(self, w):
         """The kicks called off since the last decision (World.stats kicks_cancelled): a second one within
         UNSTICK cancel_window_s sends the robot back out of the stuck radius for rest_s."""
@@ -615,7 +632,7 @@ class Coach:
         tr = w.truth(self.team)
         if self.lv.get("obs") == "camera":               # the peers' observation: what the team's cameras give
             if self.cam is None:
-                self.cam = CamView(self.team, w.seed)
+                self.cam = CamView(self.team, w.seed, getattr(self, "cam_latency", None))
             tr = self.cam(w, tr)
         self.hist.append(tr)
         if w.k % self.lv["every"]:

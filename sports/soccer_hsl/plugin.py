@@ -71,6 +71,7 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 import soccer as S  # noqa: E402  (the legacy simulator; reads its own defaults from the environment at import)
 import soccer_scene as SC  # noqa: E402
 import overhead as OH  # noqa: E402
+from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the seat's timing)
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"                        # the scripted team's side in the `match` format
@@ -230,6 +231,13 @@ class SoccerMatch(MatchBase):
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
+        # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
+        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # steps; it was 5, the screening's)
+        timing = parity.seat_timing(cfg, DECL)
+        for t, c in self.w.coaches.items():
+            c.cam_latency = timing.latency("camera")
+            c.link = parity.PlatformLink(timing, t)
         self.forfeited = None                 # (seat, why): a core decision (the world itself never changes on it)
         self.refused = {s: 0 for s in cfg.seats}     # acts refused at the request (robot penalized or fallen)
         self.overhead = FORMAT_PERCEPTION.get(getattr(cfg, "format", None) or "", "onboard") == "overhead"
@@ -452,6 +460,10 @@ class SoccerMatch(MatchBase):
         w = self.w
         return {"q": [round(float(x), 5) for x in w.d.qpos], "score": dict(w.score), "period": w.period,
                 "clock": round(w.clock(), 2), "state": w.state}
+
+    def platform_report(self):
+        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink), by its team."""
+        return {t: c.link.report() for t, c in self.w.coaches.items() if getattr(c, "link", None) is not None}
 
     def final_fields(self):
         """The legacy final.json fields the Season-1 readers use (live_board, broadcast, regrade_transient)."""
