@@ -764,6 +764,50 @@ class RemoteLink(unittest.TestCase):
         self.assertIn("integrity_breach", self.evs())
 
 
+
+class RsyncRetry(unittest.TestCase):
+    """rsync to / from a remote site is retried when the link drops, before or in the middle of a transfer (a carry-out
+    lost to one dropped connection loses a Persistent line's state); any other failure is raised at once."""
+
+    def run_with(self, codes):
+        from unittest import mock
+        calls = []
+
+        def fake_run(argv, capture_output=True, timeout=None):
+            code, err = codes[min(len(calls), len(codes) - 1)]
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, code, b"", err.encode())
+        t = site_mod.Transport(site_mod.Site(name="t", scheduler="slurm", ssh="submit-host", workdir="/w"))
+        with mock.patch.object(site_mod.subprocess, "run", fake_run), \
+                mock.patch.object(site_mod, "time", SimpleNamespace(time=time.time, sleep=lambda s: None)):
+            try:
+                t.get("/w/runs/x/carry_out/A", tempfile.mkdtemp())
+                return len(calls), None
+            except site_mod.SiteError as e:
+                return len(calls), e
+
+    def test_dropped_mid_transfer_is_retried(self):
+        n, err = self.run_with([(12, "rsync: connection unexpectedly closed (0 bytes received so far)"),
+                                (255, "rsync: connection unexpectedly closed"), (0, "")])
+        self.assertEqual((n, err), (3, None))
+
+    def test_other_failures_raise_at_once(self):
+        n, err = self.run_with([(23, "rsync: change_dir failed: No such file or directory (2)")])
+        self.assertEqual(n, 1)
+        self.assertIsNotNone(err)
+
+    def test_gives_up_after_the_tries(self):
+        n, err = self.run_with([(30, "timeout in data send/receive")])
+        self.assertEqual(n, site_mod.RSYNC_TRIES)
+        self.assertIsNotNone(err)
+
+    def test_classification(self):
+        self.assertTrue(site_mod.rsync_link_dropped(12, ""))
+        self.assertTrue(site_mod.rsync_link_dropped(255, "Connection reset by peer"))
+        self.assertTrue(site_mod.rsync_link_dropped(255, "rsync: connection unexpectedly closed"))
+        self.assertFalse(site_mod.rsync_link_dropped(255, "Permission denied (publickey)."))
+        self.assertFalse(site_mod.rsync_link_dropped(23, "partial transfer"))
+
 class Helpers(unittest.TestCase):
     def test_whole_cores(self):
         sib = {"0": "0,16", "16": "0,16", "1": "1,17", "17": "1,17", "2": "2,18", "18": "2,18"}
