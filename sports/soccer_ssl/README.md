@@ -34,7 +34,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 |---|---|---|
 | `sport.toml` | declarations | rulebook and deviations S1-S17, `[body]` ssl_robot, formats (with their `division`), `[devworld]` / `[package]` (the practice world), `[team_channel]`, modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]` Division A, `[spec_division_b]`), tiebreaks, exploits E1-E14, players, fairness, official seeds, tasks, capabilities |
 | `lowlevel_api.py` | actions of the low level (single source) | the Engineer track's contract: `vel(vx, vy, omega, hold_s)` (body velocity in the robot's frame), `wheels(rad_s, hold_s)` (four wheel speeds, the geometry of body.toml [drive]), `kick`, `dribble`, `substitute`, `batch` (one command per robot and channel); the limits, the silence rule (= `[timing] failure_rule`), the feedback; `/spec control_contract` |
-| `skill_api.py` | actions (single source) | the skill contract: `move(x, y, theta, t, v_end)`, `kick(speed, mode, armed_for)`, `dribble(rpm)` as `SkillContract`s, the robot handler's `substitute(to)` and the `batch` envelope; ranges, timing, feedback, control authority, failure handling (P1-P6); the scripted team's interface |
+| `skill_api.py` | actions (single source) | the skill contract: `move(x, y, theta, t, v_end, max_speed, avoid)`, `kick(speed, mode, armed_for)`, `dribble(rpm)` as `SkillContract`s, the robot handler's `substitute(to)` and the `batch` envelope; ranges, timing, feedback, control authority, failure handling (P1-P6); the scripted team's interface |
 | `plugin.py` | world, actions, referee, observation | `SSLMatch` around `sim/world.py` `World`; `SkillLayer` (schema generated from the contract; `check_act` for players and the scripted team alike); units (goal, half time, full time before a shoot-out, each shoot-out kick); tiebreaks; observation; the four overhead cameras (`sim/camera.py camera_defs()`) drawn from `scene()` and `render_state()` (the world 4 control steps ago) |
 | `sim/` | world | division (the A / B parameters), field (even venue lighting), ball, world (`World.execute`, vision frames, own-state, truth and referee views, the robot handler), referee, frames, cameras, the stand-in robot |
 | `grade.py` | reward fields | goals for and against, goal margin, fouls, cards per seat; the shoot-out; how the match ended |
@@ -51,10 +51,18 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
   world frame; `observation.frame.attack_sign` maps them (team = attack_sign x world for x, y). The ends change at half
   time.
 - **Commands** (one per robot; `entity` = the robot's number, "0"-"10" in Division A, "0" is the keeper): `move` (pose; optional arrival game
-  time `t` and arrival velocity `v_end`), `kick` (speed, flat or chip, now or armed for a time: it fires when the ball
+  time `t` and arrival velocity `v_end`; optional cruise speed limit `max_speed`, 0.1-3 m/s, omitted: the robot's full
+  3 m/s; optional `avoid`, circles `[x, y(, r)]` the robot goes around along their tangents: the player's own
+  positions, the controller still reads no ball and no other robot), `kick` (speed, flat or chip, now or armed for a time: it fires when the ball
   blocks the robot's break beam), `dribble` (bar speed), `substitute` (off / on: the robot handler), `batch` (several
   robots at one boundary, up to 11 commands). A command takes effect at the next 10 ms control step; the reply carries its status
   (`ok`, `late` with the planned `eta`, `clipped`, `kicker_not_ready` with `wait_s` ...).
+- **Speed and contact.** Play has no speed limit. The referee calls two speed rules, as the SSL automatic referee
+  does: a robot faster than 1.5 m/s in the STOP state (§8.4.3.2, after a 2 s grace) and a collision closing faster
+  than 1.5 m/s (a crash, §8.4.2.3: the faster robot). Each is a foul; every third foul of a team is a yellow card (one
+  robot fewer for 120 s of playing time), a third card while two yellow cards are active is red (one robot fewer for
+  the rest of the match). The platform does not slow robots down or steer them around other robots; `max_speed` and
+  `avoid` are the move's options for that.
 - **Observation.** Four 800 x 600 overhead tiles (2 x 2, the quadrants as they lie), 40 ms late
   (`vision.t_capture`); your robots' own state (pose, velocity, dribbler, capacitor, armed kick, break beam, target,
   eta); the game controller's information; the unit's events. No ball or opponent coordinates.

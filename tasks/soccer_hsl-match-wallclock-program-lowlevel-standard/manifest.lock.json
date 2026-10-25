@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90017e66dd9e2a4972e3b6700a58627615c36ded507fa91fc5fcaf8514d92613",
+   "digest": "sha256:7fce41dec3d4921daf51bf863a0b9af9c15226f76be6e90fbc2cf7d2662f7d0b",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.7"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:28deb79d1a79ee0b2835eb7887a47d35129555dfb1285de12dc66022763b8f56",
+   "digest": "sha256:051a03c35b4b92c43fafb61d59d0c31786d7beaaaf7d1fbf4fa95c21a3b3775e",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:680dad2dced9a77e67d677fef06944de427a07df8b3233e01fb261565fd92ec5",
+   "digest": "sha256:02310d12f5413aef6b0afad095efebe5430445258e1d7e7dcbde77d3a4c92481",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.7"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:728ad7704149e3ff99c1f70f5a83f201dcfa885499f49567968e8902ad0806be",
+   "digest": "sha256:3544f65b0db016061febde608efbfe10e3379e43d60889ec19665cd63f86290f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:39bf230666be57a1c48fdfce6929bbc06a4a4d333bbd54f7164a4d1b49498d53",
+  "digest": "sha256:0d3ec0d189c9af05a0f095faa08271eee8ba8d1bf62987463fbbdef7ce62cf04",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.7",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:b5ccebca694b9a1d77a9440e60dd907140876420f51a7e1a7884a21b00851384",
+  "digest": "sha256:d49a41d64098bebe1ab32870a766511db70e82dbdf9b2bba5a65c25b335ba398",
   "path": "taskspec.json"
  }
 }

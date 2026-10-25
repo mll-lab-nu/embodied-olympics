@@ -34,6 +34,7 @@ VALIDITY = {"unit": "match", "separable_results": False, "separable_test_ref": N
             "faults": {"agent": "decide", "plugin": "void", "platform": "void", "external": "void",
                        "undetermined": "void"}}
 NETWORK = {"install": "egress", "play": "world_and_gateway_only"}
+POST_MATCH_MARGIN_S = 30.0     # the post-match window ends this long before the seats are reclaimed (collect after)
 
 
 def key_part(s: str) -> str:
@@ -317,7 +318,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
-        "deliverables": {"final_program": opts.get("final_program", "optional")},
+        "deliverables": deliverables(opts.get("final_program", "optional")),
     }
     gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                  "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
@@ -337,6 +338,20 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+def deliverables(final_program: str) -> dict:
+    """TaskSpec `deliverables`: the option final_program, and for post_match (the default, decided 10-24) the
+    post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
+    (defaults.toml [post_match]) and its text (instruction.post_match_text)."""
+    out = {"final_program": final_program}
+    if final_program == "post_match":
+        from .instruction import post_match_text  # noqa: PLC0415
+        pm = {"file": str(defaults.get("post_match.file")), "window_s": float(defaults.get("post_match.window_s")),
+              "token_budget": int(defaults.get("post_match.token_budget"))}
+        pm["text"] = post_match_text(pm)
+        out["post_match"] = pm
+    return out
 
 
 SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwspec taskspec.schema.yaml Action.safe_action
@@ -499,6 +514,10 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
     if TRACK_LAYER.get(ts["track"]) != ts["action_layer"]:
         errs.append(f"track {ts['track']} needs action_layer {TRACK_LAYER.get(ts['track'])}")
     t, a = ts["timing"], ts["action"]
+    pm = (ts.get("deliverables") or {}).get("post_match")
+    if pm and t.get("grace_s") is not None and float(pm["window_s"]) + POST_MATCH_MARGIN_S > float(t["grace_s"]):
+        errs.append(f"post_match.window_s {pm['window_s']:g} s + {POST_MATCH_MARGIN_S:g} s must fit in timing.grace_s "
+                    f"{t['grace_s']:g} s (the seats live that long after the match)")
     rt = ts["protocol"] == "realtime"
     if rt:
         if t["control_dt_s"] and t["slowdown"]:

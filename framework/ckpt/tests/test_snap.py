@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -236,6 +237,117 @@ class ConfigFiles(SeatCase):
             fh.flush()
             got = self.reader.writers([{"pid": os.getpid()}])
         self.assertIn("/app/output/held.json", got)
+
+
+RUNNER = """import json, os, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+import ctl                                   # imported once: an edit of ctl.py is never loaded
+while True:
+    with open(os.path.join(here, "plan.json")) as f:
+        json.load(f)                         # the jump plan, read before every jump
+    time.sleep(0.05)
+"""
+
+
+def atime_works(d: Path) -> bool:
+    """This filesystem updates access times on a read after a change, and an O_NOATIME read leaves them."""
+    f = d / ".atime-probe"
+    f.write_text("x")
+    st = f.stat()
+    os.utime(f, ns=(st.st_mtime_ns - 10 ** 9, st.st_mtime_ns))
+    a0 = f.stat().st_atime_ns
+    if hasattr(os, "O_NOATIME"):
+        os.close(os.open(f, os.O_RDONLY | os.O_NOATIME))
+    kept = f.stat().st_atime_ns == a0
+    f.read_text()
+    moved = f.stat().st_atime_ns != a0
+    f.unlink()
+    return kept and moved and hasattr(os, "O_NOATIME")
+
+
+class ReadEvidence(SeatCase):
+    """A real program process on this machine: it imports ctl.py once and re-reads plan.json before every jump. The
+    snapshots record its reads (access times, kept by the snapshotter's own O_NOATIME reads); link.finalize then
+    says the plan versions were in use and the ctl.py edit was never loaded (no new program version)."""
+
+    def setUp(self):
+        super().setUp()
+        self.gap = snap.CONFIG_GAP_S
+        snap.CONFIG_GAP_S = 0.0
+        self.out_dir = self.tmp / "app" / "output"
+        if not atime_works(self.out_dir):
+            self.skipTest("no access-time updates (or no O_NOATIME) on this filesystem")
+        self.run_dir = self.tmp / "run"
+        self.sn = snap.Snapshotter("A", self.reader, self.store, str(self.run_dir / "controllers"), self.rules,
+                                   quota=5 << 20, clock=lambda: self.k[0], poll_s=0.1)
+        self.child = None
+
+    def tearDown(self):
+        snap.CONFIG_GAP_S = self.gap
+        if self.child is not None:
+            self.child.kill()
+            self.child.wait()
+        super().tearDown()
+
+    def until(self, pred, why, limit=10.0):
+        end = time.time() + limit
+        while time.time() < end:
+            self.k[0] += 1
+            self.sn.poll()
+            if pred():
+                return
+            time.sleep(0.1)
+        self.fail(why)
+
+    def rows(self):
+        return link.rows_of(self.run_dir / "controllers" / "A")
+
+    def edit(self, name, text):
+        n = len(self.rows())
+        (self.out_dir / name).write_text(text)
+        time.sleep(0.3)                                       # the program's next jump reads it
+        self.until(lambda: len(self.rows()) > n, f"no snapshot after editing {name}")
+        return self.rows()[-1]
+
+    def test_plan_reread_each_jump_and_code_never_reloaded(self):
+        (self.out_dir / "ctl.py").write_text("K = 1\n")
+        (self.out_dir / "runner.py").write_text(RUNNER)
+        (self.out_dir / "plan.json").write_text('{"gain": 1}')
+        with mock.patch.object(self.reader, "pids", lambda: [self.child.pid] if self.child else []):
+            self.sn.poll()                                    # the first look: no program yet
+            self.child = subprocess.Popen([sys.executable, str(self.out_dir / "runner.py")])
+            self.until(lambda: any(r["procs"] for r in self.rows()), "the program process was never snapshotted")
+            first = next(r for r in self.rows() if r["procs"])
+            r2 = self.edit("plan.json", '{"gain": 2}')
+            r3 = self.edit("ctl.py", "K = 2\n")
+            r4 = self.edit("plan.json", '{"gain": 3}')
+            self.sn.end()
+        self.assertEqual((r2["why"], r3["why"], r4["why"]), (["config"], ["files"], ["config"]))
+        pid, start = first["procs"][0]["nspid"], first["procs"][0]["start"]
+        reads = [e for r in self.rows() for e in link.manifest(self.run_dir / "controllers" / "A", r["n"])["reads"]]
+        self.assertTrue({e["how"] for e in reads} >= {"atime"})
+        self.assertTrue(all(e["proc"] == [pid, start] for e in reads))
+        self.assertFalse(any(e["path"].endswith("ctl.py") for e in reads))
+        # the world's rows: one per program hash the process's acts carried (before and after the ctl.py edit)
+        proc = {"pid": pid, "start": start, "argv": [sys.executable, "runner.py"], "via": "client"}
+        (self.run_dir / "world").mkdir()
+        (self.run_dir / "world" / "final.json").write_text(json.dumps({"deploys": [
+            {"seat": "A", "n": 1, "program_sha": first["output_sha"], "actor": "program", "proc": proc,
+             "first_k": first["k"]},
+            {"seat": "A", "n": 2, "program_sha": r3["output_sha"], "actor": "program", "proc": proc,
+             "first_k": r3["k"]}]}))
+        summ = link.finalize(self.run_dir, self.store.root)["seats"]["A"]
+        deploys = json.loads((self.run_dir / "controllers" / "deploys.json").read_text())["deploys"]
+        self.assertEqual([d["loaded"] for d in deploys], ["start", "not_loaded"])
+        self.assertEqual(deploys[1]["not_loaded_files"], ["/app/output/ctl.py"])
+        self.assertEqual((summ["program_versions_loaded"], summ["deploys_not_loaded"]), (1, 1))
+        self.assertTrue(summ["read_evidence"]["atime"])
+        cv = summ["processes"][0]["config_versions"]
+        self.assertEqual([c["snapshot"] for c in cv if c["changed"]], [r2["n"], r4["n"]])
+        self.assertEqual([c["in_use"] for c in cv if c["changed"]], ["read", "read"])
+        fv = summ["fielded"]                                  # the plan it read last, the ctl.py it ran
+        self.assertEqual((fv["snapshot"], sorted(fv["programs"])), (self.rows()[-1]["n"], ["/app/output/ctl.py"]))
 
 
 class Linking(unittest.TestCase):

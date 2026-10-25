@@ -634,7 +634,8 @@ class TeamBase:
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
-        self.kick_lead = 0.08            # s from an observation to the kick taking effect (vision + command delay)
+        self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
+        #                                  D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
@@ -2590,6 +2591,9 @@ def make(name: str, team: str = "blue", seed: int = 0, **opts):
 # ==============================================================================================================
 # the low level (the Engineer track, lowlevel_api.py): the reference's moves as velocity commands
 # ==============================================================================================================
+HALF_DECISION_S = 0.035   # half the built-in team's decision period over HTTP (it acts every ~7 control steps at x5)
+
+
 class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
@@ -2597,9 +2601,10 @@ class BaseDriver:
     min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the 3 m/s^2 so that the robot's own
     jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
     min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
-    the command is computed for where the robot will be in the middle of the time it is in force (LEAD 0.06 s: the
-    20 ms reaction delay plus half the ~80 ms decision period; 0.03 s overshot: vs L1 over 5 seeds of 2 x 120 s,
-    4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
+    the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
+    delay, (D + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency sets it from
+    the task's spec latency, 0.055 s at D = 1; the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
+    over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
     frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
     velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
     already detour (TeamBase.move). Each command holds HOLD seconds (longer than the decision period, so the robot
@@ -3089,6 +3094,7 @@ class TeamPlayer:
             configure_field(geom, robots=m.get("robots_per_team"))
         self.low = self.spec.get("action_level") == "low"   # the Engineer track: velocity commands (LowLevel)
         self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
+        self.set_latency(self.spec.get("latency"))
         self.perception = perception
         self.box = Outbox(getattr(self.team, "per_act", None))
         self.track = CameraTracker()
@@ -3096,6 +3102,23 @@ class TeamPlayer:
         self.cams = {c["name"]: c for c in cams if isinstance(c, dict) and "name" in c}
         self.color = self.spec.get("team_color") or self.spec.get("color")
         self.last_view = None
+
+    def set_latency(self, lat):
+        """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
+        vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). This player observes and acts on the
+        next step, so its act takes effect command_delay + 1 steps after the state it answers:
+          kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
+          lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
+        if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
+            return
+        d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
+        vis = float(lat.get("vision_delay_s") or 0.04)
+        inner = getattr(self.team, "inner", self.team)
+        if hasattr(inner, "kick_lead"):
+            inner.kick_lead = round(vis + (d + 2) * dt, 4)
+        drv = getattr(self.team, "drv", None)
+        if drv is not None and hasattr(drv, "lead"):
+            drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
 
     def view_from(self, view, img=None) -> TeamView | None:
         st = view.get("state") or view

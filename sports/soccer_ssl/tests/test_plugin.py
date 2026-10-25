@@ -671,6 +671,170 @@ def test_b9_pass_receive_and_shoot_feasible():
     assert w.referee.score["blue"] == 1, [e for e in w.events if e.get("type") not in ("skill", "robot_event")][-5:]
 
 
+# ------------------------------------------------------------------------------------------------ move: speed, obstacles
+def _alone(w, keep):
+    """take every robot but `keep` off the field (parked outside the walls)."""
+    for rid in w.ids:
+        if rid not in keep:
+            w.remove_robot(rid)
+    mujoco.mj_forward(w.model, w.data)
+
+
+def _run(m, rid, n, peak=0.0):
+    for _ in range(n):
+        m.step()
+        _, v = m.w.robot_pose(rid)
+        peak = max(peak, math.hypot(v[0], v[1]))
+    return peak
+
+
+def _fouls(w, kinds=None):
+    return [e for e in w.referee.events if e.get("foul") and (kinds is None or e["type"] in kinds)]
+
+
+def test_move_default_is_full_speed():
+    """soccer_ssl-5 (Chi 10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
+    as the built-in teams do; in a stop that is the referee's BOT_TOO_FAST_IN_STOP (1.5 m/s after a 2 s grace,
+    rulebook §8.4.3.2; tests/test_rules.py test_stop_speed), and the same move with max_speed 1.4 is legal."""
+    assert not hasattr(K, "DEFAULT_SPEED")
+    assert K.MOVE.args["max_speed"]["default"] == K.BASE_SPEED == K.MOVE.args["max_speed"]["max"]
+    m, layer = build("duel")
+    w, rid = m.w, ("blue", 2)
+    _alone(w, (rid,))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    x0 = F.HALF_L - 0.5
+    ball(w, 0.0, F.HALF_W - 0.5)
+    place(w, rid, -x0, 0.0, 0.0)
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": x0 * w.sign("blue"), "y": 0.0, "theta": 0.0})
+    assert r["status"] == "ok" and r["max_speed"] == K.BASE_SPEED, r
+    peak = _run(m, rid, 400)
+    assert 2.7 < peak <= K.BASE_SPEED * 1.02, peak
+    s = w.sign("blue")
+    for y, ms, foul in ((1.0, None, True), (-1.0, 1.4, False)):
+        ball(w, 0.0, -(F.HALF_W - 0.5) if y > 0 else F.HALF_W - 0.5)
+        place(w, rid, -x0, y, 0.0)
+        w.referee.stop(("FREE_KICK", "yellow"), (0.0, float(w.ball.pos[1])))
+        body = {"type": "move", "entity": "2", "x": x0 * s, "y": y * s, "theta": 0.0}
+        if ms is not None:
+            body["max_speed"] = ms
+        n0 = len(_fouls(w, ("BOT_TOO_FAST_IN_STOP",)))
+        act(m, layer, "A", body)
+        _run(m, rid, 350)
+        assert (len(_fouls(w, ("BOT_TOO_FAST_IN_STOP",))) > n0) == foul, (ms, [e["type"] for e in w.referee.events][-6:])
+
+
+def test_move_max_speed_caps_the_move():
+    """an optional lower max_speed caps the cruise speed of that move only; out of range is refused; a v_end above
+    it is clipped."""
+    m, layer = build("duel")
+    w, rid = m.w, ("blue", 2)
+    _alone(w, (rid,))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    x0 = F.HALF_L - 0.5
+    place(w, rid, -x0, 0.0, 0.0)
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": x0 * w.sign("blue"), "y": 0.0, "theta": 0.0,
+                            "max_speed": 1.4})
+    assert r["status"] == "ok" and r["max_speed"] == 1.4, r
+    peak = _run(m, rid, 500)
+    assert 1.33 < peak <= 1.43, peak
+    assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "max_speed": 3.5}) == 400
+    assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "max_speed": 0}) == 400
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 0.0, "theta": 0.0, "max_speed": 1.0,
+                            "v_end": [2.0, 0.0]})
+    assert r["status"] == "clipped" and r["max_speed"] == 1.0, r
+    # the next move without max_speed is back at the full speed
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": -x0 * w.sign("blue"), "y": 0.0, "theta": 0.0})
+    assert r["max_speed"] == K.BASE_SPEED, r
+    assert _run(m, rid, 400) > 2.7
+
+
+def test_move_avoid_goes_around_the_named_circles():
+    """avoid: the robot passes a standing opponent on its straight line without touching it (no crash, no pushing)
+    and arrives; the same move without avoid is a crash foul. Malformed circles are refused."""
+    m, layer = build("duel")
+    w, rid, opp = m.w, ("blue", 2), ("yellow", 2)
+    _alone(w, (rid, opp))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    s = w.sign("blue")
+    place(w, rid, -3.0 * s, 0.0, 0.0)
+    place(w, opp, 0.0, 0.05, 0.0)
+    ball(w, 0.0, 3.0)
+    o = [0.0, 0.05 * s]  # the opponent in blue's frame
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": 3.0, "y": 0.0, "theta": 0.0, "avoid": [o]})
+    assert r["avoiding"] is True, r
+    assert w.own_state(rid)["target"]["x"] == 3.0 and w.own_state(rid)["avoiding"] is True
+    closest = 9.0
+    for _ in range(500):
+        m.step()
+        p, _ = w.robot_pose(rid)
+        q, _ = w.robot_pose(opp)
+        closest = min(closest, math.hypot(p[0] - q[0], p[1] - q[1]))
+    p, _ = w.robot_pose(rid)
+    assert closest >= 2 * F.ROBOT_R, closest
+    assert math.hypot(p[0] - 3.0 * s, p[1]) < 0.02, p
+    assert not _fouls(w), _fouls(w)
+    assert w.own_state(rid)["avoiding"] is False
+    # without avoid (the default full speed): through the opponent, a crash
+    act(m, layer, "A", {"type": "move", "entity": "2", "x": -3.0, "y": 0.0, "theta": 0.0})
+    steps(m, 400)
+    assert _fouls(w, ("BOT_CRASH_UNIQUE",)), [e["type"] for e in w.referee.events][-8:]
+    for bad in ([[1.0]], [[0.0, 0.0, 3.0]], [[0.0, 0.0, -0.1]], [[0.0, 99.0]], [[0.0, 0.0]] * (K.AVOID_MAX + 1),
+                [["a", 0.0]], [0.0, 0.0]):
+        assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "avoid": bad}) == 400, bad
+    cmd = parse_action(layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "avoid": []}, m, {})
+    assert cmd["avoid"] is None and cmd["max_speed"] == K.BASE_SPEED, cmd
+    cmd = parse_action(layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0,
+                                    "avoid": [[1, 2], [0.5, 0.5, 0.4]]}, m, {})
+    assert cmd["avoid"] == [[1.0, 2.0, K.AVOID_R], [0.5, 0.5, 0.4]], cmd
+
+
+def _rush(m, layer, max_speed, passes=3):
+    """three blue robots driven through three standing yellow robots, back and forth; returns blue's fouls."""
+    w = m.w
+    s = w.sign("blue")
+    pairs = [(("blue", n), ("yellow", n), y) for n, y in ((2, -1.0), (3, 0.0), (4, 1.0))]
+    for b, yel, y in pairs:
+        place(w, b, -2.0 * s, y, 0.0)
+        place(w, yel, 0.0, y, 0.0)
+    ball(w, 0.0, 3.5)
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    for k in range(passes):
+        x = 2.0 if k % 2 == 0 else -2.0
+        cmds = [{"type": "move", "entity": str(b[1]), "x": x, "y": y * s, "theta": 0.0} for b, _, y in pairs
+                if w.on_field[b]]
+        for c in cmds:
+            if max_speed is not None:
+                c["max_speed"] = max_speed
+        if cmds:
+            act(m, layer, "A", {"type": "batch", "commands": cmds})
+        steps(m, 300)
+    return [e for e in _fouls(w) if e.get("team") == "blue"]
+
+
+def test_practice_worlds_call_fouls_and_cards():
+    """The practice worlds (opponent none: the other team stands; npc: the duel's world the practice coach plays in)
+    are the match's world with its referee: robots driven through the opponents at the default (full) speed collect
+    crash fouls and a card there as in the match, shown in the observation (referee); with max_speed 1.4 the same
+    drill has no crash."""
+    f = DECL["formats"][FORMAT_OF["match"]]
+    cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["match"], seats=tuple(f["seats"]), seed=3, first="A",
+                      level=None, action_level="high", sides=f.get("sides"))
+    for opponent in ("none", P.NPC):
+        cfg_p = P.SPORT.practice_config(cfg, "A", opponent, 3, None)
+        m = P.SPORT.build(cfg_p)
+        layer = P.SPORT.action_layer("high")
+        fouls = _rush(m, layer, None)
+        kinds = {e["type"] for e in fouls}
+        assert "BOT_CRASH_UNIQUE" in kinds, (opponent, kinds)
+        ref = m.w.referee
+        assert sum(ref.cards_given["blue"].values()) >= 1, (opponent, ref.cards_given)
+        seen = m.observe("A")["referee"]
+        assert seen["fouls"]["us"] == ref.fouls["blue"] >= 3 and seen["allowed_robots"]["us"] < m.w.n, seen
+        m2 = P.SPORT.build(cfg_p)
+        clean = _rush(m2, layer, 1.4)
+        assert not [e for e in clean if e["type"].startswith("BOT_CRASH")], (opponent, clean)
+
+
 # ------------------------------------------------------------------------------------------------ runner
 if __name__ == "__main__":
     names = [n for n in sorted(globals()) if n.startswith("test_") and callable(globals()[n])]

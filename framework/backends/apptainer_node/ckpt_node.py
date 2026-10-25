@@ -129,6 +129,8 @@ def main():
     log("watching", sorted(seats))
     poll = float(CK.get("poll_s") or snap.POLL_S)
     why = "end"
+    after_end = float(CK.get("after_end_s") or 0)   # the post-match window: files the agent writes in it are kept
+    graded_at = None
     while True:
         if STOP:
             why = STOP[0]
@@ -142,7 +144,9 @@ def main():
                 log("seat", sn.seat, "poll failed:", repr(e))
         fin = world_final()
         if fin.get("graded_ready") and fin.get("reason"):
-            break
+            graded_at = graded_at or time.time()
+            if time.time() - graded_at >= after_end:
+                break
         t = time.time()
         while time.time() - t < poll and not STOP:
             time.sleep(0.2)

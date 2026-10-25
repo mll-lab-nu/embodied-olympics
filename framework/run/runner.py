@@ -303,8 +303,39 @@ class Runner:
             for s, c in rec.data["carry"].items():
                 if c.get("out_candidate") and c.get("carried", True):   # over the soft cap: taken, never advanced
                     self.store.mark_advanceable(c["out_candidate"], rec.run_id)
+        if verdict.get("valid"):
+            self._post_match(rec, task, ents)
         if interrupted:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
+
+    def _post_match(self, rec: RunRecord, task, ents) -> None:
+        """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model
+        seat's controller.toml from the post-match window, its playable check in a clean seat, the fallback to the
+        last deploy's program; controllers/postmatch.json. Never part of the evidence or the verdict, never raises.
+        Runner option post_match_check (else $EO_POST_MATCH_CHECK): inline (the replay matches run now, on this
+        backend's kind) | record (the submission only; the check is deferred: `eo post-match RUNS...` runs every
+        pending one later, in a batch) | off. Default (postmatch.default_mode): inline when the match ran on this
+        machine, record when a batch scheduler or a remote host ran it (backend.executes_here() False: each check
+        would be one more scheduler job, and the Run would wait for it in the queue)."""
+        from framework.ckpt import postmatch  # noqa: PLC0415
+        mode = str(self.options.get("post_match_check") or os.environ.get("EO_POST_MATCH_CHECK")
+                   or postmatch.default_mode(self.backend))
+        if mode == "off" or postmatch.settings(task) is None or not (rec.dir / "controllers").is_dir():
+            return
+        seats = [s for s, ev in ents.items() if not ev.builtin]
+        if not seats:
+            return
+        kw = {"backend": "compose"}
+        if getattr(self.backend, "kind", None) == "apptainer":       # the replays run where the match ran
+            kw = {"backend": "apptainer", "site": getattr(self.backend, "site", None)}
+        try:
+            out = postmatch.run(rec.dir, seats, task, run_check=mode == "inline", log=self.log, **kw)
+            self.log(f"{rec.run_id}: post-match step: " + "; ".join(
+                f"{s} {r.get('submitted')} playable={r.get('playable')}"
+                + (f" fallback={r['fallback'].get('playable')}" if (r.get("fallback") or {}).get("used") else "")
+                for s, r in out["seats"].items()))
+        except Exception as e:  # noqa: BLE001  (a diagnostic: the Run is judged already)
+            self.log(f"{rec.run_id}: post-match step failed: {type(e).__name__}: {e}")
 
     def _arm_breach_monitor(self, h, task, fixture):
         """framework/run/monitor.py, on every Run with an eo-taskspec Task. integrity.abort = at_breach (decided 10-21,
