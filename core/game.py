@@ -134,7 +134,23 @@ def save(b64, name):
     return p
 
 
+def post_match_of(o):
+    """core 0.4.7: the post-match request a reply carries after the final whistle (top level: status / wait / observe
+    in real time; `now`: a refused act or ready; `state`: turn-based wait), else None."""
+    if not isinstance(o, dict):
+        return None
+    for v in (o, o.get("now"), o.get("state")):
+        pm = v.get("post_match") if isinstance(v, dict) else None
+        if isinstance(pm, dict) and pm.get("text"):
+            return pm
+    return None
+
+
 def show(o, prefix=""):
+    pm = post_match_of(o)
+    if pm:                               # on stderr and first: seen even when the JSON is piped into a parser or head
+        sys.stderr.write(f"POST-MATCH STEP ({pm.get('left_s')} s left): {pm['text']}\n")
+        sys.stderr.flush()
     if set(o) == {"text"}:
         print(o["text"])
         return

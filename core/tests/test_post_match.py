@@ -110,6 +110,30 @@ def test_turn_after_the_end_only():
     assert st["done"] and st["post_match"]["affects_result"] is False and st["post_match"]["file"] == REQUEST["file"]
 
 
+def test_game_command_echoes_the_request_on_stderr_first():
+    """pmpilot 10-25: 2 of 7 Opus agents never read the request because they piped `game status` into a parser or
+    `head`; the `game` command now writes it to stderr before the JSON (a reply's top level, `now` or `state`)."""
+    import contextlib
+    import io
+    root = HERE.parents[1]
+    sys.path.insert(0, str(root))
+    game = {"__name__": "game"}
+    src = (root / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}").replace("@@SHORTCUTS@@", "")
+    exec(compile(src, "game", "exec"), game)
+    pm = {**REQUEST, "left_s": 200, "affects_result": False}
+    for reply in ({"phase": "over", "post_match": pm}, {"error": "not awaiting ready", "now": {"phase": "over",
+                  "post_match": pm}}, {"state": {"done": True, "post_match": pm}}):
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            game["show"](reply)
+        assert err.getvalue().startswith("POST-MATCH STEP (200 s left): " + REQUEST["text"]), err.getvalue()
+        assert '"post_match"' in out.getvalue()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        game["show"]({"phase": "match", "now": {"phase": "match"}})
+    assert err.getvalue() == ""
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0
