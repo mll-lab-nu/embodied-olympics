@@ -53,6 +53,18 @@ def _program_lines(x) -> list:
             f"{c['versions_in_match']} 个；比赛中改程序 {c['in_match']['program']} 次、改配置/数据文件 "
             f"{c['in_match']['config']} 次（其中 {c['in_match']['config_only']} 次只改了配置，部署记录里看不到）、改权重 "
             f"{c['in_match']['weights']} 次。"] if c else [])
+    pm = p.get("post_match")
+    if pm:
+        yn = {"yes": "是", "no": "否"}
+        ctl = ctl + [f"- 赛后步骤（不计分）：controller.toml {'已交' if pm['submitted'] == 'submitted' else pm['submitted']}"
+                     + (f"（{'赛后写' if pm.get('written') == 'post_match' else '比赛中已写'}）" if pm.get("written") else "")
+                     + (f"；按它重启可玩 {yn.get(pm['playable'], pm['playable'])}" + (f"（{pm['reason']}）" if pm.get("reason")
+                        and pm["reason"] != "ok" else "") if pm.get("submitted") == "submitted" else "")
+                     + (f"；回退到最后一次部署的程序，可玩 {yn.get(pm['fallback_playable'], pm['fallback_playable'])}"
+                        if pm.get("fallback") else "")
+                     + (f"；终场时 harness {'已退出' if pm['harness_at_end'] == 'exited' else '仍在运行'}"
+                        if pm.get("harness_at_end") else "")
+                     + ("，终场时被唤醒" if pm.get("asked") == "woken" else "") + "。"]
     L = ctl + [f"- 部署 **{p['count']}** 次，**{p['versions']}** 个不同版本（{ph}）；比赛中换程序 **{p['switches_in_match']}** 次"
          + (f"，其中 {p['switches_in_first_quarter']} 次在比赛的前 1/4（按{'模拟' if p.get('quarter_clock') == 'sim' else '墙钟'}时间）"
             if p["switches_in_first_quarter"] else "")
@@ -170,6 +182,9 @@ def _platform_lines(a) -> list:
                  + (f"，赛后错误 {m['after_match_end']}" if m.get("after_match_end") else "") + "。")
     for s, e in (p["harness_exits"] or {}).items():
         L.append(f"- {s} 的 agent 进程退出：相对比赛结束 {_s(e['vs_match_end_s'])} s（code {e['code']}）。")
+    for c in p.get("crash_artifacts") or []:
+        L.append(f"- core dump（未收集）：{c.get('seat') or '世界/平台'} {c.get('path')}，{_g((c.get('bytes') or 0) / 1e9)} GB，"
+                 f"{c.get('kind')}。")
     L.append(f"- 比赛墙钟 {_s(p['match_wall_s'])} s，其中复盘窗口暂停 {_s(p['paused_in_reviews_s'])} s。")
     return L
 

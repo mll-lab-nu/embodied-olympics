@@ -36,7 +36,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 VALIDITY_REPORT = "http://host-1.example.org:8042/read/?doc=diagssl"   # screening/diag_ssl_zh.md
-D_STEPS = 2              # sport.toml [timing] reaction_delay_steps (local episodes: an act takes effect exactly D after)
+def _d_steps():
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return int((tomllib.load(f).get("timing") or {}).get("reaction_delay_steps", 0))
+
+
+D_STEPS = _d_steps()     # sport.toml [timing] reaction_delay_steps (local episodes: an act takes effect exactly D after)
 DT = 0.01                # control step (s)
 REACH = 0.09             # robot centre -> the ball at its dribbler (bodies/ssl_robot; builtin_players.KICK_REACH)
 HALF_L, GOAL_HW = 6.0, 0.9      # the field of the replayed match (trace() sets them: Division A 6.0 / 0.9, B 4.5 / 0.5)

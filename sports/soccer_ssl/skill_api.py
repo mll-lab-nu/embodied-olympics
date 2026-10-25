@@ -36,9 +36,23 @@ Control authority (P2), in one place:
   * move: the base's controller (bodies/ssl_robot Rig: a bang-bang reference for a timed or moving arrival, the
     library's PlanarBase setpoint generator at the robot's real speed / acceleration / jerk limits, a 1 kHz PD) reads
     its OWN robot only: pose and velocity (odometry), its own previous target. It never reads the ball, another robot,
-    a wall or the referee; it does not avoid obstacles (contact is physical; crashing and pushing are the referee's);
-    it re-plans every control step from the measured state (it corrects tracking errors, wheel slip and a push);
-    it never chooses where, when or how fast to arrive: those are the player's.
+    a wall or the referee; it re-plans every control step from the measured state (it corrects tracking errors, wheel
+    slip and a push); it never chooses where, when or how fast to arrive: those are the player's.
+    Speed (soccer_ssl-5): a move runs at the robot's full limits (3 m/s) unless the command names a lower
+    `max_speed` (0.1-3 m/s; acceleration, braking and jerk stay the robot's). As in the rulebook, play has no speed
+    limit. Two rules concern speed, and the referee calls both as an SSL automatic referee does: a robot faster than
+    1.5 m/s in the STOP state (rulebook §8.4.3.2, after a 2 s grace) and a collision whose closing speed exceeds
+    1.5 m/s (a crash, §8.4.2.3, sim/referee.py CRASH_DV: the faster robot is called). Each is a foul; every third
+    foul of a team is a yellow card (one robot fewer for 120 s of playing time), a third card while two yellow cards
+    are active is red (one robot fewer for the rest of the match). The platform does not slow the robots down in a
+    stop or near other robots, and the controller does not avoid other robots by itself.
+    Obstacles (soccer_ssl-5): `avoid` names circles [x, y(, r)] in your frame (the robots, the ball, a zone you
+    want to keep out of: what YOUR perception saw); while the straight line to the target crosses one of them the
+    robot follows the circle's tangent on the shorter side and goes straight once the way is clear. The obstacles
+    are the player's: the controller still reads no ball and no other robot (P2), so a circle stays where it was
+    named until the next move; send the move again as your view changes. A simple tangent-following detour around
+    one circle at a time, not a planner: a target inside a circle, or a robot already inside one, ignores that
+    circle; a crowd can still block the way (contact stays physical, the referee judges it).
   * kick: the kicker reads its OWN break beam (the infrared beam across the dribbler opening, as on the real robot:
     TIGERs 2020 ETDP 2.3) and its capacitor; it fires along the robot's current heading (no direction argument: aim
     by turning the robot), at the commanded speed with the real speed and direction scatter (seeded), only when the
@@ -48,7 +62,8 @@ Control authority (P2), in one place:
     not a controller: it acts only on a ball in the robot's own dribbler opening, below the measured release limits.
   * substitute: the robot handler's command (rulebook §5.5.1, §9.2). Not a skill.
   * The stop state's 1.5 m/s limit (rulebook §5.1.1) and the 6.5 m/s ball speed limit (§8.4.2) are the player's
-    business: the platform does not limit the robots or the kicks in a stop; the referee judges (proposal §10.6).
+    business: the platform does not limit the robots or the kicks in a stop (it does not look at the game state);
+    the referee judges (proposal §10.6).
 
 Feedback (P6): the act's reply (`took_effect`) carries the robot's number, the skill and its immediate status (below);
 later results arrive as the robot's own events in the observation (`events`: kicked, kick_expired, kicker_not_ready,
@@ -56,8 +71,8 @@ kick_clipped, base_resync, substituted ...), and its state (`robots`) shows the 
 (eta), the capacitor, the armed kick, the break beam and the bar speed.
 
 Not provided (and why, proposal §5.1): pass(teammate) / shoot(): results, not actions (P1); receive(ball) /
-intercept(): the controller would read and predict the ball (P2); move with obstacle avoidance or move_to_ball: the
-controller would read the world (P2).
+intercept(): the controller would read and predict the ball (P2); move_to_ball, or obstacle avoidance from the
+world's own positions: the controller would read the world (P2; `avoid` takes the player's positions instead).
 
 The scripted opponents and the built-in players use the SAME commands (review-notes/screening/
 soccer_ssl_interfaces_zh.md §9): a scripted team is an object with act(truth) -> [command, ...] (the act bodies below,
@@ -84,16 +99,23 @@ ROBOT_R = 0.09
 THETA_MAX = round(2 * math.pi, 6)
 T_MAX = 10000.0  # game seconds (a match lasts about 1500-2500 s of game time)
 ARMED_MAX = 10.0
+# move's speed (soccer_ssl-5): an optional lower cruise speed limit (the module text, "Speed"); omitted: BASE_SPEED
+SPEED_MIN = 0.1
+# move's obstacles (soccer_ssl-5): circles [x, y] or [x, y, r] (team frame); r = the closest the robot's centre may
+# come to the point: by default two robots' radii and 4 cm (a robot passes a robot without touching it)
+AVOID_R = 0.22
+AVOID_R_MAX = 2.0
 
 
 def _ranges(wall_x, wall_y, robots, division):
-    global WALL_X, WALL_Y, REACH_X, REACH_Y, X_MAX, Y_MAX, ROBOTS_PER_TEAM, BATCH_MAX, DIVISION
+    global WALL_X, WALL_Y, REACH_X, REACH_Y, X_MAX, Y_MAX, ROBOTS_PER_TEAM, BATCH_MAX, DIVISION, AVOID_MAX
     WALL_X, WALL_Y = wall_x, wall_y
     REACH_X, REACH_Y = round(WALL_X - ROBOT_R, 4), round(WALL_Y - ROBOT_R, 4)  # where a move target is clipped to
     X_MAX, Y_MAX = round(WALL_X + 0.2, 4), round(WALL_Y + 0.2, 4)  # the request ranges (beyond: refused; between
     # REACH and them: clipped)
     ROBOTS_PER_TEAM = int(robots)
     BATCH_MAX = ROBOTS_PER_TEAM
+    AVOID_MAX = 2 * ROBOTS_PER_TEAM + 1  # every other robot and the ball
     DIVISION = division
 
 
@@ -116,7 +138,9 @@ def _build():
         "'clipped'",
         "t is earlier than the limits allow (or already past)": "executed as fast as the limits allow; status 'late' and "
         "eta = the planned arrival",
-        "|v_end| > 3 m/s": "scaled to 3 m/s; status 'clipped'",
+        "|v_end| > max_speed": "scaled to max_speed; status 'clipped'",
+        "avoid: more than the allowed circles, a circle that is not [x, y] or [x, y, r] with finite numbers, r outside "
+        f"[0, {AVOID_R_MAX:g}]": "refused (HTTP 400)",
         "the robot is pushed or blocked": "it re-plans from where it is every control step (event base_resync when the "
         "setpoint restarts from the measured state); nothing is retried beyond the target",
     }
@@ -135,7 +159,7 @@ def _build():
 
     MOVE = SkillContract(
         name="move",
-        call="move(x, y, theta, t=None, v_end=None)",
+        call=f"move(x, y, theta, t=None, v_end=None, max_speed={BASE_SPEED:g}, avoid=None)",
         args={
             "x": {
                 "type": "number",
@@ -179,10 +203,32 @@ def _build():
                 "doc": "velocity at arrival (your frame; omit it: [0, 0], at rest); after arriving the robot moves "
                 "on at it until the next move",
             },
+            "max_speed": {
+                "type": "number",
+                "min": SPEED_MIN,
+                "max": BASE_SPEED,
+                "unit": "m/s",
+                "default": BASE_SPEED,
+                "doc": f"the move's cruise speed limit; omit it: {BASE_SPEED:g} m/s, the robot's full speed; a lower "
+                "value caps this move only",
+            },
+            "avoid": {
+                "type": "rows",
+                "len": "2 or 3",
+                "max_rows": AVOID_MAX,
+                "unit": "m",
+                "default": None,
+                "optional": True,
+                "doc": f"circles to go around, each [x, y] or [x, y, r] in your frame (r: the closest the robot's "
+                f"centre may come, default {AVOID_R:g} m = two robots' radii + 4 cm, at most {AVOID_R_MAX:g}); at "
+                f"most {AVOID_MAX}; the positions are yours (the controller reads no ball and no other robot) and "
+                "hold until the next move; omit it: straight to the target",
+            },
         },
         returns="the robot's base target in the world frame (Rig.set_base_target(x, y, theta, t, v_end)): a time-optimal "
         "bang-bang reference (timed or moving arrival) or the PlanarBase setpoint generator straight to the pose (at "
-        "rest, untimed), at the real limits",
+        "rest, untimed), at the real acceleration and jerk limits and at most max_speed; with avoid, a detour along "
+        "the tangent of the first named circle on the way while the straight line crosses one",
         measured="the robot's centre and heading at the planned arrival (the reply's eta) and its velocity there, robot "
         "alone on the field (bodies/tests/test_ssl_robot.py test_base_reaches_goals_within_limits)",
         tolerances=(
@@ -206,10 +252,17 @@ def _build():
                 "yaw_accel_rad_s2": 50.0,
                 "source": "bodies/ssl_robot/body.toml [limits.base] (TIGERs 2026 ETDP 3.2; Sumatra [config])",
             },
-            "control_authority": "reads its own robot's pose and velocity only; no ball, no other robot, no walls, no "
-            "obstacle avoidance; re-plans every control step from the measured state",
-            "feedback": "reply: status ok | late | clipped, eta (game time of the planned arrival), target (your frame, "
-            "after clipping); state.robots[N].target / eta; events base_resync",
+            "speed": f"a move runs at the robot's full {BASE_SPEED:g} m/s unless you name a lower max_speed; play has "
+            "no speed limit; the referee calls a robot faster than 1.5 m/s in the STOP state (§8.4.3.2, 2 s grace) and a "
+            "collision closing faster than 1.5 m/s (a crash, §8.4.2.3: the faster robot); each is a foul, every third "
+            "foul of a team is a yellow card (one robot fewer for 120 s), a third card while two yellow cards are "
+            "active is red; the platform does not slow your robots down or avoid other robots for them",
+            "control_authority": "reads its own robot's pose and velocity only; no ball, no other robot, no walls; "
+            "avoid goes around the circles YOU name (your positions, held until the next move); re-plans every control "
+            "step from the measured state",
+            "feedback": "reply: status ok | late | clipped, eta (game time of the planned arrival; with avoid: of the "
+            "straight move, a detour arrives later), target (your frame, after clipping), max_speed, avoiding (circles "
+            "kept); state.robots[N].target / eta; events base_resync",
             "failures": MOVE_FAILURES,
             "stop_state": "the platform does not slow the robots in a stop: keep them below 1.5 m/s yourself (the "
             "referee counts a foul after a 2 s grace, rulebook §8.4.3)",

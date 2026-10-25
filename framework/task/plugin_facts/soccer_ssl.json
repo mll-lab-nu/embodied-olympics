@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b8a3dce0f5c216c2579ed5b2b9f17cf03a4457684df6dcdeebf6154345d848f8",
+ "source": "sha256:114b164f191f9edadaf6a541c5da32b718d46a2be15ea8cedf3c3abc01ea9c29",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-divb-duel-wallclock-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -71,6 +71,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -152,6 +153,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -184,7 +186,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -244,6 +246,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -276,7 +279,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A0": {
      "actions": null,
@@ -332,6 +335,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -409,6 +413,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -486,6 +491,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -563,6 +569,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -640,6 +647,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -717,6 +725,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -794,6 +803,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -871,6 +881,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -948,6 +959,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1025,6 +1037,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1057,7 +1070,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1094,6 +1107,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1154,6 +1168,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1188,7 +1203,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1225,6 +1240,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1285,6 +1301,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1319,7 +1336,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1355,6 +1372,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1415,6 +1433,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1450,7 +1469,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1486,6 +1505,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1546,6 +1566,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1581,7 +1602,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1618,6 +1639,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1652,7 +1674,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1689,6 +1711,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1723,7 +1746,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1759,6 +1782,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",
@@ -1794,7 +1818,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-4",
+   "revision": "soccer_ssl-6",
    "seats": {
     "A": {
      "actions": null,
@@ -1830,6 +1854,7 @@
       "game",
       "goals",
       "keeper",
+      "latency",
       "match",
       "match_format",
       "observation",

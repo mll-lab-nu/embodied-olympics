@@ -25,14 +25,26 @@ Layout under OUT (the Run's controllers/ directory: never part of the match reco
                                  new_blobs, new_bytes, unstored, procs}
     OUT/<seat>/snap_NNN.json     the manifest (SCHEMA): files {path: [sha256, size, mode, class]}, links, unstored,
                                  omitted, procs (the program processes: pid, nspid, start, cwd, argv, env with secret
-                                 values redacted, open files), packages, weights {stored_bytes, quota}
+                                 values redacted, open files), packages, weights {stored_bytes, quota}, reads (below)
     STORE/blobs/ab/<sha256>      file contents;  STORE/weights/ab/<sha256>   weights and large files
+
+Read evidence (`reads`: which program process read which version of a program / config file since the previous
+snapshot; framework/ckpt/link.py tells from it whether a running process loaded a change): every poll,
+    open      a program process holds the file open for reading (/proc/<pid>/fd, the same look as its writers)
+    atime     a config / data file (CONFIG_EXT, never a program file: the act headers' hash reads those) was read
+              after its last change (atime > mtime, newly), while the seat's program processes ran (all of them are
+              named); only when the reader's own reads keep the access time (O_NOATIME, tar --atime-preserve=system):
+              `read_evidence` {open, atime} in each manifest says which kinds were looked for
+each {path, proc [nspid, start], how, t, sha (the content read: the stored version, None if it was never stored)}.
 
 Readers give the snapshotter the seat's view: scan() -> (listing {path: (size, mtime token, mode, link target)},
 procs [{pid, nspid, ppid, start, args}]), read(paths) -> [(path, file object)], detail(pids) -> {pid: {cwd, env, fds}},
-packages() -> ["name==version"]. LocalReader (here) reads a seat whose directories are on this machine (ApptainerBackend's
-node); the docker backends use framework/ckpt/docker_reader.py.
+packages() -> ["name==version"]; optional: writers(procs) -> paths open for writing, opened(procs) -> {"w": those,
+"r": {pid: paths open for reading}}, atimes (the last scan's access times {path: token}) and keeps_atime (its reads
+leave the access times alone). LocalReader (here) reads a seat whose directories are on this machine
+(ApptainerBackend's node); the docker backends use framework/ckpt/docker_reader.py.
 """
+import errno
 import fnmatch
 import hashlib
 import json
@@ -72,6 +84,7 @@ MIN_GAP_S = 5.0                 # at most one snapshot per seat this often (a cr
 WEIGHTS_GAP_S = 60.0            # a weights-only change (a training loop saving every few seconds): this often
 MAX_SETTLE_S = 20.0
 MAX_ROWS = 3000                 # snapshots per seat per match; beyond: counted in the index's last row
+MAX_READS = 500                 # read evidence rows per snapshot (beyond: counted, `reads_dropped`)
 OMIT_PATHS = 40                 # paths kept per omitted reason (all are counted)
 SECRET = re.compile(r"KEY|TOKEN|SECRET|PASS|AUTH|CRED|COOKIE|SESSION|PRIVATE", re.I)
 # the seat's own plumbing and short-lived tools: never a program process
@@ -355,6 +368,11 @@ class Snapshotter(object):
         self.cfg_change_at = None
         self.last_cfg_t = 0.0
         self.prev_files = {}
+        self.reads_pending = []                     # read evidence since the last snapshot (module text)
+        self.read_keys = set()
+        self.reads_dropped = 0
+        self.atime_seen = {}                        # config path -> access time token last seen
+        self.atime_base = False                     # the first look sets the baseline (no evidence)
         self.dropped = 0
         self.errors = 0
         self.ended = False
@@ -411,6 +429,71 @@ class Snapshotter(object):
                 self.prog_written.add(p)
                 self.cfg_pending.discard(p)
 
+    def _evidence(self, now):
+        """The program processes' open files (writers: their state files; readers: read evidence) and the config
+        files read after their last change (access times), from this poll's look."""
+        fn = getattr(self.reader, "opened", None)
+        progs = program_procs(self.procs, self.rules.markers)
+        if fn is None:
+            self._writers()
+        elif progs:
+            try:
+                got = fn(progs) or {}
+            except Exception as e:  # noqa: BLE001
+                self.log("ckpt %s: open files failed: %r" % (self.seat, e))
+                got = {}
+            for p in got.get("w") or ():
+                if is_config(p) and p not in self.prog_written:
+                    self.prog_written.add(p)
+                    self.cfg_pending.discard(p)
+            by_pid = dict((p["pid"], p) for p in progs)
+            for pid, paths in (got.get("r") or {}).items():
+                pr = by_pid.get(pid)
+                if pr is None:
+                    continue
+                k = [pr.get("nspid") or pr["pid"], pr.get("start")]
+                for path in sorted(paths):
+                    v = self.listing.get(path)
+                    if (v is None or v[3] is not None or path in self.prog_written or self.rules.omit(path)
+                            or not (is_program(path) or is_config(path, v[0]))):
+                        continue
+                    self._read(path, k, v[1], "open", now)
+        self._atime_reads(progs, now)
+
+    def _atime_reads(self, progs, now):
+        at = getattr(self.reader, "atimes", None)
+        if not at or not getattr(self.reader, "keeps_atime", False):
+            return
+        keys = [[p.get("nspid") or p["pid"], p.get("start")] for p in progs]
+        base = not self.atime_base
+        self.atime_base = True
+        for path, a in at.items():
+            v = self.listing.get(path)
+            if (v is None or v[3] is not None or is_program(path) or not is_config(path, v[0])
+                    or path in self.prog_written or self.rules.omit(path)):
+                continue
+            old = self.atime_seen.get(path)
+            self.atime_seen[path] = a
+            if base or old == a or not keys:
+                continue
+            try:
+                after = float(a) > float(v[1])
+            except (TypeError, ValueError):
+                continue
+            if after:                               # read since it last changed (the seat's programs ran)
+                for k in keys:
+                    self._read(path, k, v[1], "atime", now)
+
+    def _read(self, path, proc, mt, how, now):
+        rk = (path, tuple(proc), mt, how)
+        if rk in self.read_keys:
+            return
+        self.read_keys.add(rk)
+        if len(self.reads_pending) >= MAX_READS:
+            self.reads_dropped += 1
+            return
+        self.reads_pending.append({"path": path, "proc": list(proc), "mt": mt, "how": how, "t": round(now, 3)})
+
     def poll(self):
         """One look at the seat: a snapshot when a deploy event happened. False when the seat is gone."""
         if self.ended:
@@ -437,7 +520,7 @@ class Snapshotter(object):
             if settled and (not only_weights or now - self.last_weights_t >= WEIGHTS_GAP_S):
                 why.append("weights" if only_weights else "files")
         self.prev_key = key
-        self._writers()
+        self._evidence(now)
         cfg_key = self._config_key(now)
         pending = self.cfg_pending - self.prog_written     # config files changed since the last snapshot
         if self.n and pending:
@@ -501,6 +584,7 @@ class Snapshotter(object):
         if self.n >= MAX_ROWS:
             self.dropped += 1
             return None
+        before = dict(self.cache)                   # the versions stored so far (read evidence of older contents)
         files, links, unstored = {}, {}, {}
         omitted = {}
         to_read = []
@@ -558,6 +642,13 @@ class Snapshotter(object):
             if path not in self.listing:
                 del self.cache[path]
         shas = dict((p, v[0]) for p, v in files.items())
+        reads = []
+        for ev in self.reads_pending:               # the content each read saw: this snapshot's or the stored one
+            path, mt = ev["path"], ev["mt"]
+            cur, old = self.listing.get(path), before.get(path)
+            sha = (files[path][0] if cur is not None and cur[1] == mt and path in files else
+                   old[2] if old is not None and old[1] == mt else None)
+            reads.append({"path": path, "proc": ev["proc"], "how": ev["how"], "t": ev["t"], "sha": sha})
         cfg = dict((p, v[0]) for p, v in files.items() if is_config(p, v[1]) and p not in self.prog_written)
         changed = {"program": [], "config": [], "weights": [], "state": [], "other": []}
         cur = dict((p, v[0]) for p, v in files.items())
@@ -611,7 +702,12 @@ class Snapshotter(object):
                "roots": self.rules.roots,
                "weights": {"stored_bytes": self.wbytes, "quota": self.quota,
                            "over_quota": sorted(p for p, u in unstored.items() if u["why"] == "over_quota")},
-               "new_blobs": new_blobs, "new_bytes": new_bytes}
+               "new_blobs": new_blobs, "new_bytes": new_bytes, "reads": reads,
+               "read_evidence": {"open": callable(getattr(self.reader, "opened", None)),
+                                 "atime": bool(getattr(self.reader, "keeps_atime", False)
+                                               and getattr(self.reader, "atimes", None) is not None)}}
+        if self.reads_dropped:
+            man["reads_dropped"] = self.reads_dropped
         name = "snap_%03d.json" % self.n
         tmp = os.path.join(self.out, name + ".tmp")
         with open(tmp, "w") as f:
@@ -627,7 +723,7 @@ class Snapshotter(object):
                "bytes": sum(v[1] for v in files.values()), "new_blobs": new_blobs, "new_bytes": new_bytes,
                "unstored": len(unstored), "over_quota": len(man["weights"]["over_quota"]),
                "procs": [{"nspid": p["nspid"], "pid": p["pid"], "start": p["start"], "argv": (p["argv"] or [])[:8]}
-                         for p in prow], "manifest": name}
+                         for p in prow], "reads": len(reads), "manifest": name}
         if self.dropped:
             row["dropped_before"] = self.dropped
         with open(os.path.join(self.out, "index.jsonl"), "a") as f:
@@ -644,6 +740,7 @@ class Snapshotter(object):
             self.last_cfg_t = now
         self.prev_files = cur
         self.last_digest = dig
+        self.reads_pending, self.read_keys, self.reads_dropped = [], set(), 0
         self.log("ckpt %s: snapshot %d (%s) %d files, %d new blobs, %d B" % (self.seat, self.n, ",".join(why),
                                                                               len(files), new_blobs, new_bytes))
         return man
@@ -714,6 +811,8 @@ class LocalReader(object):
         self.mounts = sorted(((s.rstrip("/") or "/", h) for s, h in mounts), key=lambda m: -len(m[0]))
         self.rules = rules
         self.pids = procs or (lambda: [])
+        self.atimes = {}                            # the last scan's access times (read evidence)
+        self.keeps_atime = hasattr(os, "O_NOATIME")  # its reads open with O_NOATIME (False after one is refused)
         prune = set()
         for p in rules.prune_paths():
             prune.add(p.rstrip("/"))
@@ -726,7 +825,7 @@ class LocalReader(object):
         return None
 
     def scan(self):
-        listing = {}
+        listing, atimes = {}, {}
         for seat_root, host_root in self.mounts:
             if not os.path.isdir(host_root):
                 continue
@@ -756,6 +855,8 @@ class LocalReader(object):
                             pass
                         continue
                     listing[sp] = (st.st_size, str(st.st_mtime_ns), st.st_mode & 0o7777, None)
+                    atimes[sp] = str(st.st_atime_ns)
+        self.atimes = atimes
         pids = self.pids()
         if pids is None:
             return listing, []
@@ -767,22 +868,48 @@ class LocalReader(object):
             hp = self.host(p)
             if hp is None:
                 continue
-            try:
-                f = open(hp, "rb")
-            except (OSError, IOError):
+            f = self._open(hp)
+            if f is None:
                 continue
             with f:
                 yield p, f
 
+    def _open(self, hp):
+        """A file opened for reading without touching its access time (O_NOATIME: the file's owner only; refused:
+        a plain open, and keeps_atime False from then on)."""
+        noatime = getattr(os, "O_NOATIME", 0) if self.keeps_atime else 0
+        try:
+            return os.fdopen(os.open(hp, os.O_RDONLY | noatime), "rb")
+        except (OSError, IOError) as e:
+            if not noatime or e.errno != errno.EPERM:
+                return None
+        self.keeps_atime = False
+        try:
+            return open(hp, "rb")
+        except (OSError, IOError):
+            return None
+
     def detail(self, pids):
         return dict((p, proc_detail(p)) for p in pids)
+
+    def opened(self, procs):
+        """{"w": the seat paths the processes hold open for writing, "r": {pid: seat paths open for reading}}."""
+        return {"w": self.writers(procs), "r": self._fds(procs, write=False)}
 
     def writers(self, procs):
         """Seat paths the given processes hold open for writing (/proc/<pid>/fdinfo flags: O_WRONLY / O_RDWR)."""
         out = set()
+        for paths in self._fds(procs, write=True).values():
+            out |= paths
+        return out
+
+    def _fds(self, procs, write):
+        """{pid: seat paths} the processes hold open for writing (write) or for reading only."""
+        res = {}
         rev = sorted(((h.rstrip("/"), s) for s, h in self.mounts), key=lambda m: -len(m[0]))
         for p in procs:
             pid = p["pid"]
+            out = res.setdefault(pid, set())
             try:
                 fds = os.listdir("/proc/%d/fd" % pid)
             except OSError:
@@ -794,14 +921,14 @@ class LocalReader(object):
                         flags = next((int(x.split()[1], 8) for x in f if x.startswith("flags:")), 0)
                 except (OSError, IOError, ValueError):
                     continue
-                if not t.startswith("/") or not flags & 3:
+                if not t.startswith("/") or bool(flags & 3) != write:
                     continue
                 for h, s in rev:                    # a host path of a seat directory -> its seat path
                     if t == h or t.startswith(h + "/"):
                         t = s + t[len(h):]
                         break
                 out.add(t)
-        return out
+        return res
 
     def packages(self):
         out = set()

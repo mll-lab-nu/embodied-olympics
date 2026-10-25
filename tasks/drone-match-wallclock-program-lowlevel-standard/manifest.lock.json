@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2d5ea8e77b78bac4c63480adeff8d630a17d59411b457f80732944637384a137",
+   "digest": "sha256:6c271040b3e9f0ab6263007bab39447d6c08d25a58779d6571429f2aa3664340",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.7"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:90e88e15c9c5189fae93b3027dada69366bcc622e0d6daa63cdd123bb208744c",
+   "digest": "sha256:afd90cb3b2b96c45ef9f9694c7f50177ecd68b4cf3a0b7b608e19a4825f973e8",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:195a80a775796f46e4910f50e357f5ae3e8609bf9af62264e1c5adfe5c7e8cfa",
+   "digest": "sha256:6d5c4fb196fc0140ccb8e2582349f72ce2bf0652c3e225d74165ac28bc98549d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.7"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2aa4b8c61a27c5fdb06a63ff272cdf2024c2c37d5ee9bc8f3346d1c697be5b95",
+   "digest": "sha256:d14faf8e5eb371beda58a97539d316ad082cccae2ae877519367b90c3a181a3a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:715f3985bc333f30aacccd6bdb1b87c030611a7b50034b9fb2179250a8e338be",
+  "digest": "sha256:c42c3e9ff2ad80dcf026a7ffe18e806418b5912f698e799685a7c93cb98f6c98",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.7",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:3e488fc2a7346b53f60a2c5cda6eb1634692c5407712d1cac2f73f03c3d3ac12",
+  "digest": "sha256:0625183a7436ec272549a2cd29deb148d30133c915c0bc7910abec51cbaa3842",
   "path": "taskspec.json"
  }
 }
