@@ -1404,6 +1404,40 @@ def test_camera_peer_levels_see_only_what_cameras_see():
     assert np.allclose(ahead["ball"], again["ball"])
 
 
+def test_rl_kick_switch():
+    """screening switch SOCCER_KICK_RL (default off): the learned in-walk kick (rl_kick.py) keeps the step kick's rules:
+    a ball outside the capture zone is never kicked (called off, kick_cancelled); a ball on the walking line is kicked
+    within 1.6 s without a fall; the same seed replays to the same state; the policy is small (numpy weights < 2 MB)."""
+    import rl_kick as RLK
+    for v in os.listdir(RLK.DIR):
+        assert os.path.getsize(os.path.join(RLK.DIR, v, "kick.npz")) < 2 * 2 ** 20
+    old = S.KICK_RL
+    S.KICK_RL = "v1"
+    try:
+        w = _alone(x=-2.0)
+        w.place_ball(-1.2, 1.0)                       # 1 m to the left of the walking line: out of the zone
+        mujoco.mj_forward(w.m, w.d)
+        w.command("A1", dict(type="kick", style="step", power=1.0, v=[0.3, 0.0, 0.0]))
+        assert getattr(w.prog["A1"]["kicker"], "learned", False)
+        run_steps(w, int(3.0 / S.CONTROL_DT))
+        assert w.stats["A1"]["kicks_cancelled"] == 1 and w.ball_contact["A1"] < 0
+        shas = []
+        for _ in range(2):
+            w = _alone(x=-2.0)
+            w.place_ball(-1.3, -0.16)                 # 0.7 m ahead on the right foot's line
+            mujoco.mj_forward(w.m, w.d)
+            k0 = w.k
+            w.command("A1", dict(type="kick", style="step", power=1.0, v=[0.3, 0.0, 0.0]))
+            run_steps(w, int(2.5 / S.CONTROL_DT))
+            assert w.ball_contact["A1"] > k0 and (w.ball_contact["A1"] - k0) * S.CONTROL_DT < 1.6
+            assert float(np.hypot(*(w.ball_xy() - np.array([-1.3, -0.16])))) > 1.0
+            assert w.fallen["A1"] is None and w.stats["A1"]["falls"] == 0
+            shas.append(w.state_sha())
+        assert shas[0] == shas[1]
+    finally:
+        S.KICK_RL = old
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

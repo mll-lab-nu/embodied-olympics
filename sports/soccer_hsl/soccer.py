@@ -177,6 +177,9 @@ SWING = dict(speed_min=0.8, speed_max=4.0,  # nominal peak foot speed of the swi
 # prototype in-walk kick (tactics study 10-24, screening only): SOCCER_KICK_PROTO = comma list of track, auto, quick
 # (step_kick.PARAMS track / auto_foot; quick: a shorter wind-up and retract)
 KICK_PROTO = {}
+# screening switch (RL kick study 10-25): SOCCER_KICK_RL=<version> plays every in-walk kick (style step) with the learned
+# kick of rl_kick.py (rl/kick/<version>/kick.npz) instead of step_kick.py; off (empty) by default
+KICK_RL = os.environ.get("SOCCER_KICK_RL", "")
 for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "").split(",")):
     KICK_PROTO.update({"track": dict(track=True), "auto": dict(auto_foot=True),
                        "quick": dict(n_wind=5, n_retract=6)}[_f])
@@ -1040,8 +1043,15 @@ class World:
                 v = list(cur["v"])
             else:
                 v = list(STEP["v_default"])
-            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot,
-                              params=KICK_PROTO or None)
+            if KICK_RL:                         # screening: the learned in-walk kick (rl_kick.py)
+                import rl_kick as RLK
+                aim = float(np.clip(cmd.get("aim", 0.0), -STEP["aim_max"], STEP["aim_max"])) \
+                    if cmd.get("foot") is None else aim
+                kk = RLK.RLKick(self.m, self.rob[name], self.pol, self._foot_geoms(name), p, aim_rel=aim,
+                                foot=cmd.get("foot"), version=KICK_RL)
+            else:
+                kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot,
+                                  params=KICK_PROTO or None)
             self.prog[name] = dict(type="kick", style="step", power=p, aim=aim, foot=foot, k0=self.k, kicker=kk, v=v)
             self.stats[name]["kicks"] += 1
         elif t == "kick":
@@ -1137,6 +1147,8 @@ class World:
             if p.get("recover_k") is not None:               # kick), then steps to a stop
                 return (0.0, 0.0, 0.0)
             kk = p["kicker"]
+            if getattr(kk, "learned", False):                # screening: the learned kick gives the walking command
+                return kk.approach_cmd(self.d, self.ball_pos(), p["v"], self.ball_v())
             if kk.P.get("track") and kk.phase_name == "approach":   # prototype: the kick steers its approach
                 return kk.approach_cmd(self.d, self.ball_pos(), p["v"])
             return p["v"]
@@ -1188,10 +1200,22 @@ class World:
         if kk.cancelled:
             self.stats[name]["kicks_cancelled"] += 1
             self.event("kick_cancelled", robot=name, why=kk.why)
-            self.prog[name] = dict(type="stand")
-            return
-        self.pol.gait[self.rob[name].idx] = kk.gait_release()
+            if not getattr(kk, "recover_on_cancel", False):
+                self.prog[name] = dict(type="stand")
+                return
+        g = kk.gait_release()
+        if g is not None:                               # (the learned kick keeps the policy's own clock)
+            self.pol.gait[self.rob[name].idx] = g
         p["recover_k"] = self.k + int(round(STEP["recover_s"] / CONTROL_DT))
+
+    def _foot_geoms(self, name):
+        """the robot's two foot collision geoms (left, right): the learned kick's strike check"""
+        m, p = self.m, name + ":"
+        out = []
+        for side in ("left", "right"):
+            b = m.body(p + side + "_foot_link").id
+            out.append(next(g for g in range(m.ngeom) if m.geom_bodyid[g] == b and m.geom_contype[g]))
+        return tuple(out)
 
     def _abort_kick(self, name):
         """A robot that falls during a kick: the kick ends (the robot lies still until it is stood up)."""
