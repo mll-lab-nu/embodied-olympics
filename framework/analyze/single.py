@@ -698,6 +698,7 @@ def _platform(d: RunData, clock: _Clock) -> dict:
                                                         a.get("valid") is False),
             "integrity": readings, "late_acts": integ.get("late_acts"),
             "late_observations": integ.get("late_observations"), "model_api": api, "harness_exits": exits,
+            "crash_artifacts": [{k: c.get(k) for k in ("seat", "path", "bytes", "kind")} for c in d.crashes],
             "paused_in_reviews_s": _r(clock.paused_s()),
             "match_wall_s": _r((clock.end - clock.start) if clock.end and clock.start else None)}
 
