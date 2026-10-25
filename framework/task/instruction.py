@@ -31,7 +31,8 @@ SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapsh
 # A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
 # when it exits (one widely used harness SIGKILLs them all); a process in a session of its own is out of its reach.
 # Shell only: setsid and nohup are in every seat image (Debian / Ubuntu bases); tested against such a harness in
-# framework/backends/tests/test_harness_exit.py.
+# framework/backends/tests/test_harness_exit.py. `game program start | restart` (core/game.py, core 0.4.8) does the same and
+# also replaces a program safely (its process group only, never the caller's shell; core/tests/test_program_cmd.py).
 DETACH = "setsid nohup {command} > {log} 2>&1 < /dev/null &"
 
 
@@ -193,7 +194,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     end = (f"- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may "
            "resign with `game resign` (your side loses).")
     stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
-            "keeps playing after your session ends when you start it in a session of its own: "
+            "keeps playing after your session ends when you start it in a session of its own: `game program start "
+            "\"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program restart "
+            "\"NEW_COMMAND\"` replaces it: it stops the running program's process group, never your own shell, and "
+            "starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several "
+            "apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end "
+            "your session. By hand, the same start is "
             f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
             "holds (a command it is still running, or one put in the background with `&` alone) can end with it. "
             "The platform saves each program you deploy (its files, weights and command line) and may rerun it "

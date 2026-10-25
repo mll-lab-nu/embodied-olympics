@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6176ee4fab7526273bf605646d5f08b0826207afc6b24cbc1e858abbc0715e40",
+   "digest": "sha256:432fe6b294da2e6fa67258559069858f1b9e00af824150a0752067a7e4330571",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.7"
+   "ref": "eo-host@0.4.8"
   },
   "judge": {
-   "digest": "sha256:77e921bb85d760895e0a329231b8ac16b59144d404691e19459b8c08aa3425cb",
+   "digest": "sha256:55f40cfe661e37f31d94a080418ff06c80d627664a070d45ec99efc143974f9e",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:dfcec7f5c25cd960cb7f11a1770f6fc38931aa427e8df0863f4c75f437b44e1f",
+   "digest": "sha256:f804c3fb17c03e2875d7477e5ca31ba12156a34862be6283688f571449c75db7",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.7"
+   "ref": "renderers@0.4.8"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e9d9087d27712670dac5d9eb7ced348714fb13557099db14dc2ffa3c060bd05f",
+   "digest": "sha256:5c20fa1ee2ea46fc25de6c0fb94afc70c412d26a35ed3cdf22f12df67d11fd99",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6af41cf36718beba494e51380a2e013840ce850c541d8b8d070cfaf7955f8482",
+  "digest": "sha256:3084b131a1cbba85bb724aefd5e53cb56f863d74d8299817dea55ef6d608e1d5",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.7",
+  "core": "0.4.8",
   "gaps": [
    {
     "path": "slots.first.meaning",
