@@ -94,6 +94,7 @@
    "sports/soccer_hsl/plugin.py",
    "sports/soccer_hsl/rl/kick/v1/kick.npz",
    "sports/soccer_hsl/rl/kick/v1p/kick.npz",
+   "sports/soccer_hsl/rl/kick/v2/kick.npz",
    "sports/soccer_hsl/rl_kick.py",
    "sports/soccer_hsl/seat/lib/t1_sim.py",
    "sports/soccer_hsl/seat/lib/t1_walk.py",

@@ -59,15 +59,16 @@ from bodies import servo as SV  # noqa: E402
 import tomllib  # noqa: E402
 
 T1 = tomllib.loads(open(os.path.join(os.path.dirname(SV.__file__), "booster_t1", "body.toml"), "rb").read().decode())
-# screening switch (tactics study 10-24, coordinator: reader doc ceilgpu D1): SOCCER_T1_TORQUE=published gives the leg
-# motors the torques of Booster's newer published files (booster_assets T1_23dof / booster_train: hip pitch E8112
-# 98.8, hip roll / yaw E6408 68, knee E8116 130.5, the parallel ankle as series joints 73.1 / 17.2 N m; HSL 2026 team
-# specs agree) instead of booster_gym's URDF (45 / 30 / 30 / 60 / 24 / 15); speeds and curve shape unchanged
-if os.environ.get("SOCCER_T1_TORQUE") == "published":
-    _PUB = dict(hip_pitch=98.8, hip_roll=68.0, hip_yaw=68.0, knee=130.5, ankle_pitch=73.1, ankle_roll=17.2)
-    for _k, _v in _PUB.items():
-        T1["motors"][T1["motors"]["assign"][_k]].update(Y1=_v, Y2=_v)
-    T1["limits"]["leg"]["torque_nm"] = [_PUB[k] for k in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")]
+# soccer-rc-7 (world soccer-rc-6, Chi 2026-10-25): the T1's leg torques are Booster's newer published ones (body.toml
+# [limits.leg_published] / [motors_published]: booster_assets T1_23dof + booster_train: hip pitch E8112 98.8, hip roll /
+# yaw E6408 68, knee E8116 130.5, the parallel ankle as series joints 73.1 / 17.2 N m; HSL 2026 team specs agree)
+# instead of booster_gym's URDF (45 / 30 / 30 / 60 / 24 / 15, up to soccer-rc-6a); speeds and the curve's shape (an
+# estimate) unchanged. SOCCER_T1_TORQUE=booster_gym gives the older table (screening comparisons only).
+T1_TORQUE = os.environ.get("SOCCER_T1_TORQUE", "published")
+if T1_TORQUE == "published":
+    T1["limits"]["leg"]["torque_nm"] = list(T1["limits"]["leg_published"]["torque_nm"])
+    for _k, _v in T1["motors_published"].items():
+        T1["motors"][_k].update(_v)
 LEG_KEYS = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"] * 2   # JOINT_NAMES' motors
 MODELS_DIR = os.environ.get("RCB_SOCCER_MODELS", os.path.join(HERE, "models"))
 PHYS_DT, SUB = 0.002, 10
@@ -76,7 +77,8 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-5"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-6"                    # soccer-rc-6 (Chi 2026-10-25): the learned in-walk kick by default (KICK_RL),
+                                            # the T1's published leg torques (T1_TORQUE); RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
@@ -174,15 +176,21 @@ SWING = dict(speed_min=0.8, speed_max=4.0,  # nominal peak foot speed of the swi
              ready_v=0.06, ready_w=9.0, ready_max_s=1.0,   # the kick starts when the robot has stopped and the
              ball_still_v=0.15, cancel_late=True,          # ball rolls slower than 0.15 m/s; else called off at 1 s
              recover_s=0.6)                 # after the hand-back the policy steps in place this long
-# prototype in-walk kick (tactics study 10-24, screening only): SOCCER_KICK_PROTO = comma list of track, auto, quick
-# (step_kick.PARAMS track / auto_foot; quick: a shorter wind-up and retract)
+# the in-walk kick (style "step"). soccer-rc-7 (Chi 2026-10-25): the learned kick of rl_kick.py (rl/kick/<version>/
+# kick.npz; review doc rlkick) plays it by default: inside the capture zone (the ball at most 1 m ahead, 0.35 m off the
+# kicking foot's line) it steers the approach and strikes; outside it the robot walks on as commanded and the kick is
+# called off. SOCCER_KICK_RL=<version> picks the weights (v2: the published torques, the default; v1: trained on
+# booster_gym's torques, a comparison), SOCCER_KICK_RL=off the scripted kick of step_kick.py, which then steers its
+# approach and kicks with either foot (the tactics study's prototype, SOCCER_KICK_PROTO=track,auto, the default
+# fallback; SOCCER_KICK_PROTO=off the soccer-rc-6a kick)
+KICK_RL = os.environ.get("SOCCER_KICK_RL", "v2")
+KICK_RL = "" if KICK_RL == "off" else KICK_RL
 KICK_PROTO = {}
-# screening switch (RL kick study 10-25): SOCCER_KICK_RL=<version> plays every in-walk kick (style step) with the learned
-# kick of rl_kick.py (rl/kick/<version>/kick.npz) instead of step_kick.py; off (empty) by default
-KICK_RL = os.environ.get("SOCCER_KICK_RL", "")
-for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "").split(",")):
+for _f in filter(None, os.environ.get("SOCCER_KICK_PROTO", "track,auto").replace("off", "").split(",")):
     KICK_PROTO.update({"track": dict(track=True), "auto": dict(auto_foot=True),
                        "quick": dict(n_wind=5, n_retract=6)}[_f])
+if KICK_PROTO.get("track") and T1_TORQUE == "published":   # the fallback on the published torques: aimed kicks (aim
+    KICK_PROTO["vel_frac"] = 0.7                             # -0.6) reached 1.03 x the URDF speed at 0.8 (rlkick)
 if os.environ.get("SOCCER_KICK_PARAMS"):                 # screening sweeps: step_kick.PARAMS overrides (JSON)
     KICK_PROTO.update(json.loads(os.environ["SOCCER_KICK_PARAMS"]))
 # the in-walk kick (style "step", step_kick.py; soccer-2v2-8): aim limits as the swing kick's; the walking command
@@ -196,6 +204,25 @@ STEP_DOC = ("approach: the walking policy walks on with the command's v until th
             "and balance); swing through the ball (about 0.1-0.2 s); the foot back to a short step (0.08 s); the policy "
             "puts it down and steps to a stop (0.6 s); the kicking leg's joints stay within their speed limits; contact "
             "typically 0.5-1.5 s after the command")
+STEP_DOC_PROTO = ("approach: the walking policy walks on with the command's v; once the ball is inside the kick's capture "
+                  "zone (at most 1 m ahead of the trunk, at most 0.35 m off a kicking foot's line) the kick steers the "
+                  "walk onto it (sideways onto the foot's line, slower in the last half metre) and the first lift-off of "
+                  "either foot that finds the ball in reach (0.16-0.40 m ahead of the support foot, 0.08 m of the foot's "
+                  "line) swings through it; a ball outside the zone is not chased; at most 2 s, else kick_cancelled; "
+                  "the policy then steps to a stop (0.6 s)")
+STEP_DOC_RL = ("the robot walks on with the command's v until the ball is inside the kick's capture zone: its centre at "
+               "most 1 m ahead of the trunk and at most 0.35 m off the kicking foot's line (about 0.16 m right of the "
+               "trunk for the right foot, mirrored for the left; foot = the preferred foot, either may strike); there "
+               "the skill aligns itself and kicks (a learned in-walk kick on top of the walking policy: it steers the "
+               "walk and moves the legs within the motors' limits); contact typically 0.8-1.5 s after the command, the "
+               "ball off at about 1.5 + 4 power m/s (about 5 m/s at power 1); 0.4 s after the strike the walking "
+               "policy, still corrected by the kick, steps to a stop (0.6 s). "
+               "A ball outside the zone is not chased: walk there yourself; no ball in the zone within 2 s, or no "
+               "strike within 2 s once it is: kick_cancelled")
+if KICK_RL:
+    STEP_DOC = STEP_DOC_RL
+elif KICK_PROTO.get("track"):
+    STEP_DOC = STEP_DOC_PROTO
 SWING_ZONE = dict(ahead=(0.26, 0.38), right=(0.02, 0.10))   # where the ball should lie for a swing (robot frame)
 SWING_NOMINAL_S = 0.01 * sum(v for k, v in SK.PARAMS.items() if k.startswith("n_")) + 0.2   # + the swing
 # where the ball's centre should lie (robot frame: ahead, left) for a swing at a given aim (step-2 drill, right foot;
@@ -472,7 +499,7 @@ class World:
                                    np.concatenate([r.tau for r in rs]), PHYS_DT,
                                    **SV.motor_model(T1, LEG_KEYS * len(rs),
                                                     groups=[np.arange(12) + 12 * i for i in range(len(rs))]))
-        if os.environ.get("SOCCER_T1_TORQUE") == "published":   # the model's actuator ranges carry the old torques
+        if T1_TORQUE == "published":                       # the model's actuator ranges carry the old torques
             for r in rs:
                 m.actuator_ctrlrange[r.act, 0], m.actuator_ctrlrange[r.act, 1] = -r.tau, r.tau
         self.cmd_lim = {r: SV.WalkCommand(T1["limits"]["walk"], CONTROL_DT) for r in ROBOTS}
@@ -1044,7 +1071,7 @@ class World:
                 v = list(cur["v"])
             else:
                 v = list(STEP["v_default"])
-            if KICK_RL:                         # screening: the learned in-walk kick (rl_kick.py)
+            if KICK_RL:                         # the learned in-walk kick (rl_kick.py; soccer-rc-7 default)
                 import rl_kick as RLK
                 aim = float(np.clip(cmd.get("aim", 0.0), -STEP["aim_max"], STEP["aim_max"])) \
                     if cmd.get("foot") is None else aim
@@ -1145,10 +1172,12 @@ class World:
         if p["type"] == "walk":
             return p["v"]
         if p["type"] == "kick" and p["style"] == "step":     # the in-walk kick: the policy walks on (and balances the
-            if p.get("recover_k") is not None:               # kick), then steps to a stop
-                return (0.0, 0.0, 0.0)
             kk = p["kicker"]
-            if getattr(kk, "learned", False):                # screening: the learned kick gives the walking command
+            if p.get("recover_k") is not None:               # kick), then steps to a stop
+                if getattr(kk, "learned", False):            # (the learned kick's residual through those steps)
+                    return kk.recover_cmd(self.d, self.ball_pos(), self.ball_v())
+                return (0.0, 0.0, 0.0)
+            if getattr(kk, "learned", False):                # the learned kick gives the walking command
                 return kk.approach_cmd(self.d, self.ball_pos(), p["v"], self.ball_v())
             if kk.P.get("track") and kk.phase_name == "approach":   # prototype: the kick steers its approach
                 return kk.approach_cmd(self.d, self.ball_pos(), p["v"])
@@ -1280,7 +1309,7 @@ class World:
         step = {}
         for i, r in enumerate(rs):
             p = self.prog[r.name]
-            if p["type"] == "kick" and p["style"] == "step" and not p["kicker"].done \
+            if p["type"] == "kick" and p["style"] == "step" and (not p["kicker"].done or getattr(p["kicker"], "recovering", False)) \
                     and self.fallen[r.name] is None and self.penalty[r.name] is None:
                 step[i] = p["kicker"]
         held = []
@@ -1318,7 +1347,7 @@ class World:
                     tg[i] = kk.step(d)
                     kp[i], kd[i], ff[i] = kk.kp, kk.kd, kk.ff
             for i, kk in step.items():                 # the in-walk kick: the kicking leg's targets while it swings
-                if s % 5 == 0 and not kk.done:
+                if s % 5 == 0 and (not kk.done or getattr(kk, "recovering", False)):
                     out = kk.step(d, float(pol.gait[i]), self.ball_pos(), tg_pol[i])
                     if out is not None:
                         tg[i] = out

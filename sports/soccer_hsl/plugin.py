@@ -83,9 +83,10 @@ SCHEMA = {
     "stand": {},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
-                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: the in-walk "
-                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s); push: the run "
-                              "speed 0.6 + 0.4 power m/s"},
+                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: " + (
+                              "the ball's speed (about 1.5 + 4 power m/s, about 5 m/s at power 1; the learned in-walk kick)" if S.KICK_RL
+                              else "the in-walk swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s)")
+                              + "; push: the run speed 0.6 + 0.4 power m/s"},
              "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
                      "doc": "swing and step: the kick's direction relative to the robot's heading (+ = to the left); "
@@ -109,10 +110,7 @@ SCHEMA = {
                        "doc": "swing: the right leg's swing kick from a standing stance (about 5 s, the ball hit after "
                               "about 2.5 s; the ball should lie in strike_zone.swing); push: the toe-poke run-up (walk "
                               "straight through the ball; strike_zone.push; about 2.6 s, slower balls, never falls); "
-                              "step: the in-walk kick (the robot walks on with v; the first swing of the kicking foot "
-                              "that can reach the ball kicks it: the ball 0.16-0.40 m ahead of the support foot on the "
-                              "kicking foot's line, strike_zone.step; contact about 0.5-1.5 s after the command; called "
-                              "off after %g s without such a step)" % S.STK.PARAMS["approach_max_s"]}},
+                              "step: the in-walk kick (" + S.STEP_DOC + ")"}},
 }
 
 
@@ -859,7 +857,13 @@ class Soccer:
                                                "off_kicking_foot_line_max": S.STK.PARAMS["side_max"],
                                                "kicking_foot_line_right_of_trunk": S.STEP["line_m"],
                                                "note": "checked at each lift-off of the kicking foot while the robot "
-                                                       "walks on"},
+                                                       "walks on",
+                                               **({"capture_zone": {"ahead_of_trunk_max_m": 1.0,
+                                                                    "off_kicking_foot_line_max_m": 0.35,
+                                                                    "note": "the in-walk kick aligns itself and kicks a "
+                                                                            "ball inside this zone; outside it the "
+                                                                            "robot walks on as commanded (walk there "
+                                                                            "yourself)"}} if (S.KICK_RL or S.KICK_PROTO.get("track")) else {})},
                                       "swing_by_aim": {"right_foot": [{"aim": a, "ahead": x, "left": y}
                                                                       for a, x, y in S.SWING_ZONE_AIM],
                                                        "left_foot": "mirrored: aim -> -aim, left -> -left"},
@@ -875,7 +879,8 @@ class Soccer:
                                                    "update": "the same kick (foot, aim) again before the swing: new "
                                                              "t and (x, y), no new preparation",
                                                    "late": "event kick_late (own robots) and command.late_s"}},
-                               "step": {"foot": "right (default) or left",
+                               "step": {"foot": ("the preferred foot (either may strike)" if S.KICK_RL
+                                                 else "right (default) or left"),
                                         "power_to_foot_speed_mps": "%g + %g power" % (
                                             S.STK.PARAMS["speed_min"], S.STK.PARAMS["speed_max"] - S.STK.PARAMS["speed_min"]),
                                         "aim_max_rad": S.STEP["aim_max"], "aim_across_max_rad": S.STEP["aim_in_max"],
