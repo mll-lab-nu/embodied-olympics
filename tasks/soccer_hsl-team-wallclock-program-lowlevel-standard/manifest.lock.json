@@ -48,7 +48,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-7+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:f8dded5bf4feb4ca5854034f84faaf376bfd05ac95836cbc66ed70c0871749fb",
+   "digest": "sha256:9bdeaf466cbd1c76dc7388c23a30f7395bb0ad330125f08274ed9b834df03705",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-7+core-0.2"
   }
@@ -105,7 +105,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c6cfa751296ca816ac0ac32fe89f8e3e5d01ee2561702ac04f4ac36f3bb90b54",
+   "source": "sha256:268959b9b28950caf94e1a03ed1de6cc32eedc2e191032692d22b6c911174407",
    "stale": null
   },
   "resolver": "framework.task.lock",

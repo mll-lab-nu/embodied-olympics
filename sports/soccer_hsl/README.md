@@ -55,7 +55,7 @@ World soccer-rc-6 (review doc `rlkick`):
     residual still drives the legs through those steps.
   - Trained with PPO on the joint level's GPU world (`tools/pilots/soccer_joint/train_mjlab`, mjlab / MuJoCo Warp)
     with the released walking policy running there too. A joint over its URDF speed at any physics step of the kick
-    or of the 1 s after it ends the training episode as a failure. The last stage adds the match's disturbances
+    or of the 1 s after it ends the training episode as a failure. The last stages add the match's disturbances
     (pushes on the trunk, the player's next command cutting the kick short); the script is
     `tools/pilots/soccer_joint/train_mjlab/train_kick.py`.
 - `SOCCER_KICK_RL=off` gives the scripted kick of `step_kick.py` as the fallback, with the tactics study's
@@ -72,10 +72,10 @@ World soccer-rc-6 (review doc `rlkick`):
 - Exploit E35 (`test_exploit_rl_kick_joint_speeds_within_limits`) scans every physics step of learned kicks from
   standing and walking, balls on and off the line and rolling, straight and aimed, either foot.
 
-Drill (60 trials, published torques, every 2 ms): v2 kicks 59 / 60 out, 0 falls, 1.16 s to contact, 5.1 m/s, 0.3 deg,
+Drill (60 trials, published torques, every 2 ms): v2 kicks 58 / 60 out, 0 falls, 1.20 s to contact, 4.6 m/s, 0.8 deg,
 no joint over the URDF speed from the command to 1 s after the hand-back (scripted 35 / 60 trials over, the fallback
 44 / 60, from the walking policy's approach and stopping steps). Matches against L1-L3: the reference's call-off rate
-13-14 % (fallback 20-22 %, main's kick 49-51 %), but 1.1-2.7 more falls a match than with the fallback. Numbers and
+16-18 % (fallback 20-22 %, main's kick 49-51 %), falls 3.3 / 3.4 / 2.9 a match (fallback 2.5 / 3.4 / 2.5). Numbers and
 the comparisons: docs/screening/soccer_hsl.md, soccer-rc-7.
 
 ## Engineer track (joint level, 2026-10-21)
