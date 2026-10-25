@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:ab011e9c7a66697933cda22e2e2fdcad2506fceb21b7d8f366b6f7a7c892b3c7",
+   "digest": "sha256:1673488a52e95ac364039fcdbadd997402a9ef079411c07d80744fad92bc8f9c",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7040bc382a65b4dc0d7d21a189057ebdd2a80dc0a2871f34b2d357054ddc3880",
+   "digest": "sha256:642c048b7d50a738c56265e2fd3df3b34f4e292ba6337eb150d229942225006c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-6+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ba6e394787465bed0962e2abd68735c54498dc35b3aa4fa41532f122fe10d8ee",
+   "digest": "sha256:7d442334e7d75216ee3cfabc888b539d85cce7abb2d18722795a74ecff398914",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1eb9e0b04b57dafcfa12a7b6a205db684bfc176161817cc5477b3467a4e714b7",
+   "digest": "sha256:c11cd782bf96de47e33f555d763016251fa6293f5a0f782768afb5f0a675a98e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6+core-0.2"
   }
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:4275fe648d19cb794399072aac143ed7710bbddb45208cf86f54cfbee3a2ec85",
+   "source": "sha256:0cc03529ce12645602f303c18775855a3e4ce9814f364a546b19b8618ebc23e5",
    "stale": null
   },
   "resolver": "framework.task.lock",
