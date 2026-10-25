@@ -30,7 +30,7 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "minish", "builtin")   # minish: the minimal shell agent (FWTEST2 test branch)
+HARNESSES = ("claude-code", "codex", "minish", "stub", "builtin")   # stub: the re-wake test seat (stub_wake.py)   # minish: the minimal shell agent (FWTEST2 test branch)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
@@ -183,7 +183,7 @@ def think_model(p: dict) -> str:
     harness names on the wire (provider prefixes dropped), plus the Azure deployment when its name differs (the pinned
     route serves that deployment either way). Empty for a built-in player (no model). User decision 2026-10-08 (P21, point 2):
     every run script sets it for every model seat; the proxy's first-model lock is only the safety net."""
-    if p.get("harness") == "builtin":
+    if p.get("harness") in ("builtin", "stub"):      # no model (stub: the re-wake test seat, players/harnesses/stub_wake.py)
         return ""
     if not p.get("model") or p.get("model") == "*":
         raise ValueError(f"{p.get('id')}: no fixed model to lock (model {p.get('model')!r})")

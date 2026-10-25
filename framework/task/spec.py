@@ -303,7 +303,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                    **REVIEW_POLICY,
                    "why_max_chars": defaults.get("review.text_max_chars"),
                    "plan_max_chars": defaults.get("review.text_max_chars"),
-                   "diagnostics": list(defaults.get("review.diagnostics"))},
+                   "diagnostics": list(defaults.get("review.diagnostics")),
+                   "wake": wake_settings(realtime)},
         "integrity": {"tolerance": {**{k: defaults.get(f"integrity.{k}") for k in
                                        ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
                                         "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
@@ -374,6 +375,17 @@ def safe_action_of(d: dict, track: str) -> dict | None:
         raise ValueError(f"{d['sport']['name']}: [safe_action] needs on_silence in {SAFE_SILENCE}, on_exit in "
                          f"{SAFE_EXIT} and a text (track {track})")
     return out
+
+
+def wake_settings(realtime: bool) -> dict:
+    """review.wake: the re-wake of a seat whose harness has exited (decided 10-24; players/harnesses/wake.py, which the
+    backends pass these to as the adapter kwarg `wake`). Realtime only: a turn-based seat that leaves loses."""
+    if not realtime:
+        return {"on": []}
+    return {"on": list(defaults.get("review.wake_on")), "max_wakes": int(defaults.get("review.wake_max")),
+            "max_calls": int(defaults.get("review.wake_calls")),
+            "after_window_s": float(defaults.get("review.wake_after_window_s")),
+            "max_wall_s": float(defaults.get("review.wake_max_wall_s"))}
 
 
 def termination_bounds(d: dict, fmt: str) -> dict:

@@ -15,6 +15,9 @@ cores, its model seat) until the agent timeout. The world is read with `game sta
 RO_SEAT_POLL_S seconds (default 15): only the match state's own phase / done count (the reply's observation may hold
 sport fields of the same names); RO_SEAT_GRACE_S (default 60) is the grace period; a world that stays unreachable for
 RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HOLD_MAX_S (the backend's outer bound).
+Re-wake (wake.py, decided 10-24): an adapter that passes `rerun` (its harness again, on its own session, with a
+prompt) has an exited harness woken at each review window due from its seat and once at full time, event-driven (the
+seat's watch blocks on the world), within the wake settings (the adapter's `_wake`; off: the plain lifecycle).
 
 carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
@@ -31,6 +34,14 @@ import os
 import shlex
 import time
 from pathlib import Path
+
+try:
+    from . import wake as wake_mod
+except ImportError:                        # loaded outside the package (the tests load this file by path)
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("ro_wake", Path(__file__).with_name("wake.py"))
+    wake_mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(wake_mod)
 
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
@@ -114,6 +125,15 @@ async def wait_match_over(agent, environment) -> str:
         await asyncio.sleep(poll)
 
 
+async def _over_now(agent, environment) -> bool:
+    """Is the match already over (the harness stayed in session until full time)? An unreadable reply: no."""
+    try:
+        r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        return False
+    return match_over(str(getattr(r, "stdout", "") or ""))
+
+
 async def _note_exit(agent, environment, status: str) -> None:
     rec = {"at": time.time(), "status": status}
     log = getattr(agent, "logger", None)
@@ -121,7 +141,9 @@ async def _note_exit(agent, environment, status: str) -> None:
         log.info("harness exited (%s): the seat stays in the match until it is over", status)
     try:
         await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
-                                  + json.dumps(json.dumps(rec)) + " > /logs/agent/harness_exit.json", timeout_sec=60)
+                                  + json.dumps(json.dumps(rec)) + " > /logs/agent/harness_exit.json && printf '%s\\n' "
+                                  + shlex.quote(json.dumps(rec)) + " >> /logs/agent/harness_exits.jsonl",
+                                  timeout_sec=60)   # every exit (a re-woken harness exits more than once)
     except Exception:  # noqa: BLE001
         pass
 
@@ -150,11 +172,13 @@ async def _reclaim(agent, environment, task, why: str, grace: float) -> None:
         pass
 
 
-async def run_seat(agent, environment, harness) -> None:
-    """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above."""
+async def run_seat(agent, environment, harness, rerun=None) -> None:
+    """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above; `rerun` (optional): a
+    coroutine function of a prompt that runs the harness again on its own session (the re-wake, wake.py)."""
     if getattr(environment, "holds_seat", False):     # ComposeBackend holds the seat and reclaims it itself
-        return await harness_only(agent, environment, harness)
+        return await harness_only(agent, environment, harness, rerun)
     grace = _f("RO_SEAT_GRACE_S", 60)
+    start = time.monotonic()
     task = asyncio.ensure_future(harness)
     watch = asyncio.ensure_future(wait_match_over(agent, environment))
     try:
@@ -162,7 +186,19 @@ async def run_seat(agent, environment, harness) -> None:
         if task in done:
             exc = task.exception()
             await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__)
-            await watch                                  # the seat stays until the match is over
+            ws = wake_mod.settings(agent) if rerun is not None and exc is None else None
+            if ws is not None and await _over_now(agent, environment):
+                ws = None                                # it stayed until full time: never woken
+            hold_max = _f("RO_SEAT_HOLD_MAX_S", 0)
+            woke = None
+            if ws is not None:
+                watch.cancel()
+                woke = await wake_mod.after_exit(agent, environment, rerun, ws,
+                                                 deadline=start + hold_max if hold_max > 0 else None)
+            if woke != "over":
+                if watch.cancelled():
+                    watch = asyncio.ensure_future(wait_match_over(agent, environment))
+                await watch                              # the seat stays until the match is over
             await asyncio.sleep(grace)
         else:
             why = watch.result()
@@ -251,7 +287,7 @@ async def carry_in(agent, environment, spec: dict) -> bool:
     return True
 
 
-async def harness_only(agent, environment, harness) -> None:
+async def harness_only(agent, environment, harness, rerun=None) -> None:
     """run_seat on a backend that holds the seat itself (its environment says `holds_seat`: ComposeBackend's
     SeatEnvironment). The harness runs; its exit is noted as an event (/logs/agent/harness_exit.json, as above) and
     the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
@@ -263,3 +299,8 @@ async def harness_only(agent, environment, harness) -> None:
         await _note_exit(agent, environment, type(exc).__name__)
         raise
     await _note_exit(agent, environment, "ok")
+    ws = wake_mod.settings(agent) if rerun is not None else None
+    if ws is not None and await _over_now(agent, environment):
+        ws = None                         # the session stayed until full time: never woken (nor at full time)
+    if ws is not None:                    # the re-wake: the backend still holds the seat (and stops this driver at
+        await wake_mod.after_exit(agent, environment, rerun, ws)   # match end + grace)

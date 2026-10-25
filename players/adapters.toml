@@ -64,6 +64,15 @@ snapshot_exclude = []                   # nothing to exclude: it keeps no creden
 snapshot_skip = ["$HOME/.npm", "$HOME/.cache/pip"]
 credentials = "none"                    # says so (framework/run/tests/test_run.py accepts an empty exclude list then)
 
+[stub]                                  # the re-wake's platform test seat (players/harnesses/stub_wake.py): no model
+shell_markers = ["eo-stub"]             # its in-seat program runs as /tmp/eo_stub/bin/eo-stub (a link to python3)
+adapters = ["players.harnesses.stub_wake:StubWake"]
+persistent_start = "new_session_with_memory"
+snapshot_include = ["/app/output", "$HOME"]
+snapshot_exclude = []
+snapshot_skip = []
+credentials = "none"
+
 [builtin]                               # oracle / nop (players.toml harness = builtin): no harness, no credentials
 shell_markers = []
 adapters = []
