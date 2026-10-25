@@ -21,6 +21,7 @@ import numpy as np
 
 import car as C
 import world as WD
+from core import parity  # core 0.4.7: the platform opponent under the seat's timing
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,6 +95,15 @@ class RacingFullMatch(MatchBase):
         self.config = config_of(cfg)
         self.w = WD.World(**self.config)
         self.dt = WD.DT
+        # core 0.4.7 (Chi 10-24, core/parity.py): the defender's commands take effect D + L steps (D = 3) after the
+        # state it answers, as the attacker's (before: 1 step)
+        if self.w.passing:
+            self.w.platform_link = parity.PlatformLink(parity.seat_timing(cfg, DECL), "B")
+
+    def platform_report(self):
+        """core 0.4.7: the defender's measured timing (core/parity.py)."""
+        link = getattr(self.w, "platform_link", None)
+        return {"B": link.report()} if link is not None else {}
 
     @property
     def k(self):
