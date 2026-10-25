@@ -201,9 +201,14 @@ class Team:
                                                 # glove's reach its own (the world's refuses an open-control robot)
     THROW_SEEN = 0                              # control steps a throw has flown before its receiver is given the
                                                 # ball's state (PeerTeam: its sight's new way)
+    SEES = {"truth": "the world's true state (Team's ball, pitch_seen, ball_landed, ball_free_deep, runner_xy)"}
+                                                # its channels (core/parity.py PlatformLink.model: report only)
 
     def __init__(self, match, side: str, level: int):
         self.m, self.side, self.lv, self.level = match, side, LEVELS[level], level
+        self.link = match.link_for(side)        # core 0.4.7 (core/parity.py): its commands at the seat's timing (submit)
+        for ch, how in self.SEES.items():
+            self.link.model(ch, how)
         self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
@@ -230,6 +235,7 @@ class Team:
         m = self.m
         if m.stage == "over" or m.review:
             return
+        self.due()                                      # its commands decided D + L steps ago (none: D + L = 0)
         if m.n_unit != self.unit:                       # a new pitch: nothing done, sent or under way
             self.unit, self.done, self.sent, self.moves = m.n_unit, set(), {}, {}
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
@@ -316,8 +322,24 @@ class Team:
 
     def apply(self, low) -> dict:
         """One low-level command to the match (match.do; PeerTeam: through the players' interface; Boss: its scatter
-        cancelled)."""
-        return self.m.do(self.side, low)
+        cancelled), through its link (submit)."""
+        return self.submit(low, lambda c: self.m.do(self.side, c))
+
+    def submit(self, cmd, run) -> dict:
+        """cmd decided now, run(cmd) once it takes effect (core 0.4.7, core/parity.py; Chi 10-24: the seat's timing):
+        its link's submit and due, D + L control steps after the state it answers, as a seat's act (D + L = 0: at once,
+        run's answer returned; later: {} now, run by due)."""
+        self.link.submit(self.m.k, [(cmd, run)], self.info_steps())
+        return self.due().get(id(cmd), {})
+
+    def due(self) -> dict:
+        """Its commands in effect now (link.due), each run in order: id(cmd) -> run's answer."""
+        return {id(c): run(c) or {} for c, run in self.link.due(self.m.k)}
+
+    def info_steps(self) -> dict:
+        """The steps of the information its decision now answers (core/parity.py): the true state now (Team, Boss;
+        sport.toml [[asymmetry]] BP2, BP3)."""
+        return {"truth": self.m.k}
 
     def reaches(self):
         """Its own reaches each control step (OPEN): a robot of its that has just caught the ball in its glove brings its
@@ -1036,8 +1058,9 @@ class Team:
         team = self.m.W.team
         i = R_OF[role]
         pol = team.arbs[i].rig.policy if team.walker_on[i] == "run" else None
-        if pol is not None and getattr(pol, "height_nominal", None) is not None:
-            pol.set_height(pol.height_nominal if h is None else h)
+        if pol is not None and getattr(pol, "height_nominal", None) is not None:      # a command (submit)
+            self.submit({"type": "height", "entity": role, "height": h},
+                        lambda c: pol.set_height(pol.height_nominal if c["height"] is None else c["height"]))
 
     def first_taken(self, bag, throw: bool = False) -> bool:
         """Is a runner of the other side still at first base, or the batter-runner about to reach it with no throw
@@ -1911,6 +1934,9 @@ class PeerTeam(Team):
     """
     OPEN = True
     THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
+    SEES = {"state": "Match.observe's game (the referee) and its own robots' state, now",
+            "camera": "Sight: a geometric model of the broadcast, centre-field and its own fielders' head cameras, "
+                      "the ball LAT steps before each look (sport.toml [[asymmetry]] BP1)"}
     RAYS = True                                 # its ray tracks fit its looks' rays (False: a throw's planned
                                                 # flight alone). Its two cameras both see a throw to first seldom
                                                 # (0-4 paired looks of it) and one camera's look put it on the
@@ -1930,6 +1956,7 @@ class PeerTeam(Team):
                                                 # its own quick throw's ("throw", from its planned release at step
                                                 # rt_k0) or the batted ball's ("bat", once per play: "tried")
         self.refused: dict = {}                 # its commands the interface refused (why -> count): none expected
+        self.look_k = None                      # the step of the ball its newest look of this pitch saw (info_steps)
 
     # ------------------------------------------------------------------ each control step
     def act(self):
@@ -1939,6 +1966,8 @@ class PeerTeam(Team):
         if key != self.track_key:               # a new pitch, or its play: a new way to follow
             self.track_key = key
             self.track = Track("pitch" if key[1] else "play")
+            if key[1]:
+                self.look_k = None              # a new pitch: no look of it yet
             self.k_play = m.k if m.stage == "play" else None
             self.rt, self.rt_kind = None, None
         h = m.W.hands.holder                    # its own robot holding the ball (its robots' state): no flight
@@ -1954,6 +1983,7 @@ class PeerTeam(Team):
         air: one camera's look put the ball on the ground there), its rays to the ray track; a batted ball's ray track
         begun at its first paired look in the play, dropped if not trusted within BAT_TRUST_S."""
         t = (m.k - LAT) * DT
+        self.look_k = m.k - LAT
         air = self.thrown or self.rt_kind == "bat" and self.rt is not None and self.rt.hops == 0 and \
             t <= self.rt.t_land
         heads = lambda: [head_camera(m.W.team.state(i), e) for e, i in m.on_field(self.side).items()]   # noqa: E731
@@ -2034,6 +2064,12 @@ class PeerTeam(Team):
         return {"level": self.level, "kind": "peer", "refused": dict(sorted(self.refused.items())),
                 "throws": self.throws}
 
+    def info_steps(self) -> dict:
+        """Its decision's information (core/parity.py): the referee and its own robots now (state) and the ball of its
+        newest look of this pitch (camera), none before the first."""
+        k = self.m.k
+        return {"state": k} if self.look_k is None else {"state": k, "camera": self.look_k}
+
     # ------------------------------------------------------------------ its commands: the players' interface
     def apply(self, low) -> dict:
         """One of its commands (a skill's lowering, its catcher's plan, its reach's plan) through the players'
@@ -2041,18 +2077,21 @@ class PeerTeam(Team):
         legs' walking service (the user's exception)."""
         m = self.m
         if low["type"] == "release" and "walker" in low:
-            return m.do(self.side, low)
+            return self.submit(low, lambda c: m.do(self.side, c))
         try:
             cmd = self.layer.parse(self.side, low, m, {})
         except Refused as e:
             why = str(e)
             self.refused[why[:100]] = self.refused.get(why[:100], 0) + 1
             return {"rejected": why}
-        info = m.do(self.side, cmd)
-        if "rejected" in info:
-            why = str(info["rejected"])
-            self.refused[why[:100]] = self.refused.get(why[:100], 0) + 1
-        return info
+
+        def run(c):
+            info = m.do(self.side, c)
+            if "rejected" in info:
+                why = str(info["rejected"])
+                self.refused[why[:100]] = self.refused.get(why[:100], 0) + 1
+            return info
+        return self.submit(cmd, run)
 
 
 # ============================================================================================ level 4: the BOSS
@@ -2077,6 +2116,8 @@ class Boss(Team):
     """
 
     OPEN = True
+    SEES = {"truth": "the world's true state (Team's) and your commands as they take effect (heard; sport.toml "
+                     "[[asymmetry]] BP2, BP3)"}
 
     def __init__(self, match, side: str, level: int = 4):
         super().__init__(match, side, 4)
@@ -2084,7 +2125,8 @@ class Boss(Team):
         self.reads = {"commands": 0, "committed_swings": 0}
 
     def apply(self, low) -> dict:
-        return self.m.do(self.side, low, exact=True)        # its release scatter drawn and cancelled
+        return self.submit(low, lambda c: self.m.do(self.side, c, exact=True))   # its release scatter drawn and
+                                                                                  # cancelled
 
     def heard(self, side, cmd, k: int):
         """Your command that took effect at step k (each of a batch's): kept per robot."""

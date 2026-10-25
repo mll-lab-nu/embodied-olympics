@@ -32,6 +32,7 @@ from bodies.control.opencontrol import walker_usage
 import field as F
 import robots as R
 import rules
+from core import parity
 from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, sha_json
@@ -244,6 +245,8 @@ class Baseball(MatchBase):
             W.damp_only = set() if self.scripted is None else set(self.on_field(self.scripted.side).values())
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, self.k), None, None
         self.half_over = False
+        for team in self.platform_teams():                  # core 0.4.7: its commands still queued never take effect
+            team.link.clear()                               # (none: D + L = 0), as a seat's acts at a unit's end
         self.n_unit += 1
 
     def take_logs(self):
@@ -278,7 +281,20 @@ class Baseball(MatchBase):
 
     def platform_team(self, side):
         """The platform's team playing `side` (the official opponent, or a screening team), or None."""
-        return next((t for t in (self.scripted, *self.extra) if t is not None and t.side == side), None)
+        return next((t for t in self.platform_teams() if t.side == side), None)
+
+    def platform_teams(self) -> list:
+        return [t for t in (self.scripted, *self.extra) if t is not None]
+
+    def link_for(self, side) -> parity.PlatformLink:
+        """A platform team's path to the world with the seat's timing (core 0.4.7, core/parity.py; Chi 10-24): its
+        commands take effect D + L control steps after the state they answer (scripted.Team.submit), as a seat's acts
+        (D + L = 0: at once, sport.toml [timing])."""
+        return parity.PlatformLink(parity.seat_timing(self.cfg, DECL), side)
+
+    def platform_report(self) -> dict:
+        """Core 0.4.7: the platform teams' measured timing (core/parity.py PlatformLink.report), by side."""
+        return {t.side: t.link.report() for t in self.platform_teams()}
 
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player
