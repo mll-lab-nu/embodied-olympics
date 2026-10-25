@@ -4,7 +4,19 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.5"   # 0.4.5 (act latency, 10-23): ro_client Seat.act(cmd, wait=False) sends an act from the Seat's
+VERSION = "0.4.7"   # 0.4.7 (platform parity, Chi 10-24: "对手和选手走同样的延迟和信息"; core/parity.py): a platform
+# side plays under the seat's timing and information: MatchConfig.timing carries the seat's D, L, camera and state
+# latency (the Host sets it before it builds a match with a platform side; a replay reads it from the header);
+# parity.PlatformLink (a side inside Match.step: sense() at the seat's latency, submit()/due() at k + D + L) and
+# Match.platform_commands' decided_step / info_steps (acts.ActionQueue holds such a command until decided + D + L, like
+# a seat's act, and strips the fields before Match.apply); Match.platform_report; final.json integrity.platform_parity
+# (measured delay and observation age by channel, the differences, undeclared ones); sport.toml [[asymmetry]] declares
+# the exceptions (tools/check stage 1), printed in the instruction, RULES.md and /spec slots opponents[].parity;
+# core/testkit t_parity (stage 2; tools/parity_check.py for many sports)
+# 0.4.6 (2026-10-24 void on a parallel file system): a model meter that cannot be read or is
+# invalid counts only if it stays so for metering/think_clock.READ_RETRY_S (1 s); one failed read of the file the proxy
+# is replacing no longer ends the match as technical_error; the error names why (e.g. FileNotFoundError, unparsable)
+# 0.4.5 (act latency, 10-23): ro_client Seat.act(cmd, wait=False) sends an act from the Seat's
 # sender threads and returns a Future of its reply at once (the same request id and at-most-once rule), so a program
 # can keep up to in_flight_per_robot acts in flight and act at every control step; Seat's MIN_GAP_S pacing is
 # thread-safe; /spec arbitration and the realtime instruction say that an act's reply comes after its effect (up to
