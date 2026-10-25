@@ -89,6 +89,33 @@ class SiteFile(unittest.TestCase):
         self.assertEqual([b.executes_here() for b in (here, job, remote)], [True, False, False])
         self.assertTrue(base.Backend.executes_here(here))
 
+    def test_ssh_control_tag(self):
+        """$EO_SSH_CONTROL_TAG: opt-in; with ssh_multiplex a run with it has a connection of its own, without it every
+        run shares one; on a site without ssh_multiplex (the operator's own connection) it changes nothing, with a
+        warning."""
+        def path_of(tr):
+            return [o for o in tr.ssh_opts() if o.startswith("ControlPath=")]
+        mux = site_mod.Site(name="keyed", ssh="login.example", ssh_multiplex=True)
+        own = site_mod.Site(name="twofa", ssh="login.example")
+        old = os.environ.pop("EO_SSH_CONTROL_TAG", None)
+        try:
+            self.assertEqual(path_of(site_mod.Transport(mux)), ["ControlPath=~/.ssh/eo-cm-%C"])
+            os.environ["EO_SSH_CONTROL_TAG"] = "pilot/7 x;y"
+            self.assertEqual(path_of(site_mod.Transport(mux)), ["ControlPath=~/.ssh/eo-cm-pilot7xy-%C"])
+            said = []
+            tr = site_mod.Transport(own, said.append)
+            self.assertEqual(path_of(tr), [])                          # the ssh config's own master, untouched
+            self.assertEqual(len(said), 1)
+            self.assertIn("ignored", said[0])
+            said.clear()
+            site_mod.Transport(mux, said.append)
+            site_mod.Transport(site_mod.Site(), said.append)            # this machine: no ssh at all
+            self.assertEqual(said, [])
+        finally:
+            os.environ.pop("EO_SSH_CONTROL_TAG", None)
+            if old is not None:
+                os.environ["EO_SSH_CONTROL_TAG"] = old
+
     def test_times(self):
         self.assertEqual(site_mod.parse_time("2-00:00:00"), 172800)
         self.assertEqual(site_mod.parse_time("04:00:00"), 14400)
