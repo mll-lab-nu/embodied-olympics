@@ -1513,7 +1513,10 @@ REACH = {   # families: (extender m, grip m, support, groove distances in fittin
             # None: no table; (D, a): the table there, the cue ball D from the head cushion along the shot,
             # the shot a degrees off the cushion's normal; ("rail", a): the same with the bridge on the rail top
             # RAIL_V_Y from the cushion's nose)
-    "rest": [(0.0, g, "cloth", XIS, None) for g in (0.85, 1.0, 1.15, 1.3, 1.42)]
+    # (the rest's grips are behind the cue's balance point, 1.01 m behind the dome centre, as a player holds a cue on a
+    # rest: the loose grip (stage.PIVOT) carries no moment, so the cue's front lies on the open head by its weight; a
+    # grip in front of it lifts the front off the head: at 1.0 m, 5 of 22 strokes lost the head, 10-25)
+    "rest": [(0.0, g, "cloth", XIS, None) for g in (1.15, 1.3, 1.42)]
             + [(0.0, 1.42, "cloth", XIS, (1.05, a)) for a in (-30, 0, 30)],
     # (no cue extender: its long cue held in the air loads the 5 N m wrists with 3-5 N m; the cue sags 2-7 cm off the
     # line and the stroke does not land, step 0 round Y)

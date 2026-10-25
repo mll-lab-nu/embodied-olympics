@@ -39,14 +39,18 @@ It returns
     refused      the arbiter's reason if it refused a plan ({"step", "why"}) or None
     replans      how many times the controller returned a plan
     loop_closed_s  when the hand bridge's finger closed over the cue (None: never, or the rest)
+    loose_s      when the right hand's grip loosened to the pivot (the cue seated in the bridge; None: never)
     frames       (record=True) qpos rows every 10 ms for a broadcast, with the balls' positions in ball_xyz
 
 The world (pooltool's 7-ft table, real size): floor at z = 0, cloth at CLOTH_Z, rails of RAIL_W to RAIL_TOP, the
 table a solid box down to the floor (rails + apron: the robot cannot stand inside the outline). The robot is the
 robot library's G1 (bodies/unitree_g1, no hand mounted) driven only through the joint arbiter (bodies/control/
 arbiter.py: one plan of all three groups at a time, every motor torque through the library's servo); the cue (pooltool's
-CueSpecs: 0.567 kg, 1.4732 m, tip dome radius 0.0106045 m, shaft radius 0.0065 at the tip to 0.02 at the butt) is welded
-to the right hand (kit.grip), the bridge to the left hand. The cue rests in the bridge's V groove by real MuJoCo
+CueSpecs: 0.567 kg, 1.4732 m, tip dome radius 0.0106045 m, shaft radius 0.0065 at the tip to 0.02 at the butt) is held
+by the right hand: firmly (kit.grip's weld) while the robot carries it, loosely once it lies in the bridge's V (the
+pivot: a ball joint at the grip point, a MuJoCo connect; the hand pushes and carries the cue but no longer turns it, so
+the line from the grip to the groove aims it, and without the bridge it falls); the bridge is welded to the left hand
+(kit.grip). The cue rests in the bridge's V groove by real MuJoCo
 contacts (explicit pairs); the cue and the bridge meet the robot's body as the library's held tools (pairs with every
 self-collision geom but their own hand and the link above), the table and the floor by the collision bits. The balls
 are mocap bodies with no contact (one model serves every table): the dome-ball contact and every touch are found
@@ -319,6 +323,10 @@ TABLE = 'contype="0" conaffinity="5"'                     # the robot's body (4)
 HELD = "heldcol"                                          # the cue's and the bridge's pairs with the robot
 GROOVE = 'friction="0.15 0.005 0.0001" solref="0.004 1"'  # the cue sliding in the bridge's groove (smooth)
 WELD_SOLIMP = "0.99 0.999 0.001 0.5 2"
+# The loose grip (the pivot): a player's cue hand cradles the cue loosely, pushes it along its line and lets it
+# pivot; the bridge sets the line. A weld would hold the cue level in the hand alone and leave the bridge nothing to
+# do; the pivot carries no moment, so the cue's direction is the line from the grip point to the groove.
+PIVOT = "cue_pivot"
 BALL_RGBA = {"cue": "0.97 0.96 0.9 1", "8": "0.05 0.05 0.05 1"}
 _COLORS = ["0.95 0.8 0.1", "0.1 0.25 0.8", "0.85 0.1 0.1", "0.4 0.15 0.55", "0.95 0.45 0.1", "0.1 0.5 0.2",
            "0.5 0.1 0.1"]
@@ -407,11 +415,14 @@ def world_xml(bridge: str, ext_m: float = 0.0) -> str:
     eq.append(ET.fromstring(grip.weld_xml("cue_grip", "right_wrist_yaw_link", "cue", p, q)))
     p, q = bridge_hold(bridge)
     eq.append(ET.fromstring(grip.weld_xml("bridge_grip", "left_wrist_yaw_link", "bridge", p, q)))
+    eq.append(ET.fromstring(f'<connect name="{PIVOT}" body1="right_wrist_yaw_link" body2="cue" anchor="{_fmt(PALM)}" '
+                            f'active="false" solref="0.002 1"/>'))   # the loose grip (World.loosen); off at reset
     for w in eq:                                  # a firm grip: MuJoCo's default impedance (0.9) lets the cue turn
         w.set("solimp", WELD_SOLIMP)              # 1.3 deg in the hand under the 1-5 N m of its own weight and the
                                                   # groove's push; 0.99 holds it to 0.08 deg
     for parent in root.iter("body"):              # no rubber hands (open hands, the cue through a palm): tools on
-        for g in list(parent.findall("geom")):    # the wrists hold the cue and the bridge (looks only; the welds hold)
+        for g in list(parent.findall("geom")):    # the wrists hold the cue and the bridge (looks only; the welds and
+                                                  # the pivot hold)
             if g.get("mesh", "").endswith("_rubber_hand"):
                 parent.remove(g)
     for name, tool in (("bridge", cradle_xml(bridge)), ("right_wrist_yaw_link", clamp_xml(bridge))):
@@ -502,6 +513,7 @@ class World:
         self.arb = Arbiter(self.rig)
         self.root, self.pelvis = self.rig.fqadr, self.rig.base_body
         self.eqs = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, n) for n in ("cue_grip", "bridge_grip")]
+        self.pivot = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, PIVOT)
         cue = m.body("cue").id
         self.cq, self.cv = int(m.jnt_qposadr[m.body_jntadr[cue]]), int(m.jnt_dofadr[m.body_jntadr[cue]])
         self.mocap = {b: int(m.body_mocapid[m.body("ball_" + b).id]) for b in BALLS}
@@ -618,6 +630,14 @@ class World:
             self.m.geom_pos[self.loop] = (0.0, 0.0, LOOP_Z if closed else HAND_BASE_Z)
             self.loop_closed = closed
 
+    def loosen(self) -> None:
+        """The right hand's grip from the weld to the pivot, at the grip point where it is now (no jump)."""
+        m, d = self.m, self.d
+        hand, cue = m.eq_obj1id[self.pivot], m.eq_obj2id[self.pivot]
+        a = d.xpos[hand] + d.xmat[hand].reshape(3, 3) @ np.asarray(PALM)
+        m.eq_data[self.pivot, 3:6] = d.xmat[cue].reshape(3, 3).T @ (a - d.xpos[cue])
+        d.eq_active[self.eqs[0]], d.eq_active[self.pivot] = 0, 1
+
     def seated(self) -> bool:
         """Whether the cue lies in the V (its axis within SEATED of the seat where it crosses the bridge's frame)."""
         d = self.d
@@ -652,7 +672,8 @@ class World:
         plan = {"rows": rows, "qd": full(qd, None), "tau": full(tau, None), "kp": full(kp, READY_GAINS[0]),
                 "kd": full(kd, READY_GAINS[1])}
         out = {"contact": False, "t_contact_s": None, "V0": None, "phi": None, "theta": None, "a": None, "b": None,
-               "v_lateral": None, "touched": [], "fell": None, "refused": None, "replans": 0, "loop_closed_s": None}
+               "v_lateral": None, "touched": [], "fell": None, "refused": None, "replans": 0, "loop_closed_s": None,
+               "loose_s": None}
         frames = [] if record else None
         balls = {b: np.array([*pos[b], BALL_Z], float) for b in BALLS if b in pos}
         bnames = list(balls)
@@ -664,9 +685,12 @@ class World:
         sent_end, last_send, stale, cut = 0, -10 ** 9, True, False   # the rows the arbiter has, when it got them
         gap = int(LL["min_plan_interval_steps"])
         while k < steps:
-            if self.loop is not None and not self.loop_closed and self.seated():   # the finger closes over the cue
-                self.close_loop(True)
-                out["loop_closed_s"] = round(k * BODY.dt, 4)
+            if out["loose_s"] is None and self.seated():  # the cue lies in the bridge: the finger closes over it
+                if self.loop is not None:                   # (the hand bridge) and the grip loosens to the pivot
+                    self.close_loop(True)
+                    out["loop_closed_s"] = round(k * BODY.dt, 4)
+                self.loosen()
+                out["loose_s"] = round(k * BODY.dt, 4)
             if controller is not None and k > 0 and k % controller.period == 0:
                 new = controller.step(self.sensors(k))     # the closed loop: the plan from here on, or None
                 if new is not None:

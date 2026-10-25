@@ -4,7 +4,7 @@ billiards (`sports/billiards`, revision billiards-3) with the cue in the hands o
 released as an Engineer task: the player controls the robot's joints. The WPA 8-ball rules and deviations D1-D10, the
 formats (`eightball` against the scripted opponent of levels 1-4, `duel`), the 30-shot limit, the scores, the clocks
 and the fairness configuration are billiards'; the players see the table only through the robot's head camera.
-Revision `billiards_g1-3`. Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
+Revision `billiards_g1-4` (-4: the right hand holds the cue loosely, a pivot, once the cue lies in the bridge, so the bridge aims it; -3: the head camera). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
 `ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).
 
 **The stroke (two physics).** Each shot the robot is teleported to a legal stance on the floor outside the table (no
@@ -43,7 +43,7 @@ with the true positions wins 80 % against level 1, 57 % level 2, 28 % level 3 (s
 | Part | What |
 |---|---|
 | robot | the library's G1 (29 DOF, no fingers), driven only through its joint arbiter (`bodies/control/arbiter.py`) |
-| cue | pooltool's (1.47 m, 0.567 kg), welded in the right hand (`sports/_kit/grip.py`'s way) |
+| cue | pooltool's (1.47 m, 0.567 kg), in the right hand: welded (`sports/_kit/grip.py`'s way) while carried, a pivot at the grip point (MuJoCo connect, `stage.PIVOT`) once it lies in the bridge's V; the bridge aims it |
 | bridges (the player's choice) | `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth); `hand`: a V-guide on the rail that closes over the cue like the finger of a closed bridge; both held by a cradle on the left wrist (no hands, D19) |
 | reach | either bridge plays 72 % of (cue-ball position, direction) pairs on an empty table (61 % with 15 balls); the rest 62 %, the hand only near the cushion behind (0.08-0.33 m, 12 %); `/spec robot.bridges.reach` is the table |
 | speed | 0.3-1.75 m/s: rest up to 1.3, hand up to 1.75 (the stance leans 0.25 rad), lower with a short backswing (D17); billiards: 0.3-7 |

@@ -10,7 +10,7 @@ name = "billiards_g1"
 title = "Billiards (G1)"
 summary = "a Unitree G1 humanoid plays one rack of American 8-ball on a real 7-ft pool table, with a mechanical bridge (rest) or its hand on the rail as the bridge: break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
 protocol = "turn"
-revision = "billiards_g1-3"           # plugin.REVISION; billiards_g1-3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3; billiards-1: FIRST_PLAYER broke in the duel; legacy: eightball-turn-2
+revision = "billiards_g1-4"           # plugin.REVISION; billiards_g1-4: the cue hand a loose pivot once the cue lies in the bridge (D19); -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3; billiards-1: FIRST_PLAYER broke in the duel; legacy: eightball-turn-2
                                       # (eightball), eightball-duel-turn-2 (duel); billiards-2: the coin toss (duel);
                                       # billiards-3: the planning opponent (levels 1-3, every stroke checked by the
                                       # rules, a kick search when snookered), the toss in eightball, ball_share, the
@@ -83,7 +83,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "section 1 (the player shoots with the cue)"
-text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right grip (D19). The bridge, the player's choice on every shot: rest, a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg as real ones, its head's friction on the cloth 0.35) held by the left wrist; or hand, a V-guide on the rail held by the left wrist, with a bar that closes over the cue like the finger of a closed bridge. Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
+text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue in its right grip (D19: held firmly while carried, a loose pivot once it lies in the bridge). The bridge, the player's choice on every shot: rest, a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg as real ones, its head's friction on the cloth 0.35) held by the left wrist; or hand, a V-guide on the rail held by the left wrist, with a bar that closes over the cue like the finger of a closed bridge. Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
 affects_result = true
 [[deviations]]
 id = "D12"
@@ -118,8 +118,8 @@ affects_result = true
 [[deviations]]
 id = "D19"
 rule = "section 1 (the player's hands)"
-text = "the robot has no hands: the robot library's G1 hands are rigid rubber shells without finger joints, which cannot form a bridge or close around a cue, so both are replaced by tool mounts on the wrists: a grip sleeve closed around the cue (right) and a bridge cradle (left) that carries the rail V-guide or the rest's shaft. The mounts are drawn only (no mass, no contact): the cue and the bridge are held by the same welds as before, so the strokes are unchanged"
-affects_result = false
+text = "the robot has no hands: the robot library's G1 hands are rigid rubber shells without finger joints, which cannot form a bridge or close around a cue, so both are replaced by tool mounts on the wrists: a grip sleeve around the cue (right) and a bridge cradle (left) that carries the rail V-guide or the rest's shaft. The mounts are drawn only (no mass, no contact). The bridge is welded to the cradle. The sleeve holds the cue firmly while the robot carries it and loosely once the cue lies in the bridge's V: a pivot at the grip point (a ball joint) that pushes and carries the cue but does not turn it, as a player's loose grip, so the bridge aims the cue and without it the cue falls. One difference from a player: the G1's short span puts the hand-bridge grip 0.27 m in front of the cue's balance point (a player holds behind it), so with the hand bridge the butt's weight lifts the cue's front against the closed bar (about 3 N) where a player's cue rests down on the bridge; with the rest the grip is behind the balance point, as a player's"
+affects_result = true
 [[deviations]]
 id = "D18"
 rule = "none (simulation)"

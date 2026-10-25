@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:05dc057516ffbce14b808ed73343a50f52092c472a9c69350cd7e5c6fb81cebf",
+ "source": "sha256:ec589622a3316bed5168a7d04e65fe24bd79a73953975f49b66aa3cc1a689089",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-3",
+   "revision": "billiards_g1-4",
    "seats": {
     "A": {
      "actions": [
@@ -149,7 +149,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-3",
+   "revision": "billiards_g1-4",
    "seats": {
     "A": {
      "actions": [

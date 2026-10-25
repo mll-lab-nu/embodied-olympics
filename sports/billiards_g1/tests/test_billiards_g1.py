@@ -480,6 +480,33 @@ def test_fall_rule():
     assert W._fallen(1) and d.xmat[W.torso, 8] < stage.FALL_TILT_COS
 
 
+def test_the_bridge_aims_the_cue():
+    """The right hand holds the cue firmly while the robot carries it and loosely once the cue lies in the bridge
+    (stage.PIVOT, D19): a stroke loosens the grip when the cue is seated; then the bridge holds the cue's line, and
+    with the bridge gone (its contacts with the cue off) the cue falls: with the hand bridge the grip is in front of the
+    balance point, so the butt drops and the front swings up."""
+    pos, phi = {"cue": (0.5, 0.15)}, 90.0                   # off the rail with the hand bridge
+    p = skill.plan(pos, phi, 1.0, 0.0, 0.0, "hand")
+    o = stage.run(pos, "hand", p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                  grip_m=p["grip_m"], ext_m=p["ext_m"], cap_s=p["t_contact_s"] + 0.5, controller=p["controller"])
+    W = stage.world("hand", p["ext_m"])
+    m, d, cue = W.m, W.d, W.m.body("cue").id
+    assert o["contact"] and o["loose_s"] is not None and o["loose_s"] == o["loop_closed_s"]
+    assert not d.eq_active[W.eqs[0]] and d.eq_active[W.pivot]
+    elevation = lambda: math.degrees(math.asin(d.xmat[cue, 6]))   # the cue axis (to the tip) above the horizontal
+    groove = [i for i in range(m.npair) if m.pair(i).name.startswith("groove_")]
+    lifts = []
+    for gap in (0.0, 1.0):                                    # the bridge under the cue, then gone
+        m.pair_gap[groove] = gap
+        e0 = elevation()
+        for _ in range(30):                                   # 0.3 s holding the stroke's last row
+            W._idle()
+        lifts.append(elevation() - e0)
+    m.pair_gap[groove] = 0.0
+    assert abs(lifts[0]) < 5.0 and lifts[1] > 20.0, lifts
+    W.place(p["stance"], pos, p["grip_m"])                   # the next stroke starts holding the cue firmly
+    assert d.eq_active[W.eqs[0]] and not d.eq_active[W.pivot]
+
 def test_exploit_unplayable_stroke_refused():
     """A stroke the robot cannot play is refused (HTTP 400) with the reason and changes nothing: a direction no stance
     reaches (towards the head rail from the kitchen: the robot would stand beyond the foot rail), a bridge that does

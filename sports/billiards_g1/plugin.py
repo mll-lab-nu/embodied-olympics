@@ -83,7 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-3"             # -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-4"             # -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -937,8 +937,8 @@ def _floats(name, v, shape, max_rows=None, digits=6):
 def robot_spec() -> dict:
     """/spec robot: what a player needs to know of the robot, its tools and its limits (both levels)."""
     return {
-        "body": "Unitree G1 (the robot library's bodies/unitree_g1: 29 DOF, 1.32 m, no fingers), the cue welded in "
-                "its right hand",
+        "body": "Unitree G1 (the robot library's bodies/unitree_g1: 29 DOF, 1.32 m, no fingers), the cue in its right "
+                "hand (held firmly while carried, a loose pivot once it lies in the bridge)",
         "frame": f"the table's: x, y as the playing surface (0..W, 0..L), the floor at z = 0, the cloth at "
                  f"z = {stage.CLOTH_Z} m, the rail top at {round(stage.RAIL_TOP, 3)} m; the table's body (rails and "
                  f"apron) fills x in [{-stage.RAIL_W}, W + {stage.RAIL_W}], y in [{-stage.RAIL_W}, L + {stage.RAIL_W}]"
@@ -946,7 +946,9 @@ def robot_spec() -> dict:
         "cue": {"length_m": stage.CUE_LEN, "mass_kg": stage.CUE_M, "tip_dome_radius_m": stage.TIP_R,
                 "extenders_m": list(stage.EXTENDERS), "grip_m": dict(stage.GRIP)},
         "hands": "no hands (D19): a grip sleeve on the right wrist holds the cue, a bridge cradle on the left wrist "
-                 "holds the bridge (drawn only: the welds hold them)",
+                 "holds the bridge (drawn only); the bridge is welded to the left wrist; the cue is welded to the right wrist "
+                 "until it lies in the bridge's V, then held by a pivot at the grip point (a ball joint: the hand "
+                 "pushes and carries it but does not turn it, the bridge aims it; without the bridge it falls)",
         "bridges": {"rest": "a mechanical bridge (WPA 1.4(c): 1.2 m, 0.25 kg) held by the left wrist's cradle, its "
                             "head on the cloth behind the cue ball",
                     "hand": "a V-guide on the rail top held by the left wrist's cradle, a bar closed over the cue like "
