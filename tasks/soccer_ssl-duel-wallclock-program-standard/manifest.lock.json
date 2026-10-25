@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b4544ffca9d2536d0d27b8c387c03f7ef2bb317aeca7c46b9fdbf7d320407da8",
+   "digest": "sha256:7225c42f2dec4c7ac002f8a931c350fd85e6eb07d8c1f443f1af0b0827604a4b",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.8"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:1ea521f11a861df24abcac9ab1737295f32cb3edb4c5b2f7fd54300752230cde",
+   "digest": "sha256:f275c88248eb8c6e10ce316114e57264276c2806854aebda1ce672fcb5035c34",
    "ref": "soccer_ssl-judge@soccer_ssl-5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a51996203270199066d9d5f364bc57ed874abc9556f8fd631de11f020f803e4a",
+   "digest": "sha256:a5675c690e34504ccd2a53ef615db3db9991cd610d05f1d3b27d71f93ded66ed",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-5"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.8"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:65d6d938a8f95fb4b0b498684a686b89471a2967864d0b0570432604d8664930",
+   "digest": "sha256:44854d2beaa42c2554a515a3a4a4b44172ba400df99141242fd07730e45b30e1",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2288b8c96e09482069e03a3dedc333d993983aa25f20e745d7d367793c1778ba",
+  "digest": "sha256:000417706b80964b1e0baf43e07e12db5517f559c364b770e0458888eab86f7e",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.8",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:849a98da3b41cb8cb49e211051f3710a16afebfdcd1defb16a42e75227ebe464",
+  "digest": "sha256:6e588f6fdb3e7bfbf5e0cfad93848794158f59c29766e5ba9e8fd52e4c397506",
   "path": "taskspec.json"
  }
 }

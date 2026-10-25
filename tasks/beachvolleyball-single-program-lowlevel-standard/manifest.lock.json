@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4c669654ba59b959509eafb14729337d5e625f2cc1a5b68e232d2fc5f9a1dcbc",
+   "digest": "sha256:c6e791e4eab36b6536a04cee1ccf06e33485853530018947ba5095beb48a77f1",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.8"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:c1d524d80e4d8ec35bbb2bb67822f62bee7f9be137d7fd2c4fa1b1055a852e21",
+   "digest": "sha256:6d638ae17d2ff4845e2af94fdc29b55716046fe6abd9945909bad9b9bd48b7b0",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2ea22259999062d1298fc79412290ff4a04f0c0cfcbd56535ae1aedf60240e38",
+   "digest": "sha256:c7a0c001dc1d8a7a4f1cc0155578d70a80855fbf3c1126b2b1381acb130ec644",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.8"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2da161847f25708d8b9412485632293bbe86fb3672841d60a25129d786b2322a",
+   "digest": "sha256:3598a7d269da3049f75679eaa4b61e7d88ca6151b2fb4d3ca756f51d7b224d36",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3c9a866b13e90d4a560cebfafe684b4ae641865de604fe85a503bc8b9ffc6884",
+  "digest": "sha256:035fa2379e1ebc0c777dc6d1699699f7309987deb6e21673d69a458a5dc5e8e5",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.8",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:30fca43d7beebd2dc5793ee7fa828a983b4ef8615f06a7a01f4e3a49ff1b86e3",
+  "digest": "sha256:6ea23ed75c21643bb5b916919d769cf29b0060de585ef0e41786ef86f8825970",
   "path": "taskspec.json"
  }
 }
