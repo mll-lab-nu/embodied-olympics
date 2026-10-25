@@ -186,7 +186,7 @@ async def run_seat(agent, environment, harness, rerun=None) -> None:
         if task in done:
             exc = task.exception()
             await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__)
-            ws = wake_mod.settings(agent) if rerun is not None and exc is None else None
+            ws = wake_mod.settings(agent) if rerun is not None else None   # an error exit is woken too
             if ws is not None and await _over_now(agent, environment):
                 ws = None                                # it stayed until full time: never woken
             hold_max = _f("RO_SEAT_HOLD_MAX_S", 0)
@@ -293,14 +293,16 @@ async def harness_only(agent, environment, harness, rerun=None) -> None:
     the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
     running then, so the adapter neither polls the world nor stops anything (decided rule 3, both ways, kept in one
     place: the backend, which reads the match end from the world's own report)."""
+    failed = None
     try:
         await harness
-    except Exception as exc:  # noqa: BLE001
-        await _note_exit(agent, environment, type(exc).__name__)
-        raise
-    await _note_exit(agent, environment, "ok")
+    except Exception as exc:  # noqa: BLE001  (a harness that ended in an error is woken too; its error is kept)
+        failed = exc
+    await _note_exit(agent, environment, "ok" if failed is None else type(failed).__name__)
     ws = wake_mod.settings(agent) if rerun is not None else None
     if ws is not None and await _over_now(agent, environment):
         ws = None                         # the session stayed until full time: never woken (nor at full time)
     if ws is not None:                    # the re-wake: the backend still holds the seat (and stops this driver at
         await wake_mod.after_exit(agent, environment, rerun, ws)   # match end + grace)
+    if failed is not None:
+        raise failed

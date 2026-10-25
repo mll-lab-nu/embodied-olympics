@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:6f241dddb6f0338db032ce861ce79dabda88ca44f74dcd3225f5afde5c35a288",
+   "digest": "sha256:87fa433de3600d1634fe9467011018a4b5871fcda802fe8d9a2ffe4504941137",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6d7ec67f6999e5ce48955324b10e1be871daf23404479fb7085a9f147a3807e4",
+  "digest": "sha256:4b7c7f6bef4888fc32cb5ab0cf6ff882969a0027840667542e7d168d2ec5c550",
   "path": "instruction.md"
  },
  "private": {
@@ -119,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:a69417436c527257a38bef011a5eff6c59999b52dae93bcebf86f71e7fbcdddf",
+  "digest": "sha256:de5ad13fbc1a47adfcaafcbbe31759427116638f2f3df8c5b4ee3e9784c08fbf",
   "path": "taskspec.json"
  }
 }

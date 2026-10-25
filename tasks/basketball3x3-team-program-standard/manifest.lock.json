@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:e6ff3801d671c432fec4518ca7a56ce7061b12a6c6fc6f67b6061710f4d26ff9",
+   "digest": "sha256:85f2db1246d272c033e4c1999b57ae769235c5c4934af0b74ea788792ef2e744",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5e61cd5b8015ff1a97d3b245c2eb7623b2222e90f4c02f1f3ef43e433c3d0c18",
+  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
   "path": "instruction.md"
  },
  "private": {
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:0d195a8c351bf6a1e0089dbc9043256758d3663245af147df4b2ab4c803e02fe",
+  "digest": "sha256:3a35650e8e873c9df529e1360c3781199cbca97c113dfba41d52e955d052127c",
   "path": "taskspec.json"
  }
 }

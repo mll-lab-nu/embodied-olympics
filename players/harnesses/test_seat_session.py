@@ -273,6 +273,22 @@ def test_a_seat_that_stays_until_full_time_is_not_woken_at_full_time():
     asyncio.run(ss.run_seat(a, Holding(), harness(0.05), rerun=rerun))
     assert prompts == [] and not any("wake_watch" in c for c in a.cmds), prompts
 
+
+def test_a_harness_that_ended_in_an_error_is_woken_and_its_error_kept():
+    for env in (None, Holding()):
+        a = WakeWorld([REVIEW, {"why": "over", "seat": "A"}])
+        a._wake = {"check_s": 0.02}
+        prompts = []
+
+        async def rerun(p):
+            prompts.append(p)
+        try:
+            asyncio.run(asyncio.wait_for(ss.run_seat(a, env, harness(0.01, fail=True), rerun=rerun), 10))
+            raise AssertionError("the harness's error was swallowed")
+        except RuntimeError as e:
+            assert "harness failed" in str(e)
+        assert len(prompts) == 1, prompts
+
 class Holding:
     holds_seat = True
 
