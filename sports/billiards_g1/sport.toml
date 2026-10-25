@@ -128,7 +128,9 @@ affects_result = true
 
 [formats.eightball]
 seats = ["A"]
-opponent = true                       # the scripted opponent of eightball.py (RCB_LEVEL 1-3); success = winning the rack
+opponent = true                       # the scripted opponent of eightball.py (RCB_LEVEL 1-4); success = winning the rack
+levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (as [official] levels; the default stays level 1;
+                                      # core/testkit t_parity plays every level listed here)
 clock_s = 2700                        # the player's chess clock (tools/generate.py: a format's own, #352): the worst case,
                                       # 1800 + 0.2 + 2700 + [termination.eightball] max_platform_s 3060 = 7560.2 s, its
                                       # safety cap (+ 5 %) 7939 s, within the verifier's wait of 8100 s
