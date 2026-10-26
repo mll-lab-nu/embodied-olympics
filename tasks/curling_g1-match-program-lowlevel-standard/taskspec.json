@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "stop",
-   "text": "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s in the match format, 2400 s in the duel; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+   "text": "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
   }
  },
  "action_layer": "joint",

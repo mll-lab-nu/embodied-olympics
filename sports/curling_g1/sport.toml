@@ -17,6 +17,8 @@
 # curling_g1-10 (2026-10-24, the user's decision via the coordinator): the thrower chooses the release (deliver
 # release_s) before the stone reaches the near hog line (R5(e), D4: a stone still held there is removed); the platform's
 # skill lets go at y = 8.5 m; the grip adapter and the stabiliser are drawn (D15); toolkit 1.2.0.
+# 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
+# (no per-format clock); the duel's worst case is above the verifier's 8100 s, as main's curling duel (D13).
 # 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
 # Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 # Design: progress/reports/14-curling-g1-impl/design.md.
@@ -112,7 +114,7 @@ affects_result = true
 [[deviations]]
 id = "D13"
 rule = "C6 (game timing)"
-text = "each player's chess clock covers the whole match, extra ends included: 3600 s in the match format, 2400 s in the duel (official: 38 minutes of thinking time per team for a 10-end game, 30 minutes for 8 ends, 22 minutes in mixed doubles, and 4 min 30 s more per extra end). The clock is the program's own time on its turn (its computing, its reviews, its practice), so it is longer than the rule's thinking time. The duel's clock is shorter than the match's so that the duel's worst case fits the platform's time limit: the preparation (1800 s) + both clocks (2 x 2400 s) + the platform's work while no clock runs (1100 s, [termination.duel]) = 7700.2 s, its safety cap (+ 5 %) 8086 s, within the verifier's wait of 8100 s (the agent's 7200 s + 300 s + the replay's 600 s). With 3600 s each the duel's cap would be 11131 s (sports/curling's duel, 9451 s, is over the limit too)"
+text = "each player's chess clock covers the whole match, extra ends included: 3600 s in both formats (official: 38 minutes of thinking time per team for a 10-end game, 30 minutes for 8 ends, 22 minutes in mixed doubles, and 4 min 30 s more per extra end). The clock is the program's own time on its turn (its computing, its reviews, its practice), so it is longer than the rule's thinking time. One clock for every format, as main's turn sports (curling, billiards): the duel's worst case, the preparation (1800 s) + both clocks (2 x 3600 s) + the platform's work while no clock runs (1100 s, [termination.duel]) = 10100.2 s, its safety cap (+ 5 %) 10606 s, is above the verifier's wait of 8100 s (the agent's 7200 s + 300 s + the replay's 600 s), as sports/curling's duel (9451 s); a duel that runs past the wait is ended by the verifier as a platform fault (void)"
 affects_result = true
 [[deviations]]
 id = "D14"
@@ -158,9 +160,6 @@ levels = [1, 2, 3, 4]                 # the scripted team's levels (the default,
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
-clock_s = 2400                        # the duel's chess clock per player (D13; the match format keeps [timing] clock_s):
-                                      # the duel's worst case, 1800 + 2 x 2400 + [termination.duel] max_platform_s 1100 =
-                                      # 7700.2 s (cap 8086 s), fits the verifier's wait of 8100 s (tools/generate.py)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
@@ -227,14 +226,14 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your toolkit is /opt/robot/toolkit.toml: the delivery's own model, /opt/robot/delivery.xml (the ice, your G1 in the slide pose with the stone's handle in its right hand and a palm pad in its left, the stone with its floating grip; keyframe start: settled in the hack) with its numbers /opt/robot/slide.json, and /opt/robot/lib/slide.py, which runs a deliver command in your own MuJoCo exactly as the match does (the ice's friction law, the locked legs, the upper body on the robot library's servo, the release at your command's release_s, the faults); /opt/robot/robot_only.xml (the robot alone, a site grip at the handle) for the IK library /opt/robot/bodies/control/kinematics.py; MuJoCo at the simulator's version and the robot library as the simulator has it (/opt/robot/bodies). There is no throw skill and no calibration at this level: your program sends its own deliver commands (open robot control); a throw.py of the skill contract (game spec skill_contract) is an optional diagnostic, not scored"
 
 [timing]
-clock_s = 3600                        # the match format's (the duel's: [formats.duel] clock_s, 2400 s, D13); each
+clock_s = 3600                        # both formats (D13): each
                                       # player's chess clock, running only on its own turn (its thinking, its reviews,
                                       # its practice on its turn); the service time of its calls is not on it (core/seats.py:
                                       # the act's G1 delivery and stone run, in the match format the scripted team's turn
                                       # inside the act, the images): [termination] max_platform_s bounds that time
 start_timeout_s = 1800               # (the fresh-process replay after a match runs every delivery again: about 40 s for
                                       # a match of 41 deliveries, within the 600 s default of replay_timeout_s)
-failure_rule = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s in the match format, 2400 s in the duel; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+failure_rule = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
                                       # no reaction_delay_steps or layer_delay_steps: a turn sport declares none (tools/check);
                                       # an act takes effect inside the act ([spec] delays)
 
@@ -255,8 +254,8 @@ max_platform_s = 1400                 # match: the wall seconds of the platform'
 [termination.duel]
 max_platform_s = 1100                 # duel: no platform side, but every act's service (the G1 delivery, the stone run, the
                                       # reply image) is off both clocks: 70 x (8.8 + 2.1) = 765 s at the worst measured act,
-                                      # x 1.44 margin: the most that fits the verifier's wait with the duel's 2400 s clocks
-                                      # (D13: 1800 + 2 x 2400 + 1100 = 7700.2 s, cap ceil(1.05 x 7700.2) = 8086 <= 8100 s)
+                                      # x 1.44 margin (D13: 1800 + 2 x 3600 + 1100 = 10100.2 s, cap 10606 s, above the
+                                      # verifier's wait of 8100 s, as sports/curling's duel)
 
 [observation]
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",

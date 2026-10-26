@@ -21,8 +21,8 @@ keeps the deliver command; the execution noise acts on the push-off and the angl
 sensors up to `sensors_until_s` (the commanded release, before the grip opens, E7/E14). Tasks (Engineer only, 2026-10-22):
 `curling_g1-{match,duel}-program-lowlevel-standard` (low). The high level has no task in this release; its code stays
 (the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Chess
-clocks: 3600 s per player in the match format, 2400 s in the duel (D13: the duel's worst case fits the verifier's
-8100 s). The low tasks are open robot control
+clocks: 3600 s per player in both formats (D13: the duel's worst case is above the verifier's 8100 s, as main's
+curling duel). The low tasks are open robot control
 (`[modes.low] official = "open"`, curling_g1-5, E21): the player's program sends its own deliver commands on its turn
 (the push-off a declared platform resource, D7; no throw skill, no skill container); the oracle is
 `builtin_players.OpenReference` (the reference's decisions lowered by our toolkit-only skill `lowlevel/reference`).

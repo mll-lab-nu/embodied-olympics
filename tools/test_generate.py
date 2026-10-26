@@ -106,12 +106,6 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertIsNone(spec["timing"]["clock_s"])
         self.assertEqual(g.taskspec(*tt(TT_LOW), TT_LOW)["track"], "engineer")
 
-    def test_format_clock(self):
-        """A turn-based format's own chess clock ([formats.<format>] clock_s) over [timing] clock_s, else 3600 s."""
-        d = {"timing": {"clock_s": 3600}, "formats": {"match": {}, "duel": {"clock_s": 2400}}}
-        self.assertEqual([g.clock_s(d, {"format": f}) for f in ("match", "duel")], [3600, 2400])
-        self.assertEqual(g.clock_s({"formats": {"match": {}}}, {"format": "match"}), 3600)
-
     def test_written_task(self):
         d, t = tt()
         with tempfile.TemporaryDirectory() as tmp:
