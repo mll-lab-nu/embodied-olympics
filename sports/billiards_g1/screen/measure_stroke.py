@@ -977,6 +977,13 @@ def cap_draws(bridge, V, n=CAP_N, seed=21):
 
 
 BRIDGE_CODE = {"rest": 0, "hand": 1, "cloth": 2}
+REACH_REFUSALS = ("no template", "refit", "stance", "the way to the address", "address")   # the plan found no posture
+
+
+def planned(rows):
+    """The strokes a cap counts: all but the ones the plan refused for its reach (REACH_REFUSALS: a player then takes
+    another bridge; a refusal for the speed or the stroke counts as a miss)."""
+    return [r for r in rows if not str(r.get("infeasible", "")).startswith(REACH_REFUSALS)]
 
 
 def why_not(r):
@@ -1001,7 +1008,8 @@ def why_not(r):
 def caps_main(log=lambda m: print(m, flush=True)):
     """The typical rest's landing (seeds 2, 6, 7, round Y's protocol, the calibration as it stood), a calibration
     over the whole speed range, the landing per speed and bridge (CAP_SPEEDS), the caps (the fastest speed at which,
-    and at every slower one, >= 90 % land), stroke_calibration.json's v_max, and the break at the caps."""
+    and at every slower one, >= 90 % of the planned strokes land), stroke_calibration.json's v_max, and the break at
+    the caps."""
     OUT_C.mkdir(parents=True, exist_ok=True)
     rest = {"head_friction": ST.REST_HEAD_MU, "rest_kg": ST.BRIDGE_M["rest"], "head_kg": ST.REST_HEAD_M}
     res = {"rest": rest, "strict": STRICT}
@@ -1035,8 +1043,9 @@ def caps_main(log=lambda m: print(m, flush=True)):
                     why[w] = why.get(w, 0) + 1
             dv = [r["dV_rel"] for r in rows if r.get("contact")]
             st = {"V": V, "n": len(rows), "lands": sum(r["lands"] for r in rows), "share_of_shots_pct": share,
-                  "misses": why, "dV_rel_mean": round(float(np.mean(dv)), 4) if dv else None}
-            st["lands_pct"] = round(100.0 * st["lands"] / st["n"], 1) if rows else 0.0
+                  "misses": why, "dV_rel_mean": round(float(np.mean(dv)), 4) if dv else None,
+                  "planned": len(planned(rows))}
+            st["lands_pct"] = round(100.0 * st["lands"] / st["planned"], 1) if st["planned"] else 0.0
             res["sweep"][br].append(st)
             log(f"  {br} V {V}: {st['lands']}/{st['n']} ({share} % of its shots allow it) misses {why}")
             save()

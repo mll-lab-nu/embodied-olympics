@@ -2142,7 +2142,8 @@ def placed(t: dict, c, phi: float, nq: int) -> np.ndarray:
 def plan_reach(pos: dict, phi: float, V: float, a: float, b: float, bridge: str, tries: int = 6,
                cands: list | None = None) -> dict:
     """The plan from the reach model: the first candidate template (up to `tries`; the same bridge length, support
-    and grip tried once; a bridge length and support whose refit misses rules out all its grips) whose posture,
+    (a player's: and stance) and grip tried once; a bridge length and support whose refit misses rules out all its
+    grips) whose posture,
     refitted on the real table among the real balls (a, b move the cue line; phi and b aimed off by the posture's
     aim_bias), keeps every clearance, stands legally, has a clear way to the address and a clear address; its
     motion() at the speed commanded for V."""
@@ -2150,6 +2151,8 @@ def plan_reach(pos: dict, phi: float, V: float, a: float, b: float, bridge: str,
     tried, missed = set(), set()
     for t in (candidates(pos, phi, bridge) if cands is None else cands):
         geom = (round(t["xi_g"], 3), t["support"])
+        if bridge in PLAYER:                          # (a player's templates differ in their stance: the refit's seed)
+            geom += tuple(np.round(t["stance"], 3))
         if geom in missed or geom + (t["grip"],) in tried:
             continue
         if len(tried) >= tries:
