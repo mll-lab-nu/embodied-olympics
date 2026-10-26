@@ -1047,7 +1047,9 @@ def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: f
     return p
 
 
-RAISE = 0.03                                       # m: the pre-address holds the cue and the bridge this far above
+RAISE = {"cloth": 0.06}                            # m: the pre-address holds the cue and the bridge this far above
+                                                   # (0.03 m; a closed bridge on the cloth: its base sits low, and the
+                                                   # blends sweep it into the balls near its place)
 
 
 def _raised(K, q_addr, c, u, xi, clear: bool, n=8) -> list:
@@ -1058,7 +1060,7 @@ def _raised(K, q_addr, c, u, xi, clear: bool, n=8) -> list:
     Ru = ST._rot_from_x(u)
     ways, q = [np.asarray(q_addr, float)], np.asarray(q_addr, float)
     for i in range(1, n + 1):
-        up = np.array([0.0, 0.0, RAISE * i / n])
+        up = np.array([0.0, 0.0, RAISE.get(K.bridge, 0.03) * i / n])
         levels = [[("cue_dome", c - xi[0] * u + up, Ru, (0,), 1.0), ("groove", c - xi[1] * u + up, Ru, (0, 2), 1.0)]]
         if clear and i == n:
             levels.insert(0, [("clear", 0.02, None, (), 1.0)])
