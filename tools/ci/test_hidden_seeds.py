@@ -40,6 +40,17 @@ def main():
              "other.json": {"schema": "ro-hidden-seeds/1"}, "list.json": [1, 2, 3]})
     assert r.returncode == 0, (r.stdout, r.stderr)
     print("ok: public commitments and other JSON pass")
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("tools_seeds", REPO / "tools/seeds.py")
+    tools_seeds = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tools_seeds)
+    for bad in ({"duel": [1, 2, 3]}, {"duel": [123456], "single/L1": [9101]}, {"duel": [1000002]}):
+        why = tools_seeds.given_problem(bad)
+        assert why and "hidden seeds are in" in why, (bad, why)
+        assert not any(str(x) in why for v in bad.values() for x in v if x > 99), "never echo a seed"
+    assert "public seeds" in (tools_seeds.given_problem({"duel": [123456, 234567]}, [234567]) or "")
+    assert tools_seeds.given_problem({"duel": [123456, 234567]}, [1, 2, 3]) is None
+    print("ok: tools/seeds.py new --from refuses dev, diagnostic, practice and public seeds")
     print("hidden seeds check tests passed")
 
 

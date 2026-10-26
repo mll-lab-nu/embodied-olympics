@@ -931,6 +931,58 @@ class LegacyRunner(unittest.TestCase):
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
 
+class OfficialSeedGuard(Base):
+    """An official run plays a registered hidden seed only: never a dev seed via overrides, never an out-of-range or
+    unkeyed resolved seed."""
+
+    def official(self):
+        from framework.run import legacy  # noqa: PLC0415
+        a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
+                          "hidden:3"])
+        return legacy.build_fixture(a, tasks.view(TT))[0]
+
+    def test_official_fixture_refuses_seed_overrides(self):
+        f = self.official()
+        for name in fx.SEED_ENV:
+            g = dict(f, overrides={"RCB_LEVEL": "2", name: "1"})
+            g.pop("fixture_digest", None)
+            self.assertTrue(any("hidden reference only" in p for p in fx.validate(g)), name)
+        g = dict(f, overrides={"RCB_LEVEL": "2"})
+        g.pop("fixture_digest", None)
+        self.assertFalse([p for p in fx.validate(g) if "hidden reference" in p])
+
+    def test_adhoc_fixture_may_override_the_seed(self):          # replay-controller's diagnostic re-runs
+        f = self.official()
+        g = fx.make(tasks.view(TT), f["seats"], overrides={"DUEL_SEED": "9101"})
+        self.assertEqual(fx.validate(g), [])
+
+    def test_resolved_seed_must_be_hidden_and_keyed(self):
+        ok = "7" * 32
+        self.assertIsNone(runner.official_seed_problem("424242", ok))
+        for value, salt in (("1", ok), ("3", ok), ("9101", ok), ("1000002", ok), ("x", ok), ("424242", ""),
+                            ("424242", "salt7")):
+            self.assertIsNotNone(runner.official_seed_problem(value, salt), (value, salt))
+        f = self.official()
+
+        def resolve(stdout):
+            def run(cmd, *x, **k):
+                return mock.Mock(returncode=0, stdout=stdout, stderr="")
+            return run
+        r = runner.Runner.__new__(runner.Runner)
+        with mock.patch.object(runner.subprocess, "run", resolve("1 " + ok + "\n")):
+            with self.assertRaises(runner.RunnerError):
+                r._seed_env(f, tasks.view(TT))
+        with mock.patch.object(runner.subprocess, "run", resolve("424242 " + ok + "\n")):
+            self.assertEqual(r._seed_env(f, tasks.view(TT))["DUEL_SEED"], "424242")
+
+    def test_range_matches_core(self):
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location("core_seeds", REPO / "core" / "seeds.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(runner.HIDDEN_SEED_RANGE, mod.SEED_RANGE)
+
+
 class SealedFixture(Base):
     """`eo run --fixture FILE`: a sealed (official) fixture runs as it is."""
 
@@ -948,7 +1000,7 @@ class SealedFixture(Base):
 
         def seeds(cmd, *x, **k):                                # the private pool resolves the reference here
             if "seeds.py" in " ".join(map(str, cmd)):
-                return mock.Mock(returncode=0, stdout="424242 salt7\n", stderr="")
+                return mock.Mock(returncode=0, stdout="424242 " + "7" * 32 + "\n", stderr="")
             return real(cmd, *x, **k)
         be = FakeBackend()
         with mock.patch("framework.backends.make", lambda *x, **k: be), \
