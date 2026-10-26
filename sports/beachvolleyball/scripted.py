@@ -265,8 +265,9 @@ class Team:
             self.submit(self.memory(), gate.args[0] if gate.args else None)
         else:
             self.timing["inline"] += 1
-            if self.outbox:
-                self.ready.append((m.k + 1, {"type": "scripted", "cmds": self.outbox}))
+            if self.outbox:                                      # (handed over at k + 1 on the world of step k: core 0.4.7)
+                self.ready.append((m.k + 1, {"type": "scripted", "cmds": self.outbox, "decided_step": m.k + 1,
+                                             "info_steps": {"truth": m.k}}))
         finally:
             self.outbox, self.defer = None, False
 
@@ -308,7 +309,9 @@ class Team:
         late = k - j["k_eff"]
         if late and j["serve"]:
             cmds = [[i, dict(c, k0=c["k0"] + late) if "k0" in c else c] for i, c in cmds]
-        j["state"], j["row"] = state, {"type": "scripted", "job": j["id"], "cmds": cmds,
+        j["state"], j["row"] = state, {"type": "scripted", "job": j["id"], "cmds": cmds, "decided_step": j["k_eff"],
+                                       "info_steps": {"truth": j["k"]},          # (core 0.4.7: handed over at its
+                                       # effect step as a seat's act at its receipt step; its world: the snapshot's)
                                        **({"late_steps": late} if late > 0 else {})}
         return out + [j["row"]]
 
