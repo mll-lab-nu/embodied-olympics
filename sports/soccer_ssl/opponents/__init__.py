@@ -25,12 +25,10 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
                  shooting rule; in A the seven robots without a job in possession hold the team's zones (with the
-                 reference's supports, as L3, it drew level with L3: 9-5-10 in 24 matches). Shot defence
-                 (10-13): the keeper keeps the angle (on the bisector of the angle the goal mouth subtends from the
-                 ball, stepping out up to 0.5 m x SG) and reads the shooter (an opponent with the ball shoots along
-                 its heading: when that line enters the mouth, the keeper stands on it); when the ball is within 5 m
-                 of the goal the second presser becomes a shot screen 0.9 m from the ball on that bisector, the first
-                 job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
+                 reference's supports, as L3, it drew level with L3: 9-5-10 in 24 matches). Shot defence:
+                 the planning keeper (see "Both official levels" below); when the ball is within 5 m of the goal the
+                 second presser becomes a shot screen 0.9 m from the ball on the bisector of the goal's angle, the
+                 first job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
                  beat the 0.2 s keeper (screening at the former reaction delay D = 2 steps:
                  review-notes/screening/soccer_ssl_walkthrough_zh.md).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
@@ -41,6 +39,14 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
                  clearances), including its shooting rule (shoots from within 6.5 m when the goal point's margin is
                  above -0.4 s; user 10-12); in A its supports are the reference's (at most five receivers, a
                  safety, the rest goal-side of the most dangerous counter-attackers).
+  Both official levels' keeper plans its save (10-26; RoboCup 2025's keepers save about half of the shots that reach
+  them and nearly all from beyond 5 m, review-notes/screening/ssl_teamtactics_1026_zh.md): it waits on the bisector
+  of the angle the goal mouth subtends from the ball, at the depth inside the own defense area where a 6.5 m/s shot at
+  either post leaves it the most time; a ball heading for the mouth: it goes to the point of the ball's predicted path
+  it can reach with the most time to spare (its robot's 3 m/s, 3 m/s^2; the level's own late view; its decision period
+  and D), else runs through the first point reachable at speed, else the nearest miss. Before 10-26 the keeper stepped
+  back onto the goal line at the ball's crossing point (L2: angle keeping, reading the shooter's heading) and let in
+  most shots from 3-5 m.
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
   outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
   wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
@@ -79,16 +85,52 @@ LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6,
             shoot_range=6.5, shoot_margin=-0.4,
-            # shot defence (10-13, recalibrated at the former reaction delay D = 2 control steps): angle keeping,
-            # the keeper reads the shooter's heading, a shot screen within 5 m of the goal
-            keeper="angle", keeper_read=True, screen_r=5.0, screen_prio=True),
+            # shot defence (10-13, recalibrated at the former reaction delay D = 2 control steps): a shot screen
+            # within 5 m of the goal; the keeper plans its save (10-26, Scripted.keeper)
+            keeper="plan", screen_r=5.0, screen_prio=True),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
-            swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4),
+            swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4, keeper="plan"),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
 # comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
 OFFICIAL = (2, 3)
 WARMUP = (1,)
+
+
+KEEPER_LAT = 0.03      # the planning keeper: its decision period (20 ms) + D (10 ms)
+KEEPER_REACH = 0.09    # robot centre -> ball centre at contact (0.09 + 0.0215 m, 2 cm margin)
+KEEPER_SHOT_V = 6.5    # the fastest legal shot (rules 8.4.2)
+
+
+def _t_stop(d, u, a=None, vmax=None):
+    """time to travel d and stop there, starting at speed u along the way (u < 0: moving away)."""
+    a = BP.A_MAX if a is None else a
+    vmax = BP.V_MAX if vmax is None else vmax
+    t0 = 0.0
+    if u < 0:
+        t0, d, u = -u / a, d + u * u / (2 * a), 0.0
+    if d <= u * u / (2 * a):
+        return t0 + u / a
+    vp = math.sqrt((2 * a * d + u * u) / 2)
+    if vp <= vmax:
+        return t0 + (vp - u) / a + vp / a
+    d_acc, d_dec = (vmax * vmax - u * u) / (2 * a), vmax * vmax / (2 * a)
+    return t0 + (vmax - u) / a + (d - d_acc - d_dec) / vmax + vmax / a
+
+
+def _t_pass(d, u, a=None, vmax=None):
+    """time to cover d without stopping, starting at speed u along the way."""
+    a = BP.A_MAX if a is None else a
+    vmax = BP.V_MAX if vmax is None else vmax
+    t0 = 0.0
+    if u < 0:
+        t0, d, u = -u / a, d + u * u / (2 * a), 0.0
+    u = min(u, vmax)
+    t_acc = (vmax - u) / a
+    d_acc = u * t_acc + 0.5 * a * t_acc * t_acc
+    if d <= d_acc:
+        return t0 + (-u + math.sqrt(u * u + 2 * a * d)) / a
+    return t0 + t_acc + (d - d_acc) / vmax
 
 
 class Scripted(BP.Reference):
@@ -327,7 +369,94 @@ class Scripted(BP.Reference):
         d = min(d, max(0.35, dg - (BP.DA_DEPTH + 0.3)))
         return BP.push_out_of_own_da((b[0] + ux * d, b[1] + uy * d))
 
+    def keeper(self, n=BP.KEEPER, react=0.0, clear_fn=None):
+        """keeper="plan": the planning keeper (module docstring); otherwise the team's keeper (TeamBase)."""
+        if self.P.get("keeper") != "plan":
+            return super().keeper(n, react, clear_fn)
+        r = self.v.own.get(n)
+        if r is None or not r.on:
+            return
+        b, bv = self.v.ball, self.v.ball_v
+        gx = -BP.HALF_L
+        sp = math.hypot(*bv)
+        if sp > 0.8 and bv[0] < -0.3:
+            tcross = (gx - b[0]) / bv[0]
+            if 0 < tcross < 3.0 and abs(b[1] + bv[1] * tcross) < BP.GOAL_HALF_W + 0.15:
+                self._keeper_intercept(n, r, b, bv)
+                return
+        if BP.own_da_dist(b) == 0.0 and sp < 0.8:
+            return super().keeper(n, react, clear_fn)   # a slow ball in the own area: clear it
+        p = self._keeper_wait_spot(b)
+        self.move(n, p, math.atan2(b[1] - p[1], b[0] - p[0]), da=False, avoid=False, vmax=BP.V_MAX)
+        self.dribble(n, 0)
+
+    def _keeper_intercept(self, n, r, b, bv):
+        """go to the point of the ball's predicted path reachable with the most time to spare (stopping there), else
+        run through the first one reachable at speed, else the one missed by the least."""
+        gx = -BP.HALF_L
+        P = BP.BallPath(b, bv)
+        best_stop = best_pass = best_any = None
+        t = 0.0
+        while t < 3.0:
+            t += 0.01
+            q = P.at(t)
+            if q[0] < gx - 0.05 or P.v_at(t) <= 0.0:
+                break
+            dx, dy = q[0] - r.p[0], q[1] - r.p[1]
+            dd = math.hypot(dx, dy)
+            d = max(0.0, dd - KEEPER_REACH)
+            u = (r.v[0] * dx + r.v[1] * dy) / dd if dd > 1e-6 else 0.0
+            ts = t - KEEPER_LAT - _t_stop(d, u)
+            tp = t - KEEPER_LAT - _t_pass(d, u)
+            if ts >= 0 and (best_stop is None or ts > best_stop[0]):
+                best_stop = (ts, q, dx, dy, dd)
+            if tp >= 0 and best_pass is None:
+                best_pass = (tp, q, dx, dy, dd)
+            if best_any is None or tp > best_any[0]:
+                best_any = (tp, q, dx, dy, dd)
+        if best_any is None:
+            return
+        if best_stop is not None:
+            tgt = best_stop[1]
+        else:
+            _, q, dx, dy, dd = best_pass if best_pass is not None else best_any
+            ux, uy = (dx / dd, dy / dd) if dd > 1e-6 else (0.0, 0.0)
+            tgt = (q[0] + ux * 0.4, q[1] + uy * 0.4)
+        tgt = (max(gx + 0.02, tgt[0]), tgt[1])
+        self.sent_move.pop(n, None)          # never skipped as a near-repeat
+        self.move(n, tgt, math.atan2(b[1] - tgt[1], b[0] - tgt[0]), da=False, avoid=False, vmax=BP.V_MAX)
+        self.dribble(n, 3000)
+
+    def _keeper_wait_spot(self, b):
+        """on the bisector of the goal's angle from the ball, at the depth (inside the own area) that leaves the most
+        time against a 6.5 m/s shot 3 cm inside either post."""
+        gx, G = -BP.HALF_L, BP.GOAL_HALF_W
+        ux, uy = self.bisector(b)
+        if ux > -1e-3:                               # the ball level with or behind the goal line
+            return gx + 0.1, max(-G + 0.05, min(G - 0.05, b[1]))
+        t0 = (gx - b[0]) / ux
+        y0 = b[1] + uy * t0
+        best = None
+        rad, dmax = 0.08, min(BP.DA_DEPTH - 0.1, t0 - 0.3)
+        while rad <= max(0.08, dmax) + 1e-9:
+            k = (gx - ux * rad, y0 - uy * rad)
+            worst = 9.0
+            for ys in (-G + 0.03, G - 0.03):
+                ex, ey = BP.unit(gx - b[0], ys - b[1])
+                s = (k[0] - b[0]) * ex + (k[1] - b[1]) * ey
+                if s <= 0:
+                    worst = -9.0
+                    break
+                dp = abs((k[0] - b[0]) * ey - (k[1] - b[1]) * ex)
+                worst = min(worst, s / KEEPER_SHOT_V - KEEPER_LAT - _t_stop(max(0.0, dp - KEEPER_REACH), 0.0))
+            if best is None or worst > best[0]:
+                best = (worst, k)
+            rad += 0.04
+        return max(gx + 0.08, best[1][0]), best[1][1]
+
     def keeper_spot(self, b):
+        if self.P.get("keeper") == "plan":
+            return self._keeper_wait_spot(b)
         if self.P.get("keeper") != "angle":
             return super().keeper_spot(b)
         # angle keeping: on the bisector of the angle the goal mouth subtends from the ball (both posts equally far
