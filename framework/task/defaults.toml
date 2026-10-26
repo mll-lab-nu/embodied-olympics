@@ -69,3 +69,8 @@ on_exit = "stop"
 [review]                           # decided (fw_pattern §7 decision 3); the numbers are the core's
 text_max_chars = 2000
 diagnostics = ["missing", "empty", "template"]
+wake_on = ["review", "full_time"]  # decided 10-24 (sol_early_exit_1024_zh.md): an exited seat is woken on its own
+wake_max = 16                      # session at each review window due from it and once at full time (the post-match
+wake_calls = 24                    # request); at most wake_max review wakes per match, each ending after wake_calls
+wake_after_window_s = 120          # model calls, or wake_after_window_s after the review window closes (at most
+wake_max_wall_s = 600              # wake_max_wall_s); players/harnesses/wake.py. Realtime tasks only.

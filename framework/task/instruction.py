@@ -195,17 +195,30 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            "resign with `game resign` (your side loses).")
     if (ts.get("deliverables") or {}).get("post_match"):    # decided 10-24: the step itself comes after the whistle
         end += (" When it has ended, `game status` gives one short post-match step; it never changes your result.")
-    stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
-            "keeps playing after your session ends when you start it in a session of its own: `game program start "
-            "\"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program restart "
-            "\"NEW_COMMAND\"` replaces it: it stops the running program's process group, never your own shell, and "
-            "starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several "
-            "apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end "
-            "your session. By hand, the same start is "
-            f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
-            "holds (a command it is still running, or one put in the background with `&` alone) can end with it. "
-            "The platform saves each program you deploy (its files, weights and command line) and may rerun it "
-            "offline for diagnostics; that never changes your result, and you need not package anything.")
+    wake_on = list(((ts.get("review") or {}).get("wake") or {}).get("on") or [])
+    program = ("a program keeps playing after your session ends when you start it in a session of its own: `game "
+               "program start \"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program "
+               "restart \"NEW_COMMAND\"` replaces it: it stops the running program's process group, never your own "
+               "shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps "
+               "several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell "
+               "and end your session. By hand, the same start is "
+               f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
+               "holds (a command it is still running, or one put in the background with `&` alone) can end with it.")
+    saved = (" The platform saves each program you deploy (its files, weights and command line) and may rerun it "
+             "offline for diagnostics; that never changes your result, and you need not package anything.")
+    if realtime:                          # decided 10-24 (sol_early_exit_1024_zh.md): stay; the re-wake if you leave
+        stay = (f"- Stay in your session until full time: the match takes {match_duration(ts, d)} of real time. "
+                "Only you can write a review (a review sent by a program is refused), and a review you do not send "
+                "is recorded as missed."
+                + (" If your session ends before full time, the platform wakes it at each review window"
+                   + (" and once at full time" if "full_time" in wake_on and (ts.get("deliverables") or {}).get("post_match")
+                      else "")
+                   + ", with a short summary of the match since then." if "review" in wake_on else
+                   " If your session ends before full time, nobody writes your reviews.")
+                + " Your seat and your programs stay in the match either way: " + program + saved)
+    else:
+        stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A "
+                + program[2:] + saved)
 
     # Your robot and interface
     robot = (f"Your robot{', ' + body + ',' if body else ''} is held to the real robot's limits; `game spec` lists "
@@ -389,6 +402,30 @@ def post_match_text(pm: dict) -> str:
             "session.")
 
 
+def match_duration(ts: dict, d: dict) -> str:
+    """The real time a match takes, for the instructions: the sport's typical simulated length (sport.toml
+    [termination] typical_sim_s, a [termination.<format>] table overriding it) at the slowdown, plus a minute per
+    review window it typically has; without that declaration, the TaskSpec's worst case ("up to ...")."""
+    term = dict(d.get("termination") or {})
+    own = term.get(ts.get("format")) if isinstance(term.get(ts.get("format")), dict) else {}
+    typ = (own or {}).get("typical_sim_s", term.get("typical_sim_s"))
+    slow = float((ts.get("timing") or {}).get("slowdown") or 1.0)
+    if typ is not None:
+        units = (own or {}).get("typical_units", term.get("typical_units")) or 0
+        return "about " + _hours(float(typ) * slow + 60.0 * float(units))
+    bound = (ts.get("termination") or {}).get("wall_bound_s")
+    prep = float((ts.get("timing") or {}).get("prepare_s") or 0.0)
+    return "up to " + _hours(max(60.0, float(bound) - prep)) if bound else "as long as its rules take"
+
+
+def _hours(s: float) -> str:
+    if s < 5400:
+        m = max(5, int(round(s / 300.0)) * 5)
+        return f"{m} minutes"
+    h = round(s / 1800.0) / 2
+    return f"{h:g} hours"
+
+
 def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
@@ -414,4 +451,4 @@ def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) ->
     return "".join(text)
 
 
-__all__ = ["render", "opponent_kind", "post_match_text", "SERIES_CAP_GB"]
+__all__ = ["render", "opponent_kind", "post_match_text", "match_duration", "SERIES_CAP_GB"]

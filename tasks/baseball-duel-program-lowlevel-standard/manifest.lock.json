@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:5621c4913d76999a6be9c2cc582756f996141edbc6a4d2e4afc0ff81e4992ef2",
+   "digest": "sha256:618608d3c203198bff32dc58ec2295ed6245c0c9b5002cb4e7c2fa2e773d3ae4",
    "ref": "baseball-judge@baseball-g1-5+core-0.4"
   },
   "official_runtime": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:89898953e1fedabce34efa61a0627e2e5403de117d532d13c0b71d7fcd0e8b93",
+  "digest": "sha256:4168e34cc6a8b7da1f413a468bcf2f11b9ee2eedb45e04ae58ec5deda918f588",
   "path": "instruction.md"
  },
  "private": {},
@@ -104,8 +104,8 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:902cae13e07c379b3d22cff1cf820fd0ed6d26e4374838d7caa2af7b8a85c229",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:2c16e339ff99e9e18b0c38b7d6650432058e34b0f9ae712070057eb99b899bb8",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-5+core-0.4"
@@ -113,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:f07cb32a8d9a5c5c9e45fcfbfce8bc947cc349873254a8284410eda584f525ed",
+  "digest": "sha256:47cb711d565a4902ca23880e22e89ecc7b359b92193855b0c46f5685ebd74494",
   "path": "taskspec.json"
  }
 }

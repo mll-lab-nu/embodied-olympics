@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:7c3298b7dcaf7937ff7fbb1935d26eeb5e318809ddf8503c38d7f57f6471b189",
+   "digest": "sha256:3b2219ad537daf21484561b9bdea276cc937f8215f23a15e297021d7fe32ed8b",
    "ref": "soccer_ssl-judge@soccer_ssl-6"
   },
   "official_runtime": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a96562ddccd86c8f986116afd9e758fc92a60b23e1be896105065011c56b3027",
+  "digest": "sha256:cb961c370cf5a1bdc5934893876c0e1b5645a766422e88d2757f27d2c3fa15b9",
   "path": "instruction.md"
  },
  "private": {
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:f1d12c7444bcb58ef2e8f462fc8f52a0bda07ad5a7b8cc5970a7b730dbc32886",
+  "digest": "sha256:e5fbaee952fc8da140fa3dc54f57194fed0b70bad21d40b479e84330068ac76d",
   "path": "taskspec.json"
  }
 }

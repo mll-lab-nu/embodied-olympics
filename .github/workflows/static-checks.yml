@@ -56,6 +56,7 @@ jobs:
           python3 framework/backends/tests/test_compose_model.py # model entries on ComposeBackend (no docker)
           python3 framework/run/tests/test_floatmode.py          # the Runner's float mode (portable + MKL_CBWR)
           python3 players/harnesses/test_seat_session.py         # IMPL-RUN: harness exit is an event; the carry-in
+          python3 players/harnesses/test_stub_wake.py            # the re-wake test seat (stub) and the wake loop, offline
           python3 tools/test_collect.py                          # the verifier waits for the match end (bounded)
           python3 players/harnesses/test_minish.py               # the minimal shell agent (a fake Responses API)
           python3 framework/backends/tests/test_persistent_state.py   # persistent state: declarations, skip, resume
