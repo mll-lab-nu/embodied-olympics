@@ -79,9 +79,20 @@ BLOCK_REACH = 5.0                                # the weight of the palm's dist
 BLOCK_SEEDS = ([-0.3, 0.2, 0.0, 1.4, 0.0, 0.0, 0.0], [-1.5, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0],   # the left arm forward
                [-2.6, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0], [-0.8, 1.0, 0.0, 1.4, 0.0, 0.0, 0.0])   # and low, forward, up,
                                                  # out (the right arm mirrored): the block posture's starts
+PUSH = (0.1, 0.03, 0.02)                         # m: an active block's palm along its normal (block_push): its run-up
+                                                 # to the contact (from rest, speeding up evenly), its follow-through
+                                                 # (slowing evenly to rest) and then still this far short of the
+                                                 # straight arm (it cannot push on past it)
+PUSH_SHORT = PUSH[1] + PUSH[2]                   # m: so its palm meets the ball this far short of the straight arm
+                                                 # (block_plan, block_meet, block_miss: swing)
 G = np.array([0.0, 0.0, -9.81])
 M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 BLOCK_MEFF = 6.0              # kg: a palm's in a block (the wrist's yaw on its stop; /spec impact: 5.1-11.9)
+PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; the BOSS's receives: 0.8-1.9,
+                              # median 1.1)
+PUSH_SPEED = 1.15             # an active block's palm speed along the normal at the contact per m/s of its swing (the
+                              # BOSS's receives: 0.8-1.4, median 1.18)
+RETURN_CLEAR = 0.4            # m: an active block's return clears the net by this much at best (its score)
 BLOCK_ELEV = np.radians(np.arange(0.0, 90.1, 5.0))    # a block's normals tried: every 5 deg of elevation, azimuth
 BLOCK_AZ = np.radians(np.arange(0.0, 360.0, 5.0))
 
@@ -538,6 +549,29 @@ def serve_rows(lib, body: Body, state, arms_now, params, n_w: int, n_h: int, k_t
     return Q, QD, None
 
 
+def arm_lm(res, q, free, lo, hi, iters: int):
+    """Levenberg-Marquardt on an arm's joints `free` (within lo, hi) from angles q for the residual res(angles): at
+    most `iters` rounds (more than 60: on through 10^4 times more damping). (the angles, their residual)"""
+    r, lam = res(q), 1e-2
+    for _ in range(iters):
+        J = np.empty((len(r), len(free)))
+        for c, k in enumerate(free):
+            dq = q.copy()
+            dq[k] += 1e-6
+            J[:, c] = (res(dq) - r) / 1e-6
+        step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
+        q1 = q.copy()
+        q1[free] = np.clip(q[free] + step, lo[free], hi[free])
+        r1 = res(q1)
+        if r1 @ r1 < r @ r:
+            q, r, lam = q1, r1, lam * 0.5
+        else:
+            lam *= 4
+        if np.linalg.norm(step) < 1e-7 or lam > (1e4 if iters <= 60 else 1e8):
+            break
+    return q, r
+
+
 def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
     """The arm angles of a block along unit n (the trunk's frame): the forearm along n, the palm's normal along n, the
     elbow straight, the wrist's yaw on its stop (the right arm's lower one, the left arm's upper one: the ball's
@@ -557,23 +591,7 @@ def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
         f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
-    r, lam = res(q), 1e-2
-    for _ in range(iters):
-        J = np.empty((len(r), len(free)))
-        for c, k in enumerate(free):
-            dq = q.copy()
-            dq[k] += 1e-6
-            J[:, c] = (res(dq) - r) / 1e-6
-        step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
-        q1 = q.copy()
-        q1[free] = np.clip(q[free] + step, lo[free] + MARGIN, hi[free] - MARGIN)
-        r1 = res(q1)
-        if r1 @ r1 < r @ r:
-            q, r, lam = q1, r1, lam * 0.5
-        else:
-            lam *= 4
-        if np.linalg.norm(step) < 1e-7 or lam > (1e4 if iters <= 60 else 1e8):
-            break
+    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters)
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
@@ -605,28 +623,33 @@ def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ
 
 
 def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float,
-               az_rel: float = AZ_REL, iters: int = 60):
+               az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,)):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
     the net first; Flight.block_aim), the contact height where the block's straight arm (az_rel outwards of the
-    heading) meets the ball (block_stance) found in a few rounds: (the time, the palm's centre (its heel, BLOCK_HEEL
-    from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading), or None."""
-    z = 1.0
-    for _ in range(6):
-        got = flight.down_through(path, z)
-        if got is None:
-            return None
-        t, p, v = got
-        aim = flight.block_aim(p, v, h, target, court, rise, over=back)
-        pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
-        if pose is None:
-            return None
-        n, (yaw, c, heel) = aim[0], pose
-        z_new = c[2] + BLOCK_HEEL * heel[2] + n[2] * (flight.r + 0.01)
-        if abs(z_new - z) < 0.005:
-            at = p - n * (flight.r + 0.01)                     # where the ball meets the face: the palm's heel
-            return t, at - BLOCK_HEEL * heel, n, at[:2] - c[:2] - BLOCK_HEEL * heel[:2], \
-                (yaw + math.pi) % (2 * math.pi) - math.pi
-        z = min(2.0, max(0.5, z_new))
+    heading) meets the ball (block_stance) found in a few rounds from each height of z0 in turn (the first that
+    finds one: a ball low near the net may go over only met higher): (the time, the palm's centre (its heel,
+    BLOCK_HEEL from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading),
+    or None. swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm
+    PUSH_SHORT short of the straight arm then."""
+    for z in z0:
+        for _ in range(6):
+            got = flight.down_through(path, z)
+            if got is None:
+                break
+            t, p, v = got
+            aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing)
+            pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
+            if pose is None:
+                break
+            n, (yaw, c, heel) = aim[0], pose
+            if swing:                                          # (the palm at the contact short of the straight arm)
+                c = c - PUSH_SHORT * n
+            z_new = c[2] + BLOCK_HEEL * heel[2] + n[2] * (flight.r + 0.01)
+            if abs(z_new - z) < 0.005:
+                at = p - n * (flight.r + 0.01)                 # where the ball meets the face: the palm's heel
+                return t, at - BLOCK_HEEL * heel, n, at[:2] - c[:2] - BLOCK_HEEL * heel[:2], \
+                    (yaw + math.pi) % (2 * math.pi) - math.pi
+            z = min(2.0, max(0.5, z_new))
     return None
 
 
@@ -773,21 +796,24 @@ class Flight:
         return n, float(v_in @ n + np.linalg.norm(d) * (m_eff + self.m) / ((1 + self.e) * m_eff))
 
 
-    def block_aim(self, B, v_in, h: int, target, court, rise=0.8, over=False, m_eff=BLOCK_MEFF, normals=None,
-                  v_s=None):
+    def block_aim(self, B, v_in, h: int, target, court, rise=0.8, over=False, m_eff=None, normals=None,
+                  v_s=None, swing=0.0):
         """A block's normal (a still palm of effective mass m_eff) for a ball whose centre meets it at B coming in at
         v_in, defending half h of the court (half length, half width, the net's top, the antennae's y): of the normals
         (BLOCK_ELEV x BLOCK_AZ) whose ball rises at least `rise` and comes down in our half (0.3 m inside its lines,
         0.5 m off the net, not crossing it), the most rise less 0.1 x the distance to target (x, y); else the most
-        rise of those it sends over the net (inside the antennae, down in the other half 0.3 m inside its lines); over:
-        those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving).
-        (n, v_out, "pass" | "return") or None."""
+        rise of those it sends over the net (inside the antennae, down in the other half 0.3 m inside its lines; an
+        active block's at any rise, the clearest of the net up to RETURN_CLEAR, then nearest the half's middle); over:
+        those over the net first; normals: these (unit, rows) in place of the grid; v_s: the palm's velocity (moving);
+        swing: the palm's speed along each normal on top (m/s: an active block, plan.block_push; the palm then of
+        effective mass PUSH_MEFF, at PUSH_SPEED x swing, as measured). (n, v_out, "pass" | "return") or None."""
         half_l, half_w, net_top, ant_y = court
         el, az = np.meshgrid(BLOCK_ELEV, BLOCK_AZ)
         N = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()] \
             if normals is None else np.atleast_2d(np.asarray(normals, float))
         v_in = np.asarray(v_in, float)
-        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float))
+        m_eff = (PUSH_MEFF if swing else BLOCK_MEFF) if m_eff is None else m_eff
+        un = N @ (v_in if v_s is None else v_in - np.asarray(v_s, float)) - PUSH_SPEED * swing
         N, un = N[un < 0], un[un < 0]
         V = v_in - ((1 + self.e) * m_eff / (m_eff + self.m) * un)[:, None] * N
         land, top, cross = self.fly(B, V, t_max=5.0)
@@ -795,10 +821,14 @@ class Flight:
         x, y = land[:, 0] * h, land[:, 1]
         inside = np.abs(y) <= half_w - 0.3
         own = up & np.isnan(cross[:, 0]) & (x >= 0.5) & (x <= half_l - 0.3) & inside
-        ret = up & (cross[:, 0] - self.r > net_top) & (np.abs(cross[:, 1]) + self.r < ant_y) & \
+        ret = (up | bool(swing)) & (cross[:, 0] - self.r > net_top) & (np.abs(cross[:, 1]) + self.r < ant_y) & \
             (x <= -0.5) & (x >= 0.3 - half_l) & inside
-        near = top - 0.1 * np.hypot(land[:, 0] - target[0], land[:, 1] - target[1])
-        for kind, ok, score in (("return", ret, top), ("pass", own, near))[::1 if over else -1]:
+        near = top - (0.1 if not swing else 1.0) * np.hypot(land[:, 0] - target[0], land[:, 1] - target[1])
+                                                     # (an active block's passes all rise `rise`: the one nearest target)
+        back = top if not swing else np.minimum(cross[:, 0] - self.r - net_top, RETURN_CLEAR) - \
+            0.1 * np.hypot(land[:, 0] + h * half_l / 2, land[:, 1])     # (an active block's return: clear of the
+                                                     # net by RETURN_CLEAR, then nearest the other half's middle)
+        for kind, ok, score in (("return", ret, back), ("pass", own, near))[::1 if over else -1]:
             if ok.any():
                 j = int(np.argmax(np.where(ok, score, -np.inf)))
                 return N[j], V[j], kind
