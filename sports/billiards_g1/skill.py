@@ -686,6 +686,9 @@ def elevation(xi_g: float, support_z: float, preload: float = 0.001, bridge: str
 PLAYER_TASKS = ("head_line", "grip_plumb", "elbow_axis", "torso_tilt", "feet_out")
 HEAD_H = 0.2                                       # m: the head aimed this far above the cue line (it gets ~0.16)
 TILT_MAX = 55.0                                    # deg: the trunk's lean at most (D16: over 60 deg is a fall)
+ARM_ROOM = 0.1                                     # rad: a player's arm joints this far inside their ranges at the
+                                                   # address (one at a stop left the look unable to put the bridge's
+                                                   # groove back on the line: 4 mm off, the cue 0.4 deg off)
 FEET_OUT = 0.05                                    # m: the soles this far outside the table bed's footprint (CARRY at
                                                    # the stance 1 cm clear of it: legal_stance)
 ELBOW = JOINTS.index("right_elbow_joint")
@@ -714,6 +717,10 @@ def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_n
     lo, hi = K.lo.copy(), K.hi.copy()
     for j, (a, b) in WAIST_RANGE.items():
         lo[j], hi[j] = a, b
+    if bridge in PLAYER:                              # the arms kept off their stops: the look moves them a little
+        lo[15:], hi[15:] = lo[15:] + ARM_ROOM, hi[15:] - ARM_ROOM    # (the seed moved inside: the fit's bounds only
+        q_seed = np.array(q_seed, float)                              # keep a joint from moving further out)
+        q_seed[K.qadr] = np.clip(q_seed[K.qadr], lo + 0.02, hi - 0.02)
     wl = PLAYER_W["line"] if bridge in PLAYER else 3.0
     tasks = [("foot_flat", z0, None, (), 10.0), ("feet_rel", o_lr, R_lr, (), 10.0), ("com_feet", 0.045, None, (), 3.0),
              ("cue_dome", c - xi_a * u, Ru, (0,), wl), ("groove", c - xi_g * u, Ru, (0, 2), wl)]
