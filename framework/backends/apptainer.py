@@ -328,6 +328,8 @@ class ApptainerBackend(Backend):
             for s, ev in plan.entries.items():           # a frozen controller: its own /solution
                 if replay.is_controller(ev):
                     b.uploads[f"seats/{s}/solution"] = replay.solution_dir(ev, task)
+                elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
+                    b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
             ck = self._ckpt_job(h)
             if ck:

@@ -25,10 +25,12 @@ try:                                       # the guard against hung model reques
     from .model_guard import GuardedModelRequests
     from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from .wake import pop_kwargs as pop_wake
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
     from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from wake import pop_kwargs as pop_wake
 
 
 class _OpenRouterModelName(str):
@@ -70,6 +72,7 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
+        self._wake = pop_wake(kwargs)             # the re-wake settings (wake.py; the TaskSpec's review.wake)
         self._policy = pop_policy(kwargs)         # persistent: the Entry's resume policy (none | last); None: fresh
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
@@ -154,6 +157,14 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
         await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
         await super().setup(environment)
 
+    async def _rerun(self, prompt, environment, context) -> None:
+        """The re-wake (wake.py): the harness again on its own session (Harbor: `exec resume --last`)."""
+        self._resume = True
+        try:
+            await super().run(prompt, environment, context)
+        finally:
+            self._resume = False
+
     async def run(self, instruction, environment, context) -> None:
         prefix, separator, nested_model_id = str(self.model_name or "").partition("/")
         nested_provider, nested_separator, nested_model = nested_model_id.partition("/")
@@ -179,7 +190,8 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
             opened = await open_session(self, environment, self._policy, CODEX_SESSION, prepare=CODEX_MERGE)
             self._resume = bool(opened["resumed"])          # Harbor's Codex runs `exec resume --last`
             await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
-            await run_seat(self, environment, super().run(instruction, environment, context))   # harness exit = event
+            await run_seat(self, environment, super().run(instruction, environment, context),   # harness exit = event
+                           rerun=lambda prompt: self._rerun(prompt, environment, context))   # re-wake
         finally:
             self.model_name = original_model_name
             self._resume = False

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:3ac097964c6b42e7d6724623d1f6efbb4af6dbe7105b4a08218c83d1df39a520",
+   "digest": "sha256:62e1c1e3b068e32e4619906c747fffbea03d41220811d2f1c82c468defedf6e9",
    "ref": "beachvolleyball-judge@beachvolleyball-15"
   },
   "official_runtime": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f5c143f469f9d5e1adc74f3ea629aa617864ba9f9f42980069defb3260138eb5",
+  "digest": "sha256:d36b4b748cddce35fce972cce5ed25e6e6da0342d0ab152c7391c2eb5f8c977d",
   "path": "instruction.md"
  },
  "private": {
@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6caccabb38a12377da586cfc2d3ff25ce95c0c1a43dd09d966f559b35d63e7b7",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ec527fae1a8bc38003b6895d319acb9b8d37ba09ab496978fb0f9b1da930afee",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-15"
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:3e809c05eda87ee2e06354185ebde472931ad3748bebba3e1a0c9f72f0c054f9",
+  "digest": "sha256:88344f3920fb3194e070d28f4f82f4bbd0bcc59a87f61b1c6e6659e54d8243b6",
   "path": "taskspec.json"
  }
 }

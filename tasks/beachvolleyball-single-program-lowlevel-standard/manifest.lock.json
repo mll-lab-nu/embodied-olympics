@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:a351cecada0f09b3407a6177906240b0a132991b7333427b933013e2f545afef",
+   "digest": "sha256:9e7d90dc8cef62fe2cba4945c797cd6de889f9ab22306eca0f1994f615221693",
    "ref": "beachvolleyball-judge@beachvolleyball-15"
   },
   "official_runtime": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:986345d176114bfe8f14954b63ba4a7ffd0edc4f000713a7dee3f0b836c632ac",
+  "digest": "sha256:7925cbd21aacf5a8785b12468fb0aa4fcc86e11a3755646457fa89dd31073a3c",
   "path": "instruction.md"
  },
  "private": {
@@ -119,8 +119,8 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6caccabb38a12377da586cfc2d3ff25ce95c0c1a43dd09d966f559b35d63e7b7",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ec527fae1a8bc38003b6895d319acb9b8d37ba09ab496978fb0f9b1da930afee",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-15"
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:cdf3ff82bcd8fb0216a9d1b2a29ac1612534be34bf92386a701909c044b5dcd8",
+  "digest": "sha256:66e2b81b64d48c3c68de1af02a06f045f038f9f079cca5de94f2939ff8bb9a21",
   "path": "taskspec.json"
  }
 }

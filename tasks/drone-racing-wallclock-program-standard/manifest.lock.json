@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:b9697f3e5f2b237e182d9e41fbd909e3cb648c3bfc8f262deffbe35389bb3c0b",
+   "digest": "sha256:75dac8f2e30a8562c8b76aea7d194bbc5056fe11a3dec5959d5e925be909b204",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:073880ebe5913b6059ac41445fd6164fc7c39a94659ef355b3fced13d3fcc19d",
+  "digest": "sha256:402233c609ce63820560cebd2ce9128e31ab4b6f38f175611e574052358a4986",
   "path": "instruction.md"
  },
  "private": {
@@ -110,7 +110,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-athlete",
  "taskspec": {
-  "digest": "sha256:ec0976964a8b69584c55696c1681162df733727a7feab4b6837248ca7e92f790",
+  "digest": "sha256:0f09461405a7385df61df11ed07ecde719dc4f6ee033c58dcc9eb364c1d35914",
   "path": "taskspec.json"
  }
 }

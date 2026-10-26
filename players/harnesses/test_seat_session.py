@@ -2,11 +2,16 @@
   * a harness that exits early is an event: the seat stays until the world reports the match over, then the grace;
   * a harness still running when the match is over is reclaimed after the grace period;
   * a harness that failed keeps its failure (re-raised after the hold), so Harbor's record shows it;
-  * a world that stays unreachable counts as over after RO_SEAT_LOST_S.
+  * a world that stays unreachable counts as over after RO_SEAT_LOST_S;
+  * the re-wake (wake.py, wake_watch.py): an exited harness is run again on its session at each review window due from
+    its seat and once at full time (a post-match request), with one prompt text for every harness, within its
+    budget (model calls, wall time) and the per-match cap; never while its session runs; off when the seat's wake
+    settings say so; the seat's watch blocks on the world and reports reviews, events and programs.
 No Harbor, no container: a fake agent whose exec_as_agent answers `game status`. Standard library only:
     python3 players/harnesses/test_seat_session.py"""
 import asyncio
 import json
+import sys
 import importlib.util
 import os
 import time
@@ -137,6 +142,231 @@ def test_an_unreadable_reply_never_holds_the_seat_past_the_outer_bound():
     finally:
         os.environ.pop("RO_SEAT_HOLD_MAX_S", None)
 
+
+
+class WakeWorld(FakeAgent):
+    """A seat whose watch (wake_watch.py) reports the scripted events in turn; `grep -c` on the guard log counts
+    model calls (each check adds `per_check`); `game status` after a wake says whether the review was sent."""
+
+    def __init__(self, script, per_check=0, sent=True):
+        super().__init__(over_at=None)
+        self.script, self.per_check, self.sent = list(script), per_check, sent
+        self.calls, self.stops, self.records = 0, 0, []
+
+    async def exec_as_agent(self, environment, command, timeout_sec=None):
+        self.cmds.append(command)
+        if "wake_watch.py" in command and command.startswith("python3"):
+            await asyncio.sleep(0.01)
+            w = self.script.pop(0) if self.script else {"why": "over", "seat": "A"}
+            return Result(json.dumps(w) + "\n")
+        if command.startswith("grep -c"):
+            self.calls += self.per_check
+            return Result(f"{self.calls}\n")
+        if command == ss.STATUS_COMMAND:                   # the adapter's own hold (wait_match_over)
+            done = self.over_at is not None and time.monotonic() - self.t0 >= self.over_at
+            return Result('{"phase": "%s", "done": %s}' % ("over" if done else "running", "true" if done else "false"))
+        if command.startswith("game status"):
+            return Result(json.dumps({"ready": {"A": self.sent}, "phase": "review", "step": 100}) + "\n")
+        if command.startswith("python3 -c") and "SIGTERM" in command:
+            self.stops += 1
+            return Result("")
+        if "harness_wakes.jsonl" in command:
+            self.records.append(json.loads(shlex_split_record(command)))
+            return Result("")
+        return Result("")
+
+
+def shlex_split_record(command):
+    import shlex
+    return shlex.split(command.split("printf '%s\\n' ", 1)[1].split(" >> ")[0])[0]
+
+
+REVIEW = {"why": "review", "seat": "A", "phase": "review", "step": 100, "t_sim": 412.3, "score": {"us": 1, "them": 0},
+          "review_left_s": 0.2, "events": [{"ev": "goal", "k": 20000, "t": 400.1, "team": "us", "by": "A2"},
+                                           {"ev": "penalty", "k": 19000, "t": 380.0, "robot": "A3", "why": "pushing"}],
+          "events_total": 2, "programs": {"running": [["python3", "/app/output/run.py"]], "new": []}}
+
+
+def _wake_run(script, wake=None, env=None, rerun_s=0.01, per_check=0, sent=True):
+    a = WakeWorld(script, per_check=per_check, sent=sent)
+    a._wake = {"check_s": 0.02, **(wake or {})}
+    prompts = []
+
+    async def rerun(prompt):
+        prompts.append(prompt)
+        await asyncio.sleep(rerun_s)
+
+    asyncio.run(asyncio.wait_for(ss.run_seat(a, env, harness(0.01), rerun=rerun), 10))
+    return a, prompts
+
+
+def test_an_exited_seat_is_woken_at_each_review_and_at_full_time():
+    over = {"why": "over", "seat": "A", "post_match": {"text": "Write /app/output/controller.toml.", "left_s": 0.5,
+                                                    "window_s": 240}}
+    a, prompts = _wake_run([REVIEW, dict(REVIEW, step=200), over])
+    assert len(prompts) == 3, prompts
+    assert prompts[0] == prompts[0].strip() and "a review is due from your seat" in prompts[0]
+    assert '"us": 1' in prompts[0] and "goal x1" in prompts[0] and "/app/output/run.py" in prompts[0]
+    assert "a short review that says so is a valid review" in prompts[0] and len(prompts[0]) < 1500
+    assert "Write /app/output/controller.toml." in prompts[2]
+    assert a.records[2]["end"] - a.records[2]["start"] < 5                    # bounded by post_match.left_s
+    assert [r["why"] for r in a.records] == ["review", "review", "full_time"], a.records
+    assert all(r["review_sent"] is not False for r in a.records[:2])
+    assert not any(c == ss.STATUS_COMMAND for c in a.cmds[a.cmds.index(next(c for c in a.cmds if "wake_watch" in c)):]), \
+        "no status polling while the watch waits"
+
+
+def test_the_prompt_is_the_same_text_for_every_harness():
+    w = sys.modules["ro_wake"] if "ro_wake" in sys.modules else ss.wake_mod
+    s = dict(w.DEFAULTS)
+    assert w.wake_prompt(REVIEW, s) == w.wake_prompt(dict(REVIEW), dict(s))      # a function of the world's report
+
+
+def test_a_wake_that_spends_its_calls_is_stopped():
+    a, prompts = _wake_run([REVIEW], wake={"max_calls": 3}, rerun_s=5.0, per_check=1)
+    assert len(prompts) == 1 and a.stops >= 1, (prompts, a.stops)
+    assert a.records[0]["stopped"] == "calls" and a.records[0]["calls"] >= 3, a.records
+
+
+def test_a_wake_is_stopped_after_the_window_and_its_margin():
+    a, _ = _wake_run([REVIEW], wake={"after_window_s": 0.1}, rerun_s=5.0)
+    assert a.records[0]["stopped"] == "wall", a.records
+
+
+def test_the_per_match_cap_on_wakes():
+    a, prompts = _wake_run([REVIEW, dict(REVIEW, step=200), dict(REVIEW, step=300)], wake={"max_wakes": 2})
+    assert len(prompts) == 2, prompts
+
+
+def test_waking_off_keeps_the_plain_lifecycle():
+    a = FakeAgent(over_at=0.3)
+    a._wake = False
+    prompts = []
+
+    async def rerun(p):
+        prompts.append(p)
+    asyncio.run(ss.run_seat(a, None, harness(0.01), rerun=rerun))
+    assert prompts == [] and not any("wake_watch" in c for c in a.cmds)
+
+
+def test_a_seat_in_session_is_never_woken():
+    a = WakeWorld([REVIEW])
+    a.over_at = 0.3                                 # the harness runs until after the match
+    prompts = []
+
+    async def rerun(p):
+        prompts.append(p)
+    asyncio.run(ss.run_seat(a, None, harness(0.6), rerun=rerun))
+    assert prompts == [] and not any("wake_watch" in c for c in a.cmds)
+
+
+
+def test_a_seat_that_stays_until_full_time_is_not_woken_at_full_time():
+    over = {"why": "over", "seat": "A", "post_match": {"text": "Write controller.toml.", "left_s": 5}}
+    a = WakeWorld([over])
+    a.over_at = 0.0                                 # the harness ends after the whistle
+    prompts = []
+
+    async def rerun(p):
+        prompts.append(p)
+    asyncio.run(ss.run_seat(a, None, harness(0.05), rerun=rerun))
+    asyncio.run(ss.run_seat(a, Holding(), harness(0.05), rerun=rerun))
+    assert prompts == [] and not any("wake_watch" in c for c in a.cmds), prompts
+
+
+def test_a_harness_that_ended_in_an_error_is_woken_and_its_error_kept():
+    for env in (None, Holding()):
+        a = WakeWorld([REVIEW, {"why": "over", "seat": "A"}])
+        a._wake = {"check_s": 0.02}
+        prompts = []
+
+        async def rerun(p):
+            prompts.append(p)
+        try:
+            asyncio.run(asyncio.wait_for(ss.run_seat(a, env, harness(0.01, fail=True), rerun=rerun), 10))
+            raise AssertionError("the harness's error was swallowed")
+        except RuntimeError as e:
+            assert "harness failed" in str(e)
+        assert len(prompts) == 1, prompts
+
+class Holding:
+    holds_seat = True
+
+
+def test_waking_on_a_backend_that_holds_the_seat():
+    a, prompts = _wake_run([REVIEW, {"why": "over", "seat": "A"}], env=Holding())
+    assert len(prompts) == 1 and a.records[0]["why"] == "review"
+
+
+def test_the_seat_watch_reports_a_due_review_its_events_and_skips_a_woken_window():
+    import tempfile
+    import types
+    spec = importlib.util.spec_from_file_location("ro_wake_watch", Path(__file__).with_name("wake_watch.py"))
+    ww = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ww)
+    replies = [{"now": {"phase": "running", "step": 10, "events": [{"ev": "penalty", "k": 9, "robot": "A1"}],
+                        "referee": {"score": {"us": 0, "them": 0}}, "ready": {"A": False}}},
+               {"now": {"phase": "review", "step": 50, "events": [{"ev": "goal", "k": 49, "team": "us"},
+                                                                  {"ev": "penalty", "k": 9, "robot": "A1"}],
+                        "referee": {"score": {"us": 1, "them": 0}}, "ready": {"A": False}},
+                "deadlines": {"review_left_s": 118.0}}]
+
+    class Seat:
+        def __init__(self, *a, **k):
+            pass
+
+        def call(self, ep, body=None):
+            if ep == "spec":
+                return {"protocol": "eai-standard-realtime/1.0"}
+            return replies.pop(0) if replies else {"now": {"phase": "over", "done": True, "step": 99,
+                                                           "post_match": {"text": "pm"}}}
+    sys.modules["ro_client"] = types.SimpleNamespace(settings=lambda: {"seat": "A", "sim_url": "x"}, Seat=Seat)
+    try:
+        st = os.path.join(tempfile.mkdtemp(), "state.json")
+        import io
+        import contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ww.main([st, "5"])
+        out = json.loads(buf.getvalue())
+        assert out["why"] == "review" and out["step"] == 50 and out["review_left_s"] == 118.0, out
+        assert out["score"] == {"us": 1, "them": 0} and [e["ev"] for e in out["events"]] == ["penalty", "goal"], out
+        replies[:] = [{"now": {"phase": "review", "step": 50, "ready": {"A": False}}}]   # the same window again
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ww.main([st, "5"])
+        out = json.loads(buf.getvalue())
+        assert out["why"] == "over" and out["post_match"] == {"text": "pm"}, out          # skipped, then the end
+    finally:
+        sys.modules.pop("ro_client", None)
+
+
+def test_the_seat_watch_fetches_the_review_deadline_when_the_freeze_came_without_one():
+    import tempfile
+    import types
+    import io
+    import contextlib
+    spec = importlib.util.spec_from_file_location("ro_wake_watch2", Path(__file__).with_name("wake_watch.py"))
+    ww = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ww)
+    replies = [{"now": {"phase": "review", "step": 70, "ready": {"A": False}}},          # a unit's end: no deadlines
+               {"now": {"phase": "review", "step": 70, "ready": {"A": False}}, "deadlines": {"review_left_s": 299.0}}]
+
+    class Seat:
+        def __init__(self, *a, **k):
+            pass
+
+        def call(self, ep, body=None):
+            return {"protocol": "eai-standard-realtime/1.0"} if ep == "spec" else replies.pop(0)
+    sys.modules["ro_client"] = types.SimpleNamespace(settings=lambda: {"seat": "A", "sim_url": "x"}, Seat=Seat)
+    try:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ww.main([os.path.join(tempfile.mkdtemp(), "s.json"), "5"])
+        out = json.loads(buf.getvalue())
+        assert out["why"] == "review" and out["review_left_s"] == 299.0, out
+    finally:
+        sys.modules.pop("ro_client", None)
 
 class FakeEnv:
     """exec / upload / download of a seat, recorded."""

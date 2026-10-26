@@ -29,6 +29,7 @@ def _on(v) -> bool:
 
 class OracleSeat(BaseAgent):
     def __init__(self, *args, solution_dir: str | None = None, detach=None, linger_s=None, **kwargs):
+        kwargs.pop("wake", None)                  # the re-wake settings: not used by this seat
         self._carry = carry_kwargs(kwargs)
         self._solution_dir = solution_dir
         self._detach = _on(detach)
