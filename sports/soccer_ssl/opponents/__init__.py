@@ -9,7 +9,7 @@ level itself (it buffers what it saw), and plays through the same commands as th
 dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot): a PEER of the
 agent's team, never a privileged one. The plugin calls `ScriptedTeam(level, team, rng, field=F.geometry()).act(truth)`
 every control step and executes the returned commands through World.execute (check_act first) D + L control steps
-later, as a player's acts (core 0.4.7, core/parity.py PlatformLink; D = 2: 20 ms); the team decides
+later, as a player's acts (core 0.4.7, core/parity.py PlatformLink; D = 1: 10 ms); the team decides
 every second call (20 ms) and repeats nothing in between. `field` (sim/field.py geometry(), /spec field_geometry)
 points builtin_players at the division's field (configure_field): every position below is scaled from the 9 x 6 m
 numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Division A existed).

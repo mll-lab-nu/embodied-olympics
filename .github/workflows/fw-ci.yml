@@ -1,4 +1,5 @@
-# fw CI on the self-hosted runner eo-host-1 (host-1; tools/ci/runner/setup.sh): every pull request into main or
+# fw CI on the self-hosted runners labelled eo-ci (eo-host-1, eo-host-2, eo-host-3: one per lab server; a job takes
+# whichever is free; tools/ci/runner/setup.sh): every pull request into main or
 # fw-v2 and every push to them (main since the new framework landed there, #276; the GitHub-hosted static-checks.yml
 # does not start on this account). Each step caps itself: tools/ci/runner/limit.sh (CPU quota, memory,
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
@@ -18,7 +19,7 @@ jobs:
   unit:
     # a pull request from a fork never reaches the self-hosted runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, eo-host-1]
+    runs-on: [self-hosted, eo-ci]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +36,7 @@ jobs:
         run: bash tools/ci/runner/core_tests.sh
   golden:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, eo-host-1]
+    runs-on: [self-hosted, eo-ci]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
