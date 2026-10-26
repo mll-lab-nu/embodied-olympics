@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:f4e071f18aca7221c0c8cf436c39ab529c5cfcec1b17f1546926af386ffc7fa9",
+   "digest": "sha256:83eeb2349ff72266c1e19d6c7d10b9e8d2d21bc248775f25fad08e5d5fb106bd",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d86fd330cc53c1ce195235d5de9f9129516db1e9c19a31944f6adf4b968c0bb5",
+   "digest": "sha256:4c41168b22c91350525bd5e0e67a3cd7b06547023e1e1659548017550e59c121",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-9+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:186a207599744527f16294d7a47ad31b169bafdc12c3405b1686903ee791c2c3",
+  "digest": "sha256:041ef16a21318e3f4e6d14439cbae5b3254a3bf5f57539f06486c735987093e6",
   "path": "instruction.md"
  },
  "private": {
@@ -80,10 +80,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "sensors.cameras[head].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -114,7 +110,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:9d6b3345e5e679a2b6388f667b2759e8779785bfbe157dfb076f03c39799601f",
+   "source": "sha256:f19f4acc8b949a6449cfdf13bf0b7a50dd04fe38b2458de2341f9029dd8be655",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -123,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:1d2ad12cf9c07825a5c78b35e91c9946a32027111f07b22e7b023090357db63c",
+  "digest": "sha256:8cbc9def57672dccdaa6608fefd69848739185af5045c243c2ce6b980d75a7a8",
   "path": "taskspec.json"
  }
 }

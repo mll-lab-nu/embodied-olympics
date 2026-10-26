@@ -179,8 +179,8 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
 ## Known issues
 
 * **The scripted team's levels are placeholders** (coach.py, 2026-10-22), not calibrated against the entrant's oracle;
-  their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency) and act D + 3 steps after
-  it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
+  their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency; the entrant's frames are
+  delivered 2 steps after they are taken, `[observation] latency_steps`) and act D + 3 steps after it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
   `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
 * **The reference's throw on low-9 is less accurate in matches** than on low-8 (reference vs reference, seeds 3-8:
   field goals 57/150 = 38 % against 51/91 = 56 %; undefended check-ball shots 7/12 against 9/12; the throw starts at

@@ -190,7 +190,12 @@ slowdown = 10
 start_timeout_s = 1800
 ready_timeout_s = 120                 # every review (the owner 2026-10-22: 300 -> 120 s; D23: at most 40 reviews a match)
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step; declared for the
-                                      # freeze, the same as before and as screen/hooks.py DELAY = 0
+                                      # freeze, the same as before and as screen/hooks.py DELAY = 0. Measured on low-9
+                                      # (2026-10-26, the oracle at x10 through the service, tools/live.py offline: one
+                                      # container --cpus 4 for the world, the players and the scripted team, host load
+                                      # ~20; tools/check stage 6): the act's delay k - s, median 0, p90 0, max 1 step in
+                                      # every format (match vs L2: 3030 acts; duel: 5955 + 6034; team: 6 seats, 11572),
+                                      # so D = the median = 0 stays
 
 [termination]                         # finite bounds (fwspec C7; D23; derived from world.py MAX_REVIEWED_STOPS, TIME_CAP_S,
                                       # test_termination_bounds_follow_the_rules): every format the same
@@ -211,6 +216,13 @@ text = "If your program sends no command for 2 s of world time (100 world steps,
 fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
 renderer = "mujoco"
 frame_budget_ms = 1500                # one head camera of 480 x 360 (team), three (match, duel: head1-head3)
+latency_steps = 2                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 2, a later one is a render miss), the same for every seat and format: measured
+                                      # 2026-10-26 with the oracle at x10 (tools/live.py offline, one container --cpus 4,
+                                      # host load ~20; tools/check stage 6): observation age of the coach seats' three
+                                      # 480 x 360 tiles p50 0, p99 1, max 1 step (match vs L2: 4019 observations; duel:
+                                      # 14333), of a team seat's one tile p50 0, p99 0, max 1 (14352); L = ceil(p99) + 1
+                                      # (soccer_hsl's rule) = 2, the larger (recalibrate on a dedicated pool)
 columns = 3                           # a coach seat's three tiles side by side (a robot seat has one)
 
 [spec]
