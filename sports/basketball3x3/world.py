@@ -22,13 +22,13 @@ mj_step, the made-basket test, contacts, catches (a closed hand reaching a slow 
 out of a hand by more than the hand's grip force). After the step: falls, the referee.
 
 The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): field goals 1 point inside the arc, 2 outside
-(the shooter's pelvis at the release); after a made basket play goes on (FIBA Art. 9.1, the live ball): the ball
-drops through the net and the other team takes it under the ring (the scoring team may not play for it inside the
-no-charge semicircle; if nobody takes it within TAKE_S or it dies on the floor, the referee hands it to the other
-team's robot nearest the ring, D5); the ball cleared beyond the arc after a change of possession; shot clock;
-walking with the ball is dribbling, a dribbled ball can be stolen by an opponent's closed hand, a second dribble is
-travelling (D19); out of bounds; pushing fouls; held ball, and a ball dead on the floor (D22); game time, the winning
-score, overtime. A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at
+(the shooter's pelvis at the release); a ball that rises up through the ring has entered the basket from below (FIBA
+OBR Art. 31, interference): a violation, never a basket; after a made basket play goes on (FIBA Art. 9.1, the live
+ball): the ball drops through the net and the other team takes it under the ring (the scoring team may not play for
+it inside the no-charge semicircle; TAKE_S: the low-9 referee's hand-over, off by default); the ball cleared beyond
+the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a dribbled ball can be
+stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
+ball on the floor is live: a robot may pick it up, D22 dropped in low-10); game time, the winning score, overtime. A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at
 once, D23); play resumes with a check ball at the top of the arc. The world ends at TIME_CAP_S of world time (D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
@@ -64,7 +64,8 @@ MODES = {"3v3": ROBOTS, "solo": ("A1",)}
 
 GAME_S, WIN_SCORE = 240.0, 11  # FIBA 3x3: 10 minutes or 21 points; here 4 minutes or 11 points (D2)
 OT_TARGET, OT_MAX_S = 2, 120.0  # overtime: the first team to score 2 points wins
-SHOT_CLOCK_S = 24.0
+SHOT_CLOCK_S = 12.0  # FIBA 3x3 Art. 7 (low-10: D3, 24 s, dropped; study C 5: a clear-and-shoot possession on the
+# official floor takes 8.5-10.5 s at the G1's 2 m/s, Unitree)
 FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20)
 TRAVEL_M = 1.0  # D19: once its dribble has ended, a holder's pelvis more than this from where it stopped: travelling
 DRIBBLE_START_M = 0.15  # D19: walking with the ball is dribbling (the G1 has no dribble): a holder that walks (its
@@ -74,12 +75,13 @@ DRIBBLE_STOP_S, DRIBBLE_STOP_M = 0.5, 0.05  # ... until for this long it has not
 # double dribble) before the ball leaves its hands
 STEAL_FREE_S = 1.0  # D19: a ball taken by a steal cannot be stolen back for this long (screening step 4: pressing
 # teams otherwise traded a dribbled ball back and forth, up to 99 steals in a game)
-LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball
-LODGED_S = 2.0  # a ball resting above 1.0 m (on the ring or the board)
-DEAD_Z, DEAD_S = 0.40, 1.0  # a loose ball whose centre stays below DEAD_Z for DEAD_S is dead on the floor (D22: the
-# G1 cannot take a ball off the floor, B9; its lowest palm with FALCON is about 0.29 m, the hand's reach 0.12 m)
-TAKE_S = 4.0  # after a made basket the other team takes the ball under the ring within this time, or the referee
-# hands it to that team's robot nearest the ring (D5)
+LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball (D11; a ball on the floor is live and may be picked up:
+# study C 5, a joint-level squat takes it off the floor in about 2.9 s)
+LODGED_S, LODGED_Z = 2.0, C.RIM_Z - 0.8  # a ball resting this high (on the ring, the bracket or the board) for 2 s
+TAKE_S = None  # after a made basket the other team takes the ball under the ring (FIBA Art. 9.1); a number: the
+# referee hands it to that team's standing robot nearest the ring after this many seconds (low-9's D5, 4.0: the G1 was
+# then held unable to take a ball off the floor; study C 5 found the squat pick-up, so low-10 plays FIBA's live ball and
+# a ball nobody takes is a held ball after LOOSE_S, D11)
 PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
 # The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
 # these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
@@ -471,8 +473,9 @@ class World:
         self.rim_touched = False
         self.hold_xy = None  # where the hold began, then where the dribble ended (D19)
         self.hold_state, self.hold_hist = None, []  # "held" (not dribbled yet), "dribbling", "ended"
-        self.loose_k = self.lodged_k = self.low_k = 0
+        self.loose_k = self.lodged_k = 0
         self.in_net = False  # the ball went down through the ring and is still in the net
+        self.from_below = False  # the solo world: the ball rose up through the ring (its next way down is no basket)
         self.inbound = None  # after a made basket: the team that takes the ball under the ring, until it does
         # the hand's opening jitter (D18): one stream per team, the first team's "1" and the other's "2", so the two
         # matches of a pair swap them; off outside a game (the skill and feasibility tests are deterministic)
@@ -558,8 +561,8 @@ class World:
         self.possession, self.cleared = team, True
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         self.last_throw, self.last_touch = None, o[0]
-        self.loose_k = self.lodged_k = self.low_k = 0
-        self.inbound, self.in_net = None, False
+        self.loose_k = self.lodged_k = 0
+        self.inbound, self.in_net, self.from_below = None, False, False
         mujoco.mj_forward(self.m, self.d)
 
     def hand_ball(self, name):
@@ -633,8 +636,8 @@ class World:
             self.hold_xy = self.xy(i)
             self.hold_state, self.hold_hist = "held", []
         self.last_touch = name
-        self.loose_k = self.low_k = 0
-        self.in_net = False
+        self.loose_k = 0
+        self.in_net = self.from_below = False
         self.rel = None
         if instant:
             self.grip_from = self.hold_anchor[hand].copy()
@@ -1033,15 +1036,29 @@ class World:
 
     def _basket_test(self, p0, z0):
         """A made basket: the ball's centre passes down through the ring's plane inside the ring (the solo world only
-        records it: the skill and feasibility tests)."""
+        records it: the skill and feasibility tests). A ball whose centre passes UP through the ring's plane inside the
+        ring has entered the basket from below (FIBA OBR Art. 31, interference; a real net mostly stops it, this net
+        is not cloth): never a basket; in a game a violation, the ball to the team that did not touch it last; in the
+        solo world the event from_below and its next way down through the ring does not count."""
         if self.holder is not None or self.stopped or self.done:
             return
         p1 = self.ball_pos()
-        if not (z0 >= C.RIM_Z > p1[2]):
+        down = z0 >= C.RIM_Z > p1[2]
+        if not down and not (z0 < C.RIM_Z <= p1[2]):
             return
-        f = (z0 - C.RIM_Z) / max(z0 - p1[2], 1e-9)
+        f = (z0 - C.RIM_Z) / (z0 - p1[2]) if z0 != p1[2] else 0.0
         x, y = p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])
-        if math.hypot(x, y) >= C.RIM_R:
+        inside = math.hypot(x, y) < C.RIM_R
+        if not down:
+            if inside:
+                self._from_below()
+            return
+        if self.from_below:  # the solo world: up through the ring before, so this way down is no basket
+            self.from_below = False
+            if inside:
+                self.event("basket_not_counted", robot=(self.last_throw or {}).get("robot"), why="from_below")
+            return
+        if not inside:
             return
         self.in_net = True
         lt = self.last_throw
@@ -1074,6 +1091,16 @@ class World:
         self.possession, self.cleared, self.inbound = o, False, dict(team=o, k=self.k)
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, False, False
         self.event("possession", team=o, robot=None, cleared=False, why="basket")
+
+    def _from_below(self):
+        """The ball rose up through the ring (_basket_test): FIBA OBR Art. 31, a ball that enters the basket from below."""
+        who = self.last_touch or ((self.last_throw or {}).get("robot"))
+        self.event("from_below", robot=who)
+        if not self.game:
+            self.from_below = True
+            return
+        team = OTHER[who[0]] if who else (OTHER[self.possession] if self.possession else self.first)
+        self._stop("violation", restart=team, why="from_below", robot=who)
 
     def _after_step(self, touched):
         # falls and get-ups (every mode); the falls of one step are judged together (_pushing)
@@ -1161,17 +1188,13 @@ class World:
             self.loose_k = 0
         else:
             self.loose_k += 1
-            self.low_k = self.low_k + 1 if bp[2] < DEAD_Z else 0
-            dead = self.low_k * CONTROL_DT >= DEAD_S
-            if self.inbound is not None and (dead or (self.k - self.inbound["k"]) * CONTROL_DT >= TAKE_S):
+            if self.inbound is not None and TAKE_S is not None and (self.k - self.inbound["k"]) * CONTROL_DT >= TAKE_S:
                 self._hand_inbound()
-            elif dead or self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball: the defence's ball (Art. 12)
+            elif self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball: the defence's ball (Art. 12; D11)
                 return self._stop(
-                    "held_ball",
-                    restart=OTHER[self.possession] if self.possession else self.first,
-                    why="dead ball on the floor" if dead else "loose ball",
+                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="loose ball"
                 )
-        if self.holder is None and bp[2] > 1.0 and np.linalg.norm(bv) < 0.05:
+        if self.holder is None and bp[2] > LODGED_Z and np.linalg.norm(bv) < 0.05:
             self.lodged_k += 1
             if self.lodged_k * CONTROL_DT >= LODGED_S:
                 return self._stop(
@@ -1201,8 +1224,9 @@ class World:
         return self.arbs[i].stepping()
 
     def _hand_inbound(self):
-        """After a made basket nobody took the ball within TAKE_S, or it died on the floor (D22): the referee hands it
-        to the taking team's standing robot nearest the ring, where that robot stands (D5); the shot clock starts."""
+        """TAKE_S set (low-9's D5; off by default): after a made basket nobody took the ball within TAKE_S: the
+        referee hands it to the taking team's standing robot nearest the ring, where that robot stands; the shot clock
+        starts."""
         team = self.inbound["team"]
         cand = [r for r in self.team_robots[team] if self.fallen[r] is None]
         if not cand:

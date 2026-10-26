@@ -859,19 +859,23 @@ class Basketball3x3:
                 "pelvis) before a basket counts",
                 "after_a_basket": "play goes on (FIBA Art. 9.1): the ball drops through the net, the other team takes "
                 "it under the ring and clears it beyond the arc; the scoring team may not take it inside the no-charge "
-                f"semicircle; not taken within {W.TAKE_S:g} s or dead on the floor: the referee hands it to that "
-                "team's robot nearest the ring (D5)",
+                "semicircle; the shot clock starts when the other team holds the ball"
+                + (f"; not taken within {W.TAKE_S:g} s: the referee hands it to that team's robot nearest the ring"
+                   if W.TAKE_S is not None else f"; nobody holds it for {W.LOOSE_S:g} s: a held ball (D11)"),
+                "from_below": "a ball that rises up through the ring has entered the basket from below (FIBA OBR Art. "
+                "31): never a basket; a violation, the ball to the team that did not touch it last",
                 "dribble": f"walking with the ball is dribbling (your robot's dribble: held, dribbling, ended): a "
                 f"holder that walks (its walking command non-zero) or whose pelvis gets {W.DRIBBLE_START_M} m from "
                 f"where it took the ball is dribbling until for {W.DRIBBLE_STOP_S} s it has not walked and its pelvis "
                 f"has moved less than {W.DRIBBLE_STOP_M} m; then it may not dribble again "
                 "(D19); while it dribbles an opponent's closed hand that reaches the ball takes it (the hand rule)",
                 "travelling_m": W.TRAVEL_M,
-                "dead_ball": f"a loose ball whose centre stays below {W.DEAD_Z} m for {W.DEAD_S} s is dead: the "
-                "defence's ball (D22)",
+                "floor_ball": "a ball on the floor is live: any robot may pick it up (the hand rule; D22 dropped in "
+                "low-10)",
                 "loose_ball_s": W.LOOSE_S,
                 "fall": f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s",
-                "hand": "D18 (sport.toml): the Dex3-1 stand-in; a closed hand takes a ball whose centre comes "
+                "hand": "D18 (sport.toml): the Dex3-1 stand-in, with the Dex3-1's 0.71 kg in each hand (the wrist-yaw "
+                "link with the hand: 0.795 kg; /spec robot); a closed hand takes a ball whose centre comes "
                 f"within {W.REACH_M:.3f} m of its palm point moving at most {W.CATCH_VREL} m/s relative "
                 f"to the palm; a held ball slips out when holding it takes more than {W.GRIP_SLIP_N} N; "
                 f"an opening hand lets go {W.HAND_OPEN_S} s after its command, in a game plus N(0, "
