@@ -33,7 +33,8 @@ def test_reference_diagnosis_short_match():
     import diag_play
 
     d = Path(tempfile.mkdtemp(prefix="diag-ssl-"))
-    res = diag_play.play("ref", 2, 101, str(d), half=None, max_steps=1500)
+    # diagnose.py reads the Division B field and team (5 v 5): the B match format
+    res = diag_play.play("ref", 2, 101, str(d), half=None, max_steps=1500, fmt="match_b")
     assert res["k"] == 1500
     r = subprocess.run([sys.executable, "-m", "core.diagnose", PLUGIN, str(d)], cwd=ROOT, capture_output=True,
                        text=True)
@@ -45,7 +46,7 @@ def test_reference_diagnosis_short_match():
     assert meet
     for c in meet:      # a meet claim's implied point lies within 0.25 m of the true ball path, its truth on it
         assert math.hypot(c["implied"][0] - c["truth"][0], c["implied"][1] - c["truth"][1]) <= 0.25 + 1e-3
-        assert c["k_obs"] == c["k_cmd"] - 2          # in-process: every act takes effect D = 2 steps later
+        assert c["k_obs"] == c["k_cmd"] - __import__("diagnose").D_STEPS    # in-process: every act takes effect D steps later
     m = s["metrics"]["A"]
     assert m["a1_jitter"]["capability"] == "A1" and m["b3_swarm"]["capability"] == "B3"
     assert s["linkage"]["A"]["with_observation"] == s["linkage"]["A"]["acts"] > 0

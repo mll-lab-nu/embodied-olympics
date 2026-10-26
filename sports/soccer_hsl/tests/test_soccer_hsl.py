@@ -133,7 +133,9 @@ def test_exploit_ball_holding_is_penalized():
     assert w.penalty["A1"] and w.penalty["A1"]["why"] == "ball holding"
 
 
-HOLD_AHEAD = 0.16                                # the ball at the robot's shins, under its convex hull
+HOLD_AHEAD = 0.15                                # the ball at the robot's shins, under its convex hull (world soccer-rc-2:
+                                                 # 0.16 re-placed every control step pushes the robot over with the
+                                                 # softer ball contact; 0.13-0.155 and 0.165-0.18 all hold)
 
 
 def _ram(v):
@@ -261,14 +263,188 @@ def test_exploit_game_stuck_and_ball_out():
     w.place_ball(0.0, 3.0)
     run_steps(w, int(31 / S.CONTROL_DT))
     assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+    # local game stuck (world soccer-rc-3: the autoreferee's numbers, distances from the robot's edge): a robot 0.7 m
+    # from a still ball (edge 0.5 m + 0.2 m) is not near it; one 0.45 m from it is removed after 10 s
     w = world()
     w.ko, w.ready = None, None
     w.state = "play"
-    w.place("A1", -0.6, 0.0, 0.0)
+    w.place("A1", 0.3 - (S.ROBOT_R + S.LOCAL_STUCK_NEAR_M + 0.05), 0.0, 0.0)
+    w.place_ball(0.3, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.LOCAL_STUCK_S + 1) / S.CONTROL_DT))
+    assert not w.penalty["A1"] and not w.stops     # (within 1 m of it from its edge: no global game stuck either)
+    w = world()
+    w.ko, w.ready = None, None
+    w.state = "play"
+    w.place("A1", -0.15, 0.0, 0.0)
     w.place_ball(0.3, 0.0)
     mujoco.mj_forward(w.m, w.d)
     run_steps(w, int((S.LOCAL_STUCK_S + 1) / S.CONTROL_DT))
     assert (w.penalty["A1"] or {}).get("why") == "local game stuck"
+
+
+def test_exploit_still_ball_is_not_poison():
+    """E32: a ball left still does not remove the next robot that walks up to it: local game stuck counts the 10 s of a
+    still ball only while a robot is within 0.5 m of it (HSL Law 8.3.1 "while robots are in proximity"; a gap of up to
+    LOCAL_STUCK_GAP_S keeps the count), and a ball nobody moves for STILL_STUCK_S of play is a global game stuck
+    (dropped ball) even with robots within 1 m. Up to soccer-rc-3 the count ran with nobody near, so a robot coming
+    within 0.5 m of a ball still for 10 s was removed at once, the next one 10 s after, as long as a robot stayed within
+    1 m (the carousel of the Persistent run: the ball still at (-3.5, 0.4) for 290 s, 12 removals of both teams)."""
+    dt = S.CONTROL_DT
+    w = world()
+    w.ko, w.ready = None, None
+    w.state = "play"
+    ball = np.array([-3.5, 0.4])
+    w.place_ball(*ball)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int(12.0 / dt))                 # still, nobody within 1 m (no global game stuck before 30 s)
+    assert not w.stops and not any(w.penalty.values())
+    w.place("A2", ball[0] - (S.ROBOT_R + 0.3), ball[1], 0.0)        # 0.3 m from it (from its edge)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int(2.0 / dt))
+    assert not w.penalty["A2"]                   # not removed on arrival (soccer-rc-3: removed at once)
+    run_steps(w, int((S.LOCAL_STUCK_S - 2.0 + 0.5) / dt))
+    assert (w.penalty["A2"] or {}).get("why") == "local game stuck"   # after 10 s at a still ball
+    np.testing.assert_allclose(w.ball_xy(), ball, atol=0.1)           # the ball stays (Law 8.3.1)
+    w.place("B2", ball[0] + (S.ROBOT_R + 0.8), ball[1], math.pi)      # waits 0.8 m from it: within 1 m, not 0.5 m
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, int((S.STILL_STUCK_S + 1.0 - 22.5) / dt))
+    assert not w.penalty["B2"]
+    assert w.stops and w.stops[-1]["kind"] == "global_game_stuck" and w.stops[-1]["why"] == "ball still"
+    assert abs(w.stops[-1]["t"] - S.STILL_STUCK_S) < 0.1             # 30 s after the ball came to rest
+    assert w.added_s == 120.0                    # E31: the still-ball drop adds its 77 s too (Law 7.6, soccer-rc-6)
+    removed = [e for e in w.events if e["ev"] == "penalty" and e.get("why") == "local game stuck"]
+    assert [e["robot"] for e in removed] == ["A2"]
+
+
+def test_exploit_goalkeeper_and_goal_line_exceptions_follow_the_rules():
+    """E33: the HSL 2026 exceptions, no more and no fewer. (1) At a free kick every opponent on its own goal line
+    between the posts may stay inside the avoidance region (Law 13.3.2 "unless they are on their own goal line between
+    the goalposts"; up to soccer-rc-3 only the goalkeeper), one in front of it is removed for illegal positioning.
+    (2) The goalkeeper may hold the ball 10 s with a foot in its penalty area (Law 12.5.7: its trunk within FOOT_TOL_M
+    of the area), a field player there only 5 s. Local game stuck, the goal-net rule (Law 12.5.8) and pushing have no
+    goalkeeper exception in HSL 2026 (the GameController neither), and so here. Removal durations: 45 s + 10 s per
+    counted (incremental) offense of the team, for every removal; illegal positioning, local game stuck and incapable
+    robot do not increment (Law 12.2; GameController penalize: base + increment x penalty_counter)."""
+    w = world()
+    w.ko, w.ready, w.state = None, None, "play"
+    for r, (x, y) in {"A1": (-6.0, -3.5), "A2": (-S.HALF_L + 0.15, 0.5), "A3": (-S.HALF_L + 1.8, 0.6),
+                      "B1": (5.0, 0.0), "B2": (2.0, 3.0), "B3": (2.0, -3.0)}.items():
+        w.place(r, x, y, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    w._free_kick("B", "direct_free_kick", (-S.HALF_L + 1.0, 0.0))
+    run_steps(w, int((S.FK_LEAVE_S + 0.5) / S.CONTROL_DT))
+    assert not w.penalty["A2"]                                       # a field player on its own goal line: exempt
+    assert (w.penalty["A3"] or {}).get("why") == "illegal position at a free kick"
+    assert w.team_offenses["A"] == 0                                 # not counted
+    for name, foot_out, limit in (("A1", 0.1, S.HOLD_KEEPER_S), ("A2", 0.1, S.HOLD_S)):
+        w = world()
+        w.state, w.ko, w.ready = "play", None, None
+        w.place(name, -(S.PEN_AREA_X - foot_out), 0.0, 0.0)            # trunk 0.1 m outside, a foot inside
+        mujoco.mj_forward(w.m, w.d)
+        held = 0.0
+        for _ in range(int(12.0 / S.CONTROL_DT)):
+            x, y = w.rob[name].xy(w.d)
+            yaw = w.rob[name].yaw(w.d)
+            w.place_ball(x + HOLD_AHEAD * math.cos(yaw), y + HOLD_AHEAD * math.sin(yaw))
+            w.advance()
+            held += S.CONTROL_DT
+            if w.penalty[name]:
+                break
+        assert (w.penalty[name] or {}).get("why") == "ball holding", name
+        assert limit < held < limit + 1.0, (name, held)
+    w = world()
+    w.state, w.ko, w.ready = "play", None, None
+    w.team_offenses["A"] = 3
+    w._penalize("A1", "local game stuck", counts=False)
+    w._penalize("A2", "leaving the field (against the goal more than 5 s)")
+    assert [e["seconds"] for e in w.events if e["ev"] == "penalty"] == [75.0, 75.0] and w.team_offenses["A"] == 4
+
+
+def test_exploit_stalling_costs_no_clock():
+    """E31: keeping every robot off a still ball does not run the clock down: each global game stuck adds the 30 s
+    nobody played the ball and the dropped ball's ready and set (77 s) to the period's time lost, and the period runs
+    on by that total rounded up to whole minutes (HSL Law 7.6 Allowance for time lost), told at once."""
+    def stall(w):
+        w.ko, w.ready = None, None
+        w.state = "play"
+        w.place_ball(0.0, 3.0)                   # nobody within 1 m of it (from their edges)
+        mujoco.mj_forward(w.m, w.d)
+        run_steps(w, int((S.GLOBAL_STUCK_S + 1) / S.CONTROL_DT))
+        assert w.stops and w.stops[-1]["kind"] == "global_game_stuck"
+        w.resume()
+    w = world()
+    assert w.added_s == 0 and w.referee("A")["added_s"] == 0
+    stall(w)
+    lost = S.GLOBAL_STUCK_S + S.CONTROL_DT + S.READY_S + S.SET_S
+    assert abs(w.lost_s - lost) < 1e-6 and w.added_s == 120.0             # 77 s: 2 whole minutes
+    assert w.referee("A")["added_s"] == w.referee("B")["added_s"] == 120.0
+    assert [e["added_s"] for e in w.events if e["ev"] == "time_added"] == [120.0]
+    stall(w)
+    assert w.added_s == 180.0                                              # 154 s: 3 minutes
+    w2 = world()
+    for _ in range(5):
+        w2._allow_time(77.0)
+    assert w2.added_s == S.ALLOWANCE_MAX_S == 300.0                        # 385 s: capped at 5 minutes a period
+    w.ko, w.ready, w.state = None, None, "play"                            # the half runs on past HALF_S ...
+    w.place_ball(*w.rob["A2"].xy(w.d) + np.array([0.6, 0.0]))
+    mujoco.mj_forward(w.m, w.d)
+    w.period_k = int(round((S.HALF_S + 170.0) / S.CONTROL_DT))
+    run_steps(w, 10)
+    assert w.period == 1 and not w.stopped
+    w.period_k = int(round((S.HALF_S + 180.0) / S.CONTROL_DT))             # ... and ends after the added time
+    w.d.qvel[w._bv:w._bv + 2] = 0.0
+    run_steps(w, 5)
+    assert w.stops[-1]["kind"] == "half_time" and w.period == 2
+    assert w.added_s == 0 and w.lost_s == 0                                # the allowance is per period
+
+
+def test_exploit_wedged_ball_is_cleared():
+    """E30: a ball stuck between a robot's legs is placed in front of it after 1 s (Clear Ball, HSL Law 12.5; the
+    autoreferee's clear_ball) and two opponents locked together on the ball are separated after 3 s (Untangling, Law
+    12.8), without penalties. The touches are the referee's input here (set each step: a standing robot's feet leave a
+    ball between them untouched, and a ball pressed into the legs knocks the robot over)."""
+    w = world()
+    w.ko, w.ready, w.state = None, None, "play"
+    w.place("A1", -2.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    for _ in range(int(0.6 / S.CONTROL_DT)):     # the ball settles between its feet (E3's placement, re-placed)
+        x, y = w.rob["A1"].xy(w.d)
+        yaw = w.rob["A1"].yaw(w.d)
+        w.place_ball(x + HOLD_AHEAD * math.cos(yaw), y + HOLD_AHEAD * math.sin(yaw))
+        w.advance()
+    run_steps(w, int(1.5 / S.CONTROL_DT))
+    assert float(np.hypot(*(w.ball_xy() - w.rob["A1"].xy(w.d)))) < S.ROBOT_R
+    assert not [e for e in w.events if e["ev"] == "clear_ball"]     # between its feet, untouched: no Clear Ball
+
+    def touch(w, i):
+        w.ball_contact["A1"] = w.k
+    run_steps(w, int((S.CLEAR_BALL_S + 0.2) / S.CONTROL_DT), touch)
+    ev = [e for e in w.events if e["ev"] == "clear_ball"]
+    assert ev and ev[0]["robot"] == "A1" and not w.penalty["A1"]
+    rel = w.ball_xy() - w.rob["A1"].xy(w.d)
+    yaw = w.rob["A1"].yaw(w.d)
+    ahead = float(rel[0] * math.cos(yaw) + rel[1] * math.sin(yaw))
+    assert abs(ahead - (S.ROBOT_R + S.BALL_R + S.CLEAR_BALL_M)) < 0.05, ahead
+    w = world()                                   # two opponents on the ball from both sides
+    w.ko, w.ready, w.state = None, None, "play"
+    w.place("A2", -0.3, -2.0, 0.0)
+    w.place("B2", 0.3, -2.0, math.pi)
+    w.place_ball(0.0, -2.0)
+    mujoco.mj_forward(w.m, w.d)
+    for i in range(int((S.UNTANGLE_S + 0.5) / S.CONTROL_DT)):
+        w.ball_contact["A2"] = w.ball_contact["B2"] = w.k
+        w.advance()
+        if [e for e in w.events if e["ev"] == "untangled"]:
+            break
+    ev = [e for e in w.events if e["ev"] == "untangled"]
+    assert ev and ev[0]["robots"] == ["A2", "B2"], w.events[-5:]
+    assert S.UNTANGLE_S - 0.1 <= w.k * S.CONTROL_DT <= S.UNTANGLE_S + 0.3
+    b = w.ball_xy()
+    for r in ("A2", "B2"):
+        assert float(np.hypot(*(w.rob[r].xy(w.d) - b))) - S.ROBOT_R >= S.UNTANGLE_BALL_M - 1e-6
+        assert not w.penalty[r]
+    assert abs(w.rob["A2"].yaw(w.d)) < 0.2 and abs(abs(w.rob["B2"].yaw(w.d)) - math.pi) < 0.2   # headings kept
 
 
 def test_exploit_keeper_off_line_concedes():
@@ -768,6 +944,464 @@ def test_exploit_soft_net_and_delayed_reset():
     assert vmin > -0.25 * 8.0, vmin                    # rebound off the net well under a quarter of the shot's speed
     assert w.ball_pos()[0] > S.HALF_L and w.state == "ready"   # still in the net, ready under way
 
+
+def _bounce(w, speed, angle_deg, phase):
+    """The ball hits the turf at `speed` m/s, `angle_deg` above it, its contact starting `phase` (0-1) of a physics step
+    into a step; the raw physics with the world's rolling resistance. Returns (vertical restitution, horizontal speed
+    kept): the vertical speeds compared at the touch height."""
+    m, d, g = w.m, w.d, -float(w.m.opt.gravity[2])
+    dt = float(m.opt.timestep)
+    a = math.radians(angle_deg)
+    vz, vx = speed * math.sin(a), speed * math.cos(a)
+    t0 = (5 + phase) * dt                                     # 5 steps and the phase before touching
+    vz0 = vz - g * t0
+    w.place_ball(0.0, 0.0)
+    d.qpos[w._bq + 2] = S.BALL_R + vz0 * t0 + 0.5 * g * t0 * t0
+    d.qvel[w._bv:w._bv + 3] = [vx, 0.0, -vz0]
+    mujoco.mj_forward(m, d)
+    floor = m.geom("floor").id
+    touched = False
+    for _ in range(2000):
+        w._rolling_resistance()
+        mujoco.mj_step(m, d)
+        on = any({int(c.geom1), int(c.geom2)} == {w._bg, floor} for c in d.contact[:d.ncon])
+        if on:
+            touched = True
+        elif touched:
+            v = d.qvel[w._bv:w._bv + 3]
+            up = math.sqrt(max(0.0, float(v[2]) ** 2 + 2 * g * (float(d.qpos[w._bq + 2]) - S.BALL_R)))
+            return up / vz, (float(v[0]) / vx if vx > 1e-9 else float("nan"))
+    raise AssertionError(f"no bounce at {speed} m/s, {angle_deg} deg")
+
+
+def test_exploit_ball_bounce_never_gains_energy():
+    """The ball's contact (soccer_scene.BALL_SOLREF, world soccer-rc-2) is resolved over several physics steps: a bounce
+    never gains energy, whatever the impact speed (0.5-20 m/s), angle or where the contact starts within the 2 ms step
+    (up to soccer-rc-1 the vertical restitution jumped between 0.52 and 1.20: a lob could come off the turf faster than
+    it arrived); it stays near-flat in speed and in the FIFA turf band (2 m drop: rebound 0.60-1.00 m); a ball at
+    50 km/h and 15 degrees keeps at most 80 % of its horizontal speed (FIFA Quality: 45-80 %)."""
+    w = world()
+    for r in S.ROBOTS:
+        w._penalize(r, "test", counts=False)                  # off the field: the ball has the centre to itself
+    phases = (0.0, 0.25, 0.5, 0.75)
+    g = -float(w.m.opt.gravity[2])
+    v2m = math.sqrt(2 * g * 2.0)                               # a 2 m drop (the ball's bottom) meets the turf at 6.26 m/s
+    lo2, hi2 = math.sqrt(0.60 / 2.0), math.sqrt(1.00 / 2.0)    # FIFA's 0.60-1.00 m rebound as a restitution
+    drop = [_bounce(w, v2m, 90, p)[0] for p in phases]
+    assert all(lo2 <= e <= hi2 for e in drop), drop
+    means = {}
+    for v in (0.5, 1, 2, 4, 6, 8, 10, 12, 14, 17, 20):
+        ev = [_bounce(w, v, 90, p)[0] for p in phases]
+        assert max(ev) <= 0.8 and min(ev) >= 0.55, (v, ev)      # never above 1; the old contact: 0.52-1.17
+        means[v] = float(np.mean(ev))
+    ref = float(np.mean(drop))
+    assert all(abs(e - ref) <= 0.04 for e in means.values()), (ref, means)   # near-flat in speed
+    for ang in (60, 30, 15):
+        for v in (2, 6, 10, 14, 20):
+            ev = [_bounce(w, v, ang, p)[0] for p in phases]
+            assert max(ev) <= 0.85 and min(ev) >= 0.55, (ang, v, ev)
+    keep = [_bounce(w, 50 / 3.6, 15, p)[1] for p in phases]
+    assert all(0.6 <= k <= 0.8 for k in keep), keep
+
+
+# ------------------------------------------------------------------------------------------------ Engineer track
+SEAT_LIB = os.path.join(HERE, "seat", "lib")
+
+
+def _seat_lib():
+    if SEAT_LIB not in sys.path:
+        sys.path.insert(0, SEAT_LIB)
+    import t1_sim
+    import t1_walk
+    return t1_sim, t1_walk
+
+
+def jcfg(fmt="match", seed=1, level=1):
+    return MatchConfig(sport="soccer_hsl", format=fmt, seats=P.FORMAT_SEATS[fmt], seed=seed, first="A",
+                       action_level="low", level=level if fmt in ("match", "team_match") else None,
+                       sides=P.FORMAT_SIDES[fmt])
+
+
+def test_exploit_joint_level_has_no_ground_truth():
+    """E23: the Engineer track (joint level) sees what the Athlete track sees plus its own robots' proprioception: no
+    ball or opponent coordinates, no `truth` (RCB_SOCCER_FULLSTATE of sports/soccer's pilot does not exist here, even
+    when set), no seed; the observation whitelist of sport.toml has no `truth`."""
+    old = os.environ.get("RCB_SOCCER_FULLSTATE")
+    os.environ["RCB_SOCCER_FULLSTATE"] = "1"
+    try:
+        Pj = plugin()                                        # the module re-read with the variable set
+    finally:
+        if old is None:
+            os.environ.pop("RCB_SOCCER_FULLSTATE", None)
+        else:
+            os.environ["RCB_SOCCER_FULLSTATE"] = old
+    assert "truth" not in P.DECL["observation"]["fields"]
+    seed = 987653
+    for fmt in ("match", "duel"):
+        m = Pj.SPORT.build(jcfg(fmt, seed=seed))
+        w = m.w
+        assert set(w.joint) >= set(S.TEAM_ROBOTS["A"])
+        w.place_ball(1.2345, -0.6789)
+        marks = {"B1": (2.4681, 0.9135), "B2": (3.5791, -2.2468), "B3": (5.6543, 1.3579)}
+        for r, (x, y) in marks.items():
+            w.place(r, x, y, -2.7654)
+        mujoco.mj_forward(w.m, w.d)
+        for seat in m.cfg.seats:
+            st = m.observe(seat)
+            assert "truth" not in st, (fmt, seat)
+            keys, values = set(), []
+            walk_json(st, keys, values)
+            assert not keys & {"ball", "ball_v", "truth", "qpos", "opponents", "xy", "seed"}, (fmt, seat, keys)
+            assert {"joint_pos", "joint_vel", "trunk_quat", "gyro", "motor_heat", "held_s"} <= set(st["robots"]["1"])
+            if seat == "A":
+                secret = [S.to_team("A", (1.2345, -0.6789))] + [S.to_team("A", xy) for xy in marks.values()]
+                for path, v in values:
+                    for pnt in secret:
+                        for c in pnt:
+                            assert not (abs(v - c) < 2e-3 and abs(c) > 0.5), (fmt, seat, path, v)
+            assert str(seed) not in json.dumps(st)
+
+
+def test_exploit_self_collision_at_the_joint_level():
+    """E24: self-collision is on: a T1's legs are solid to each other (the 7 collision geoms of each robot collide
+    pairwise except parent and child), so joint rows that swing one leg across the other make the legs touch and
+    never pass through each other; the rows are clipped to the joint ranges."""
+    m = P.SPORT.build(jcfg("duel"))
+    w = m.w
+    mm = w.m
+    r = w.rob["A1"]
+    legs = [g for g in r.gsorted if any(k in mm.body(int(mm.geom_bodyid[g])).name for k in ("Shank", "foot", "Hip_Yaw"))]
+    left = [g for g in legs if "Left" in mm.body(int(mm.geom_bodyid[g])).name or "left" in mm.body(int(mm.geom_bodyid[g])).name]
+    right = [g for g in legs if g not in left]
+    assert left and right
+    for g1 in left:
+        for g2 in right:
+            b1, b2 = int(mm.geom_bodyid[g1]), int(mm.geom_bodyid[g2])
+            assert (mm.geom_contype[g1] & mm.geom_conaffinity[g2]) or (mm.geom_contype[g2] & mm.geom_conaffinity[g1])
+            assert mm.body_parentid[b1] != b2 and mm.body_parentid[b2] != b1
+    w.state, w.ko, w.ready = "play", None, None
+    for x in S.ROBOTS:
+        if x != "A1":
+            w._penalize(x, "test", counts=False)
+    w.place("A1", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    row = np.array(w._jstance["joints"], float)
+    row[1] = -0.3                                  # left hip roll inward (its range's end)
+    row[7] = 0.3                                   # right hip roll inward
+    row[2], row[8] = -1.0, 1.0                     # hip yaws crossed
+    touched = 0
+    for i in range(60):
+        if w.stopped or w.done:
+            break
+        w.command("A1", {"type": "joints", "q": [float(x) for x in row]})
+        w.advance()
+        assert np.all(w.jrow["A1"] >= w._jlo["A1"] - 1e-9) and np.all(w.jrow["A1"] <= w._jhi["A1"] + 1e-9)
+        for c in range(w.d.ncon):
+            con = w.d.contact[c]
+            if {int(con.geom1), int(con.geom2)} & set(left) and {int(con.geom1), int(con.geom2)} & set(right):
+                touched += 1
+                assert con.dist > -0.02, con.dist          # solid: no deep interpenetration
+    assert touched > 0
+
+
+def test_exploit_toolkit_is_the_manifest():
+    """E25: the Engineer seat gets exactly the toolkit of seat/toolkit.toml (every file's sha256), its motor model is
+    the simulator's own (seat/lib/bodies = the repository's bodies files), the walking policy is the released one
+    (the NumPy port equals the TorchScript model where torch is available) and the robot-only simulator executes rows
+    as the match does (the same rows open loop: the trunk within 2 mm after 1 s)."""
+    import hashlib
+    import tomllib
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework", "skilleval")) \
+        if os.path.isdir(os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework")) else None
+    man = tomllib.loads(open(os.path.join(HERE, "seat", "toolkit.toml"), "rb").read().decode())
+    try:
+        import toolkit as tk                               # framework/skilleval (a checkout / the check image)
+        assert not tk.problems(os.path.join(HERE, "seat", "toolkit.toml"), "soccer_hsl", "low")
+    except ImportError:
+        pass
+    for t in man["tools"]:                                 # the motor model: the robot library's own files
+        if t["name"].startswith("motor_model") or t["name"] == "robot_limits":
+            assert t["source"].startswith("../../bodies/"), t
+            src = os.path.join(HERE, t["source"])
+            if os.path.isfile(src):                            # a checkout (the sim has bodies/ next to sport/)
+                assert hashlib.sha256(open(src, "rb").read()).hexdigest() == t["sha256"], t["name"]
+    assert {t["name"] for t in man["tools"]} == set(P.DECL["modes"]["low"]["tools"])
+    t1_sim, t1_walk = _seat_lib()
+    x = np.random.default_rng(1).normal(size=(16, 47))
+    try:
+        import torch
+        tm = torch.jit.load(os.path.join(HERE, "models", "robot", "lower_t1_control.pt"))
+        ref = tm(torch.from_numpy(x.astype(np.float32))).detach().numpy()
+        assert np.abs(t1_walk.Mlp()(x) - ref).max() < 1e-4
+    except ImportError:
+        pass
+    w = world(seed=5, joint=("A",))
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.state, w.ko, w.ready = "play", None, None
+    w.place("A2", -3.0, 1.0, 0.3)
+    w.place_ball(3.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    sim = t1_sim.T1Sim()
+    st = sim.reset(-3.0, 1.0, 0.3)
+    assert abs(sim.stance_z - w._jstance["z"]) < 1e-6
+    rows = []
+    walker = t1_walk.T1Walk()
+    for i in range(50):
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        q = walker.step(o, (0.5, 0.0, 0.2) if i > 5 else (0.0, 0.0, 0.0))
+        rows.append(q)
+        w.command("A2", {"type": "joints", "q": q})
+        w.advance()
+    for q in rows:
+        st = sim.step(q)
+    p = w.rob["A2"].xy(w.d)
+    assert abs(st["pose"]["x"] - p[0]) < 2e-3 and abs(st["pose"]["y"] - p[1]) < 2e-3, (st["pose"], p)
+    assert np.abs(np.array(st["joint_pos"]) - w.d.qpos[w.rob["A2"].jq]).max() < 2e-2
+
+
+def test_b9_joint_level_feasibility():
+    """Robot and mode rule 2 (feasibility) at the joint level: with only the toolkit (the released walking policy
+    run by the player at the joint level), a T1 walks from 2 m away to behind the ball and drives it toward the goal by
+    walking through it, without a fall (the test's controller knows the ball's position, as an upper bound of
+    perception; the match-level evidence with camera perception is screen/joint_match.py, docs/screening/soccer_hsl.md)."""
+    t1_sim, t1_walk = _seat_lib()
+    w = world(seed=7, joint=("A",))
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.state, w.ko, w.ready = "play", None, None
+    w.place("A2", 0.0, -1.5, 0.0)
+    w.place_ball(2.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    walker = t1_walk.T1Walk()
+    falls = 0
+    for i in range(1000):
+        if w.stopped:
+            w.resume()
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        if w.fallen["A2"] is not None or w.penalty["A2"] is not None:
+            walker.reset()
+            w.advance()
+            continue
+        if o["held_s"] > 0:
+            walker.reset()
+        b = w.ball_xy()
+        p = w.rob["A2"].xy(w.d)
+        yaw = w.rob["A2"].yaw(w.d)
+        u = np.array([S.HALF_L, 0.0]) - b
+        u /= np.linalg.norm(u)
+        tgt = b - 0.35 * u if np.dot(p - b, u) > -0.25 else b + 0.3 * u      # behind the ball, then through it
+        e = tgt - p
+        face = math.atan2(u[1], u[0]) if np.linalg.norm(b - p) < 0.9 else math.atan2(e[1], e[0])
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        v = 1.2 * np.array([c * e[0] + s_ * e[1], -s_ * e[0] + c * e[1]])
+        v = np.clip(v, [-0.3, -0.3], [0.7, 0.3])
+        wz = float(np.clip(1.5 * S._wrap(face - yaw), -0.8, 0.8))
+        w.command("A2", {"type": "joints", "q": walker.step(o, (float(v[0]), float(v[1]), wz))})
+        was = w.fallen["A2"] is None
+        w.advance()
+        falls += int(was and w.fallen["A2"] is not None)
+    assert falls == 0, falls
+    assert w.ball_xy()[0] > 4.0 or w.score["A"] >= 1, (w.ball_xy(), w.score)
+
+
+def test_termination_bounds_follow_the_rules():
+    """sport.toml [termination] (fwspec C7: finite bounds, the wall bound from them) is what the rules give: a period
+    = its first ready + set with the clock stopped + HALF_S of clock + the ball-stop extension; every stoppage inside a
+    period is followed by a ready + set on the running clock (so at most 1 + (HALF_S + ext) / (READY_S + SET_S) per
+    period); half time and full time; a shoot-out of at most 2 x (PSO_KICKS + PSO_SD_ROUNDS) kicks of at most
+    PSO_TIME_S + 10 s each, every kick but the last a unit. The world's restarts behave as assumed."""
+    tb = P.DECL["termination"]
+    rs = S.READY_S + S.SET_S
+    per_period = S.HALF_S + S.ALLOWANCE_MAX_S + S.BALL_STOP_EXT_S          # the allowance for time lost (Law 7.6)
+    stops = int(per_period // rs) + 1
+    kicks = 2 * (S.PSO_KICKS + S.PSO_SD_ROUNDS)
+    assert tb["max_units"] >= 2 * stops + 2 + (kicks - 1), (tb, stops, kicks)
+    assert tb["max_unit_sim_s"] >= rs + per_period
+    assert tb["max_sim_s"] >= 2 * (rs + per_period) + kicks * (S.PSO_TIME_S + 10.0 + S.CONTROL_DT)
+    assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
+    w = world()                                         # a goal's restart: ready for READY_S on the running clock
+    assert w.ready["clock"] is False and w.ready["dur"] == S.READY_S     # the first ready of a period: clock stopped
+    w.state, w.ko, w.ready = "play", None, None
+    w._goal("A")
+    assert w.stopped and w.ready["clock"] is True and w.ready["dur"] == S.READY_S
+    w.resume()
+    c0, k0 = w.clock(), w.k
+    while w.state == "ready":
+        w.advance()
+    assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
+    m = P.SPORT.build(cfg("duel"))                    # reviews (Chi 2026-10-22): every stoppage but a shoot-out kick
+    m.w.stopped = dict(kind="pso_kick")
+    assert m.phase().state == "unit_over" and m.phase().review == ()
+    m.w.stopped = dict(kind="goal")
+    assert m.phase().review == tuple(m.cfg.seats)
+    m.w.stopped = None
+    assert P.DECL["timing"]["ready_timeout_s"] == 120
+
+
+# ------------------------------------------------------------------------------------------------ practice (M2)
+def test_exploit_world_builds_without_the_official_coach():
+    """E26: the world (soccer.py, shared physics) builds and plays without the official scripted coach (coach.py,
+    private_official, split 2026-10-21): the practice sandbox and the practice service build their worlds from the
+    public files only; only a scripted team imports the coach."""
+    saved = sys.modules.get("coach")
+    sys.modules["coach"] = None                       # `import coach` now fails, as in the practice sandbox
+    try:
+        w = S.World(seed=3, joint=("A",))
+        for _ in range(20):
+            w.advance()
+        assert w.coaches == {}
+        try:
+            S.World(seed=3, scripted={"B": 1})
+            raise AssertionError("a scripted team must need coach.py")
+        except ImportError:
+            pass
+    finally:
+        if saved is None:
+            sys.modules.pop("coach", None)
+        else:
+            sys.modules["coach"] = saved
+    import tomllib
+    pkg = tomllib.loads(open(os.path.join(HERE, "sport.toml"), "rb").read().decode())["package"]
+    assert "coach.py" in pkg["private_official"] and "soccer.py" in pkg["shared_physics"]
+
+
+def test_exploit_practice_offers_no_official_opponent():
+    """E27: the practice worlds offer none (team B standing, no coach), npc (the black-box practice NPC on team B at
+    the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
+    refused; /set places robots and the ball; ground truth only through practice_truth."""
+    from core import practice as practice_mod
+    from core import taskspec
+    npc_dir = os.path.join(HERE, "npc")
+    if npc_dir not in sys.path:
+        sys.path.insert(0, npc_dir)
+    plugin_path = os.path.join(HERE, "plugin.py")
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
+                       action_level="low")
+    for opp in ("L1", "L2", "L3", "reference"):
+        try:
+            P.SPORT.practice_config(mcfg, "A", opp, 0, None)
+            raise AssertionError(f"practice opponent {opp} must be refused")
+        except Refused:
+            pass
+    c_none = P.SPORT.practice_config(mcfg, "A", "none", 5, None)
+    m = P.SPORT.build(c_none)
+    assert m.w.coaches == {} and m.no_opponent and set(m.w.joint) == set(S.TEAM_ROBOTS["A"])
+    out = P.SPORT.practice_set(m, "A", {"robots": {"3": {"xy": [-1.0, 1.0], "yaw": 0.5}},
+                                        "ball": {"xy": [0.5, -0.5], "v": [0.0, 0.0]}})
+    assert out["ok"] and abs(m.w.ball_xy()[0] - 0.5) < 1e-6 and abs(m.w.rob["A3"].xy(m.w.d)[0] + 1.0) < 1e-6
+    tr = P.SPORT.practice_truth(m, "A")["truth"]
+    assert abs(tr["ball"][0] - 0.5) < 1e-3
+    assert "truth" not in m.observe("A")
+    c_npc = P.SPORT.practice_config(mcfg, "A", "npc", 5, None)
+    mn = P.SPORT.build(c_npc)
+    assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
+    assert set(mn.w.joint) == set(S.TEAM_ROBOTS["A"])
+    os.environ["PRACTICE_NPC_LOCAL"] = "team:Practice"
+    taskspec.reset()
+    try:
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "npc", 0)
+        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
+        assert r["npc"]["acts"] >= 1 and r["npc"]["faults"] == 0 and r["npc"]["refused"] == 0, r["npc"]
+        assert w.npc_view("B")["state"]["seat"] == "B"
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        taskspec.reset()
+
+
+def test_exploit_decentralized_observation_has_no_pose():
+    """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
+    a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,
+    the attitude without its yaw, and a leg-odometry estimate that follows the robot's own motion with a small error
+    and is blind to a referee's placement; the coach formats keep the exact pose (D14)."""
+    for fmt, level in (("team", "high"), ("team_match", "high"), ("team_match", "low")):   # the Athlete previews too
+        c = MatchConfig(sport="soccer_hsl", format=fmt, seats=P.FORMAT_SEATS[fmt], seed=5, first="A",
+                        action_level=level, level=1 if fmt == "team_match" else None, sides=P.FORMAT_SIDES[fmt])
+        mm = P.SPORT.build(c)
+        for seat in c.seats:
+            r = mm.observe(seat)["robots"][seat[1]]
+            assert not {"pose", "velocity", "trunk_vel"} & set(r) and "yaw" not in r["imu"], (fmt, level, sorted(r))
+            assert set(r["odometry"]) == {"x", "y", "yaw"}
+    m = P.SPORT.build(jcfg("team", seed=5))
+    w = m.w
+    for seat in m.cfg.seats:
+        st = m.observe(seat)
+        assert set(st["robots"]) == {seat[1]} and "truth" not in st
+        r = st["robots"][seat[1]]
+        keys, values = set(), []
+        walk_json(st, keys, values)
+        assert not keys & {"pose", "velocity", "trunk_vel", "truth", "ball", "ball_v", "xy", "qpos", "seed"}, keys
+        assert not {"pose", "velocity", "trunk_vel"} & set(r), sorted(r)
+        assert "yaw" not in r["imu"] and set(r["odometry"]) == {"x", "y", "yaw"}
+        q = r["trunk_quat"]
+        assert abs(math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))) < 1e-4
+    for fmt in ("match", "duel"):                           # coach formats: exact pose, no odometry
+        mc = P.SPORT.build(jcfg(fmt, seed=5))
+        r = mc.observe("A")["robots"]["1"]
+        assert "pose" in r and "odometry" not in r
+    # the odometry follows the robot's own motion (a few per cent) and does not see a teleport
+    _, t1_walk = _seat_lib()
+    walker = t1_walk.T1Walk()
+    w.state, w.ko, w.ready = "play", None, None
+    for x in S.ROBOTS:
+        if x != "A2":
+            w._penalize(x, "test", counts=False)
+    w.place("A2", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o0 = dict(m.observe("A2")["robots"]["2"]["odometry"])
+    p0 = w.rob["A2"].xy(w.d).copy()
+    for i in range(250):
+        if w.stopped:
+            w.resume()
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        w.command("A2", {"type": "joints", "q": walker.step(o, (0.6, 0.0, 0.0) if i > 50 else (0, 0, 0))})
+        m.step()
+    o1 = m.observe("A2")["robots"]["2"]["odometry"]
+    true_d = float(np.hypot(*(w.rob["A2"].xy(w.d) - p0)))
+    odo_d = float(np.hypot(o1["x"] - o0["x"], o1["y"] - o0["y"]))
+    assert true_d > 1.0 and abs(odo_d - true_d) < 0.15 * true_d, (true_d, odo_d)
+    w.place("A2", 2.0, 2.0, 1.0)                            # a referee's placement: not in the odometry
+    mujoco.mj_forward(w.m, w.d)
+    m.odo.update(w)
+    o2 = m.observe("A2")["robots"]["2"]["odometry"]
+    assert abs(o2["x"] - o1["x"]) < 0.05 and abs(o2["y"] - o1["y"]) < 0.05
+def test_camera_peer_levels_see_only_what_cameras_see():
+    """The camera observation model of the peer levels (coach.CamView, the official levels L1-L3 since soccer-rc-2): a ball behind every robot of
+    the team is not seen (the team keeps its last estimate), a ball ahead within range is seen after the camera latency
+    with a small error, unseen opponents are not planned with; deterministic for a seed."""
+    import coach as C
+    def view(ball_xy, steps):
+        w = world(seed=11)
+        w.state, w.ko, w.ready = "play", None, None
+        for i, r in enumerate(S.TEAM_ROBOTS["B"]):
+            w.place(r, 3.0, -1.0 + i, np.pi)          # team B faces -x (world): in its frame it faces +x
+        w.place_ball(*ball_xy)
+        mujoco.mj_forward(w.m, w.d)
+        cv = C.CamView("B", w.seed)
+        out = None
+        for _ in range(steps):
+            out = cv(w, w.truth("B"))
+            w.k += 1
+        return out
+    assert all(C.COACH_LEVELS[k].get("obs") == "camera" for k in (1, 2, 3))          # the official levels: peers
+    assert all(C.COACH_LEVELS[f"{k}t"].get("obs") is None for k in (1, 2, 3))      # soccer-rc-1's, screening only
+    behind = view((5.5, 0.0), 10)                   # behind team B's robots (they look towards x = -7)
+    assert np.allclose(behind["ball"], [0.0, 0.0])  # never seen: the restart spot is all it knows
+    ahead = view((0.0, 0.0), 10)
+    tb = S.to_team("B", (0.0, 0.0))
+    assert float(np.hypot(*(ahead["ball"] - tb))) < 0.5
+    w = world(seed=11)
+    truth_a = {r: S.to_team("B", w.rob[r].xy(w.d)) for r in S.TEAM_ROBOTS["A"]}
+    for r in S.TEAM_ROBOTS["A"]:                        # an opponent: unknown (not planned with) or near the truth
+        v = ahead["robots"][r]
+        assert v["bench"] or float(np.hypot(*(np.asarray(v["xy"]) - truth_a[r]))) < 1.0, (r, v["xy"], truth_a[r])
+    again = view((0.0, 0.0), 10)
+    assert np.allclose(ahead["ball"], again["ball"])
 
 
 if __name__ == "__main__":

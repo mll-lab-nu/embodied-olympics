@@ -2,7 +2,9 @@
 the preliminary step-4 numbers before the plugin exists). Skips finished matches.
 
     python3 sports/soccer_ssl/screen/batch_local.py --variants reference,nopass --levels 1,2,3 --seeds 1-10 \
-        --half 120 --out DIR [--jobs 2]
+        --half 120 --out DIR [--jobs 2] [--division A]
+
+A level may also be a scripted team in the variant's seat (--variants L2 --levels 1,3: L2 against L1 and L3).
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ def seeds(spec):
 
 
 def job(args):
-    var, lvl, seed, half, out = args
+    var, lvl, seed, half, out, division = args
     path = os.path.join(out, var, f"L{lvl}_s{seed}.json")
     if os.path.exists(path):
         return path, "skip"
@@ -38,7 +40,8 @@ def job(args):
     try:
         from worldrun import run_match
 
-        res = run_match(var, f"L{lvl}" if not str(lvl).startswith("L") else lvl, seed, half_s=half)
+        res = run_match(var, f"L{lvl}" if not str(lvl).startswith("L") else lvl, seed, half_s=half,
+                        division=division, profile=True)
         res.update(variant=var, level=lvl)
         with open(path + ".tmp", "w") as f:
             json.dump(res, f, default=str)
@@ -56,9 +59,10 @@ def main():
     ap.add_argument("--half", type=float, default=120.0)
     ap.add_argument("--out", required=True)
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--division", default="A")
     a = ap.parse_args()
-    grid = [(v, int(l), s, a.half, a.out) for s in seeds(a.seeds) for l in a.levels.split(",")
-            for v in a.variants.split(",")]
+    grid = [(v, int(l), s, a.half, a.out, a.division) for s in seeds(a.seeds) for l in a.levels.split(",")
+            for v in a.variants.split(",") if v != f"L{l}"]
     t0 = time.time()
     with Pool(a.jobs) as p:
         for path, msg in p.imap_unordered(job, grid):

@@ -299,7 +299,7 @@ class Cam:
         self.f = self.h / 2 / math.tan(math.radians(c["fovy_degrees"]) / 2)
         self.c2b = np.asarray(c["camera_to_body_rotation"], float) @ np.diag([1.0, -1.0, -1.0])   # cv axes in body
         self.mount = np.asarray(c["body_position"], float)
-        self.lat = float(c.get("latency_s", 0.0))
+        self.lat = self.lat0 = float(c.get("latency_s", 0.0))   # lat: this image's (lat0 + its delivery delay)
 
     def pose(self, robot):
         R = quat_matrix(robot["quaternion_wxyz"])
@@ -1295,6 +1295,19 @@ def fly_cmd(v, yaw_rate, duration=FLY_DURATION):
             "yaw_rate": round(float(np.clip(yaw_rate, -lyr, lyr)), 6), "duration": duration}
 
 
+def image_age(view) -> float:
+    """The game seconds between the observation's request and its delivery, when the Host holds the image for the
+    task's declared camera latency (observation.frames[].step: the request step, delivered_step: the state's step);
+    0 without stamps (in-process screening: delivered at once). The image itself shows the world /spec camera
+    latency_s before the request."""
+    obs = view.get("observation") or {}
+    fr = (obs.get("frames") or [{}])[0].get("step")
+    k = obs.get("delivered_step")
+    if fr is None or k is None:
+        return 0.0
+    return max(0, int(k) - int(fr)) * 0.01
+
+
 def image_of(view):
     from PIL import Image
     obs = view.get("observation") or {}
@@ -1427,6 +1440,7 @@ class Reference:
         rgb = image_of(view) if (self.truth is None or self.shared) else None
         if rgb is None and (self.truth is None or self.shared):
             return None
+        self.pilot.cam.lat = self.pilot.cam.lat0 + image_age(view)
         self.next_t = st["time_s"] + CADENCE
         if self.shared and st["time_s"] < self.go_t:
             return fly_cmd(np.zeros(3), 0.0)
@@ -1559,7 +1573,8 @@ class OpenReference(Reference):
     (Lowering), one acro command at every decision point of the loop (every_s; in screening every D control steps).
     With `truth` the truth-perception variant (screening calibration)."""
 
-    every_s = 0.02                                # the client loop's wait after each decision (game seconds)
+    every_s = 0.01                                # the client loop's wait after each decision (game seconds): one control
+                                                  # step (each observation's image already waits for the camera latency)
     PERSIST = True                                # keep-clear only on a drone seen at two decisions in a row
 
     def __init__(self, spec, seat, seed=0, truth=None, skill=None):

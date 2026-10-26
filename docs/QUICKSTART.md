@@ -42,6 +42,7 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
 ./eo run --task tabletennis-match-athlete --entry opus \
          --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable in the file>]   # a model on Compose
 ./eo run --task tabletennis-match-athlete --entry opus --backend harbor --env-file <file>   # HarborBackend
+./eo run --task drone-duel-engineer --entry oracle --backend apptainer --scheduler slurm --site SITE.toml  # below
 ./eo show runs/<fixture>/run-1                # the record, the verdict, the evidence check
 ```
 
@@ -52,6 +53,45 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
   `portable` by default (`--float-mode`).
 - The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_single.sh`, `run_duel.sh`,
   `run_race.sh`, `run_team.sh`.
+
+### On apptainer, under Slurm or on one machine (no docker on the nodes)
+
+`--backend apptainer` runs the same Task package in apptainer (or singularity) containers, one job per match: the
+world, each seat's pool (its container and practice service) and each other sidecar in a job step of its own (a Slurm
+`srun --exact` step with its own cgroup, or locally a systemd user scope pinned with taskset), every container with
+loopback only (`--net --network none`) and unix-socket relays between them. Everything about the site lives in a
+file of yours, outside the repository: copy `framework/backends/apptainer_site.example.toml` and fill it in.
+
+```bash
+./eo run --backend apptainer --scheduler slurm --site SITE.toml --task drone-duel-engineer --entry oracle
+./eo run --backend apptainer --scheduler local --site SITE.toml --task drone-duel-engineer --entry oracle
+./eo run --backend apptainer --scheduler slurm --site SITE.toml --task drone-duel-engineer \
+         --entry A=opus --entry B=astra-sub \
+         --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable>] \
+         --credential B:CODEX_ACCESS_TOKEN=<file> --credential B:CODEX_ACCOUNT_ID=<file>
+```
+
+- Needs on the submit side (this machine or `[site] ssh`): `sbatch` / `squeue` / `scancel` (Slurm), a work directory
+  the nodes share, apptainer >= 1.1 or singularity >= 3.8 able to run `exec --net --network none` as a normal user,
+  Python >= 3.6 on the nodes. On this machine: docker (the images are `docker save`d and converted to SIFs once, named
+  by the docker image ID, with their provenance next to them).
+- A model seat's harness is installed into its seat image beforehand on this machine (the adapter's own setup(),
+  docker with egress); in the match the seat has no network at all and its metering proxy in the world reaches only
+  its model API through an allow-listed CONNECT proxy (`[egress.allow]` per route: Anthropic api.anthropic.com:443,
+  ChatGPT chatgpt.com:443, OpenRouter openrouter.ai:443). A credential FILE may be `remote:PATH`, a file on the
+  site's submit side that is read only there.
+- GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
+  `gpu:{n}`); the seat and its practice run with `--nv`, the world and the other sidecars get none (`--gres=none`).
+  Before anything of the entrant runs, a probe inside the seat checks nvidia-smi, the driver (`[gpu] min_driver`,
+  525 for CUDA 12), the GPU stack's cache directories and a small PyTorch CUDA operation when the image has PyTorch.
+  Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
+- Persistent lines are not supported on this backend yet (the pre-start check refuses them).
+- Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
+  sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
+  `EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
+  (`~/.ssh/eo-cm-<tag>-%C`); without it every run shares one, as before. Only for a key-authenticated site, where a
+  new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
+  ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
 
 ## 3. Run a competition
 

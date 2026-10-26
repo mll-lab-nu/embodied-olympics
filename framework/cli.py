@@ -2,7 +2,8 @@
 the Runner). Subcommands of the other framework packages register themselves: a module framework/<pkg>/cli.py with
 register(subparsers) is picked up here, so no package edits this file to add its own.
 
-    eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor] [--seed N] [--first SIDE]
+    eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor|apptainer] [--seed N] [--first SIDE]
+           [--scheduler slurm|local] [--site SITE.toml]
            [--persistent [--carry-from RUN_ID]] [--max-runs N] [--grace S] [--level L] [--slowdown S]
            [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE]
            [--credential SEAT:VAR=FILE[:VARIABLE] ...] [--seat-env SEAT:VAR=VALUE ...] [--json]
@@ -11,7 +12,14 @@ register(subparsers) is picked up here, so no package edits this file to add its
                                      a sealed fixture as it is (an official one: hidden seed, official pre-start
                                      check, frozen release; nothing of it can be overridden)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
+    eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
+                                     after every Run unless --no-analysis)
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
+    eo collect RUN_DIR|RUN_ID [--site SITE.toml] [--keep]
+                                     collect what a Run's collect could not (a copy or a carry-out that failed even
+                                     after the retries): the backend kept the remote run directory for it
+                                     (remote_kept.json); removed once everything is here. A Persistent line goes on
+                                     from such a Run only after this succeeded.
 
 Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
 entrant seat in the task's seat order, one for every seat, one per entrant side, or SEAT=ENTRY / SIDE=ENTRY.
@@ -25,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt")
 
 
 def _assign(task, specs: list[str], entries_mod) -> dict:
@@ -119,6 +127,11 @@ def cmd_run(a) -> int:
             prev_fx = canon.read_json(runs_dir / prev["fixture"]["id"] / "fixture.json") or {}
             carry_in = {}
             for s in task.seats:
+                failed = ((prev.get("carry") or {}).get(s) or {}).get("out_failed")
+                if failed:
+                    raise SystemExit(f"eo run: {prev['run_id']}: seat {s}'s carry-out was not collected ({failed}); "
+                                     f"the line cannot go on without it. Collect it first: "
+                                     + ((prev.get("remote_kept") or {}).get("retry") or f"eo collect {a.carry_from}"))
                 if s not in adv:
                     raise SystemExit(f"eo run: {prev['run_id']} has no advanceable snapshot for seat {s} "
                                      "(only a valid Run's snapshots advance)")
@@ -150,6 +163,9 @@ def _execute(a, fixture: dict, task, ents) -> int:
         backend = make("harbor", env_file=a.env_file)
     elif a.backend == "compose":
         backend = make("compose", **opts, env_file=a.env_file, credentials=_credentials(a.credential))
+    elif a.backend == "apptainer":
+        backend = make("apptainer", site=a.site, scheduler=a.scheduler, env_file=a.env_file,
+                       credentials=_credentials(a.credential), **opts)
     else:
         backend = make(a.backend, **opts)
     ropts = {}
@@ -195,6 +211,7 @@ def _execute(a, fixture: dict, task, ents) -> int:
                      "scores": {s: (x or {}).get("score") for s, x in (v.get("sides") or {}).items()},
                      "faults": [f"{f['class']}:{f['code']}" for f in v.get("faults") or []],
                      "official": (v.get("official") or {}).get("eligible"),
+                     "remote_kept": (rec.get("remote_kept") or {}).get("retry"),
                      "dir": str(runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}")})
     if a.json:
         print(json.dumps({"fixture": fixture["fixture_id"], "runs": rows}, indent=1))
@@ -203,7 +220,27 @@ def _execute(a, fixture: dict, task, ents) -> int:
             print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
                   f"faults={x['faults']} rerun={x['rerun']} "
                   f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
+            if x["remote_kept"]:
+                print(f"  {x['run_id']}: not everything was collected; the remote run directory is kept. Retry: "
+                      f"{x['remote_kept']}")
+    if not getattr(a, "no_analysis", False):
+        _analyze_runs([x["dir"] for x in rows])
     return 0 if rows and rows[-1]["valid"] else 1
+
+
+def _analyze_runs(dirs) -> None:
+    """After every Run: its post-match analysis (analysis.json + analysis.md, framework/analyze) next to it. An
+    analysis that fails never changes the Run or the exit code."""
+    try:
+        from framework.analyze.cli import run_one  # noqa: PLC0415
+    except ImportError:
+        return
+    for d in dirs:
+        try:
+            run_one(d)
+            print(f"analysis: {d}/analysis.md", file=sys.stderr, flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"analysis: {d}: failed ({type(e).__name__}: {e})", file=sys.stderr)
 
 
 def _credentials(specs) -> list:
@@ -233,6 +270,42 @@ def _load_run(ref: str, runs_dir: Path) -> dict:
     return d
 
 
+def _run_dir(ref: str) -> Path:
+    from framework.run import runner  # noqa: PLC0415
+    p = Path(ref)
+    if (p / "run.json").is_file():
+        return p
+    fx, _, n = ref.partition("/run-")
+    p = runner.runs_root() / fx / f"run-{n}"
+    if not (p / "run.json").is_file():
+        raise SystemExit(f"eo: no Run {ref} ({p})")
+    return p
+
+
+def cmd_collect(a) -> int:
+    """eo collect: backend.retry_collect on the Run's kept remote run directory (runner.late_collect)."""
+    from framework.backends import make  # noqa: PLC0415
+    from framework.run import canon, runner  # noqa: PLC0415
+    rd = _run_dir(a.run)
+    kept = canon.read_json(rd / "remote_kept.json")
+    if not isinstance(kept, dict):
+        raise SystemExit(f"eo collect: {rd}: nothing kept (no remote_kept.json): its collect left nothing behind")
+    try:
+        backend = make(kept.get("backend") or "apptainer", site=a.site or kept.get("site"),
+                       scheduler=kept.get("scheduler"), keep=a.keep)
+        out = runner.late_collect(rd, backend)
+    except RuntimeError as e:             # BackendError, the site's SiteError
+        raise SystemExit(f"eo collect: {e}") from e
+    if out.get("already"):
+        print(f"{rd}: already collected ({(out.get('remote_kept') or {}).get('collected_at')})")
+        return 0
+    print(json.dumps({"run": str(rd), "collected": out["collected"],
+                      "failed": [{"what": r["what"], "error": r.get("error")} for r in out["failed"]],
+                      "carry_out": {s: o.get("digest") for s, o in (out.get("carry_out") or {}).items()},
+                      "remote_removed": out.get("removed")}, indent=1))
+    return 1 if out["failed"] else 0
+
+
 def cmd_show(a) -> int:
     from framework.run import canon, evidence, record, runner  # noqa: PLC0415
     d = _load_run(a.run, runner.runs_root())
@@ -260,7 +333,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--task", default=None)
     p.add_argument("--entry", action="append", default=None)
     p.add_argument("--fixture", default=None, help="a sealed eo-fixture/1 file (e.g. an official one): run it as is")
-    p.add_argument("--backend", default="compose", choices=("compose", "harbor"))
+    p.add_argument("--backend", default="compose", choices=("compose", "harbor", "apptainer"))
+    p.add_argument("--scheduler", default=None, choices=("slurm", "local"),
+                   help="apptainer: run the match's job under Slurm or directly on this machine (default: the site's)")
+    p.add_argument("--site", default=None, help="apptainer: the site file (TOML; template "
+                   "framework/backends/apptainer_site.example.toml; default $EO_APPTAINER_SITE)")
     p.add_argument("--seed", type=int, default=None, help="a public dev seed of the task (default: its first)")
     p.add_argument("--first", default=None)
     p.add_argument("--persistent", action="store_true")
@@ -275,15 +352,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--slowdown", default=None, help="gen-1 tasks: a run-time slowdown (unofficial)")
     p.add_argument("--inject-fault", action="append", default=None, help="tests: kill_world@SECONDS on run 1")
     p.add_argument("--runs-dir", default=None)
-    p.add_argument("--keep", action="store_true", help="compose: leave the stack up")
+    p.add_argument("--keep", action="store_true", help="compose: leave the stack up; apptainer: keep the remote run "
+                   "directory and the node's scratch")
     p.add_argument("--video", action="store_true", help="render the spectator video")
     p.add_argument("--env-file", default=None, help="the credentials file of the model seats: harbor interpolates it; "
                    "compose reads each model seat's declared variables from it, each for that seat's proxy alone")
     p.add_argument("--credential", action="append", default=None, metavar="SEAT:VAR=FILE[:VARIABLE]",
-                   help="compose: seat SEAT's credential VAR from FILE (its VARIABLE, default VAR); repeatable")
+                   help="compose / apptainer: seat SEAT's credential VAR from FILE (its VARIABLE, default VAR); "
+                   "apptainer: FILE may be remote:PATH (a file on the site's submit side); repeatable")
     p.add_argument("--seat-env", action="append", default=None, metavar="SEAT:VAR=VALUE",
                    help="a per-seat setting of the generated compose (no secret: e.g. A:AZURE_DEPLOYMENTS=...)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--no-analysis", action="store_true", help="skip the post-match analysis (eo analyze) of each Run")
     p.set_defaults(f=cmd_run)
     p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
     p.add_argument("run")
@@ -291,6 +371,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("fixture", help="validate a fixture file")
     p.add_argument("fixture")
     p.set_defaults(f=cmd_fixture)
+    p = sub.add_parser("collect", help="collect what a Run's collect left on the remote side (its kept run "
+                       "directory), then remove that directory")
+    p.add_argument("run", help="the Run directory or RUN_ID")
+    p.add_argument("--site", default=None, help="apptainer: the site file (default: the one the Run used)")
+    p.add_argument("--keep", action="store_true", help="leave the remote run directory in place after the collect")
+    p.set_defaults(f=cmd_collect)
     for pkg in PACKAGES:                      # the other packages' subcommands, when they ship framework/<pkg>/cli.py
         try:
             mod = importlib.import_module(f"framework.{pkg}.cli")

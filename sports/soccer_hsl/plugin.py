@@ -30,6 +30,7 @@ head camera) and models/ (the walking policy). The four groups of contract ②:
 """
 from __future__ import annotations
 
+import math
 import os
 import threading
 import tomllib
@@ -70,6 +71,7 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 import soccer as S  # noqa: E402  (the legacy simulator; reads its own defaults from the environment at import)
 import soccer_scene as SC  # noqa: E402
 import overhead as OH  # noqa: E402
+from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the seat's timing)
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"                        # the scripted team's side in the `match` format
@@ -81,8 +83,8 @@ SCHEMA = {
     "stand": {},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
-                              "the ball off at about 1.2 m/s at power 0 to 4.3 m/s at power 1); step: the in-walk "
-                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.7-3.9 m/s); push: the run "
+                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: the in-walk "
+                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s); push: the run "
                               "speed 0.6 + 0.4 power m/s"},
              "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
@@ -129,7 +131,9 @@ LOW_SCHEMA = {
                           "the last row the robot holds it; a new joints / traj replaces the rest of the plan"}},
     "hold": {},
 }
-FULL_STATE = os.environ.get("RCB_SOCCER_FULLSTATE", "1") == "1"   # the low-level pilot: the ball's and every robot's truth (0: off, the camera mode)
+# No ground truth at either level (Chi, 2026-10-21): the joint level sees what the Athlete level sees (the head cameras,
+# its own robots' state, the referee); sports/soccer's pilot switch RCB_SOCCER_FULLSTATE does not exist here. A task
+# with the true state would be a separate, declared Task.
 
 
 def robots_of(seat: str) -> tuple[str, ...]:
@@ -146,26 +150,105 @@ def head_camera(m, d, robot: str) -> dict:
             "fovy_deg": SC.CAM_FOVY_DEG, "width": SC.TILE[0], "height": SC.TILE[1]}
 
 
+DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (Chi 2026-10-22): no exact
+                                    # pose; the coach formats (match, duel) keep exact self-localization (D14)
+ODO = dict(scale_sd=0.03, yaw_scale_sd=0.02, gyro_bias_sd=0.005, teleport_m=0.08)
+
+
+def _tilt_quat(q):
+    """The attitude (w x y z) with its yaw removed: roll and pitch as an IMU measures them without a heading."""
+    w, x, y, z = (float(v) for v in q)
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    c, s_ = math.cos(-yaw / 2), math.sin(-yaw / 2)              # q_tilt = q_z(-yaw) * q
+    return [c * w - s_ * z, c * x - s_ * y, c * y + s_ * x, c * z + s_ * w]
+
+
+class Odometry:
+    """A leg-odometry estimate per robot (the decentralized format): the trunk's horizontal motion and heading change
+    each control step, in the robot's own odometry frame (zero at the match start), with a seeded per-robot scale
+    error and gyro bias (ODO; no other noise), integrated from the robot's own motion: a referee's placement (a
+    teleport: period start, the bench, the shoot-out) is not seen, as a real robot does not feel being carried."""
+
+    def __init__(self, w, robots):
+        self.k = {}
+        for r in robots:
+            g = np.random.default_rng([int(w.seed), 31337, ord(r[0]), int(r[1:])])
+            self.k[r] = dict(scale=1.0 + g.normal(0, ODO["scale_sd"]), yscale=1.0 + g.normal(0, ODO["yaw_scale_sd"]),
+                             bias=g.normal(0, ODO["gyro_bias_sd"]), pose=np.zeros(3), prev=None)
+        self.update(w)
+
+    def update(self, w):
+        for r, o in self.k.items():
+            rb = w.rob[r]
+            xy, yaw = rb.xy(w.d), rb.yaw(w.d)
+            if o["prev"] is not None:
+                pxy, pyaw = o["prev"]
+                d = xy - pxy
+                dyaw = (yaw - pyaw + math.pi) % (2 * math.pi) - math.pi
+                if float(np.hypot(*d)) <= ODO["teleport_m"] and abs(dyaw) < 0.5:
+                    c, s_ = math.cos(pyaw), math.sin(pyaw)
+                    db = np.array([c * d[0] + s_ * d[1], -s_ * d[0] + c * d[1]]) * o["scale"]
+                    th = o["pose"][2]
+                    o["pose"][0] += math.cos(th) * db[0] - math.sin(th) * db[1]
+                    o["pose"][1] += math.sin(th) * db[0] + math.cos(th) * db[1]
+                    o["pose"][2] += dyaw * o["yscale"] + o["bias"] * S.CONTROL_DT
+            o["prev"] = (xy.copy(), yaw)
+
+    def view(self, w, r, st):
+        """The robot's state without the simulator's pose: no pose, velocity, heading or trunk velocity; the attitude
+        without its yaw; the odometry estimate instead."""
+        st = dict(st)
+        for k in ("pose", "velocity", "trunk_vel"):
+            st.pop(k, None)
+        if isinstance(st.get("imu"), dict):
+            st["imu"] = {k: v for k, v in st["imu"].items() if k != "yaw"}
+        if st.get("trunk_quat") is not None:
+            st["trunk_quat"] = [round(v, 6) for v in _tilt_quat(st["trunk_quat"])]
+        p = self.k[r]["pose"]
+        st["odometry"] = {"x": round(float(p[0]), 3), "y": round(float(p[1]), 3), "yaw": round(float(p[2]), 4)}
+        return st
+
+
 class SoccerMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
         self.single = len(set(cfg.side_of(s) for s in cfg.seats)) == 1   # one side (match, team_match): vs Coach
-        self.level = int(cfg.level or 2) if self.single else 0   # default: level 2, the lowest official level
-        if self.single and self.level not in S.COACH_LEVELS:
-            raise ValueError(f"opponent level must be one of {sorted(k for k in S.COACH_LEVELS if isinstance(k, int))}")
+        pr = (cfg.params or {}).get("practice") or {}
+        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B stands still on the
+        # walking policy (no scripted coach); never set by a match (RO_PARAMS has no such key)
+        self.no_opponent = pr.get("opponent") == "none" and self.single
+        self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
+        if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
+            raise ValueError(f"opponent level must be one of {list(S.SCRIPTED_LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
         self.joint_level = (cfg.action_level or "high") == "low"
-        joint = tuple(sorted({s[0] for s in cfg.seats})) if self.joint_level else ()
-        self.w = S.World(scripted={"B": self.level} if self.single else None, seed=int(cfg.seed),
-                         first_kickoff=self.first, joint=joint)
+        # each seat's action level: the task's, except a practice world's NPC seat (the black-box practice NPC plays
+        # its team at the high level, the seat's team at the joint level: a mixed-level world)
+        self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
+        self.levels.update(pr.get("levels") or {})
+        joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
+        self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
+        # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
+        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # steps; it was 5, the screening's)
+        timing = parity.seat_timing(cfg, DECL)
+        for t, c in self.w.coaches.items():
+            c.cam_latency = timing.latency("camera")
+            c.link = parity.PlatformLink(timing, t)
         self.forfeited = None                 # (seat, why): a core decision (the world itself never changes on it)
         self.refused = {s: 0 for s in cfg.seats}     # acts refused at the request (robot penalized or fallen)
         self.overhead = FORMAT_PERCEPTION.get(getattr(cfg, "format", None) or "", "onboard") == "overhead"
         self._lag = max(0, int(round(OH.VISION_LATENCY_S / S.CONTROL_DT)))   # overhead images: steps behind
         self._qhist = deque(maxlen=self._lag + 1)    # the last qpos per control step (the overhead images' frame)
         self._kin, self._kin_lock = None, threading.Lock()
+        # Chi 2026-10-22: the one-seat-per-robot formats (team, team_match; both levels) get no exact pose: its own
+        # head camera, body / joint state, IMU attitude, a leg-odometry estimate and the referee (Law 3.8; the coach
+        # formats keep exact self-localization, D14)
+        self.decentral = getattr(cfg, "format", None) in DECENTRAL_FORMATS
+        self.odo = Odometry(self.w, [r for s in cfg.seats for r in robots_of(s)]) if self.decentral else None
 
     @property
     def k(self):
@@ -185,6 +268,8 @@ class SoccerMatch(MatchBase):
     def step(self):
         n = len(self.w.events)
         self.w.advance()
+        if self.odo is not None:
+            self.odo.update(self.w)
         if self.overhead:
             self._qhist.append(self.w.d.qpos.copy())
         return self.w.events[n:]
@@ -192,8 +277,12 @@ class SoccerMatch(MatchBase):
     def state_digest(self):
         return self.w.state_sha()
 
+    def is_joint(self, seat) -> bool:
+        """The seat's robots are under joint control (its action level is low)."""
+        return self.levels.get(seat, "high") == "low"
+
     def schema(self, seat):
-        return LOW_SCHEMA if self.joint_level else SCHEMA
+        return LOW_SCHEMA if self.is_joint(seat) else SCHEMA
 
     def entities(self, seat):
         return tuple(r[1] for r in robots_of(seat))
@@ -224,7 +313,7 @@ class SoccerMatch(MatchBase):
         if why:
             return {"rejected": why}
         t = cmd["type"]
-        if self.joint_level:
+        if self.is_joint(seat):
             if t == "hold":
                 w.command(robot, {"type": "joints", "q": [float(x) for x in w.jrow[robot]]})
             elif t == "joints":
@@ -246,7 +335,9 @@ class SoccerMatch(MatchBase):
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
         if w.stopped:
-            return Phase(UNIT_OVER, review=tuple(self.cfg.seats), reason=w.stopped["kind"])
+            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once)
+            review = () if w.stopped["kind"] == "pso_kick" else tuple(self.cfg.seats)
+            return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
         return Phase(PLAYING)
 
     def resume(self):
@@ -321,11 +412,12 @@ class SoccerMatch(MatchBase):
         out = {"team": team, "your_robots": [int(r[1]) for r in robots_of(seat)], "stoppages": len(w.stops),
                "referee": w.referee(team),
                "robots": {r[1]: w.self_state(r) for r in robots_of(seat)}, "events": self.events_for(team)}
-        if self.joint_level:
+        if self.is_joint(seat):
             for r in robots_of(seat):
                 out["robots"][r[1]].update(w.joint_state(r))
-            if FULL_STATE:
-                out["truth"] = w.truth_full(team)
+        if self.odo is not None:                           # decentralized: no pose from the simulator
+            for r in robots_of(seat):
+                out["robots"][r[1]] = self.odo.view(w, r, out["robots"][r[1]])
         if w.stopped:
             st = w.stopped
             out["stoppage"] = {"kind": st["kind"], "score": {"us": st["score"][team], "them": st["score"][S.OTHER[team]]},
@@ -368,6 +460,10 @@ class SoccerMatch(MatchBase):
         w = self.w
         return {"q": [round(float(x), 5) for x in w.d.qpos], "score": dict(w.score), "period": w.period,
                 "clock": round(w.clock(), 2), "state": w.state}
+
+    def platform_report(self):
+        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink), by its team."""
+        return {t: c.link.report() for t, c in self.w.coaches.items() if getattr(c, "link", None) is not None}
 
     def final_fields(self):
         """The legacy final.json fields the Season-1 readers use (live_board, broadcast, regrade_transient)."""
@@ -473,12 +569,20 @@ JOINT_SPEC_TEXT = {
                "(HTTP 409); one act per robot in flight; it takes effect at the next control-step boundary",
     "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, penalized) and the "
                    "joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, accelerometer, trunk_pos_z, "
-                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step); `truth`: the ball's position and "
-                   "velocity and every robot's pose (the pilot's full state); the referee's information (score, period, "
-                   "clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; the "
-                   "head-camera tiles are there too (not needed)",
+                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step; in the formats team and team_match (one seat per robot): no pose, "
+                   "velocity, heading or trunk_vel from the simulator, the attitude without its yaw, and `odometry` "
+                   "{x, y, yaw}: your robot's leg-odometry estimate in its own frame, zero at the match start, with a "
+                   "few per cent scale error and a small gyro drift; a referee's placement (period start, the bench, "
+                   "the shoot-out) is not in it: localize yourself from your camera and odometry); the referee's information (score, "
+                   "period, clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; "
+                   "per own robot one head-camera tile (480 x 360, 80 degree vertical field of view, tile robotN): the "
+                   "ball and the other robots only from the cameras (no ball or opponent coordinates are served). "
+                   "`game status` returns the state without images (cheap: read it every control step); `game observe` "
+                   "adds the camera tiles",
     "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model); your robots under joint control "
-                 "(no walking policy); the scripted team (match format) walks on the released walking policy",
+                 "(the simulator runs no walking policy for them; your toolkit has the released one as an optional "
+                 "tool, /opt/robot/lib/t1_walk.py); the scripted team (match format) walks on the released walking "
+                 "policy inside the world",
 }
 
 
@@ -494,6 +598,131 @@ class Soccer:
         if level == "low":
             return JointLayer()
         raise ValueError("soccer's action levels: high (walk / stand / kick per robot), low (leg joint targets)")
+
+    # ---------------------------------------------------------------- the practice service (D1, core/practice.py)
+    # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, walking policy, referee,
+    # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
+    # L1-L3 are never a practice opponent, decided 10-21):
+    #   none  format match's world, team B standing on the walking policy (no coach): drills against nobody
+    #   npc   the duel's world with the black-box practice NPC (sport.toml [devworld.npc], npc/ in its own container,
+    #         core/npc.py) playing team B at the high level from team B's own observation (cameras, own robots,
+    #         referee); you play team A at your task's level
+    #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
+    # In every world you are team A, in team A's frame (you attack +x), whatever your match seat. /set places robots
+    # and the ball (team A's frame).
+    PRACTICE_OPPONENTS = ("none", "npc", "self")
+    PRACTICE_SEED_BASE = 1_000_000
+
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        import dataclasses
+        if cfg.format not in ("match", "duel"):
+            raise Refused(f"no practice worlds for the {cfg.format} format")
+        seed = int(seed)
+        if not 0 <= seed < self.PRACTICE_SEED_BASE:
+            raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")
+        scene = dict(scene or {})
+        if set(scene) - {"first"}:
+            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B")')
+        first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
+        if first not in S.TEAMS:
+            raise Refused("scene.first must be you or opponent (opponent self: A or B)")
+        params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
+        base = dict(seed=self.PRACTICE_SEED_BASE + seed, first=first, slowdown=None, sides=None)
+        if opponent == "none":
+            return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
+                                       params={**params, "practice": {"opponent": "none", "seat": seat}}, **base)
+        if opponent == "npc":
+            return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
+                                       params={**params, "practice": {"opponent": "npc", "seat": seat,
+                                                                      "levels": {"B": "high"}}}, **base)
+        if opponent == "self":
+            return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
+                                       params={**params, "practice": {"opponent": "self", "seat": seat}}, **base)
+        raise Refused(f"opponent must be one of {list(self.PRACTICE_OPPONENTS)} (the official levels L1-L3 are "
+                      "never a practice opponent)")
+
+    def practice_seats(self, cfg_practice, seat):
+        """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
+        "self" world (the NPC plays B in an "npc" world)."""
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        return ("A", "B") if pr.get("opponent") == "self" else ("A",)
+
+    def practice_truth(self, match, seat):
+        """Package 1 (the in-seat sandbox and the practice service's /truth): the ball and every robot in team A's
+        frame. Practice only: the match never serves it (sport.toml [observation] has no truth)."""
+        return {"truth": match.w.truth_full("A")}
+
+    def practice_set(self, match, seat, body):
+        """/set: place robots and the ball, in team A's frame (you attack +x).
+        {"robots": {"1": {"xy": [x, y], "yaw": a}, ...}, "opponents": {"1": {...}}, "ball": {"xy": [x, y], "v": [vx, vy]}}
+        A placed robot stands upright (the joint level: Booster's default stance, held 1 s as after a referee's
+        placement; the high level: the walking policy's stance). Only where the robots and ball go; nothing derived
+        is returned."""
+        w = match.w
+        if w.done:
+            raise Refused("this practice world is over")
+        extra = set(body) - {"id", "robots", "opponents", "ball"}
+        if extra:
+            raise Refused(f"unknown fields {sorted(extra)}; /set takes robots, opponents, ball")
+        team = "A"
+        lim_x, lim_y = SC.PLAY_X - 0.2, SC.PLAY_Y - 0.2
+
+        def xy_of(v, what):
+            if (not isinstance(v, (list, tuple)) or len(v) != 2
+                    or not all(isinstance(c, (int, float)) and not isinstance(c, bool) and np.isfinite(c) for c in v)):
+                raise Refused(f"{what} must be [x, y] (numbers, metres)")
+            if abs(v[0]) > lim_x or abs(v[1]) > lim_y:
+                raise Refused(f"{what} must lie within |x| <= {lim_x:.2f}, |y| <= {lim_y:.2f}")
+            return float(v[0]), float(v[1])
+
+        todo = []
+        for key, t in (("robots", team), ("opponents", S.OTHER[team])):
+            group = body.get(key) or {}
+            if not isinstance(group, dict):
+                raise Refused(f"{key} must be {{\"N\": {{\"xy\": [x, y], \"yaw\": a}}}}")
+            for ent, p in group.items():
+                name = f"{t}{ent}"
+                if name not in w.rob:
+                    raise Refused(f"{key}: no robot {ent!r} (robots are {', '.join(str(i + 1) for i in range(S.N))})")
+                if not isinstance(p, dict) or set(p) - {"xy", "yaw"}:
+                    raise Refused(f"{key}.{ent} must be {{\"xy\": [x, y], \"yaw\": a}}")
+                if w.on_bench(name):
+                    raise Refused(f"{key}.{ent} is penalized (off the pitch)", 409)
+                x, y = xy_of(p.get("xy"), f"{key}.{ent}.xy")
+                yaw = p.get("yaw", 0.0)
+                if not isinstance(yaw, (int, float)) or isinstance(yaw, bool) or not np.isfinite(yaw):
+                    raise Refused(f"{key}.{ent}.yaw must be a number (rad)")
+                todo.append(("robot", name, (x, y, float(yaw))))
+        ball = body.get("ball")
+        if ball is not None:
+            if not isinstance(ball, dict) or set(ball) - {"xy", "v"}:
+                raise Refused('ball must be {"xy": [x, y], "v": [vx, vy]}')
+            bx, by = xy_of(ball.get("xy"), "ball.xy")
+            v = ball.get("v", [0.0, 0.0])
+            if (not isinstance(v, (list, tuple)) or len(v) != 2 or not all(
+                    isinstance(c, (int, float)) and not isinstance(c, bool) and np.isfinite(c) and abs(c) <= 10.0
+                    for c in v)):
+                raise Refused("ball.v must be [vx, vy] with |v| <= 10 m/s")
+            todo.append(("ball", None, (bx, by, float(v[0]), float(v[1]))))
+        if not todo:
+            raise Refused("nothing to place: give robots, opponents or ball")
+        import mujoco
+        placed = []
+        for kind, name, p in todo:
+            if kind == "robot":
+                x, y = S.from_team(team, p[:2])
+                w.place(name, float(x), float(y), S.yaw_to_team(team, p[2]))   # team A's frame = the world frame
+                w.fallen[name] = None
+                w.hold[name] = 0
+                placed.append(f"{'robots' if name[0] == team else 'opponents'}.{name[1:]}")
+            else:
+                x, y = S.from_team(team, p[:2])
+                vx, vy = S.from_team(team, p[2:])
+                w.place_ball(float(x), float(y))
+                w.d.qvel[w._bv:w._bv + 2] = [float(vx), float(vy)]
+                placed.append("ball")
+        mujoco.mj_forward(w.m, w.d)
+        return {"ok": True, "placed": placed}
 
     def scene(self, cfg):
         from renderers.base import Scene
@@ -547,12 +776,14 @@ class Soccer:
                     "fallen": "the motors go limp (damping only); the referee stands the robot up after %g s, then "
                               "holds it %g s" % (S.GETUP_S, S.PLACE_HOLD_S),
                     "no_skills": "no walking policy and no kick skill at this level: walking, balance and kicking are "
-                                 "yours"}} if m.joint_level else {}),
+                                 "yours"}} if m.is_joint(seat) else {}),
             "player_identity": SC.identity_spec(),
             "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model) on the released walking "
                          "policy",
             "match": {"players_per_team": S.N, "goalkeeper": None if not S.GOALKEEPER else S.GOALKEEPER,
                       "halves": 2, "half_s": S.HALF_S,
+                      "added_time": "a period lasts half_s plus referee.added_s (HSL Law 7.6; whole minutes, at "
+                                    "most %g s, for global game stuck: /spec referee)" % S.ALLOWANCE_MAX_S,
                       "first_kickoff": "us" if m.first == team else "them",
                       "opponent": "scripted team" if m.single else "another player", "opponent_level":
                           m.level if m.single else None,
@@ -664,8 +895,38 @@ class Soccer:
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
                                     "it ends your robot walks back onto the field itself" % S.HALF_W},
+            "referee": {"robot_radius_m": S.ROBOT_R,
+                        "distances": "from a robot's edge = the distance from its trunk centre minus robot_radius_m "
+                                     "(the HSL GameController autoreferee's)",
+                        "local_game_stuck": {"ball_moved_at_most_m": S.LOCAL_STUCK_M, "for_s": S.LOCAL_STUCK_S,
+                                             "robot_within_m": S.LOCAL_STUCK_NEAR_M,
+                                             "counted": "the for_s are counted only while a robot is within "
+                                                        "robot_within_m of the still ball; nobody there for more than "
+                                                        "%g s and they start again; the ball stays where it is"
+                                                        % S.LOCAL_STUCK_GAP_S,
+                                             "then": "the robot nearest the ball (of those within) gets a removal "
+                                                     "penalty that does not count towards the increments"},
+                        "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
+                                              "then": "dropped ball",
+                                              "also": "a ball that has not moved %g m in %g s of play, whoever is "
+                                                      "near it (stoppage why: ball still)"
+                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S),
+                                              "time_added": "HSL Law 7.6 allowance for time lost: each call (either "
+                                                            "kind) adds %g s (the %g s nobody played the ball, the "
+                                                            "dropped ball's ready and set) to the period's time lost; "
+                                                            "the period runs on by that total rounded up to whole "
+                                                            "minutes, at most %g s a period, from the call (referee "
+                                                            "added_s)" % (S.GLOBAL_STUCK_S + S.READY_S + S.SET_S,
+                                                                          S.GLOBAL_STUCK_S, S.ALLOWANCE_MAX_S)},
+                        "clear_ball": {"touching_with_centre_within_m_of_trunk": S.ROBOT_R, "for_s": S.CLEAR_BALL_S,
+                                       "touch_gap_s": S.TOUCH_DEBOUNCE_S,
+                                       "placed_ahead_of_edge_m": S.CLEAR_BALL_M, "penalty": None},
+                        "untangling": {"locked_s": S.UNTANGLE_S, "moving_less_than_m": S.UNTANGLE_MOVE_M,
+                                       "moved_to_from_ball_m": S.UNTANGLE_BALL_M,
+                                       "locked": "two opponents touching each other (gaps up to %g s) or both "
+                                                 "touching the ball" % S.PUSH_GAP_S, "penalty": None}},
         }
-        if m.joint_level:
+        if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
             out["robot"] = dict(out["robot"], walk_limits_note="walk_limits, walk_command_rate_per_s, strike_zone and "
                                 "kick describe the scripted team's walking controller and kicks, not your robots")

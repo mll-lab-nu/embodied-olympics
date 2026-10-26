@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "soccer-ssl-match-engineer-persistent/ce460184720b",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:3b7788969e85ea47040907b31db0cf64060de17fb6d7002ff5afdb699dfe0319",
+  "lock": "sha256:5c931d699c84f085d5ca1452ed8a252c238b11c9976d2dc835071e1bce370f1e",
+  "taskspec": "sha256:406193806b20481c718814b5aaa5470ff626a684e271db2f4c55ea5c8e65e0bf"
+ },
+ "release": "sha256:ce460184720b43569ee4ab0502130a17243b1537fb14a30f926095245c92f365",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "soccer-ssl-match-engineer-persistent"
+}
