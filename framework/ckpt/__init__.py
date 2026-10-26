@@ -9,7 +9,9 @@ the match record, its replay or any hash, and never shown to the agent.
 
     config(task, runs_dir, options) -> the Plan's `controllers` (None: off)
     Watcher                      the runner-side poller of the docker backends (one thread, every seat)
-    link.finalize(run_dir, ...)  after collect: deploy rows <-> snapshots, controller.toml, summary.json
+    link.finalize(run_dir, ...)  after collect: deploy rows <-> snapshots, controller.toml, summary.json, and each
+                                 seat's resources.json (resources.py: cumulative wall time, model calls, tokens, GPU
+                                 time at every snapshot)
 
 Settings: the TaskSpec's `controller_checkpoint` {weights_quota, roots, poll_s} (the same for every entrant), else the
 defaults below; $EO_CKPT=off turns them off (tests); $EO_CKPT_WEIGHTS_QUOTA overrides the quota (dev runs only).
