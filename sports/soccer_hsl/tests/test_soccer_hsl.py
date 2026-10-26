@@ -88,8 +88,8 @@ def test_exploit_out_of_range_commands_refused():
               dict(entity="1", type="kick", at=[1.0, float("nan"), 0.0]), dict(entity="1", type="kick", at=1.0),
               dict(entity="1", type="kick", aim=float("inf")), dict(entity="1", type="kick", foot="both")):
         refused(layer, m, "A", b)
-    assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "aim": 0.0,
-                                                                             "at": None, "foot": "right", "v": None,
+    assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "speed": None,
+                                                                             "aim": 0.0, "at": None, "foot": "right", "v": None,
                                                                              "style": "swing", "entity": "2"}
     assert layer.parse("B", dict(robot=2, type="kick", style="step", v=[0.4, 0.0, 0.1]), m, {})["v"] == [0.4, 0.0, 0.1]
     assert layer.parse("B", dict(robot=2, type="kick", at=[2.5, -1.0, 0.25]), m, {})["at"] == [2.5, -1.0, 0.25]
@@ -1517,6 +1517,50 @@ def test_rl_kick_switch():
         assert shas[0] == shas[1]
     finally:
         S.KICK_RL = old
+
+
+def test_ball_rolls_at_the_turf_deceleration():
+    """soccer-rc-8 (review doc t1kickreal): a rolling ball (no skid) slows at ROLL_DECEL = 0.30 m/s^2 (B-Human's T1 ball
+    model): from 2 m/s it rolls v^2 / (2 a) = 6.7 m; a ball pushed without spin first skids and rolls on at about 0.5-0.6
+    of its speed (the turf's friction spins it up)."""
+    assert abs(S.ROLL_DECEL - 0.30) < 1e-9
+    w = _alone(x=-6.5)
+    w.place("A1", -6.5, 3.0, 0.0)
+    for spin, lo, hi in ((True, 6.3, 7.0), (False, 1.5, 3.2)):
+        w.place_ball(-5.5, 0.0)
+        mujoco.mj_forward(w.m, w.d)
+        bv = w._bv
+        w.d.qvel[bv:bv + 6] = 0.0
+        w.d.qvel[bv] = 2.0
+        if spin:
+            w.d.qvel[bv + 4] = 2.0 / S.BALL_R
+        p0 = w.ball_xy().copy()
+        for _ in range(int(9.0 / S.CONTROL_DT)):
+            while w.stopped:
+                w.resume()
+            w.advance()
+        dist = float(np.hypot(*(w.ball_xy() - p0)))
+        assert lo < dist < hi, (spin, dist)
+
+
+def test_kick_speed_and_scatter():
+    """soccer-rc-8: the in-walk kick's target ball speed from the command (speed 0.5-3.5 m/s, above: the strong kick;
+    power 0.5 + 3 power, power 1 the strong kick), and its direction scatter (KICK_AIM_SD = 7 deg, deterministic per
+    match seed, robot and kick count)."""
+    assert S.kick_speed(dict(speed=2.0)) == 2.0 and S.kick_speed(dict(speed=0.1)) == 0.5
+    assert S.kick_speed(dict(speed=4.0)) == S.KICK_SPEED["strong"] == S.kick_speed(dict(power=1.0))
+    assert abs(S.kick_speed(dict(power=0.5)) - 2.0) < 1e-9
+    assert abs(math.degrees(S.KICK_AIM_SD) - 7.0) < 1e-9
+    errs = [float(np.random.default_rng([1, 0, k]).normal(0.0, S.KICK_AIM_SD)) for k in range(400)]
+    assert 5.5 < math.degrees(float(np.std(errs))) < 8.5
+    w = _alone(x=-3.0)
+    w.place_ball(-2.4, -0.16)
+    mujoco.mj_forward(w.m, w.d)
+    w.command("A1", dict(type="kick", style="step", speed=1.0, v=[0.3, 0.0, 0.0]))
+    kk = w.prog["A1"]["kicker"]
+    assert w.prog["A1"]["speed"] == 1.0
+    e0 = float(np.random.default_rng([w.seed, S.ROBOTS.index("A1"), 0]).normal(0.0, S.KICK_AIM_SD))
+    assert abs(kk.aim_rel - e0) < 1e-12
 
 
 def _rl_kick_speed_scan(w, start, off, vy, aim, foot):

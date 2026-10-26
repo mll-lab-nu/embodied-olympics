@@ -40,6 +40,24 @@ same field; the tasks are 3 v 3. Four tasks:
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
 
+## Real-robot ball and kick (soccer-rc-8, Chi 2026-10-26)
+
+World soccer-rc-7 (review doc `t1kickreal`: the real T1 and its peers against our skills):
+- **The ball rolls at 0.30 m/s^2** (`soccer.ROLL_DECEL`, a world parameter; `SOCCER_ROLL_DECEL` for screening):
+  B-Human's ball model for the T1 / K1 fields of HSL 2026 (`Config/Locations/Default/T1/ballSpecification.cfg`,
+  coderelease2026). Before: 0.52, the low end of the FIFA turf roll test. A kicked ball still first skids (the turf's
+  friction spins it up in about 0.1 s; it rolls on at about 0.55 of its speed off the foot), then this deceleration:
+  off the foot at 3.5 m/s it rolls about 6.5 m, the strong kick (5.5 m/s) about 15 m.
+- **The in-walk kick sets the ball's speed off the foot**: `speed` 0.5-3.5 m/s for passes, above that the strong
+  kick (about 5.5 m/s); from `power`: 0.5 + 3 power m/s, power 1 = the strong kick. B-Human's T1 kick network takes
+  0.5-3.4 m/s, its strong kick 5.4 m/s. The learned kick v3 (`rl/kick/v3`) takes the target speed as its input; a
+  strike is any foot touch that changes the ball's velocity by 0.3 m/s (so soft passes count).
+- **The kick's direction scatters by 7 deg** (sd; `soccer.KICK_AIM_SD`): the kick's internal aim is the commanded aim
+  plus a Gaussian error drawn from the match seed, the robot and its kick count, so a replay is identical. Real T1
+  kicks: direction cosine 0.94-0.99 (UT Austin Villa, ICRA 2026), off by 10 deg misses (Tsinghua, Science Robotics
+  2026). The scripted fallback kick gets the same error. A body limit, listed in the game spec.
+- Tests: `test_ball_rolls_at_the_turf_deceleration`, `test_kick_speed_and_scatter`; E35 for v3.
+
 ## The learned in-walk kick and the published torques (soccer-rc-7, Chi 2026-10-25)
 
 World soccer-rc-6 (review doc `rlkick`):

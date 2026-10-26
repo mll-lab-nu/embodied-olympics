@@ -84,9 +84,19 @@ SCHEMA = {
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
                               "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: " + (
-                              "the ball's speed (about 1.5 + 4 power m/s, about 5 m/s at power 1; the learned in-walk kick)" if S.KICK_RL
+                              "the ball's speed off the foot %g + %g power m/s, power 1 = the strong kick (about %g m/s); "
+                              "`speed` sets it directly" % (S.KICK_SPEED["min"], S.KICK_SPEED["max"] - S.KICK_SPEED["min"],
+                                                            S.KICK_SPEED["strong"]) if S.KICK_RL
                               else "the in-walk swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s)")
                               + "; push: the run speed 0.6 + 0.4 power m/s"},
+             "speed": {"type": "number", "min": S.KICK_SPEED["min"], "max": S.KICK_SPEED["strong"], "digits": 3,
+                       "default": None, "unit": "m/s",
+                       "doc": "step only, optional (instead of power): the ball's target speed off the foot, a pass at "
+                              "%g-%g m/s; above %g the strong kick (about %g m/s). The ball then skids for about 0.1 s "
+                              "(it rolls on at about 0.55 of that speed) and rolls at %g m/s^2: off at 3.5 m/s it rolls "
+                              "about 6.5 m. The kick's direction scatters by about %g deg (sd; the real robot's)"
+                              % (S.KICK_SPEED["min"], S.KICK_SPEED["max"], S.KICK_SPEED["max"], S.KICK_SPEED["strong"],
+                                 S.ROLL_DECEL, round(math.degrees(S.KICK_AIM_SD), 1))},
              "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
                      "doc": "swing and step: the kick's direction relative to the robot's heading (+ = to the left); "
