@@ -1050,18 +1050,23 @@ def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: f
 RAISE = {"cloth": 0.06}                            # m: the pre-address holds the cue and the bridge this far above
                                                    # (0.03 m; a closed bridge on the cloth: its base sits low, and the
                                                    # blends sweep it into the balls near its place)
+HOVER = {"cloth": 0.03}                            # m: and the cue this far above the groove (0: in it), so that it
+                                                   # drops in from above (a blend's last sideways sweep pushed it
+                                                   # over the closed bridge's wall, onto its base)
 
 
 def _raised(K, q_addr, c, u, xi, clear: bool, n=8) -> list:
     """The arms' postures with the cue (the dome and the groove's points) and the bridge raised RAISE i / n straight
-    above their places, i = 0 .. n, solved up from q_addr and towards its joints (the arms' free turn about the cue
+    above their places (the cue HOVER i / n more), i = 0 .. n, solved up from q_addr and towards its joints (the arms' free turn about the cue
     stays where q_addr has it): [q_addr, ..., the pre-address]. clear: the pre-address keeps every pair 2 cm apart
     first."""
     Ru = ST._rot_from_x(u)
     ways, q = [np.asarray(q_addr, float)], np.asarray(q_addr, float)
     for i in range(1, n + 1):
         up = np.array([0.0, 0.0, RAISE.get(K.bridge, 0.03) * i / n])
-        levels = [[("cue_dome", c - xi[0] * u + up, Ru, (0,), 1.0), ("groove", c - xi[1] * u + up, Ru, (0, 2), 1.0)]]
+        over = np.array([0.0, 0.0, HOVER.get(K.bridge, 0.0) * i / n])
+        levels = [[("cue_dome", c - xi[0] * u + up + over, Ru, (0,), 1.0),
+                   ("groove", c - xi[1] * u + up, Ru, (0, 2), 1.0)]]
         if clear and i == n:
             levels.insert(0, [("clear", 0.02, None, (), 1.0)])
         q = K.solve(q, levels, q_addr[K.qadr], iters=80 if i == n else 20, k_nom=0.02,
