@@ -62,7 +62,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "Art. 10 (held ball, game stuck)"
-text = "nobody holds the ball for 10 s, or the ball rests on the ring, the bracket or the board for 2 s: a held ball, the ball to the team that did not have the last possession (after a made basket that the other team never took: the scoring team). FIBA has no such count (a real loose ball is always played); it ends a game that would stall. 10 s leaves time to reach and lift a loose ball near the play: a squat pick-up takes about 2.9 s (study C section 5: 1.2 s down, 0.5 s to close, 1.2 s up; tests E28), the G1 walks about 2 m/s (Unitree), FALCON's walking service 0.8 m/s"
+text = "nobody holds the ball for 10 s, or the ball rests on the ring, the bracket or the board for 2 s: a held ball, the ball to the team that did not have the last possession (after a basket nobody took: the scorers). FIBA has no such count; it ends a stalled game, and 10 s leaves time to reach and lift a loose ball (a squat pick-up takes about 2.9 s, study C section 5; the G1 walks about 2 m/s)"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -87,7 +87,7 @@ affects_result = true
 [[deviations]]
 id = "D20"
 rule = "Art. 1, 4 (fallen player)"
-text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs. A squat that picks up a ball from the floor keeps the pelvis at 0.46-0.48 m and every body link off the floor (study C section 5; tests E28): the rule does not stop it"
+text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs (a squat pick-up keeps the pelvis at 0.46-0.48 m: study C section 5, E28)"
 affects_result = true
 [[deviations]]
 id = "D21"
