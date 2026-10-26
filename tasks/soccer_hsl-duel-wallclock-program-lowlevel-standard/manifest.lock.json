@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:8bc8398c462661f3ad73494e7131dfd77b75225518e148dcd0b08a42d3dc64fb",
+   "digest": "sha256:822d31ae4916070014b3ffda0d6f36aae44327f807ab7bd076bf4301b7d58f51",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:a4f4622868effb0cdafe937071dc6925c6b389bc8133ed4703d1d6626c0e58c5",
+   "digest": "sha256:ffb8e916f6680bae02bc272ca62348f96ca33bbb30eece0e4872d9f3d5985972",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3a255499743fc3b07698d03287cef6847f0218b092f0a2eb2c42d9fc5aedd74a",
+   "digest": "sha256:16e08ab52a723835dcb830ad04ab5319df80bb8abb57e65d08e6a661e4d9151e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:49e845c1c9a275c7323d2b9114a8cc126916ca207e8adebe3a2ee24c48021f4e",
+   "digest": "sha256:edb4e949f97302d7898a46f6ef575ed6952d14c05c4f6049713d31ef65236929",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d77c51cc3722f614a83cbf0e3bfaf1f5a146a6d55d4c0c8f309a17bfcb5fedc3",
+   "digest": "sha256:8bfc05c980387bed0853f8d302a4bbc92f0951c32ccd345f8f2beecdadfec38e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:486083ecc9851d6b01e136577206dbce5db53db00958b4854d9065d8a3dfaed5",
+  "digest": "sha256:b0830375c74f83516c4ba39258b03554216cb0ea0280b3e634d76e0e66998d4f",
   "path": "instruction.md"
  },
  "private": {
@@ -111,7 +111,7 @@
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-6a+core-0.2"
@@ -119,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-engineer",
  "taskspec": {
-  "digest": "sha256:7792306679dc5066c238731666999782d67f3b37d5c6d3019765eb72c22b7744",
+  "digest": "sha256:69d77c47b807578e3ac6eab87740ab4b8a33ffaf4ff4d29f518fa5a81e9270be",
   "path": "taskspec.json"
  }
 }

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:9266ce300b801ff8bb2273773ac703f2e5ef425475e40ad3f7d6c94de53b3f38",
+   "digest": "sha256:2ad8a3abc22a692474cdf031fb9e01256850a775fb02ecd3be6e48a05d432c30",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:48b0f444c5203527ad2cbc6d46434853aa05429212c327d458023f8472461369",
+  "digest": "sha256:485f42242a42b1ec404d962fd9549889befbd53e28bb056ef9e6b58e6b75fcc6",
   "path": "instruction.md"
  },
  "private": {
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:821e9c595e951f95d07db5ffe0822c956a8096841715966493373dd9aaeeb463",
+  "digest": "sha256:cbfe405ddc5bfb6f6e278b2bd9c1297945cf265777f597c1551a8b370a0c6402",
   "path": "taskspec.json"
  }
 }

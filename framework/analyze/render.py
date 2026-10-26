@@ -124,13 +124,28 @@ def _review_lines(x) -> list:
          f"模板 {r['template']}；来源：{src}；PLAN 有 {r['distinct_plans']} 种写法"
          + (f"；规则 submitter={r['rule']}" if r.get("rule") else "") + "。",
          f"- 之后有没有照做（启发式：下一个单元结束前换了程序 / agent 写了文件 / PLAN 本身说保持）：{fol}。"]
+    bh, wk = r.get("by_how") or {}, r.get("wakes") or {}
+    if bh:
+        L.append(f"- 怎么交的：会话里 {bh.get('in_session', 0)}，唤醒后 {bh.get('woken', 0)}，缺交 {bh.get('missed', 0)}。")
+    if wk.get("count"):
+        per = wk.get("per_wake") or []
+        def _tok(t):
+            return "—" if not t else f"输入 {t['in'] / 1000:.0f}k（缓存 {t['cached'] / 1000:.0f}k），输出 {t['out']}"
+        L.append(f"- 唤醒 {wk['count']} 次（复盘 {wk.get('review', 0)}，终场 {wk.get('full_time', 0)}），"
+                 f"唤醒后交了复盘 {wk.get('review_sent', 0)} 次。")
+        L += ["", "| # | 原因 | 时长 s | 调用 | token | 结束 | 交了复盘 |", "|---|---|---|---|---|---|---|"]
+        for w in per[:20]:
+            L.append(f"| {w.get('n')} | {w.get('why')} | {w.get('s')} | {w.get('calls')} | {_tok(w.get('tokens'))} | "
+                     f"{w.get('stopped') or '自己结束'} | {w.get('review_sent')} |")
+        L.append("")
     if r["items"]:
-        L += ["", "| 单元 | 来源 | WHY | PLAN | 之后 |", "|---|---|---|---|---|"]
+        L += ["", "| 单元 | 来源 | 怎么交的 | WHY | PLAN | 之后 |", "|---|---|---|---|---|---|"]
         for it in r["items"][:20]:
-            L.append(f"| {it['unit']} | {it['source']} | {_cell(it['why'])} | {_cell(it['plan'])} | "
+            how = {"woken": "唤醒后", "in_session": "会话里"}.get(it.get("how"), "—")
+            L.append(f"| {it['unit']} | {it['source']} | {how} | {_cell(it['why'])} | {_cell(it['plan'])} | "
                      f"{FOLLOW_ZH.get(it['follow'], it['follow'])} |")
         if len(r["items"]) > 20:
-            L.append(f"| … 另 {len(r['items']) - 20} 份 | | | | |")
+            L.append(f"| … 另 {len(r['items']) - 20} 份 | | | | | |")
     return L
 
 

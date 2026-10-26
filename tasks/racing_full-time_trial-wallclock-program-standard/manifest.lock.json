@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:97d4a7625e67c5a13d894622f1ce88926b6bcf24d5eb5359a3d8d749293c4f47",
+   "digest": "sha256:bba2244979916c584ff994a49feb779b06e1b615699baaa689da997e880b7828",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0dfb69aacbac45ab2ae13c6e87b87aa16071aad76aaee434fd6346b8af097b84",
+  "digest": "sha256:d23ca8ba9dc01fda32239b62a17dc499e3184a5aa8bbd1ad1b9bde2d1e905b4b",
   "path": "instruction.md"
  },
  "private": {
@@ -126,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:9bfe0f102f53a89e5afc5d2f05f19464682b98b7e3fbcc4504ca16ec59c37d30",
+  "digest": "sha256:e92072edfcc5682caa5fb103f3ce7cdc2230c453ffa46c645406ece28e30db3b",
   "path": "taskspec.json"
  }
 }

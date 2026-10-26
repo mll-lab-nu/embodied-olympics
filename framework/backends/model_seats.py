@@ -21,6 +21,8 @@ Standard library only.
 """
 from __future__ import annotations
 
+import json
+
 import os
 import re
 import shutil
@@ -37,6 +39,7 @@ from .base import BackendError
 REPO = Path(__file__).resolve().parents[2]
 ADAPTER_MODULES = ("players.harnesses.",)
 ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
+STUB_SEAT = "players.harnesses.stub_wake:StubWake"     # the re-wake test seat: the reference program too
 # the platform's own settings of the adapters an operator may set (none is a credential): the model guard's limits,
 # the request-repair proxy, the driver's log level. Nothing harness-specific comes from the operator's shell: what
 # configures a harness is the Entry's (players.toml agent_kwargs), frozen with it
@@ -108,14 +111,31 @@ def instruction(task_dir: Path, seat_spec: dict) -> str:
     return strip_canary((Path(task_dir) / "instruction.md").read_text())
 
 
+def task_wake(task_dir: Path) -> dict | None:
+    """The TaskSpec's review.wake (framework/task/spec.py; the re-wake of an exited seat, players/harnesses/wake.py),
+    from the built task (environment/sim/taskspec.json) or the task's own taskspec.json; None when it has none."""
+    for p in (Path(task_dir) / "environment" / "sim" / "taskspec.json", Path(task_dir) / "taskspec.json"):
+        try:
+            w = (json.loads(p.read_text()).get("review") or {}).get("wake")
+        except (OSError, ValueError):
+            continue
+        if isinstance(w, dict):
+            return w
+    return None
+
+
 def adapter_kwargs(ev, seat_spec: dict, task_dir: Path, extra: dict | None = None) -> dict:
     """The adapter's constructor kwargs as Harbor's multi-seat trial builds them: the task's seat agent_kwargs (the
     metering proxy URL), overridden by the entry's (players.toml agent_kwargs, Harbor's --seat-kwarg), then test
     kwargs; the reference player as an adapter gets the task's solution directory (as HarborBackend passes it)."""
     kw = dict(seat_spec.get("agent_kwargs") or {})
     kw.update(dict(ev.player.get("agent_kwargs") or {}))
-    if import_path(ev) == ORACLE_SEAT:
+    if import_path(ev) in (ORACLE_SEAT, STUB_SEAT):
         kw.setdefault("solution_dir", str(Path(task_dir) / "solution"))
+    if import_path(ev) != ORACLE_SEAT:
+        w = task_wake(task_dir)
+        if w is not None:                              # the re-wake settings of the task (players/harnesses/wake.py)
+            kw.setdefault("wake", w)
     kw.update(dict(extra or {}))
     return kw
 
