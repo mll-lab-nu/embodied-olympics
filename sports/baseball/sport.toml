@@ -264,7 +264,7 @@ latency_steps = 9                     # the camera latency the Host keeps (core 
                                       # (batter, broadcast, centre field) p50 157, p99 206 ms; at slowdown 5 a control
                                       # step is 50 ms of wall time, so an image delivered as drawn is 8 (fielding) / 5
                                       # (batting) steps old at p99: L = 8 + 1 = 9 (recalibrate live on a reserved pool)
-sim_cpus = 8                          # the sim container (default 4): the world (ten G1s) and both sides' camera workers
+sim_cpus = 8                          # the sim container (default 4): the world (nine G1s) and both sides' camera workers
                                       # drawing on the CPU (OSMesa, above). At 4 the world's control step took p50 24-32,
                                       # p99 39-49 ms in Harbor matches (offline alone: p50 13.8, p99 18.3 ms), and
                                       # late_step_p99 (0.05 s) voided all four Luna runs of 10-26 (0.056 to 0.129 s)
@@ -312,7 +312,7 @@ format = "single"
 level = 1
 who = "GPT-6.1 SOL on OpenRouter (Codex 0.158.0, reasoning medium, high level), seed 3"
 score = "3:1"
-evidence = "docs/screening/baseball.md#7-step-5-model-trial-runs"
+evidence = "docs/screening/baseball.md#model-trial-runs"
 
 [fairness]
 policy = "reference"
