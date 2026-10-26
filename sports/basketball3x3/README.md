@@ -10,6 +10,37 @@ library itself, an IK library, a practice simulator). No skill is given. A throw
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
+
+* **FIBA's official 3x3 court at full size** (`court.py`): the 15 x 11 m half court, the 2-point arc at 6.75 m, every
+  line, the ring at **3.05 m** (`court.RIM_Z`: one named constant; FIBA mini-basketball's 2.60 m is the one-line switch
+  `RIM_Z = 2.60`), the official backboard (1.80 x 1.05 m, lower edge 0.15 m below the ring, front 0.151 m behind the
+  ring's inner edge), bracket, stanchion (2 m behind the baseline) and net (0.45 m). low-9 and earlier scaled the floor
+  by 0.375 (partly from FALCON's walking speed) and the hoop by 0.6 (ring 1.83 m): both gone.
+* **Two deviations, sized by the robot (D1)**: the ball is FIBA's 3x3 ball x 0.6 (0.141 m, 134 g, FIBA's rebound):
+  the Dex3-1 hand cannot hold the 0.23 m, 0.6 kg ball in one hand; the ring's inner diameter is 0.34 m, 1.25 x the
+  ring proportioned to that ball.
+* **Feasibility** (`tests` B9, D1's data): study C's upper-bound free-standing whole-body underhand thrower (the Dex3-1's
+  mass, open control with capped gains and feed-forward, every real limit, the 30 N grip, standing 1 s after the release;
+  up to 11.6 m/s) scores at least 90 % under the 2 ms release jitter from 15 of the court's 16 spots (under the ring
+  0.6 m 0.96, 0.9 m 1.00; mid-range 5.33 m 1.00; the arc 6.8 m 0.98; the corners 6.65 m 0.985; the 7.73 m spot fails at
+  0.79) and from the check-ball spots (6.95 m 0.96, 7.25 m 0.95); with the 2.60 m ring 16 of 16 (the weakest 0.95).
+  Re-run on this world (its scene with the hand mass, its official hoop, its ball physics and basket test) on
+  2026-10-26: the same rates as C's (the official board adds 0.01 at the arc's 0-rad spot). Release speeds needed:
+  6.7-6.9 m/s under the ring, 9.6 m/s mid-range, 10.5-10.6 m/s from the arc, 11.2 m/s at 7.73 m. B9 replays the 16
+  throws through the world's joint interface: 16/16 made. The verdict rests on the grip's 30 N (an estimate, D18: at
+  20 N the 3.05 m ring fails everywhere) and on the open control with capped gains and feed-forward.
+* **The hand's mass** (D18): each wrist-yaw link carries the Dex3-1's 0.71 kg (`world.DEX3_LINK`, Unitree's
+  with-hand URDF scaled to the vendor's mass: +0.54 kg per hand over the library's rubber hand; the robot 34.4 kg), in
+  the match and in the toolkit's robot model (toolkit 2.1.0). The robot library has no Dex3-1 option yet: the sport
+  sets the inertials itself until the maintainers add one (`world.HAND_MASS = False` restores the rubber hand).
+* **Rules from study C**: FIBA's 12 s shot clock (D3 dropped: a clear-and-shoot possession on this floor takes 8.5-10.5 s
+  at the G1's 2 m/s); a ball on the floor is live (D22 dropped: a joint-level squat picks it up in about 2.9 s, `tests`
+  E28 does it through the joint interface with the world's hand rule, the pelvis at 0.47 m, 2 cm above the fall line);
+  after a made basket nobody hands the ball over (FIBA Art. 9.1; a ball nobody takes is a held ball after 10 s, D11:
+  `world.TAKE_S = None`, a number restores low-9's hand-over); a ball that rises up through the ring never counts
+  (FIBA's interference: a violation, E27); the check ball 6.95-7.25 m from the ring, just behind the arc (D5).
+
 ## Formats, termination and the safe action (low-9)
 
 * **Coach formats** (`[formats.match]`, `[formats.duel]`): a coach seat commands its team's three robots; every act
@@ -38,7 +69,8 @@ separately, never scored.
 
 ## The robot and its control (B0: the real limits)
 
-* **Robot**: `bodies/unitree_g1` (g1-4, 29 DOF, 33.3 kg) mounted by the library (`B.mount`), no attachment. Robot k's
+* **Robot**: `bodies/unitree_g1` (g1-4, 29 DOF, 34.4 kg with the Dex3-1's mass in its hands) mounted by the library
+  (`B.mount`), no attachment. Robot k's
   collision geoms get contact bit k on the compiled model, and its bodies the matching `body_contype` /
   `body_conaffinity` (MuJoCo's broad phase filters body pairs by them; low-1 and low-2 set only the geoms' bits, so
   two robots passed through each other: the #58 pre-review's B1) (`world.contact_bits`: robots touch each other, the
@@ -73,11 +105,11 @@ separately, never scored.
   there; 0.02 rad in 1 s). Walking straight it holds its heading less well than low-8's port (0.13-0.19 rad over 4 s
   at 0.3-0.6 m/s against 0.01-0.03); its steady speed for a command is the same (0.47 m/s for 0.5).
 * **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
-  for, but its fingers are not simulated: the library's G1 keeps its rubber hand (the 0.71 kg is not added) with a
-  massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
+  for: its mass is in the model (low-10, above), its fingers are not simulated: a massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
   moving at most 4 m/s relative to the palm (the fingers close in about 0.05 s at 11-23 rad/s and the arm gives; at
   3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m); a held ball slips out above 30 N
-  (an estimate from the finger motors' 1.4-3.1 N m); an opening hand lets the ball go 0.05 s after its command (the
+  (an estimate from the finger motors' 1.4-3.1 N m; it now sets the court: the fastest throws hold the ball at
+  29.8-30 N); an opening hand lets the ball go 0.05 s after its command (the
   fingers opening, an estimate), in a game with a seeded jitter of 2 ms per opening (each team its own stream, the
   first team's 1 and the other's 2, so the two matches of a pair swap them; none in the skill and B9 tests), with the
   hand's velocity (no aim or speed correction).
@@ -86,10 +118,10 @@ separately, never scored.
 
 * **After a made basket play goes on** (FIBA Art. 9.1, D5): the net (`court.py` `NET_*`: a ball through the ring is
   slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
-  ring; the other team takes it there and must clear it beyond the arc; the scoring team may not take it inside the
-  no-charge semicircle. Not taken within 4 s, or dead on the floor: the referee hands it to that team's robot nearest
-  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc, the
-  holder's defender 1.1 m in front of it, live 0.5 s after the referee's placement (the defence sets; until then the
+  ring; the other team takes it there (from the floor if need be) and must clear it beyond the arc; the scoring team may
+  not take it inside the no-charge semicircle; nobody takes it for 10 s: a held ball, the scorers' (D11). The start and
+  every dead ball restart with a check ball at the top of the arc (the holder 6.95-7.25 m from the ring), the holder's
+  defender 1.1 m in front of it, live 0.5 s after the referee's placement (the defence sets; until then the
   holder's hand does not open, the ball cannot be taken and the clocks stop). Screening step 4: the G1's throw takes
   about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the defender
   0.95 m away pressing teams made 4-7 % of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an
@@ -101,9 +133,10 @@ separately, never scored.
   knocking it loose (more than 30 N). Measured (step 2 of the screening, upper-bound players with the true state): a
   walker that does not shield the ball lost it in 7 of 8 approaches; a slow reach at a standing holder's ball never
   knocked it loose, a swipe from in front always did.
-* **A ball on the floor is dead** (D22): the G1 cannot take it (FALCON's lowest palm is about 0.29 m above the floor,
-  the hand reaches 0.12 m; whole-body plans that bend lower fall), so a loose ball below 0.40 m for 1 s is a held
-  ball, the defence's.
+* **A ball on the floor is live** (low-10; D22, "the G1 cannot take it", dropped): study C found a joint-level squat
+  that takes it off the floor and stands up with it (about 2.9 s, the pelvis at 0.47 m); a closed hand within 0.12 m of
+  its centre takes it (D18). A ball nobody holds for 10 s is a held ball (D11). A ball that rises up through the ring
+  never counts (a violation: FIBA's interference).
 
 ## The joint interface (per robot; a coach seat's act names its robot, `entity`)
 
@@ -154,10 +187,11 @@ itself from `state["t"]`, never by counting calls; against our reference team), 
   low-9 path: 1/6 (azimuth +1.5 to +6.9°).
 * **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
   hand opened when it gets there: no swing.
-* **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`): an upper-bound shooter (the true ring position, our
-  throw, a search over the elevation and a small speed correction) makes baskets from at least 90 % of 16 legal spots
-  2.0-2.9 m from the ring. With the real limits the G1 releases this ball at up to about 7 m/s (45°), from about
-  0.8 m above the floor; closer than about 1.8 m it cannot bring the ball down into the ring.
+* **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`, low-10): study C's upper-bound whole-body throws for
+  the official court's 16 spots (`tests/b9_throws.json`, per ring height), replayed through the world's joint interface
+  (29 targets, the gain caps, the legs' gravity support fed forward, the hand's open event): at least 15 of 16 made
+  (16 measured), the robot standing 1 s after the swing. Our reference throw is not one of them: it releases at
+  5.3-5.9 m/s with the Dex3-1's mass, too slow for a 3.05 m ring from anywhere (below).
 
 ## The reference player (`builtin_players.Reference`)
 
@@ -178,6 +212,20 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
 
 ## Known issues
 
+* **The reference team and the scripted levels cannot score on the official court** (low-10): their throw (our
+  reference skill, an arm-only underhand swing calibrated on the rubber hand) releases at most about 6 m/s (5.3-5.9 m/s
+  with the Dex3-1's mass, study C), and the throw contract's requests stop at 7 m/s, while the 3.05 m ring needs 6.7
+  m/s from under the ring and 9.6-10.6 m/s from mid-range and the arc: `shot_request` finds no shot, so the holder
+  stands until the 12 s shot clock. They pick nothing off the floor (no pick-up skill) and their taker waits where
+  low-9's net dropped the ball (it now falls out of the 0.45 m net at about 6 m/s, above the 4 m/s catch limit). Games
+  between them end 0:0 (overtime, then the coin toss). A later agent builds the whole-body throw (study C's family U:
+  the speeds and release heights in `tests/b9_throws.json`) and the pick-up, and recalibrates L1-L3.
+* **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`) is unchanged: its requests (2-7 m/s) and hidden cases
+  come from low-9's scaled court, and our implementation's tables were swung with the rubber hand; it is not scored.
+* **The head camera** keeps its 0.3 rad tilt (58° vertical field): standing, the ring at 3.05 m is in view only from
+  about 8.8 m away (from the arc a robot leans back or relies on its exact pose and the ring's known place); a ball
+  closer than about 1.2 m on the floor is out of view.
+
 * **The scripted team's levels are placeholders** (coach.py, 2026-10-22), not calibrated against the entrant's oracle;
   their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency; the entrant's frames are
   delivered 2 steps after they are taken, `[observation] latency_steps`) and act D + 3 steps after it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
@@ -188,18 +236,17 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
   which rebuilds the throw.
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
-  interface (open control, the library's walker) and has not been screened again.
+  interface (open control, the library's walker), low-10 the court and the rules; neither has been screened again.
 * **The library's FALCON after a placement** (low-9): the robot library's walker starts from a zero observation
   history at every reset (FALCON's deployment script does); the sport works around it with its warm start (above)
   until the library offers one (the maintainers).
-* **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
-  4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
-  s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,
-  the scorers press it into a dead ball (D22) and get the next check ball: the first dead ball after a basket went to
-  them 3190 of 3314 times (96 %). "Make it, take it". No passes.
-* **The first team wins 446/800 (55.8 %), +5.8 pp [+2.3, +9.2]** (the screening's gate is ±5 pp): the team with a
-  check ball usually gets the next one too; paired matches (both first orders) cancel it. Accepted by the owner
-  (2026-10-14).
-* **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
+* **The screening's numbers are of the scaled court** (low-6 / low-7, docs/screening/basketball3x3.md): there the
+  reference played no team game and the game was mostly check balls (live-ball shots 11 of 2051 in 800 games;
+  check-ball shots 57 %; after a made basket the referee's hand-over and D22's dead ball gave the scorers the next check
+  ball 96 % of the time: "make it, take it"), and the first team won 446/800 (55.8 %, +5.8 pp; accepted by the owner,
+  2026-10-14). Both the hand-over and D22 are gone in low-10, and the court is FIBA's: low-10 must be screened again
+  once the reference can score.
+* **The Dex3-1's mass is the sport's** (low-10): the library has no Dex3-1 attachment yet, so `world.DEX3_LINK` sets the
+  wrist-yaw links' inertials in the match and the toolkit (a proposal for the maintainers: a `hand="dex3"` option).
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).
