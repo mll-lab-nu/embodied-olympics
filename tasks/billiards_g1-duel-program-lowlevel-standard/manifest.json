@@ -95,6 +95,7 @@
    "sports/billiards_g1/lowlevel/reference/stroke.py",
    "sports/billiards_g1/lowlevel/reference/stroke_calibration.json",
    "sports/billiards_g1/lowlevel/reference_results.json",
+   "sports/billiards_g1/reach_cloth.npz",
    "sports/billiards_g1/reach_hand.npz",
    "sports/billiards_g1/reach_rest.npz",
    "sports/billiards_g1/reach_table.npz",

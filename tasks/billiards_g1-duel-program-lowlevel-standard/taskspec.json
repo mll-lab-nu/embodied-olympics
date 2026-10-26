@@ -69,6 +69,9 @@
   "on_timeout": "auto_resume",
   "plan_max_chars": 2000,
   "submitter": "agent",
+  "wake": {
+   "on": []
+  },
   "why_max_chars": 2000,
   "window_s": 0
  },
@@ -184,18 +187,18 @@
  "sport": "billiards_g1",
  "task_key": "billiards-g1-duel-engineer",
  "termination": {
-  "max_platform_s": 2060,
-  "max_sim_s": 1000,
+  "max_platform_s": 3300,
+  "max_sim_s": 1600,
   "max_unit_sim_s": 10,
-  "max_units": 100,
+  "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/duel@billiards_g1-4",
-   "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 30-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
+   "ref": "billiards_g1/duel@billiards_g1-5",
+   "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
-  "wall_bound_s": 7660.2
+  "wall_bound_s": 12300.2
  },
  "timing": {
-  "clock_s": 1900.0,
+  "clock_s": 3600.0,
   "control_dt_s": null,
   "grace_s": 300,
   "heartbeat": {
@@ -208,7 +211,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8044.0
+  "wall_cap_s": 12916.0
  },
  "title": "Billiards (G1) · Duel · Engineer",
  "tools": {
