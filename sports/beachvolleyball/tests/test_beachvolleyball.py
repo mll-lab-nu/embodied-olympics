@@ -366,6 +366,11 @@ def test_exploit_toolkit_is_the_manifest():
     import tomllib
     from skilleval import declare, toolkit
     here = Path(PLUGIN).parent
+    if not (here.parents[1] / "bodies").is_dir():          # the image: /srv/sport beside /srv/bodies, and the
+        import shutil, tempfile                             # manifest's sources are the repo's (../../bodies/...):
+        root = Path(tempfile.mkdtemp())                     # a copy laid out as the repo
+        (root / "bodies").symlink_to(here.parent / "bodies")
+        here = Path(shutil.copytree(here, root / "sports" / "beachvolleyball"))
     assert toolkit.problems(here / "seat" / "toolkit.toml", "beachvolleyball", "low") == []
     d = tomllib.loads((here / "sport.toml").read_text())
     rows = declare.check("beachvolleyball", d, here)
