@@ -2,7 +2,7 @@
 
 billiards (`sports/billiards`, revision billiards-3) with the cue in the hands of the robot library's Unitree G1,
 released as an Engineer task: the player controls the robot's joints. The WPA 8-ball rules and deviations D1-D10, the
-formats (`eightball` against the scripted opponent of levels 1-4, `duel`), the 30-shot limit, the scores, the clocks
+formats (`eightball` against the scripted opponent of levels 1-4, `duel`), the 60-shot limit, the scores, the clocks
 and the fairness configuration are billiards'; the players see the table only through the robot's head camera.
 Revision `billiards_g1-5` (-5: a third bridge, cloth: the left hand's closed bridge on the cloth, played from a player's stance with a pendulum stroke; -4: the right hand holds the cue loosely, a pivot, once the cue lies in the bridge, so the bridge aims it; -3: the head camera). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
 `ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).

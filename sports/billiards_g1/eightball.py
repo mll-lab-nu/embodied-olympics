@@ -56,7 +56,7 @@ V_RANGE = (0.3, 7.0)                 # billiards_g1: plugin.py lowers the top to
 BREAK_CUE_Y = 0.25                   # billiards_g1: the scripted opponent breaks from (W/2, 0.25) with the hand bridge on
                                      # the head rail: the longest backswing, the robot's fastest stroke (1.75 m/s; caps run)
 SPIN_MAX = 0.5
-MAX_SHOTS = 30                       # per player (billiards_g1 D8); then the game is decided on the balls left (_check_cap)
+MAX_SHOTS = 60                       # per player; then the game is decided on the balls left (see _check_cap)
 RACK_JITTER = 0.002                  # rack: each ball displaced by N(0, RACK_JITTER R), gaps of 1e-3 R
 # >>> sandbox-cut: the scripted opponent (private: sport.toml [package]; the practice sandbox has no opponent)
 REACH = None   # billiards_g1: f(cue_xy, phi_deg, balls) -> whether the robot can play that stroke (plugin.py sets
