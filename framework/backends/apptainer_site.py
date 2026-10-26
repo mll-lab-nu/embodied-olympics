@@ -36,6 +36,22 @@ SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAlive
             "-o", "ServerAliveCountMax=3"]
 
 
+
+RSYNC_TRIES = 6
+RSYNC_WAIT_S = 10.0
+RSYNC_LINK_CODES = (12, 30, 35, 255)    # protocol stream broken, timeouts, the ssh transport gone
+
+
+def rsync_link_dropped(code: int, stderr: str) -> bool:
+    """An rsync that failed because the link went away, before or in the middle of the transfer (retried: a carry-out
+    or snapshot store lost to one dropped connection loses a Persistent line's state). Exit 255 counts only with an
+    ssh connection error or a closed connection; a missing file or a full disk is never retried."""
+    if code not in RSYNC_LINK_CODES:
+        return False
+    if code == 255:
+        return _ssh_connect_error(stderr) or "connection unexpectedly closed" in stderr or "Broken pipe" in stderr
+    return True
+
 class SiteError(RuntimeError):
     pass
 
@@ -280,11 +296,11 @@ class Transport:
         argv = ["rsync", "-a", *(["--delete"] if delete else []), *extra]
         if self.remote:
             argv += ["-e", "ssh " + " ".join(self.ssh_opts())]
-        for attempt in range(5):
+        for attempt in range(RSYNC_TRIES):
             r = subprocess.run(argv + [src, dst], capture_output=True, timeout=timeout)
-            if r.returncode != 255 or not _ssh_connect_error(r.stderr.decode(errors="replace")):
+            if not rsync_link_dropped(r.returncode, r.stderr.decode(errors="replace")):
                 break
-            time.sleep(5 * (attempt + 1))
+            time.sleep(RSYNC_WAIT_S * (attempt + 1))
         if r.returncode not in (0, 24):                # 24: files vanished while copying (a live run dir)
             raise SiteError(f"rsync {src} -> {dst}: {r.stderr.decode(errors='replace')[-400:]}")
 
