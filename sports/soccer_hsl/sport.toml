@@ -181,9 +181,10 @@ practice_package = "open"             # package 1, the fully open practice (the 
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "soccer.py", "soccer_scene.py", "step_kick.py", "swing_kick.py", "overhead.py",
-                  "models", "rl_kick.py", "rl"]   # rl_kick.py + rl/kick: the learned in-walk kick (screening switch SOCCER_KICK_RL, off by default)           # the world, the scene, the T1's kicks (the Athlete level and the NPC's), the overhead cameras, the released walking policy (a platform resource)
+                  "models", "rl_kick.py", "rl/kick"]   # rl_kick.py + rl/kick: the learned in-walk kick (screening switch SOCCER_KICK_RL, off by default)           # the world, the scene, the T1's kicks (the Athlete level and the NPC's), the overhead cameras, the released walking policy (a platform resource)
 public_practice = ["seat"]            # the Engineer toolkit (seat/toolkit.toml)
-private_official = ["coach.py", "builtin_players.py", "grade.py", "reference_check.py"]   # coach.py: the official scripted levels L1-L3 and the truth reference (split from soccer.py 2026-10-21); builtin_players: the reference players
+private_official = ["coach.py", "builtin_players.py", "grade.py", "reference_check.py", "rl_joint.py", "rl_team.py",
+                    "rl/joint", "rl/team"]   # coach.py: the official scripted levels L1-L3 and the truth reference (split from soccer.py 2026-10-21); builtin_players: the reference players
 lazy_private = ["soccer.py:coach", "plugin.py:builtin_players"]   # the world imports the coach only for a scripted team; Sport.players() the built-in players
 transitional_cut = []
 
