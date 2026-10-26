@@ -161,8 +161,9 @@ class FakeRun:
         f.write_bytes(b)
         return [sha, len(b), 0o644, "small"]
 
-    def snap(self, why, files: dict, procs: list, config_files=(), reads=(), atime=False):
-        """reads: [(path, proc, how)] the process read since the previous snapshot (the content of this one)."""
+    def snap(self, why, files: dict, procs: list, config_files=(), reads=(), atime=False, **extra):
+        """reads: [(path, proc, how)] the process read since the previous snapshot (the content of this one); extra:
+        more manifest keys (written_by_program, high_frequency)."""
         self.n += 1
         fl = {p: self.blob(t) for p, t in files.items()}
         out_sha = hashlib.sha256(json.dumps(sorted((p, v[0]) for p, v in fl.items()
@@ -171,7 +172,7 @@ class FakeRun:
         man = {"n": self.n, "why": why, "digest": f"sha256:{self.n}", "output_sha": out_sha, "files": fl,
                "links": {}, "unstored": {}, "procs": procs, "config_files": sorted(config_files),
                "reads": [{"path": f, "proc": [p["nspid"], p["start"]], "how": how, "sha": fl[f][0]}
-                         for f, p, how in reads], "read_evidence": {"open": True, "atime": atime}}
+                         for f, p, how in reads], "read_evidence": {"open": True, "atime": atime}, **extra}
         (self.seat / f"snap_{self.n:03d}.json").write_text(json.dumps(man))
         row = {"n": self.n, "why": why, "digest": man["digest"], "output_sha": out_sha, "k": self.n * 100,
                "procs": [{"nspid": p["nspid"], "pid": p["pid"], "start": p["start"], "argv": p["argv"]}
@@ -315,6 +316,100 @@ class LaunchTarget(unittest.TestCase):
         self.assertEqual((row["playable"], row["launch"], row["files"], row["deploy"], row["snapshot"]),
                          ("yes", "deploy", "final", 1, 4))
         self.assertEqual(row["argv"], [RUNNER])
+
+
+STATE_FILES = {"/app/output/course_map.json": '{"gates": [[1, 2]]}', "/app/output/memo.json": '{"seen": 3}',
+               "/app/output/logs/run.json": "{}", "/app/output/progress.txt": "lap 3", "/tmp/gates.json": "{}",
+               "/app/output/notes.txt": "the agent's notes", "/app/output/weights.npz": "W"}
+
+
+class ReplayState(unittest.TestCase):
+    """--state fresh (the re-test's default) leaves the program's own runtime state out of the restored files and says
+    which; restore puts it back and says which came along (principle A23)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.r = FakeRun(self.tmp)
+        r = self.r
+        r.snap(["start"], {}, [])
+        sha = r.snap(["files", "proc"], FILES, [P_RUN], config_files=["/app/output/plan.json"])
+        r.deploy(2, P_RUN, sha)
+        # the program wrote memo.json (held open for writing, seen at snapshot 3 only) and kept rewriting
+        # course_map.json; the agent wrote notes.txt; the weights are the agent's
+        r.snap(["files"], dict(FILES, **STATE_FILES), [P_RUN], written_by_program=["/app/output/memo.json"],
+               config_files=["/app/output/plan.json", "/app/output/course_map.json", "/app/output/notes.txt"],
+               high_frequency=["/app/output/course_map.json"])
+        r.snap(["end"], dict(FILES, **STATE_FILES), [],
+               config_files=["/app/output/plan.json", "/app/output/course_map.json", "/app/output/notes.txt"])
+        os.environ["EO_RUNS_DIR"] = str(self.tmp / "runs")
+
+    def tearDown(self):
+        os.environ.pop("EO_RUNS_DIR", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def entry(self, **kw):
+        ev = replay.controller_entry(self.r.rd, "A", **kw)
+        d = Path(ev.record["harness"]["args"]["controller"]["dir"])
+        return ev, json.loads((d / "launch.json").read_text()), json.loads((d / "manifest.json").read_text())
+
+    def test_state_files_by_evidence(self):
+        man = link.manifest(self.r.seat, 4)
+        sf = replay.state_files(self.r.seat, 4, man)
+        self.assertEqual(sf, {"/app/output/course_map.json": "high_frequency",
+                              "/app/output/logs/run.json": "written_name",
+                              "/app/output/memo.json": "written_by_program",
+                              "/app/output/progress.txt": "written_name", "/tmp/gates.json": "tmp"})
+        sf = replay.state_files(self.r.seat, 4, man, drop=("*/runner.py", "*/weights.npz"))
+        self.assertEqual((sf["/app/output/runner.py"], sf["/app/output/weights.npz"]), ("drop", "drop"))
+        self.assertEqual(replay.state_files(self.r.seat, 2, link.manifest(self.r.seat, 2)), {})
+
+    def test_fresh_is_the_default_and_leaves_the_state_out(self):
+        ev, la, man = self.entry()
+        self.assertEqual(la["state"], "fresh")
+        self.assertEqual(sorted(la["state_dropped"]), ["/app/output/course_map.json", "/app/output/logs/run.json",
+                                                       "/app/output/memo.json", "/app/output/progress.txt",
+                                                       "/tmp/gates.json"])
+        self.assertNotIn("/app/output/memo.json", man["files"])
+        for kept in ("/app/output/runner.py", "/app/output/plan.json", "/app/output/notes.txt",
+                     "/app/output/weights.npz"):
+            self.assertIn(kept, man["files"])
+        args = ev.record["harness"]["args"]["controller"]
+        self.assertEqual((args["state"], len(args["state_files"])), ("fresh", 5))
+
+    def test_restore_restores_and_says_so(self):
+        ev, la, man = self.entry(state="restore")
+        self.assertEqual(la["state"], "restore")
+        self.assertEqual(la["state_restored"]["/app/output/memo.json"], "written_by_program")
+        self.assertNotIn("state_dropped", la)
+        self.assertIn("/app/output/course_map.json", man["files"])
+        fresh, _, _ = self.entry()
+        self.assertNotEqual(ev.record["harness"]["args"]["controller"]["dir"],
+                            fresh.record["harness"]["args"]["controller"]["dir"])   # two replays, two /solution
+        with self.assertRaises(ValueError):
+            self.entry(state="warm")
+
+    def test_drop_globs_are_recorded(self):
+        _, la, man = self.entry(drop=("*/weights.npz",))
+        self.assertEqual(la["state_dropped"]["/app/output/weights.npz"], "drop")
+        self.assertEqual(la["state_drop_globs"], ["*/weights.npz"])
+        self.assertNotIn("/app/output/weights.npz", man["files"])
+
+    def test_outputs_record_the_state(self):
+        tv = mock.Mock(dev_seeds=[1])
+        got = []
+
+        def one(run_dir, seat, ev, seed, **kw):
+            got.append(kw.get("state"))
+            return {"joined": True, "applied": 30, "valid": True, "won": True, "score_share": 0.6}
+        with mock.patch.object(replay, "_task_of", return_value=(tv, False)), \
+                mock.patch.object(replay, "one_match", side_effect=one):
+            res = replay.run_matches(self.r.rd, "A", seeds=[5], out=self.tmp / "out")
+            row = replay.playable(self.r.rd, "A")
+        self.assertEqual((res["state"], sorted(res["state_files"])[0]), ("fresh", "/app/output/course_map.json"))
+        saved = json.loads((self.tmp / "out" / "metrics.json").read_text())
+        self.assertEqual(saved["state"], "fresh")
+        self.assertEqual((row["state"], row["state_files"]["/app/output/memo.json"]), ("restore", "written_by_program"))
+        self.assertEqual(got, ["fresh", "restore"])          # passed on to the match (a controller --vs follows it)
 
 
 CTL2 = dict(FILES, **{"/app/output/ctl.py": "K = 2\n"})
