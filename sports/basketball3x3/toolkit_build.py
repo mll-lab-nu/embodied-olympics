@@ -62,6 +62,7 @@ def robot_only_xml() -> tuple[str, list[Path]]:
         )
     )
     root.set("model", "g1_basketball3x3_robot_only")
+    root.find("option").set("cone", W.FRICTION_CONE)  # the match's friction cone (world.FRICTION_CONE)
     src = ROOT / "bodies" / "unitree_g1" / B.decl["body"]["meshes"]["standard"]
     files = {m.get("name"): src / m.get("file") for m in root.find("asset").findall("mesh")}
     used = set()

@@ -1,6 +1,6 @@
 <mujoco model="g1_basketball3x3_robot_only">
   <compiler angle="radian" autolimits="true" meshdir="meshes" />
-  <option timestep="0.001" integrator="implicitfast" />
+  <option timestep="0.001" integrator="implicitfast" cone="elliptic" />
   <default>
     <default class="g1_g1">
       <site rgba="1 0 0 1" size="0.01" group="5" />

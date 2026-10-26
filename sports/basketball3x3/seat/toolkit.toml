@@ -15,7 +15,7 @@ version = "2.1.0"                            # 1.0.1: [boundary] worded as the p
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
                                              # 2.0.0 (low-9): open robot control: the joints action (every joint, legs included, OpenArbiter), FALCON the robot library's (legs only, optional; its code and weights from bodies/), the robot library's code in the seat, the practice simulator rebuilt on it, g1_spec.json with open_control; the sport's own FALCON port removed
-                                             # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again
+                                             # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again; the elliptic friction cone of the match (world.FRICTION_CONE)
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max, else the platform's) and feed-forward torques allowed; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service; the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -41,7 +41,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "a020394774e7dc49e25b685fea6dd53f23c1ee26d516c6827514bd2511e50825"
+sha256 = "760d12b238b53edcf3df81dd8525f18a7b57535642c5f3f7b2192ba96771606d"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 

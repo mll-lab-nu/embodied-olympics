@@ -190,6 +190,11 @@ SHOT_CONE_DEG = 35.0  # statistics: an upward release towards the ring within th
 SHOT_MAX_D = math.hypot(C.TOP_X, C.HALF_W) + 1.0  # ... from anywhere on the court (12.0 m to its far corners)
 GROUPS = ("legs", "waist", "arms")
 GRIP_STATES = ("open", "close")
+# MuJoCo's friction cone for every contact (the feet on the floor above all): "elliptic" (isotropic: mu N in every
+# direction, as a real floor) or "pyramidal" (MuJoCo's default, low-9 and earlier: four edges along the world's x and y,
+# so a foot's friction is mu N along them and mu N / sqrt(2) along the diagonals; the same joint commands then give a
+# different throw when the robot faces 45 degrees: low-10, a 0.6 m shot's release velocity off by 0.3 m/s sideways)
+FRICTION_CONE = "elliptic"
 
 B = load_body("unitree_g1")
 
@@ -293,7 +298,7 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
         raise ValueError("at most 6 robots (contact bits)")
     root = ET.fromstring(
         f'<mujoco model="basketball3x3"><compiler angle="radian" autolimits="true"/>'
-        f'<option timestep="{PHYS_DT:g}" integrator="implicitfast"/><visual>{C.VISUAL}</visual>'
+        f'<option timestep="{PHYS_DT:g}" integrator="implicitfast" cone="{FRICTION_CONE}"/><visual>{C.VISUAL}</visual>'
         "<default/><asset/><worldbody/></mujoco>"
     )
     wb = root.find("worldbody")
