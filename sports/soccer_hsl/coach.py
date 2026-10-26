@@ -505,7 +505,9 @@ PASS = dict(min_m=1.6, max_m=6.5,      # pass length
 # power -> the ball's rolling speed once its skid is over (m/s; what roll_time() needs): the swing kick at a still ball
 # (soccer-2v2-8 physics; before: the ball's speed off the foot, 0.7-3.5) and the in-walk kick (median of the drill)
 KICK_V = ((0.0, 0.8), (0.25, 1.0), (0.5, 1.8), (0.75, 2.45), (1.0, 2.8))
-KICK_V_STEP = ((0.0, 1.63), (0.25, 1.78), (0.5, 2.14), (0.75, 2.46), (1.0, 2.61))
+KICK_V_STEP = ((0.0, 0.26), (0.25, 0.55), (0.5, 1.0), (0.75, 1.75), (1.0, 3.56))   # soccer-rc-8: the learned kick
+# (rl/kick/v3) at 0.5 + 3 power m/s off the foot, power 1 the strong kick; the ball's speed 0.6 s after the touch (the
+# skid over) in the drill; soccer-rc-7 and before: 1.63-2.61
 
 
 def shot_range(style="swing", arrive_v=0.8):
