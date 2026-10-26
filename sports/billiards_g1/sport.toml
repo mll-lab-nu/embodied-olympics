@@ -405,16 +405,11 @@ id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one l
 format = "eightball"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 10800                # 3 h: the start (start_timeout_s 1800) + the player's chess clock (3600) + the
-                                       # platform's work (eightball max_platform_s 5000); the default 7200 is shorter
 [[tasks]]
 id = "billiards_g1-duel-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 12600                # 3.5 h: the start (1800) + both chess clocks (2 x 3600) + the platform's work
-                                       # (duel max_platform_s 3300); with the default 7200 s a duel of two players who
-                                       # use their clocks was stopped mid-match (Luna vs Luna, 10-24)
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # ball positions from the head camera's images (choosing where to look; back-projection)
