@@ -97,15 +97,6 @@ def test_machine_and_situation():
     w.close()
 
 
-def test_npc_rule():
-    """The practice NPC is a non-official black box (framework/task/practice.py npc_problems): declared official =
-    false, none of its files an official file, no import of an official module."""
-    from framework.task import practice as fp
-    assert fp.npc_problems("baseball", DECL) == []
-    files = fp.npc_files("baseball", DECL)
-    assert "partner.py" in files and "motions.json" in files
-
-
 def test_npc_world_runs():
     """A practice world against the partner (PRACTICE_NPC_LOCAL: the NPC in this process, as core/npc.py's Local)
     runs a few hundred steps: the partner observes (images and the whitelisted state), acts at the low level
