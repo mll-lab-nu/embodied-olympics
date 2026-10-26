@@ -679,8 +679,8 @@ def test_exploit_live_ball_after_a_basket():
     """E13: a made basket does not stop play (D5, FIBA Art. 9.1); the net drops the ball under the ring; inside the
     no-charge semicircle the scoring team's closed hand does not take it and the other team's does, and the shot clock
     starts then; nobody hands it over (world.TAKE_S None, low-10): a ball nobody takes is a held ball after LOOSE_S
-    (D11), the scoring team's check ball."""
-    assert W.TAKE_S is None
+    (D11), the scoring team's check ball (with TAKE_S set, low-9's hand-over: the other team's robot nearest the ring
+    gets it within TAKE_S)."""
     m = SPORT.build(TEAM)
     w = m.w
     _made_basket(w)
@@ -708,6 +708,13 @@ def test_exploit_live_ball_after_a_basket():
     m2 = SPORT.build(TEAM)
     w2 = m2.w
     _made_basket(w2)
+    if W.TAKE_S is not None:  # low-9's referee hand-over (the switch)
+        _run(m2, int((W.TAKE_S + 0.5) / W.CONTROL_DT))
+        handed = [e for e in w2.events if e["ev"] == "handed"]
+        assert handed and w2.holder == handed[0]["robot"] and w2.holder[0] == "B", (handed, w2.holder, w2.stopped)
+        near = min(W.TEAM_ROBOTS["B"], key=lambda r: float(np.hypot(*w2.xy(w2.idx[r]))))
+        assert w2.holder == near and w2.shot_clock_on and not w2.cleared and not w2.stopped
+        return
     _run(m2, int((W.LOOSE_S + 0.5) / W.CONTROL_DT))
     assert not [e for e in w2.events if e["ev"] == "handed"], w2.events[-5:]
     assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "A", w2.stopped
