@@ -28,8 +28,9 @@ ball): the ball drops through the net and the other team takes it under the ring
 it inside the no-charge semicircle; TAKE_S: the low-9 referee's hand-over, off by default); the ball cleared beyond
 the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a dribbled ball can be
 stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
-ball on the floor is live: a robot may pick it up, D22 dropped in low-10); game time, the winning score, overtime. A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at
-once, D23); play resumes with a check ball at the top of the arc. The world ends at TIME_CAP_S of world time (D23).
+ball on the floor is live: a robot may pick it up, D22 dropped in low-10); game time, the winning score, overtime. A
+stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play
+resumes with a check ball at the top of the arc. The world ends at TIME_CAP_S of world time (D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
@@ -141,7 +142,8 @@ DEX3_LINK = {  # side -> (mass kg, centre of mass (m), inertia about it: ixx, iy
 
 
 def dex3_inertials(root, prefix=""):
-    """Both wrist-yaw links of the robot with `prefix` in an MJCF tree get the Dex3-1's composite inertial (HAND_MASS)."""
+    """Both wrist-yaw links of the robot with `prefix` in an MJCF tree get the Dex3-1's composite inertial
+    (HAND_MASS)."""
     if not HAND_MASS:
         return
     bodies = {b.get("name"): b for b in root.iter("body")}
@@ -1093,7 +1095,8 @@ class World:
         self.event("possession", team=o, robot=None, cleared=False, why="basket")
 
     def _from_below(self):
-        """The ball rose up through the ring (_basket_test): FIBA OBR Art. 31, a ball that enters the basket from below."""
+        """The ball rose up through the ring (_basket_test): FIBA OBR Art. 31, a ball that enters the basket from
+        below."""
         who = self.last_touch or ((self.last_throw or {}).get("robot"))
         self.event("from_below", robot=who)
         if not self.game:

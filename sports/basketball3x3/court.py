@@ -3,15 +3,17 @@
 Art. 2 and its Basketball Equipment) at full size, the ring at the official 3.05 m, with two deviations (sport.toml D1;
 data: study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6):
 
-  the ball   FIBA's 3x3 ball (size 6, circumference 0.72-0.74 m, 567-650 g) times BALL_SCALE = 0.6 in size (0.141 m)
-             and 0.6^3 in mass (0.134 kg), with FIBA's rebound: sized by the hand, not by the court. The G1's hand is the
-             Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, "a 5 cm round hard object",
-             unitree.com/Dex3-1): it cannot hold the 0.23 m, 0.6 kg ball in one hand (D18: one hand holds the ball).
-  the ring   its inner diameter 0.34 m = RING_X (1.25) x the ring proportioned to this ball (FIBA's 0.45 m x 0.6 = 0.27
-             m). Study C's feasibility grid (16 spots per court, an upper-bound free-standing whole-body thrower with the
-             real limits and the Dex3-1's mass, the world's ball physics, the 2 ms release jitter; a spot passes at >= 90 %
-             and the thrower standing 1 s after): ring 3.05 m on this floor passes 15/16 with the 0.34 m ring (the weakest
-             passing spot 0.96, the arc 0.976) and 8/16 with the 0.27 m one (the arc 0.89, the 7.73 m spot 0.55).
+  the ball   FIBA's 3x3 ball (size 6, circumference 0.72-0.74 m, 567-650 g) times BALL_SCALE = 0.6 in size
+             (0.141 m) and 0.6^3 in mass (0.134 kg), with FIBA's rebound: sized by the hand, not by the court. The
+             G1's hand is the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, "a 5 cm round
+             hard object", unitree.com/Dex3-1): it cannot hold the 0.23 m, 0.6 kg ball in one hand (D18: one hand
+             holds the ball).
+  the ring   its inner diameter 0.34 m = RING_X (1.25) x the ring proportioned to this ball (FIBA's 0.45 m x 0.6 =
+             0.27 m). Study C's feasibility grid (16 spots per court, an upper-bound free-standing whole-body thrower
+             with the real limits and the Dex3-1's mass, the world's ball physics, the 2 ms release jitter; a spot
+             passes at >= 90 % and the thrower standing 1 s after): ring 3.05 m on this floor passes 15/16 with the
+             0.34 m ring (the weakest passing spot 0.96, the arc 0.976) and 8/16 with the 0.27 m one (the arc 0.89,
+             the 7.73 m spot 0.55).
 
 RIM_Z is the ring's height, one named constant: FIBA's official 3.05 m (the owner's default, 2026-10-26); FIBA
 mini-basketball's 2.60 m (the youth game, for players of about the G1's height) is the one-line switch RIM_Z = 2.60
