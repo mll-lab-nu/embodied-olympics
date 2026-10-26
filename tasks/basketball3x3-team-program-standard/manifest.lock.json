@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:dc9ec295add16d7c43adeb0c9a797cf23ec12b96574ec42ea2ae8a76ec2b29f7",
+   "source": "sha256:c5718d7b4c16d436da0f81236432e3fa0aa3be9219fc3e301c2449f4752ca248",
    "stale": null
   },
   "resolver": "framework.task.lock",
