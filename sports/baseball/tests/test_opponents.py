@@ -8,7 +8,12 @@ import tomllib
 from pathlib import Path
 
 import numpy as np
-import pytest
+try:
+    import pytest
+    parametrize = pytest.mark.parametrize
+except ImportError:                   # core.testkit t_exploits imports every tests/test_*.py in the sim image (no pytest)
+    def parametrize(*a, **kw):
+        return lambda f: f
 
 from core.episode import load_plugin
 from core.sport import MatchConfig
@@ -44,7 +49,7 @@ def opponents(m) -> list:
     return list(m.on_field(m.scripted.side).values())
 
 
-@pytest.mark.parametrize("level", [1, 2, 3])
+@parametrize("level", [1, 2, 3])
 def test_peer_level_plays_a_short_match(level):
     """A peer level pitches to your idle batter (you bat first) and its catcher catches: its robots on the players'
     open-control arbiter with the runner on the legs at its caps, every command through the players' interface (none

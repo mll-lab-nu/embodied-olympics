@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from core.episode import load_plugin
 from core.sport import MatchConfig, Refused
@@ -887,6 +886,7 @@ def test_catcher_plans_clear_of_the_swing(monkeypatch):
     t_cross, y, z = catching.crossing(tr, F.ZONE_X)
     sid = catching.swing_for(y, z)
     P = catching.planner()
+    import pytest                     # here, not at the top: core.testkit t_exploits imports this file in the sim image (no pytest)
     monkeypatch.setattr(P.K, "solve", lambda *a, **kw: pytest.fail("an IK at play"))
     got = P.plan(tr, bp, bq, q29, (sid, t_cross))
     assert got is not None, P.why
