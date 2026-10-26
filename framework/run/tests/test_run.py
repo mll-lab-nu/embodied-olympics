@@ -434,6 +434,73 @@ class RunnerOnFake(Base):
         pre = canon.read_json(self.tmp / "runs" / second["fixture_id"] / "run-1" / "preflight.json")
         self.assertNotIn("snapshot_quota", pre["request"])         # the schema's request; the row says the quota
 
+    def test_carry_out_not_collected_blocks_the_line_until_eo_collect(self):
+        """A valid Run whose carry-out of seat A was not collected (the backend kept its remote run directory):
+        carry.A.out_failed and remote_kept in the record, nothing of A advanceable, `eo run --carry-from` refuses
+        with the retry command; `eo collect` (late_collect) fills the carry-out in and makes it advanceable, the
+        sealed evidence untouched."""
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+
+        class LostCarry(FakeBackend):
+            late: dict = {}
+
+            def collect(self, h, run_dir):
+                out = super().collect(h, run_dir)
+                rec = out["carry_out"].pop("A")
+                f = Path(run_dir) / "carry" / "A.out.json"
+                self.late = {"A": {**rec, "store": str(h.plan.snapshot_store.root), "declared": [],
+                                   "json": f.read_text()}}
+                f.unlink()
+                out["carry_failed"] = {"A": "SiteError: rsync: connection unexpectedly closed"}
+                return out
+
+            def release(self, h):
+                d = super().release(h)
+                d["remote_kept"] = {"dir": "/site/runs/x", "at": ids.utc_now(), "failures": [
+                    {"what": "carry_out.A", "error": "rsync: connection unexpectedly closed"}],
+                    "retry": f"eo collect {h.plan.run_dir}"}
+                return d
+
+            def retry_collect(self, run_dir):
+                (Path(run_dir) / "carry" / "A.out.json").write_text(self.late["A"].pop("json"))
+                return {"collected": ["carry_out.A"], "failed": [], "carry_out": self.late, "removed": True,
+                        "remote_kept": {"dir": "/site/runs/x", "at": ids.utc_now(), "failures": [],
+                                        "retry": "eo collect x", "collected_at": ids.utc_now(), "removed": True}}
+
+        first = fx.make(tv, ents, continuity="persistent",
+                        carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
+                                  for s in tv.seats})
+        be = LostCarry(seat_files={"A": {"app/output/HANDOFF.md": "a"}, "B": {"app/output/HANDOFF.md": "b"}})
+        r1 = self.runner(be).run(first)[-1]
+        d = self.tmp / "runs" / first["fixture_id"] / "run-1"
+        self.assertTrue(r1["outcome"]["valid"])
+        self.assertIn("connection unexpectedly closed", r1["carry"]["A"]["out_failed"])
+        self.assertIsNone(r1["carry"]["A"]["out_candidate"])
+        self.assertEqual(r1["remote_kept"]["retry"], f"eo collect {d}")
+        self.assertEqual(record.validate(r1), [])
+        self.assertEqual(sorted(carry.advanceable(r1)), ["B"])
+        from framework import cli
+        with mock.patch.dict(os.environ, {"EO_RUNS_DIR": str(self.tmp / "runs")}), \
+                self.assertRaises(SystemExit) as cm:
+            cli.main(["run", "--task", tv.key, "--entry", "oracle", "--persistent", "--carry-from", str(d)])
+        self.assertIn("carry-out was not collected", str(cm.exception))
+        self.assertIn(f"eo collect {d}", str(cm.exception))
+        got = runner.late_collect(d, be, log=lambda *a: None)
+        self.assertEqual(got["collected"], ["carry_out.A"])
+        r = canon.read_json(d / "run.json")
+        a = r["carry"]["A"]
+        self.assertNotIn("out_failed", a)
+        self.assertEqual(a["out_candidate"], be.late["A"]["digest"])
+        self.assertIn("collected_late", a)
+        self.assertTrue(a["carried"])
+        self.assertEqual(r["remote_kept"]["failures"], [])
+        self.assertEqual(record.validate(r), [])
+        self.assertEqual(carry.advanceable(r)["A"], a["out_candidate"])
+        store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
+        self.assertTrue(store.advanceable(a["out_candidate"], r["run_id"]))
+        self.assertEqual(evidence.verify(d), [])                 # the sealed evidence is as it was
+
     def test_snapshot_quota_is_the_tasks(self):
         tv = self.view(TT)
         tv.snapshot_quota = 8                                      # a tiny quota: every snapshot is over it

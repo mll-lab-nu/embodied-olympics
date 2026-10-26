@@ -15,6 +15,11 @@ register(subparsers) is picked up here, so no package edits this file to add its
     eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
                                      after every Run unless --no-analysis)
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
+    eo collect RUN_DIR|RUN_ID [--site SITE.toml] [--keep]
+                                     collect what a Run's collect could not (a copy or a carry-out that failed even
+                                     after the retries): the backend kept the remote run directory for it
+                                     (remote_kept.json); removed once everything is here. A Persistent line goes on
+                                     from such a Run only after this succeeded.
 
 Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
 entrant seat in the task's seat order, one for every seat, one per entrant side, or SEAT=ENTRY / SIDE=ENTRY.
@@ -122,6 +127,11 @@ def cmd_run(a) -> int:
             prev_fx = canon.read_json(runs_dir / prev["fixture"]["id"] / "fixture.json") or {}
             carry_in = {}
             for s in task.seats:
+                failed = ((prev.get("carry") or {}).get(s) or {}).get("out_failed")
+                if failed:
+                    raise SystemExit(f"eo run: {prev['run_id']}: seat {s}'s carry-out was not collected ({failed}); "
+                                     f"the line cannot go on without it. Collect it first: "
+                                     + ((prev.get("remote_kept") or {}).get("retry") or f"eo collect {a.carry_from}"))
                 if s not in adv:
                     raise SystemExit(f"eo run: {prev['run_id']} has no advanceable snapshot for seat {s} "
                                      "(only a valid Run's snapshots advance)")
@@ -201,6 +211,7 @@ def _execute(a, fixture: dict, task, ents) -> int:
                      "scores": {s: (x or {}).get("score") for s, x in (v.get("sides") or {}).items()},
                      "faults": [f"{f['class']}:{f['code']}" for f in v.get("faults") or []],
                      "official": (v.get("official") or {}).get("eligible"),
+                     "remote_kept": (rec.get("remote_kept") or {}).get("retry"),
                      "dir": str(runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}")})
     if a.json:
         print(json.dumps({"fixture": fixture["fixture_id"], "runs": rows}, indent=1))
@@ -209,6 +220,9 @@ def _execute(a, fixture: dict, task, ents) -> int:
             print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
                   f"faults={x['faults']} rerun={x['rerun']} "
                   f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
+            if x["remote_kept"]:
+                print(f"  {x['run_id']}: not everything was collected; the remote run directory is kept. Retry: "
+                      f"{x['remote_kept']}")
     if not getattr(a, "no_analysis", False):
         _analyze_runs([x["dir"] for x in rows])
     return 0 if rows and rows[-1]["valid"] else 1
@@ -254,6 +268,42 @@ def _load_run(ref: str, runs_dir: Path) -> dict:
     if not d:
         raise SystemExit(f"eo: no Run {ref} ({p})")
     return d
+
+
+def _run_dir(ref: str) -> Path:
+    from framework.run import runner  # noqa: PLC0415
+    p = Path(ref)
+    if (p / "run.json").is_file():
+        return p
+    fx, _, n = ref.partition("/run-")
+    p = runner.runs_root() / fx / f"run-{n}"
+    if not (p / "run.json").is_file():
+        raise SystemExit(f"eo: no Run {ref} ({p})")
+    return p
+
+
+def cmd_collect(a) -> int:
+    """eo collect: backend.retry_collect on the Run's kept remote run directory (runner.late_collect)."""
+    from framework.backends import make  # noqa: PLC0415
+    from framework.run import canon, runner  # noqa: PLC0415
+    rd = _run_dir(a.run)
+    kept = canon.read_json(rd / "remote_kept.json")
+    if not isinstance(kept, dict):
+        raise SystemExit(f"eo collect: {rd}: nothing kept (no remote_kept.json): its collect left nothing behind")
+    try:
+        backend = make(kept.get("backend") or "apptainer", site=a.site or kept.get("site"),
+                       scheduler=kept.get("scheduler"), keep=a.keep)
+        out = runner.late_collect(rd, backend)
+    except RuntimeError as e:             # BackendError, the site's SiteError
+        raise SystemExit(f"eo collect: {e}") from e
+    if out.get("already"):
+        print(f"{rd}: already collected ({(out.get('remote_kept') or {}).get('collected_at')})")
+        return 0
+    print(json.dumps({"run": str(rd), "collected": out["collected"],
+                      "failed": [{"what": r["what"], "error": r.get("error")} for r in out["failed"]],
+                      "carry_out": {s: o.get("digest") for s, o in (out.get("carry_out") or {}).items()},
+                      "remote_removed": out.get("removed")}, indent=1))
+    return 1 if out["failed"] else 0
 
 
 def cmd_show(a) -> int:
@@ -321,6 +371,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("fixture", help="validate a fixture file")
     p.add_argument("fixture")
     p.set_defaults(f=cmd_fixture)
+    p = sub.add_parser("collect", help="collect what a Run's collect left on the remote side (its kept run "
+                       "directory), then remove that directory")
+    p.add_argument("run", help="the Run directory or RUN_ID")
+    p.add_argument("--site", default=None, help="apptainer: the site file (default: the one the Run used)")
+    p.add_argument("--keep", action="store_true", help="leave the remote run directory in place after the collect")
+    p.set_defaults(f=cmd_collect)
     for pkg in PACKAGES:                      # the other packages' subcommands, when they ship framework/<pkg>/cli.py
         try:
             mod = importlib.import_module(f"framework.{pkg}.cli")

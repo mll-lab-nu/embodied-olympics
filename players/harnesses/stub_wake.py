@@ -1,0 +1,95 @@
+"""The platform test seat of the re-wake (wake.py): a stub harness, no model, no credentials (players.toml `stub-wake`,
+harness `testseat`). It runs the whole seat lifecycle of a model seat through the same code (run_seat, the seat's watch,
+the wake prompt, the budget, the records), so a cluster run checks the platform end to end without a model account:
+
+    start   deploy the task's reference program (its solution/, uploaded to /solution, solve.sh in a session of its
+            own), exit right after the kick-off
+    wake    on each wake: resume "the same session" (its state file /logs/agent/stub_session.json), answer the prompt
+            (a review window: a short `game ready` from the seat's agent shell; the post-match request:
+            /app/output/controller.toml), exit again
+
+Kwargs (players.toml agent_kwargs or --seat-kwarg): stay=1 (stays in session and answers every review itself: it must
+never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
+settings, e.g. a small max_wakes to see the cap). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
+the seat's python3; adapters.toml [stub] shell_markers), so its reviews count as the agent's own.
+"""
+from __future__ import annotations
+
+import shlex
+from pathlib import Path
+
+from harbor.agents.base import BaseAgent
+
+try:
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from .wake import pop_kwargs as pop_wake
+except ImportError:                        # loaded outside the package
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from wake import pop_kwargs as pop_wake
+
+HOME = "/tmp/eo_stub"
+STATE = "/logs/agent/stub_session.json"
+LOG = "/logs/agent/stub.txt"
+CMD = f"{HOME}/bin/eo-stub {HOME}/stub_agent.py --eo-stub-harness"
+
+
+def _on(v) -> bool:
+    return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+class StubWake(BaseAgent):
+    def __init__(self, *args, solution_dir: str | None = None, stay=None, slow_wake=None,
+                 think_proxy_url: str | None = None, **kwargs):
+        self._wake = pop_wake(kwargs)
+        self._carry = carry_kwargs(kwargs)
+        self._solution_dir = solution_dir
+        self._stay = _on(stay)
+        self._slow_wake = int(slow_wake or 0)
+        self._n = 0
+        self._proxy = (think_proxy_url or "").rstrip("/")
+        for k in ("version",):                    # a model seat's kwargs the stub has no use for
+            kwargs.pop(k, None)
+        super().__init__(*args, **kwargs)
+
+    @staticmethod
+    def name() -> str:
+        return "stub-wake"
+
+    def version(self) -> str:
+        return "1"
+
+    async def exec_as_agent(self, environment, command: str, env=None, cwd=None, timeout_sec=None):
+        return await environment.exec(command=command, env=env, cwd=cwd, timeout_sec=timeout_sec)
+
+    def _env(self) -> dict:
+        return {"STUB_STAY": "1" if self._stay else "0", "STUB_SLOW_WAKE": str(self._slow_wake or "")}
+
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)
+        await environment.exec(command=f"mkdir -p {HOME}/bin /logs/agent && ln -sfn \"$(command -v python3)\" "
+                                       f"{HOME}/bin/eo-stub", timeout_sec=120)
+        await environment.upload_file(Path(__file__).with_name("stub_agent.py"), f"{HOME}/stub_agent.py")
+
+    async def _rerun(self, prompt, environment) -> None:
+        self._n += 1
+        f = f"{HOME}/prompt_{self._n}.txt"
+        await environment.exec(command=f"printf %s {shlex.quote(prompt)} > {f}", timeout_sec=60)
+        await environment.exec(command=f"{CMD} wake {STATE} {f} >> {LOG} 2>&1", env=self._env(), timeout_sec=7200)
+
+    async def run(self, instruction, environment, context) -> None:
+        if not self._solution_dir or not Path(self._solution_dir).is_dir():
+            raise FileNotFoundError(f"StubWake needs the task's solution directory (solution_dir={self._solution_dir!r})")
+        await environment.upload_dir(source_dir=self._solution_dir, target_dir="/solution")
+        if self._proxy:     # the world plays a model seat only with a live meter (core/metering/think_clock.py:
+            # at least one request through the seat's proxy): one models listing, which reaches no model (the stub's
+            # proxy holds no credential: it answers 500) and is no model call
+            url = shlex.quote(self._proxy + "/models")
+            await environment.exec(command="python3 -c " + shlex.quote(
+                "import sys,urllib.request\ntry:\n urllib.request.urlopen(sys.argv[1], timeout=30)\n"
+                "except Exception as e:\n print('meter request:', getattr(e, 'code', e))") + f" {url} >> {LOG} 2>&1; true",
+                timeout_sec=120)
+        await open_seat_session(self, environment)          # as every adapter: the start barrier first
+
+        async def start():
+            await environment.exec(command=f"{CMD} start {STATE} >> {LOG} 2>&1", env=self._env(), timeout_sec=86400)
+        await run_seat(self, environment, start(), rerun=lambda prompt: self._rerun(prompt, environment))

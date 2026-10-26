@@ -425,19 +425,17 @@ class Runner:
             rec.data["timeline"]["released"] = delivered["released_at"]
         rec.data["safeguards"] = safeguards_of(evs, delivered, bool(rec.data["timeline"].get("match_start")))
         cout = collected.get("carry_out") or {}
+        cfail = collected.get("carry_failed") or {}
+        persistent = fixture["continuity"] == "persistent"
         for s, c in rec.data["carry"].items():
             o = cout.get(s) or {}
             c["out_candidate"] = o.get("digest")
-            if "bytes" in o:
-                c["out_bytes"] = o["bytes"]
-                c["disk_bytes"] = o["bytes"]   # the persistent disk's use, counted as the snapshot counts it (credentials
-                #                                and what the harness reinstalls not counted; game status counts the same)
-                c["carried"] = bool(o.get("digest")) and not o.get("over_cap")   # the soft cap (decided 10-21)
-            if "excluded" in o:            # the declared credential paths that were present and left out
-                decl = (plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None
-                c["excluded"] = _declared(o["excluded"], decl or [], o.get("home"))
-            if o.get("taken_at"):
-                c["taken_at"] = o["taken_at"]
+            _carry_fields(c, o, ((plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None) or [])
+            why = cfail.get(s) or (collected.get("error") if persistent and not o and _provisioned(rec) else None)
+            if why:                        # not collected: the line cannot go on before `eo collect RUN` takes it
+                c["out_failed"] = str(why)[:300]
+        if delivered.get("remote_kept"):
+            rec.data["remote_kept"] = delivered["remote_kept"]
         rec.save()
 
 
@@ -494,6 +492,53 @@ def _seat_view(v: dict) -> dict:
     out.setdefault("memory_layout", "per_container")
     for k, d in (("cpuset", ""), ("whole_cores", 0), ("memory", "0MiB"), ("network", "unknown")):
         out.setdefault(k, d)
+    return out
+
+
+def _provisioned(rec: RunRecord) -> bool:
+    """The Run got as far as a match (a carry-out was due): provisioned."""
+    return bool(rec.data["timeline"].get("provisioned"))
+
+
+def _carry_fields(c: dict, o: dict, declared: list) -> None:
+    """A seat's run.schema carry fields from its carry-out snapshot record (base.snapshot_streams)."""
+    if "bytes" in o:
+        c["out_bytes"] = o["bytes"]
+        c["disk_bytes"] = o["bytes"]   # the persistent disk's use, counted as the snapshot counts it (credentials
+        #                                and what the harness reinstalls not counted; game status counts the same)
+        c["carried"] = bool(o.get("digest")) and not o.get("over_cap")   # the soft cap (decided 10-21)
+    if "excluded" in o:            # the declared credential paths that were present and left out
+        c["excluded"] = _declared(o["excluded"], declared or [], o.get("home"))
+    if o.get("taken_at"):
+        c["taken_at"] = o["taken_at"]
+
+
+def late_collect(run_dir, backend, log=None) -> dict:
+    """`eo collect RUN`: what the backend's collect left on the remote side (its kept run directory) collected now
+    (backend.retry_collect). A carry-out taken now fills the Run's carry (out_candidate, collected_late; out_failed
+    gone) and, the Run being valid, becomes advanceable, so the line can go on; the Run's evidence and verdict stay
+    as they were sealed. remote_kept follows the retry (what is still missing; collected_at once nothing is)."""
+    log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
+    rec = RunRecord.load(Path(run_dir))
+    out = backend.retry_collect(Path(run_dir))
+    valid = rec.state == "judged" and bool((rec.data.get("outcome") or {}).get("valid"))
+    now = ids.utc_now()
+    for s, o in (out.get("carry_out") or {}).items():
+        c = rec.data["carry"].get(s)
+        if c is None:
+            continue
+        c["out_candidate"] = o.get("digest")
+        _carry_fields(c, o, o.get("declared") or [])
+        c.pop("out_failed", None)
+        c["collected_late"] = now
+        if valid and c.get("out_candidate") and c.get("carried", True):
+            carry.SnapshotStore(Path(o["store"])).mark_advanceable(c["out_candidate"], rec.run_id)
+            log(f"{rec.run_id}: seat {s}: carry-out {c['out_candidate']} collected, advanceable")
+    for r in out.get("failed") or []:
+        if r.get("kind") == "carry_out" and r.get("seat") in rec.data["carry"]:
+            rec.data["carry"][r["seat"]]["out_failed"] = str(r.get("error"))[:300]
+    rec.data["remote_kept"] = out.get("remote_kept")
+    rec.save()                           # the one change to a judged record: the carry-out it was waiting for
     return out
 
 
