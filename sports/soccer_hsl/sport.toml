@@ -206,6 +206,8 @@ max_units = 53                        # 2 x 20 + half time + full time + 11 shoo
                                       # wall bound, which counts every unit's review window, overstates by 11 x 120 s)
 max_unit_sim_s = 951                  # the longest unit: a period's first ready + set + the whole period (950 s)
 max_sim_s = 2741                      # 2 x 950 s + 12 x 70 s (+ 1 s of step rounding)
+typical_sim_s = 1300                  # the instructions' "about N hours" (framework/task/instruction.py match_duration):
+typical_units = 10                    # 10-23/24 matches ended at 1294 s simulated with about 10 reviewed units
 
 [safe_action.athlete]                 # what the robots do when the seat sends nothing / after its side has left
 on_silence = "hold_last"

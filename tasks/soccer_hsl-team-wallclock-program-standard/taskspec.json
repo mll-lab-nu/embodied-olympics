@@ -67,6 +67,16 @@
   "on_timeout": "auto_resume",
   "plan_max_chars": 2000,
   "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
   "why_max_chars": 2000,
   "window_s": 120.0
  },

@@ -91,6 +91,8 @@ class ApptainerHandle:
         self.link_down_since: float | None = None   # the submit side unreachable since (None: reachable)
         self.link_fails = 0
         self.link_warned = False
+        self.failed: list = []        # the collect's transfers that failed (the remote run directory is then kept)
+        self.carry_failed: dict = {}  # seat -> why its carry-out was not collected
 
 
 class ApptainerBackend(Backend):
@@ -328,6 +330,8 @@ class ApptainerBackend(Backend):
             for s, ev in plan.entries.items():           # a frozen controller: its own /solution
                 if replay.is_controller(ev):
                     b.uploads[f"seats/{s}/solution"] = replay.solution_dir(ev, task)
+                elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
+                    b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
             ck = self._ckpt_job(h)
             if ck:
@@ -479,18 +483,24 @@ class ApptainerBackend(Backend):
         if not cfg or not (h.bundle and h.bundle.job.get("ckpt")):
             return
         try:
-            if self.tr.exists(f"{h.rdir}/ckpt/store"):
-                self.tr.get(f"{h.rdir}/ckpt/store", Path(cfg["store"]), delete=False, extra=("--ignore-existing",))
-            for s in h.plan.entries:
-                if self.tr.exists(f"{h.rdir}/ckpt/{s}"):
-                    self.tr.get(f"{h.rdir}/ckpt/{s}", run_dir / "controllers" / s)
-            b = self.tr.read(f"{h.rdir}/status/ckpt.log")
-            if b:
-                (run_dir / "controllers" / "node.log").write_bytes(b[-200000:])
-            from framework.ckpt import link  # noqa: PLC0415
-            link.finalize(run_dir, cfg["store"], seats=list(h.plan.entries))
-        except Exception as e:  # noqa: BLE001  (a diagnostic: never fails the Run)
+            self._ckpt_fetch(h.rdir, Path(run_dir), cfg["store"], list(h.plan.entries))
+        except Exception as e:  # noqa: BLE001  (never fails the Run; the remote directory is kept for `eo collect`)
             self.log(f"controller snapshots: collect failed: {type(e).__name__}: {e}")
+            h.failed.append({"kind": "ckpt", "what": "controllers", "remote": f"{h.rdir}/ckpt",
+                             "store": str(cfg["store"]), "seats": list(h.plan.entries),
+                             "error": f"{type(e).__name__}: {e}"[-300:]})
+
+    def _ckpt_fetch(self, rdir: str, run_dir: Path, store, seats: list) -> None:
+        if self.tr.exists(f"{rdir}/ckpt/store"):
+            self.tr.get(f"{rdir}/ckpt/store", Path(store), delete=False, extra=("--ignore-existing",))
+        for s in seats:
+            if self.tr.exists(f"{rdir}/ckpt/{s}"):
+                self.tr.get(f"{rdir}/ckpt/{s}", run_dir / "controllers" / s)
+        b = self.tr.read(f"{rdir}/status/ckpt.log")
+        if b:
+            (run_dir / "controllers" / "node.log").write_bytes(b[-200000:])
+        from framework.ckpt import link  # noqa: PLC0415
+        link.finalize(run_dir, store, seats=list(seats))
 
     # ------------------------------------------------------------------ persistent carry (framework/run/carry.py)
     def _seat_paths(self, h: ApptainerHandle, s: str) -> tuple[str | None, list, list, list, list]:
@@ -549,32 +559,60 @@ class ApptainerBackend(Backend):
 
     def _carry_out(self, h: ApptainerHandle, run_dir: Path) -> dict:
         """The carry-out snapshots: the node packs each reclaimed seat's roots (carry_node.pack), this side builds
-        and stores the snapshot from those streams exactly as the docker backends do (base.snapshot_streams)."""
+        and stores the snapshot from those streams exactly as the docker backends do (base.snapshot_streams).
+        A seat whose carry-out could not be collected (the node packed none, the copy failed even after the
+        transport's retries) is recorded in h.carry_failed and h.failed: the remote run directory is then kept and
+        `eo collect RUN` takes the snapshot later (retry_collect); the line never goes on without it."""
         if not h.plan.carry_out or not h.jid:
             return {}
-        if not h.reclaimed:
-            self._reclaim(h)
+        rows = {}
+        for s in h.plan.entries:
+            home, inc, exc, skip, _m = self._seat_paths(h, s)
+            rows[s] = {"kind": "carry_out", "what": f"carry_out.{s}", "seat": s, "remote": f"{h.rdir}/carry_out/{s}",
+                       "include": inc, "exclude": exc, "skip": skip, "home": home or "",
+                       "declared": list((h.plan.snapshot_paths.get(s) or {}).get("exclude") or []),
+                       "cap": h.plan.snapshot_cap, "store": str(h.plan.snapshot_store.root)}
+
+        def failed(s, e):
+            why = f"{type(e).__name__}: {e}"[-300:]
+            h.carry_failed[s] = why
+            h.failed.append({**rows[s], "error": why})
+            self.log(f"seat {s}: carry-out not collected: {why}")
+        try:
+            if not h.reclaimed:
+                self._reclaim(h)
+        except Exception as e:  # noqa: BLE001
+            for s in h.plan.entries:
+                failed(s, e)
+            return {}
         out = {}
         for s in h.plan.entries:
-            ok = base_poll(lambda: self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json") or
-                           self.tr.exists(f"{h.rdir}/status/done.json"), 900)
-            raw = Path(run_dir) / "carry" / f"{s}.raw"
             try:
+                ok = base_poll(lambda: self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json") or
+                               self.tr.exists(f"{h.rdir}/status/done.json"), 900)
                 if not ok or not self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json"):
                     raise BackendError(f"seat {s}: the node packed no carry-out")
-                self.tr.get(f"{h.rdir}/carry_out/{s}", raw)
-                roots = json.loads((raw / "roots.json").read_text())
-                home, inc, exc, skip, _m = self._seat_paths(h, s)
-                files = [open(raw / name, "rb") for _r, name in roots]
-                try:
-                    out[s] = base.snapshot_streams(h.plan, h.events, s, [(r, f) for (r, _n), f in zip(roots, files)],
-                                                   inc, exc, home or "", run_dir, skip=skip)
-                finally:
-                    for f in files:
-                        f.close()
-            finally:
-                shutil.rmtree(raw, ignore_errors=True)
+                out[s] = self._carry_seat(h.plan, h.events, rows[s], Path(run_dir))
+            except Exception as e:  # noqa: BLE001
+                failed(s, e)
         return out
+
+    def _carry_seat(self, plan, events: EventLog, row: dict, run_dir: Path) -> dict:
+        """One seat's packed carry-out (row: a _carry_out row) copied here and stored as its snapshot."""
+        s = row["seat"]
+        raw = run_dir / "carry" / f"{s}.raw"
+        try:
+            self.tr.get(row["remote"], raw)
+            roots = json.loads((raw / "roots.json").read_text())
+            files = [open(raw / name, "rb") for _r, name in roots]
+            try:
+                return base.snapshot_streams(plan, events, s, [(r, f) for (r, _n), f in zip(roots, files)],
+                                             row["include"], row["exclude"], row["home"], run_dir, skip=row["skip"])
+            finally:
+                for f in files:
+                    f.close()
+        finally:
+            shutil.rmtree(raw, ignore_errors=True)
 
     def _credentials(self, h: ApptainerHandle) -> None:
         """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
@@ -1041,39 +1079,72 @@ class ApptainerBackend(Backend):
 
     # ------------------------------------------------------------------ collect and release
     def collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
-        run_dir = Path(run_dir)
+        """Everything of the Run from the remote run directory. A copy that fails (even after the transport's
+        retries) while its source is there, a carry-out not collected, the controller snapshots not collected: each
+        is a row of h.failed; release() then keeps the remote run directory and records it (remote_kept.json, the
+        Run's remote_kept) for `eo collect RUN` (retry_collect), which removes it once everything is here."""
+        try:
+            return self._collect(h, Path(run_dir))
+        except BaseException as e:
+            if not h.failed:
+                h.failed.append({"kind": "collect", "what": "run directory", "remote": h.rdir, "local": "remote",
+                                 "error": f"{type(e).__name__}: {e}"[-300:]})
+            raise
+
+    def _copy(self, h: ApptainerHandle, run_dir: Path, crashes, what: str, remote: str, local: str,
+              seat: str | None = None, extra=()) -> None:
+        """_get_clean of one item; a failed copy is a row of h.failed when its source is there (or the link cannot
+        tell): a path the match never wrote is only missing, as before."""
+        try:
+            self._get_clean(remote, run_dir / local, crashes, seat=seat, extra=extra)
+        except SiteError as e:
+            try:
+                there = self.tr.run(f"[ -e {shlex.quote(remote)} ]", timeout=60).returncode != 1
+            except SiteError:
+                there = True
+            if there:
+                h.failed.append({"kind": "copy", "what": what, "remote": remote, "local": local, "extra": list(extra),
+                                 **({"seat": seat} if seat else {}), "error": str(e)[-300:]})
+            raise
+
+    def _collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
         self._await_link(h)
         self._note_reclaims(h)
         missing = []
         crashes = crash_files.Ledger(run_dir, h.events)
         world = run_dir / "world"
         try:
-            self._get_clean(f"{h.rdir}/world_data", world, crashes, extra=("--exclude", "server.pid"))
+            self._copy(h, run_dir, crashes, "world", f"{h.rdir}/world_data", "world", extra=("--exclude", "server.pid"))
         except SiteError as e:
             missing.append({"name": "world_report", "reason": f"the world's /data could not be copied ({e})"[:300]})
         (world / "server.pid").unlink(missing_ok=True)
         for s in h.plan.entries:
-            sd = run_dir / "seats" / s
             try:
-                self._get_clean(f"{h.rdir}/seats/{s}/fs/app/output", sd / "output", crashes, seat=s)
+                self._copy(h, run_dir, crashes, f"output.{s}", f"{h.rdir}/seats/{s}/fs/app/output",
+                           f"seats/{s}/output", seat=s)
             except SiteError:
                 missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
             try:
-                self._get_clean(f"{h.rdir}/seats/{s}/fs/logs/agent", sd / "agent", crashes, seat=s)
+                self._copy(h, run_dir, crashes, f"agent.{s}", f"{h.rdir}/seats/{s}/fs/logs/agent",
+                           f"seats/{s}/agent", seat=s)
             except SiteError:
                 pass
             if h.kinds.get(s) == "adapter":
                 try:
-                    self._get_clean(f"{h.rdir}/seats/{s}/driver", run_dir / "platform" / "seats" / s, crashes,
-                                    seat=s, extra=("--exclude", "spec.json"))
+                    self._copy(h, run_dir, crashes, f"driver.{s}", f"{h.rdir}/seats/{s}/driver",
+                               f"platform/seats/{s}", seat=s, extra=("--exclude", "spec.json"))
                 except SiteError:
                     pass
         try:
             self._poll(h, force=True)
-            self.tr.get(f"{h.rdir}/status", run_dir / "platform" / "apptainer" / "status")
-            self._get_clean(f"{h.rdir}/logs", run_dir / "platform" / "apptainer" / "logs", crashes)
         except SiteError:
             pass
+        for what, rel, local in (("status", "status", "platform/apptainer/status"),
+                                 ("logs", "logs", "platform/apptainer/logs")):
+            try:
+                self._copy(h, run_dir, crashes, what, f"{h.rdir}/{rel}", local)
+            except SiteError:
+                pass
         crash_rows = crashes.write()
         images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
                   "seat_runtime": next((v.get("id") for k, v in h.images.items()
@@ -1100,6 +1171,9 @@ class ApptainerBackend(Backend):
         finally:
             self._ckpt_collect(h, run_dir)
         return {"missing": missing, "carry_out": carry_out, "world_env": wenv, "events": list(h.events.rows),
+                **({"carry_failed": dict(h.carry_failed)} if h.carry_failed else {}),
+                **({"collect_failed": [{"what": r["what"], "error": r["error"]} for r in h.failed]}
+                   if h.failed else {}),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
                 "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
 
@@ -1154,12 +1228,15 @@ class ApptainerBackend(Backend):
         for s in h.plan.entries:
             if s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
+        kept = bool(h.failed and h.jid)          # a transfer of the collect failed: the remote copy is all there is
         try:
             self.tr.run(f"rm -f {shlex.quote(h.rdir)}/world.env", timeout=60)
-            if not (self.site.keep_remote or self.keep):
+            if not (self.site.keep_remote or self.keep or kept):
                 self.tr.run(f"rm -rf {shlex.quote(h.rdir)}", timeout=600)
         except SiteError as e:
             h.events.add("cleanup_failed", error=str(e)[:200])
+        if kept:
+            delivered["remote_kept"] = self._keep(h)
         key = (h.plan.reservation or {}).get("key")
         if key:
             alloc.release(key)
@@ -1170,6 +1247,80 @@ class ApptainerBackend(Backend):
                                 "leftover": len(left)}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
+
+    # ------------------------------------------------------------------ a kept remote run directory
+    def _keep(self, h: ApptainerHandle) -> dict:
+        """The collect left something behind: the remote run directory stays, recorded in <run>/remote_kept.json
+        (what failed, how to copy it, the site file; never sealed) for `eo collect RUN`. Returns the Run record's
+        remote_kept."""
+        run_dir = Path(h.plan.run_dir)
+        retry = f"eo collect {run_dir}"
+        rec = {"schema": KEPT_SCHEMA, "backend": self.kind, "site": self.site.path, "scheduler": self.site.scheduler,
+               "run_id": h.plan.run_id, "dir": h.rdir, "job": h.jid, "at": ids.utc_now(), "failures": h.failed,
+               "retry": retry}
+        canon.write_json(run_dir / KEPT_FILE, rec)
+        whats = [r["what"] for r in h.failed]
+        h.events.add("remote_kept", dir=h.rdir, failures=whats)
+        self.log(f"{h.plan.run_id}: NOT everything was collected ({', '.join(whats)}): the remote run directory "
+                 f"{h.rdir} is kept. Retry the collect later with: {retry}"
+                 + (" (a Persistent line cannot go on before it succeeds)" if h.carry_failed else ""))
+        return kept_view(rec)
+
+    def retry_collect(self, run_dir: Path) -> dict:
+        """`eo collect RUN`: the failed transfers of a kept remote run directory again (remote_kept.json). Copies
+        of sealed evidence go to <run>/late/ (the Run was sealed and judged without them; they never change its
+        evidence), a carry-out becomes its snapshot as in the match, the controller snapshots go to controllers/.
+        Once nothing is left the remote directory is removed (unless the site or --keep keeps it)."""
+        run_dir = Path(run_dir)
+        kept = canon.read_json(run_dir / KEPT_FILE)
+        if not isinstance(kept, dict) or not kept.get("dir"):
+            raise BackendError(f"{run_dir}: no kept remote run directory ({KEPT_FILE})")
+        if kept.get("done_at"):
+            return {"collected": [], "failed": [], "carry_out": {}, "removed": kept.get("removed"),
+                    "remote_kept": kept_view(kept), "already": True}
+        if not self.tr.await_link(LINK_PATIENCE_S, log=self.log):
+            raise BackendError(f"the submit side is unreachable: {kept['dir']} stays, retry later")
+        from types import SimpleNamespace  # noqa: PLC0415
+        events = EventLog(run_dir / "late" / "events.jsonl")     # never the sealed platform/events.jsonl
+        crashes = crash_files.Ledger(run_dir)
+        done, still, carry_out = [], [], {}
+        for row in kept.get("failures") or []:
+            try:
+                if row["kind"] in ("copy", "collect"):
+                    self._get_clean(row["remote"], run_dir / "late" / row.get("local", "remote"), crashes,
+                                    seat=row.get("seat"), extra=tuple(row.get("extra") or ()))
+                elif row["kind"] == "carry_out":
+                    if not self.tr.exists(f"{row['remote']}/roots.json"):
+                        raise BackendError(f"seat {row['seat']}: the node packed no carry-out")
+                    plan = SimpleNamespace(snapshot_cap=row.get("cap"), run_id=kept.get("run_id"),
+                                           snapshot_store=carry.SnapshotStore(Path(row["store"])))
+                    carry_out[row["seat"]] = {**self._carry_seat(plan, events, row, run_dir),
+                                              "declared": row.get("declared") or [], "store": row["store"]}
+                elif row["kind"] == "ckpt":
+                    self._ckpt_fetch(kept["dir"], run_dir, row["store"], row["seats"])
+                else:
+                    raise BackendError(f"unknown kind {row['kind']!r}")
+                done.append(row["what"])
+            except Exception as e:  # noqa: BLE001
+                still.append({**row, "error": f"{type(e).__name__}: {e}"[-300:]})
+        kept["failures"] = still
+        kept.setdefault("retries", []).append({"at": ids.utc_now(), "collected": done,
+                                               "failed": [r["what"] for r in still]})
+        removed = False
+        if not still:
+            if not (self.site.keep_remote or self.keep):
+                r = self.tr.run(f"rm -rf {shlex.quote(kept['dir'])}", timeout=600)
+                removed = r.returncode == 0
+            kept["done_at"], kept["removed"] = ids.utc_now(), removed
+        canon.write_json(run_dir / KEPT_FILE, kept)
+        if still:
+            self.log(f"{kept.get('run_id')}: still not collected: {', '.join(r['what'] for r in still)}; "
+                     f"{kept['dir']} stays. Retry: {kept.get('retry') or f'eo collect {run_dir}'}")
+        else:
+            self.log(f"{kept.get('run_id')}: collected {', '.join(done) or 'nothing left'}; remote run directory "
+                     + ("removed" if removed else f"{kept['dir']} left in place (keep)"))
+        return {"collected": done, "failed": still, "carry_out": carry_out, "removed": removed,
+                "remote_kept": kept_view(kept)}
 
     def _delivered(self, h: ApptainerHandle) -> dict:
         """What each step really got (its stepinfo.py reading): cpuset, whole cores (by the node's topology),
@@ -1208,6 +1359,19 @@ class ApptainerBackend(Backend):
                                "containers": {**{m: pool for m in steps[f"seat_{s}"]["members"]},
                                               **{n: v for n, v in others.items()}}}
         return out
+
+
+KEPT_FILE = "remote_kept.json"          # in the Run directory, never sealed (evidence.DIRS / TOP leave it out)
+KEPT_SCHEMA = "eo-remote-kept/1"
+
+
+def kept_view(kept: dict) -> dict:
+    """run.schema remote_kept: where the kept remote run directory is, what is still not collected, the retry."""
+    out = {"dir": kept.get("dir"), "at": kept.get("at"), "retry": kept.get("retry"),
+           "failures": [{"what": r.get("what"), "error": r.get("error")} for r in kept.get("failures") or []]}
+    if kept.get("done_at"):
+        out.update(collected_at=kept["done_at"], removed=bool(kept.get("removed")))
+    return out
 
 
 def _major(version) -> int:
