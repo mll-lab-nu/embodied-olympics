@@ -22,14 +22,24 @@ separately, never scored.
   ring proportioned to that ball.
 * **Feasibility** (`tests` B9, D1's data): study C's upper-bound free-standing whole-body underhand thrower (the Dex3-1's
   mass, open control with capped gains and feed-forward, every real limit, the 30 N grip, standing 1 s after the release;
-  up to 11.6 m/s) scores at least 90 % under the 2 ms release jitter from 15 of the court's 16 spots (under the ring
-  0.6 m 0.96, 0.9 m 1.00; mid-range 5.33 m 1.00; the arc 6.8 m 0.98; the corners 6.65 m 0.985; the 7.73 m spot fails at
-  0.79) and from the check-ball spots (6.95 m 0.96, 7.25 m 0.95); with the 2.60 m ring 16 of 16 (the weakest 0.95).
-  Re-run on this world (its scene with the hand mass, its official hoop, its ball physics and basket test) on
-  2026-10-26: the same rates as C's (the official board adds 0.01 at the arc's 0-rad spot). Release speeds needed:
-  6.7-6.9 m/s under the ring, 9.6 m/s mid-range, 10.5-10.6 m/s from the arc, 11.2 m/s at 7.73 m. B9 replays the 16
-  throws through the world's joint interface: 16/16 made. The verdict rests on the grip's 30 N (an estimate, D18: at
-  20 N the 3.05 m ring fails everywhere) and on the open control with capped gains and feed-forward.
+  up to 11.7 m/s) scores at least 90 % under the 2 ms release jitter from 15 of the court's 16 spots. On this world
+  (its scene with the hand mass, its official hoop, its ball physics and basket test, the elliptic friction cone; C's
+  search re-run on it, 4000 evaluations from C's elites; agent L 2026-10-26): under the ring 0.6 m 0.96, 0.9 m 1.00;
+  mid-range 5.33 m 1.00; the arc 6.8 m 0.95; the corners 6.65 m 0.985; the 7.73 m spot fails (0.67); the check-ball
+  spots 6.95 and 7.25 m 0.95. With the 2.60 m ring 16 of 16 (the weakest 0.96). On MuJoCo's pyramidal cone (C's
+  physics) C's throws give C's rates here exactly (15/16, the weakest passing spot 0.96; 2.60 m: 16/16, 0.95). Release
+  speeds needed: 6.8-7.0 m/s under the ring, 9.5 m/s mid-range, 10.5-10.6 m/s from the arc, 11.1 m/s at 7.73 m. B9
+  replays the 16 throws through the world's joint interface at the spots' real headings: 16/16 made (also with the
+  2.60 m switch). The verdict rests on the grip's 30 N (an estimate, D18: at 20 N the 3.05 m ring fails everywhere)
+  and on the open control with capped gains and feed-forward.
+* **An isotropic floor** (`world.FRICTION_CONE = "elliptic"`, low-10): MuJoCo's default pyramidal friction cone has
+  its edges along the world's x and y, so a foot's friction is mu N along them and mu N / sqrt(2) along the diagonals:
+  the same joint commands threw differently when the robot faced 45 degrees (a 0.6 m shot's release velocity 0.3 m/s
+  off sideways; identical at 0, 90 and 180 degrees), and the 2.60 m court's B9 lost 3 of 16 spots. With the elliptic
+  cone (soccer_hsl, the throwing kit, discus, javelin and table tennis use it) a throw is the same whichever way the
+  robot faces; the robot's feet grip as well in every direction, so its throws are a little faster (6.99 against 6.73
+  m/s for the same 0.6 m throw). The walker and every rule test pass with it; study C's throws were re-searched on it
+  (above).
 * **The hand's mass** (D18): each wrist-yaw link carries the Dex3-1's 0.71 kg (`world.DEX3_LINK`, Unitree's
   with-hand URDF scaled to the vendor's mass: +0.54 kg per hand over the library's rubber hand; the robot 34.4 kg), in
   the match and in the toolkit's robot model (toolkit 2.1.0). The robot library has no Dex3-1 option yet: the sport
@@ -189,8 +199,8 @@ itself from `state["t"]`, never by counting calls; against our reference team), 
   hand opened when it gets there: no swing.
 * **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`, low-10): study C's upper-bound whole-body throws for
   the official court's 16 spots (`tests/b9_throws.json`, per ring height), replayed through the world's joint interface
-  (29 targets, the gain caps, the legs' gravity support fed forward, the hand's open event): at least 15 of 16 made
-  (16 measured), the robot standing 1 s after the swing. Our reference throw is not one of them: it releases at
+  (29 targets, the gain caps, the legs' gravity support fed forward, the hand's open event) at the spots' real headings:
+  at least 15 of 16 made (16 measured, at 3.05 m and at 2.60 m), the robot standing 1 s after the swing. Our reference throw is not one of them: it releases at
   5.3-5.9 m/s with the Dex3-1's mass, too slow for a 3.05 m ring from anywhere (below).
 
 ## The reference player (`builtin_players.Reference`)

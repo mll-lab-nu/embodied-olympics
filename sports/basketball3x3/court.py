@@ -13,7 +13,8 @@ data: study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6):
              with the real limits and the Dex3-1's mass, the world's ball physics, the 2 ms release jitter; a spot
              passes at >= 90 % and the thrower standing 1 s after): ring 3.05 m on this floor passes 15/16 with the
              0.34 m ring (the weakest passing spot 0.96, the arc 0.976) and 8/16 with the 0.27 m one (the arc 0.89,
-             the 7.73 m spot 0.55).
+             the 7.73 m spot 0.55). Re-run on this world (world.FRICTION_CONE elliptic, C's search re-run on it):
+             15/16 with the 0.34 m ring, the arc 0.95 (sport.toml D1).
 
 RIM_Z is the ring's height, one named constant: FIBA's official 3.05 m (the owner's default, 2026-10-26); FIBA
 mini-basketball's 2.60 m (the youth game, for players of about the G1's height) is the one-line switch RIM_Z = 2.60
