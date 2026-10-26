@@ -6,11 +6,11 @@ kicks, penalties, the shoot-out, the game-stuck back-off). The question it answe
 spacing and quick passing that beats every robot chasing the ball?
 
   skills  chase       the reference's striker: behind the ball on the line to the goal, the in-walk kick at it
-          pass_slow   the same, aimed at the other field robot (its position + 0.3 s of its motion), power 0; with
+          pass_slow   the same, aimed at the other field robot (its position + 0.3 s of its motion), 1.5 m/s; with
                       the ball already in the kick's zone and the teammate within 0.6 rad of the heading, the kick
                       at once (the learned kick aligns itself: a quick release)
-          pass_mid    power 0.4
-          pass_fast   power 1
+          pass_mid    2.5 m/s (rolls about 3 m on the 0.30 m/s^2 turf)
+          pass_fast   3.5 m/s (about 6.5 m)
           spread_L    1 m ahead of the ball, 2.5 m to its left (team frame, + y), facing the ball
           spread_R    the same to its right
           support     between the ball and the own goal (the reference's support role)
@@ -34,7 +34,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "rl", "team")
 SKILLS = ("chase", "pass_slow", "pass_mid", "pass_fast", "spread_L", "spread_R", "support", "receive")
 K = len(SKILLS)
-PASS_POWER = {"pass_slow": 0.0, "pass_mid": 0.4, "pass_fast": 1.0}
+PASS_SPEED = {"pass_slow": 1.5, "pass_mid": 2.5, "pass_fast": 3.5}   # m/s off the foot (soccer-rc-8: kick `speed`)
+PASS_POWER = {k: round((v - S.KICK_SPEED["min"]) / (S.KICK_SPEED["max"] - S.KICK_SPEED["min"]) * 0.998, 4)
+              for k, v in PASS_SPEED.items()}                       # the same as power (below 1: no strong kick)
 QUICK = dict(ahead=(0.15, 1.0), side=0.45, aim=0.6)   # quick release: the ball in the kick's zone, the target within the aim
 DEFAULT_SKILLS = (SKILLS.index("chase"), SKILLS.index("chase"))   # the all-chase reference
 DECIDE_EVERY = 10                                                 # control steps between decisions (0.2 s)
@@ -200,7 +202,7 @@ class TeamCoach(C.Coach):
                 if QUICK["ahead"][0] < ahead < QUICK["ahead"][1] and abs(side) < QUICK["side"] and \
                         abs(aim) <= QUICK["aim"] and not w.kicking(r):
                     # quick release: the learned kick aligns itself to a ball in its zone, aimed at the teammate
-                    cmd = dict(type="kick", style="step", power=PASS_POWER[name], aim=round(aim, 4), v=[0.3, 0.0, 0.0])
+                    cmd = dict(type="kick", style="step", speed=PASS_SPEED[name], aim=round(aim, 4), v=[0.3, 0.0, 0.0])
                     out[r] = cmd
                     if self._pass_cmd.get(r) is None:
                         self._pass_cmd[r] = w.k

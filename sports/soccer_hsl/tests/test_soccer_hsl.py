@@ -1629,6 +1629,41 @@ def test_exploit_rl_kick_joint_speeds_within_limits():
     assert struck >= 7, struck
 
 
+def test_rl_team_plan_is_deterministic_and_maskable():
+    """rl_team.py (screening, not an official level): the learned team plan over the field robots' skills is greedy
+    NumPy float64 (the same state gives the same skills), its pass skills can be masked (the no-pass ablation), and a
+    pass skill with the ball in the kick's zone commands the in-walk kick at the pass speed toward the teammate."""
+    import rl_team as RT
+    plan = RT.load("v1")
+    w = S.World(scripted={"A": "reference", "B": 1}, seed=3, first_kickoff="A")
+    tc = RT.TeamCoach("A", policy=plan)
+    w.coaches["A"] = tc
+    tc.reset()
+    tr = w.truth("A")
+    tc._update_order(tr, w.k)
+    o = tc.obs(w, tr)
+    assert o.shape == (RT.OBS_DIM,) and plan(o) == plan(o.copy())
+    mask = np.tile(~RT.PASS_SKILLS, (2, 1))
+    assert not any(RT.PASS_SKILLS[a] for a in plan(o, mask))
+    w = _alone(x=-3.0)
+    for r in ("A2",):
+        w._release(r) if w.penalty[r] is not None else None
+    tc = RT.TeamCoach("A", policy=lambda obs, mask=None: [RT.SKILLS.index("pass_mid"), RT.SKILLS.index("receive")])
+    w.coaches = {"A": tc}
+    tc.reset()
+    w.place("A2", -1.0, 0.0, 0.0)
+    w.place_ball(-2.4, 0.0)
+    w.place("A1", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    tc.order = ["A1", "A2"]
+    while w.stopped:
+        w.resume()
+    w.ko, w.state, w.fk, w.pk = None, "play", None, None
+    tc.skills = [RT.SKILLS.index("pass_mid"), RT.SKILLS.index("receive")]
+    out = tc.decide(w)
+    assert out.get("A1", {}).get("type") == "kick" and out["A1"].get("speed") == RT.PASS_SPEED["pass_mid"], out
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
