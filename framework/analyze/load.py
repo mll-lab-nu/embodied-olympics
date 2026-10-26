@@ -210,8 +210,8 @@ def _epoch(s) -> float | None:
 
 
 def _stamped(agent_dir: Path) -> list:
-    """Timestamped usage per model response from the harnesses' session files under agent/sessions: Codex rollouts
-    (event_msg token_count: last_token_usage) and Claude Code projects (assistant messages' usage, once per id), as
+    """Timestamped usage per model response from the harnesses' session files under agent/sessions: rollout records
+    (event_msg token_count: last_token_usage) and project transcripts (assistant messages' usage, once per id), as
     [(epoch, input incl. cached, cached, output)] in time order; the per-wake tokens when a wake has no own usage."""
     out, seen = [], set()
     root = agent_dir / "sessions"

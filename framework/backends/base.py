@@ -446,6 +446,12 @@ class Backend(abc.ABC):
         if res.get("key"):
             alloc.release(res["key"])
 
+    def retry_collect(self, run_dir) -> dict:
+        """`eo collect RUN`: the transfers a remote backend's collect could not finish, again, from the remote run
+        directory it kept (ApptainerBackend). {collected, failed, carry_out: {seat: snapshot record}, removed,
+        remote_kept}. A backend that runs on this machine keeps nothing."""
+        raise BackendError(f"{self.kind}: this backend keeps no remote run directory to collect from")
+
 
 PROBE = r"""
 import json, socket, sys

@@ -1,5 +1,5 @@
 """The platform test seat of the re-wake (wake.py): a stub harness, no model, no credentials (players.toml `stub-wake`,
-harness `stub`). It runs the whole seat lifecycle of a model seat through the same code (run_seat, the seat's watch,
+harness `testseat`). It runs the whole seat lifecycle of a model seat through the same code (run_seat, the seat's watch,
 the wake prompt, the budget, the records), so a cluster run checks the platform end to end without a model account:
 
     start   deploy the task's reference program (its solution/, uploaded to /solution, solve.sh in a session of its
