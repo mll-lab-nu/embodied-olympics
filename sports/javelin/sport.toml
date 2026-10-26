@@ -341,7 +341,7 @@ camera_seeds = 5
 
 [official]
 seeds = [1, 2, 3]
-levels = [1, 2, 3, 4]
+levels = [1, 2, 3]                    # level 4 (the BOSS) joins once its hidden seeds (single/L4) are registered
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
 sha256 = "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec"
