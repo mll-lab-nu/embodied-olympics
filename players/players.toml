@@ -188,12 +188,13 @@ config_version = "1"
 # stub-wake / stub-stay: the platform test seats of the re-wake (players/harnesses/stub_wake.py; decided 10-24): no model,
 # no credentials. stub-wake deploys the task's reference program and exits after the kick-off; every wake resumes its
 # stub session and answers (a short review; the post-match controller.toml); its 3rd wake hangs (the wall budget must
-# stop it) and at most 4 review wakes are allowed (the cap: below the windows of an HSL or stunt-car match). stub-stay stays in session and answers every review itself
+# stop it) and at most 4 review wakes are allowed (the cap: below the windows of an HSL or stunt-car match). stub-stay
+# stays in session and answers every review itself
 # (it must never be woken). Test use only (route none: the seat gets no model API).
 [[player]]
 id = "stub-wake"
 model = ""
-harness = "stub"
+harness = "testseat"
 harness_version = "1"
 agent_import_path = "players.harnesses.stub_wake:StubWake"
 play = ["program"]
@@ -206,7 +207,7 @@ config_version = "1"
 [[player]]
 id = "stub-stay"
 model = ""
-harness = "stub"
+harness = "testseat"
 harness_version = "1"
 agent_import_path = "players.harnesses.stub_wake:StubWake"
 play = ["program"]
