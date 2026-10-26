@@ -228,7 +228,9 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
   m/s from under the ring and 9.6-10.6 m/s from mid-range and the arc: `shot_request` finds no shot, so the holder
   stands until the 12 s shot clock. They pick nothing off the floor (no pick-up skill) and their taker waits where
   low-9's net dropped the ball (it now falls out of the 0.45 m net at about 6 m/s, above the 4 m/s catch limit). Games
-  between them end 0:0 (overtime, then the coin toss). A later agent builds the whole-body throw (study C's family U:
+  between them end 0:0 (overtime, then the coin toss): the four goldens (reference coach vs L1, reference duel, six
+  reference seats, random players) all 0:0 at k 18776-18900 (about 376 s of world time), 31-33 stoppages each, almost
+  all 12 s shot-clock violations; the only releases are held balls knocked loose by the pressing defence. A later agent builds the whole-body throw (study C's family U:
   the speeds and release heights in `tests/b9_throws.json`) and the pick-up, and recalibrates L1-L3.
 * **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`) is unchanged: its requests (2-7 m/s) and hidden cases
   come from low-9's scaled court, and our implementation's tables were swung with the rubber hand; it is not scored.
