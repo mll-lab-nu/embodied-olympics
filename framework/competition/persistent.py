@@ -23,6 +23,20 @@ class CarryError(ValueError):
     pass
 
 
+class CarryIncomplete(CarryError):
+    """A valid Run whose carry-out was not collected (the Run's carry.<seat>.out_failed: the backend kept its remote
+    run directory): nothing of it is recorded and its lines do not go on until `eo collect RUN` has taken it."""
+
+
+def incomplete_carry(attempt) -> list[str]:
+    """The seats of a valid Run whose carry-out is still to be collected, as messages (empty: complete)."""
+    if not attempt.valid:
+        return []              # a void Run never advances: its rerun starts from the same carry-in
+    return [f"{attempt.run_id} seat {s}: carry-out not collected ({c['out_failed']}); collect it with "
+            f"`eo collect {attempt.run_id}`, then advance"
+            for s, c in sorted((attempt.carry or {}).items()) if (c or {}).get("out_failed")]
+
+
 def lines_of(state, row) -> dict:
     """seat -> line of a ledger row (persistent rows name them; default: the entrant's line)."""
     return {seat: row.lines.get(seat) or line_name(e) for seat, e in row.seats.items()}
@@ -83,6 +97,8 @@ def commits_for(comp, state, row, fixture: dict, attempt) -> list[dict]:
             note = (f"over the persistent disk's cap ({got.get('disk_bytes')} bytes; snapshot {out_snap} taken, not "
                     "carried): the line continues from its last commit")
             out_snap = cur
+        elif committed and got.get("out_failed"):        # never "continue from the last commit" for this
+            raise CarryIncomplete(f"{attempt.run_id} seat {seat}: carry-out not collected ({got['out_failed']})")
         elif committed and not out_snap:
             out_snap = cur
             note = "no carry-out snapshot: the line continues from its last commit"

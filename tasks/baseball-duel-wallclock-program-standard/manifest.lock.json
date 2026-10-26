@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:0743327feb7acd52790e00fa908ca785e0bd8d7e759da8742702f3fec5514045",
+   "digest": "sha256:0cca60bd4eda06460955501853f62e5309dda1a0bc3e17486dfee171fe95d77c",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:07961bc2df845602cc6f400a1a095ba057aae36920015e3f2deb0853ebfa9df2",
+  "digest": "sha256:13919f0df938a10e6c49d9c7384826597bd1cb1f9161af5b86e2c14f313a1f48",
   "path": "instruction.md"
  },
  "private": {},
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:8b2505974caa5e066edd30c7403058ce592f0e0bd8e1e201234a8ce898f51c59",
+  "digest": "sha256:3d946428d2514ba2d1b055e576c3a0a873bd8c7d60eab056cd822d22987a0bf5",
   "path": "taskspec.json"
  }
 }

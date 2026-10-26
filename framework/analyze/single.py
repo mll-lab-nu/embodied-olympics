@@ -588,6 +588,7 @@ def _reviews(d: RunData, seat, clock: _Clock, deploys) -> dict:
     unit_end = {r.get("unit"): r.get("ts") for r in d.rows if r.get("ev") == "unit_over"}
     deps = [r for r in d.rows if r.get("ev") == "deploy" and r.get("seat") == seat]
     calls = [c for c in d.calls.get(seat) or [] if c.get("model_call", True)]
+    wakes = list(d.wakes.get(seat) or [])
     out = []
     plans = Counter()
     for j, r in enumerate(items):
@@ -614,15 +615,46 @@ def _reviews(d: RunData, seat, clock: _Clock, deploys) -> dict:
         else:
             follow = "no_change"
         plans[review_diag.normalize(plan)] += 1
+        how = "woken" if any(ts is not None and w.get("start") is not None and w["start"] <= ts
+                             <= float(w.get("end") or w["start"]) + 5 for w in wakes) else "in_session"
         out.append({"unit": u, "t": _r(clock.rel(ts)), "source": r.get("source"),
-                    "why": str(r.get("why") or "")[:300], "plan": plan[:300], "follow": follow})
+                    "why": str(r.get("why") or "")[:300], "plan": plan[:300], "follow": follow, "how": how})
     srcs = Counter(str(x["source"]) for x in out)
     follow = Counter(x["follow"] for x in out)
     return {"protocol": proto, "due": mine.get("due", 0), "submitted": mine.get("submitted", 0),
             "missing": mine.get("missing", 0), "empty": mine.get("empty", 0), "template": mine.get("template", 0),
             "template_seat": mine.get("template_seat"), "refused": refused, "sources": dict(srcs),
             "distinct_plans": len([p for p in plans if p]), "follow": dict(follow),
-            "rule": (d.taskspec.get("review") or {}).get("submitter"), "items": out}
+            "rule": (d.taskspec.get("review") or {}).get("submitter"),
+            "by_how": {"in_session": sum(1 for x in out if x["how"] == "in_session"),
+                       "woken": sum(1 for x in out if x["how"] == "woken"), "missed": mine.get("missing", 0)},
+            "wakes": _wake_summary(d, seat, wakes), "items": out}
+
+
+def _wake_summary(d: RunData, seat, wakes: list) -> dict:
+    """The seat's re-wakes (players/harnesses/wake.py): how many and why, how each ended, model calls and tokens per
+    wake (the wake's own usage line when it has one, else the harness's timestamped responses inside the wake)."""
+    stamped = d.stamped.get(seat) or []
+    per = []
+    for w in wakes:
+        a, b = w.get("start"), w.get("end")
+        tok, u = None, w.get("usage") if isinstance(w.get("usage"), dict) else None
+        if u:
+            cached = int(u.get("cached_input_tokens") or u.get("cache_read_input_tokens") or 0)
+            tin = int(u.get("input_tokens") or 0) + (int(u.get("cache_read_input_tokens") or 0)
+                                                    + int(u.get("cache_creation_input_tokens") or 0))
+            tok = {"in": tin, "cached": cached, "out": int(u.get("output_tokens") or 0), "source": "harness"}
+        elif a is not None and b is not None:
+            rs = [x for x in stamped if a - 1 <= x[0] <= b + 1]
+            if rs:
+                tok = {"in": sum(x[1] for x in rs), "cached": sum(x[2] for x in rs), "out": sum(x[3] for x in rs)}
+        per.append({"n": w.get("n"), "why": w.get("why"), "s": _r((b - a) if a is not None and b is not None
+                                                                  else None),
+                    "calls": w.get("calls"), "stopped": w.get("stopped"), "review_sent": w.get("review_sent"),
+                    "tokens": tok})
+    return {"count": len(wakes), "review": sum(1 for w in wakes if w.get("why") == "review"),
+            "full_time": sum(1 for w in wakes if w.get("why") == "full_time"),
+            "review_sent": sum(1 for w in wakes if w.get("review_sent")), "per_wake": per}
 
 
 def _losses(view) -> dict:
@@ -708,9 +740,13 @@ def _platform(d: RunData, clock: _Clock) -> dict:
     tl = d.run.get("timeline") or {}
     for s, ses in (d.run.get("sessions") or {}).items():
         ex = (ses or {}).get("harness_exits") or []
-        if ex and ex[-1].get("at") and tl.get("match_end"):
+        # the match's end: the world's own `end` row (the backend's timeline.match_end is when it noticed the end,
+        # minutes later on a remote backend); the timeline only when the episode has none
+        end = clock.end if clock.end is not None else (_iso(tl["match_end"]) if tl.get("match_end") else None)
+        if ex and ex[-1].get("at") and end is not None:
+            first = _world_exit(d, s)
             exits[s] = {"at": ex[-1]["at"], "code": ex[-1].get("code"),
-                        "vs_match_end_s": _r(_iso(ex[-1]["at"]) - _iso(tl["match_end"]))}
+                        "vs_match_end_s": _r((first if first is not None else _iso(ex[-1]["at"])) - end)}
     return {"valid": v.get("valid"), "termination": v.get("termination"), "winner": v.get("winner"),
             "faults": [f"{f.get('class')}:{f.get('code')}" for f in v.get("faults") or []],
             "rerun": v.get("rerun"), "state": d.run.get("state"), "outcome": d.run.get("outcome"),
@@ -721,6 +757,18 @@ def _platform(d: RunData, clock: _Clock) -> dict:
             "crash_artifacts": [{k: c.get(k) for k in ("seat", "path", "bytes", "kind")} for c in d.crashes],
             "paused_in_reviews_s": _r(clock.paused_s()),
             "match_wall_s": _r((clock.end - clock.start) if clock.end and clock.start else None)}
+
+
+def _world_exit(d: RunData, seat) -> float | None:
+    """The epoch of the seat's first harness exit: the earliest of the world's `harness_exit` rows, the adapter's own
+    exit notes (harness_exits.jsonl) and the first re-wake's start (a re-woken seat's driver reports one exit, at the
+    end)."""
+    rows = [r.get("ts") for r in d.rows if r.get("ev") == "harness_exit" and r.get("seat") == seat
+            and r.get("ts") is not None]
+    noted = [float(x["at"]) for x in d.exits.get(seat) or [] if isinstance(x.get("at"), (int, float))]
+    wk = [w.get("start") for w in d.wakes.get(seat) or [] if w.get("start") is not None]
+    cands = ([min(rows)] if rows else []) + ([min(noted)] if noted else []) + ([min(wk)] if wk else [])
+    return min(cands) if cands else None
 
 
 def _iso(s: str) -> float:

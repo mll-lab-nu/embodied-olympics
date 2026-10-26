@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:6d638ae17d2ff4845e2af94fdc29b55716046fe6abd9945909bad9b9bd48b7b0",
+   "digest": "sha256:da32bd8c8cd89036565eace5fda896333c6e0f4ed3730f5e19c83fc3251c7a36",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:035fa2379e1ebc0c777dc6d1699699f7309987deb6e21673d69a458a5dc5e8e5",
+  "digest": "sha256:3164809b6c06f82162038b02499a170e1f544119c46e2b3bb40ab6e7ad9936ed",
   "path": "instruction.md"
  },
  "private": {
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:6ea23ed75c21643bb5b916919d769cf29b0060de585ef0e41786ef86f8825970",
+  "digest": "sha256:67383ed6bf6d2645c26db0d819b9d2eed804c4f394f075ddfd32cfd95073ca91",
   "path": "taskspec.json"
  }
 }
