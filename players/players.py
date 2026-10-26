@@ -30,7 +30,8 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "minish", "stub", "builtin")   # stub: the re-wake test seat (stub_wake.py)   # minish: the minimal shell agent (FWTEST2 test branch)
+HARNESSES = ("claude-code", "codex", "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
+# branch); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
@@ -65,8 +66,8 @@ def _strings(text: str) -> list[str]:
 
 
 def _value(raw: str):
-    """A value of the TOML subset: a basic string, a list of strings (one line or several), an inline table of string
-    values, a boolean or an integer."""
+    """A value of the TOML subset: a basic string, a list of strings (one line or several), an inline table of string,
+    integer or boolean values (stub-wake's wake_max_wakes = 4), a boolean or an integer."""
     raw = raw.strip()
     if raw.startswith('"'):
         return _strings(raw)[0]
@@ -74,8 +75,8 @@ def _value(raw: str):
         return _strings(raw)
     if raw.startswith("{"):
         out = {}
-        for k, v in re.findall(r'([A-Za-z0-9_]+)\s*=\s*' + _STR, raw):
-            out[k] = json.loads(f'"{v}"')
+        for k, v, other in re.findall(r'([A-Za-z0-9_]+)\s*=\s*(?:' + _STR + r'|(-?[0-9]+|true|false)\b)', raw):
+            out[k] = json.loads(f'"{v}"') if not other else (other == "true" if other in ("true", "false") else int(other))
         return out
     if raw in ("true", "false"):
         return raw == "true"
@@ -183,7 +184,7 @@ def think_model(p: dict) -> str:
     harness names on the wire (provider prefixes dropped), plus the Azure deployment when its name differs (the pinned
     route serves that deployment either way). Empty for a built-in player (no model). User decision 2026-10-08 (P21, point 2):
     every run script sets it for every model seat; the proxy's first-model lock is only the safety net."""
-    if p.get("harness") in ("builtin", "stub"):      # no model (stub: the re-wake test seat, players/harnesses/stub_wake.py)
+    if p.get("harness") in ("builtin", "testseat"):  # no model (testseat: the re-wake test seat, players/harnesses/stub_wake.py)
         return ""
     if not p.get("model") or p.get("model") == "*":
         raise ValueError(f"{p.get('id')}: no fixed model to lock (model {p.get('model')!r})")
