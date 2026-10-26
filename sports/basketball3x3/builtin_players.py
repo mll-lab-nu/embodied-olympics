@@ -2357,8 +2357,17 @@ TAKER = 1  # after the other team scores: the robot that goes under the ring (no
 DROP = (-0.12, 0.0)  # where a made basket falls out of the net (the net's model, court.py; measured)
 CATCH_MID = (0.437, -0.015)  # the palms' midpoint in ARMS_CATCH (x ahead, y left; the practice simulator)
 TAKE_SPOT, TAKE_FACE = (DROP[0] + CATCH_MID[0], DROP[1] + CATCH_MID[1]), math.pi  # facing the baseline, palms at DROP
-SPACING = ((1.5, 2.15), (1.5, -2.15))  # the holder's mates, beyond the arc out of its way (the lower-numbered left)
-DEFENCE = {1: (1.3, 0.0), 2: (0.95, 1.1), 3: (0.95, -1.1)}  # by robot number, outside the no-charge semicircle
+# the holder's mates, beyond the arc out of its way (the lower-numbered left), and the defence's spots by robot number
+# (outside the no-charge semicircle, between the ring and the arc): polar (distance, angle) from the ring's centre, the
+# distance a fraction of the spec's arc radius (low-9's spots on its 2.53 m arc: (1.5, +-2.15), (1.3, 0), (0.95, +-1.1))
+SPACING = ((1.035, 0.962), (1.035, -0.962))
+DEFENCE = {1: (0.514, 0.0), 2: (0.574, 0.859), 3: (0.574, -0.859)}
+
+
+def court_spot(polar, arc_r):
+    """A team-plan spot (SPACING, DEFENCE: a fraction of the arc's radius and an angle) on this court."""
+    r, a = polar
+    return (r * arc_r * math.cos(a), r * arc_r * math.sin(a))
 PRESS_V = 0.5  # on defence, a held ball seen: every robot steps to it this fast, hands closed (the press: a shot
 # needs about 1.4 s from the decision to the release, a robot a step away blocks it; a dribbled ball is stolen so, D19)
 EARLY_S = 1.0  # a check ball: the throw starts when the ball is live within this (s); its hand opens about 1.4 s
@@ -2519,7 +2528,7 @@ class Reference:
             return self.chase(st, bxy)
         if bxy is not None and 0.5 < bxy[2] < 1.3:
             return self.chase(st, bxy, vmax=PRESS_V)
-        spot = DEFENCE.get(self.me, DEFENCE[1])
+        spot = court_spot(DEFENCE.get(self.me, DEFENCE[1]), self.spec["court"]["arc_radius_m"])
         face = math.atan2(bxy[1] - p["y"], bxy[0] - p["x"]) if bxy is not None else math.atan2(-spot[1], -spot[0])
         return self.ready(st, "catch", "close") or walk_to(st, spot, face=face, vmax=0.6, tol=0.08)
 
@@ -2540,7 +2549,7 @@ class Reference:
         """Beyond the arc out of the holder's way: the holder's lower-numbered mate left, the other right (no holder
         yet: robot TAKER is taking)."""
         mates = sorted(k for k in (1, 2, 3) if k != (holder or TAKER))
-        spot = SPACING[0] if self.me == mates[0] else SPACING[1]
+        spot = court_spot(SPACING[0] if self.me == mates[0] else SPACING[1], self.spec["court"]["arc_radius_m"])
         return walk_to(st, spot, face=math.atan2(-spot[1], -spot[0]), vmax=0.6, tol=0.08)
 
     def ready(self, st, arms, hands):
