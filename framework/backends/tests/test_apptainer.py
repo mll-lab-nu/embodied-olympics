@@ -808,6 +808,135 @@ class RsyncRetry(unittest.TestCase):
         self.assertFalse(site_mod.rsync_link_dropped(255, "Permission denied (publickey)."))
         self.assertFalse(site_mod.rsync_link_dropped(23, "partial transfer"))
 
+class KeptRemote(unittest.TestCase):
+    """A transfer of the collect that fails even after the retries (here: the carry-out copy of seat A breaks) keeps
+    the remote run directory: release() leaves it, records it (remote_kept.json, the Run's remote_kept, an event)
+    and says how to retry; retry_collect (`eo collect RUN`) takes the carry-out later, the snapshot becomes the same
+    one the match would have stored, and only then is the remote directory removed. A path the match never wrote is
+    only missing (no keep); a clean collect removes the directory as before."""
+
+    HOME = "/home/player"
+
+    def setUp(self):
+        from unittest import mock
+        sys.path.insert(0, str(NODE))
+        import carry_node
+        from framework.run import carry
+        self.d = Path(tempfile.mkdtemp(prefix="eo-kept-"))
+        self.logs = []
+        self.run_dir = self.d / "runs" / "FX" / "run-1"
+        self.rdir = self.d / "site" / "runs" / "fx-run-1"
+        self.store = carry.SnapshotStore(self.d / "runs" / "_snapshots")
+        for s in ("A", "B"):                          # each seat's state, packed on the "node" as carry_node does
+            seat = self.d / "seat" / s
+            (seat / "app" / "output").mkdir(parents=True)
+            (seat / "app" / "output" / "HANDOFF.md").write_text(f"seat {s}: next aim left\n")
+            (seat / "home" / ".notes").mkdir(parents=True)
+            (seat / "home" / ".notes" / "memory.md").write_text(f"{s} remembers\n")
+            spec = {"include": ["/app/output", self.HOME], "exclude": [], "skip": [],
+                    "mounts": [["/app", str(seat / "app")], [self.HOME, str(seat / "home")]]}
+            carry_node.pack(carry_node.Seat(spec, lambda q: q), str(self.rdir / "carry_out" / s))
+        (self.rdir / "seats" / "A" / "fs" / "app" / "output").mkdir(parents=True)
+        (self.rdir / "seats" / "A" / "fs" / "app" / "output" / "play.py").write_text("print(1)\n")
+        (self.rdir / "status").mkdir(parents=True)
+        (self.rdir / "status" / "done.json").write_text("{}")
+        self.be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local", workdir=str(self.d / "site")),
+                                      log=self.logs.append)
+        self.be.sched = SimpleNamespace(state=lambda j: "DONE", cancel=lambda j: None)
+        plan = SimpleNamespace(run_id="FX/run-1", run_dir=self.run_dir, entries={"A": None, "B": None},
+                               carry_out=True, snapshot_cap=None, snapshot_store=self.store, reservation={},
+                               snapshot_paths={s: {"include": ["/app/output", "$HOME"], "exclude": []}
+                                               for s in ("A", "B")}, controllers=None)
+        self.h = ab.ApptainerHandle(plan, base.EventLog(self.run_dir / "platform" / "events.jsonl"), str(self.rdir))
+        self.h.jid, self.h.reclaimed = "1", True
+        self.broken: set = set()
+        real_get = self.be.tr.get
+
+        def get(remote, local, *a, **kw):
+            if any(remote.rstrip("/").endswith(b) for b in self.broken):
+                raise site_mod.SiteError(f"rsync {remote}: rsync: connection unexpectedly closed (tries used up)")
+            return real_get(remote, local, *a, **kw)
+        self.patches = [mock.patch.object(self.be.tr, "get", get),
+                        mock.patch.object(self.be, "_seat_paths",
+                                          lambda h, s: (self.HOME, ["/app/output", self.HOME], [], [], []))]
+        for x in self.patches:
+            x.start()
+
+    def tearDown(self):
+        for x in reversed(self.patches):
+            x.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_failed_carry_out_keeps_the_remote_dir_and_eo_collect_takes_it(self):
+        self.broken = {"carry_out/A"}
+        out = self.be._carry_out(self.h, self.run_dir)
+        self.assertEqual(sorted(out), ["B"])                   # B is collected, A is not lost: it is recorded
+        self.assertIn("connection unexpectedly closed", self.h.carry_failed["A"])
+        self.assertEqual([r["what"] for r in self.h.failed], ["carry_out.A"])
+        delivered = self.be.release(self.h)
+        self.assertTrue(self.rdir.is_dir())                    # kept
+        kept = json.loads((self.run_dir / ab.KEPT_FILE).read_text())
+        self.assertEqual((kept["dir"], kept["backend"], kept["run_id"]), (str(self.rdir), "apptainer", "FX/run-1"))
+        self.assertEqual(delivered["remote_kept"]["retry"], f"eo collect {self.run_dir}")
+        self.assertEqual([f["what"] for f in delivered["remote_kept"]["failures"]], ["carry_out.A"])
+        self.assertIn("remote_kept", [e["ev"] for e in self.h.events.rows])
+        self.assertTrue(any("eo collect" in str(m) for m in self.logs))
+        self.assertFalse((self.rdir / "world.env").exists())
+        # the link is back: eo collect
+        self.broken = set()
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual((got["collected"], got["failed"], got["removed"]), (["carry_out.A"], [], True))
+        a = got["carry_out"]["A"]
+        self.assertTrue(self.store.tar(a["digest"]).is_file())
+        self.assertEqual(a["store"], str(self.store.root))
+        self.assertFalse(self.rdir.exists())                   # removed only now
+        self.assertTrue((self.run_dir / "carry" / "A.out.json").is_file())
+        self.assertEqual(got["remote_kept"]["failures"], [])
+        self.assertTrue(got["remote_kept"]["removed"])
+        self.assertTrue(self.be.retry_collect(self.run_dir).get("already"))
+
+    def test_a_retry_that_fails_again_keeps_it(self):
+        self.broken = {"carry_out/A"}
+        self.be._carry_out(self.h, self.run_dir)
+        self.be.release(self.h)
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual(([r["what"] for r in got["failed"]], got["removed"]), (["carry_out.A"], False))
+        self.assertTrue(self.rdir.is_dir())
+        kept = json.loads((self.run_dir / ab.KEPT_FILE).read_text())
+        self.assertNotIn("done_at", kept)
+        self.assertEqual(len(kept["retries"]), 1)
+
+    def test_a_copy_fails_only_when_its_source_is_there(self):
+        crashes = ab.crash_files.Ledger(self.run_dir)
+        with self.assertRaises(site_mod.SiteError):          # never written by the match: missing, as before
+            self.be._copy(self.h, self.run_dir, crashes, "world", f"{self.rdir}/world_data", "world")
+        self.assertEqual(self.h.failed, [])
+        self.broken = {"fs/app/output"}
+        with self.assertRaises(site_mod.SiteError):          # there, the copy broke: kept for eo collect
+            self.be._copy(self.h, self.run_dir, crashes, "output.A", f"{self.rdir}/seats/A/fs/app/output",
+                          "seats/A/output", seat="A")
+        self.assertEqual([(r["kind"], r["what"], r["local"]) for r in self.h.failed],
+                         [("copy", "output.A", "seats/A/output")])
+        self.be.release(self.h)
+        self.assertTrue(self.rdir.is_dir())
+        self.broken = set()
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual(got["collected"], ["output.A"])
+        self.assertTrue((self.run_dir / "late" / "seats" / "A" / "output" / "play.py").is_file())   # beside the
+        self.assertFalse((self.run_dir / "seats" / "A" / "output").exists())      # sealed evidence, never in it
+        self.assertFalse(self.rdir.exists())
+
+    def test_a_clean_collect_removes_the_remote_dir(self):
+        out = self.be._carry_out(self.h, self.run_dir)
+        self.assertEqual(sorted(out), ["A", "B"])
+        delivered = self.be.release(self.h)
+        self.assertNotIn("remote_kept", delivered)
+        self.assertFalse(self.rdir.exists())
+        self.assertFalse((self.run_dir / ab.KEPT_FILE).exists())
+        with self.assertRaises(base.BackendError):
+            self.be.retry_collect(self.run_dir)
+
+
 class Helpers(unittest.TestCase):
     def test_whole_cores(self):
         sib = {"0": "0,16", "16": "0,16", "1": "1,17", "17": "1,17", "2": "2,18", "18": "2,18"}
