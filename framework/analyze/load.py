@@ -34,6 +34,9 @@ class RunData:
     calls: dict = field(default_factory=dict)    # seat -> proxy call records (think_calls)
     usage: dict = field(default_factory=dict)    # seat -> proxy usage summary (think_usage)
     harness: dict = field(default_factory=dict)  # seat -> what the seat's agent logs say (generic keys only)
+    wakes: dict = field(default_factory=dict)    # seat -> the re-wake records (agent/harness_wakes.jsonl, wake.py)
+    exits: dict = field(default_factory=dict)    # seat -> every harness exit the adapter noted (harness_exits.jsonl)
+    stamped: dict = field(default_factory=dict)  # seat -> [(epoch, in, cached, out)] per model response (harness logs)
     outputs: dict = field(default_factory=dict)  # seat -> files in seats/<seat>/output (names and sizes)
     attempts: list = field(default_factory=list)  # the fixture's other attempts: [{run, valid, faults}]
     crashes: list = field(default_factory=list)   # crash artefacts left out of the collect: [{path, bytes, kind, seat}]
@@ -182,6 +185,71 @@ def _harness(agent_dir: Path) -> dict:
     return out
 
 
+def _wakes(agent_dir: Path, name: str = "harness_wakes.jsonl") -> list:
+    """The seat's re-wake records (players/harnesses/wake.py: harness_wakes.jsonl, one JSON line per wake), or
+    another JSON-lines record of the adapter's (harness_exits.jsonl: every harness exit)."""
+    f = agent_dir / name
+    out = []
+    if f.is_file():
+        for line in f.read_text(errors="replace").splitlines():
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(o, dict):
+                out.append(o)
+    return out
+
+
+def _epoch(s) -> float | None:
+    from datetime import datetime  # noqa: PLC0415
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _stamped(agent_dir: Path) -> list:
+    """Timestamped usage per model response from the harnesses' session files under agent/sessions: Codex rollouts
+    (event_msg token_count: last_token_usage) and Claude Code projects (assistant messages' usage, once per id), as
+    [(epoch, input incl. cached, cached, output)] in time order; the per-wake tokens when a wake has no own usage."""
+    out, seen = [], set()
+    root = agent_dir / "sessions"
+    if not root.is_dir():
+        return out
+    for f in sorted(root.rglob("*.jsonl")):
+        if SECRET_NAME.search(f.name):
+            continue
+        try:
+            fh = f.open(errors="replace")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"token_count"' not in line and '"usage"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                p, t = o.get("payload") or {}, _epoch(o.get("timestamp"))
+                if t is None:
+                    continue
+                if o.get("type") == "event_msg" and p.get("type") == "token_count" and isinstance(p.get("info"), dict):
+                    u = p["info"].get("last_token_usage") or {}
+                    out.append((t, int(u.get("input_tokens") or 0), int(u.get("cached_input_tokens") or 0),
+                                int(u.get("output_tokens") or 0)))
+                m = o.get("message") if o.get("type") == "assistant" else None
+                if isinstance(m, dict) and isinstance(m.get("usage"), dict) and m.get("id") not in seen:
+                    seen.add(m.get("id"))
+                    u = m["usage"]
+                    cached = int(u.get("cache_read_input_tokens") or 0)
+                    out.append((t, int(u.get("input_tokens") or 0) + cached + int(u.get("cache_creation_input_tokens")
+                                                                                 or 0), cached,
+                                int(u.get("output_tokens") or 0)))
+    return sorted(out)
+
+
 def _outputs(d: Path) -> list:
     if not d.is_dir():
         return []
@@ -267,6 +335,10 @@ def load(ref) -> RunData:
         d.calls[s] = _calls(path / "world" / f"think_calls_{s}.jsonl")
         d.usage[s] = _json(path / "world" / f"think_usage_{s}.json")
         d.harness[s] = _harness(path / "seats" / s / "agent")
+        d.wakes[s] = _wakes(path / "seats" / s / "agent")
+        d.exits[s] = _wakes(path / "seats" / s / "agent", "harness_exits.jsonl")
+        if d.wakes[s]:
+            d.stamped[s] = _stamped(path / "seats" / s / "agent")
         d.outputs[s] = _outputs(path / "seats" / s / "output")
     d.attempts = _attempts(path, run.get("run_id"))
     d.crashes = list(_json(path / "platform" / "crash_artifacts.json").get("excluded") or [])

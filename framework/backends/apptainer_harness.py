@@ -149,6 +149,8 @@ def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
     """The seat driver's spec on the node: the seat by its exec channel, its files in the driver step's mounts."""
     seats = ms.task_seats(task.path)
     more = dict((plan.options.get("seat_kwargs") or {}).get(seat) or {})
+    if ms.import_path(entry) == ms.STUB_SEAT:         # the re-wake test seat: the reference program the backend
+        more.setdefault("solution_dir", "/eo/logs/solution")   # staged into the driver's logs mount (apptainer.py)
     if plan.carry_out:                                # persistent: the Entry's resume policy (none | last), as on the
         from framework.run import entries as entmod   # noqa: PLC0415  docker backends
         more.setdefault("resume", entmod.resume_policy(entry))
