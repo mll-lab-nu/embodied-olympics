@@ -9,7 +9,7 @@ name = "racing_full"
 title = "Full-size autonomous racing"
 summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives a published line at a fixed share of the reference pace (level 1-4) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track within its lap, without an at-fault contact"
 protocol = "realtime"
-revision = "racing-full-1+core-0.2"   # plugin.REVISION; bump on any change that alters play
+revision = "racing-full-2+core-0.2"   # racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
 physics = "mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
