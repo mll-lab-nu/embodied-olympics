@@ -1,5 +1,6 @@
 """The basketball3x3 world (Engineer track: open joint-level control): six Unitree G1 of the robot library
-(bodies/unitree_g1, 3 v 3) on the scaled FIBA 3x3 half court (court.py), one ball, the referee.
+(bodies/unitree_g1, 3 v 3, each with the Dex3-1's mass in its hands) on the official FIBA 3x3 half court (court.py:
+15 x 11 m, the ring 3.05 m high; the ball and the ring sized by the hand, D1), one ball, the referee.
 
 Every robot is driven only through the robot library's open-control arbiter (bodies/control/opencontrol.py
 OpenArbiter, through RobotArbiter below: the library's control logic unchanged, plus the referee's two physical states):
@@ -94,7 +95,8 @@ TIME_CAP_K = int(round(TIME_CAP_S / CONTROL_DT))  # the world step at which the 
 # world-time cap, so [termination] max_units would have to be re-derived)
 UNREVIEWED_RESTART = "in_step"
 CHECK = dict(
-    holder_r=(2.70, 3.00),  # the holder's spot: this far from the ring's centre (outside the arc, 2.53 m) ...
+    holder_r=(C.ARC_R + 0.20, C.ARC_R + 0.50),  # the holder's spot: this far from the ring's centre, 0.2-0.5 m behind
+    # the arc (FIBA 3x3: the check ball behind the arc at the top; low-9: 0.17-0.47 m behind its 2.53 m arc) ...
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
     holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
     guard_ahead=1.10,  # the holder's defender stands this far in front of it, towards the ring (screening step 4:
@@ -103,8 +105,10 @@ CHECK = dict(
     # it cannot be taken, and the game and shot clocks do not run (the defence sets, as at FIBA's check-ball exchange
     # with the defender; screening step 4: without it a shot at once went in 83 %, the defence only cost points; with
     # 1 s or more the defence smothered every check-ball shot, 9 points a game or fewer)
-    mates=((1.20, 2.40), (1.20, -2.40)),  # the wings, outside the arc
-    guards=((1.10, 1.00), (1.10, -1.00)),
+    mates=((3.086, 6.172), (3.086, -6.172)),  # the wings: 0.15 m behind the arc at 1.107 rad from the court's axis
+    # (low-9's spots, (1.2, +-2.4) behind its 2.53 m arc, at the same angle and distance behind the arc)
+    guards=((2.93, 2.67), (2.93, -2.67)),  # their defenders, between the ring and the wings (low-9's (1.1, +-1.0) with
+    # its floor's scale undone: x 1 / 0.375)
     jitter=0.10,
 )
 HEAD_PITCH = (
@@ -113,9 +117,39 @@ HEAD_PITCH = (
 
 # the hand (D18): the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) stands for the G1's grip.
 # Its fingers are not simulated: a hand is open or closed, and a closed hand holds the ball by a point constraint.
-HAND_BOX = (0.066, 0.034, 0.053)  # half sizes of the hand's collision box (the Dex3-1: 175 x 88 x 77 mm; massless,
+HAND_BOX = (0.066, 0.034, 0.053)  # half sizes of the hand's collision box (the Dex3-1: 175 x 88 x 77 mm; massless:
 HAND_POS = {"left": (0.107, -0.0115, 0.01), "right": (0.107, 0.0115, 0.01)}  # it only adds contact geometry where the
 PALM = {"left": (0.107, -0.045, 0.01), "right": (0.107, 0.045, 0.01)}  # library's rubber hand has none)
+# The hand's mass (D18, low-10): the library's wrist-yaw link (0.254576 kg) is Unitree's wrist-yaw link (0.08458 kg)
+# with its 0.17 kg rubber hand (g1_29dof_rev_1_0.urdf); the Dex3-1 weighs 0.71 kg (unitree.com/Dex3-1, "Weight 710g"),
+# so it adds 0.54 kg per hand (the robot: 34.42 kg). Its distribution is Unitree's g1_29dof_with_hand_rev_1_0.urdf
+# (unitree_rl_gym 276801e4, the commit of bodies/unitree_g1 S2 / S5: the palm and the 7 finger links at their zero
+# angles, 0.6966 kg there) scaled to the vendor's 0.71 kg and combined with the wrist-yaw link: the composite link
+# below (mass, centre of mass and inertia about it in the wrist-yaw link's frame; study C, scripts/handmass.py). The
+# robot library has no Dex3-1 attachment yet (bodies/ is shared code: a proposal for the maintainers), so the sport sets
+# these inertials in its scene (scene_xml) and in the toolkit's robot model (toolkit_build.py). HAND_MASS = False: the
+# library's rubber hand (low-9).
+HAND_MASS = True
+DEX3_LINK = {  # side -> (mass kg, centre of mass (m), inertia about it: ixx, iyy, izz, ixy, ixz, iyz (kg m^2))
+    "left": (0.79457647, (0.0989924, -0.00444143, -9.0483e-05),
+             (8.278831e-04, 2.229979e-03, 2.257700e-03, -2.720706e-04, 6.102795e-06, -4.086423e-07)),
+    "right": (0.79457647, (0.0989924, 0.00444143, -9.0483e-05),
+              (8.278831e-04, 2.229979e-03, 2.257700e-03, 2.720706e-04, 6.102795e-06, 4.086423e-07)),
+}
+
+
+def dex3_inertials(root, prefix=""):
+    """Both wrist-yaw links of the robot with `prefix` in an MJCF tree get the Dex3-1's composite inertial (HAND_MASS)."""
+    if not HAND_MASS:
+        return
+    bodies = {b.get("name"): b for b in root.iter("body")}
+    for side, (mass, com, I) in DEX3_LINK.items():
+        inr = bodies[f"{prefix}{side}_wrist_yaw_link"].find("inertial")
+        for k in list(inr.attrib):
+            del inr.attrib[k]
+        inr.set("pos", " ".join(f"{v:.8g}" for v in com))
+        inr.set("mass", f"{mass:.8g}")
+        inr.set("fullinertia", " ".join(f"{v:.7g}" for v in I))
 PALM_N = {"left": (0.0, -1.0, 0.0), "right": (0.0, 1.0, 0.0)}  # the palm's normal in the wrist-yaw link's frame
 HOLD_GAP = 0.005  # the held ball's surface this far from the palm
 REACH_M = C.BALL_R + 0.05  # a closed hand takes a ball whose centre is this close to its palm point ...
@@ -148,7 +182,8 @@ FALL_BODIES = (
 )
 # the check-ball holder's right arm: the forearm forward at waist height, the ball in the right palm (palm up)
 CARRY_R = (-0.6, -0.15, 0.0, 0.9, 1.48, 0.0, 0.0)
-SHOT_CONE_DEG, SHOT_MAX_D = 35.0, 5.0  # statistics: an upward release towards the ring within this cone is a shot
+SHOT_CONE_DEG = 35.0  # statistics: an upward release towards the ring within this cone is a shot ...
+SHOT_MAX_D = math.hypot(C.TOP_X, C.HALF_W) + 1.0  # ... from anywhere on the court (12.0 m to its far corners)
 GROUPS = ("legs", "waist", "arms")
 GRIP_STATES = ("open", "close")
 
@@ -246,9 +281,10 @@ def jdefault(o):
 
 
 def scene_xml(robots=ROBOTS, lod="standard") -> str:
-    """The MJCF of the court with `robots` (library G1s, prefix "<name>_"): each hand gets a massless collision box
-    and its palm site (the Dex3-1 stand-in, D18); the ball's grip constraints; the ball's explicit contact pairs. The
-    robots' contact bits are set on the compiled model (contact_bits)."""
+    """The MJCF of the court with `robots` (library G1s, prefix "<name>_"): each hand gets the Dex3-1's mass
+    (dex3_inertials), a massless collision box and its palm site (the Dex3-1 stand-in, D18); the ball's grip
+    constraints; the ball's explicit contact pairs. The robots' contact bits are set on the compiled model
+    (contact_bits)."""
     if len(robots) > 6:
         raise ValueError("at most 6 robots (contact bits)")
     root = ET.fromstring(
@@ -257,13 +293,14 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
         "<default/><asset/><worldbody/></mujoco>"
     )
     wb = root.find("worldbody")
-    ET.SubElement(wb, "light", pos="1.5 0 6", dir="0 0 -1", diffuse="0.5 0.5 0.5", castshadow="false")
+    ET.SubElement(wb, "light", pos=f"{(C.BASE_X + C.TOP_X) / 2:.3f} 0 10", dir="0 0 -1", diffuse="0.5 0.5 0.5",
+                  castshadow="false")
     ET.SubElement(
         wb,
         "geom",
         name="floor",
         type="plane",
-        size="8 8 1",
+        size=f"{C.FLOOR_HALF:g} {C.FLOOR_HALF:g} 1",
         contype=str(C.FLOOR_BIT),
         conaffinity=str(C.ROBOT_MASK),
         condim="3",
@@ -277,6 +314,7 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
                 self_collision=False)  # the pairs below, once the hands' boxes are on
     bodies = {b.get("name"): b for b in wb.iter("body")}
     for r in robots:
+        dex3_inertials(root, f"{r}_")
         for side in ("left", "right"):
             wy = bodies[f"{r}_{side}_wrist_yaw_link"]
             ET.SubElement(
@@ -498,9 +536,9 @@ class World:
 
     def _check_ball(self, team, why):
         """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
-        a seeded spot just outside the arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35
-        rad), its mates on the wings outside the arc; the defence in front (its robot 1 1.1 m in front of the
-        holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
+        a seeded spot just behind the arc (CHECK holder_r: 6.95-7.25 m from the ring, within 0.6 rad of the top, facing
+        the ring +- 0.35 rad), its mates on the wings behind the arc; the defence in front (its robot 1 1.1 m in front
+        of the holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]
         o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]

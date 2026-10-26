@@ -10,14 +10,15 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "2.0.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "2.1.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
                                              # 2.0.0 (low-9): open robot control: the joints action (every joint, legs included, OpenArbiter), FALCON the robot library's (legs only, optional; its code and weights from bodies/), the robot library's code in the seat, the practice simulator rebuilt on it, g1_spec.json with open_control; the sport's own FALCON port removed
+                                             # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again
 sport = "basketball3x3"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max, else the platform's) and feed-forward torques allowed; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
+configuration = "unitree_g1@g1-4 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max, else the platform's) and feed-forward torques allowed; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service; the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
 definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3); open robot control (2026-10-18)"
 optional = true                              # every tool but the joint interface is optional
 
@@ -40,7 +41,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "ee0d7ce7a7bfdf3c83d4ee2dbbd290bb0ba98bb777a453f2f6b13567d48023c0"
+sha256 = "a020394774e7dc49e25b685fea6dd53f23c1ee26d516c6827514bd2511e50825"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -66,7 +67,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "37e25babdcd61d97b5e28db0992d9656f106f3c179fca10b9a46b14c7c937223"
+sha256 = "1cf00444d05a5b913d6883e2f43f50047ee999ad5207721e7c33d5688311eae2"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, open_control (OpenArbiter.spec(): the PD law, the platform's gains, the caps, the walker; gains mode, feed-forward, walker), the walker's gains and command limits, the handover's stand gains, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]

@@ -817,8 +817,8 @@ class Basketball3x3:
                 arc_side_y_m=C.ARC_SIDE_Y,
                 free_throw_x_m=round(C.FT_X, 4),
                 lane_half_width_m=C.LANE_HALF,
-                scale_floor=C.COURT_SCALE,
-                scale_hoop=C.SCALE,
+                no_charge_radius_m=C.NOCHARGE_R,
+                size="FIBA 3x3: the official half court, 15 x 11 m",
             ),
             "hoop": dict(
                 ring_centre_xy_m=[0.0, 0.0],
@@ -826,7 +826,8 @@ class Basketball3x3:
                 ring_inner_radius_m=C.RIM_R,
                 backboard_front_x_m=round(C.BOARD_X, 4),
                 backboard_size_m=[2 * C.BOARD_HALF[0], 2 * C.BOARD_HALF[1]],
-                backboard_lower_edge_m=C.BOARD_Z0,
+                backboard_lower_edge_m=round(C.BOARD_Z0, 4),
+                net_length_m=C.NET_DEPTH,
             ),
             "ball": dict(
                 radius_m=C.BALL_R,

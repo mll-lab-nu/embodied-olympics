@@ -1113,6 +1113,11 @@
   "world_step_s": 0.02
  },
  "hand": {
+  "mass": {
+   "hand_kg": 0.71,
+   "wrist_yaw_link_kg": 0.79457647,
+   "law": "the Dex3-1's 0.71 kg (unitree.com/Dex3-1) in each wrist-yaw link, distributed as Unitree's g1_29dof_with_hand_rev_1_0.urdf (the robot model's inertials: g1_robot_only.xml); the library's rubber hand (0.17 kg) replaced"
+  },
   "reach_m": 0.1205,
   "catch_relative_speed_max": 4.0,
   "slip_force_n": 30.0,

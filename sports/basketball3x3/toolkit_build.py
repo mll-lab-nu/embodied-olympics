@@ -2,8 +2,9 @@
 checks that the committed files are what this writes):
 
   seat/g1_robot_only.xml   the match's robot alone: the library's Unitree G1 (bodies/unitree_g1 model.xml through
-                           body.robot_only_xml, floating base, no world) with the hands of this sport (the Dex3-1
-                           stand-in's collision box and palm site, world.HAND_* / PALM*) and the match's self-collision
+                           body.robot_only_xml, floating base, no world) with the hands of this sport (the Dex3-1's
+                           mass in the wrist-yaw links, world.DEX3_LINK; the Dex3-1 stand-in's collision box and palm
+                           site, world.HAND_* / PALM*) and the match's self-collision
                            pairs (world.self_collision_plan: the hands' boxes included), without the visual meshes;
                            every joint, inertia, armature, friction and collision geom of the match's robot
   seat/meshes/             the collision meshes it uses (the library's standard level of detail, unchanged)
@@ -53,7 +54,8 @@ def robot_only_xml() -> tuple[str, list[Path]]:
             header=(
                 " The Unitree G1 of RoboOlympics basketball3x3 (low level) alone: the robot library's model "
                 "(bodies/unitree_g1/model.xml, from MuJoCo Menagerie unitree_g1, BSD-3-Clause) with this sport's hands "
-                "(a massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18) and the "
+                "(the Dex3-1's 0.71 kg in each wrist-yaw link, from Unitree's g1_29dof_with_hand_rev_1_0.urdf; a "
+                "massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18) and the "
                 "match's self-collision pairs, without the visual meshes (the collision meshes: meshes/). Floating "
                 "base; no world. Built by sports/basketball3x3/toolkit_build.py. "
             ),
@@ -75,6 +77,7 @@ def robot_only_xml() -> tuple[str, list[Path]]:
     for mesh in list(asset.findall("mesh")):
         if mesh.get("name") not in used:
             asset.remove(mesh)
+    W.dex3_inertials(root, "")
     bodies = {b.get("name"): b for b in root.iter("body")}
     for side in ("left", "right"):
         wy = bodies[f"{side}_wrist_yaw_link"]
@@ -172,6 +175,13 @@ def spec() -> dict:
             "world_step_s": W.CONTROL_DT,
         },
         "hand": {
+            "mass": {
+                "hand_kg": 0.71,
+                "wrist_yaw_link_kg": W.DEX3_LINK["right"][0] if W.HAND_MASS else None,
+                "law": "the Dex3-1's 0.71 kg (unitree.com/Dex3-1) in each wrist-yaw link, distributed as Unitree's "
+                "g1_29dof_with_hand_rev_1_0.urdf (the robot model's inertials: g1_robot_only.xml); the library's "
+                "rubber hand (0.17 kg) replaced",
+            },
             "reach_m": W.REACH_M,
             "catch_relative_speed_max": W.CATCH_VREL,
             "slip_force_n": W.GRIP_SLIP_N,

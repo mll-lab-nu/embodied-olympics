@@ -159,7 +159,7 @@
                         <joint name="left_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
                         <geom class="g1_collision" mesh="g1_left_wrist_pitch_link" name="left_wrist_pitch_link_sc0" />
                         <body name="left_wrist_yaw_link" pos="0.046 0 0">
-                          <inertial pos="0.0708244 0.000191745 0.00161742" quat="0.510571 0.526295 0.468078 0.493188" mass="0.254576" diaginertia="0.000646113 0.000559993 0.000147566" />
+                          <inertial pos="0.0989924 -0.00444143 -9.0483e-05" mass="0.79457647" fullinertia="0.0008278831 0.002229979 0.0022577 -0.0002720706 6.102795e-06 -4.086423e-07" />
                           <joint name="left_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
                           <geom class="g1_collision" mesh="g1_left_wrist_yaw_link" name="left_wrist_yaw_link_sc0" />
                           <body name="left_mount" pos="0.08 0.0030 0" quat="0.7071068 0 0.7071068 0" />
@@ -197,7 +197,7 @@
                         <joint name="right_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
                         <geom class="g1_collision" mesh="g1_right_wrist_pitch_link" name="right_wrist_pitch_link_sc0" />
                         <body name="right_wrist_yaw_link" pos="0.046 0 0">
-                          <inertial pos="0.0708244 -0.000191745 0.00161742" quat="0.493188 0.468078 0.526295 0.510571" mass="0.254576" diaginertia="0.000646113 0.000559993 0.000147566" />
+                          <inertial pos="0.0989924 0.00444143 -9.0483e-05" mass="0.79457647" fullinertia="0.0008278831 0.002229979 0.0022577 0.0002720706 6.102795e-06 4.086423e-07" />
                           <joint name="right_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
                           <geom class="g1_collision" mesh="g1_right_wrist_yaw_link" name="right_wrist_yaw_link_sc0" />
                           <body name="right_mount" pos="0.08 -0.0030 0" quat="0.7071068 0 0.7071068 0" />
