@@ -667,7 +667,7 @@ STRICT = {"dphi_deg": 0.5, "dV_rel": 0.05, "ab": 0.15}   # a stroke lands: conta
 
 def draws(n, seed, caps, quota=None):
     """Shots drawn as the matches draw them: the cue ball and the direction uniform, 15 scattered balls, a bridge
-    that feasible() accepts (the rest first; their reaches barely overlap: the hand first moves one shot in 60), V
+    that feasible() accepts (the matches' order: the cloth, the hand, the rest), V
     uniform in [0.5, the shot's cap: caps[posture plan would choose], or less if skill.max_speed is (a short
     backswing)], spins uniform in [-0.4, 0.4]. quota: at most this many per posture (draws past it are skipped)."""
     rng = np.random.default_rng([seed, 1])
@@ -676,7 +676,7 @@ def draws(n, seed, caps, quota=None):
         cue = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
         phi = float(rng.uniform(0.0, 360.0))
         pos = dict(scatter(rng, 15, cue), cue=cue)
-        br = next((b for b in ("rest", "hand") if SK.feasible(pos, phi, b)), None)
+        br = next((b for b in ("cloth", "hand", "rest") if SK.feasible(pos, phi, b)), None)
         if br is None:
             continue
         post = SK.posture(br, SK.candidates(pos, phi, br, first=True)[0])
@@ -747,7 +747,7 @@ def phase1_main():
 
 # ---------------------------------------------------------------- round Y: the closed-loop stroke under STRICT
 OUT_Y = ROOT / "docs" / "screening" / "billiards_g1" / "roundY"
-CAPS_Y = {"rest": 1.3, "hand": 1.65}              # m/s: the speed caps measured under STRICT (round 3's: 2.33, 2.75;
+CAPS_Y = {"rest": 1.3, "hand": 1.65, "cloth": 2.0}   # m/s: the speed caps measured under STRICT (round 3's: 2.33, 2.75;
                                                   # the hand's: what the break's backswing allows, skill.run_cap)
 
 
@@ -771,15 +771,41 @@ def calibrate_y(n_per=20, seed=5, log=print, caps=CAPS_Y):
     k1 V + k2 V^2 (least squares through 0) tabulated, the offset of b as c0 + c1 V (robust_line: the tip rises
     with the stroke's speed) and of phi (deg) as a constant (robust_mean: its slope on 20 shots is noise), as
     skill.aim_bias reads them; v_max = caps (the draws' speeds reach them)."""
-    real, vmax = SK.calibration, dict(SK.V_MAX)
-    SK.calibration = lambda: {}
-    SK.V_MAX.update(caps)
-    try:
-        rows = [shoot(d, log) for d in draws(2 * n_per, seed, caps, quota=n_per)]
-    finally:
-        SK.calibration = real
+    ds = calibration_draws(n_per, seed, caps)
+    with uncalibrated(caps):
+        rows = [shoot(d, log) for d in ds]
+    cal = fit_calibration(rows, caps, seed)
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    SK.V_MAX.clear()
+    SK.V_MAX.update({k: v["v_max"] for k, v in cal.items()})
+    return {"cal": cal, "shots": rows}
+
+
+def calibration_draws(n_per, seed, caps):
+    """calibrate_y's draws, to be shot uncalibrated: shoot() each inside uncalibrated(caps)."""
+    with uncalibrated(caps):
+        return draws(len(caps) * n_per, seed, caps, quota=n_per)
+
+
+class uncalibrated:
+    """A context: skill plans with no calibration (V as commanded, b as aimed) and the caps as V_MAX."""
+
+    def __init__(self, caps):
+        self.caps = caps
+
+    def __enter__(self):
+        self.real, self.vmax = SK.calibration, dict(SK.V_MAX)
+        SK.calibration = lambda: {}
+        SK.V_MAX.update(self.caps)
+
+    def __exit__(self, *exc):
+        SK.calibration = self.real
         SK.V_MAX.clear()
-        SK.V_MAX.update(vmax)
+        SK.V_MAX.update(self.vmax)
+
+
+def fit_calibration(rows, caps, seed) -> dict:
+    """calibrate_y's fit of its shots: per posture the speed table, the b and phi offsets, v_max = caps."""
     cal = {}
     for post, cap in caps.items():
         hit = [r for r in rows if r["posture"] == post and r.get("contact")]
@@ -790,10 +816,7 @@ def calibrate_y(n_per=20, seed=5, log=print, caps=CAPS_Y):
                      "v_max": cap, "b_bias": robust_line(V, np.array([r["db"] for r in hit])),
                      "phi_bias": [robust_mean(np.array([r["dphi_deg"] for r in hit])), 0.0], "n": len(hit),
                      "seed": seed}
-    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
-    SK.V_MAX.clear()
-    SK.V_MAX.update({k: v["v_max"] for k, v in cal.items()})
-    return {"cal": cal, "shots": rows}
+    return cal
 
 
 def posture_stats(rows):
@@ -953,7 +976,7 @@ def cap_draws(bridge, V, n=CAP_N, seed=21):
     return out, round(100.0 * len(out) / max(feas, 1), 1)
 
 
-BRIDGE_CODE = {"rest": 0, "hand": 1}
+BRIDGE_CODE = {"rest": 0, "hand": 1, "cloth": 2}
 
 
 def why_not(r):
@@ -990,7 +1013,7 @@ def caps_main(log=lambda m: print(m, flush=True)):
         log("(1) landing at the typical rest values (caps as in round Y)")
         res["landing"] = {sd: posture_stats([shoot(d, log) for d in draws(60, sd, CAPS_Y)]) for sd in (2, 6, 7)}
         save()
-    top = {p: CAP_SPEEDS[-1] for p in ("rest", "hand")}
+    top = {p: CAP_SPEEDS[-1] for p in ("rest", "hand", "cloth")}
     if "calibration" not in res:
         log("(2) calibration up to 2.75 m/s (seed 5)")
         res["calibration"] = calibrate_y(n_per=25, seed=5, log=log, caps=top)["cal"]
@@ -998,7 +1021,7 @@ def caps_main(log=lambda m: print(m, flush=True)):
     log("(3) landing per speed")
     SK.V_MAX.update(top)
     res.setdefault("sweep", {})
-    for br in ("rest", "hand"):
+    for br in ("rest", "hand", "cloth"):
         res["sweep"].setdefault(br, [])
         for V in CAP_SPEEDS:
             if any(st["V"] == V for st in res["sweep"][br]):
@@ -1053,6 +1076,11 @@ def break_c(caps, log):
                      for y in np.arange(0.15, ST.L / 4 + 1e-9, 0.025)), key=lambda t: t[1])
     if best_rest[1] > v_hand:
         tries.append(("rest", float(best_rest[0]), float(best_rest[1])))
+    if "cloth" in caps:                              # a player's break: the closed bridge on the cloth, from the
+        best = max(((y, min(caps["cloth"], SK.max_speed({"cue": (ST.W / 2, y)}, 90.0, "cloth")))   # kitchen
+                    for y in np.arange(0.3, ST.L / 4 + 1e-9, 0.025)), key=lambda t: t[1])
+        if best[1] > max(v for _, _, v in tries):
+            tries.append(("cloth", float(best[0]), float(best[1])))
     for br, y, V in tries:
         cue = (ST.W / 2, y)
         phi = math.degrees(math.atan2(apex[1] - y, apex[0] - cue[0]))

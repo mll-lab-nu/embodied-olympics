@@ -2244,16 +2244,17 @@ def ball_rule_blocks(pos: dict, phi: float, bridge: str) -> bool:
     return False
 
 
-def build_reach_table(n_check: int = 1000, seed: int = 11, log=print) -> dict:
+def build_reach_table(n_check: int = 1000, seed: int = 11, log=print, grid=None) -> dict:
     """feasible() on the empty table at every cell centre and direction per bridge, and how well the table (the
     nearest cell and direction) with the ball rule agrees with feasible() on n_check random shots (the cue ball and
     phi uniform; empty, and among 15 scattered balls); stored in TABLE_FILE. Rebuild it when the reach model
-    changes."""
+    changes. grid: the bridges' feasible() grids already computed (reach_rows' rows stacked)."""
     xs, ys = _table_xy()
     dirs = np.arange(0.0, 360.0, TABLE_DIR)
-    grid = {}
+    grid = dict(grid or {})
     for br in BRIDGES:
-        grid[br] = np.array([[[feasible({"cue": (x, y)}, ph, br) for ph in dirs] for y in ys] for x in xs])
+        if br not in grid:
+            grid[br] = reach_rows(br, range(len(xs)))
         log(f"  {br}: {grid[br].mean() * 100:.1f} % of cells x directions feasible")
     rng = np.random.default_rng(seed)
     agree = {f"{br}_{k}": 0 for br in BRIDGES for k in ("empty", "balls")}
@@ -2277,6 +2278,13 @@ def build_reach_table(n_check: int = 1000, seed: int = 11, log=print) -> dict:
                         agree=json.dumps(pct), n_check=n_check)
     reach_table.cache_clear()
     return pct
+
+
+def reach_rows(bridge: str, rows) -> np.ndarray:
+    """feasible() on the empty table for bridge at the cells of the given x rows, every direction (bool [x, y, dir])."""
+    xs, ys = _table_xy()
+    dirs = np.arange(0.0, 360.0, TABLE_DIR)
+    return np.array([[[feasible({"cue": (xs[i], y)}, ph, bridge) for ph in dirs] for y in ys] for i in rows])
 
 
 @functools.lru_cache(maxsize=1)
