@@ -83,7 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-4"             # -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-5"             # -5: stance a: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -150,7 +150,7 @@ _VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PN
 
 
 def reachable(cue, phi: float, balls: dict) -> bool:
-    """skill.reachable: a stroke either bridge plays (the platform's skill, private: imported only here)."""
+    """skill.reachable: a stroke some bridge plays (the platform's skill, private: imported only here)."""
     import skill
     return skill.reachable(cue, phi, balls)
 
@@ -335,8 +335,8 @@ class BilliardsMatch(MatchBase):
     def execute(self, p: int, pos: dict, dec: dict) -> dict:
         """eightball.Game.execute: the robot's stroke in MuJoCo (stage.run) -> the cue at contact. Low level: the
         player's stance and joint targets with its plan updates (run_stroke); high level and the scripted opponent: the
-        platform's skill (the opponent takes the hand bridge where it reaches, else the rest; a stroke neither can
-        play fouls on the shot clock)."""
+        platform's skill (the opponent takes the first bridge that reaches, in skill.BRIDGES' order: the cloth, the
+        hand, the rest; a stroke none can play fouls on the shot clock)."""
         if dec["type"] == "stroke":
             bridge, plan = dec["bridge"], dec["plan"]
             st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
@@ -953,6 +953,10 @@ def robot_spec() -> dict:
                             "head on the cloth behind the cue ball",
                     "hand": "a V-guide on the rail top held by the left wrist's cradle, a bar closed over the cue like "
                             "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot",
+                    "cloth": "the same V-guide on a taller block on the cloth (a player's closed bridge, the cue ~5 cm "
+                             "up): for a cue ball 0.35-0.55 m from the cushion behind the shot; the robot stands as a "
+                             "player does (the left foot 22 cm ahead of the right, the trunk leaning, the grip under "
+                             "the elbow) and strokes by its right elbow alone",
                     "speed_note": "a stroke's speed is at most its bridge's cap and lower when the cue ball is near the "
                                   "cushion behind the shot (a short backswing); a faster request is refused",
                     "speed_cap_m_s": dict(FACTS["speed_cap_m_s"]),

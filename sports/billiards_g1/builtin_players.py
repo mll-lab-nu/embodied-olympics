@@ -95,7 +95,7 @@ def bridge_for(cue, phi: float, balls: dict) -> str | None:
     c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
     local = [((q[0] - cue[0]) * c + (q[1] - cue[1]) * s, -(q[0] - cue[0]) * s + (q[1] - cue[1]) * c)
              for q in balls.values()]
-    for br in ("hand", "rest"):
+    for br in ("cloth", "hand", "rest"):
         if r["feasible"][br][i][j][d] != "1":
             continue
         if any(x0 <= x <= x1 and y0 <= y <= y1 for _p, x0, x1, y0, y1 in r["ball_boxes"][br] for x, y in local):

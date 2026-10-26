@@ -45,8 +45,9 @@ FIELDS = {                                       # the high level's act schema (
              "doc": "every shot after the break (not the break): BALL:POCKET (a ball you may hit first, a pocket of "
                     f"{list(E8.POCKET_IDS)}), e.g. 3:rc or 8:lt; or safety"},
     "bridge": {"type": "enum", "values": list(BRIDGES), "default": "hand",
-               "doc": "the bridge that guides the cue: hand (the robot's left hand) or rest (a mechanical bridge, WPA "
-                      "1.4(c)); /spec robot.bridges says where each reaches"},
+               "doc": "the bridge that guides the cue: cloth (the robot's left hand on the cloth, a player's stance), "
+                      "hand (the left hand on the rail top) or rest (a mechanical bridge, WPA 1.4(c)); /spec "
+                      "robot.bridges says where each reaches"},
 }
 ORDER = ("aim_deg", "speed", "spin_x", "spin_y", "bridge", "cue_x", "cue_y", "call")   # the call's arguments
 

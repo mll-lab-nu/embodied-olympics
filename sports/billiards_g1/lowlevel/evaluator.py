@@ -223,7 +223,8 @@ def scatter(rng, n: int, avoid) -> dict:
 
 def draw(rng):
     """A shot drawn as the matches draw them (as screen/measure_stroke.py draws): the cue ball and the direction
-    uniform, 15 scattered balls, the first bridge that reaches it (the rest, then the hand), the speed uniform up to
+    uniform, 15 scattered balls, the first bridge that reaches it (the cloth, the rest, then the hand), the speed
+    uniform up to
     the shot's cap (skill.max_speed), spins uniform within SPIN_DRAW; None if no bridge reaches it or the tip's offset
     is a miscue. Rounded as a request is sent."""
     cue = (round(float(rng.uniform(ST.R, ST.W - ST.R)), 5), round(float(rng.uniform(ST.R, ST.L - ST.R)), 5))
@@ -233,7 +234,7 @@ def draw(rng):
     u, a, b = float(rng.uniform()), *(round(float(v), 4) for v in rng.uniform(-SPIN_DRAW, SPIN_DRAW, 2))
     if math.hypot(a, b) > E8.SPIN_MAX:                 # a miscue: the shot's parse refuses it
         return None
-    br = next((x for x in ("rest", "hand") if SK.feasible(pos, phi, x)), None)
+    br = next((x for x in ("cloth", "rest", "hand") if SK.feasible(pos, phi, x)), None)
     cap = SK.max_speed(pos, phi, br) if br is not None else 0.0
     if cap < 0.5:
         return None

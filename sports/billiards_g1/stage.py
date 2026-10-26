@@ -9,8 +9,9 @@ cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then
 pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [0, W], y in [0, L]); stance: (x, y,
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
 it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the cue once
-the cue lies in it: LOOP_GAP above it) or "rest" (a mechanical bridge held at its butt end; its head stands on the
-cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
+the cue lies in it: LOOP_GAP above it; on the rail top), "cloth" (the same block on a taller base, standing on the
+cloth: a player's closed bridge; the robot stands as a player does, CARRY_LEGS) or "rest" (a mechanical bridge held at
+its butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
 hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's choice per stroke: the weld's pose is
 set before the run, CARRY is settled once per grip); rows: full-body joint targets (29 joints, the arbiter's order:
 legs, waist, arms), one per 10 ms control step from the first step (the first continues CARRY's target); kp, kd:
@@ -145,7 +146,7 @@ def cue_inertia(ext_m: float = 0.0) -> tuple[float, float, float, float]:
 
 # The grip: where on the cue the right hand holds it (the weld's point, m behind the dome centre) and how the cue
 # lies in the hand (right_wrist_yaw_link's frame: x along the hand). Set per bridge (why: skill.py's docstring).
-GRIP = {"hand": 0.75, "rest": 1.15}
+GRIP = {"hand": 0.75, "cloth": 0.9, "rest": 1.15}
 PALM = (0.07, 0.0, 0.0)                          # the grip point in the hand frame: in the rubber hand's fist, clear of
                                                  # the wrist's collision shell (it ends at x = 0.042)
 CUE_IN_HAND = (0.0, 1.0, 0.0)                    # the cue's axis (to the tip) in the hand frame: across the palm
@@ -213,8 +214,16 @@ def cue_xml(ext_m: float = 0.0) -> tuple[str, str]:
 V_APEX = R_TIP * math.sqrt(2.0)
 V_WALL = 0.012                                   # half the wall's height along its slope
 V_T = 0.002                                      # half its thickness
-BRIDGE_M = {"hand": 0.05, "rest": 0.25}          # kg (the V block; the rest: listings give 195 g for a retractable
-                                                 # rest with a brass head, 259 g for a 55.5 in telescoping one)
+BRIDGES = ("cloth", "hand", "rest")              # (the scripted players' order: a player's stance first)
+HANDS = ("hand", "cloth")                        # the bridges of the left hand's V block
+BASE_DROP = {"hand": 0.0, "cloth": 0.026}        # m: the V block's base this much deeper (its top where it is): on the
+                                                 # cloth a player's closed bridge holds the cue ~5.3 cm up (the cue at
+                                                 # ~4.5 deg: the rail's 2.7 cm block put it below the ball's centre; at
+                                                 # 4.5 cm the cue's thick part crossed the head rail 1 mm clear with
+                                                 # the cue ball 0.35 m out)
+BRIDGE_M = {"hand": 0.05, "cloth": 0.05, "rest": 0.25}   # kg (the V block; the rest: listings give 195 g for a
+                                                         # retractable rest with a brass head, 259 g for a 55.5 in
+                                                         # telescoping one)
 REST_HEAD_M = 0.05                               # kg of it in the zinc-alloy or brass head (the rest along the shaft)
 REST_HEAD_MU = 0.35                              # the head's sliding friction on the cloth: no measured value exists;
                                                  # the middle of the plausible 0.2-0.5 (a ball slides on cloth at 0.2).
@@ -259,10 +268,11 @@ def _v_walls(half_len: float, wall: float = V_WALL) -> str:
 def bridge_xml(bridge: str) -> str:
     """The bridge's inner body XML in its frame: its inertia and geoms."""
     m = BRIDGE_M[bridge]
-    if bridge == "hand":
-        base_z = HAND_BASE_Z
+    if bridge in HANDS:
+        base_z, drop = HAND_BASE_Z, BASE_DROP[bridge]
         geoms = f"""{_v_walls(0.012)}
-      <geom name="bridge_base" type="box" pos="0 0 {base_z:.6g}" size="0.012 0.016 0.006" material="bridge"
+      <geom name="bridge_base" type="box" pos="0 0 {base_z - drop / 2:.6g}" size="0.012 0.016 {0.006 + drop / 2:.6g}"
+            material="bridge"
             contype="1" conaffinity="0" mass="0"/>
       <geom name="bridge_loop" type="capsule" pos="0 0 {base_z:.6g}" quat="{ROT_X90}" size="{LOOP_R} {LOOP_HALF:.6g}"
             material="bridge" contype="1" conaffinity="0" mass="0"/>"""
@@ -297,12 +307,13 @@ def bridge_xml(bridge: str) -> str:
 # The bridge in the left hand (left_wrist_yaw_link's frame): pos and quat of the bridge's frame.
 BRIDGE_HOLD = {"hand": ((0.12, 0.0, -0.045), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),   # the V under the fingertips
                "rest": ((0.075, 0.0, 0.0), None, None)}
+BRIDGE_HOLD["cloth"] = BRIDGE_HOLD["hand"]
 
 
 def bridge_hold(bridge: str) -> tuple[np.ndarray, np.ndarray]:
     """(pos, quat) of the bridge's frame in the left hand's frame."""
     p, x_axis, z_axis = BRIDGE_HOLD[bridge]
-    if bridge == "hand":
+    if bridge in HANDS:
         Rb = np.column_stack([x_axis, np.cross(z_axis, x_axis), z_axis])
         return np.asarray(p, float), _quat(Rb)
     # the rest: its butt in the palm, the shaft across the hand (as the cue in the right hand)
@@ -445,7 +456,7 @@ def cradle_xml(bridge: str) -> str:
     vis = TOOL_VIS
     out = [f'<geom name="cradle_disk" type="cylinder" fromto="{_fmt(flange)} {_fmt(flange + 0.012 * axis)}" '
            f'size="0.03" {vis}/>']
-    if bridge == "hand":
+    if bridge in HANDS:
         end = np.array([0.0, V_WALL * 2 * math.sqrt(0.5) + V_T, -0.004])
     else:
         d = np.asarray(REST_DIR)
@@ -477,13 +488,20 @@ _RIGHT = (0.0, -0.2, -2.3, 0.0, 1.438, 0.0099, -0.1488)
 CARRY_ARMS = {"hand": ((-1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0), _RIGHT),   # the hand's V held up in front (above the rail
                                                                      # top: the way to the rail never cuts the table)
               "rest": ((0.0, 0.2, 2.3002, 0.0706, 1.6894, 0.0004, -0.0621), _RIGHT)}
+CARRY_ARMS["cloth"] = CARRY_ARMS["hand"]
+# A player's feet (the closed bridge on the cloth): the left foot 22 cm ahead of the right and both 5 cm further out,
+# soles flat, the pelvis upright over their midpoint, the knees bent (0.37 and 0.54 rad: a straight knee is at its
+# range's end, where the legs' IK along the way to the address jumps; IK from CARRY's legs; settled, it stands), so the
+# teleport puts the robot down in the stance it strokes from (the feet do not step).
+CARRY_LEGS = {"cloth": (-0.4178, 0.0548, -0.0357, 0.3724, 0.046, -0.065, -0.1412, -0.0943, 0.0321, 0.5422, -0.4012,
+                        0.0998)}
 SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
 
 
 def carry(bridge: str) -> np.ndarray:
     """The CARRY joint targets (29, the arbiter's order)."""
     left, right = CARRY_ARMS[bridge]
-    return np.array(_LEGS + (0.0, 0.0, 0.0) + left + right, float)
+    return np.array(CARRY_LEGS.get(bridge, _LEGS) + (0.0, 0.0, 0.0) + left + right, float)
 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
@@ -548,7 +566,7 @@ class World:
         self.torso = m.body("torso_link").id
         self.borne = np.zeros(int(round(FALL_S / DT)))     # the last FALL_S of weight borne, one row per physics step
         self.f6 = np.zeros(6)
-        self.loop = m.geom("bridge_loop").id if bridge == "hand" else None    # the closed bridge's finger
+        self.loop = m.geom("bridge_loop").id if bridge in HANDS else None    # the closed bridge's finger
         self.bridge_id = m.body("bridge").id
         self.carry = carry(bridge)
         self.grip, self._ready = None, {}
@@ -816,8 +834,8 @@ class World:
 
 @functools.lru_cache(maxsize=6)
 def world(bridge: str, ext_m: float = 0.0) -> World:
-    if bridge not in ("hand", "rest"):
-        raise ValueError(f"bridge must be 'hand' or 'rest' (got {bridge!r})")
+    if bridge not in BRIDGES:
+        raise ValueError(f"bridge must be one of {BRIDGES} (got {bridge!r})")
     if not any(abs(ext_m - e) < 1e-9 for e in EXTENDERS):
         raise ValueError(f"extender must be one of {EXTENDERS} m (got {ext_m!r})")
     return World(bridge, ext_m)
@@ -840,8 +858,8 @@ def check_plan(bridge: str, stance, rows, qd=None, kp=None, kd=None, tau=None, g
     """Why the arbiter would refuse these rows run from CARRY at stance, or why the robot may not stand there (None:
     neither): their shapes, the joint ranges, the joints' speed limits row to row and from CARRY's target to the first
     row, the feed-forward speeds and torques within the limits, the gains within body.toml [lowlevel]'s caps."""
-    if bridge not in ("hand", "rest"):
-        return f"bridge must be 'hand' or 'rest' (got {bridge!r})"
+    if bridge not in BRIDGES:
+        return f"bridge must be one of {BRIDGES} (got {bridge!r})"
     W = world(bridge, ext_m)
     A = W.arb
     rows = np.asarray(rows, float)
