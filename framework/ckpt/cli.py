@@ -97,18 +97,20 @@ def cmd_replay(a) -> int:
         print(json.dumps(res["seats"][a.seat], indent=1))
         r = res["seats"][a.seat]
         return 0 if r.get("playable") == "yes" or (r.get("fallback") or {}).get("playable") == "yes" else 1
+    drop = tuple(a.drop or ())
     if a.playable:
         row = replay.playable(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
                               seed=int(a.seeds.split(",")[0]) if a.seeds else None, acts=a.acts,
-                              match_s=a.match_s, log=log, **kw)
+                              match_s=a.match_s, log=log, state=a.state or "restore", drop=drop, **kw)
         print(json.dumps(row, indent=1))
         return 0 if row["playable"] == "yes" else 1
     if not a.seeds:
         raise SystemExit("eo replay-controller: give --seeds (held-out seeds; never the hidden official ones)")
     res = replay.run_matches(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
                              seeds=[int(x) for x in a.seeds.split(",") if x], parallel=a.parallel, out=a.out,
-                             log=log, **kw)
-    print(json.dumps({"pooled": res["pooled"], "snapshot": res["snapshot"], "launch": res["launch"]}, indent=1))
+                             log=log, state=a.state or "fresh", drop=drop, **kw)
+    print(json.dumps({"pooled": res["pooled"], "snapshot": res["snapshot"], "launch": res["launch"],
+                      "state": res["state"], "state_files": len(res["state_files"])}, indent=1))
     return 0
 
 
@@ -180,6 +182,12 @@ def register(sub) -> None:
                    "deploy's program); controllers/postmatch.json")
     p.add_argument("--acts", type=int, default=20)
     p.add_argument("--match-s", type=float, default=300)
+    p.add_argument("--state", default=None, choices=("fresh", "restore"), help="the program's own runtime state "
+                   "(files it wrote while it ran: a learned map, a pickled state, logs; framework/ckpt/replay.py "
+                   "state_files): fresh leaves it out, restore puts it back. Default fresh for the re-test on --seeds, "
+                   "restore for --playable; recorded in launch.json and metrics.json / playable.json")
+    p.add_argument("--drop", action="append", default=None, metavar="GLOB", help="also treat seat paths matching "
+                   "GLOB as runtime state (repeatable; e.g. '*/course_map.json')")
     p.set_defaults(f=cmd_replay)
     p = sub.add_parser("post-match", help="the deferred post-match checks: every Run under the paths whose "
                        "controllers/postmatch.json has an unchecked seat (post_match_check = record)")
