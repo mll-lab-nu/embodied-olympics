@@ -285,6 +285,34 @@ camera_seeds = 8
 [golden]
 episodes = "golden"
 
+[devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
+opponents = ["none", "npc", "self"]   # none: the other robot stands (the walker holds it at its spot); npc: the practice partner ([devworld.npc]); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none", "npc"], duel = ["none", "npc", "self"] }
+max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
+formats = ["match", "duel"]
+levels = ["low"]
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never serves (its serves run into undue delay: it loses the game after three); opponent npc: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot from its own observation (its state and the two cameras' images) through the same joint interface and act timing: a game to 5 under the duel's rules (both robots serve; /new first: you | opponent); self (format duel): both robots yours."
+
+[devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
+name = "npc"                          # its practice opponent name (/new {opponent: npc})
+official = false                      # none of the official opponent's levels and not the reference player; framework/task/practice.py refuses an NPC that is official, holds an official file or imports one
+dir = "npc"                           # sports/tennis_g1/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
+level = "low"                         # its action level: the joint layer (joints / walk / toss), as every tennis_g1 seat
+every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect D steps later ([timing] reaction_delay_steps)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
+strength = "against the official levels L1-L3: TODO (they are not on this branch; the owner re-measures after the merge). Against the trained controllers (trained/: C1 the easy partner, C3 the best; S1C2 serves), in-process practice worlds of this sport (core/practice.py, the partner through core/npc.py Local on robot B with its camera view and act timing; robot A the controller on the true ball at D = 1), 4 whole games each (seeds 11-14 / 21-24, first server alternating), the partner at commit 13dc93b19: vs C1 0/4 games, points 6/26 (95 % CI 11-42 %), its serves good 12/12 (76-100 %), its returns of C1's serves 0/14 (0-22 %) and of C1's rally balls 0/6 (0-39 %); vs C3 0/4 games, points 0/20 (0-16 %), serves 10/10 (72-100 %), returns of serve 0/10 and of rally balls 0/10 (0-28 % each). BELOW a moderate level: it serves reliably (both halves into the middle of the service court) and returns 4-5 of 6 balls that pass its contact zone, but its walker (FALCON: about 0.4 m/s sideways, 0.5 forward) does not reach the controllers' wide serves or short returns. Reproduce: eo/tennis_npc/harness/strength_seq.sh then table.py (the development harness, outside the repository, as tests/b9.py's runs). Tuning: npc/partner.json"
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice (as tabletennis / soccer_ssl): the import boundary holds ([package] below)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim/g1world.py", "sim/referee.py"]
+public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
+private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "trained",
+                    "lowlevel/baseline", "lowlevel/boundary"]   # the official opponents (sim/platform_side.py and the trained players, trained/: L1-L3, BOSS), the reference player (builtin_players.py, the oracle: trained/ too) and the scripted baseline, the grader
+lazy_private = ["plugin.py:platform_side", "plugin.py:builtin_players"]   # format match's platform side (never built in practice: practice_config); Sport.players()
+
 # Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the platform's G1 decides on the state of step k and its
 # commands take effect at k + D + L (sim/platform_side.py: decided_step, info_steps), as a seat's act does. Levels 1-3
 # read what a seat reads: its robot's state (latency 0) and its two cameras' frames, the newest taken

@@ -492,6 +492,40 @@ class TennisG1Sport:
         import builtin_players as bp
         return {"reference": bp.TrainedReference, "baseline": bp.OpenReference, "idle": bp.Idle, "stand": bp.Stand}
 
+    # the practice world's hooks (core/practice.py; sport.toml [devworld])
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """Public practice opponents only (decided 10-21): none (the other robot stands at its spots: nobody drives
+        it), npc (the practice partner, sport.toml [devworld.npc], in its own container, drives it) and, in format
+        duel, self (both robots yours). Always the duel's world (robot A and robot B, no platform side): format match's
+        platform opponent is official at every level and never built here. first: you | opponent | A | B (who serves
+        the first point; default: the task's)."""
+        import dataclasses
+
+        if opponent not in ("none", "npc", "self"):
+            raise Refused(f"unknown practice opponent {opponent!r}: none, npc or (format duel) self; the official "
+                          "opponent is never a practice opponent")
+        if opponent == "self" and len(cfg.seats) < 2:
+            raise Refused("opponent self: format duel only (both robots yours); here: none or npc")
+        me = seat if seat in SEATS else "A"
+        if first in ("you", "opponent"):
+            first = me if first == "you" else ("B" if me == "A" else "A")
+        if first is not None and first not in SEATS:
+            raise Refused("first must be you, opponent, A or B")
+        return dataclasses.replace(cfg, format="duel", seats=SEATS, sides=None, level=None, platform=None,
+                                   first=first or cfg.first or "A")
+
+    def practice_truth(self, m, seat):
+        """Package 1: the practice world's ground truth in the seat's frame: the ball (position, velocity, spin, mode)
+        and both robots' pelvis positions."""
+        side = _side(seat)
+        p, v, w = m.g.W.ball()
+        return {"ball": {"p": _r(GW.own(side, p), 4), "v": _r(GW.own(side, v), 4), "w": _r(GW.own(side, w), 3),
+                         "mode": m.g.W.b_mode},
+                "robots": {("you" if s == side else "opponent"): _r(m.g.pelvis_own(side) if s == side else
+                                                                     GW.own(side, m.g.d.qpos[m.g.W.robots[s].root_q:
+                                                                                             m.g.W.robots[s].root_q + 3]), 4)
+                           for s in SEATS}}
+
     def spec(self, cfg, seat, m):
         import ball as BL
         import referee as RF

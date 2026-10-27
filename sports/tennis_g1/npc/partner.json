@@ -1,0 +1,84 @@
+{
+ "_": "tennis_g1 practice partner's numbers (npc/partner.py). Own frame (x right, y towards the net, z up), metres, seconds. cal: corrections measured in practice worlds (the development harness outside the repository: eo/tennis_npc/harness/calib_serve3.py, serve_targets.py): dc is added to the planned contact point, dv to the aimed ball velocity, so that the world's racket meets the ball where the plan says; serve.turn: the set pose's torso turn per half (rad, by the walker unless turn_waist = 1: by the waist)",
+ "serve": {
+  "set": [0.0, 0.0, 0.0, 0.22, -0.24, 0.03, -0.18, 1.13, 0.23, -0.8],
+  "settle_steps": 75,
+  "still_m_s": 0.12,
+  "drop": [0.5, 0.3, 1.3],
+  "after_peak_ms": 0,
+  "target": {
+   "right": [0.6, 1.0],
+   "left": [0.9, 1.0]
+  },
+  "clear": 0.3,
+  "stroke": {
+   "t_swing": 0.25,
+   "t_follow": 0.25,
+   "lead": 2,
+   "dyaw": -0.19,
+   "dpel": [0.0, 0.0, 0.0],
+   "coast_s": 0.0,
+   "waist": true
+  },
+  "cal": {
+   "right": {
+    "dc": [0.032, 0.021, -0.032],
+    "dv": [-2.01, 2.86, -0.87]
+   },
+   "left": {
+    "dc": [0.032, 0.021, -0.032],
+    "dv": [-1.75, 2.56, -0.87]
+   }
+  },
+  "turn": {
+   "right": 0.0,
+   "left": -0.5
+  },
+  "turn_tol": 0.05,
+  "turn_waist": 0.0
+ },
+ "return": {
+  "seed": [0.0, 0.0, 0.0, 0.22, -0.24, 0.03, -0.18, 1.13, 0.23, -0.8],
+  "offset": [0.52, 0.46],
+  "bands": {"fh": {"x": [0.45, 0.8], "y": [0.3, 0.55], "bias": 0.0}, "bh": {"x": [-0.55, -0.35], "y": [0.35, 0.55], "bias": 0.15}},
+  "seed_bh": [0.0, 0.0, 0.0, -0.4, -0.25, -1.0, 1.3, 0.6, 0.3, 1.0],
+  "z": [0.45, 1.0],
+  "vz_max": 1.5,
+  "walk_v": [0.6, 0.35],
+  "t_stop": 0.3,
+  "t_trigger": 0.55,
+  "target_x": [-1.4, 1.4],
+  "target_y": [2.2, 4.2],
+  "clear": 0.3,
+  "cal": {
+   "dc": [0.0, 0.0, 0.0],
+   "dv": [0.0, 2.86, -0.37]
+  },
+  "t_coast": 0.4,
+  "reach": 0.22,
+  "v_stroke": 0.2
+ },
+ "return_stroke": {
+  "t_swing": 0.25,
+  "t_follow": 0.25,
+  "lead": 2,
+  "dyaw": -0.19,
+  "dpel": [0.0, 0.0, 0.0],
+  "coast_s": 0.4,
+  "waist": false
+ },
+ "walk": {
+  "gain": 1.6,
+  "vx": 0.8,
+  "vy": 0.5,
+  "dead": 0.06,
+  "min": 0.25
+ },
+ "home": {
+  "x": -0.3,
+  "back": 1.3,
+  "receive_x": 1.9,
+  "receive_back": 1.5,
+  "depth": 0.75
+ }
+}
