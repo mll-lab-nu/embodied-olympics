@@ -257,8 +257,10 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   check-ball shooter during the 1-2 s wind-up: 5-7 pushing fouls, 6-14 falls, 7-20 slips a game), L3 0-2 (12:6,
   12:6). So L2 is the hardest today, not L3: to be calibrated.
 * **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`): rebuilt on the new throw (a request carries its
-  release point; cases from the table); `lowlevel/reference_results.json` (the platform / reference / boundary rows of
-  `tools/skill_eval.py`) is low-9's and not re-run (reported only).
+  release point; cases from the table); `lowlevel/reference_results.json` (`tools/skill_eval.py --record`, low-10,
+  2026-10-27): reference and platform API test 49/49 (median errors 0.001 m/s, 0.01°, 0.02°, 0.2 mm: the cases are
+  the table's own throws from the placement they were searched in), competition test 1/2 (10:12, 12:2); boundary 0/49,
+  0/2 (0:12 twice); every row deterministic.
 * **The head camera** keeps its 0.3 rad tilt (58° vertical field): standing, the ring at 3.05 m is in view only from
   about 8.8 m away (from the arc a robot leans back or relies on its exact pose and the ring's known place); a ball
   closer than about 1.2 m on the floor is out of view.
