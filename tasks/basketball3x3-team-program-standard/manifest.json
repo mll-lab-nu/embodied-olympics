@@ -120,7 +120,6 @@
    "sports/basketball3x3/lowlevel/cases/hidden.jsonl",
    "sports/basketball3x3/lowlevel/evaluator.py",
    "sports/basketball3x3/lowlevel/reference/builtin_players.py",
-   "sports/basketball3x3/lowlevel/reference/calibrate.py",
    "sports/basketball3x3/lowlevel/reference/throw.py",
    "sports/basketball3x3/lowlevel/reference_results.json",
    "sports/basketball3x3/toolkit_build.py"
