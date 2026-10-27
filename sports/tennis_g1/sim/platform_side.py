@@ -4,9 +4,10 @@ scripted baseline of lowlevel/baseline/g1bot.py (FALCON walking + an IK swing, t
 opponents L1-L3 (which need the trained whole-body controller; the research plan section 4).
 
 Every EVERY control steps the world thread takes a snapshot of what the bot reads (its own robot, the ball's true
-state: a declared privilege of the placeholder, the referee's serve and point) and queues a job; a worker thread runs
-the bot on the snapshots in order; each job's commands take effect at the snapshot's step + DELAY (the declared
-reaction delay D, as a player's). platform_commands(k, wait) hands the Host the commands due at k: wait=True (no wall
+state: a declared privilege of the placeholder, sport.toml [[asymmetry]] TG1P1; the referee's serve and point) and
+queues a job; a worker thread runs the bot on the snapshots in order; each job's commands take effect at the snapshot's
+step + D + L (the seat's timing, core/parity.py seat_timing: as a player's act) and carry their decision step
+(`decided_step`, `info_steps`: core 0.4.7, so the Host holds and measures them like a seat's acts). platform_commands(k, wait) hands the Host the commands due at k: wait=True (no wall
 clock: core/local.py) waits for them, so the match is a function of its inputs; wait=False (real time) returns those
 ready and names a late one's late_steps. A replay never plans (`planning` stays False): it applies the recorded
 command rows.
@@ -28,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent / "lowlevel" / "baseline"
 
 EVERY = 2                    # the bot's loop: 50 Hz of game time
-DELAY = 1                    # control steps from the snapshot to the effect (sport.toml [timing] reaction_delay_steps)
+DELAY = 1                    # the default D + L (sport.toml [timing]); the match passes the seat's (core/parity.py)
 LEVELS = (1, 2, 3)           # placeholder: the same bot at every level (it reads its level, changes nothing yet)
 
 
@@ -61,10 +62,11 @@ def snapshot(g, side) -> dict:
 
 
 class PlatformSide:
-    def __init__(self, game, side: str, level: int, seed: int):
+    def __init__(self, game, side: str, level: int, seed: int, lead: int = DELAY):
         if int(level) not in LEVELS:
             raise ValueError(f"opponent level {level} not in {list(LEVELS)}")
         self.g, self.side, self.level, self.seed = game, side, int(level), int(seed)
+        self.lead = int(lead)                # the seat's D + L: a decision at k takes effect at k + lead
         self.jobs: list[dict] = []
         self.n_jobs = 0
         self.planning = False
@@ -86,7 +88,8 @@ class PlatformSide:
         if g.done or g.k % EVERY:
             return
         self.n_jobs += 1
-        job = {"id": self.n_jobs, "k_eff": int(g.k + DELAY), "snap": snapshot(g, self.side), "fut": None}
+        job = {"id": self.n_jobs, "k": int(g.k), "k_eff": int(g.k + self.lead), "snap": snapshot(g, self.side),
+               "fut": None}
         self.jobs.append(job)
         if self.planning:
             self._start(job)
@@ -110,8 +113,10 @@ class PlatformSide:
             cmds = j["fut"].result() or []
             self.jobs.pop(0)
             late = int(k - j["k_eff"])
-            for c in cmds:
-                out.append(dict(c, job=int(j["id"]), **({"late_steps": late} if late > 0 else {})))
+            for c in cmds:                  # decided_step / info_steps: core 0.4.7 (the core strips them)
+                out.append(dict(c, job=int(j["id"]), decided_step=int(j["k"]),
+                                info_steps={"truth": int(j["k"]), "state": int(j["k"])},
+                                **({"late_steps": late} if late > 0 else {})))
         return out
 
     def applied(self, cmd):

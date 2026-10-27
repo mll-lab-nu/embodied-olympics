@@ -274,6 +274,20 @@ camera_seeds = 8
 [golden]
 episodes = "golden"
 
+# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the platform's G1 decides on the state of step k and its
+# commands take effect at k + D + L (sim/platform_side.py: decided_step, info_steps), as a seat's act does; it reads
+# its own robot as a seat does (state latency 0). Every remaining difference in its favour is declared here
+# (core/testkit t_parity). PLACEHOLDER until the trained opponents (Stage 2: L1-L3 on the cameras, BOSS on truth).
+[[asymmetry]]
+id = "TG1P1"
+what = "observation"
+channel = "truth"
+formats = ["match"]
+text = "a PLACEHOLDER opponent at every level for now: the scripted baseline reads the ball's true position, velocity and spin (and the toss's projected step) instead of your two cameras; its own robot it reads as you read yours (latency 0), and its commands take effect as yours do (D + L after the state they answer)"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
 [[tasks]]
 track = "engineer"
 id = "tennis_g1-match-wallclock-program-engineer-standard"

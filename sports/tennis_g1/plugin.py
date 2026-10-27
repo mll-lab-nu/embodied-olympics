@@ -21,6 +21,7 @@ import json
 import math
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +29,7 @@ import numpy as np
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused
 
 HERE = Path(__file__).resolve().parent
+DECL = tomllib.loads((HERE / "sport.toml").read_text())   # the declared timing (core/parity.py seat_timing's fallback)
 SIM = HERE / "sim"
 if str(SIM) not in sys.path:
     sys.path.insert(0, str(SIM))
@@ -195,7 +197,9 @@ class TennisG1(MatchBase):
                 lv = c.get("level")
             self.level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
             import platform_side
-            self.platform = platform_side.PlatformSide(self.g, "B", self.level, cfg.seed)
+            from core import parity          # core 0.4.7: the platform side acts at the seat's D + L
+            lead = parity.seat_timing(cfg, DECL).lead()
+            self.platform = platform_side.PlatformSide(self.g, "B", self.level, cfg.seed, lead=lead)
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
