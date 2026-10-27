@@ -29,10 +29,7 @@ not start deciding before its brain has started (real time: its robots stand mea
 
 from __future__ import annotations
 
-import math
 import os
-
-import numpy as np
 
 import builtin_players as BP
 
@@ -43,10 +40,12 @@ PROCESS = True  # the brain in its own process (False: a thread of the world's p
 
 
 class ShootNow(BP.Reference):
-    """L1 / L2 (opt reflex): the holder shoots at once from where it holds the ball (the reference's check-ball
-    handling, its hand swap and its throw); the others stand (L2: chase the ball when they see it). Camera-only: the
-    reference's perception (builtin_players.Reference.perceive). After the screening's ShootNow (screen/hooks.py),
-    which read the ball's true position."""
+    """L1 / L2 (opt reflex): the holder shoots at once from where it holds the ball with the reference's whole-body
+    throw (its hand swap, its turn to a facing the throw table covers, its stance's settle), never walking with it to
+    another spot and never clearing; the others stand (L2: pick a ball lying on the floor up, else chase the ball
+    whenever they see it, hands closed: steals). Camera-only: the reference's perception
+    (builtin_players.Reference.perceive). After the screening's ShootNow (screen/hooks.py), which read the ball's
+    true position."""
 
     def __init__(self, spec, seat, seed=0, reflex=False):
         super().__init__(spec, seat, seed)
@@ -59,32 +58,27 @@ class ShootNow(BP.Reference):
             return None
         t = float(now.get("t", 0.0))
         self.placement(now, t)
-        if st.get("has_ball") or self.mode == "throw":
+        if st.get("has_ball") or self.mode in ("throw", "pickup"):
             return super().act(view)
         self.perceive(view, st, t)
-        home = self.waist_home(st)  # open control: the waist stays where the throw aimed it; turned back to straight
+        home = self.waist_home(st)  # open control: the waist back to straight
         if home is not None:
             return home
         bxy = None if self.ball is None or t - self.ball[1] > 2.0 else self.ball[0]
-        if self.reflex and bxy is not None:
-            return self.chase(st, bxy)
+        if self.reflex:
+            fb = self.pick_target(st, t, None)
+            if fb is not None:
+                return self.pickup(st, t, fb)
+            if bxy is not None:
+                return self.chase(st, bxy)
         return self.ready(st, "ready", "open") or self.stand(st)
 
     def offence(self, st, ref, t):
-        if self.mode == "throw" or st.get("ball_hand") == "left" or self.arms != "carry":
+        if self.mode in ("throw", "pickup") or st.get("ball_hand") == "left" or self.arms != "carry":
             return super().offence(st, ref, t)
         if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
             return None
-        p = st["pose"]
-        face = math.atan2(-p["y"], -p["x"])
-        if abs(BP.wrap(face - p["yaw"])) > math.radians(25):
-            return {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * BP.wrap(face - p["yaw"]), -0.8, 0.8)), 2)]}
-        if self.still_t is None or t - self.still_t < BP.SETTLE_S or (ref.get("live_in_s") or 0.0) > BP.EARLY_S:
-            return self.stand(st)
-        req = BP.shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(BP.ARCS)))
-        if req is None:
-            return self.stand(st)
-        return self.throw(st, t, req)
+        return self.shoot(st, ref, t, walk=False)
 
 
 def robot_player(level, spec, seat, seed):
