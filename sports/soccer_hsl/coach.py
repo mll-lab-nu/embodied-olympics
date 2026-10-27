@@ -17,7 +17,7 @@ import numpy as np
 from soccer import (BOARDS, CENTER_R, CONTEST_M, CONTROL_DT, FREE_KICK_S, GOALKEEPER, GOAL_W, HALF_L, HALF_W, N,  # noqa: F401
                     LOCAL_STUCK_NEAR_M, PEN_AREA_X, PEN_AREA_Y, PEN_MARK, PLAY_X, PLAY_Y, PSO_AIM_Y, ROBOT_R, ROBOTS,
                     ROLL_DECEL, SHOT_AIM_Y, STAGE_M, STEP, STRIKE_ZONE, SWING, SWING_ZONE, TEAM_ROBOTS, World, _wrap,
-                    in_own_area, swing_zone, to_team)
+                    in_own_area, swing_zone, to_team, walk_api)
 
 # soccer-rc-3 (world soccer-rc-3: the autoreferee's local game stuck, a robot within 0.5 m of the ball from its edge =
 # its trunk within STUCK_R of the ball's centre): the scripted players wait outside that radius and do not stay in it
@@ -142,7 +142,11 @@ def make_coach(team, level):
     if level in RL_LEVELS:
         kind, ver = RL_LEVELS[level]
         if kind == "joint":
-            import rl_joint
+            # world soccer-rc-9: L4's gait (rl/joint: 12 leg joints of the sai-mujoco T1 lower body, Booster's
+            # deployment PD at 2 ms) cannot drive the full-body robots; it is retrained on the new bodies later
+            raise ValueError("level 4 (rl_joint.py, the 12-joint lower-body gait) is disabled on the full-body world "
+                             "soccer-rc-9 until it is retrained on bodies/" + __import__("soccer").BODY_NAME)
+            import rl_joint  # noqa: F401  (unreachable until the retrained L4)
             return rl_joint.JointTeam(team, version=ver)
         import rl_opponent
         return rl_opponent.RLCoach(team, version=ver)
@@ -250,7 +254,8 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         wz = float(np.clip(1.8 * err, -lv["wmax"], lv["wmax"]))
         if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
             return dict(type="stand")
-        return dict(type="walk", v=[round(vx, 3), round(vy, 3), round(wz, 3)])
+        va = walk_api([vx, vy, wz])                      # soccer-rc-9: the plan's m/s, rad/s onto the API's [-1, 1]
+        return dict(type="walk", v=[round(float(x), 3) for x in va])
 
     face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
     if role == "idle":

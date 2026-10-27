@@ -1,6 +1,7 @@
-"""The robot soccer scene (MuJoCo 3.3.7): a pitch with two goals, a ball and 2 x N Booster T1 lower bodies.
+"""The robot soccer scene (MuJoCo 3.3.7): a pitch with two goals, a ball and 2 x N full Booster humanoids.
 
-No torch here: the render workers and the (external) broadcast renderer build the same model from this file alone.
+No torch here: the render workers and the (external) broadcast renderer build the same model from this file alone
+(and the robot library's bodies/ next to the sport: bodies/vendor_body.py and the body entries).
 
 Team size N (SOCCER_TEAM_SIZE, 2 or 5) picks the pitch (PITCHES):
   N = 2   the compact 10 x 7 m pitch with boards on the touchlines and goal lines (the earlier 2 v 2 tasks);
@@ -12,27 +13,68 @@ World frame (metres): x along the pitch, team A attacks +x (team B's goal at x =
 team A's left; z up. Each team's own frame is the world frame for A and the world turned 180 degrees about z for B, so
 every team attacks +x in its own frame.
 
-Robots: the Booster T1 lower body of sai-mujoco 0.1.30 (MIT, ArenaX Labs; copied into the image at $RCB_T1_ASSETS),
-2 N copies with the prefixes A1: ... AN: B1: ... BN:. Their collision geometry (trunk box, leg cylinders, foot boxes)
-collides with the other robots, the ball, the goals, the boards and the floor. Foot-turf contact is near-rigid
-(soccer-2v2-11; FLOOR_SOLREF below): up to soccer-2v2-10 the floor kept sai-mujoco's football-scene values (solref
-0.02, solimp 0 0.95 0.001 0.5 2, pyramidal friction cone, impratio 1), a soft contact under which a loaded foot crept
-along the turf well inside its friction cone. Head camera: 0.10 m ahead of and 0.30 m above the trunk origin,
-pitched 25 degrees down, 80 degree vertical field of view. Tactical cameras (one per team, the same view in each
-team's frame): high above the middle of that team's touchline (its own right-hand side when attacking +x), looking at
-the pitch: the whole field in one image.
+Robots (world soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the FULL official robots of the robot library,
+one body for every robot of a match (SOCCER_BODY): bodies/booster_t1_23dof (the Booster T1, 23 DoF: head 2, arms
+2 x 4, waist 1, legs 2 x 6; the default) or bodies/booster_t2 (the Booster T2, 31 DoF), each the vendor's official
+MJCF with the vendor's joint ranges, armature and torque-speed curves (bodies/vendor_body.py mount(): one torque motor
+per joint, the entry's self-collision pairs). 2 N copies with the prefixes A1: ... AN: B1: ... BN:. Contacts: each
+robot's collision geoms carry a contact bit of their own (ROBOT_BIT): they collide with the floor, the ball, the
+goals, the boards and every other robot, never with their own body except through the entry's explicit
+self-collision pairs. Up to soccer-rc-8 the robots were the sai-mujoco Booster T1 lower body (12 leg joints, no arms
+or head). Foot-turf contact is near-rigid (soccer-2v2-11; FLOOR_SOLREF below). Head camera: the vendor's camera on
+the head pitch link (BODY_WORLD cam_pos, cam_pitch_deg; T1: booster_assets' head_realsense_rgb_link, 8 degrees below
+the head's axis), 80 degree vertical field of view: it turns and tilts with the head joints. Tactical cameras (one per
+team, the same view in each team's frame): high above the middle of that team's touchline (its own right-hand side
+when attacking +x), looking at the pitch: the whole field in one image.
 """
 from __future__ import annotations
 
+import importlib
 import os
+import struct
+import sys
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
 import mujoco
 
-T1_ASSETS = os.environ.get("RCB_T1_ASSETS") or next(        # the simulator image's copy, else the sport's own
-    (p for p in ("/opt/sai_t1", os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "t1"))
-     if os.path.isfile(os.path.join(p, "v1", "robot_lower.xml"))), "/opt/sai_t1")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)              # sim/ in a task (bodies/ next to sport/); sports/ in a checkout
+_LIB = _ROOT if os.path.isdir(os.path.join(_ROOT, "bodies")) else os.path.dirname(_ROOT)
+if _LIB not in sys.path:
+    sys.path.insert(0, _LIB)
+
+# The robots (world soccer-rc-9): one full vendor body entry of the robot library for every robot of a match.
+BODIES = ("booster_t1_23dof", "booster_t2")
+BODY_NAME = os.environ.get("SOCCER_BODY", "booster_t1_23dof")
+if BODY_NAME not in BODIES:
+    raise ValueError(f"SOCCER_BODY must be one of {list(BODIES)}")
+# The world's own numbers per body (the rest comes from the entry, bodies/<name>/body.toml):
+#   head_link     the link the head camera sits on (the head pitch link: the camera turns and tilts with the head)
+#   cam_pos       the camera's position in that link (T1: booster_assets T1_23dof.xml head_realsense_rgb_link; T2: the
+#                 vendor's MJCF has no camera frame, an ESTIMATE in front of the head link's centre)
+#   cam_pitch_deg the camera's pitch below the head link's x axis (T1: the same link, 8.0 degrees; T2: as the T1)
+#   robot_r       the GameController autoreferee's PlayerPose radius (a robot's approximate radius at ground level
+#                 standing upright: the circle round its standing footprint; ESTIMATES from the feet's collision
+#                 boxes: T1 feet 0.22 m long, outer edges about 0.31 m apart; T2 0.22 m, 0.27 m)
+#   athlete_head  (yaw, pitch) the Athlete track's skill layer holds the head at (rad): the camera 25 degrees below the
+#                 horizon (8 + 17), as the head cameras of the earlier worlds
+BODY_WORLD = {
+    "booster_t1_23dof": dict(head_link="aahead_pitch_link", cam_pos=(0.063961, -0.0115, 0.108406), cam_pitch_deg=8.0,
+                             robot_r=0.20, athlete_head=(0.0, 0.30)),
+    "booster_t2": dict(head_link="head_pitch_link", cam_pos=(0.09, 0.0, 0.07), cam_pitch_deg=8.0,
+                       robot_r=0.20, athlete_head=(0.0, 0.30)),
+}
+BW = BODY_WORLD[BODY_NAME]
+
+
+def load_body(name: str = BODY_NAME):
+    """The robot library's entry (bodies/<name>/body.py load(): a bodies.vendor_body.VendorBody)."""
+    return importlib.import_module(f"bodies.{name}.body").load()
+
+
+BODY = load_body()
 TEAM_SIZE = int(os.environ.get("SOCCER_TEAM_SIZE", "3"))
 # The pitch (soccer-rc-1, RoboCup HSL Rule Book 2026 v1.1.1; lines are part of the area they bound): the Booster T1
 # (1.18 m, about 30 kg) is in the Large division (Law 3.5: Middle <= 25 kg), which plays on the M-Field or the L-Field
@@ -66,20 +108,19 @@ BOARD_T, BOARD_H = 0.05, 0.30       # board thickness and height (outside the li
 PLAY_X, PLAY_Y = HALF_L + BORDER, HALF_W + BORDER
 BALL_R, BALL_DENSITY = 0.11, 81.0   # FIFA size 5 (sai-mujoco's ball: 0.452 kg)
 # The ball's contacts (soccer-2v2-8; before: MuJoCo's default critically damped contact, a 2 m drop rebounded 0.01 m):
-# priority 1, so every contact of the ball (turf, robots, posts, boards) uses its solref. [0.03, 0.14] (world
-# soccer-rc-2): a 30 ms time constant and a damping ratio of 0.14, i.e. a contact stiffness of 1 / (dmax tc dr)^2 ->
-# about 250 rad/s, a contact of about 12 ms (6 physics steps). A 2 m drop on the turf rebounds 0.79-0.98 m (0.82 m
-# from 2 m exactly; FIFA Quality Programme for Football Turf: 0.60-1.00 m); the vertical coefficient of restitution is
-# 0.63-0.73 for a vertical impact at every speed 0.5-20 m/s, at most 0.79 at shallow angles (15 degrees; the spread:
-# where the contact starts within the 2 ms step); a ball arriving at 50 km/h at 15 degrees keeps 75 % of its horizontal speed (FIFA: 45-80 %, Quality Pro
-# 45-70 %); off a post 0.63-0.70 of its speed. Up to soccer-rc-1 [0.01, 0.15] (stiffness about 700 rad/s: the
-# contact was over within one 2 ms step, so its outcome depended on where it started in the step): the restitution
-# jumped between 0.52 and 1.20 (a bounce could gain energy: 10.0 m/s in, 11.9 m/s out in a match), and so did a
-# kick's launch (ball speed / foot speed 1.10-1.58 for the same strike; now 1.19-1.25, the same mean).
+# priority 1, so every contact of the ball (turf, robots, posts, boards) uses its solref. World soccer-rc-9 (the 5 ms
+# physics step of the full-body robots): [0.06, 0.17], a 60 ms time constant and a damping ratio of 0.17, i.e. a
+# contact stiffness of 1 / (dmax tc dr)^2 -> about 100 rad/s, a contact of about 30 ms (6 physics steps, as soccer-rc-2
+# designed it at 2 ms). A 2 m drop on the turf rebounds 0.65-0.82 m (FIFA Quality Programme for Football Turf:
+# 0.60-1.00 m); the vertical coefficient of restitution is 0.57-0.71 at every speed 1-20 m/s (0.64 at 0.5 m/s), at most
+# 0.77 at shallow angles; a ball arriving at 50 km/h at 15 degrees keeps about 70 % of its horizontal speed (FIFA:
+# 45-80 %). [0.03, 0.14] (soccer-rc-2 .. -8, at 2 ms) at the 5 ms step resolved a contact in 2-3 steps: the
+# restitution then jumped between 0.54 and 0.97 with the contact's phase in the step (a lob could come off the turf at
+# nearly its full speed). Up to soccer-rc-1 [0.01, 0.15] at 2 ms: 0.52-1.20.
 # tests/test_soccer_hsl.py test_exploit_ball_bounce_never_gains_energy sweeps it. A size 5 ball is a thin shell:
 # moment of inertia 2/3 m R^2 (a solid sphere's 2/5 before), so a ball struck at its centre keeps 3/5 of its speed once
 # it rolls (5/7 before).
-BALL_SOLREF = (0.03, 0.14)
+BALL_SOLREF = (0.06, 0.17)
 BALL_SHELL = True
 BALL_RGBA = (1.0, 1.0, 1.0, 1.0)    # soccer-rc-1: the classic white ball with 12 black pentagons (the texture; orange
 BALL_TEXTURE = "ball_texture.png"   # up to soccer-2v2-11); models/make_ball_texture.py makes the cube texture
@@ -98,8 +139,8 @@ IDENTITY_VERSION = "team-colour-number/1"
 TEAM_RGB = {"A": (40, 90, 245), "B": (230, 40, 40)}
 ROBOT_NUMBERS = {r: int(r[1:]) for r in ROBOTS}
 TEAM_RGBA = {r: tuple(v / 255 for v in TEAM_RGB[TEAM_OF[r]]) + (1.0,) for r in ROBOTS}
-CAM_POS_TRUNK = (0.10, 0.0, 0.30)
-CAM_PITCH_DEG = 25.0
+CAM_POS_HEAD = tuple(BW["cam_pos"])          # the head camera in the head link (BODY_WORLD)
+CAM_PITCH_DEG = float(BW["cam_pitch_deg"])   # below the head link's x axis
 CAM_FOVY_DEG = 80.0
 TILE = (480, 360)                   # head-camera image size (width, height)
 # The tactical camera (a coach's view of the whole pitch from high above its own touchline; one per team, the same
@@ -118,17 +159,20 @@ FLOOR_FRICTION = (0.481519156, 0.00245215325, 0.0001)   # sai-mujoco's football 
 # sliding of the trained gaits was inside the friction cone. Now the floor and the feet: a 4 ms time constant (2 physics
 # steps, the smallest MuJoCo keeps stable), impedance 0.95-0.99 over 1 mm, an elliptic friction cone and impratio 10
 # (MuJoCo's recommendation for no-slip friction): the block stays put up to mu N and slides by Coulomb's law above it;
-# sinking 0.1 mm; the released walking policy walks as before (slip 0.13 -> 0.04 m per m walked).
-FLOOR_SOLREF = (0.004, 1.0)
+# sinking 0.1 mm; the released walking policy of soccer-rc-8 walked as before (slip 0.13 -> 0.04 m per m walked).
+FLOOR_SOLREF = (0.010, 1.0)     # soccer-rc-9: the physics step is the body entries' 5 ms (bodies/realism.py rule A + B);
+                                # MuJoCo's smallest stable time constant is two physics steps (10 ms; up to soccer-rc-8
+                                # 4 ms = two 2 ms steps): still near-rigid (a loaded foot sinks about 0.5 mm)
 FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
-FOOT_SOLREF, FOOT_SOLIMP = FLOOR_SOLREF, FLOOR_SOLIMP    # the T1's two foot boxes (the bodies "*foot_link")
+FOOT_SOLREF, FOOT_SOLIMP = FLOOR_SOLREF, FLOOR_SOLIMP    # the robots' two foot boxes (the bodies "*ankle_roll_link")
 CONE = mujoco.mjtCone.mjCONE_ELLIPTIC                    # global options (all contacts; the ball keeps its own solref)
 IMPRATIO = 10.0
 
 
-def cam_quat() -> np.ndarray:
-    """The head camera's orientation in the trunk frame: looking along +x, pitched CAM_PITCH_DEG down."""
-    p = np.deg2rad(CAM_PITCH_DEG)
+def cam_quat(pitch_deg: float = CAM_PITCH_DEG) -> np.ndarray:
+    """The head camera's orientation in the head link's frame: looking along +x, pitched pitch_deg down (MuJoCo's
+    camera frame: it looks along -z, image up = +y)."""
+    p = np.deg2rad(pitch_deg)
     f = np.array([np.cos(p), 0.0, -np.sin(p)])
     up = np.array([np.sin(p), 0.0, np.cos(p)])
     z, y = -f, up
@@ -138,14 +182,15 @@ def cam_quat() -> np.ndarray:
     return q
 
 
-def cam_to_trunk() -> list:
-    """4x4 transform from the camera frame (x right, y down, z forward: OpenCV) to the trunk frame."""
+def cam_to_head() -> list:
+    """4x4 transform from the camera frame (x right, y down, z forward: OpenCV) to the head link's frame (x forward, y
+    left, z up at zero head angles). cam_to_trunk of the world (soccer.World.cam_to_trunk) adds the head joints."""
     p = np.deg2rad(CAM_PITCH_DEG)
     fwd = np.array([np.cos(p), 0.0, -np.sin(p)])
     down = -np.array([np.sin(p), 0.0, np.cos(p)])
     right = np.cross(down, fwd)
     T = np.eye(4)
-    T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = right, down, fwd, CAM_POS_TRUNK
+    T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = right, down, fwd, CAM_POS_HEAD
     return T.round(6).tolist()
 
 
@@ -284,13 +329,17 @@ def identity_spec():
                             "Numbers may be occluded or too small to read; no hidden player detections are provided.")
 
 
-def add_jersey_number(body, number, top=False):
+def add_jersey_number(body, number, top=False, box=None):
     """Bold white 1..99 on the torso, with no contact or inertia contribution.
 
-    Front and back; with `top` (5 v 5) also on the shoulders, readable from the tactical camera.
+    Front and back of the trunk's collision box (box: (centre, half sizes) in the trunk frame); with `top` (3 v 3, 5 v 5)
+    also on the top of the trunk behind the head, readable from the tactical camera.
     """
     if not isinstance(number, int) or not 1 <= number <= 99:
         raise ValueError("jersey number must be an integer in 1..99")
+    (bx, _by, bz), (hx, _hy, hz) = box if box is not None else ((0.06, 0.0, 0.12), (0.085, 0.09, 0.145))
+    front_x, back_x, zc = bx + hx + 0.01, bx - hx - 0.006, bz + 0.03
+    top_z, top_x = bz + hz + 0.006, bx - 0.45 * hx
     segments = {
         'a': ((-1, 1), (1, 1)), 'b': ((1, 1), (1, 0)), 'c': ((1, 0), (1, -1)),
         'd': ((-1, -1), (1, -1)), 'e': ((-1, 0), (-1, -1)),
@@ -304,41 +353,132 @@ def add_jersey_number(body, number, top=False):
             strokes = [((0, 1), (0, -1)), ((-.55, .65), (0, 1)), ((-.55, -1), (.55, -1))]
         centre = (i - (len(text) - 1) / 2) * .077
         half_width = .032 if len(text) == 1 else .025
-        for face, x, mirror in (("front", .155, 1), ("back", -.031, -1)):
+        for face, x, mirror in (("front", front_x, 1), ("back", back_x, -1)):
             for j, ((y0, z0), (y1, z1)) in enumerate(strokes):
-                points = [x, mirror * (centre + half_width * y0), .16 + .065 * z0,
-                          x, mirror * (centre + half_width * y1), .16 + .065 * z1]
+                points = [x, mirror * (centre + half_width * y0), zc + .065 * z0,
+                          x, mirror * (centre + half_width * y1), zc + .065 * z1]
                 body.add_geom(name=f"jersey_{face}_{i}_{j}", type=mujoco.mjtGeom.mjGEOM_CAPSULE,
                               fromto=points, size=[.01, 0, 0], rgba=[1, 1, 1, 1],
                               contype=0, conaffinity=0, mass=0, group=1)
-        if top:                                      # on the shoulders, readable from above (the tactical camera)
+        if top:                                      # on the top of the trunk, readable from above (the tactical camera)
             for j, ((y0, z0), (y1, z1)) in enumerate(strokes):
                 # upright when seen from behind the robot: the digit's "up" is the robot's forward (+x)
-                points = [.055 + .055 * z0, -(centre + half_width * 1.3 * y0), .305,
-                          .055 + .055 * z1, -(centre + half_width * 1.3 * y1), .305]
+                points = [top_x + .045 * z0, -(centre + half_width * 1.2 * y0), top_z,
+                          top_x + .045 * z1, -(centre + half_width * 1.2 * y1), top_z]
                 body.add_geom(name=f"jersey_top_{i}_{j}", type=mujoco.mjtGeom.mjGEOM_CAPSULE,
-                              fromto=points, size=[.012, 0, 0], rgba=[1, 1, 1, 1],
+                              fromto=points, size=[.01, 0, 0], rgba=[1, 1, 1, 1],
                               contype=0, conaffinity=0, mass=0, group=1)
 
 
-def set_foot_contact(rs) -> int:
-    """The near-rigid foot-turf contact on a T1 spec's foot collision boxes; returns how many it set (2)."""
+# ---------------------------------------------------------------------------------------------- the robots
+ROBOT_BIT0 = 3                              # robot i's collision geoms: contype 1 << (ROBOT_BIT0 + i)
+
+
+def robot_bit(i: int) -> int:
+    return 1 << (ROBOT_BIT0 + i)
+
+
+def _parts(body=None):
+    """{part: regex} of the entry's self-collision parts (body.toml [self_collision] parts: left_arm, right_arm, body,
+    left_leg, right_leg): which links are arms (the arms rule), legs and the trunk (ball holding's hull)."""
+    import re
+    B = body or BODY
+    return {k: re.compile(v) for k, v in B.decl["self_collision"]["parts"].items()}
+
+
+def link_part(name: str, body=None) -> str | None:
+    """The self-collision part of a link (prefix stripped): "left_arm", "body", "right_leg", ... or None."""
+    n = name.split(":", 1)[1] if ":" in name else name
+    for k, rx in _parts(body).items():
+        if rx.fullmatch(n):
+            return k
+    return None
+
+
+def _floats(v):
+    return [float(x) for x in v.split()]
+
+
+def _collision_box(body_el):
+    """(centre, half sizes) of a link's collision box (the trunk, a foot), from the entry's model."""
+    for g in body_el.findall("geom"):
+        if g.get("type") == "box" and g.get("contype", "1") != "0":
+            return np.array(_floats(g.get("pos", "0 0 0"))), np.array(_floats(g.get("size")))
+    raise RuntimeError(f"no collision box on {body_el.get('name')}")
+
+
+def robot_root(prefix: str = "", team_rgba=None, body=None, bw=None) -> ET.Element:
+    """One robot of the entry as an MJCF tree (bodies/vendor_body.py mount(): the vendor's model, armature, one torque
+    motor per joint, the self-collision pairs) with what the world adds: the trunk's visual mesh in the team colour,
+    the sensors torso_quat / torso_gyro / accelerometer on the entry's imu site, the head camera `egocentric` on the
+    head link, the sites left_foot / right_foot at the centre of each sole."""
+    B, W = body or BODY, bw or BW
+    root = ET.Element("mujoco", model=f"{B.name}")
+    ET.SubElement(root, "compiler", angle="radian", autolimits="true")
+    for sec in ("default", "asset", "worldbody"):
+        ET.SubElement(root, sec)
+    B.mount(root, prefix)
+    links = {b.get("name"): b for b in root.iter("body")}
+    trunk = links[prefix + "trunk"]
+    if team_rgba is not None:                       # the trunk's (first) visual mesh: the team colour
+        vis = next(g for g in trunk.findall("geom") if g.get("mesh") and g.get("contype", "x") == "0"
+                   or (g.get("mesh") and g.get("class", "").endswith("visual")))
+        vis.set("rgba", " ".join(repr(float(x)) for x in team_rgba))
+    head = links[prefix + W["head_link"]]
+    ET.SubElement(head, "camera", name=prefix + "egocentric", pos=" ".join(repr(float(x)) for x in W["cam_pos"]),
+                  quat=" ".join(repr(float(x)) for x in cam_quat(W["cam_pitch_deg"])), fovy=repr(CAM_FOVY_DEG))
+    for side in ("left", "right"):
+        foot = links[prefix + f"{side}_ankle_roll_link"]
+        c, h = _collision_box(foot)
+        ET.SubElement(foot, "site", name=prefix + f"{side}_foot", pos=f"{float(c[0])!r} {float(c[1])!r} {float(c[2] - h[2])!r}",
+                      size="0.01")
+    sen = root.find("sensor")
+    if sen is None:
+        sen = ET.SubElement(root, "sensor")
+    imu = prefix + "imu"
+    ET.SubElement(sen, "framequat", name=prefix + "torso_quat", objtype="site", objname=imu)
+    ET.SubElement(sen, "gyro", name=prefix + "torso_gyro", site=imu)
+    ET.SubElement(sen, "accelerometer", name=prefix + "accelerometer", site=imu)
+    return root
+
+
+def set_foot_contact(rs, prefix: str = "") -> int:
+    """The near-rigid foot-turf contact on a robot spec's sole collision boxes; returns how many it set (2)."""
     n = 0
-    for b in rs.bodies:
-        if b.name.endswith("foot_link"):
-            for g in b.geoms:
-                if g.contype or g.conaffinity:
-                    g.solref = list(FOOT_SOLREF)
-                    g.solimp = list(FOOT_SOLIMP)
-                    n += 1
+    for side in ("left", "right"):
+        for g in rs.body(prefix + f"{side}_ankle_roll_link").geoms:
+            if g.contype or g.conaffinity:
+                g.solref = list(FOOT_SOLREF)
+                g.solimp = list(FOOT_SOLIMP)
+                n += 1
     if n != 2:
-        raise RuntimeError(f"expected 2 T1 foot collision geoms, found {n}")
+        raise RuntimeError(f"expected 2 foot collision geoms, found {n}")
     return n
+
+
+def _robot_geoms(rs):
+    return [g for b in rs.bodies for g in b.geoms if g.contype or g.conaffinity]
+
+
+def robot_spec(r: str) -> mujoco.MjSpec:
+    """Robot r (A1 ... BN) as its own spec, unprefixed (build_spec attaches it with the prefix "r:"): its contact bit
+    (it touches the floor, the ball, the goals and the other robots; itself only through the self-collision pairs),
+    the near-rigid feet, the jersey numbers."""
+    root = robot_root("", TEAM_RGBA[r])
+    trunk_box = _collision_box(next(b for b in root.iter("body") if b.get("name") == "trunk"))
+    rs = mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
+    i = ROBOTS.index(r)
+    others = sum(robot_bit(j) for j in range(len(ROBOTS)) if j != i)
+    for g in _robot_geoms(rs):
+        g.contype, g.conaffinity = robot_bit(i), 1 | others
+    set_foot_contact(rs)
+    add_jersey_number(rs.body("trunk"), ROBOT_NUMBERS[r], top=TEAM_SIZE > 2, box=trunk_box)
+    return rs
 
 
 def build_spec():
     spec = mujoco.MjSpec()
-    spec.option.timestep = 0.002
+    spec.option.timestep = BODY.physics_dt         # 5 ms: the body entries' PD rate (soccer-rc-9; 2 ms before)
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = CONE
     spec.option.impratio = IMPRATIO
@@ -390,23 +530,91 @@ def build_spec():
         ball.mass = mass
         ball.ipos = [0.0, 0.0, 0.0]
         ball.inertia = [2.0 / 3.0 * mass * BALL_R ** 2] * 3
-    xml = os.path.join(T1_ASSETS, "v1", "robot_lower.xml")
     for r in ROBOTS:
-        rs = mujoco.MjSpec.from_file(xml)
-        rs.meshdir = os.path.join(T1_ASSETS, "meshes")
-        add_jersey_number(rs.bodies[1], ROBOT_NUMBERS[r], top=TEAM_SIZE > 2)
-        set_foot_contact(rs)
         frame = wb.add_frame()
-        frame.attach_body(rs.bodies[1], f"{r}:", "")
+        frame.attach_body(robot_spec(r).body("trunk"), f"{r}:", "")
     return spec
 
 
 def build_model() -> mujoco.MjModel:
-    m = build_spec().compile()
-    for r in ROBOTS:
-        m.geom_rgba[m.geom(f"{r}:Trunk").id] = TEAM_RGBA[r]
-        c = m.camera(f"{r}:egocentric").id
-        m.cam_pos[c] = CAM_POS_TRUNK
-        m.cam_quat[c] = cam_quat()
-        m.cam_fovy[c] = CAM_FOVY_DEG
-    return m
+    return build_spec().compile()
+
+
+def scene_text(spec) -> tuple[str, dict]:
+    """(MJCF text, {file name: bytes}) of a spec built here: its mesh files named by their base names and read into the
+    assets (the renderer compiles the text with these assets: the same model without the robot library on its disk)."""
+    out, dirs = {}, set()
+    for msh in spec.meshes:
+        if msh.file:
+            name = os.path.basename(msh.file)
+            dirs.add(os.path.dirname(msh.file))
+            if name not in out:
+                with open(msh.file, "rb") as fh:
+                    out[name] = fh.read()
+    xml = spec.to_xml()
+    for dname in sorted(dirs, key=len, reverse=True):
+        xml = xml.replace(f'file="{dname}/', 'file="')
+    return xml, out
+
+
+# ---------------------------------------------------------------------------------------------- robot only
+def _stl(path):
+    """vertices, faces of a binary STL file (the entry's collision meshes)."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    n = struct.unpack_from("<I", data, 80)[0]
+    tri = np.frombuffer(data, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=n, offset=84)
+    v = tri["v"].reshape(-1, 3).astype(np.float64)
+    uniq, inv = np.unique(np.round(v, 7), axis=0, return_inverse=True)
+    return uniq, inv.reshape(-1, 3)
+
+
+def robot_only_xml(body_name: str = BODY_NAME) -> str:
+    """One robot of the match (body_name's entry, as robot_root builds it: every collision geom, mass and inertia, the
+    contact parameters, the sensors, the head camera and the foot sites; prefix none) alone on the turf (the scene's
+    floor contact), without its visual meshes; its collision meshes (T2: head, waist, wrists) inline as vertex lists:
+    one self-contained MJCF file (the Engineer toolkit's robot model; robot_sim.py runs it)."""
+    B = BODY if body_name == BODY_NAME else load_body(body_name)
+    root = robot_root("", None, body=B, bw=BODY_WORLD[body_name])
+    asset = root.find("asset")
+    meshes = {m.get("name"): m for m in asset.findall("mesh")}
+    dflt = {}
+    for d in root.iter("default"):
+        g = d.find("geom")
+        if g is not None and d.get("class"):
+            dflt[d.get("class")] = g
+    used = set()
+    for b in root.iter("body"):
+        for g in list(b.findall("geom")):
+            cls = dflt.get(g.get("class", ""))
+            ct = g.get("contype", cls.get("contype", "1") if cls is not None else "1")
+            ca = g.get("conaffinity", cls.get("conaffinity", "1") if cls is not None else "1")
+            if ct == "0" and ca == "0":
+                if g.get("mesh") or (cls is not None and cls.get("type") == "mesh"):
+                    b.remove(g)                      # a visual mesh
+                    continue
+            if g.get("mesh"):
+                used.add(g.get("mesh"))
+    for name, m in meshes.items():
+        if name not in used:
+            asset.remove(m)
+            continue
+        v, f = _stl(m.get("file"))
+        del m.attrib["file"]
+        m.set("vertex", " ".join(f"{x:.7g}" for x in v.reshape(-1)))
+        m.set("face", " ".join(str(int(x)) for x in f.reshape(-1)))
+    ET.SubElement(root, "option", timestep=repr(B.physics_dt), integrator="implicitfast", cone="elliptic",
+                  impratio=repr(IMPRATIO))
+    wb = root.find("worldbody")
+    fl = ET.Element("geom", name="floor", type="plane", size=f"{PLAY_X!r} {PLAY_Y!r} 0.05", contype="1", conaffinity="2",
+                    friction=" ".join(repr(x) for x in FLOOR_FRICTION), solref=" ".join(repr(x) for x in FLOOR_SOLREF),
+                    solimp=" ".join(repr(x) for x in FLOOR_SOLIMP))
+    wb.insert(0, fl)
+    rs = mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
+    for g in _robot_geoms(rs):
+        if g.name != "floor":
+            g.contype, g.conaffinity = robot_bit(0), 1
+    set_foot_contact(rs)
+    rs.modelname = f"{body_name}_robot_only"
+    rs.compile()
+    return rs.to_xml()
