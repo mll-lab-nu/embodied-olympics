@@ -153,9 +153,10 @@ max_units = 40                        # points played, replays included (D8)
 max_unit_sim_s = 90                   # a point is replayed at 88 s of game time (D9)
 max_sim_s = 900                       # the game ends at 900 s of game time (D8)
 
-[safe_action]                         # Match.failsafe: a robot whose side leaves stands on the walker (never zero torque)
-on_silence = "hold_last"
-on_exit = "stand"
+[safe_action]                         # eo-taskspec/1 action.safe_action; Match.failsafe: a robot whose side leaves stands
+on_silence = "hold_last"              # in place on the walker (never zero torque): "hold" (core 0.4: park | hold | stop)
+on_exit = "hold"
+text = "If your program sends nothing, your robot keeps its last joint targets (a joints command's last row) or its last walking command; every point starts with the walker holding it standing at its spot. When your side leaves, your robot stands where it is on the walker (FALCON with a zero walking command, its waist and arms on their last targets; never zero torque)."
 
 [pool]
 cpus = 6
