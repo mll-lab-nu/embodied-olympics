@@ -59,6 +59,7 @@ import numpy as np  # noqa: E402
 
 import court as C  # noqa: E402
 import world as W  # noqa: E402
+from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the seat's timing)
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer, parse_action  # noqa: E402
 from skill_api import THROW as THROW_CONTRACT  # noqa: E402
@@ -205,6 +206,9 @@ class BasketballMatch(MatchBase):
         self.platform_team = next((t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
         self.level = self._level(cfg) if self.platform_team else None
         self.scripted = None
+        # core 0.4.7 (core/parity.py): the seat's timing the scripted team plays under (MatchConfig.timing, the Host's;
+        # else sport.toml: D + L, the camera latency)
+        self.seat_timing = parity.seat_timing(cfg, DECL)
 
     @staticmethod
     def _level(cfg):
@@ -312,7 +316,7 @@ class BasketballMatch(MatchBase):
         robot = self.robot(seat, cmd.get("entity"))
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
-        low = {k: v for k, v in cmd.items() if k not in ("entity", "late_steps")}
+        low = {k: v for k, v in cmd.items() if k not in ("entity", "late_steps", *parity.TIMING_KEYS)}
         why = w.why_not(robot, low)
         if why:
             return {"rejected": why}
@@ -332,15 +336,16 @@ class BasketballMatch(MatchBase):
         if self.scripted is None:
             import coach  # lazy_private (sport.toml [package]): the official scripted team, never in a seat
 
-            self.scripted = coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team)
+            self.scripted = coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team, self.seat_timing)
         return self.scripted.due(self, int(k), bool(wait))
 
     def lead_steps(self) -> int:
-        """The steps from a scripted decision's snapshot to its effect: the reaction delay D (the entrant's) + the
-        scripted team's planning budget (coach.LEAD_STEPS)."""
+        """The steps from a scripted decision's snapshot to its effect: the scripted team's reaction delay
+        (coach.LEAD_STEPS, its planning budget) + the seat's D + L (core/parity.py: its commands take effect D + L
+        after its decision step, as a seat's act after its receipt)."""
         import coach
 
-        return int(DECL.get("timing", {}).get("reaction_delay_steps", 0) or 0) + int(coach.LEAD_STEPS)
+        return int(coach.LEAD_STEPS) + self.seat_timing.lead()
 
     def platform_parse(self, n, body):
         """A scripted robot's act through the entrant's action layer (the same shapes and checks); None if refused."""
@@ -349,16 +354,29 @@ class BasketballMatch(MatchBase):
         except Refused:
             return None
 
-    def platform_snapshot(self) -> dict:
+    def platform_frame(self):
+        """This step's camera frame (core/parity.py PlatformLink.sense keeps it): the qpos the players' cameras draw."""
+        return np.array(self.frame_qpos(), dtype=float, copy=True)
+
+    def platform_snapshot(self, frame=None, frame_step=None, step=None) -> dict:
         """Under the world lock: what each scripted robot's player sees now (a team-format seat's observation of that
-        robot) and its head camera, with the scene state to draw it."""
+        robot: the state of now, state latency 0) and the frame its head camera delivers now (`frame`: the qpos of
+        the step `frame_step`, the seat's camera latency older; core/parity.py), with the seat's frame stamps; no
+        frame: no image (render None; the cameras of now only name them)."""
         w, team = self.w, self.platform_team
         extra = {"phase": "running", "world": "running", "step": w.k, "t_sim": w.k * self.dt, "done": False}
         robots = {int(r[1]): {"seat": r, **extra, **self.robot_view(team, r)} for r in W.TEAM_ROBOTS[team]}
         with self._kin_lock:
-            d = self._kin_data()
+            d = self._kin_data(frame)
             cams = {int(r[1]): [head_camera(w.m, d, r)] for r in W.TEAM_ROBOTS[team]}
-        return {"robots": robots, "render": self.render_state(), "cams": cams}
+        if frame is None:
+            return {"robots": robots, "render": None, "cams": cams, "frame": None}
+        lat = self.seat_timing.latency("camera")
+        k_out = int(w.k if step is None else step)
+        fs = int(k_out if frame_step is None else frame_step)
+        stamps = {"step": k_out, "latency_steps": lat, "delivered_step": k_out,
+                  "frames": [{"source": "camera", "step": fs, "available_step": fs + lat, "late": False, "tile": 0}]}
+        return {"robots": robots, "render": {"qpos": [float(x) for x in frame]}, "cams": cams, "frame": stamps}
 
     def platform_init(self) -> dict:
         """What the scripted team's process needs: the players' scene and renderer (its cameras are drawn as a
@@ -505,14 +523,15 @@ class BasketballMatch(MatchBase):
             return w.review_hist[-1]["qpos"]
         return w.d.qpos
 
-    def _kin_data(self):
-        """Our own MjData at the frame the cameras show (the world's MjData is never touched); hold _kin_lock."""
+    def _kin_data(self, qpos=None):
+        """Our own MjData at the frame the cameras show (default: now; the world's MjData is never touched); hold
+        _kin_lock."""
         import mujoco
 
         if self._kin is None:
             self._kin = mujoco.MjData(self.w.m)
         d = self._kin
-        d.qpos[:] = self.frame_qpos()
+        d.qpos[:] = self.frame_qpos() if qpos is None else qpos
         mujoco.mj_kinematics(self.w.m, d)
         mujoco.mj_camlight(self.w.m, d)
         return d

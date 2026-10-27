@@ -17,14 +17,27 @@ robot's command refused) and the same world.command as the entrant's.
 
 Planning off the world thread (core 0.4.1, Match.platform_commands): at every EVERY-th world step without a
 decision in flight, the plugin snapshots the three robots' observations and cameras under the world lock and hands
-them to the team's brain (its own process, `python3 coach.py peer`; a thread where processes cannot start); the
-commands take effect at the snapshot's step + lead (lead_steps: the reaction delay D + LEAD_STEPS, its planning
-budget). wait=True (core/local.py, no wall clock) waits for every decision due; wait=False (real time) returns only
-the finished ones (a late one carries late_steps; the Host counts it as a plan miss). The commands are recorded as
-the platform side's command rows: a replay applies them and never plans. Asymmetries with the entrant (to remove at
-the calibration): the peer decides every EVERY steps from a fresh frame (no camera latency; the entrant's frames are
-the Host's, [observation] latency_steps) and its decisions take effect lead_steps after the frame they answer; it does
-not start deciding before its brain has started (real time: its robots stand meanwhile).
+them to the team's brain (its own process, `python3 coach.py peer`; a thread where processes cannot start). wait=True
+(core/local.py, no wall clock) waits for every decision due; wait=False (real time) returns only the finished ones (a
+late one carries late_steps; the Host counts it as a plan miss). The commands are recorded as the platform side's
+command rows: a replay applies them and never plans.
+
+Platform parity (core 0.4.7, core/parity.py; Chi 10-24: the opponent plays under the seat's timing and information):
+  information  each robot's player reads what a seat gets through the seat's channels with the seat's latency: the
+               state (its robot, the referee, the team's events) of the snapshot's step s, as a seat's observation
+               delivered at s (state latency 0), and its head camera's image of the frame the seat's camera delivers
+               at s: the frame of step s - L_cam (the seat's camera latency, [observation] latency_steps = 2;
+               core.parity.PlatformLink.sense keeps every step's frame), with the seat's frame stamps; at a new unit
+               the frames start again, as a seat's camera does; before the first frame of a unit is delivered its
+               players decide on the state alone
+  action       its decision step is s + LEAD_STEPS (its planning budget: a level's reaction delay of 3 steps, 60 ms,
+               a handicap) and its commands take effect the seat's D + L steps after it (decided_step, info_steps on
+               every command: core/acts.ActionQueue holds and measures them like a seat's acts), i.e. at
+               s + LEAD_STEPS + D + L: never sooner after the state they answer than a seat's act
+  handicaps    a decision every EVERY steps, LEAD_STEPS older information than a seat that answers at once, each robot
+               seeing only its own state and camera (a coach seat sees all three robots), and in real time no decision
+               before its brain has started (its robots stand meanwhile); core/testkit t_parity lists them; nothing in
+               its favour, so nothing is declared in sport.toml [[asymmetry]]
 """
 
 from __future__ import annotations
@@ -35,10 +48,11 @@ import os
 import numpy as np
 
 import builtin_players as BP
+from core import parity
 
 LEVELS = {1: "shootnow", 2: "reflex", 3: "reference"}
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
-LEAD_STEPS = 3  # its planning budget (world steps; 0.6 s of wall time at x10: three renders and three players)
+LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.6 s of wall at x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
 
 
@@ -110,16 +124,20 @@ class _Brain:
         }
 
     def decide(self, job):
-        """job: {"robots": {n: observation}, "render": qpos state, "cams": {n: [camera]}} -> [(n, act body)]."""
+        """job: {"robots": {n: observation}, "render": the frame's qpos state or None (no frame delivered yet), "cams":
+        {n: [camera]}, "frame": the seat's frame stamps} -> [(n, act body)]."""
         import base64
 
         out = []
         for n, obs in job["robots"].items():
             p = self.players[n]
             view = {"state": obs, "observation": {}}
-            if self.cam is not None:
+            if self.cam is not None and job.get("render") is not None:
                 img = self.cam.draw(job["render"], job["cams"][n], 1)
-                view["observation"] = {"image_png_b64": base64.b64encode(img["png"]).decode(), "tiles": img["tiles"]}
+                fr = job.get("frame") or {}
+                view["observation"] = {"image_png_b64": base64.b64encode(img["png"]).decode(), "tiles": img["tiles"],
+                                       **fr, "frames": [dict(c, camera=job["cams"][n][0].get("name"))
+                                                        for c in fr.get("frames") or []]}
             body = p.act(view)
             if isinstance(body, dict):
                 out.append((n, body))
@@ -250,13 +268,19 @@ class ScriptedTeam:
     """The match format's team B. The plugin calls due(match, k, wait) at every boundary (Match.platform_commands);
     its commands, recorded, come back through Match.apply("opponent", cmd)."""
 
-    def __init__(self, level, seed=0, team="B"):
+    def __init__(self, level, seed=0, team="B", timing=None):
         if int(level) not in LEVELS:
             raise ValueError(f"opponent level must be one of {sorted(LEVELS)}")
         self.level, self.seed, self.team = int(level), int(seed), team
         self.brain, self.jobs, self.n_jobs = None, [], 0
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "refused": 0, "errors": 0,
                        "waited_s": 0.0}
+        # core 0.4.7 (core/parity.py): the seat's timing (the Host's MatchConfig.timing, else sport.toml); the link
+        # keeps every step's frame and hands back the one the seat's camera delivers (its views only: the commands'
+        # timing goes through decided_step to the core's queue, which measures it)
+        self.seat = timing if timing is not None else parity.SeatTiming()
+        self.link = parity.PlatformLink(self.seat, "opponent")
+        self.view_unit, self.drawn = None, True
 
     def due(self, match, k, wait):
         """Its commands due at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight.
@@ -265,6 +289,13 @@ class ScriptedTeam:
         import time
 
         out = []
+        playing = match.phase().state == "playing"
+        frame = None
+        if playing:  # the seat's camera: this step's frame kept, the one delivered now returned (L_cam steps older)
+            if match.unit() != self.view_unit:
+                self.link.reset_views()  # a new unit: the frames start again (a seat's camera too)
+                self.view_unit = match.unit()
+            frame = self.link.sense("camera", int(k), match.platform_frame())
         while self.jobs and self.jobs[0]["k_eff"] <= k:
             job = self.jobs[0]
             if job["unit"] != match.unit():
@@ -294,8 +325,9 @@ class ScriptedTeam:
                 if cmd is None:
                     self.timing["refused"] += 1
                     continue
-                out.append((match.platform_side, {**cmd, **({"late_steps": late} if late > 0 else {})}))
-        if not self.jobs and k % EVERY == 0 and match.phase().state == "playing":
+                out.append((match.platform_side, {**cmd, **({"late_steps": late} if late > 0 else {}),
+                                                  "decided_step": job["decided"], "info_steps": dict(job["info"])}))
+        if not self.jobs and k % EVERY == 0 and playing:
             if self.brain is None:
                 self.brain = _Worker(self._init(match), PROCESS)
             if not self.brain.ready.done() and not wait:
@@ -304,16 +336,21 @@ class ScriptedTeam:
                 self.timing["errors"] += 1  # real time: a brain that could not start leaves its robots standing
                 return out
             self.brain.ready.result()  # (wait: a start that failed raises here)
-            job = match.platform_snapshot()
+            k_frame = self.link.step_of("camera") if frame is not None and self.drawn else None
+            job = match.platform_snapshot(frame if k_frame is not None else None, k_frame, int(k))
+            # core 0.4.7: decided at k + LEAD_STEPS on the state of k and the frame of k_frame; in effect D + L later
+            decided = int(k) + LEAD_STEPS
+            info = {"state": int(k), **({"camera": int(k_frame)} if k_frame is not None else {})}
             self.n_jobs += 1
             self.timing["jobs"] += 1
-            self.jobs.append(
-                {"k_eff": int(k) + match.lead_steps(), "unit": match.unit(), "fut": self.brain.submit(job)}
-            )
+            self.jobs.append({"k_eff": decided + self.seat.lead(), "decided": decided, "info": info,
+                              "unit": match.unit(), "fut": self.brain.submit(job)})
         return out
 
     def _init(self, match):
-        return {**match.platform_init(), "level": self.level, "seed": self.seed, "team": self.team}
+        init = {**match.platform_init(), "level": self.level, "seed": self.seed, "team": self.team}
+        self.drawn = init.get("scene") is not None  # (no scene: its players play blind, no frame is used)
+        return init
 
     def close(self):
         if self.brain is not None:

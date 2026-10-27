@@ -1136,10 +1136,14 @@ def test_exploit_scripted_team_is_a_camera_peer():
     """E23: the match format's scripted team plans off the world thread from snapshots of what a team-format seat of
     each robot gets; its commands go through the entrant's action layer, take effect lead_steps after the snapshot,
     are applied as the platform side's commands and replay without planning; a decision of an ended unit is dropped; a
-    late one names its late_steps. (No renderer on the test host: the players play without images here.)"""
+    late one names its late_steps. Platform parity (core 0.4.7, core/parity.py): its camera frame is the one the seat's
+    camera delivers (latency_steps older), its commands carry decided_step (the snapshot + LEAD_STEPS) and info_steps,
+    and the core's comparison finds only handicaps. (No renderer on the test host: the players play without images
+    here; the frame handed to the brain is checked.)"""
     from concurrent.futures import Future
 
     import coach
+    from core import parity
 
     saved = coach.PROCESS
     coach.PROCESS = False  # a thread of this process: the same results
@@ -1208,7 +1212,53 @@ def test_exploit_scripted_team_is_a_camera_peer():
         fut.set_result([(2, {"type": "walk", "v": [0.2, 0.0, 0.0]})])
         out = m.platform_commands(m.k, wait=False)
         assert out and out[0][1]["entity"] == "2" and out[0][1]["late_steps"] == 2 and team.timing["late"] == 1
+        assert out[0][1]["decided_step"] == k0 + coach.LEAD_STEPS and out[0][1]["info_steps"] == {"state": k0}
         assert m.apply(*out[0])["robot"] == 2 and m.w.arbs[m.w.idx["B2"]].cmd_req[0] > 0.19
+        # parity: the frame its camera gets is the seat's, latency_steps older; the timing fields on every command
+        lat = int(DECL["observation"]["latency_steps"])
+        assert m.seat_timing.latency("camera") == lat >= 1 and m.seat_timing.lead() == 0
+        jobs = []
+
+        class Catch:
+            ready = Future()
+
+            def submit(self, job):
+                jobs.append(job)
+                f = Future()
+                f.set_result([(1, {"type": "walk", "v": [0.0, 0.0, 0.0]})])
+                return f
+
+            def close(self):
+                pass
+
+        Catch.ready.set_result(None)
+        team.brain, team.jobs, team.drawn = Catch(), [], True
+        frames, got, k_start = {}, None, m.k  # (the core calls platform_commands at every step: here from k_start)
+        for _ in range(8 * coach.EVERY):
+            frames[m.k] = m.platform_frame()
+            for side, cmd in m.platform_commands(m.k, wait=True):
+                j = jobs[-1] if jobs else None
+                if got is None and j and j["render"] is not None and j["robots"][1]["step"] - lat >= k_start:
+                    got = (m.k, cmd)
+            if got is not None:
+                break
+            m.step()
+        assert got is not None, "no decision with a delivered frame"
+        job = jobs[-1]
+        ks = job["robots"][1]["step"]
+        assert job["frame"]["frames"][0]["step"] == ks - lat and job["frame"]["delivered_step"] == ks
+        assert np.array_equal(np.asarray(job["render"]["qpos"]), frames[ks - lat])
+        assert not np.array_equal(frames[ks - lat], frames[ks])  # (the robots move: the old frame is not now's)
+        k_eff, cmd = got
+        assert cmd["decided_step"] == ks + coach.LEAD_STEPS == k_eff - m.seat_timing.lead()
+        assert cmd["info_steps"] == {"state": ks, "camera": ks - lat}
+        st = parity.ParityStats()
+        low, dec, info = parity.split(cmd)
+        st.decision(dec, info)
+        st.effect(dec, k_eff)
+        diffs = parity.compare(st.report(), m.seat_timing, [])
+        assert not parity.undeclared(diffs) and not parity.timing_violations(diffs)
+        assert {d["direction"] for d in diffs} == {"handicap"} and "decided_step" not in low
     finally:
         coach.PROCESS = saved
 
