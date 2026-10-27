@@ -4,7 +4,7 @@ Tennis's G1 configuration for the release of 2026-10-21 (the G1 is the common bo
 (PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-3 (2026-10-27): the
 official opponents are our trained players (L1-L3 at a seat's parity, the BOSS on the true ball), on the court of
 revision 2 (the owner's option A: the court on which the trained controller passed the court ladder and B9).
-**Not published yet**: the practice NPC is still to come, and the trained weights' licence is pending.
+**Not published yet**: the trained weights' licence is pending.
 
 **LICENCE PENDING**: `trained/` holds our trained G1 controllers (RL fine-tunes of ATHLETE's released m14_11 policy,
 whose licence is unclear): local branch only, no push, `publish = false`; see `trained/LICENCE-PENDING.txt`.
@@ -20,6 +20,8 @@ whose licence is unclear): local branch only, no push, `publish = false`; see `t
 | Oracle | `builtin_players.TrainedReference`: the L3 program (C3 + S1C2) on the seat's side: the PNG tiles, its own real-time loop (`play`: an observer thread, `status` every 2 steps, non-blocking acts); the scripted baseline stays as the built-in `baseline` (OpenReference, `lowlevel/baseline`) |
 | Trained controller | `trained/` (`weights.toml`, loaded only through `trained/g1policy.py`): C1-C3 (rally, training stages 1-3; C3 the best) and S1C2 (the drop serve). LICENCE PENDING. B9, the opponents L1-L3 and BOSS, the oracle |
 | B9 | `tests/b9_record.json`, built by `tests/b9.py` from `tests/b9/` (gzipped copies of the runs' results; the runs and how to rerun them: `tests/b9.py`): on this court at the seat's reaction delay 1, four 20-point games of the trained controller: serves 80 / 80, returns of serve 79 / 80 (the gate: >= 90 %), rally shots from the third hit 2693 / 2721 in; the court ladder's game (delay 0) 19 / 20, reproduced point for point on this revision's default world |
+| Practice | `plugin.py` practice_config / practice_truth, sport.toml `[devworld]`, `[options] practice_package = "open"`, `[package]`: opponents none (the seat serves every point: `[devworld] none_server`), npc, self (duel); always the duel's world, so no official opponent in practice; trained/, sim/platform_side.py, builtin_players.py, grade.py, lowlevel/ are private_official |
+| Practice NPC | `npc/` (`[devworld.npc]`): a scripted camera player of its own in its own container (merged from the NPC branch); easy: serves 36/36 in, returns 0/37 of the levels' serves (`screen/npc_strength_record.json`) |
 | Toolkit | `seat/toolkit.toml`: the robot-only model and simulator, the kinematics library, the robot library, FALCON / AGILE |
 
 The build logs with every number: eo/tennis_build/WORKLOG.md (revision 1), eo/train/WORKLOG.md (the controller and
