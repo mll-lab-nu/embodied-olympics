@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:2be804d2a943a0660a63b4f4708de0baa53fffcc5f7abdce741627a03ccdbd29",
+ "source": "sha256:34192e9a388bbe52c21d85a759465597fa4fa84ec61c2e95c345dcb94155fa9b",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-wallclock-program-engineer-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-4+core-0.4",
+   "revision": "g1tt-5+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -146,7 +146,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-4+core-0.4",
+   "revision": "g1tt-5+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -225,7 +225,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-4+core-0.4",
+   "revision": "g1tt-5+core-0.4",
    "seats": {
     "A": {
      "actions": [
