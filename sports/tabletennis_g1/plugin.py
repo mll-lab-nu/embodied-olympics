@@ -47,7 +47,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-4+core-0.4"                              # = sport.toml revision
+REVISION = "g1tt-5+core-0.4"                              # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300

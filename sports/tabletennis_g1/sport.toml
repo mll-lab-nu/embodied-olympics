@@ -11,7 +11,10 @@ name = "tabletennis_g1"
 title = "Table tennis (G1)"
 summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains within the body's caps; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "g1tt-4+core-0.4"         # g1tt-4 (2026-10-27): level 1 re-plans (4 plans, 0.06 s) over the full aim and
+revision = "g1tt-5+core-0.4"         # g1tt-5 (2026-10-27): the learned striker (reference and opponent alike)
+                                      # fine-tuned under the sport's interface (1-step delay, the arbiter's target
+                                      # saturation, real self-collision hulls, short times to contact): g1d it200
+                                      # g1tt-4 (2026-10-27): level 1 re-plans (4 plans, 0.06 s) over the full aim and
                                       # speed sets: GPT-6 Astra's low long service alone beat g1tt-3's L1 (simple-
                                       # baseline gate; screen/hooks.py astra_serve)
                                       # g1tt-3 (2026-10-27): the opponent's capability-aware stroke choice (rallyplan.py
