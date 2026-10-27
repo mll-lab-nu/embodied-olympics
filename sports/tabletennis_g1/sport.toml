@@ -287,6 +287,9 @@ check = ["idle"]
 [fairness]
 policy = "reference"
 matches_per_order = 20
+every = 2                             # the built-in players' in-process cadence (core/testkit.py local_every; the test
+                                      # kit's plays, the fairness duels, the goldens): the reference's striker runs at
+                                      # 50 Hz, as in its live control loop; at the default 5 no service is struck
 max_advantage_pp = 5
 mirror = "statistical"
 
