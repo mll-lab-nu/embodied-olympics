@@ -490,7 +490,7 @@ class TennisG1Sport:
 
     def players(self):
         import builtin_players as bp
-        return {"reference": bp.OpenReference, "idle": bp.Idle, "stand": bp.Stand}
+        return {"reference": bp.TrainedReference, "baseline": bp.OpenReference, "idle": bp.Idle, "stand": bp.Stand}
 
     def spec(self, cfg, seat, m):
         import ball as BL

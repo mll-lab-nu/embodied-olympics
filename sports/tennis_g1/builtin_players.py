@@ -1,8 +1,10 @@
 """tennis_g1's built-in players (core/client.py plays them over HTTP, core/local.py in-process; the same action
 interface as a model's program): camera images, the replies and /spec only; no simulator import, no ball state.
 
-  OpenReference  the Engineer track's oracle (sport.toml [modes.low] oracle_class): our reference program, the scripted
-                 baseline of the reference library (lowlevel/baseline/g1bot.py, private: the task's solution/skill)
+  TrainedReference  the Engineer track's oracle (sport.toml [modes.low] oracle_class) since revision tennis_g1-3: the
+                 trained controller (trained/g1player.py, the task's solution/skill) on the cameras (below)
+  OpenReference  revision 1-2's reference program (kept as the built-in "baseline"): the scripted
+                 baseline of the reference library (lowlevel/baseline/g1bot.py, private)
                  on the camera images: it detects the ball in both cameras' frames, triangulates it, fits its flight
                  (gravity; the last frames since the ball was played) and hands the baseline the estimate; the
                  baseline plans its serves (no ball needed: the toss is its own) and returns through the toolkit's
@@ -236,6 +238,70 @@ class OpenReference:
 
     def review(self, reply):
         return "reference player: the scripted baseline", "reference player: same program"
+
+
+def _trained_dir() -> str:
+    """Our trained controller (weights + player code): a task's solution/skill/ (sport.toml [modes.low] reference =
+    "trained"), or trained/ in the sport (the simulator, the repo)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.path.join(here, "skill"), os.path.join(here, "trained")):
+        if os.path.isfile(os.path.join(d, "g1player.py")):
+            return d
+    raise FileNotFoundError("g1player.py: neither solution/skill nor trained/")
+
+
+def _toolkit_model():
+    """The robot-only model of the seat's toolkit (g1_robot_sim.robot_xml: the G1 with the match's racket), for the
+    racket's velocity from the joints: /opt/ro (a seat) or the sport's seat/lib (the simulator, the repo)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for root, lib in (("/opt/ro", "/opt/ro/lib"), (os.path.dirname(here), os.path.join(here, "seat", "lib"))):
+        if os.path.isfile(os.path.join(lib, "g1_robot_sim.py")):
+            for p in (lib, root):
+                if p not in sys.path:
+                    sys.path.insert(0, p)
+            rs = importlib.import_module("g1_robot_sim")
+            mj = importlib.import_module("mujoco")
+            return mj.MjModel.from_xml_string(rs.robot_xml())
+    raise FileNotFoundError("g1_robot_sim.py: neither /opt/ro/lib nor seat/lib")
+
+
+class TrainedReference:
+    """The Engineer track's oracle and our reference program (sport.toml [modes.low] oracle_class): the trained
+    players' code (trained/g1player.py: C3 rally + S1C2 drop serve) on this seat's interface: the observation's
+    state and its camera images (both cameras, every frame triangulated, the flight fitted and flown forward to the
+    decision step), joint-level commands. The same program as the platform's level 3, on the seat's HTTP side."""
+    every_s = 0.02
+
+    def __init__(self, spec: dict, seat: str, seed: int = 0, rally: str = "rally_c3", serve: str = "serve_s1c2"):
+        lib = _trained_dir()
+        if lib not in sys.path:
+            sys.path.insert(0, lib)
+        gp = importlib.import_module("g1player")
+        self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()))
+        self.cams = self.player.tracker.cams
+        self.queue: list = []
+        self.sent = {"joints": 0, "toss": 0}
+
+    def act(self, view):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
+            return None
+        ob = view.get("observation") or {}
+        frames = []
+        steps = ob.get("view_steps") or []
+        if ob.get("image_png_b64") and steps and self.cams:
+            img = decode(base64.b64decode(ob["image_png_b64"]))
+            for j, kf in enumerate(steps):
+                frames.append((int(kf), [img[i * c.h:(i + 1) * c.h, j * c.w:(j + 1) * c.w] for i, c in enumerate(self.cams)]))
+        cmds = self.player.decide(int(st["step"]), st, frames=frames)
+        toss = [c for c in cmds if c["type"] == "toss"]
+        c = toss[0] if toss else next((x for x in cmds if x["type"] == "joints"), None)
+        if c is not None:
+            self.sent[c["type"]] = self.sent.get(c["type"], 0) + 1
+        return c
+
+    def review(self, reply):
+        return "reference player: the trained controller on the cameras", "reference player: same program"
 
 
 class Stand:
