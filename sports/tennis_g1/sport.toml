@@ -291,7 +291,11 @@ opponents_by_format = { match = ["none", "npc"], duel = ["none", "npc", "self"] 
 max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
 formats = ["match", "duel"]
 levels = ["low"]
-note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never serves (its serves run into undue delay: it loses the game after three); opponent npc: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot from its own observation (its state and the two cameras' images) through the same joint interface and act timing: a game to 5 under the duel's rules (both robots serve; /new first: you | opponent); self (format duel): both robots yours."
+none_server = "seat"                  # opponent none (nobody drives the other robot): "seat" = you serve every point (the
+                                      # halves alternate as usual; practice only: MatchConfig.params server, sim/referee.py
+                                      # fixed_server); "rules" = the tie-break order (the absent robot's serves run into
+                                      # undue delay and its third loses it the game)
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent npc: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot from its own observation (its state and the two cameras' images) through the same joint interface and act timing: a game to 5 under the duel's rules (both robots serve; /new first: you | opponent); self (format duel): both robots yours."
 
 [devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
 name = "npc"                          # its practice opponent name (/new {opponent: npc})

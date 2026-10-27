@@ -157,3 +157,29 @@ if __name__ == "__main__":
         t0 = time.time()
         globals()[n]()
         print(f"ok {n} ({time.time() - t0:.1f} s)", flush=True)
+
+
+def test_practice_none_the_seat_serves_every_point():
+    """[devworld] none_server = "seat": with opponent none nobody drives the other robot, so the seat serves every
+    point (halves alternating; MatchConfig.params server -> referee fixed_server); npc / self keep the rules' order;
+    an official match has no fixed server."""
+    import tomllib
+    sp = _sport()
+    decl = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
+    assert decl["devworld"]["none_server"] == "seat"
+    for seat, cfg in (("A", _cfg()), ("B", _cfg("duel", ("A", "B"), None))):
+        c = sp.practice_config(cfg, seat, "none", 4, None, first="opponent")
+        assert c.params.get("server") == seat, c
+        m = sp.build(c)
+        g = m.g
+        assert g.fixed_server == seat
+        halves = []
+        for n in range(4):
+            g.score[seat if n % 2 else ("B" if seat == "A" else "A")] += 1   # any point outcome
+            assert g.server() == seat
+            g._start_point(g.k)
+            halves.append(g.rs["half"])
+        assert halves == ["left", "right", "left", "right"], halves
+    assert "server" not in sp.practice_config(_cfg(), "A", "npc", 4, None).params
+    m = sp.build(_cfg())
+    assert m.g.fixed_server is None

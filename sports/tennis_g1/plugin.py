@@ -188,7 +188,9 @@ class TennisG1(MatchBase):
         import referee as RF
         self.cfg = cfg
         self.duel = len(cfg.seats) > 1
-        self.g = RF.Game(seed=cfg.seed, first=(cfg.first or "A") if self.duel else "A")
+        fixed = (cfg.params or {}).get("server")      # practice only (practice_config, [devworld] none_server)
+        self.g = RF.Game(seed=cfg.seed, first=(cfg.first or "A") if self.duel else "A",
+                         fixed_server=fixed if fixed in SEATS else None)
         self.platform = None
         self.level = None
         if not self.duel:
@@ -495,7 +497,8 @@ class TennisG1Sport:
     # the practice world's hooks (core/practice.py; sport.toml [devworld])
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         """Public practice opponents only (decided 10-21): none (the other robot stands at its spots: nobody drives
-        it), npc (the practice partner, sport.toml [devworld.npc], in its own container, drives it) and, in format
+        it; with [devworld] none_server = "seat", the default, the seat serves every point, so the game never ends
+        on the absent robot's undue delays), npc (the practice partner, sport.toml [devworld.npc], in its own container, drives it) and, in format
         duel, self (both robots yours). Always the duel's world (robot A and robot B, no platform side): format match's
         platform opponent is official at every level and never built here. first: you | opponent | A | B (who serves
         the first point; default: the task's)."""
@@ -511,8 +514,11 @@ class TennisG1Sport:
             first = me if first == "you" else ("B" if me == "A" else "A")
         if first is not None and first not in SEATS:
             raise Refused("first must be you, opponent, A or B")
+        params = dict(cfg.params or {})
+        if opponent == "none" and (DECL.get("devworld") or {}).get("none_server", "seat") == "seat":
+            params["server"] = me                    # nobody drives the other robot: the seat serves every point
         return dataclasses.replace(cfg, format="duel", seats=SEATS, sides=None, level=None, platform=None,
-                                   first=first or cfg.first or "A")
+                                   first=first or cfg.first or "A", params=params)
 
     def practice_truth(self, m, seat):
         """Package 1: the practice world's ground truth in the seat's frame: the ball (position, velocity, spin, mode)

@@ -141,10 +141,14 @@ def feet_problem(feet_xy, half) -> str | None:
 class Game:
     """One game between side A and side B (module docstring)."""
 
-    def __init__(self, seed: int = 1, first: str = "A", world=None):
+    def __init__(self, seed: int = 1, first: str = "A", world=None, fixed_server: str | None = None):
         if first not in SIDES:
             raise ValueError("first must be A or B")
+        if fixed_server is not None and fixed_server not in SIDES:
+            raise ValueError("fixed_server must be A, B or None")
         self.seed, self.first = int(seed), first
+        self.fixed_server = fixed_server        # practice only (sport.toml [devworld] none_server): this side serves
+                                                # every point (halves alternating as usual); None: the tie-break order
         self.W = world or GW.World(SIDES)
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
@@ -173,6 +177,8 @@ class Game:
         return self.score["A"] + self.score["B"]
 
     def server(self) -> str:
+        if self.fixed_server is not None:
+            return self.fixed_server
         return self.first if server_index(self.n_scored()) == 0 else OTHER[self.first]
 
     def _start_point(self, k0):
