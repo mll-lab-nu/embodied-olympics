@@ -282,18 +282,21 @@ class TrainedReference:
         self.queue: list = []
         self.sent = {"joints": 0, "toss": 0}
 
-    def act(self, view):
-        st = view.get("state") or {}
-        if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
-            return None
-        ob = view.get("observation") or {}
+    def _frames(self, ob):
         frames = []
         steps = ob.get("view_steps") or []
         if ob.get("image_png_b64") and steps and self.cams:
             img = decode(base64.b64decode(ob["image_png_b64"]))
             for j, kf in enumerate(steps):
                 frames.append((int(kf), [img[i * c.h:(i + 1) * c.h, j * c.w:(j + 1) * c.w] for i, c in enumerate(self.cams)]))
-        cmds = self.player.decide(int(st["step"]), st, frames=frames)
+        return frames
+
+    def act(self, view, detections=None):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
+            return None
+        frames = self._frames(view.get("observation") or {})
+        cmds = self.player.decide(int(st["step"]), st, frames=frames, detections=detections)
         toss = [c for c in cmds if c["type"] == "toss"]
         c = toss[0] if toss else next((x for x in cmds if x["type"] == "joints"), None)
         if c is not None:
@@ -302,6 +305,61 @@ class TrainedReference:
 
     def review(self, reply):
         return "reference player: the trained controller on the cameras", "reference player: same program"
+
+    def play(self, c):
+        """Its own real-time loop (core/client.py: a player with play(seat)), as a seat program that pipelines: a
+        thread observes (each observe returns when its newest frame is delivered, camera_latency_steps after it was
+        taken) and detects the ball in the frames it has not seen; the main loop decides every 2 control steps on
+        `status` (the state now, no image) and the detections so far, and sends its act without waiting for the
+        reply (the act takes effect D + L after its receipt, as any act)."""
+        import threading
+        import time
+        obs = type(c)(c.base, c.seat, c.timeout)
+        box = {"dets": [], "seen": set()}
+        lock, stop = threading.Lock(), threading.Event()
+        tracker = self.player.tracker
+
+        def observer():
+            while not stop.is_set():
+                try:
+                    v = obs.call("observe", {})
+                except Exception:  # noqa: BLE001
+                    time.sleep(0.2)
+                    continue
+                now = v.get("now") or {}
+                if now.get("done"):
+                    return
+                new = [(k, t) for k, t in self._frames(v.get("observation") or {}) if k not in box["seen"]]
+                dets = []
+                for k, tiles in sorted(new, key=lambda x: x[0]):
+                    box["seen"].add(k)
+                    dets.append((k, tracker.detect_frame(tiles)))
+                if len(box["seen"]) > 256:
+                    box["seen"] = set(sorted(box["seen"])[-128:])
+                with lock:
+                    box["dets"].extend(dets)
+                if now.get("world") != "running":
+                    time.sleep(0.1)
+
+        th = threading.Thread(target=observer, daemon=True)
+        th.start()
+        try:
+            while True:
+                now = c.call("status", {})
+                if now.get("done"):
+                    return now
+                if now.get("world") == "frozen" and now.get("phase") == "review" and not now.get("ready", {}).get(c.seat):
+                    why, plan = self.review(now)
+                    c.call("ready", {"why": why, "plan": plan})
+                elif now.get("world") == "running":
+                    with lock:
+                        dets, box["dets"] = box["dets"], []
+                    body = self.act({"state": now, "observation": {}}, detections=dets)
+                    if body is not None:
+                        c.act(body, wait=False)
+                c.call("wait", {"dt": self.every_s})
+        finally:
+            stop.set()
 
 
 class Stand:
