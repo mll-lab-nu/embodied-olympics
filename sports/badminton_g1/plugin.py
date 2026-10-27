@@ -3,9 +3,9 @@ sports/badminton, the Franka Panda on a gantry, stays as a test bed). The four g
 
   world + referee  match.G1Match: two G1s with rackets (world.py, one MuJoCo model each, in lockstep; FALCON on the
                    legs), the shuttle and its impact with the strings (rally.py, contact.py: no gain), the BWF referee
-                   with this sport's deviations (sport.toml). Formats match-l1 / -l2 / -l3: your seat (A) against the
-                   scripted opponent at that level, a peer G1 with the same skill layer (opponent.py; a platform side
-                   that plans off the world thread: Match.platform_commands). Format duel: two seats. A point's end
+                   with this sport's deviations (sport.toml). Format match: your seat (A) against the
+                   platform's reference G1, a peer with the same skill layer at your timing and information
+                   (opponent.py; a platform side that plans off the world thread: Match.platform_commands). Format duel: two seats. A point's end
                    freezes the world for the reviews; the next point starts on resume.
   actions          skill layer (Athlete, `high`): act / move / toss / none (act.py: an act is planned in the seat's plan
                    worker on a copy of its robot at the act's effect step and lowered to ONE `stroke` command); joint
@@ -96,8 +96,11 @@ class BadmintonG1(MatchBase):
         self.machine = None
         if not self.duel and self.level_ is not None:
             import opponent                    # the official opponent (private: never in a practice sandbox)
+            from core import parity
             self.OPP = opponent
-            self.opp = opponent.Opponent(int(self.level_), int(cfg.seed), side=1, court=self.court)
+            seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.4.7): D + L, the camera latency
+            self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
+                                         timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
         elif not self.duel:
             self.machine = Machine(int(cfg.seed), self.court)
             self.machine.setup(self.g)
@@ -138,9 +141,15 @@ class BadmintonG1(MatchBase):
         return out
 
     def platform_commands(self, k, wait=True):
+        """The opponent's decisions (core 0.4.1 / 0.4.7): planned in its own process from the snapshot of their decision
+        step, each with its decided_step and info_steps (the core holds it until decided + D + L)."""
         if self.opp is None:
             return []
         return [(OPPONENT, c) for c in self.opp.due(k, wait)]
+
+    def platform_report(self):
+        """core 0.4.7: the opponent's in-world channels (its PlatformLink: the camera model's latency)."""
+        return {OPPONENT: self.opp.report()} if self.opp is not None else {}
 
     def state_digest(self):
         h = hashlib.sha256()
@@ -161,6 +170,8 @@ class BadmintonG1(MatchBase):
 
     def resume(self):
         self.reviewed = len(self.g.points)
+        if self.opp is not None:
+            self.opp.unit_over()
         self.g.next_point()
         if self.machine is not None:
             self.machine.setup(self.g)

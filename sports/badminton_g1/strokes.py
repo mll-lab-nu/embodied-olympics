@@ -37,10 +37,10 @@ NET_MARGIN = 0.15
 FIRST_STEP = int(math.ceil((PL.LEAD * DT + PL.CRUISE + 0.06) / DT))   # the earliest contact an act can plan (act.lower)
 
 
-def walk_prediction(w, goal):
+def walk_prediction(w, goal, n=300):
     nav = NV.Navigator(w.spec["walking"], goal[0], goal[1], None, FACE, hold_face=True)
     st = w.robot_state(0)
-    return st, NV.rows(nav, st, 300)
+    return st, NV.rows(nav, st, int(n))
 
 
 def flight(p, v, n_max=4000, drag=1.0):
@@ -60,13 +60,14 @@ def flight(p, v, n_max=4000, drag=1.0):
     return np.array(P), np.array(V)
 
 
-def strokes_to(q, qv, aims, head_max=HEAD_MAX, thetas=THETAS, court=C.COURT):
+def strokes_to(q, qv, aims, head_max=HEAD_MAX, thetas=THETAS, court=C.COURT, n_speeds=100, table_dt=0.002):
     """The racket states at contact point q (shuttle arriving at qv) that send it to each aim: [(head speed, aim, theta,
     launch speed, n, v_head)], slowest head first per aim."""
     out = []
     for aim in aims:
         for th, sp, v_out, _ in C.solve_launch(q, np.array(aim), thetas, vmax=1.5 * head_max + 6.0,
-                                               net_margin=NET_MARGIN, net_top=court.NET_TOP):
+                                               net_margin=NET_MARGIN, net_top=court.NET_TOP, n_speeds=n_speeds,
+                                               dt=table_dt):
             n, vh = CT.solve(qv, v_out)
             hs = float(np.linalg.norm(vh))
             if hs <= head_max:
@@ -79,7 +80,7 @@ def aims_of(court, shares=AIMS):
 
 
 def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxtries=40, z_range=None, drag=1.0,
-               first_step=None, pref=None, drop=(), last_step=None, every=2):
+               first_step=None, pref=None, drop=(), last_step=None, every=2, quick=False):
     """The tries for a shuttle at sh = (p, v) (the robot's frame) now: round robin over the contact x stance pairs,
     best first. A pair is kept if the predicted walk gets the pelvis within NEAR of the stance by the contact and the
     arm reaches the contact with the stroke's face (plan.Body.iks on the trunk predicted there, clear of the body)."""
@@ -90,6 +91,7 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
     j0 = FIRST_STEP if first_step is None else first_step
     pairs, n_contacts = [], 0
     walks = {}
+    n_walk = min(300, (len(P) // 10 if last_step is None else min(len(P) // 10, last_step)) + 15) if quick else 300
     for j in range(j0, len(P) // 10 + 1, every):
         i = 10 * j - 1
         if i >= len(P) or (last_step is not None and j > last_step):
@@ -97,7 +99,7 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
         q, qv = P[i], V[i]
         if not (zr[0] <= q[2] <= zr[1] and -(court.Y + 0.7) <= q[1] <= -0.25 and abs(q[0]) <= court.X + 0.6):
             continue
-        opts = strokes_to(q, qv, aims, court=court)
+        opts = strokes_to(q, qv, aims, court=court, **({"n_speeds": 40, "table_dt": 0.005} if quick else {}))
         if not opts:
             continue
         n_contacts += 1
@@ -106,9 +108,10 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
             if off in drop:
                 continue
             stance = q[:2] - np.array([off[1], off[0]])
-            key = (round(float(stance[0]), 2), round(float(stance[1]), 2))
+            key = (round(float(stance[0]) / 0.05) * 0.05, round(float(stance[1]) / 0.05) * 0.05) if quick else \
+                (round(float(stance[0]), 2), round(float(stance[1]), 2))
             if key not in walks:
-                walks[key] = walk_prediction(w, stance)
+                walks[key] = walk_prediction(w, stance, n=n_walk)
             st, rows = walks[key]
             root = PL.trunk_at(st, j * DT, rows, body.vy_gain)
             err = float(np.hypot(root[0] - stance[0], root[1] - stance[1]))

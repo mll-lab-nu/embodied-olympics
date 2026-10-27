@@ -24,9 +24,9 @@ import world as W  # noqa: E402
 DATA = Path(__file__).resolve().parent / "data"
 
 
-def cfg(fmt="match-l1", level="high", seed=1, first="A"):
+def cfg(fmt="match", level="high", seed=1, first="A"):
     seats = ("A",) if fmt.startswith("match") else ("A", "B")
-    lv = int(fmt[-1]) if fmt.startswith("match") else None
+    lv = 1 if fmt.startswith("match") else None
     return MatchConfig(sport="badminton_g1", format=fmt, seats=seats, seed=seed, level=lv,
                        first=first if len(seats) > 1 else None, action_level=level)
 
@@ -94,7 +94,7 @@ def test_exploit_joint_limits():
 
 
 def test_exploit_no_shuttle_state_in_observation():
-    m = SPORT.build(cfg("match-l1"))
+    m = SPORT.build(cfg("match"))
     run_until(m, lambda m: m.g.sh.live or m.k > 1500)
     allowed = set(DECL["observation"]["fields"])
     o = m.observe("A")
@@ -107,7 +107,7 @@ def test_exploit_no_shuttle_state_in_observation():
 
 
 def test_exploit_idle_loses():
-    m = SPORT.build(cfg("match-l1"))
+    m = SPORT.build(cfg("match"))
     run_until(m, lambda m: len(m.g.points) >= 1, n_max=2000)
     p = m.g.points[0]
     assert p["winner"] == 1 and p["how"].startswith("serve_fault:undue_delay"), p
@@ -152,7 +152,7 @@ def test_exploit_no_reach_over_or_double_hit():
 
 
 def test_exploit_spec_is_the_simulator():
-    m = SPORT.build(cfg("match-l1"))
+    m = SPORT.build(cfg("match"))
     sp = SPORT.spec(m.cfg, "A", m)
     c = C.COURT
     assert sp["court"]["singles_half_width_m"] == round(c.X, 4) and sp["court"]["net_top_m"] == C.NET_TOP
@@ -241,7 +241,7 @@ def test_joint_layer_through_the_host_hooks():
     """The joint layer answers every hook the Host calls (snapshot, prepare, lower, reply): an engineer smoke died on a
     missing snapshot (2026-10-21)."""
     lo = SPORT.action_layer("low")
-    m = SPORT.build(cfg("match-l1", level="low"))
+    m = SPORT.build(cfg("match", level="low"))
     cmd = lo.parse("A", {"type": "walk", "v": [0.2, 0.0, 0.0]}, m, None)
     job = lo.snapshot("A", cmd, m, 1)
     low, info = lo.lower("A", cmd, lo.prepare(job), m)

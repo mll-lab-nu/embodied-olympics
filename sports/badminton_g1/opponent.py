@@ -1,25 +1,33 @@
-"""The scripted opponents of format match: a peer, the same G1 with the same racket and the same skill layer as yours
-(act / move / toss, lowered by act.py on a copy of its robot), deciding from the shuttle's true state plus noise.
+"""The platform's opponent of format match: the reference player, a peer G1 with the same racket and the same skill
+layer as yours (act / move / toss, lowered by act.py on a copy of its robot), at your timing and with your information.
 
-Brain(level): what a side does, from its own world and the shuttle (both in its own frame):
-  serve    at the serve's opening + SERVE_DELAY: a target in the receiver's diagonal service court (high and deep or
-           short, by level), the toss and the stroke (strokes.serve_options), planned like an act
-  return   (each candidate stroke rehearsed on a copy of its robot with the shuttle as it estimates it: the platform's
-           privilege) REACTION s after the other side's hit (and a second look ADJUST_BEFORE + PLAN_BUDGET steps before the
-           planned contact, with ADJUST_NOISE of the noise: the new stroke replaces the first): the shuttle's state
-           (truth + the level's noise), the contacts on its
-           flight the robot reaches in time (strokes.candidates: the walk predicted, the arm's reach with the stroke's
-           face), the aim (by level: deep and central, or away from the other robot, short or deep), the first
-           candidate whose act the platform can lower (act.lower), up to PLANS of them
-  recover  RECOVER s after its own hit: walk back to WAIT (its frame)
-Levels (LEVELS): reaction, noise, the aims, how many candidates it plans, where it waits. All three are beatable: the
-noise and the reaction delay make it miss contacts, and L1 plays safe, central shots.
-
-Opponent: the platform side of format match (core 0.4.1, Match.platform_commands): Brain's decisions are made at the
-world step (from the match's state), planned off the world thread (a worker process in real time; in place when the
-Host waits, so a match without a wall clock is a function of its inputs), and handed over at their effect step
-(PLAN_BUDGET steps after the decision) as the side's low-level commands; the replay applies the recorded commands and
-never plans.
+Parity (core 0.4.7, core/parity.py; sport.toml [parity], [[asymmetry]]):
+  timing       every decision names its decision step k (the world state it answers) and takes effect at k + D + L,
+               the seat's act lead (MatchConfig.timing: D 2, L 20 at the skill layer); it is planned off the world
+               thread meanwhile (a worker process in real time, in place when the Host waits); a plan that comes late
+               takes effect late (its rows of passed steps skipped)
+  information  the state channel: its own robot (as observe gives a seat), what it heard (serves and hits, at once, as
+               `heard`), the serve's phase; the camera channel: Eyes, a geometric model of the seat's two head
+               cameras (the G1's stereo pair: the same poses, 58 degree field of view, 480 x 360 tiles, the frame of
+               every 20 ms snapshot delivered at the camera latency the Host keeps, 6 control steps): the cork's
+               centre projected into each camera where the seat's detector would find it (in front, not cut by the
+               image's edge, not too close), with the detector's pixel noise (EYE_PIX), turned back into rays and fit
+               by the seat's own Tracker (perceive.py: the flight model through the rays since the shot); the other
+               robot's pelvis where that camera sees it (EYE_OTHER of noise). Not modelled (declared, OP1): occlusion
+               of the cork by a robot, the racket or the net posts, and the detector's rare misses
+Brain(style): what a side does from what it sees (its own frame):
+  serve    SERVE_DELAY steps after the serve opens: one of the serves a G1 delivered legally in the feasibility gate
+           (opp_serves.json), high and deep or short by the style's share, lowered like an act
+  return   from the first fit of its rays (MIN_FRAMES frames since the shot), again RELOOK steps later and once more
+           LAST_LOOK steps before the planned contact (each new plan replaces the last): the contacts on the fitted
+           flight its walk and arm reach in time (strokes.candidates), the aims ordered by the style (reference: the
+           landing point the other robot needs the most time to reach, by its walking speeds, against the shot's
+           flight time), each candidate lowered (act.lower) and rehearsed on a copy of its robot with the shuttle as it
+           sees it (the platform's compute; a seat's act is previewed on the robot only), the first that lands in
+           kept, up to `plans` of them
+  recover  RECOVER steps after its own hit: walk back to its base
+STYLES: the reference ("ref", the official opponent) and the single-tactic players the qualification plays it against
+(diag/qualify.py: the same machinery, one fixed tactic each).
 """
 from __future__ import annotations
 
@@ -32,7 +40,9 @@ from pathlib import Path
 import numpy as np
 
 import act as ACT
+import contact as CT
 import court as C
+import perceive as PC
 import plan as PL
 import rally as RL
 import strokes as SK
@@ -41,54 +51,152 @@ import world as W
 SERVE_DELAY = 50                    # control steps after the serve opens
 RECOVER = 35                        # control steps after its hit before it walks back
 SCREEN = 30                         # candidates screened (strokes.screen) for the ones worth lowering
-ADJUST_BEFORE = 50                  # control steps before the planned contact the second look's stroke takes effect
-ADJUST_NOISE = 0.2                  # its noise, as a share of the first look's (the shuttle is closer)
-ADJUST_SPAN = 15                    # control steps: the second look's contacts within this of the first plan's
-PLAN_BUDGET = 50                    # control steps from a decision to its effect (the planning's budget: its stroke
-                                    # search, ~1-2 s of CPU, and up to `plans` lowered and rehearsed strokes, ~1.6 s each;
-                                    # x20: 10 s of wall time for at most ~8.5 s of planning at level 3)
-LEVELS = {
-    1: dict(reaction=0.15, noise=0.01, noise_v=0.10, aims=((0.0, 0.70), (-0.35, 0.75), (0.35, 0.75), (0.0, 0.5),
-                                                         (-0.5, 0.6), (0.5, 0.6)), away=False,
-            plans=3, wait=(0.0, -0.45), serve_high=0.8),
-    2: dict(reaction=0.10, noise=0.006, noise_v=0.06, aims=((-0.8, 0.85), (0.8, 0.85), (0.0, 0.67), (-0.8, 0.40),
-                                                         (0.8, 0.40), (0.0, 0.5)), away=True, plans=4, wait=(0.0, -0.45),
-            serve_high=0.6),
-    3: dict(reaction=0.05, noise=0.003, noise_v=0.03, aims=SK.AIMS, away=True, plans=4, wait=(0.0, -0.42),
-            serve_high=0.5),
+MIN_FRAMES = 5                      # camera frames (20 ms apart) since the shot before the first fit is used
+RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
+LOOKS = 3                           # decisions per shot at most
+LAST_LOOK = 45                      # steps before the planned contact: the final look's decision (>= D + L + margin)
+EYE_PIX = 0.5                       # px: the detector's centroid noise (diag/eyecal.py: rendered frames vs projection)
+EYE_OTHER = 0.05                    # m: the other robot's pelvis as the camera sees it
+CORK_R = 0.06                       # m: the drawn cork's radius (scene.py): its image must not touch the edge
+FOVY = 58.0
+TILE = PC.TILE
+F_PIX = 0.5 * TILE[1] / math.tan(math.radians(FOVY) / 2)
+WALK_V = (0.38, 0.7, 0.5)           # m/s sideways, m/s forward / back, s to get going: the walk the aims are timed by
+STYLES = {
+    # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
+    "ref": dict(aims="margin", serve_high=0.5, plans=3, base=(0.0, -0.45)),
+    # single tactics (qualification baselines)
+    "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=(0.0, -0.45)),
+    "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
+                  base=(0.0, -0.45)),
+    "deep": dict(aims=((-0.75, 0.85), (0.75, 0.85), (0.0, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
+                 base=(0.0, -0.45)),
+    "corner": dict(aims=((0.75, 0.85), (0.75, 0.65), (0.4, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
+                   base=(0.0, -0.45)),
+    "sshort": dict(aims="margin", serve_high=0.0, plans=3, base=(0.0, -0.45)),
+    "shigh": dict(aims="margin", serve_high=1.0, plans=3, base=(0.0, -0.45)),
 }
+LEVELS = {1: "ref"}                 # format match's level -> style (one official opponent: the reference, 10-27)
+MARGIN_AIMS = tuple((x, y) for y in (0.85, 0.6, 0.35) for x in (-0.75, 0.0, 0.75))
 
 
+# ---------------------------------------------------------------------------------------------- the camera model
+def project(cam, p):
+    """Pixel (u, v) and depth of point p in a camera {pos, forward, up} (scene.camera_poses), or None behind it."""
+    pos, fwd, up = (np.asarray(cam[k], float) for k in ("pos", "forward", "up"))
+    right = np.cross(fwd, up)
+    d = np.asarray(p, float) - pos
+    z = float(d @ fwd)
+    if z <= 0.05:
+        return None
+    return TILE[0] / 2 + F_PIX * float(d @ right) / z, TILE[1] / 2 - F_PIX * float(d @ up) / z, z
+
+
+def unproject(cam, uv):
+    pos, fwd, up = (np.asarray(cam[k], float) for k in ("pos", "forward", "up"))
+    right = np.cross(fwd, up)
+    d = fwd + right * (uv[0] - TILE[0] / 2) / F_PIX - up * (uv[1] - TILE[1] / 2) / F_PIX
+    return pos, d / np.linalg.norm(d)
+
+
+def visible(uv_z) -> bool:
+    """Where the seat's detector finds the cork: its disc inside the tile, not touching the edge, under 4000 px."""
+    if uv_z is None:
+        return False
+    u, v, z = uv_z
+    r = F_PIX * CORK_R / z
+    return r < 35.0 and r < u < TILE[0] - 1 - r and r < v < TILE[1] - 1 - r
+
+
+class Eyes:
+    """The camera channel of a platform side: snapshots of every 20 ms (its cameras' poses, the cork's and the other
+    robot's true positions in its frame), delivered by the PlatformLink at the seat's camera latency; rays with the
+    detector's noise (seeded by the snapshot's step: a replay never needs them, it applies the recorded commands)."""
+
+    def __init__(self, seed, side):
+        self.seed, self.side = int(seed), int(side)
+
+    def snapshot(self, g, k):
+        if k % 2:                                        # the seat's frames: one every 20 ms (match.CAM_EVERY)
+            return None
+        import scene as SC
+        s = self.side
+        cams = SC.camera_poses(g.worlds[s].data.qpos, g.court)
+        p = RL.to_side(s, g.sh.p) if g.sh.live else None
+        other = RL.to_side(s, np.r_[RL.to_side(1 - s, np.r_[g.worlds[1 - s].ground_xy(0), 0.0])])[:2]
+        return {"k": int(k), "cams": cams, "p": None if p is None else [float(x) for x in p],
+                "other": [float(x) for x in other]}
+
+    def rays(self, snap):
+        """[(origin, direction)] of the cork in this snapshot's cameras (0, 1 or 2 rays)."""
+        if snap is None or snap.get("p") is None:
+            return []
+        rng = np.random.default_rng([self.seed, 11, self.side, int(snap["k"])])
+        out = []
+        for cam in snap["cams"]:
+            uvz = project(cam, snap["p"])
+            noise = rng.normal(0.0, EYE_PIX, 2)
+            if visible(uvz):
+                out.append(unproject(cam, (uvz[0] + noise[0], uvz[1] + noise[1])))
+        return out
+
+    def other(self, snap):
+        if snap is None:
+            return None
+        rng = np.random.default_rng([self.seed, 13, self.side, int(snap["k"])])
+        return (np.asarray(snap["other"], float) + rng.normal(0.0, EYE_OTHER, 2)).tolist()
+
+
+def fit(obs, k_at):
+    """The shuttle's state (p, v) at control step k_at from rays [(k, origin, direction)] (perceive.Tracker, the seat's
+    own fit), or None while the fit does not hold."""
+    tr = PC.Tracker()
+    for kk, o, d in obs:
+        d = np.asarray(d, float)
+        tr.obs.append((kk * W.DT, np.asarray(o, float), np.eye(3) - np.outer(d, d)))
+    tr.obs = [x for x in tr.obs if obs[-1][0] * W.DT - x[0] <= tr.WINDOW]
+    est = tr.solve()
+    if est is None:
+        return None
+    t0, p, v, rms, span, n = est
+    if not np.isfinite(rms) or rms > 0.02:
+        return None
+    return PC.rollout(p, v, max(0.0, k_at * W.DT - t0))
+
+
+# ---------------------------------------------------------------------------------------------- the brain
 class Brain:
-    def __init__(self, level: int, court: C.Court = C.COURT):
-        self.level = int(level)
-        self.lv = LEVELS[self.level]
+    def __init__(self, style: str = "ref", court: C.Court = C.COURT):
+        self.style = style
+        self.lv = STYLES[style]
         self.court = court
 
-    def aims(self, other_xy, rng):
-        """The aims in this side's frame (the far half), ordered: away from the other robot first when the level
-        plays away (other_xy: the other robot in this side's frame)."""
+    def aims(self, other_xy, contact, rng):
+        """The aims in this side's frame (the far half), best first."""
         c = self.court
-        aims = [(x * c.X, y * c.Y) for x, y in self.lv["aims"]]
-        if self.lv["away"] and other_xy is not None:
-            aims.sort(key=lambda a: -float(np.hypot(a[0] - other_xy[0], a[1] - other_xy[1])) + rng.uniform(0, 0.4))
-        return aims
+        if self.lv["aims"] != "margin":
+            return [(x * c.X, y * c.Y) for x, y in self.lv["aims"]]
+        aims = [(x * c.X, y * c.Y) for x, y in MARGIN_AIMS]
+        if other_xy is None:
+            return aims
+        o = np.asarray(other_xy, float)                 # the other robot in this side's frame (far half: y > 0)
+        q = np.asarray(contact if contact is not None else (0.0, -0.5 * c.Y, 1.0), float)
 
-    def serve_target(self, right: bool, rng):
-        """A serve target in the receiver's diagonal service court, in the server's frame (the far half): the
-        receiver's right court is x < 0 in the server's frame when the server serves from its right court."""
-        c = self.court
-        sx = -1.0 if right else 1.0
-        if rng.uniform() < self.lv["serve_high"]:
-            return np.array([sx * rng.uniform(0.3, 0.7) * c.X, rng.uniform(0.80, 0.92) * c.Y])
-        return np.array([sx * rng.uniform(0.25, 0.6) * c.X, c.SHORT + rng.uniform(0.1, 0.3)])
+        def margin(a):
+            dx, dy = abs(a[0] - o[0]), abs(a[1] - o[1])
+            reach = math.hypot(dx / WALK_V[0], dy / WALK_V[1]) + WALK_V[2]
+            dist = math.hypot(a[0] - q[0], a[1] - q[1])
+            flight = 0.25 + 0.18 * dist if a[1] < 0.5 * c.Y else 0.45 + 0.17 * dist   # high and deep flies longer
+            return reach - flight + rng.uniform(0.0, 0.15)
+        return sorted(aims, key=margin, reverse=True)
+
+    def serve_high(self, rng) -> bool:
+        return rng.uniform() < self.lv["serve_high"]
 
 
 def rehearse(w, stroke, sh, court) -> dict:
     """A lowered stroke played on a copy of the robot (World w at its effect step) against the shuttle as estimated
-    (sh = (p, v) in the robot's frame at that step): {hit, lands_in, land, speed} (the platform's privilege: its
-    scripted players rehearse their strokes with the shuttle; a seat rehearses only the robot, through the act's
-    preview)."""
+    (sh = (p, v) in the robot's frame at that step): {hit, lands_in, land, speed}."""
     w2 = w.copy()
     for c in ACT.stroke_commands(stroke, w2.k):
         w2.command(0, c)
@@ -108,24 +216,29 @@ def rehearse(w, stroke, sh, court) -> dict:
             "land": [round(float(L[0]), 2), round(float(L[1]), 2)], "speed": round(hit["speed"], 2)}
 
 
-def plan_return(w, body, brain, sh, other_xy, rng_seed, maxplans=None, window=None):
+def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
     """The return's act for a robot (World w at the effect step) and a shuttle state sh = (p, v) at that step in its
     frame: (lowered stroke or None, info). Each candidate is lowered (act.lower) and rehearsed with the shuttle as
-    estimated (rehearse); the first that lands in is taken, else the closest preview."""
+    estimated; the first that lands in is taken, else the closest preview."""
     rng = np.random.default_rng(rng_seed)
-    n_try = brain.lv["plans"] if maxplans is None else maxplans
     lo, hi = window if window else (None, None)
-    cands, info = SK.candidates(w, brain.court, body, sh, aims=brain.aims(other_xy, rng), aim_major=True,
-                                maxpairs=8, maxtries=SCREEN, first_step=lo, last_step=hi, every=4)
+    P, _ = SK.flight(sh[0], sh[1])
+    contact = next((p for p in P if p[1] < -0.3 and p[2] < 1.6), None)
+    cands, info = SK.candidates(w, brain.court, body, sh, aims=brain.aims(other_xy, contact, rng), aim_major=True,
+                                maxpairs=8, maxtries=SCREEN, first_step=lo, last_step=hi, every=4, quick=True)
     tried, best, n = [], None, 0
     for cand in cands:
-        if n >= n_try:
+        if n >= brain.lv["plans"]:
             break
-        why = SK.screen(w, body, cand)                  # the cheap check first (no preview)
+        why = SK.screen(w, body, cand)
         if why:
             tried.append("screened: " + str(why)[:40])
             continue
         j, q, qv, stance, off, err, (hs, aim, th, sp, nrm, vel) = cand
+        sol = C.solve_launch(q, np.array(aim), [th], vmax=1.5 * SK.HEAD_MAX + 6.0, net_margin=SK.NET_MARGIN,
+                             net_top=brain.court.NET_TOP)      # the quick table's launch, solved exactly
+        if sol:
+            nrm, vel = CT.solve(qv, sol[0][2])
         a = {"t": j * W.DT, "pos": q.tolist(), "normal": nrm.tolist(), "vel": vel.tolist(), "base": stance.tolist()}
         got = ACT.lower(w.copy(), body, a, np.random.default_rng([*rng_seed, len(tried)]))
         if got["status"] != "ok":
@@ -134,7 +247,7 @@ def plan_return(w, body, brain, sh, other_xy, rng_seed, maxplans=None, window=No
         n += 1
         reh = rehearse(w, got["stroke"], sh, brain.court)
         tried.append({"miss": round(got["info"]["preview_miss"], 2), **reh})
-        out = (got, dict(info, act=a, tried=tried, aim=list(aim)))
+        out = (got, dict(info, act=a, tried=tried, aim=list(aim), landed=bool(reh["lands_in"])))
         if reh["lands_in"]:
             return out
         if best is None or got["info"]["preview_miss"] < best[0]["info"]["preview_miss"]:
@@ -157,12 +270,13 @@ def repertoire():
 def plan_serve(w, body, brain, right, rng_seed):
     """The serve from the server's spot (World w at the decision's effect step): (lowered stroke, the toss (pos, its
     step offset from the effect step), info) or (None, None, info). From the repertoire (its legal serves for this
-    court, high or short by the level's share, in a seeded order), else searched (strokes.serve_options)."""
+    court and scale, high or short by the style's share, in a seeded order), else searched (strokes.serve_options)."""
     rng = np.random.default_rng(rng_seed)
     base = w.ground_xy(0)
-    rep = [r for r in repertoire() if bool(r["right"]) == bool(right)]
+    scale = round(brain.court.scale, 3)
+    rep = [r for r in repertoire() if bool(r["right"]) == bool(right) and round(r.get("scale", 0.4), 3) == scale]
+    high = brain.serve_high(rng)
     if rep:
-        high = rng.uniform() < brain.lv["serve_high"]
         pick = [r for r in rep if r["high"] == high] or rep
         tried, best = [], None
         for i in rng.permutation(len(pick))[:6]:
@@ -183,15 +297,17 @@ def plan_serve(w, body, brain, right, rng_seed):
                     best = out
         if best is not None:                    # none within its tolerances: the closest (a serve beats a fault)
             return best
-    rng = np.random.default_rng(rng_seed)
-    target = brain.serve_target(right, rng)
+    c = brain.court
+    sx = -1.0 if right else 1.0
+    target = np.array([sx * rng.uniform(0.3, 0.7) * c.X, rng.uniform(0.80, 0.92) * c.Y]) if high else \
+        np.array([sx * rng.uniform(0.25, 0.6) * c.X, c.SHORT + rng.uniform(0.1, 0.3)])
     tried = []
-    for off, pc, ptoss, t_fall, n, vh, hs, th in SK.serve_options(base, target, court=brain.court):
+    for off, pc, ptoss, t_fall, n, vh, hs, th in SK.serve_options(base, target, court=c):
         T = 0.9
         a = {"t": T, "pos": pc.tolist(), "normal": n.tolist(), "vel": vh.tolist(), "base": None}
         w2 = w.copy()
         w2.command(0, {"type": "walk", "v": [0.0, 0.0, 0.0]})
-        got = ACT.lower(w2, body, a, np.random.default_rng([rng_seed, len(tried)]))
+        got = ACT.lower(w2, body, a, np.random.default_rng([*rng_seed, len(tried)]))
         tried.append(got.get("why") or round(got["info"]["preview_miss"], 2))
         if got["status"] == "ok" and got["info"]["preview_miss"] <= 2.0:
             k_toss = int(round(T / W.DT)) - int(round(t_fall / W.DT))
@@ -221,83 +337,131 @@ def run_job(job) -> dict:
     w.restore(job["snap"])
     for _ in range(int(job["k_eff"]) - int(job["snap"]["k"])):
         w.step()
-    brain = Brain(job["level"], C.Court(job["scale"], job["net"]))
+    brain = Brain(job["style"], C.Court(job["scale"], job["net"]))
     out = {"kind": job["kind"]}
     if job["kind"] == "serve":
         got, toss, info = plan_serve(w, body, brain, job["right"], job["seed"])
         out.update(stroke=got and got.get("stroke"), toss=toss, info=info)
     else:
-        p, v = (np.asarray(x, float) for x in job["sh"])
-        n_ahead = int(job["k_eff"]) - int(job["k_sh"])
-        pp, vv = SK.flight(p, v, n_max=max(1, 10 * n_ahead))
-        sh = (pp[-1], vv[-1]) if n_ahead > 0 else (p, v)
-        win = None
-        if job.get("near") is not None:                 # the second look: contacts near the first plan's
-            c = int(job["near"]) - int(job["k_eff"])
-            win = (max(SK.FIRST_STEP, c - ADJUST_SPAN), c + ADJUST_SPAN)
-        got, info = plan_return(w, body, brain, sh, job.get("other"), job["seed"], window=win)
-        out.update(stroke=got and got.get("stroke"), info=info)
+        if job.get("truth") is not None:                # a truth-reading side (diagnostics only, never official)
+            p, v = (np.asarray(x, float) for x in job["truth"])
+            sh = PC.rollout(p, v, (int(job["k_eff"]) - int(job["k"])) * W.DT)
+        else:
+            sh = fit(job["rays"], int(job["k_eff"]))
+        if sh is None:
+            out.update(stroke=None, info={"why": "no fit"})
+        else:
+            win = None
+            if job.get("near") is not None:             # a later look: contacts near the last plan's first
+                c = int(job["near"]) - int(job["k_eff"])
+                win = (max(SK.FIRST_STEP, c - 15), c + 15)
+            got, info = plan_return(w, body, brain, sh, job.get("other"), job["seed"], window=win)
+            if (got is None or not info.get("landed")) and win is not None:
+                got2, info2 = plan_return(w, body, brain, sh, job.get("other"), job["seed"])
+                if got2 is not None and (got is None or info2.get("landed")):
+                    got, info = got2, info2
+            if job.get("relook") and not info.get("landed"):
+                got = None                              # a later look keeps the last plan unless it found a better one
+            out.update(stroke=got and got.get("stroke"), info=info,
+                       est=[np.round(sh[0], 4).tolist(), np.round(sh[1], 4).tolist()])
     out["plan_s"] = round(time.monotonic() - t0, 3)
     return out
 
 
 class Opponent:
-    """The platform side (side 1) of format match: decisions at the world step, planned off the world thread."""
+    """A platform side in the match: decisions at the world step from its channels, planned off the world thread,
+    each command carrying its decision step (the core holds it until decided + D + L)."""
 
-    def __init__(self, level: int, seed: int, side: int = 1, court: C.Court = C.COURT):
-        self.brain = Brain(level, court)
-        self.level, self.seed, self.side, self.court = int(level), int(seed), side, court
-        self.rng = np.random.default_rng([int(seed), 7, int(level)])
+    def __init__(self, style: str, seed: int, side: int = 1, court: C.Court = C.COURT, timing=None,
+                 sense: str = "camera", lead: int | None = None):
+        from core import parity
+        self.brain = Brain(style, court)
+        self.style, self.seed, self.side, self.court = style, int(seed), side, court
+        self.timing = timing or parity.SeatTiming(react=2, plan=20, camera=6, state=0)
+        self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's D + L; at the joint layer
+        # (L = 0) its decisions still take the skill layer's D + L to plan (a handicap: core/parity.py)
+        self.link = parity.PlatformLink(self.timing, side="opponent")
+        self.link.model("state", "its own robot as Match.observe gives a seat; what it heard, the serve's phase")
+        self.link.model("camera", "a geometric model of the seat's head cameras (poses, field of view, the detector's "
+                                  "edge and size limits and pixel noise; no occlusion) fit by the seat's Tracker")
+        self.eyes = Eyes(seed, side)
+        self.sense_mode = sense                         # "camera" (official) or "truth" (diagnostics)
         self.jobs: list[dict] = []
         self.n_jobs = 0
         self.seen: set = set()
-        self.planned: dict = {}                # a return's planned contact step (its second look)
+        self.looks: dict = {}                           # shot key -> [decision steps]
+        self.planned: dict = {}                         # shot key -> the latest plan's contact step
+        self.obs: list = []                             # (k, origin, direction) since the shot
+        self.shot_k = None
+        self.view = None                                # the newest delivered camera snapshot
         self.pool = None
-        self.planning = False
         self.log: list[dict] = []
 
     # decisions (the world thread: cheap)
-    def tick(self, m) -> None:
-        leg, k, s = m.leg, m.k, self.side
+    def tick(self, g) -> None:
+        leg, k, s = g.leg, g.k, self.side
+        snap = self.eyes.snapshot(g, k)
+        if snap is not None:
+            got = self.link.sense("camera", k, snap)
+            if got is not None and (self.view is None or got["k"] != self.view["k"]):
+                self.view = got
+                if self.shot_k is not None and got["k"] > self.shot_k:
+                    self.obs += [(got["k"], o.tolist(), d.tolist()) for o, d in self.eyes.rays(got)]
         if leg.get("state") == "held" and leg["server"] == s and ("serve", leg["point"]) not in self.seen and \
                 k >= leg["ready"] + SERVE_DELAY:
             self.seen.add(("serve", leg["point"]))
-            self._job(m, "serve", right=leg["right"])
+            self._job(g, "serve", right=leg["right"])
         if leg.get("state") in ("served", "rally") and leg.get("turn") == s and leg.get("last_k") is not None:
-            key = ("hit", leg["point"], leg["last_k"])
-            if key not in self.seen and k >= leg["last_k"] + int(round(self.brain.lv["reaction"] / W.DT)):
-                self.seen.add(key)
-                self._return(m, key, 1.0)
-            kc = self.planned.get(key)                  # the second look: the shuttle seen closer, the stroke planned
-            if kc is not None and ("adjust",) + key not in self.seen and \
-                    k >= kc - PLAN_BUDGET - ADJUST_BEFORE:    # again (it replaces the first)
-                self.seen.add(("adjust",) + key)
-                self._return(m, key, ADJUST_NOISE, near=kc)
+            key = (leg["point"], leg["last_k"])
+            if self.shot_k != leg["last_k"]:            # heard: a new shot towards it (the state channel, at once)
+                self.shot_k, self.obs = leg["last_k"], []
+            looks = self.looks.setdefault(key, [])
+            frames = len({o[0] for o in self.obs})
+            due = False
+            if len(looks) < LOOKS and (frames >= MIN_FRAMES or self.sense_mode == "truth"):
+                if not looks:
+                    due = True
+                elif len(looks) == 1 and k >= looks[-1] + RELOOK:
+                    due = True
+                elif self.planned.get(key) is not None and k >= self.planned[key] - LAST_LOOK and \
+                        k >= looks[-1] + RELOOK:
+                    due = True
+            if due:
+                looks.append(k)
+                self._job(g, "return", rays=list(self.obs), other=self.eyes.other(self.view), key=list(key),
+                          near=self.planned.get(key), relook=self.planned.get(key) is not None,
+                          truth=[list(RL.to_side(s, g.sh.p)), list(RL.to_side(s, g.sh.v))]
+                          if self.sense_mode == "truth" else None)
         if leg.get("last_hitter") == s and leg.get("state") == "rally" and ("recover", leg["point"], leg["last_k"]) \
                 not in self.seen and k >= leg["last_k"] + RECOVER:
             self.seen.add(("recover", leg["point"], leg["last_k"]))
-            wx, wy = self.brain.lv["wait"]
-            self.jobs.append({"id": self._id(), "k_eff": k + 1, "kind": "move", "fut": None,
-                              "result": {"kind": "move", "cmd": ACT.move_command((wx * self.court.X,
-                                                                                   wy * self.court.Y))}})
+            bx, by = self.brain.lv["base"]
+            self.jobs.append({"id": self._id(), "k": k, "k_eff": k + self.lead, "kind": "move", "fut": None,
+                              "info_steps": {"state": k},
+                              "result": {"kind": "move", "cmd": ACT.move_command((bx * self.court.X,
+                                                                                   by * self.court.Y))}})
+
+    def unit_over(self):
+        """The point is over: the queued decisions never take effect (as a seat's acts)."""
+        self.link.clear()
+        for j in self.jobs:
+            if j.get("fut") is not None:
+                j["fut"].cancel()
+        self.jobs, self.obs, self.shot_k, self.view = [], [], None, None
+        self.link.reset_views()
 
     def _id(self):
         self.n_jobs += 1
         return self.n_jobs
 
-    def _return(self, m, key, scale, near=None):
-        s = self.side
-        p = RL.to_side(s, m.sh.p) + self.rng.normal(0.0, self.brain.lv["noise"] * scale, 3)
-        v = RL.to_side(s, m.sh.v) + self.rng.normal(0.0, self.brain.lv["noise_v"] * scale, 3)
-        other = RL.to_side(s, np.r_[RL.to_side(1 - s, np.r_[m.worlds[1 - s].ground_xy(0), 0.0])])[:2]
-        self._job(m, "return", sh=(p.tolist(), v.tolist()), k_sh=m.k, other=other.tolist(), key=list(key),
-                  adjust=scale < 1.0, near=near)
-
-    def _job(self, m, kind, **kw):
-        k_eff = m.k + PLAN_BUDGET
-        job = {"id": self._id(), "kind": kind, "k_eff": k_eff, "level": self.level, "scale": self.court.scale,
-               "net": self.court.NET_TOP, "seed": [self.seed, self.n_jobs], "snap": m.worlds[self.side].snapshot(),
-               "fut": None, "result": None, **kw}
+    def _job(self, g, kind, **kw):
+        k = g.k
+        cam_k = self.view["k"] if self.view is not None else None
+        job = {"id": self._id(), "kind": kind, "k": k, "k_eff": k + self.lead, "style": self.style,
+               "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.side, self.n_jobs],
+               "snap": g.worlds[self.side].snapshot(), "fut": None, "result": None,
+               "info_steps": {"state": k, **({"camera": cam_k} if kind == "return" and cam_k is not None else {})},
+               **kw}
         self.jobs.append(job)
 
     # planning (off the world thread)
@@ -309,48 +473,46 @@ class Opponent:
         if self.pool is None:
             import concurrent.futures as cf
             import multiprocessing as mp
-            self.pool = cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"))
-        payload = {k: v for k, v in job.items() if k not in ("fut", "result")}
-        job["fut"] = self.pool.submit(run_job, payload)
+            self.pool = cf.ProcessPoolExecutor(max_workers=2, mp_context=mp.get_context("spawn"))
+        job["fut"] = self.pool.submit(run_job, _payload(job))
 
     def due(self, k: int, wait: bool) -> list:
-        """The commands that take effect at the boundary before step k: [(cmd)] (install() applies them)."""
-        self.planning = True
-        if not wait:                                    # real time: plan in the worker process; else in place
+        """Its decisions whose plans are ready, as platform commands with their decision step (the core applies each
+        at decided + D + L, later if the plan came late)."""
+        if not wait:
             for j in self.jobs:
                 if j["result"] is None and j["fut"] is None:
                     self._start(j)
         out = []
         for j in list(self.jobs):
-            if j["k_eff"] > k:
-                continue
             if j["result"] is None:
-                if j["fut"] is None:
-                    j["result"] = run_job({kk: v for kk, v in j.items() if kk not in ("fut", "result")})
-                elif j["fut"].done() or wait:
+                if j["fut"] is None and (wait or self.pool is False or os.environ.get("RO_INLINE_PLATFORM") == "1"):
+                    j["result"] = run_job(_payload(j))
+                elif j["fut"] is not None and (j["fut"].done() or (wait and k >= j["k_eff"])):
                     j["result"] = j["fut"].result()
                 else:
                     continue
             r = j["result"]
             self.jobs.remove(j)
-            if r["kind"] == "return" and r.get("stroke") and not j.get("adjust") and j.get("key"):
+            if r["kind"] == "return" and r.get("stroke") and j.get("key"):
                 a = (r.get("info") or {}).get("act") or {}
                 if a.get("t") is not None:
                     self.planned[tuple(j["key"])] = int(j["k_eff"]) + int(round(float(a["t"]) / W.DT))
-            late = int(k - j["k_eff"])
-            self.log.append({"k": int(j["k_eff"]), "kind": r["kind"], "ok": bool(r.get("stroke") or r.get("cmd")),
-                             "plan_s": r.get("plan_s"), "info": _short(r.get("info"))})
-            cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"])}
-            if r.get("stroke"):
-                cmd["stroke"] = r["stroke"]
-            if r.get("toss"):
-                cmd["toss"] = r["toss"]
-            if r.get("cmd"):
-                cmd["cmd"] = r["cmd"]
-            if late > 0:
-                cmd["late_steps"] = late
+            self.log.append({"k": int(j["k"]), "k_eff": int(j["k_eff"]), "kind": r["kind"],
+                             "ok": bool(r.get("stroke") or r.get("cmd")), "plan_s": r.get("plan_s"),
+                             "info": _short(r.get("info"))})
+            if r["kind"] == "return" and not r.get("stroke"):
+                continue                                # nothing to do: the last plan stays in force
+            cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
+                   "decided_step": int(j["k"]), "info_steps": dict(j["info_steps"])}
+            for key in ("stroke", "toss", "cmd"):
+                if r.get(key):
+                    cmd[key] = r[key]
             out.append(cmd)
         return out
+
+    def report(self) -> dict:
+        return self.link.report()
 
     def close(self):
         if self.pool:
@@ -358,9 +520,13 @@ class Opponent:
             self.pool = None
 
 
+def _payload(job):
+    return {k: v for k, v in job.items() if k not in ("fut", "result")}
+
+
 def install(m, side: int, cmd: dict) -> dict:
-    """A platform command takes effect now (live or replayed): the stroke's world commands from its effect step
-    (rows of steps already passed skipped by the world), the toss at its step (pending), a move."""
+    """A platform command takes effect now (live or replayed): the stroke's world commands from its planned effect
+    step (rows of steps already passed skipped by the world), the toss at its step (pending), a move."""
     out = {}
     k_eff = int(cmd.get("k_eff", m.k))
     if cmd.get("stroke"):
@@ -381,4 +547,5 @@ def install(m, side: int, cmd: dict) -> dict:
 def _short(info):
     if not isinstance(info, dict):
         return info
-    return {k: info[k] for k in ("n_contacts", "n_pairs", "tried", "aim", "target", "head") if k in info}
+    return {k: info[k] for k in ("n_contacts", "n_pairs", "tried", "aim", "target", "head", "why", "serve", "high")
+            if k in info}

@@ -2,7 +2,7 @@ import os, time, json
 os.environ["RO_INLINE_PLATFORM"] = "1"
 from core.sport import MatchConfig
 import plugin as P
-cfg = MatchConfig(sport="badminton_g1", format="match-l1", seats=("A",), seed=1, level=1, action_level="high")
+cfg = MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=1, action_level="high")
 m = P.SPORT.build(cfg)
 t0 = time.time()
 for i in range(int(os.environ.get("STEPS", "1500"))):

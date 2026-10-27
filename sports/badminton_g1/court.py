@@ -149,17 +149,18 @@ def flight_table(p0, heading, thetas_deg, speeds, dt=0.002, t_max=4.0):
     return rng_.reshape(shp), znet.reshape(shp), tf.reshape(shp)
 
 
-def solve_launch(p0, target, thetas, vmax, net_margin=0.15, vmin=1.0, net_top=None):
+def solve_launch(p0, target, thetas, vmax, net_margin=0.15, vmin=1.0, net_top=None, n_speeds=100, dt=0.002):
     """Launch velocities from p0 that land at `target` (xy) and pass the net top by at least net_margin: one per launch
-    angle (degrees above the horizontal, in the order given) that works. [(theta, speed, v (3,), flight time)]."""
+    angle (degrees above the horizontal, in the order given) that works. [(theta, speed, v (3,), flight time)].
+    n_speeds, dt: the table's resolution (a coarser one for a quick search)."""
     p0, target = np.asarray(p0, float), np.asarray(target, float)
     d = target - p0[:2]
     H = float(np.linalg.norm(d))
     if H < 1e-6:
         return []
     hd = d / H
-    speeds = np.linspace(vmin, vmax, 100)
-    R, ZN, TF = flight_table(p0, hd, thetas, speeds)
+    speeds = np.linspace(vmin, vmax, int(n_speeds))
+    R, ZN, TF = flight_table(p0, hd, thetas, speeds, dt=dt)
     crosses = (p0[1] > 0) != (target[1] > 0)
     out = []
     for i, th in enumerate(thetas):
