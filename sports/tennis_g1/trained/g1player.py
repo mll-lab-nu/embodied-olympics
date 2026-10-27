@@ -7,7 +7,7 @@ seat's observe delivers (the newest taken camera_latency_steps before the decisi
 ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (gains within the body's caps)
 and its drop serve's toss {pos, height 0}.
 
-    Player(spec, rally="rally_c3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=0)
+    Player(spec, rally="rally_c3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=1)
     Player.decide(k, state, frames=[(step, [tile per camera]), ...], truth=None) -> [commands]
 
 How it plays (the training harness's game driver, eo/train/harness/g1game_drive.py, on the seat's information):
@@ -20,8 +20,9 @@ How it plays (the training harness's game driver, eo/train/harness/g1game_drive.
                   network again from the placement
   rally/return    the rally network, its landing target 2.5 m beyond the net on the centre line
   the ball        cameras: camball.Tracker (detections in both cameras, triangulated, fitted, flown forward to the
-                  decision step + ball_lead_steps); no estimate yet: the harness's stand-in ball (6 m ahead, 0.9 m
-                  high, at rest); truth (BOSS): the true ball
+                  decision step + ball_lead_steps = 1: the step its command takes effect, as the policies were trained
+                  on the ball's present state); no estimate yet: the harness's stand-in ball (6 m ahead, 0.9 m high,
+                  at rest); truth (BOSS): the true ball of the decision step, flown on by ball_lead_steps
 """
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ def rotz(a):
 
 class Player:
     def __init__(self, spec: dict, rally: str = "rally_c3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
-                 ball_lead_steps: int = 0, cams=None):
+                 ball_lead_steps: int = 1, cams=None):
         self.pol = GP.Policy(rally)
         self.serve_net = GP.Actor(serve) if serve else None
         court = spec["court"]
@@ -114,18 +115,22 @@ class Player:
             self.pol.set_target_w((0.0, TARGET_X))
 
     # ------------------------------------------------------------------ the ball
-    def _ball(self, k, st, frames, truth):
+    def _ball(self, k, st, frames, truth, detections=None):
         played = int(k) - int(round(float(st.get("t_since_played") or 0.0) / DT))
         bs = st.get("ball_state")
         self.tracker.new_flight((st.get("point"), played), k_hit=played,
                                 toward="you" if bs == "coming to you" else "opponent" if bs == "going to the opponent"
                                 else None)
-        if truth is not None:
+        if truth is not None:                            # (BOSS) the true ball, flown on to the effect step
             p, v = truth
-            return np.asarray(p, float), np.asarray(v, float)
+            return self.tracker.sim.fly(np.asarray(p, float), np.asarray(v, float), self.lead * DT)
         for kf, tiles in frames or ():
             if int(kf) >= played:
                 self.tracker.add_frame(int(kf), tiles)
+                self.stats["frames"] += 1
+        for kf, uvs in detections or ():                 # frames detected ahead (the platform's pipeline)
+            if int(kf) >= played:
+                self.tracker.add_detections(int(kf), uvs)
                 self.stats["frames"] += 1
         est = self.tracker.estimate(int(k) + self.lead)
         if est is None:
@@ -133,7 +138,7 @@ class Player:
         return est
 
     # ------------------------------------------------------------------ one decision
-    def decide(self, k: int, st: dict, frames=None, truth=None, truth_parked=False) -> list:
+    def decide(self, k: int, st: dict, frames=None, truth=None, truth_parked=False, detections=None) -> list:
         self.stats["decisions"] += 1
         rob = st.get("robot") or {}
         if st.get("point") != self.point:
@@ -143,7 +148,7 @@ class Player:
         self._phases(st, cmds)
         if rob.get("fallen") or rob.get("reflex"):
             return []                            # the referee refuses commands now
-        est = None if truth_parked else self._ball(k, st, frames, truth)
+        est = None if truth_parked else self._ball(k, st, frames, truth, detections)
         self.last_est = est
         rp = np.array(st["pelvis"]["pos"], float)
         if est is None:

@@ -169,16 +169,30 @@ class Tracker:
                 v = np.array([(0.0 - ph[0]) / T, (ty - ph[1]) / T, (self.sim.r - ph[2] + 0.5 * G * T * T) / T])
                 self.prev = (int(k_hit), ph, v)
 
-    def add_frame(self, k: int, tiles: list):
-        """One frame step's tiles (one per camera, the seat's order). A step seen before is skipped."""
-        if k in self.samples or k in getattr(self, "_misses", set()):
-            return
-        rays = []
-        for i, (c, t) in enumerate(zip(self.cams, tiles)):
+    def seen(self, k: int) -> bool:
+        return k in self.samples or k in getattr(self, "_misses", set())
+
+    def detect_frame(self, tiles: list) -> list:
+        """The ball's (u, v) in each camera's tile of one frame step (None: not found); frames in step order (each
+        camera's search starts near its previous detection)."""
+        uvs = []
+        for i, t in enumerate(tiles):
             uv = detect(t, self.last_uv[i])
             self.last_uv[i] = uv
-            if uv is not None:
-                rays.append(c.ray(*uv))
+            uvs.append(uv)
+        return uvs
+
+    def add_frame(self, k: int, tiles: list):
+        """One frame step's tiles (one per camera, the seat's order). A step seen before is skipped."""
+        if self.seen(k):
+            return
+        self.add_detections(k, self.detect_frame(tiles))
+
+    def add_detections(self, k: int, uvs: list):
+        """One frame step's detections (detect_frame), triangulated into a sample. A step seen before is skipped."""
+        if self.seen(k):
+            return
+        rays = [c.ray(*uv) for c, uv in zip(self.cams, uvs) if uv is not None]
         if len(rays) == 2:
             X, res = triangulate(rays)
             if res < self.MAX_RES and -0.2 < X[2] < 5.0:
