@@ -1,121 +1,280 @@
-"""The platform's side of format match (robot B): a G1 driven through the same joint interface as a player's, by a
-program that plans OFF the world thread (core 0.4.1: Match.platform_commands). PLACEHOLDER: at every level the
-scripted baseline of lowlevel/baseline/g1bot.py (FALCON walking + an IK swing, true state), not the planned peer
-opponents L1-L3 (which need the trained whole-body controller; the research plan section 4).
+"""The platform's side of format match (robot B): a G1 driven through the same joint interface as a player's by our
+trained players (trained/g1player.py; weights trained/weights.toml, LICENCE PENDING), planned OFF the world thread
+in a process of its own (core 0.4.1 Match.platform_commands; core 0.4.7 parity: decided_step / info_steps).
 
-Every EVERY control steps the world thread takes a snapshot of what the bot reads (its own robot, the ball's true
-state: a declared privilege of the placeholder, sport.toml [[asymmetry]] TG1P1; the referee's serve and point) and
-queues a job; a worker thread runs the bot on the snapshots in order; each job's commands take effect at the snapshot's
-step + D + L (the seat's timing, core/parity.py seat_timing: as a player's act) and carry their decision step
-(`decided_step`, `info_steps`: core 0.4.7, so the Host holds and measures them like a seat's acts). platform_commands(k, wait) hands the Host the commands due at k: wait=True (no wall
-clock: core/local.py) waits for them, so the match is a function of its inputs; wait=False (real time) returns those
-ready and names a late one's late_steps. A replay never plans (`planning` stays False): it applies the recorded
-command rows.
+    level 1 (L1)   rally network C1 + the S1C2 drop serve, the ball from its two cameras
+    level 2 (L2)   rally network C2 + S1C2, cameras
+    level 3 (L3)   rally network C3 + S1C2, cameras
+    level 4 (BOSS) rally network C3 + S1C2 on the ball's TRUE state (sport.toml [[asymmetry]]: information only)
+
+What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's timing (core/parity.py):
+  state    Match.observe of its robot (the seat's observation fields; state latency 0)
+  camera   the 4 frames of its two cameras that a seat's observe delivers at that step: the newest taken
+           camera_latency_steps before it (the seat's [observation] latency_steps), drawn by the sport's own View in
+           the player's process from the world's snapshots (the same tiles a seat gets, no PNG round trip)
+  truth    (BOSS only) the ball's true position and velocity at the decision step
+Its commands take effect D + L control steps after the decision (the seat's reaction delay; the joint layer plans
+nothing): each carries decided_step and info_steps, the Host holds and measures them like a seat's acts.
+platform_commands(k, wait): wait=True (no wall clock: core/local.py) waits for each decision, so the match is a
+function of its inputs; wait=False (real time) returns those ready (a late one names its late_steps) and a decision
+step whose previous decision is still being computed is skipped (counted). A replay never plans: it applies the
+recorded command rows.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import pickle
+import struct
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-import g1world as GW
-from g1world import CONTROL_DT, own
-
 HERE = Path(__file__).resolve().parent
-BASE = HERE.parent / "lowlevel" / "baseline"
+SPORT = HERE.parent
+EVERY = 2                    # a decision every 2 control steps (50 Hz of game time: the policies' rate)
+LEVELS = {1: dict(rally="rally_c1", serve="serve_s1c2", ball="camera", name="L1"),
+          2: dict(rally="rally_c2", serve="serve_s1c2", ball="camera", name="L2"),
+          3: dict(rally="rally_c3", serve="serve_s1c2", ball="camera", name="L3"),
+          4: dict(rally="rally_c3", serve="serve_s1c2", ball="truth", name="BOSS")}
 
-EVERY = 2                    # the bot's loop: 50 Hz of game time
-DELAY = 1                    # the default D + L (sport.toml [timing]); the match passes the seat's (core/parity.py)
-LEVELS = (1, 2, 3)           # placeholder: the same bot at every level (it reads its level, changes nothing yet)
+
+def _paths():
+    out = [str(SPORT / "trained"), str(SPORT / "seat" / "lib"), str(HERE), str(SPORT)]
+    return [p for p in out if p not in sys.path]
 
 
-def snapshot(g, side) -> dict:
-    """What the bot reads at this step (own frame): its robot, the ball's true state (the placeholder's privilege),
-    the referee's serve and point. Plain data (a copy): the worker never touches the world."""
-    o = GW.OTHER[side]
-    rs, sv = g.rs, g.rs["sv"]
-    R = g.W.robots[side]
-    st = R.state(g.d)
-    p, v, w = g.W.ball()
-    rob = {k: (np.asarray(x, float).tolist() if isinstance(x, np.ndarray) else x) for k, x in st.items()}
-    rob.update(fallen=R.fallen, blocked=R.blocked() is not None, legs=R.arb.owner["legs"])
-    import referee as RF
-    role = "server" if rs["server"] == side else "receiver"
-    return {"k": int(g.k), "point": int(rs["point"]), "role": role, "spot": list(RF.spot(role, rs["half"])),
-            "half": rs["half"], "score": {"you": g.score[side], "opponent": g.score[o]},
-            "serve_phase": bool(rs["serve_phase"]), "state": rs["state"],
-            "serve": {"phase": sv["phase"], "open_k": int(sv["open_k"]), "deadline_k": int(sv["deadline_k"]),
-                      "serve_no": int(rs["serve_no"]), "struck": sv["struck"] is not None,
-                      "toss": None if sv["toss"] is None else {"pos": list(sv["toss"]["pos"]),
-                                                               "height": sv["toss"]["height"],
-                                                               "projected_k": int(sv["toss"]["projected_k"])}},
-            "expect": "you" if rs["expect"] == side else "opponent",
-            "last_hitter": None if rs["last_hitter"] is None else ("you" if rs["last_hitter"] == side else "opponent"),
-            "ball_id": int(rs["ball_id"]), "played_k": int(rs["played_k"]),
-            "ball": {"p": own(side, p).tolist(), "v": own(side, v).tolist(), "w": own(side, w).tolist(),
-                     "mode": g.W.b_mode, "k": int(g.k)},
-            "robot": rob}
+class Brain:
+    """The player (trained/g1player.Player) with its camera View and its kinematics; one per platform side."""
+
+    def __init__(self, init: dict):
+        sys.path[:0] = _paths()
+        import mujoco as mj
+        import g1_robot_sim as RS
+        import g1player as GPL
+        self.side, self.ball = init["side"], init["ball"]
+        self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
+                                 kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())))
+        self.view = None
+        if self.ball == "camera":
+            import plugin
+            self.view = plugin.View(self.side)
+        self.calls, self.render_s, self.decide_s = 0, 0.0, 0.0
+
+    def decide(self, job: dict) -> list:
+        t0 = time.perf_counter()
+        frames = None
+        if self.view is not None:
+            frames = [(f["k"], [self.view.tile(ci, f["qpos"], f["ball"], f["text"]) for ci in range(len(self.view.cams))])
+                      for f in job["frames"]]
+        t1 = time.perf_counter()
+        out = self.player.decide(job["k"], job["state"], frames=frames, truth=job.get("truth"),
+                                 truth_parked=bool(job.get("parked")))
+        self.calls += 1
+        self.render_s += t1 - t0
+        self.decide_s += time.perf_counter() - t1
+        return out
+
+    def report(self) -> dict:
+        n = max(self.calls, 1)
+        return {"decisions": self.calls, "render_ms_mean": round(1e3 * self.render_s / n, 2),
+                "decide_ms_mean": round(1e3 * self.decide_s / n, 2), "player": dict(self.player.stats)}
+
+
+def _send(f, obj):
+    b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+    f.write(struct.pack("<Q", len(b)) + b)
+    f.flush()
+
+
+def _recv(f):
+    h = f.read(8)
+    if len(h) < 8:
+        raise EOFError("the platform player's process closed its pipe")
+    return pickle.loads(f.read(struct.unpack("<Q", h)[0]))
+
+
+class _Process:
+    """The brain in `python3 platform_side.py brain` (a pipe of pickles), below the world's priority."""
+
+    def __init__(self, init):
+        import subprocess
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p), OPENBLAS_NUM_THREADS="1",
+                   OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        self.proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "brain"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, cwd=str(HERE), env=env)
+        _send(self.proc.stdin, init)
+        if _recv(self.proc.stdout) != "ready":
+            raise RuntimeError("the platform player's process did not start")
+
+    def call(self, op, job=None):
+        _send(self.proc.stdin, (op, job))
+        ok, value = _recv(self.proc.stdout)
+        if not ok:
+            raise RuntimeError(value)
+        return value
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+            self.proc.terminate()
+
+
+class _InThread:
+    def __init__(self, init):
+        self.brain = Brain(init)
+
+    def call(self, op, job=None):
+        return self.brain.decide(job) if op == "decide" else self.brain.report()
+
+    def close(self):
+        pass
+
+
+def _brain_main():
+    try:
+        os.nice(2)                                   # below the world's thread, like the core's plan workers
+    except OSError:
+        pass
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    inp = sys.stdin.buffer
+    brain = Brain(_recv(inp))
+    _send(out, "ready")
+    while True:
+        try:
+            op, job = _recv(inp)
+        except EOFError:
+            return
+        try:
+            _send(out, (True, brain.decide(job) if op == "decide" else brain.report()))
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            _send(out, (False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1500:]}"))
 
 
 class PlatformSide:
-    def __init__(self, game, side: str, level: int, seed: int, lead: int = DELAY):
+    def __init__(self, match, side: str, level: int, seed: int, lead: int = 1, cam_latency: int = 6,
+                 process: bool | None = None):
         if int(level) not in LEVELS:
-            raise ValueError(f"opponent level {level} not in {list(LEVELS)}")
-        self.g, self.side, self.level, self.seed = game, side, int(level), int(seed)
-        self.lead = int(lead)                # the seat's D + L: a decision at k takes effect at k + lead
-        self.jobs: list[dict] = []
+            raise ValueError(f"opponent level {level} not in {sorted(LEVELS)}")
+        self.m, self.g, self.side, self.level, self.seed = match, match.g, side, int(level), int(seed)
+        self.cfg = LEVELS[self.level]
+        self.lead, self.cam_latency = int(lead), int(cam_latency)
+        self.process = (os.environ.get("TENNIS_G1_PLATFORM_INPROCESS") != "1") if process is None else process
+        self.jobs: list = []
         self.n_jobs = 0
         self.planning = False
-        self.pool = None
-        self.bot = None
-        self.timing = {"installed": 0, "late": 0, "late_steps": [], "rejected": 0, "dropped": 0}
+        self.realtime = False
+        self.sent: set = set()
+        self.impl = None
+        self.ex = None
+        self.started = None
+        self.timing = {"installed": 0, "late": 0, "late_steps": [], "dropped": 0, "skipped": 0, "waited_s": 0.0}
 
-    def _bot(self):
-        if self.bot is None:
-            if str(BASE) not in sys.path:
-                sys.path.insert(0, str(BASE))
-            import g1bot
-            self.bot = g1bot.Bot(level=self.level, seed=self.seed, privileged=True)
-        return self.bot
+    # ------------------------------------------------------------------ its player (started on first use)
+    def _init(self) -> dict:
+        import plugin
+        from core.sport import MatchConfig
+        cfg = MatchConfig.from_json(self.m.cfg.to_json())
+        spec = plugin.SPORT.spec(cfg, "B" if self.side == "B" else "A", self.m)
+        spec = {k: spec[k] for k in ("court", "ball", "interface", "cameras")}
+        return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
+                    seed=self.seed * 7 + self.level, spec=json.loads(json.dumps(spec, default=float)))
+
+    def _start(self):
+        if self.ex is None:
+            self.ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tennis_g1_platform")
+            init = self._init()
+
+            def boot():
+                if self.process:
+                    try:
+                        self.impl = _Process(init)
+                        return
+                    except Exception:  # noqa: BLE001 - no processes here: this thread does the same work
+                        pass
+                self.impl = _InThread(init)
+            self.started = self.ex.submit(boot)
 
     # ------------------------------------------------------------------ the world thread: snapshots only
     def after_step(self):
         g = self.g
-        if g.done or g.k % EVERY:
+        k = int(g.k)
+        if g.done or k % EVERY or not self.planning:     # a replay never plans (the Host never asked: due())
             return
+        if self.realtime and self.jobs and self.jobs[-1]["fut"] is not None and not self.jobs[-1]["fut"].done():
+            self.timing["skipped"] += 1                  # real time: the previous decision is still computing
+            return
+        st = self.m.observe(self.side)
+        st["step"] = k
+        job = {"k": k, "state": st}
+        info = {"state": k}
+        if self.cfg["ball"] == "camera":
+            import plugin
+            hist = [h for h in g.hist if h["k"] <= k - self.cam_latency]
+            frames = []
+            if hist:
+                import referee as RF
+                sel = [hist[max(0, len(hist) - 1 - b)] for b in reversed(RF.VIEW_BACK)]
+                info["camera"] = int(sel[-1]["k"])
+                for h in sel:
+                    if h["k"] in self.sent:
+                        continue
+                    self.sent.add(int(h["k"]))
+                    frames.append({"k": int(h["k"]), "qpos": np.asarray(h["qpos"], float).copy(),
+                                   "ball": tuple(float(x) for x in h["ball"]),
+                                   "text": f"k={h['k']} t={(h['k'] - h['played_k']) * plugin.DT:.2f}s"})
+                if len(self.sent) > 64:
+                    self.sent = {x for x in self.sent if x > k - 64}
+            job["frames"] = frames
+        else:
+            import g1world as GW
+            info["truth"] = k
+            if g.W.b_mode == "parked":
+                job["parked"] = True
+            else:
+                p, v, _w = g.W.ball()
+                job["truth"] = (GW.own(self.side, p), GW.own(self.side, v))
         self.n_jobs += 1
-        job = {"id": self.n_jobs, "k": int(g.k), "k_eff": int(g.k + self.lead), "snap": snapshot(g, self.side),
-               "fut": None}
-        self.jobs.append(job)
+        rec = {"id": self.n_jobs, "k": k, "k_eff": k + self.lead, "info": info, "job": job, "fut": None}
+        self.jobs.append(rec)
         if self.planning:
-            self._start(job)
+            self._submit(rec)
 
-    def _start(self, job):
-        if self.pool is None:
-            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tennis_g1_platform")
-        bot = self._bot()
-        job["fut"] = self.pool.submit(bot.decide, job["snap"])
+    def _submit(self, rec):
+        self._start()
+        job = rec.pop("job")
+        rec["fut"] = self.ex.submit(lambda: self.impl.call("decide", job))
 
     def due(self, k, wait):
         self.planning = True
+        self.realtime = not wait
         for j in self.jobs:
             if j["fut"] is None:
-                self._start(j)
+                self._submit(j)
         out = []
         while self.jobs and self.jobs[0]["k_eff"] <= k:
             j = self.jobs[0]
-            if not j["fut"].done() and not wait:
-                break
+            if not j["fut"].done():
+                if not wait:
+                    break
+                t0 = time.perf_counter()
+                j["fut"].result()
+                self.timing["waited_s"] += time.perf_counter() - t0
             cmds = j["fut"].result() or []
             self.jobs.pop(0)
             late = int(k - j["k_eff"])
-            for c in cmds:                  # decided_step / info_steps: core 0.4.7 (the core strips them)
-                out.append(dict(c, job=int(j["id"]), decided_step=int(j["k"]),
-                                info_steps={"truth": int(j["k"]), "state": int(j["k"])},
+            for c in cmds:                             # decided_step / info_steps: core 0.4.7 (the core strips them)
+                out.append(dict(c, job=int(j["id"]), decided_step=int(j["k"]), info_steps=dict(j["info"]),
                                 **({"late_steps": late} if late > 0 else {})))
         return out
 
@@ -130,10 +289,26 @@ class PlatformSide:
         self.jobs = []                      # a unit's plans never carry over (a job still running finishes unused)
 
     def report(self) -> dict:
-        b = self.bot.report() if self.bot is not None else {}
-        return {"kind": "placeholder: the scripted baseline (lowlevel/baseline/g1bot.py), true state, every level",
+        brain = {}
+        if self.impl is not None and self.ex is not None:
+            try:
+                brain = self.ex.submit(lambda: self.impl.call("report")).result(timeout=10)
+            except Exception as exc:  # noqa: BLE001
+                brain = {"error": repr(exc)[:200]}
+        return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
+                        f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}",
                 "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
-                "late_steps_max": max(self.timing["late_steps"] or [0]), "bot": b}
+                "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
+
+    def close(self):
+        if self.impl is not None:
+            self.impl.close()
+        if self.ex is not None:
+            self.ex.shutdown(wait=False, cancel_futures=True)
 
     def digest(self) -> str:
         return hashlib.sha256(json.dumps([self.level, self.seed]).encode()).hexdigest()
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["brain"]:
+    _brain_main()

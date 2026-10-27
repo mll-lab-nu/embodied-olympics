@@ -198,9 +198,10 @@ class TennisG1(MatchBase):
                 lv = c.get("level")
             self.level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
             import platform_side
-            from core import parity          # core 0.4.7: the platform side acts at the seat's D + L
-            lead = parity.seat_timing(cfg, DECL).lead()
-            self.platform = platform_side.PlatformSide(self.g, "B", self.level, cfg.seed, lead=lead)
+            from core import parity          # core 0.4.7: the platform side acts at the seat's D + L and sees
+            tm = parity.seat_timing(cfg, DECL)   # its cameras at the seat's camera latency
+            self.platform = platform_side.PlatformSide(self, "B", self.level, cfg.seed, lead=tm.lead(),
+                                                       cam_latency=tm.latency("camera"))
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
