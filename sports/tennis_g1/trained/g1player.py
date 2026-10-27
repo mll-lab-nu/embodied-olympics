@@ -1,0 +1,199 @@
+"""The trained G1 tennis player on a seat's interface (tennis_g1): the platform's opponents L1-L3 and BOSS (in the
+world's plugin, sim/platform_side.py) and our reference program (builtin_players.TrainedReference) run this same code.
+
+Each decision (every 2 control steps, 50 Hz) it reads what a seat reads: the state of the observation (its robot's
+joints, IMU, pelvis, racket position, the referee's serve and point fields; state latency 0) and the camera frames a
+seat's observe delivers (the newest taken camera_latency_steps before the decision), or, for the BOSS only, the
+ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (gains within the body's caps)
+and its drop serve's toss {pos, height 0}.
+
+    Player(spec, rally="rally_c3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=0)
+    Player.decide(k, state, frames=[(step, [tile per camera]), ...], truth=None) -> [commands]
+
+How it plays (the training harness's game driver, eo/train/harness/g1game_drive.py, on the seat's information):
+  every point     at its placement the policy's frame is anchored on the robot (facing the net); the policies act
+                  from the placement on (the first joints command takes the legs from the walker)
+  serve           the drop-serve network (S1C2) from the placement; the drop 0.30 m ahead and 0.50 m right of the
+                  pelvis, 1.3 m high, height 0, at least 0.0535 m behind the baseline (+-2 cm of the seeded jitter),
+                  sent whenever the serve is open; after its strike the rally network with its home at the ready
+                  spot (the centre line, 3.5 m from the net); after a fault, a let or a drop that fell, the serve
+                  network again from the placement
+  rally/return    the rally network, its landing target 2.5 m beyond the net on the centre line
+  the ball        cameras: camball.Tracker (detections in both cameras, triangulated, fitted, flown forward to the
+                  decision step + ball_lead_steps); no estimate yet: the harness's stand-in ball (6 m ahead, 0.9 m
+                  high, at rest); truth (BOSS): the true ball
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+import camball as CB
+import g1policy as GP
+
+DT = 0.01
+READY_FROM_NET = 3.5          # the rally policy's home: the centre line, 3.5 m from the net
+TARGET_X = 2.5                # the rally landing target beyond the net (m)
+DROP = (0.30, 0.50, 1.3)      # the trained drop: ahead, right of the pelvis; height above the court
+DROP_JITTER = 0.02
+
+
+def rotz(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+class Player:
+    def __init__(self, spec: dict, rally: str = "rally_c3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
+                 ball_lead_steps: int = 0, cams=None):
+        self.pol = GP.Policy(rally)
+        self.serve_net = GP.Actor(serve) if serve else None
+        court = spec["court"]
+        self.L, self.W = float(court["half_length"]), float(court["singles_half_width"])
+        self.S = float(court["service_line"])
+        self.r = float(spec["ball"]["radius_m"])
+        pd = spec["interface"]["pd"]
+        self.kp = np.minimum(self.pol.kp, np.array(pd["kp_max"], float))
+        self.kd = np.minimum(self.pol.kd, np.array(pd["kd_max"], float))
+        self.kin = kin
+        self.lead = int(ball_lead_steps)
+        self.rng = np.random.default_rng(int(seed))
+        cams = cams if cams is not None else [CB.Cam(c) for c in spec.get("cameras", [])]
+        self.tracker = CB.Tracker(cams, CB.BallSim(spec["ball"]), half_length=self.L)
+        self.point = None
+        self.use_serve = False
+        self.tossed = False
+        self.struck = False
+        self.yaw0 = math.pi / 2                    # own frame: facing the net (+y)
+        self.R0 = rotz(self.yaw0)
+        self.fwd = self.R0[:, 0].copy()
+        self.stats = {"decisions": 0, "tosses": 0, "ball_est": 0, "ball_none": 0, "frames": 0}
+
+    # ------------------------------------------------------------------ the point's anchor and the phases
+    def _anchor(self, st):
+        pel, quat = np.array(st["pelvis"]["pos"], float), np.array(st["imu"]["quat"], float)
+        self.p0 = pel.copy()
+        self.p0_place = pel.copy()
+        self.pol.reset(self.p0, quat)
+        self.server = bool(st.get("you_serve"))
+        self.use_serve = self.server and self.serve_net is not None
+        self.tossed = self.struck = False
+        if self.server:
+            self._serve_target(st)
+        else:
+            self.pol.set_target_w((0.0, TARGET_X))
+
+    def _serve_target(self, st):
+        half = (st.get("serve") or {}).get("half", "right")
+        self.pol.set_target_w((-self.W / 2 if half == "right" else self.W / 2, self.S / 2))
+
+    def _phases(self, st, cmds):
+        sv = st.get("serve") or {}
+        ph = sv.get("phase")
+        if not self.server:
+            return
+        if ph in ("waiting", "open") and (self.tossed or self.struck):     # a fault, a let, a drop that fell:
+            self.use_serve = self.serve_net is not None                    # the serve network again
+            self.p0 = self.p0_place.copy()
+            self._serve_target(st)
+            self.tossed = self.struck = False
+        if ph == "open" and not self.struck:
+            pel = np.array(st["pelvis"]["pos"], float)
+            jx, jy = self.rng.uniform(-DROP_JITTER, DROP_JITTER, 2)
+            pos = [float(pel[0] + DROP[1] + jx), float(min(pel[1] + DROP[0] + jy, -self.L - self.r - 0.02)),
+                   float(DROP[2])]
+            cmds.append({"type": "toss", "pos": [round(x, 5) for x in pos], "height": 0.0})
+            self.stats["tosses"] += 1
+        if ph == "tossed":
+            self.tossed = True
+        if ph == "done" and self.tossed and not self.struck and st.get("ball_in_play"):
+            self.struck = True                   # the serve struck: the rally network, its home at the ready spot
+            self.use_serve = False
+            self.p0[:2] = (0.0, -READY_FROM_NET)
+            self.pol.set_target_w((0.0, TARGET_X))
+
+    # ------------------------------------------------------------------ the ball
+    def _ball(self, k, st, frames, truth):
+        played = int(k) - int(round(float(st.get("t_since_played") or 0.0) / DT))
+        bs = st.get("ball_state")
+        self.tracker.new_flight((st.get("point"), played), k_hit=played,
+                                toward="you" if bs == "coming to you" else "opponent" if bs == "going to the opponent"
+                                else None)
+        if truth is not None:
+            p, v = truth
+            return np.asarray(p, float), np.asarray(v, float)
+        for kf, tiles in frames or ():
+            if int(kf) >= played:
+                self.tracker.add_frame(int(kf), tiles)
+                self.stats["frames"] += 1
+        est = self.tracker.estimate(int(k) + self.lead)
+        if est is None:
+            return None
+        return est
+
+    # ------------------------------------------------------------------ one decision
+    def decide(self, k: int, st: dict, frames=None, truth=None, truth_parked=False) -> list:
+        self.stats["decisions"] += 1
+        rob = st.get("robot") or {}
+        if st.get("point") != self.point:
+            self.point = st.get("point")
+            self._anchor(st)
+        cmds: list = []
+        self._phases(st, cmds)
+        if rob.get("fallen") or rob.get("reflex"):
+            return []                            # the referee refuses commands now
+        est = None if truth_parked else self._ball(k, st, frames, truth)
+        self.last_est = est
+        rp = np.array(st["pelvis"]["pos"], float)
+        if est is None:
+            self.stats["ball_none"] += 1
+            bp = self.p0 + 6.0 * self.fwd + np.array([0.0, 0.0, 0.9 - self.p0[2]])
+            bv = np.zeros(3)
+        else:
+            self.stats["ball_est"] += 1
+            bp, bv = est
+        q, qd = np.array(st["q"], float), np.array(st["qd"], float)
+        relv = self.kin(q, qd) if self.kin is not None else np.zeros(3)
+        gr = np.r_[(self.R0.T @ (rp - self.p0))[:2], rp[2]]
+        o = self.pol.obs(rp, st["imu"]["quat"], st["imu"]["gyro"], q, qd, bp, bv, st["racket_pos"], relv, gr)
+        if self.use_serve:
+            a = self.serve_net(o).astype(float)
+            self.pol.last_action = a
+            qt = self.pol.q0 + self.pol.scale * a
+        else:
+            qt, _ = self.pol.act(o)
+        cmds.append({"type": "joints", "q": [round(float(x), 5) for x in qt],
+                     "kp": [round(float(x), 4) for x in self.kp], "kd": [round(float(x), 4) for x in self.kd]})
+        return cmds
+
+
+class Kin:
+    """The racket's sweet-spot velocity from the joints alone, in the pelvis frame (the policy's sweet_relv_b: the
+    Jacobian of the hand_center site over the 29 joint columns times qd, with the pelvis at the identity: equal to
+    R^T J_joints qd at any pelvis pose). `model`: a MuJoCo model of the robot with its racket (the toolkit's
+    g1_robot_sim.robot_xml())."""
+
+    def __init__(self, model, site: str = "hand_center"):
+        import mujoco as mj
+        self.mj, self.m = mj, model
+        self.d = mj.MjData(model)
+        self.site = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, site)
+        jid = [mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT, n) for n in GP.JOINTS]
+        assert self.site >= 0 and min(jid) >= 0
+        self.qadr = np.array([model.jnt_qposadr[j] for j in jid])
+        self.vadr = np.array([model.jnt_dofadr[j] for j in jid])
+        free = [j for j in range(model.njnt) if model.jnt_type[j] == mj.mjtJoint.mjJNT_FREE]
+        self.root = int(model.jnt_qposadr[free[0]]) if free else None
+        self.jac = np.zeros((3, model.nv))
+
+    def __call__(self, q, qd):
+        mj, d = self.mj, self.d
+        d.qpos[:] = self.m.qpos0
+        if self.root is not None:
+            d.qpos[self.root:self.root + 7] = (0.0, 0.0, 0.8, 1.0, 0.0, 0.0, 0.0)
+        d.qpos[self.qadr] = q
+        mj.mj_kinematics(self.m, d)
+        mj.mj_comPos(self.m, d)
+        mj.mj_jacSite(self.m, d, self.jac, None, self.site)
+        return self.jac[:, self.vadr] @ np.asarray(qd, float)

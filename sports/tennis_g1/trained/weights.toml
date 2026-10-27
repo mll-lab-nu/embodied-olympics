@@ -1,6 +1,6 @@
 # tennis_g1: the trained G1 tennis controllers (numpy actors, np.load(allow_pickle=False)). The ONE place the weights
 # are named: code loads them only through this manifest, so a later swap (e.g. to weights trained without ATHLETE's)
-# changes this file and the .npz files, nothing else.
+# changes this file and the .npz files, nothing else (the loader: g1policy.py).
 # LICENCE PENDING (LICENCE-PENDING.txt): derived from ATHLETE's released weights, whose licence is unclear. Local
 # branch only; sport.toml publish = false; the owner decides about any push.
 schema = "tennis_g1-weights/1"
