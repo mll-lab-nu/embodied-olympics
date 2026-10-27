@@ -38,7 +38,7 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:712e07bd679eea16b7b54ebf4e99f86c17876563ad0534203566ffbf0f06f6d7",
+   "digest": "sha256:7f4daced83ab43eed1f7c8922db3b5a81ab8fb7d0bf631100ed3ca3247cc2499",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-3+core-0.2"
   },
@@ -105,8 +105,8 @@
   },
   "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:79a54c40cf939f78b7d30f5f1f745458eb29e507b31b0bcc3e038996a8365662",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-3+core-0.2"

@@ -191,11 +191,11 @@ digest = "sha256:9e10fc2161ad793c496cdcf4b022fc0fb223b2cb3f20f61445e19d8030821b6
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-passing-wallclock-program-standard"
-digest = "sha256:be46d54291355cc06fdb9d520a1a476831cab89a4a8f2b1cc90fd162f54ab264"
+digest = "sha256:e79a1d17b70a382cd4b9660826d6088996f966792fc7e8ac09512d15fd9fb890"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
-digest = "sha256:bc00c0de2416d99b98215eea2d38af9f4ab83ae0d064c471c0f4b613619f17ce"
+digest = "sha256:bb0ba468f82c046a5076281f477a589a492c36b23ee1e75bf6f28dbda535f6fc"
 
 [[tasks]]
 name = "robot-coding-bench/discus-single-program-lowlevel-standard"
