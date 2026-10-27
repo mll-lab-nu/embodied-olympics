@@ -45,9 +45,9 @@ SOURCE_RE = re.compile(r"^(S\d+\b|NONE\b|MODEL\b)")
 # the rule). Not checked by problems(); remove the entry (and its old parts: servo.Actuators' thermal / power stages)
 # when its last world has switched.
 LEGACY = {
-    "booster_t1": ("the soccer worlds' lower-body-only T1 (sports/soccer, sports/soccer_hsl: the sai-mujoco lower body, "
-                   "booster_gym's 45 / 60 N m URDF, an estimated motor curve, I^2 t heating, a 1 kW bus cap); the "
-                   "soccer world switches to the full T1 in a revision of its own", "booster_t1_23dof"),
+    "booster_t1": ("the 2 v 2 soccer world's lower-body-only T1 (sports/soccer: the sai-mujoco lower body, booster_gym's "
+                   "45 / 60 N m URDF, an estimated motor curve, I^2 t heating, a 1 kW bus cap; sports/soccer_hsl switched "
+                   "to the full T1 / T2 in its world soccer-rc-9)", "booster_t1_23dof"),
 }
 REQUIRED_KEYS = ("profile", "armature", "motor_curves", "action_latency_ms")
 

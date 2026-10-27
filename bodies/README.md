@@ -91,7 +91,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
 
 各机体现状：G1（g1-5）宇树 armature（7520-14 0.0102、7520-22 0.0251、5020 0.0036、2 × 5020 0.0072、4010 0.0043），`mount()` 写进每个关节；H1-2（h1-5）去掉估计曲线，只用力矩上限 + 限速，armature 保留官方 MJCF 的 0.01（宇树没公布）；Booster T1（23 自由度）和 T2 是新的完整模型条目，全部关节用 booster_train 的数值。
-**旧条目**：`booster_t1`（只有下半身、45 / 60 N·m、估计曲线、发热、1 kW 母线）原样保留给足球世界（`sports/soccer`、`sports/soccer_hsl`），登记在 `realism.LEGACY`；足球世界换成完整 T1 时另出修订，然后删掉它和 `servo.Actuators` 的发热 / 功率两级。
+**旧条目**：`booster_t1`（只有下半身、45 / 60 N·m、估计曲线、发热、1 kW 母线）原样保留给 2 v 2 足球世界（`sports/soccer`），登记在 `realism.LEGACY`；`sports/soccer_hsl` 从世界修订 soccer-rc-9 起用完整的 `booster_t1_23dof` / `booster_t2`（`[models] bodies`）。`sports/soccer` 也换掉以后删掉它和 `servo.Actuators` 的发热 / 功率两级。
 待定：执行散布是否推广到所有运动；T1 力矩上限以哪份为准（booster_train / 23 自由度 URDF 98.8 / 130.5，booster_gym URDF 和论文 45 / 60）。
 
 ## 4. 限位与伺服：唯一路径，不能绕过

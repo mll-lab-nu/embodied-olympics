@@ -298,7 +298,7 @@ def robot_name(d) -> str:
     """the robot named in task.toml / README: the shared body ([body] name), the arm ([arm] body) or the legs ([legs]
     body), else none"""
     return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body") \
-        or "none"
+        or ((d.get("models") or {}).get("bodies") or ["none"])[0]
 
 
 def task_id(d, t) -> str:

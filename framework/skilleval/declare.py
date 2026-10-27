@@ -151,9 +151,10 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
             bool(impls) and (hi is None or set(impls) <= set(skills)),
             impls,
         )
-    robot = (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body")
+    robot = (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body") \
+        or ",".join((d.get("models") or {}).get("bodies") or [])
     row(
-        "[modes.low] a library robot ([body] / [arm]) or a declared machine",
+        "[modes.low] a library robot ([body] / [arm] / [legs] / [models]) or a declared machine",
         bool(robot) != bool(lo.get("machine")),
         robot or lo.get("machine"),
     )
