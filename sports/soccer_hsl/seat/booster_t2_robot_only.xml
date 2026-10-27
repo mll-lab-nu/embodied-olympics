@@ -135,7 +135,7 @@
                       <body name="left_ankle_roll_link" pos="0 0 -0.008">
                         <inertial pos="0.028351 -5.8e-05 -0.012984" quat="3.30175e-05 0.686047 -0.000943244 0.727556" mass="0.5237" diaginertia="0.00177117 0.001677 0.000268825"/>
                         <joint name="left_ankle_roll_joint" pos="0 0 0" axis="1 0 0" range="-0.314159 0.314159" actuatorfrcrange="-72 72" armature="0.0133356"/>
-                        <geom name="left_ankle_collision" class="collision" size="0.10791 0.040886 0.037616" pos="0.042485 0 0.00511" type="box" contype="8" conaffinity="1" solref="0.01" solimp="0.95 0.99"/>
+                        <geom name="left_ankle_collision" class="collision" size="0.10791 0.040886 0.037616" pos="0.042485 0 0.00511" type="box" contype="8" conaffinity="1"/>
                         <site name="left_foot" pos="0.042485 0 -0.032506" size="0.01"/>
                       </body>
                     </body>
@@ -165,7 +165,7 @@
                       <body name="right_ankle_roll_link" pos="0 0 -0.008">
                         <inertial pos="0.028351 5.8e-05 -0.012984" quat="3.30175e-05 0.686047 -0.000943244 0.727556" mass="0.5237" diaginertia="0.00177117 0.001677 0.000268825"/>
                         <joint name="right_ankle_roll_joint" pos="0 0 0" axis="1 0 0" range="-0.314159 0.314159" actuatorfrcrange="-72 72" armature="0.0133356"/>
-                        <geom name="right_ankle_collision" class="collision" size="0.10791 0.040886 0.037616" pos="0.042485 0 0.00511" type="box" contype="8" conaffinity="1" solref="0.01" solimp="0.95 0.99"/>
+                        <geom name="right_ankle_collision" class="collision" size="0.10791 0.040886 0.037616" pos="0.042485 0 0.00511" type="box" contype="8" conaffinity="1"/>
                         <site name="right_foot" pos="0.042485 0 -0.032506" size="0.01"/>
                       </body>
                     </body>

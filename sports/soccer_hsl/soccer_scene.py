@@ -21,7 +21,8 @@ per joint, the entry's self-collision pairs). 2 N copies with the prefixes A1: .
 robot's collision geoms carry a contact bit of their own (ROBOT_BIT): they collide with the floor, the ball, the
 goals, the boards and every other robot, never with their own body except through the entry's explicit
 self-collision pairs. Up to soccer-rc-8 the robots were the sai-mujoco Booster T1 lower body (12 leg joints, no arms
-or head). Foot-turf contact is near-rigid (soccer-2v2-11; FLOOR_SOLREF below). Head camera: the vendor's camera on
+or head). Foot-turf contact: the floor's stiff contact mixed with MuJoCo's default on the robot's side, as the skills
+were trained (FOOT_SOLREF below). Head camera: the vendor's camera on
 the head pitch link (BODY_WORLD cam_pos, cam_pitch_deg; T1: booster_assets' head_realsense_rgb_link, 8 degrees below
 the head's axis), 80 degree vertical field of view: it turns and tilts with the head joints. Tactical cameras (one per
 team, the same view in each team's frame): high above the middle of that team's touchline (its own right-hand side
@@ -164,7 +165,13 @@ FLOOR_SOLREF = (0.010, 1.0)     # soccer-rc-9: the physics step is the body entr
                                 # MuJoCo's smallest stable time constant is two physics steps (10 ms; up to soccer-rc-8
                                 # 4 ms = two 2 ms steps): still near-rigid (a loaded foot sinks about 0.5 mm)
 FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
-FOOT_SOLREF, FOOT_SOLIMP = FLOOR_SOLREF, FLOOR_SOLIMP    # the robots' two foot boxes (the bodies "*ankle_roll_link")
+# soccer-rc-9: the robots' feet (the bodies "*ankle_roll_link") keep MuJoCo's default contact parameters, as every other
+# robot geom: a foot-turf contact mixes them with the floor's (equal solmix: solref (0.015, 1.0), solimp (0.925, 0.97,
+# 0.001, 0.5, 2)), exactly as the skills were trained (RLSKILL skill_env.py sets only the floor). With the feet at the
+# floor's (0.010, 1.0), (0.95, 0.99, ...) (a stiffer contact than training) the frozen walking skill v1 fell after 2-4 s
+# standing still and after 7 s walking at 1 m/s; with the training's contact it stood 20 s and walked 20 s without a
+# fall (seed sweep, 2026-10-27). Up to soccer-rc-8 the feet had the floor's near-rigid 4 ms contact (D2 above)
+FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
 CONE = mujoco.mjtCone.mjCONE_ELLIPTIC                    # global options (all contacts; the ball keeps its own solref)
 IMPRATIO = 10.0
 
@@ -443,7 +450,8 @@ def robot_root(prefix: str = "", team_rgba=None, body=None, bw=None) -> ET.Eleme
 
 
 def set_foot_contact(rs, prefix: str = "") -> int:
-    """The near-rigid foot-turf contact on a robot spec's sole collision boxes; returns how many it set (2)."""
+    """The foot contact parameters (FOOT_SOLREF, FOOT_SOLIMP: MuJoCo's defaults, the training's) on a robot spec's sole
+    collision boxes; returns how many it set (2)."""
     n = 0
     for side in ("left", "right"):
         for g in rs.body(prefix + f"{side}_ankle_roll_link").geoms:
@@ -463,7 +471,7 @@ def _robot_geoms(rs):
 def robot_spec(r: str) -> mujoco.MjSpec:
     """Robot r (A1 ... BN) as its own spec, unprefixed (build_spec attaches it with the prefix "r:"): its contact bit
     (it touches the floor, the ball, the goals and the other robots; itself only through the self-collision pairs),
-    the near-rigid feet, the jersey numbers."""
+    the feet's contact (FOOT_SOLREF), the jersey numbers."""
     root = robot_root("", TEAM_RGBA[r])
     trunk_box = _collision_box(next(b for b in root.iter("body") if b.get("name") == "trunk"))
     rs = mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
