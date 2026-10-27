@@ -325,7 +325,6 @@ class Partner:
             i1 = int(round(own_b[1][0] / FL.H))
         pel = np.asarray(st["pelvis"]["pos"], float)
         vel = np.asarray(st["pelvis"]["vel"], float)
-        off = np.asarray(R["offset"], float)
         ts = self.P["return_stroke"]["t_swing"]
         lead = int(round((ts + R["t_trigger"]) / DT))
         cands = []
@@ -348,7 +347,7 @@ class Partner:
         for kc, i in cands:
             if kc - k < lead - 3:
                 continue
-            stance = Pb[i][:2] - off
+            stance, _ = self._stance(Pb[i], pel)
             d = np.abs(stance - pel[:2])
             t_walk = d[0] / R["walk_v"][1] + d[1] / R["walk_v"][0]
             slack = (kc - k) * DT - (t_walk + R["t_stop"] + ts + R["t_trigger"])
@@ -365,13 +364,17 @@ class Partner:
             near = [(abs(kc2 - kc_old), kc2, i2) for kc2, i2 in cands if abs(kc2 - kc_old) <= 10]
             if near:
                 _, kc, i = min(near)
-                stance = Pb[i][:2] - off
+                stance, _ = self._stance(Pb[i], pel)
         self.plan = (self.ball_key, kc)
         pel_c = pel[:2] + vel[:2] * R["t_coast"]
         slow = math.hypot(vel[0], vel[1]) < R["v_stroke"]
         if kc - k <= lead + 8 and (slow or kc - k <= lead + 2):
-            for dist, k_c, j in sorted((float(np.linalg.norm(Pb[j][:2] - off - pel_c)), kc2, j)
-                                       for kc2, j in cands if abs(kc2 - kc) <= 12 and kc2 - k >= lead - 3)[:4]:
+            tries = []
+            for kc2, j in cands:
+                if abs(kc2 - kc) <= 12 and kc2 - k >= lead - 3:
+                    st_j, band = self._stance(Pb[j], pel_c)
+                    tries.append((float(np.linalg.norm(st_j - pel_c)), kc2, j, band))
+            for dist, k_c, j, band in sorted(tries)[:4]:
                 if dist > R["reach"]:
                     break
                 tx = float(self.rng.uniform(*R["target_x"]))
@@ -379,12 +382,27 @@ class Partner:
                 v_want = self.F.aim(Pb[j], (tx, ty), els=(5.0, 60.0), clear_min=R["clear"])
                 if v_want is None:
                     continue
-                cmd = self._stroke(st, k, Pb[j], Vb[j], v_want, k_c, R["cal"], self.P["return_stroke"], R["seed"])
+                seed = R["seed"] if band == "fh" else R["seed_bh"]
+                cmd = self._stroke(st, k, Pb[j], Vb[j], v_want, k_c, R["cal"], self.P["return_stroke"], seed)
                 if cmd is not None:
                     return cmd
         if kc - k <= lead + int(round(R["t_stop"] / DT)):
             return self._walk(st, None)            # stand still before the stroke
         return self._ready_arm(st) or self._walk(st, stance)
+
+    def _stance(self, p_ball, pel):
+        """(the pelvis position nearest pel that puts the ball in a contact band, the band): the forehand band
+        beside its right hip, the backhand band beside its left (partner.json return.bands: lateral and forward
+        ranges of the ball from the pelvis)."""
+        best = None
+        for name, b in self.P["return"]["bands"].items():
+            sx = min(max(pel[0], p_ball[0] - b["x"][1]), p_ball[0] - b["x"][0])
+            sy = min(max(pel[1], p_ball[1] - b["y"][1]), p_ball[1] - b["y"][0])
+            stance = np.array([sx, sy])
+            cost = float(np.linalg.norm(stance - pel[:2])) + float(b.get("bias", 0.0))
+            if best is None or cost < best[0]:
+                best = (cost, stance, name)
+        return best[1], best[2]
 
     def _ready_arm(self, st):
         """The waist and right arm to the set pose (the stroke's start) once per ball."""
