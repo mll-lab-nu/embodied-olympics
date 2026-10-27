@@ -75,7 +75,8 @@ from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the 
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"                        # the scripted team's side in the `match` format
-PRIVATE_EVENTS = ("pass", "fall", "get_up", "get_up_attempt", "get_up_failed", "kick_cancelled", "kick_late")
+PRIVATE_EVENTS = ("pass", "fall", "get_up", "get_up_attempt", "get_up_failed", "kick_cancelled", "kick_late",
+                  "receive_over", "dribble_lost")
 VEC = {"type": "vector", "len": 3, "min": -1.0, "max": 1.0, "digits": 4}
 _WLO, _WHI = S.WALK_LO, S.WALK_HI
 WALK_DOC = ("body-frame velocity command [vx forward, vy left, wz counter-clockwise], each in [-1, 1], scaled per axis "
@@ -85,6 +86,13 @@ WALK_DOC = ("body-frame velocity command [vx forward, vy left, wz counter-clockw
 SCHEMA = {
     "walk": {"v": {**VEC, "unit": "[-1, 1] x the walking skill's range", "doc": WALK_DOC}},
     "stand": {},
+    "receive": {},
+    "dribble": {"v": {"type": "vector", "len": 2, "min": -S.DRIBBLE_V[1], "max": S.DRIBBLE_V[1], "digits": 3,
+                      "default": None, "unit": "m/s",
+                      "doc": "the ball's requested velocity [vx ahead, vy left] in the robot's own frame when the "
+                             "command arrives (a fixed direction on the field from then on); its speed clipped to "
+                             "%g-%g m/s; omitted or zero: straight ahead at %g m/s; a new dribble while one runs "
+                             "changes it" % (S.DRIBBLE_V[0], S.DRIBBLE_V[1], S.DRIBBLE_V[0])}},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "the ball's target speed off the foot %g + %g power m/s, power 1 = the strong kick (about "
                               "%g m/s); `speed` sets it directly" % (S.KICK_SPEED["min"], S.KICK_SPEED["max"] -
@@ -292,13 +300,15 @@ class SoccerMatch(MatchBase):
                 return r
         raise Refused(f"you command robot(s) {list(self.entities(seat))}")
 
-    def why_not(self, robot, seat=None):
+    def why_not(self, robot, kind=None):
         w = self.w
         if w.penalty[robot] is not None:
             return f"robot {robot[1]} is penalized ({w.penalty[robot]['why']})"
         if w.fallen[robot] is not None and robot not in w.joint:
             return (f"robot {robot[1]} has fallen; its skill layer is getting it up (HSL: started within "
                     f"{S.GETUP_START_S:g} s, at most {S.GETUP_ATTEMPTS} attempts, else a removal penalty)")
+        if kind in S.BALL_SKILL_CMDS:
+            return w.ball_skill_missing(robot, kind)
         return None
 
     def apply(self, seat, cmd):
@@ -308,7 +318,7 @@ class SoccerMatch(MatchBase):
         robot = self.robot(seat, cmd.get("entity"))
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
-        why = self.why_not(robot)
+        why = self.why_not(robot, cmd["type"])
         if why:
             return {"rejected": why}
         t = cmd["type"]
@@ -322,6 +332,10 @@ class SoccerMatch(MatchBase):
             return {"robot": int(robot[1]), "k": w.k}
         if t == "walk":
             w.command(robot, {"type": "walk", "v": list(cmd["v"])})
+        elif t == "receive":
+            w.command(robot, {"type": "receive"})
+        elif t == "dribble":
+            w.command(robot, {"type": "dribble", "v": None if cmd.get("v") is None else [float(x) for x in cmd["v"]]})
         elif t == "kick":
             w.command(robot, {"type": "kick", "power": cmd["power"], "aim": cmd.get("aim", 0.0),
                               "style": cmd.get("style", "swing"),
@@ -494,7 +508,7 @@ class RobotLayer(SchemaLayer):
                 raise Refused("robot and entity disagree")
             body["entity"] = str(r)
         cmd = super().parse(seat, body, match, ctx)
-        why = match.why_not(match.robot(seat, cmd.get("entity")))
+        why = match.why_not(match.robot(seat, cmd.get("entity")), cmd.get("type"))
         if why:
             match.refused[seat] = match.refused.get(seat, 0) + 1
             raise Refused(why, 409)
@@ -765,12 +779,13 @@ class Soccer:
         out = {
             "team": team, "your_robots": ents,
             "act": ('{"type": "walk", "v": [vx, vy, wz], "entity": "N"} | {"type": "stand", "entity": "N"} | '
-                    '{"type": "kick", "power": P, "aim": A, "foot": "right"|"left", "at": [t, x, y] (optional: the timed kick of a '
-                    'rolling ball), "entity": "N"}; N = your robot\'s number ' + str(ents) +
+                    '{"type": "kick", "power": P, "speed": S, "aim": A, "foot": "right"|"left", "entity": "N"} | '
+                    '{"type": "receive", "entity": "N"} | {"type": "dribble", "v": [vx, vy], "entity": "N"}; '
+                    'N = your robot\'s number ' + str(ents) +
                     ' ("robot": N is accepted too); one act in flight per robot'),
-            **({"act": ('{"type": "joints", "q": [12 joint targets], "entity": "N"} | {"type": "traj", "k0": K, '
-                        '"q": [[12], ...], "entity": "N"} | {"type": "hold", "entity": "N"}; N = your robot\'s number '
-                        + str(ents) + '; one act in flight per robot; it takes effect at the next 20 ms control step'),
+            **({"act": ('{"type": "joints", "q": [%d joint targets], "entity": "N"} | {"type": "traj", "k0": K, '
+                        '"q": [[%d], ...], "entity": "N"} | {"type": "hold", "entity": "N"}; N = your robot\'s number '
+                        + str(ents) + '; one act in flight per robot; it takes effect at the next 20 ms control step') % (NJ, NJ),
                 "joint_level": {
                     "joints": JOINT_ORDER,
                     "range_rad": [[round(float(lo), 4), round(float(hi), 4)] for lo, hi in
@@ -877,6 +892,19 @@ class Soccer:
                                                                      "kick, %g m/s)" % (
                                    S.KICK_SPEED["min"], S.KICK_SPEED["max"] - S.KICK_SPEED["min"], S.KICK_SPEED["strong"]),
                                "aim_max_rad": S.INTERIM["aim_max"], "aim_scatter_sd_deg": round(math.degrees(S.KICK_AIM_SD), 1)},
+                      "ball_skills": {
+                          "available": [k for k in S.BALL_SKILL_CMDS if k in m.w.skl[robots[0]]],
+                          "receive": "receive {}: the robot traps a rolling ball at its control point ahead of the "
+                                     "trunk (the learned receive skill on top of the walking skill); it hands back to "
+                                     "the walking skill (then stands) when the ball is under control (event "
+                                     "receive_over result ok), escapes (failed) or at the skill's time limit (timeout)",
+                          "dribble": "dribble {v: [vx, vy]}: the learned dribble walks the ball at that velocity (m/s, "
+                                     "your robot's frame when the command arrives, then a fixed direction on the "
+                                     "field; speed %g-%g m/s); it runs until your next command, or until the ball is "
+                                     "lost (more than 1.5 m away: event dribble_lost, then the robot stands)"
+                                     % S.DRIBBLE_V,
+                          "missing": "a body without the skill's weights refuses the command (HTTP 409, the reason "
+                                     "names the missing skill); `available` lists the ones your robots have"},
                       "strike_zone": {"push": S.STRIKE_ZONE,
                                       "note": "the interim kick walks through a ball lying ahead on the kick's line "
                                               "(at most 0.35 m off it, at most %g m ahead): line up behind it"

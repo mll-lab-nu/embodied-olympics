@@ -236,6 +236,16 @@ INTERIM_DOC = ("INTERIM (soccer-rc-9: the learned kick of the full-body robots i
                "about the foot's walking speed; `at` and `foot` are ignored" % (
                    INTERIM["aim_max"], INTERIM["run_frac"], INTERIM["run_min"], INTERIM["run_max"], INTERIM["max_m"],
                    INTERIM["max_s"], INTERIM["after_s"]))
+# The ball skills receive and dribble (soccer-rc-9, Chi 2026-10-27: Athlete commands of their own, additive): run only
+# when the body's weights exist (skills.BALL_KINDS, rl/skills/<body>/receive.npz, dribble.npz, trained over the same
+# loco.npz); else the command is refused (World.ball_skill_missing). receive {}: the robot traps a rolling ball at its
+# control point ahead of the trunk; it hands back to the walking skill when the ball is under control (ok), escaped
+# (failed) or at the skill's time limit (timeout). dribble {v: [vx, vy]}: the ball's requested velocity (m/s) in the
+# robot's own frame when the command arrives (x ahead, y left; the walk's frame), turned into a fixed world direction
+# then; its speed clipped to DRIBBLE_V (a zero v: straight ahead at the lowest speed); a new dribble while one runs
+# changes the velocity without a restart; it runs until another command, or the ball is lost (more than 1.5 m away)
+DRIBBLE_V = (0.3, 1.2)
+BALL_SKILL_CMDS = ("receive", "dribble")
 KICK_SKILL = os.environ.get("SOCCER_KICK_SKILL", "auto")    # auto: the learned Kick when skills.KINDS has "kick" and
                                             # rl/skills/<body>/kick.npz exists; off: always the interim kick
 KICK_RL = ""                                # (the 12-joint learned kick of soccer-rc-7/8: gone with the lower body)
@@ -482,14 +492,16 @@ class StandSkill:
 def load_skills(body=BODY_NAME, lo=None, hi=None):
     """{name: skill} of one robot from the skill library (skills.py, rl/skills/<body>/): loco (else StandSkill), getup
     (else none: a fallen Athlete robot then lies still and the referee removes it after GETUP_START_S), and the ball
-    skills of the kick slot (kick; receive and dribble load too, no command uses them yet) when their weights exist,
+    skills (kick for the kick slot; receive and dribble for their commands) when their weights exist,
     were trained over this loco (skills.BallSkill's sha256 check) and KICK_SKILL is not off."""
     names = [k for k in SKL.KINDS if os.path.isfile(SKL.skill_path(body, k))]
     out = dict(SKL.load(body, JOINT_NAMES, lo, hi, tuple(names)))
     if "loco" not in out:
         out["loco"] = StandSkill(_rest_joints())
-    elif KICK_SKILL != "off":
+    else:
         for k in getattr(SKL, "BALL_KINDS", {}):
+            if k == "kick" and KICK_SKILL == "off":
+                continue
             if os.path.isfile(SKL.skill_path(body, k)):
                 try:
                     out[k] = SKL.BALL_KINDS[k](SKL.skill_path(body, k), JOINT_NAMES, lo, hi, out["loco"])
@@ -679,6 +691,8 @@ class World:
         self.stats = {r: dict(goals=0, own_goals=0, shootout_goals=0, touches=0, passes_completed=0, kicks=0, kick_falls=0,
                               kicks_cancelled=0, kicks_timed=0, kicks_retimed=0, kicks_late=0, falls=0, pushed_over=0,
                               get_ups=0, get_up_attempts=0, get_up_failed=0, incapable=0, arm_touches=0,
+                              receives=0, receives_ok=0, receives_failed=0, receives_timeout=0, dribbles=0,
+                              dribble_s=0.0, dribble_losses=0,
                               penalties=0, offenses=[], distance_m=0.0) for r in ROBOTS}
         self.pso = None
         self.hist = deque(maxlen=40)
@@ -1073,6 +1087,11 @@ class World:
         elif t == "kick":
             self.prog[name] = self._kick_prog(name, cmd)
             self.stats[name]["kicks"] += 1
+        elif t in BALL_SKILL_CMDS:
+            why = self.ball_skill_missing(name, t)
+            if why:
+                raise ValueError(why)
+            self.prog[name] = self._ball_skill_prog(name, t, cmd)
         else:
             raise ValueError(t)
 
@@ -1100,6 +1119,36 @@ class World:
         return dict(type="kick", style=style, interim=True, power=p, aim=aim, speed=speed, k0=self.k, yaw0=yaw0,
                     u=u, dir=aim + err, p0=p0, reach=float(rel @ u), off=float(rel[0] * -u[1] + rel[1] * u[0]),
                     run=run, k_end=None, v=cmd.get("v"))
+
+    def ball_skill_missing(self, name, kind):
+        """Why robot `name` cannot run the ball skill `kind` (receive / dribble), or None: its weights are not in the
+        skill library for this body (or were trained over another walking skill)."""
+        if kind not in self.skl[name]:
+            return (f"no {kind} skill for {BODY_NAME} yet (rl/skills/{BODY_NAME}/{kind}.npz): the command is refused "
+                    "until the platform's trained weights are in")
+        return None
+
+    def _ball_skill_prog(self, name, kind, cmd):
+        """receive / dribble: the skill commanded now (skills.Receive.command(), skills.Dribble.command(vd))."""
+        sk = self.skl[name][kind]
+        p = self.prog[name]
+        if kind == "receive":
+            sk.command()
+            self.stats[name]["receives"] += 1
+            return dict(type="receive", skill=sk, k0=self.k)
+        v = np.asarray(cmd.get("v") or [0.0, 0.0], float)[:2]
+        sp = float(np.hypot(*v))
+        u = v / sp if sp > 1e-9 else np.array([1.0, 0.0])
+        sp = float(np.clip(sp, *DRIBBLE_V))
+        yaw = self.rob[name].yaw(self.d)
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        vd = sp * np.array([c * u[0] - s_ * u[1], s_ * u[0] + c * u[1]])
+        if p["type"] == "dribble" and not sk.done:      # a running dribble: the new velocity, no restart
+            sk.command(vd, restart=False)
+            return dict(p, vd=vd, v=[float(x) for x in v])
+        sk.command(vd, restart=True)
+        self.stats[name]["dribbles"] += 1
+        return dict(type="dribble", skill=sk, k0=self.k, vd=vd, v=[float(x) for x in v])
 
     def _interim_cmd(self, name, p):
         """The interim kick's loco command this control step (m/s, m/s, rad/s): walk along the kick's line holding the
@@ -1184,6 +1233,23 @@ class World:
             skl["loco"].reset()
             sk.update(mode="loco", k0=k, runs=0)
         p = self.prog[name]
+        if p["type"] in BALL_SKILL_CMDS:               # receive / dribble (skills.BallSkill over this robot's loco)
+            bs = p["skill"]
+            t = bs.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
+            if p["type"] == "dribble":
+                self.stats[name]["dribble_s"] = round(self.stats[name]["dribble_s"] + CONTROL_DT, 2)
+            if bs.done:
+                if p["type"] == "receive":
+                    res = "ok" if bs.ok else "failed" if bs.failed else "timeout"
+                    self.stats[name]["receives_" + res] += 1
+                    self.event("receive_over", robot=name, result=res)
+                else:
+                    self.stats[name]["dribble_losses"] += 1
+                    self.event("dribble_lost", robot=name)
+                self.prog[name] = dict(type="stand")   # the loco skill goes on from the skill's state
+            if r.head:
+                t[r.head] = BW["athlete_head"][:len(r.head)]
+            return t
         if p["type"] == "kick" and p.get("learned"):   # the kick slot (skills.Kick: a residual over this robot's loco)
             kk = p["kicker"]
             t = kk.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
@@ -2167,6 +2233,10 @@ class World:
                 ph = "run" if p["k_end"] is None else "after"
             cmd = dict(type="kick", style=p.get("style", "swing"), power=p["power"], aim=p["aim"],
                        speed=round(float(p["speed"]), 3), phase=ph, interim=bool(p.get("interim")))
+        elif p["type"] == "receive":
+            cmd = dict(type="receive", s=round((self.k - p["k0"]) * CONTROL_DT, 2))
+        elif p["type"] == "dribble":
+            cmd = dict(type="dribble", v=[round(float(x), 3) for x in p["v"]], s=round((self.k - p["k0"]) * CONTROL_DT, 2))
         else:
             cmd = dict(p) if p["type"] == "walk" else dict(type="stand")
         loco = self.skl[name]["loco"]

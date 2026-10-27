@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:ad4521f3d409f210a0138f206f63502e05a1d0b51386f5aa9a00825db45ad6a2",
+   "digest": "sha256:b64539c216bc060e34196d943f09da65d3ef13ddf866b456921b3c5dba19a559",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-9+core-0.2"
   },
@@ -34,26 +34,26 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:693bad11e6a332ae50490d01b873591dacc433a0022faa99273fd74cb5618bc0",
+   "digest": "sha256:35b7895538ca5d09535135efe3b8b0194643d4829ead2e02e463a0eeab36b9d2",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:242dec27e99ed870d3ff3d0e39c355f130b25252e293c73302fc0eb62951f0d6",
+   "digest": "sha256:30e6c2fdf081e2243f02172ac654b36d89443051c390e31dd28700a2b33492cc",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:5f2219035b24378bf70c140411e5d5972bf99b5ba205906f6bb01bfca481ba5d",
+   "digest": "sha256:ff44c61a3ec7cd51254fca7e9aea498ef73ecfe961736031c9a93adbd679d3de",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:1e856fc311500b380c6d88b924282ba16bddeb441915ecf26378ff15bbdd0bb9",
+   "digest": "sha256:8acb68700cf1ac33c37cec7889be9cc451753c7b61cd411dbc5a8cf3ee86ba7f",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:381511f8ecd3c97dd94ba4c7c5e85e55d4b00abe84a042885abd1f9660124a78",
+   "digest": "sha256:87a0db1b0fa8e009fba01fb3baf5b0f926d2dbdb95dae7b1de8bb8e8e3a14674",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:5c4f79404137ca1ad2e8cb105e60bbfceb745bff97cf683b129ddf8d4e839570",
+   "digest": "sha256:6256b3ddb8d6bf80e2b7e7e3d3943d5e0f13dce7b9842e1bb5e302008ef9b59d",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {

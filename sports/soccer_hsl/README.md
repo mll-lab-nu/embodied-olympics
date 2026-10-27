@@ -32,7 +32,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
 | `npc/team.py` | the practice NPC (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.npc]`; never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
-| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused until retrained |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused (Chi 10-27: no L4 on soccer-rc-9; one qualified reference opponent per event instead) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
 | `tests/test_soccer.py` | exploit list | one test per `[[exploits]]` entry |
@@ -70,6 +70,17 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
     by `aim` (plus the 7 degree scatter), at half the target ball speed (0.5-2 m/s), until a foot is past the ball.
     A ball not ahead within 3 m, or more than 0.35 m off the line, is `kick_cancelled`. The command keeps its shape
     (power, speed, aim, at, foot, v, style).
+  - **receive** and **dribble** (Athlete commands added on 10-27; every earlier command is unchanged) run the
+    learned `Receive` / `Dribble` of `skills.BALL_KINDS` when `rl/skills/<body>/receive.npz` / `dribble.npz` exist
+    (trained over the same `loco.npz`). Without them the command is refused (409, the reason names the missing skill;
+    game spec `robot.ball_skills.available`).
+    - `receive {}` traps a rolling ball at the skill's control point and hands back to the walking skill on ok,
+      failed or timeout (event `receive_over`, stats `receives_ok` / `_failed` / `_timeout`).
+    - `dribble {v: [vx, vy]}`: the ball's requested velocity in m/s, in the robot's frame when the command arrives
+      (then a fixed field direction), the speed clipped to 0.3-1.2 m/s. It runs until the next command or until the
+      ball is more than 1.5 m away (event `dribble_lost`, stats `dribble_s`, `dribble_losses`). A new dribble while
+      one runs only changes the velocity.
+    - Like every command they are refused for a fallen or penalized robot.
   - A body without loco weights stands on its rest pose's targets. A body without get-up weights lies still when
     fallen and is removed after 20 s.
 - **Fallen robots** (HSL 2026 Law 12.5 incapable robot; `soccer.FALL_Z` ... `GETUP_ATTEMPTS_DISTURBED`):
@@ -101,8 +112,11 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   - the robot library's files.
 
   No ball skill is in the toolkit.
-- **Not yet**: L1-L3 are not recalibrated (they play on the skill layer with the scaled walk). L4 (`rl_joint.py`) is
-  refused until it is retrained. The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
+- **Opponents** (Chi 10-27): each event gets one qualified reference opponent (a Go-style anchor) and the Arena uses
+  Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 stay as they are (not recalibrated)
+  and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
+  soccer-rc-9: it must beat the simple baselines and must not lose to model programs (soccer-rc-8's v2 did).
+- **Not yet**: The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
   not walk yet, so the gait-dependent tests pass vacuously meanwhile (`tests/test_soccer_hsl.py gait_ok`: E4, E5, b9).
 
 ## Real-robot ball and kick (soccer-rc-8, Chi 2026-10-26)

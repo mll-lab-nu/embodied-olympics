@@ -225,7 +225,9 @@ enforced_by = "soccer.World joint level: the row limiter (ranges, speed x 20 ms)
 skills = ["walk: the Athlete track's skill layer inside the simulator (velocity commands executed for you) - not given at this level; its walking skill is in this toolkit only as a tool your own program runs",
           "stand: the Athlete track's standing (the walking skill at a zero command)",
           "get up: the Athlete track's automatic get-up (your program gets its robots up; the toolkit has the get-up skill only as a tool when the platform has one)",
-          "kick: the Athlete track's kicks (the interim walk-through kick and the learned ball skills: kick, receive, dribble)"]
+          "kick: the Athlete track's kicks (the interim walk-through kick and the learned kick)",
+          "receive: the Athlete track's learned receive (trapping a rolling ball)",
+          "dribble: the Athlete track's learned dribble"]
 modules = ["soccer.py", "builtin_players.py"]   # not in the seat image
 develop = "the robots' control in the match (open robot control): balance and walking (with the platform's walking skill, your own controller or a gait you train), getting up after a fall, kicking and dribbling, getting to the ball first, perception of the ball and the robots from the head cameras (aiming the head), positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
 privileged = "no simulator handle, no ball or opponent state: the ball and the other robots only from the cameras"

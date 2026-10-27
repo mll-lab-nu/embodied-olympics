@@ -143,11 +143,10 @@ def make_coach(team, level):
         kind, ver = RL_LEVELS[level]
         if kind == "joint":
             # world soccer-rc-9: L4's gait (rl/joint: 12 leg joints of the sai-mujoco T1 lower body, Booster's
-            # deployment PD at 2 ms) cannot drive the full-body robots; it is retrained on the new bodies later
-            raise ValueError("level 4 (rl_joint.py, the 12-joint lower-body gait) is disabled on the full-body world "
-                             "soccer-rc-9 until it is retrained on bodies/" + __import__("soccer").BODY_NAME)
-            import rl_joint  # noqa: F401  (unreachable until the retrained L4)
-            return rl_joint.JointTeam(team, version=ver)
+            # deployment PD at 2 ms) cannot drive the full-body robots; Chi 10-27: no L4 on soccer-rc-9 (one qualified
+            # reference opponent per event instead of per-sport levels)
+            raise ValueError("level 4 (rl_joint.py, the 12-joint lower-body gait) does not exist on the full-body "
+                             "world soccer-rc-9 (bodies/" + __import__("soccer").BODY_NAME + ")")
         import rl_opponent
         return rl_opponent.RLCoach(team, version=ver)
     return Coach(team, level)

@@ -1661,6 +1661,119 @@ def _seat_lib():
     return robot_sim, skill_walk
 
 
+def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
+    """A temporary skill library for this body: the real loco (and getup) weights and tiny seeded ball-skill networks
+    of the right shapes for `kinds` (never committed: they only drive the code path). Returns (dir, restore)."""
+    import shutil
+    import tempfile
+    import hashlib
+    src = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    tmp = tempfile.mkdtemp(prefix="dummy_skills_")
+    dst = os.path.join(tmp, S.BODY_NAME)
+    os.makedirs(dst)
+    for f in os.listdir(src):
+        if f in ("loco.npz", "getup.npz"):
+            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+    loco = np.load(os.path.join(dst, "loco.npz"))
+    sha = hashlib.sha256(open(os.path.join(dst, "loco.npz"), "rb").read()).hexdigest()
+    nj = S.NJ
+    n_obs, n_out = 3 + 3 + nj + nj + (nj + 3) + 3 + 2 + 5 + 8, nj + 3
+    g = np.random.default_rng(0)
+    for k in kinds:
+        np.savez(os.path.join(dst, f"{k}.npz"), mean=np.zeros(n_obs), std=np.ones(n_obs), eps=np.array(0.01),
+                 w0=0.01 * g.normal(size=(n_obs, 16)), b0=np.zeros(16), w1=0.01 * g.normal(size=(16, n_out)),
+                 b1=np.zeros(n_out), joints=np.array(S.JOINT_NAMES), default=loco["default"], scale=loco["scale"],
+                 body=np.array(S.BODY_NAME), body_revision=loco["body_revision"], task=np.array(k),
+                 cmd_scale=np.array([1.0, 0.5, 1.0]), res_clip=np.array(0.2), task_max=np.array(task_max),
+                 ctrl_pt=np.array(0.3), kick_after=np.array(30), loco_sha=np.array(sha))
+    old = S.SKL.SKILL_DIR
+    S.SKL.SKILL_DIR = tmp
+
+    def restore():
+        S.SKL.SKILL_DIR = old
+        shutil.rmtree(tmp, ignore_errors=True)
+    return tmp, restore
+
+
+def test_receive_and_dribble_commands():
+    """The Athlete commands receive and dribble (soccer-rc-9, additive): the schema; refused (409) while the body has
+    no weights for them, and for a fallen or penalized robot; with weights (a tiny dummy library made here, never
+    committed) receive runs the skill until it hands back (ok / failed / timeout: receive_over) and the walking skill
+    goes on, dribble runs until another command or the ball is lost (dribble_lost), its velocity turned from the robot's
+    frame into a fixed field direction; deterministic."""
+    layer = P.SPORT.action_layer("high")
+    m = P.SPORT.build(cfg("duel"))
+    for b in (dict(entity="1", type="dribble", v=[0.5, 0.0, 0.0]), dict(entity="1", type="dribble", v=[1.5, 0.0]),
+              dict(entity="1", type="receive", v=[0.5, 0.0])):
+        refused(layer, m, "A", b)
+    if "receive" not in m.w.skl["A1"]:                       # the real library has no receive weights yet
+        refused(layer, m, "A", dict(entity="1", type="receive"), code=409)
+        assert "no receive skill" in m.w.ball_skill_missing("A1", "receive")
+    if "dribble" not in m.w.skl["A1"]:
+        refused(layer, m, "A", dict(entity="1", type="dribble", v=[0.5, 0.0]), code=409)
+
+    def build():
+        _, restore = dummy_ball_skills()
+        try:
+            mm = P.SPORT.build(cfg("duel"))
+        finally:
+            restore()
+        w = mm.w
+        for r in S.ROBOTS:
+            if r != "A1":
+                w._penalize(r, "test", counts=False)
+        w.ko, w.state, w.ready = None, "play", None
+        w.place("A1", -3.0, 0.0, 0.3)
+        w.place_ball(1.0, 3.0)
+        mujoco.mj_forward(w.m, w.d)
+        return mm
+    m = build()
+    w = m.w
+    assert {"receive", "dribble"} <= set(w.skl["A1"]) and w.skl["A1"]["receive"].loco is w.skl["A1"]["loco"]
+    cmd = layer.parse("A", dict(entity="1", type="receive"), m, {})
+    m.apply("A", cmd)
+    assert w.prog["A1"]["type"] == "receive"
+    for _ in range(60):
+        m.step()
+    assert w.prog["A1"]["type"] == "stand" and w.stats["A1"]["receives"] == 1
+    assert w.stats["A1"]["receives_timeout"] == 1 and [e for e in w.events if e["ev"] == "receive_over"]
+    assert "receive_over" in P.PRIVATE_EVENTS
+    m.apply("A", layer.parse("A", dict(entity="1", type="dribble", v=[0.6, 0.0]), m, {}))
+    p = w.prog["A1"]
+    yaw = w.rob["A1"].yaw(w.d)
+    assert p["type"] == "dribble" and np.allclose(p["vd"], 0.6 * np.array([math.cos(yaw), math.sin(yaw)]))
+    m.step()
+    m.step()                                                  # the ball 4 m away: lost at once
+    assert w.prog["A1"]["type"] == "stand" and w.stats["A1"]["dribble_losses"] == 1
+    w.place_ball(*(w.rob["A1"].xy(w.d) + 0.4 * np.array([math.cos(yaw), math.sin(yaw)])))
+    mujoco.mj_forward(w.m, w.d)
+    m.apply("A", layer.parse("A", dict(entity="1", type="dribble"), m, {}))
+    assert abs(float(np.hypot(*w.prog["A1"]["vd"])) - S.DRIBBLE_V[0]) < 1e-9
+    for _ in range(10):
+        m.step()
+    if w.prog["A1"]["type"] == "dribble":
+        m.apply("A", layer.parse("A", dict(entity="1", type="dribble", v=[0.0, 0.9]), m, {}))   # no restart
+        assert w.stats["A1"]["dribbles"] == 2 and w.skl["A1"]["dribble"].t > 0
+        m.apply("A", layer.parse("A", dict(entity="1", type="walk", v=[0.0, 0.0, 0.0]), m, {}))
+        assert w.prog["A1"]["type"] == "walk"
+    assert w.stats["A1"]["dribble_s"] > 0
+    st = m.observe("A")["robots"]["1"]
+    assert st["command"]["type"] in ("walk", "stand")
+    r = w.rob["A1"]                                           # fallen: refused like every command
+    w.d.qpos[r.rq:r.rq + 7] = [-3.0, 0.0, 0.12, math.cos(math.pi / 4), 0.0, math.sin(math.pi / 4), 0.0]
+    mujoco.mj_forward(w.m, w.d)
+    m.step()
+    refused(layer, m, "A", dict(entity="1", type="receive"), code=409)
+    shas = []                                                 # deterministic
+    for _ in range(2):
+        mm = build()
+        mm.apply("A", layer.parse("A", dict(entity="1", type="receive"), mm, {}))
+        for _ in range(30):
+            mm.step()
+        shas.append(mm.w.state_sha())
+    assert shas[0] == shas[1]
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
