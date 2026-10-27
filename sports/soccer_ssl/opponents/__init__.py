@@ -1,37 +1,66 @@
-"""The scripted opponents of wheeled 5 v 5 soccer (format `match`; interfaces §9, skill_api.py).
+"""The scripted opponents of wheeled robot soccer (format `match`; interfaces §9, skill_api.py): Division A (11 v 11
+on the 12 x 9 m field, the main configuration) and the Division B preview (5 v 5, 9 x 6 m).
 
-A scripted team reads the truth (World.truth_view(team): team frame, no images, no robot sensors) with a reaction
-delay it applies itself (it buffers the truth), and plays through the same commands as the agent (move / kick /
-dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot). The plugin
-calls `ScriptedTeam(level, team, rng).act(truth)` every control step and executes the returned commands through
-World.execute; the team decides every second call (20 ms) and repeats nothing in between.
+A scripted team sees what a player of its team sees (Chi 10-22): in Division A's main formats SSL-Vision's packets
+(its own noise stream, the same realism as the player's: plugin.SSLMatch.opponent_view) and its own robots' sensors,
+read through BP.VisionTrack (ScriptedTeam.vision_view); in the preview formats (camera images, Division B) it reads the
+truth (World.truth_view(team): team frame, no images, no robot sensors). Either way it adds the reaction delay of its
+level itself (it buffers what it saw), and plays through the same commands as the agent (move / kick /
+dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot): a PEER of the
+agent's team, never a privileged one. The plugin calls `ScriptedTeam(level, team, rng, field=F.geometry()).act(truth)`
+every control step and executes the returned commands through World.execute (check_act first) D + L control steps
+later, as a player's acts (core 0.4.7, core/parity.py PlatformLink; D = 1: 10 ms); the team decides
+every second call (20 ms) and repeats nothing in between. `field` (sim/field.py geometry(), /spec field_geometry)
+points builtin_players at the division's field (configure_field): every position below is scaled from the 9 x 6 m
+numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Division A existed).
 
-Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
+Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
 
-  L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + four field robots that all chase the
-                 ball; with the ball: shoots from the attacking half, else kicks it towards the goal. No passes.
+  L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + field robots that chase the ball (B: all
+                 four; A: the two nearest the ball, the other eight hold the team's zones, builtin_players.HOME_A,
+                 shifted with the ball); with the ball: shoots from the attacking half, else kicks it towards the
+                 goal. No passes.
   L2  official   0.2 s late, 2.5 m/s; man-to-man with a double press: the robot nearest the ball presses it and
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
-                 shooting rule. Shot defence (10-13): the keeper keeps the angle (on the bisector of the angle the goal
-                 mouth subtends from the ball, stepping out up to 0.5 m) and reads the shooter (an opponent with the
-                 ball shoots along its heading: when that line enters the mouth, the keeper stands on it); when the
-                 ball is within 5 m of the goal the second presser becomes a shot screen 0.9 m from the ball on that
-                 bisector, the first job filled after the presser, and holds it. Without it, programs that shoot on
-                 sight from 2-3.5 m beat the 0.2 s keeper (screening at the declared reaction delay D = 2 steps:
+                 shooting rule; in A the seven robots without a job in possession hold the team's zones (with the
+                 reference's supports, as L3, it drew level with L3: 9-5-10 in 24 matches). Shot defence
+                 (10-13): the keeper keeps the angle (on the bisector of the angle the goal mouth subtends from the
+                 ball, stepping out up to 0.5 m x SG) and reads the shooter (an opponent with the ball shoots along
+                 its heading: when that line enters the mouth, the keeper stands on it); when the ball is within 5 m
+                 of the goal the second presser becomes a shot screen 0.9 m from the ball on that bisector, the first
+                 job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
+                 beat the 0.2 s keeper (screening at the declared reaction delay D = 2 steps:
                  review-notes/screening/soccer_ssl_walkthrough_zh.md).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
-                 attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
-                 lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
-                 goes for it. With the ball: the reference's decisions (chips only as clearances), including its
-                 shooting rule (shoots from within 6.5 m when the goal point's margin is above -0.4 s; user 10-12).
+                 attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side,
+                 so runs that drag them open lanes and the space behind them), one outlet forward; any robot that can
+                 reach a moving ball first goes for it. With the ball: the reference's decisions (chips only as
+                 clearances), including its shooting rule (shoots from within 6.5 m when the goal point's margin is
+                 above -0.4 s; user 10-12); in A its supports are the reference's (at most five receivers, a
+                 safety, the rest goal-side of the most dangerous counter-attackers).
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
   outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
   wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
-  ball). The ball is seen `delay` late but carried forward
-  over that latency with the rolling model (a kick or deflection is seen late; a rolling ball where it is).
+  ball). The ball is seen `delay` late but carried forward over that latency with the rolling model (a kick or
+  deflection is seen late; a rolling ball where it is).
+  All levels share builtin_players.TeamBase's restarts, including Division A's ball placement by the robots (§5.2:
+  the nearest robot fetches the ball, also from the field margin, and carries it backwards onto the position; the
+  other team keeps 0.5 m from the ball, the position and the line between them) and its 11 v 11 manners (a crash
+  guard with the braking distance, sliding along a robot in contact instead of pushing it).
+
+An exhibition opponent (a note, not implemented): TIGERs Mannheim's open-source AI, Sumatra (Java; Division A
+champions 2024-2026), could play exhibition matches in Division A, its natural division. Its licence allows use "free of
+charge ... for any educational, research or non-commercial purpose" and forbids selling it or "any commercial
+purpose": fine for a research benchmark, but it must stay a separate tool that is fetched and built outside the
+repository, never vendored or shipped in a task image. It would run through the SSL bridge
+(review-notes/screening/ssl_bridge_zh.md): Sumatra speaks the SSL protocols (vision / game-controller /
+simulation-control protobuf over UDP), so it drives the other team in an SSL simulator (ER-Force simulator-cli) with
+ssl-game-controller and the AutoReferee, while the agent's program keeps our HTTP interface through the bridge;
+it is not a peer of our world (different simulator, real-time only, no seeded determinism), so its results would be
+an exhibition column, not an official level. In the bridge's Division B tests the reference lost 0:9 to it.
 """
 from __future__ import annotations
 
@@ -86,7 +115,8 @@ class Scripted(BP.Reference):
             self.hist.popleft()
         t_seen, b, bv, opp = self.hist[0]
         lag = view.t - t_seen
-        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
+        if any(r.on and (r.beam if getattr(self, "sensors", False) else BP.dist(r.p, view.ball) < 0.25)
+               for r in view.own.values()):
             b, bv = view.ball, view.ball_v  # a ball at an own robot's dribbler is felt at once (its own sensors)
         elif lag > 0 and math.hypot(*bv) > 0.3:
             # what it saw, carried forward over its own latency with the rolling model: a ball that keeps rolling
@@ -98,9 +128,10 @@ class Scripted(BP.Reference):
             opp = {k: replace(o, p=(o.p[0] + o.v[0] * lag, o.p[1] + o.v[1] * lag)) if o.on else o
                    for k, o in opp.items()}
         v2 = replace(view, ball=b, ball_v=bv, opp=opp)
-        for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
-            if r.on:
-                r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
+        if not getattr(self, "sensors", False):
+            for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
+                if r.on:
+                    r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
         return super().update(v2)
 
     def play(self):
@@ -112,7 +143,16 @@ class Scripted(BP.Reference):
             if k not in ids:
                 self.move(k, v.own[k].p, v.own[k].yaw)
         if sc == "chase":
-            for k in ids:
+            chasers = ids
+            if len(ids) > 4:  # Division A: the two nearest the ball chase it, the others hold the team's zones
+                chasers = sorted(ids, key=lambda k: BP.dist(v.own[k].p, v.ball))[:2]
+                if carrier is not None and carrier not in chasers:
+                    chasers.append(carrier)
+                rest = [k for k in ids if k not in chasers]
+                for k, p in BP.assign(rest, BP.zone_spots(v.ball)[: len(rest)], v).items():
+                    self.move(k, p, math.atan2(v.ball[1] - p[1], v.ball[0] - p[0]))
+                    self.dribble(k, 3000)
+            for k in chasers:
                 if k == carrier:
                     self.attack_l1(k)
                 else:
@@ -120,17 +160,11 @@ class Scripted(BP.Reference):
             self.keeper()
             return
         P = self.path()
-        mine = {}
-        for k in ids:
-            r = v.own[k]
-            it = BP.intercept(r.p, r.v, P, vmax=self.vmax)
-            mine[k] = it if it is not None else (9.0, v.ball)
-        theirs = 9.0
-        for r in v.opp.values():
-            if r.on:
-                it = BP.intercept(r.p, r.v, P)
-                if it is not None:
-                    theirs = min(theirs, it[0])
+        its = BP.intercepts([v.own[k].p for k in ids], [v.own[k].v for k in ids], P, vmax=self.vmax)
+        mine = {k: (it if it is not None else (9.0, v.ball)) for k, it in zip(ids, its)}
+        oo = [r for r in v.opp.values() if r.on]
+        theirs = min((it[0] for it in BP.intercepts([r.p for r in oo], [r.v for r in oo], P) if it is not None),
+                     default=9.0)
         agent_ctrl = self.opp_with_ball()
         if self.pass_ is not None:
             pr = self.pass_
@@ -155,10 +189,12 @@ class Scripted(BP.Reference):
                 spots = self.attack_spots(len(rest), g)
             else:
                 b = v.ball
-                spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
+                spots = [BP.clamp_play((b[0] + 1.5, 1.6 * BP.SY)), BP.clamp_play((b[0] + 1.5, -1.6 * BP.SY)),
                          BP.clamp_play((b[0] - 1.5, -b[1] * 0.5))]
                 if self.in_shot_zone():  # in possession near the own goal: the safety stays on the shot's line
                     spots[2] = self.screen_spot(max(1.2, float(self.P.get("screen_d", 0.9))))
+                if len(rest) > len(spots):  # Division A: the others hold the team's zones
+                    spots += BP.zone_spots(b)[: len(rest) - len(spots)]
             for k, p in BP.assign(rest, spots[: max(len(rest), 1)], v).items():
                 self.move(k, p, math.atan2(v.ball[1] - p[1], v.ball[0] - p[0]))
                 self.dribble(k, 3000)
@@ -202,7 +238,7 @@ class Scripted(BP.Reference):
         if sc == "zone_press":
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
             second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
-            zx = max(-3.2, min(-0.6, b[0] - 1.4))
+            zx = max(-3.2 * BP.SX, min(-0.6 * BP.SX, b[0] - 1.4))
             side = 1.0 if b[1] >= 0 else -1.0
             zones = [(zx, side * 1.0)]  # one zone player on the ball's side
             o1 = self.outlet()
@@ -251,8 +287,10 @@ class Scripted(BP.Reference):
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * md, r.p[1] + my * md)))
             if len(rest) > len(spots):
                 spots.append(self.outlet())
+            if len(rest) > 4 and len(rest) > len(spots) + 1:  # Division A: more robots than jobs: the team's zones
+                spots += BP.zone_spots(b)[: len(rest) - len(spots)]
             while len(spots) < len(rest):
-                spots.append((max(-3.3, b[0] - 2.0), 0.0))
+                spots.append((max(-BP.HALF_L + BP.DA_DEPTH + 0.2, b[0] - 2.0), 0.0))
             pos = BP.assign(rest, spots, v)
             for k, p in pos.items():
                 if screen is not None and p == screen and self.P.get("screen_prio"):
@@ -286,7 +324,7 @@ class Scripted(BP.Reference):
         b = self.v.ball
         ux, uy = self.bisector(b)
         dg = BP.dist(b, BP.OWN_GOAL)
-        d = min(d, max(0.35, dg - 1.3))
+        d = min(d, max(0.35, dg - (BP.DA_DEPTH + 0.3)))
         return BP.push_out_of_own_da((b[0] + ux * d, b[1] + uy * d))
 
     def keeper_spot(self, b):
@@ -301,7 +339,7 @@ class Scripted(BP.Reference):
         t0 = (gx - b[0]) / ux                       # where the bisector meets the goal line
         y0 = b[1] + uy * t0
         d = BP.dist(b, (gx, 0.0))
-        rad = min(float(self.P.get("keeper_out", 0.5)), max(0.15, 0.15 + (d - 1.2) * 0.2))
+        rad = min(float(self.P.get("keeper_out", 0.5)) * BP.SG, max(0.15, 0.15 + (d - 1.2) * 0.2))
         rad = min(rad, max(0.1, t0 - 0.35))          # never closer than 0.35 m to the ball
         x, y = gx - ux * rad, y0 - uy * rad
         x = max(gx + 0.1, min(gx + BP.DA_DEPTH - 0.12, x))
@@ -325,10 +363,10 @@ class Scripted(BP.Reference):
         winning the ball finds it alone (it punishes an attack that commits everybody to the ball)."""
         b = self.v.ball
         side = -1.0 if b[1] >= 0 else 1.0
-        x = max(0.5, min(3.0, b[0] + 3.2))
+        x = max(0.5 * BP.SX, min(3.0 * BP.SX, b[0] + 3.2))
         if self.swarm():  # the other team has committed (almost) everybody to the ball: wait deep in its half
-            x = 2.4
-        q = (x, side * 1.6)
+            x = 2.4 * BP.SX
+        q = (x, side * 1.6 * BP.SY)
         # away from the nearest opponent
         o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, q), default=None)
         if o is not None and BP.dist(o.p, q) < 0.8:
@@ -340,8 +378,8 @@ class Scripted(BP.Reference):
         between the ball and the own goal (defending) or safe supports behind the ball (attacking)."""
         b = self.v.ball
         side = -1.0 if b[1] >= 0 else 1.0
-        sx = max(1.0, min(3.0, b[0] + 3.0))
-        striker = (sx, side * 1.4)
+        sx = max(1.0 * BP.SX, min(3.0 * BP.SX, b[0] + 3.0))
+        striker = (sx, side * 1.4 * BP.SY)
         o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, striker), default=None)
         if o is not None and BP.dist(o.p, striker) < 0.8:
             striker = (striker[0], striker[1] - math.copysign(0.7, o.p[1] - striker[1]))
@@ -356,7 +394,7 @@ class Scripted(BP.Reference):
             spots += [BP.push_out_of_own_da((b[0] + ux * d1 + px * 0.45, b[1] + uy * d1 + py * 0.45)),
                       BP.push_out_of_own_da((b[0] + ux * (d1 + 0.6) - px * 0.45, b[1] + uy * (d1 + 0.6) - py * 0.45))]
         while len(spots) < n:
-            spots.append((max(-3.2, b[0] - 2.0), 0.0))
+            spots.append((max(-3.2 * BP.SX, b[0] - 2.0), 0.0))
         return spots[:max(n, 1)]
 
     def swarm(self):
@@ -393,14 +431,11 @@ class Scripted(BP.Reference):
         crowd = sum(1 for o in v.opp.values() if o.on and BP.dist(o.p, b) < 1.0)
         if self.P["scheme"] != "chase" and crowd >= 2 and self.passing and BP.dist(b, BP.OPP_GOAL) > 3.2:
             best = None
-            for k in self.field_ids():
-                if k == n:
-                    continue
-                q = v.own[k].p
-                if q[0] < b[0] + 1.0:
-                    continue
-                o = self._pass_option(n, k, q)
-                if o is not None and o["margin"] > -0.2 and (best is None or q[0] > best[1]["target"][0]):
+            cands = [(k, v.own[k].p) for k in self.receivers(n) if v.own[k].p[0] >= b[0] + 1.0]
+            for (k, q), o in zip(cands, self._pass_options(n, cands)):
+                # (Division A, the physical kicker: only lanes that are open; a risky one lost the ball 2 of 3 times)
+                mmin = 0.0 if BP.FAST else -0.2
+                if o is not None and o["margin"] > mmin and (best is None or q[0] > best[1]["target"][0]):
                     best = (k, o)
             if best is not None:
                 k, o = best
@@ -427,11 +462,13 @@ class Scripted(BP.Reference):
         ids = self.field_ids()
         if not ids:
             return {}
-        nxt_ours = v.ref.next_ours if v.ref.state == "STOP" else v.ref.ours
+        nxt_ours = v.ref.next_ours if v.ref.state in ("STOP", "BALL_PLACEMENT") else v.ref.ours
         b = v.ball
         if nxt_ours:
-            spots = [(min(2.9, b[0] + 1.5), 1.6), (min(2.9, b[0] + 1.5), -1.6),
-                     BP.clamp_play((b[0] - 1.5, 0.0)), (max(-3.0, b[0] - 2.5), 0.0)]
+            spots = [(min(2.9 * BP.SX, b[0] + 1.5), 1.6 * BP.SY), (min(2.9 * BP.SX, b[0] + 1.5), -1.6 * BP.SY),
+                     BP.clamp_play((b[0] - 1.5, 0.0)), (max(-3.0 * BP.SX, b[0] - 2.5), 0.0)]
+            if len(ids) > len(spots):  # Division A: the others hold the team's zones
+                spots += BP.zone_spots(b)[: len(ids) - len(spots)]
         else:
             spots = self.defend_spots(len(ids))
         spots = [BP.push_out_of_opp_da(BP.push_out_of_own_da(q), 0.45) for q in spots]
@@ -442,7 +479,9 @@ class ScriptedTeam:
     """the plugin's interface: ScriptedTeam(level, team, rng).act(truth) -> [command bodies] (skill_api.py), called
     every control step with World.truth_view(team)."""
 
-    def __init__(self, level, team="yellow", rng=None, every=2, **over):
+    def __init__(self, level, team="yellow", rng=None, every=2, field=None, **over):
+        if field is not None:  # the plugin's field (sim/field.py geometry(): the division of the match)
+            BP.configure_field(field)
         self.level = int(level)
         if self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {sorted(LEVELS)}")
@@ -454,8 +493,35 @@ class ScriptedTeam:
         self.calls += 1
         if (self.calls - 1) % self.every:
             return []
+        if "vision" in truth:  # Division A's main formats: SSL-Vision's packets, as the player sees them
+            view = self.vision_view(truth)
+            if view is None:
+                return []
+            return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
         view = BP.view_from_truth(truth)
         return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
+
+    def vision_view(self, obs: dict):
+        """the level's TeamView from what a player of its team gets (plugin.SSLMatch.opponent_view): its own robots
+        (pose, velocity and break beam from their own sensors, S14), the referee, and the ball and the other team
+        from SSL-Vision's packets (BP.VisionTrack)."""
+        if not hasattr(self, "vt"):
+            self.vt = BP.VisionTrack()
+            self.team.sensors = True  # the own robots' break beams come from their sensors
+        own = {}
+        for n, r in obs["us"].items():
+            if not r.get("on_field", True) or "pose" not in r:
+                own[int(n)] = BP.Bot((9.0, 9.0), 0.0, on=False)
+                continue
+            x, y, yaw = r["pose"]
+            vx, vy, w = r["vel"]
+            own[int(n)] = BP.Bot((x, y), yaw, (vx, vy), w, True, beam=bool(r.get("ball_in_beam")))
+        res = self.vt.update(float(obs["t"]), int(obs["sign"]), obs["vision"], own, obs["team"])
+        if res is None:
+            return None
+        ball, bv, opp = res
+        return BP.TeamView(t=float(obs["t"]), team=obs["team"], sign=int(obs["sign"]), ball=ball, ball_v=bv,
+                           own=own, opp=opp, ref=BP.ref_from_view(obs["referee"]))
 
     @property
     def stats(self):

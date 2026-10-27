@@ -1,0 +1,167 @@
+"""The practice sandbox (package 1, "fully open practice", the user's decision of 2026-10-19): the seat's own copy of
+the match's world - the same simulator code, scene, robot and physics (MuJoCo 3.3.7) - in its own container, under its
+full control. In the seat: `import ro_practice` (a thin module that puts this tree, /opt/practice, on sys.path).
+
+    import ro_practice as rp
+    w = rp.new(seed=0)                      # a practice world (opponent "none"; seeds as the practice service's:
+                                            # world seed 1 000 000 + S); rp.info() lists what this task offers
+    w.set({...})                            # the sport's /set (ball machine, stone placement, ...)
+    r = w.step([act, ...], n=10, truth=True)    # the match's act replies + ground truth after the steps
+    o = w.observe(truth=True)               # the match's observation (camera images) + ground truth
+    t = w.truth()                           # ground truth: e.g. the ball's position, velocity and spin
+    w.reset(); w.close()
+    w.match                                 # the sport's world object itself (its MuJoCo model / data, its referee):
+                                            # read or change anything in YOUR practice world
+
+It is PracticeWorld of core/practice.py run in this process (the same code as the practice service at
+http://practice:8100/), so a practice world here is the match's world: the same build, action layer, observation path
+and referee. What it does not contain: the official opponents (their code and parameters; practice shows public
+content only, so no practice world plays them, not even as a black box), the hidden official seeds, the training
+ground's fixed scenes. The official match is a separate world in another container: your deployed program sees only the match's
+observation and acts through /act.
+
+The tree holds the platform's core, renderers and robot files and the sport's public modules (its sport.toml
+[package] groups shared_physics and public_practice); MANIFEST.json at the tree's root lists every file with its
+sha256 and group, and the sport's private files that are not here ("withheld").
+
+Every call appends one line to $RO_PRACTICE_LOG (default /var/log/ro_practice/usage.jsonl): time, process, call,
+whether ground truth was asked for. It is a record for the platform's audit (package 1 pilot), never part of the match,
+and changes nothing in what you may do.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+if str(HERE) not in sys.path:                    # the tree's own core (the one reader of the environment)
+    sys.path.insert(0, str(HERE))
+from core import taskspec  # noqa: E402
+
+HOME = Path(taskspec.setting("RO_PRACTICE_HOME") or HERE)
+LOG = taskspec.setting("RO_PRACTICE_LOG")
+_n = [0]
+
+
+def _log(op: str, **kw):
+    try:
+        with open(LOG, "a") as f:
+            f.write(json.dumps({"t": round(time.time(), 3), "pid": os.getpid(), "op": op, **kw}) + "\n")
+    except OSError:
+        pass
+
+
+def _cfg():
+    from core.serve import config_from_env
+    taskspec.scrub()                          # never set in a seat; a practice world plays 1 000 000 + S anyway
+    plugin = str(HOME / taskspec.setting("RO_PLUGIN_REL"))
+    return plugin, config_from_env()
+
+
+def opponents() -> list[str]:
+    """The opponents this sandbox can build ("none", and "self" in a duel task); the official opponents (L1, ...) are
+    not available in practice (decided 10-21: practice shows public content only)."""
+    return [x for x in (taskspec.setting("RO_SANDBOX_OPPONENTS") or "none").split(",") if x]
+
+
+def info() -> dict:
+    plugin, cfg = _cfg()
+    return {"home": str(HOME), "sport": cfg.sport, "format": cfg.format, "action_level": cfg.action_level,
+            "seat": taskspec.setting("SEAT", None) or cfg.seats[0], "opponents_here": opponents(),
+            "opponents_practice_service": [x for x in (taskspec.setting("RO_SERVICE_OPPONENTS") or "").split(",")
+                                           if x],
+            "seed": "practice seed S in [0, 1000000) plays the world seed 1000000 + S"}
+
+
+class World:
+    """One practice world in this process (core/practice.PracticeWorld). Methods mirror the practice service's
+    endpoints; every reply is the service's (the match's act replies and observation), plus "truth" on request."""
+
+    def __init__(self, seed: int = 0, opponent: str = "none", scene: dict | None = None, first: str | None = None):
+        from core.practice import PracticeWorld
+        from core.sport import Refused
+        if opponent not in opponents():
+            raise Refused(f"opponent {opponent!r} is not in your sandbox (here: {opponents()}); the official "
+                          "opponents are not available in practice (public practice opponents and self-play only)")
+        plugin, cfg = _cfg()
+        seat = taskspec.setting("SEAT", None) or cfg.seats[0]
+        if seat not in cfg.seats:
+            seat = cfg.seats[0]
+        self.args = dict(seed=int(seed), opponent=opponent, scene=scene, first=first)
+        t0 = time.monotonic()
+        self.w = PracticeWorld(plugin, cfg, seat, opponent, int(seed), scene, first)
+        _n[0] += 1
+        self.id = f"local{os.getpid()}-{_n[0]}"
+        _log("new", world=self.id, seed=int(seed), opponent=opponent, build_s=round(time.monotonic() - t0, 3))
+
+    # the service's calls ----------------------------------------------------------------------------------
+    def set(self, body: dict | None = None, **fields) -> dict:
+        body = {**(body or {}), **fields}
+        _log("set", world=self.id)
+        return self.w.set(body)
+
+    def step(self, acts=None, n: int = 1, truth: bool = False) -> dict:
+        _log("step", world=self.id, n=n, truth=bool(truth))
+        return self.w.step({"acts": acts or [], "n": n, "truth": bool(truth)})
+
+    def observe(self, query: dict | None = None, truth: bool = False, seat: str | None = None) -> dict:
+        _log("observe", world=self.id, truth=bool(truth))
+        body = {"truth": bool(truth)}
+        if query is not None:
+            body["query"] = query
+        if seat is not None:
+            body["seat"] = seat
+        return self.w.observe(body)
+
+    def truth(self) -> dict:
+        _log("truth", world=self.id, truth=True)
+        return self.w.truth_of()
+
+    def now(self) -> dict:
+        return self.w.now()
+
+    def reset(self) -> "World":
+        """A fresh world with the same arguments (the same seed: the same world again)."""
+        self.close()
+        self.__init__(**self.args)
+        return self
+
+    def close(self):
+        if getattr(self, "w", None) is not None:
+            _log("close", world=self.id)
+            self.w.close()
+            self.w = None
+
+    # full access --------------------------------------------------------------------------------------------
+    @property
+    def match(self):
+        """The sport's world object of this practice world (e.g. its MuJoCo MjModel / MjData, its referee)."""
+        return self.w.m
+
+    @property
+    def sport(self):
+        return self.w.sport
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def new(seed: int = 0, opponent: str = "none", scene: dict | None = None, first: str | None = None) -> World:
+    return World(seed, opponent, scene, first)
+
+
+if str(HOME) not in sys.path:
+    sys.path.insert(0, str(HOME))
+_log("import", argv=[os.path.basename(a) for a in sys.argv[:2]])

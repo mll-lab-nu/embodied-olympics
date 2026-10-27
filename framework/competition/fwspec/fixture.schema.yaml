@@ -1,0 +1,98 @@
+# eo-fixture/1：场次合同。Competition 生成正式场次；命令行和 SDK 生成临时场次。
+# 场次固定：哪个 Task release、每个参赛座位填哪个 Entry、种子引用、先手、每个座位的带入快照。
+# 平台对手是谁、什么等级由 Task 声明，场次不填也不能改；槽位结构和控制关系也由 Task 声明。
+# 场次一经生成不可变（fixture_digest = sha256(JCS(去掉 fixture_digest 的记录))）；重赛产生新的 Run，仍引用同一个场次。
+# persistent 的场次在上一场判定有效之后才生成，所以 carry_in 总是具体的快照摘要。
+# 对手身份用匿名代号：codes 给每个参赛座位上的 Entry 一个代号（例如 Opponent-7），同一个 Competition 内固定、跨场一致；
+# 别的座位开赛时从 eo-seat/1 的 spec 拿到它（团队赛同时给队友和对手的代号）。代号不透露模型和 harness；
+# 冻结的 instruction.md 只写对手的类别（由 Task 的槽位结构决定），不写代号。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/fixture.schema.yaml"
+title: "eo-fixture/1"
+description: "一场的输入绑定：Task release、座位上的 Entry 和它的匿名代号、种子、先手、带入快照。"
+type: object
+additionalProperties: false
+required: [schema, fixture_id, kind, competition, task, seats, codes, seed, first, continuity, carry_in, rerun, labels, created, fixture_digest]
+properties:
+  schema:
+    const: "eo-fixture/1"
+    description: "记录类型和版本。"
+  fixture_id:
+    $ref: "common.schema.yaml#/definitions/FixtureId"
+  kind:
+    enum: [official, adhoc]
+    description: "official：正式 Competition 生成，可以用隐藏种子；adhoc：临时场次，只能用公开开发种子，成绩非正式。"
+  competition:
+    oneOf:
+      - {$ref: "common.schema.yaml#/definitions/CompetitionId"}
+      - {type: "null"}
+    description: "生成它的赛事；临时场次写 null。"
+  task:
+    $ref: "common.schema.yaml#/definitions/TaskRef"
+    description: "冻结的 Task release；Run 和 Judge 必须用这一个，不能取最新版插件。"
+  seats:
+    type: object
+    minProperties: 1
+    description: "参赛座位 → Entry；键必须正好是 Task 里全部 entrant 方的座位。"
+    propertyNames: {$ref: "common.schema.yaml#/definitions/SeatId"}
+    additionalProperties: {$ref: "common.schema.yaml#/definitions/EntryRef"}
+  codes:
+    type: object
+    minProperties: 1
+    description: "参赛座位 → 这个座位上 Entry 的匿名代号；键和 seats 相同。赛事内同一个参赛者的代号固定；临时场次由命令行现场抽。"
+    propertyNames: {$ref: "common.schema.yaml#/definitions/SeatId"}
+    additionalProperties: {$ref: "common.schema.yaml#/definitions/OpponentCode"}
+  seed:
+    $ref: "common.schema.yaml#/definitions/Seed"
+  first:
+    $ref: "common.schema.yaml#/definitions/SideId"
+    description: "先手的方，必须在 Task 的 slots.first.choices 里。"
+  continuity:
+    enum: [fresh, persistent]
+    description: "fresh：每个座位从空工作区开始；persistent：每个座位带入本作品线上一场的有效快照。"
+  carry_in:
+    type: object
+    description: "每个参赛座位的带入快照；fresh 时全部写 none。"
+    propertyNames: {$ref: "common.schema.yaml#/definitions/SeatId"}
+    additionalProperties:
+      oneOf:
+        - {const: none}
+        - type: object
+          additionalProperties: false
+          required: [line, position, of, snapshot, from_run]
+          properties:
+            line: {type: string, description: "作品线名（同一参赛者在本赛事里的一串场次）。"}
+            position: {type: integer, minimum: 1, description: "这一场在作品线上是第几场。"}
+            of: {type: integer, minimum: 1, description: "这条作品线计划一共几场（赛事排程给出）；Host 经 spec 的 continuity 告诉座位。"}
+            snapshot: {description: "带入快照的摘要；作品线第一场写 empty。", oneOf: [$ref: "common.schema.yaml#/definitions/Digest", const: empty]}
+            from_run: {description: "产出这份快照的有效 Run；第一场写 null。", oneOf: [$ref: "common.schema.yaml#/definitions/RunId", type: "null"]}
+  rerun:
+    type: object
+    additionalProperties: false
+    required: [max_runs, on_faults]
+    description: "Runner 的重赛上限和条件；用完仍无有效结果，这一场记“无成绩”。"
+    properties:
+      max_runs: {type: integer, minimum: 1, description: "这一场最多执行几次。"}
+      on_faults: {type: array, items: {$ref: "common.schema.yaml#/definitions/FaultClass"}, description: "哪些故障类别触发重赛。"}
+  labels:
+    $ref: "common.schema.yaml#/definitions/Labels"
+  depends_on:
+    type: array
+    items: {$ref: "common.schema.yaml#/definitions/FixtureId"}
+    description: "排程依赖：这些场次有结果之后才能开（persistent 的作品线）。"
+  created:
+    type: object
+    description: 谁、什么时候生成了这个场次。
+    additionalProperties: false
+    required: [by, at]
+    properties:
+      by: {type: string, description: "生成者：赛事策略和版本，或 cli / sdk。"}
+      at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+  fixture_digest:
+    $ref: "common.schema.yaml#/definitions/Digest"
+    description: "本记录（去掉这个字段）的摘要。"
+allOf:
+  - if: {properties: {kind: {const: adhoc}}}
+    then: {properties: {seed: {properties: {kind: {const: dev}}}, competition: {type: "null"}}}
+  - if: {properties: {kind: {const: official}}}
+    then: {properties: {seed: {properties: {kind: {const: hidden}}}}}

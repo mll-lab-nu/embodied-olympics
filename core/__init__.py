@@ -1,10 +1,88 @@
 """RoboOlympics match core (docs/framework_zh.md §5): hosts every match under one set of rules.
 
 Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, modes), records (episode log, replay,
-metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
+metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.35"   # 0.2.35: core/client.py retries a connection that drops before its reply (http.client.
+VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+# new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
+# (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
+# nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command
+# writes the request to stderr before the JSON
+# 0.4.8 (replace a program, 10-24): `game program start | restart | stop | status` (core/game.py;
+# ro_client.program_*): a program starts in a session of its own (setsid), a restart stops the running program's
+# process group (TERM, KILL after a grace; never the caller or its parents: `pkill -f` had killed the agent's own
+# shell three times on 10-23) and starts the new one; every start is a launch row in the seat
+# (/app/output/.ro_program/launches.jsonl) and the program's acts carry {"program", "launch"} in X-RO-Proc, so the
+# deploy rows name the launch (core/deploys.py); new seat variables RO_PROGRAM_NAME / RO_PROGRAM_LAUNCH
+# 0.4.7 (platform parity, Chi 10-24: "对手和选手走同样的延迟和信息"; core/parity.py): a platform
+# side plays under the seat's timing and information: MatchConfig.timing carries the seat's D, L, camera and state
+# latency (the Host sets it before it builds a match with a platform side; a replay reads it from the header);
+# parity.PlatformLink (a side inside Match.step: sense() at the seat's latency, submit()/due() at k + D + L) and
+# Match.platform_commands' decided_step / info_steps (acts.ActionQueue holds such a command until decided + D + L, like
+# a seat's act, and strips the fields before Match.apply); Match.platform_report; final.json integrity.platform_parity
+# (measured delay and observation age by channel, the differences, undeclared ones); sport.toml [[asymmetry]] declares
+# the exceptions (tools/check stage 1), printed in the instruction, RULES.md and /spec slots opponents[].parity;
+# core/testkit t_parity (stage 2; tools/parity_check.py for many sports)
+# 0.4.6 (2026-10-24 void on a parallel file system): a model meter that cannot be read or is
+# invalid counts only if it stays so for metering/think_clock.READ_RETRY_S (1 s); one failed read of the file the proxy
+# is replacing no longer ends the match as technical_error; the error names why (e.g. FileNotFoundError, unparsable)
+# 0.4.5 (act latency, 10-23): ro_client Seat.act(cmd, wait=False) sends an act from the Seat's
+# sender threads and returns a Future of its reply at once (the same request id and at-most-once rule), so a program
+# can keep up to in_flight_per_robot acts in flight and act at every control step; Seat's MIN_GAP_S pacing is
+# thread-safe; /spec arbitration and the realtime instruction say that an act's reply comes after its effect (up to
+# D + L + 1 control steps) and how to act every step; an act stops counting against in_flight_per_robot at the
+# boundary where it takes effect (it was when its request thread woke after it: a program sending one act per step
+# could meet 429 in_flight right after a boundary); no change to the timing, the effect steps or the records
+# 0.4.4 (seed leak audit 10-23): a hidden-seed match's world plays the keyed world seed
+# seeds.world_seed(sport, seed, salt) (2^62 + 62 bits of a salted sha256), never the six-digit seed, which the public
+# world code inverts from what a seat sees early; the episode header names the scheme (seed_hidden.world), the replay
+# rebuilds it, scrub() hides it too; development seeds, practice and golden replays unchanged
+# 0.4.3 (spec1021b, decided 10-21): the persistent disk's soft cap: /spec continuity gives
+# carried, disk_cap, warn_at; GET status of a persistent match gives disk {cap_bytes, warn_at, counts} and `game
+# status` counts the carried state's use (client.disk_use: the snapshot's include / exclude / skip paths) and shows
+# used_bytes, cap_bytes, warn (80 %), over and a note (the home from the passwd entry, as the backend finds it);
+# taskspec.fixture keeps RO_CONTINUITY's disk and paths
+# 0.4.2 (spec1021b): practice shows public content only (decided 10-21): the practice help and
+# the sandbox's refusal no longer offer the official opponents as black boxes of the practice service
+# 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
+# layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
+# action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
+# side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
+# as plan misses in final.json integrity: platform_commands, platform_late)
+# 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
+# and of the process environment (tools/ci/check-core-env.py; the allowed environment overrides are recorded; the
+# slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:
+# taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py. Also in 0.4.0: acts.ActionQueue (core/local.py
+# applies through it); e = r + D + L from the server's receipt, K = D + L + 1 in flight per robot, 409 on the same
+# effect step; reviews auto-resume (missing: diagnostics), resign, harness exit is an event, no-show at the deadline,
+# the wall cap voids (SIGUSR1 sessions ended / SIGUSR2 + RO_ABORT_FILE platform stop); /spec slots with the
+# fixture's pseudonyms, game rules; the plugin interface eo-world/1 (MatchConfig robots / platform / track,
+# Match.result() + final.json result, referee events, Match.failsafe, PluginFault for the plugin's own exceptions);
+# the world thread only steps (final.json from a reporter thread, the episode file open, the commands digest kept as
+# rows arrive), final.json integrity (world lag, late steps, plan / render misses, observation age, the world
+# thread's costs, slow_step rows), observations delivered at the declared camera latency (frames, delivered_step)
+# 0.3.0 (fw-v1, the framework refactor; fw_code_design_zh.md): core/taskspec.py, the one place
+# the core reads a task's options from (taskspec.json + the legacy environment; runtime overrides recorded); one action
+# pipeline core/acts.py (request ids: a resent act takes effect at most once; batches {"acts": [...]} at one boundary;
+# admission per (seat, entity); acts.Scheduler; HTTP limits derived from the robots and the control period, /spec
+# limits); the start barrier t0 (POST /<seat>/session, core/phases.py: the phase rules moved there) and final.json
+# schema ro-final/1 (taskspec, t0, limits, seat_status, side_outcome, failure_hint); core/sources.py (review.source
+# shell | seat; core names no harness: RO_AGENT_SHELLS from players/adapters.toml); every episode row has src and trust;
+# the verifier writes verdict.json (+ reward flags failure_agent / _infrastructure / _external, void, t0_barrier);
+# no on-board controller rows
+# 0.2.39 (pilot-pkg1): a model seat's review only from the agent's own shell (RO_READY_FROM_SHELL)
+# 0.2.38 (pilot-evalunit, on top of pilot-1018, not on main): the evaluation unit. Ready
+# barriers: the preparation window (PREPARE_TIMEOUT_S, else START_TIMEOUT_S) always counts from the service start, the
+# review window from the freeze, no seat's start / ready moves either (status / wait `review_left_s`); one action
+# interface: /spec `arbitration`, deploys[] rows and act_received / effect rows name the `actor` (agent | program |
+# program_raw | onboard), final.json control_sources; a diagnostic match_start row (tools/snapshot_watch.py freezes the
+# controllers at the match start and end); the development access window devworld_access = throughout (default) |
+# preparation | preparation_review (Service.devgate -> core/practice.py)
+# 0.2.37 (pilot-1018, local integration branch, not on main): the practice service core/practice.py
+# (D1; the observation path shared through service.Views), ready / start return at once with PREPARE_TIMEOUT_S /
+# MATCH_TIMEOUT_S two-phase timing (D2), final.json deploys[] (D3, core/deploys.py); 0.2.36 is taken by #223
+# 0.2.35: core/client.py retries a connection that drops before its reply (http.client.
 # RemoteDisconnected, ConnectionResetError, BrokenPipeError raised while reading the reply, which urllib does not wrap),
 # except act / say, which return http_status -1 instead of being sent twice (0.2.34 is taken by unmerged branches)
 # 0.2.33: model-API validity (api_errors.py): recovered transient errors are only recorded

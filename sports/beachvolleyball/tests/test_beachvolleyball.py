@@ -94,7 +94,8 @@ def test_exploit_moves_only_through_the_arbiter():
     """A robot moves only through the robot library's arbiter: at the high level full walking commands for 3 s move
     it no faster than FALCON walks (a margin for the gait's sway) and it keeps its feet; at the low level a walking
     command beyond the G1's joystick range is clipped to it, and legs taken from FALCON stand only on the player's
-    plan (planned limp, the robot falls: nothing of the sport holds it up)."""
+    targets (open control: the posture held by the platform's PD without feedback, the robot falls: nothing of the
+    sport holds it up)."""
     m = SPORT.build(DUEL_HIGH)
     w = S["walking"]
     for e, cmd in (("1", [w["vx_max_m_s"], 0.0, 0.0]), ("2", [0.0, w["vy_max_m_s"], w["wz_max_rad_s"]])):
@@ -113,9 +114,7 @@ def test_exploit_moves_only_through_the_arbiter():
     assert act(m, "A", {"type": "walk", "entity": "1", "v": [5.0, 5.0, 5.0]}) == {"effect_step": 0}
     arb = m.W.arbs[fast]
     assert np.allclose(arb.cmd_req, arb.cmd_max)
-    legs = m.W.robot_state(limp)["joints"][:12]
-    assert act(m, "A", {"type": "plan", "entity": "2", "groups": ["legs"], "q": [legs], "kp": 0.0, "kd": 0.0}) \
-        == {"effect_step": 0}
+    assert act(m, "A", {"type": "joints", "entity": "2", "q": m.W.robot_state(limp)["joints"]}) == {"effect_step": 0}
     top = 0.0
     for _ in range(300):
         m.step()
@@ -143,8 +142,7 @@ def test_exploit_fallen_robot_is_stood_up():
     net and the other robots, facing the net); before that it lies."""
     m = SPORT.build(DUEL)
     i = m.robot("A", "1")
-    legs = m.W.robot_state(i)["joints"][:12]
-    act(m, "A", {"type": "plan", "entity": "1", "groups": ["legs"], "q": [legs], "kp": 0.0, "kd": 0.0})   # limp
+    act(m, "A", {"type": "joints", "entity": "1", "q": m.W.robot_state(i)["joints"]})   # held without feedback
     for _ in range(300):
         m.W.step()
     t = float(m.W.data.time)
@@ -157,7 +155,7 @@ def test_exploit_fallen_robot_is_stood_up():
     st, h = m.W.robot_state(i), m.side_of_robot(i)
     assert m.fall.down[i] is None and m.W.upright(i) and not st["fallen"] and h * st["x"] >= 0.45
     assert abs(st["yaw"] - (0.0 if h < 0 else math.pi)) < 0.1 and np.linalg.norm(np.array([st["x"], st["y"]]) - where) < 0.8
-    assert m.W.arbs[i].owner == {"legs": "walk", "waist": "hold", "arms": "hold"}       # FALCON has the legs again
+    assert m.W.arbs[i].owner == {"legs": "walk", "waist": "hold", "arms": "hold"}       # the walker has the legs again
     assert all(np.linalg.norm(m.W.ground_xy(i) - m.W.ground_xy(j)) > 0.65 for j in range(4) if j != i)
 
 
@@ -325,33 +323,128 @@ def test_exploit_reference_carries_the_planner():
 
 def test_exploit_toolkit_is_the_manifest():
     """The low level's toolkit is what its manifest says (sha256 of every file, the seat ships exactly them; the
-    declarations check); its robot model is the sport's own robot (robot.py, no meshes); its practice simulator moves
-    your robot exactly as the match does: the same commands from the same placement give the same state, bit for bit
-    (the venue's looks, left out there, change nothing)."""
+    declarations check); its robot model is the sport's own robot (robot.py, no meshes); no task skill (no kick) and
+    no match world with the ball in the seat (world.py, court.py, impact.py, aero.py: the practice service has it);
+    the simulator side's one-robot world of the skill diagnostic (lowlevel/practice_world.py) moves the robot exactly
+    as the match does, under open control too: the same commands from the same placement give the same state, bit for
+    bit (the venue's looks, left out there, change nothing)."""
     import tomllib
     from skilleval import declare, toolkit
     here = Path(PLUGIN).parent
     assert toolkit.problems(here / "seat" / "toolkit.toml", "beachvolleyball", "low") == []
-    rows = declare.check("beachvolleyball", tomllib.loads((here / "sport.toml").read_text()), here)
+    d = tomllib.loads((here / "sport.toml").read_text())
+    rows = declare.check("beachvolleyball", d, here)
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert (here / "seat" / "g1_robot_only.xml").read_text() == RB.robot_only_xml(meshes=False)
-    sys.path.insert(0, str(here / "seat" / "lib"))
-    from practice import PARKED, Practice
+    shipped = {Path(v).name for v in d["seat"]["low"]["files"].values()}
+    assert not shipped & {"kick.py", "world.py", "court.py", "impact.py", "aero.py", "plan.py", "scripted.py"}
+    assert "g1_kick" not in d["modes"]["low"]["tools"]
+    sys.path.insert(0, str(here / "lowlevel"))
+    from practice_world import PARKED, Practice
     m = SPORT.build(DUEL)
-    sim = Practice(S, 3.0, 0.0, math.pi)
-    m.W.place(0, 3.0, 0.0, math.pi)                                    # placed as the practice simulator places
+    assert m.W.open == {0, 1, 2, 3}
+    sim = Practice({**S, "open_control": {"pd": {"gains": "fixed"}}}, 3.0, 0.0, math.pi)
+    m.W.place(0, 3.0, 0.0, math.pi)                                    # placed as the practice world places
     for i, (x, y) in zip(range(1, 4), PARKED):                          # them, then a forward pass (as the match's
         m.W.place(i, x, y, 0.0)                                         # rallies start: the solver's warm start)
     mujoco.mj_forward(m.W.model, m.W.data)
     a0 = np.array(m.W.robot_state(0)["arm_targets"])
     swing = [a0 + np.eye(14)[7] * -0.02 * (k + 1) for k in range(40)]          # the right shoulder forward
-    for k in range(150):
-        cmd = {0: {"type": "walk", "v": [0.4, 0.0, 0.3]}, 30: world.arm_plan(a0, swing, [10.0] * 14),
-               100: {"type": "release", "group": "arms"}}.get(k)
+    q29 = np.array(m.W.robot_state(0)["targets"])
+    for k in range(200):
+        plan = {k: v for k, v in world.arm_plan(a0, swing, [10.0] * 14).items() if k not in ("kp", "kd")}
+        cmd = {0: {"type": "walk", "v": [0.4, 0.0, 0.3]}, 30: plan, 100: {"type": "release", "group": "arms"},
+               130: {"type": "joints", "q": list(q29)}, 160: {"type": "joints", "q": list(q29[12:]),
+                                                               "walk": [0.0, 0.0, 0.0]}}.get(k)
         if cmd:
-            assert m.W.command(0, cmd) == sim.act(cmd) is None
+            assert m.W.command(0, cmd) == sim.act(cmd) is None, k
         m.W.step(), sim.step()
     assert np.array_equal(m.W.data.qpos, sim.w.data.qpos) and np.array_equal(m.W.data.qvel, sim.w.data.qvel)
+
+
+def test_open_robot_control():
+    """Open robot control ([modes.low] official = "open"): the low level's players' robots on OpenArbiter (fixed gains,
+    no feed-forward, FALCON on the legs only), the scripted pair and the high level unchanged; joints passes the
+    command to the arbiter unchanged (29 targets take the legs, walk gives them back), kp / tau and a kick are refused;
+    the walker's use is recorded over the whole match (final_fields walker_usage)."""
+    from bodies.control.arbiter import Arbiter
+    from bodies.control.opencontrol import OpenArbiter
+    single = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
+                         level=2)
+    m = SPORT.build(single)
+    assert [type(a) for a in m.W.arbs] == [OpenArbiter, OpenArbiter, Arbiter, Arbiter]
+    assert m.W.walkers == ["falcon_legs", "falcon_legs", "falcon", "falcon"]
+    assert all(type(a) is Arbiter for a in SPORT.build(DUEL_HIGH).W.arbs)
+    layer = SPORT.action_layer("low")
+    assert refused(layer, m, "A", {"type": "kick", "entity": "1"})
+    assert m.W.arbs[0].kick(m.W.data).startswith("no skills")
+    st = m.observe("A")["robots"]["1"]
+    assert {"targets", "owners", "walker", "saturated"} <= set(st)
+    assert "refused" in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": 100.0})
+    assert "refused" in act(m, "A", {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]],
+                                     "tau": [[0.0] * 14]})
+    assert refused(layer, m, "A", {"type": "joints", "entity": "1"})
+    assert act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"]}) == {"effect_step": m.k}
+    for _ in range(20):
+        m.step()
+    assert m.W.arbs[0].owner["legs"] == "plan" and m.observe("A")["robots"]["1"]["owners"]["legs"] == "plan"
+    assert act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"][12:], "walk": [0.2, 0.0, 0.0]})
+    for _ in range(20):
+        m.step()
+    u = m.final_fields()["walker_usage"]["A"]
+    assert u["1"]["agent_steps"] == 20 and u["1"]["walker_steps"] == 20 and u["1"]["switches"] == 1, u
+    assert u["2"]["walker_share"] == 1.0
+    m.W.place(0, -2.0, 0.0, 0.0)                                       # a placement (a new rally) keeps the record
+    m.step()
+    assert m.final_fields()["walker_usage"]["A"]["1"]["steps"] == 41
+    assert "walker_usage" not in SPORT.build(DUEL_HIGH).final_fields()
+
+
+def test_practice_world_observes_as_the_match():
+    """D1 (core/practice.py hooks): a practice world is the match's world at the task's level with seed 1 000 000 + S
+    (the single format: the launcher or the public L1 pair); its observation has the match's fields and robots' fields
+    and its images the match's tiles; /set (the launcher) answers without world quantities."""
+    from core import local, spec as spec_mod
+    decl = spec_mod.load(PLUGIN)
+    for fmt, seat in (("single", "A"), ("duel", "B")):
+        seats = ("A",) if fmt == "single" else ("A", "B")
+        cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
+                          level=2 if fmt == "single" else None)
+
+        def shape(c, m, s):
+            v = local.Views(SPORT, c, m, decl, True, PLUGIN).view(s, {})
+            return (sorted(v["state"]), {e: sorted(r) for e, r in v["state"]["robots"].items()},
+                    [(t["x"], t["y"], t["width"], t["height"]) for t in v["observation"]["tiles"]])
+        want = shape(cfg, SPORT.build(cfg), seat)
+        for opp in ("none", "L1"):
+            pc = SPORT.practice_config(cfg, seat, opp, 5, None)
+            assert pc.seed == 1_000_005 and pc.level == {"none": None, "L1": 1}[opp]
+            pm = SPORT.build(pc)
+            assert shape(pc, pm, SPORT.practice_seats(pc, seat)[0]) == want
+    pm = SPORT.build(SPORT.practice_config(cfg, "A", "none", 7, None))
+    assert SPORT.practice_set(pm, "A", {"serve": {}}) == {"ok": True, "launched": 1}
+    for _ in range(400):
+        pm.step()
+    assert pm.points and pm.points[-1]["launched"] and pm.points[-1]["winner"] == "scripted"
+    for bad in ({"launch": {"p": [-2.5, 0, 2], "v": [3, 0, 2]}}, {"wind": [1, 0]}, {"serve": {"apex": [1, 2]}}):
+        with pytest_raises(Refused):
+            SPORT.practice_set(pm, "A", bad)
+    with pytest_raises(Refused):
+        SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "L1", 1, None)), "A", {"serve": {}})
+    with pytest_raises(Refused):
+        SPORT.practice_config(cfg, "A", "L2", 1, None)
+
+
+class pytest_raises:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, tb):
+        assert kind is not None and issubclass(kind, self.exc), f"{self.exc.__name__} not raised"
+        return True
 
 
 def test_exploit_hidden_cases_stay_in_the_simulator():

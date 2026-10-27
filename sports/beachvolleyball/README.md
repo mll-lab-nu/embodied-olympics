@@ -16,17 +16,23 @@ ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
 the robot (`navigate.py`) and swings the arms (`plan.py`: the swing previewed on a copy of its robot, then sent as one
-arm plan, open loop, starting 0.2 s after the order: its walk_plan's k0). Low (Agent as Robotics Engineer): the
-arbiter's own commands (`walk`, `plan`, `walk_plan`, `release`) and `toss`; the player writes `hit` from the toolkit
-(`seat/toolkit.toml`: the robot model, the robot library's code, FALCON, the IK library, a practice simulator that is
-the match's own world); after the match it is evaluated on hidden requests and with our reference strategy
-(`lowlevel/`). B9 (`b9.py`): the upper-bound receivers against legal services.
+arm plan, open loop, starting 0.2 s after the order: its walk_plan's k0). Low (Agent as Robotics Engineer, open
+robot control since 2026-10-18: `[modes.low] official = "open"`): the players' robots run on the robot library's
+`OpenArbiter` at the platform's fixed gains with FALCON on the legs only (`falcon_legs`), an optional walking service;
+the player's program sends `joints` (all 29 targets, or the 17 of waist and arms; `walk`), the arbiter's `walk`,
+`plan`, `walk_plan`, `release`, and `toss`; no skill is given (no `hit`, no kick); the walker's use is recorded
+(`final.json` `walker_usage`, not scored). Toolkit (`seat/toolkit.toml` 2.0.0): the robot model, the robot library's
+code, FALCON, the IK library, robot-only physics (`seat/lib/robot_sim.py`) and the practice service's client
+(`seat/lib/practice.py`; the practice worlds, D1: a ball launcher or the public L1 pair, run next to the simulator,
+not in the seat). A `hit` of the player's own is an optional diagnostic, evaluated after the match on hidden requests
+and with our reference strategy (`lowlevel/`, not scored). The oracle is `OpenReference`. B9 (`b9.py`): the
+upper-bound receivers against legal services.
 
 | File | Part of contract ② | What it is |
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations, formats, the two modes, the low level's seat, observation whitelist, constants, tiebreaks, exploits, players, tasks |
 | `robot.py` | world | the G1 for this sport: the library's G1 plus the palms (boxes and sites), contact bits, the head camera's tilt; `/spec robot`; writes `seat/g1_robot_only.xml` |
-| `world.py` | world | four G1s and their arbiters in MuJoCo (1 ms), the high level's rows to the arbiter, the ball's events; without looks: the practice simulator |
+| `world.py` | world | four G1s and their arbiters in MuJoCo (1 ms; the low level's players on OpenArbiter), the high level's rows to the arbiter, the ball's events; without looks: the skill diagnostic's one-robot world (`lowlevel/practice_world.py`) |
 | `navigate.py` | world | walking to a walk_plan's goal (the same module in every G1 sport) |
 | `waiting.py` | world | commands waiting for their control step (k0; the same module in every G1 sport) |
 | `court.py`, `impact.py`, `aero.py`, `wind.py` | world | the court and the ball's flight and contacts; the impulse law, drag, wind (copies of kit's) |
@@ -36,9 +42,9 @@ the match's own world); after the match it is evaluated on hidden requests and w
 | `plugin.py` | all four | the match (rallies, score, service order, falls, the high level's snapshot / prepare / lower), observation, cameras, action layers |
 | `tactics.py`, `scripted.py` | world (single) | the flight model for players; the scripted pairs L1-L3 |
 | `scenery.py`, `scene/` | world (looks) | the venue's looks (nothing collides) |
-| `seat/` | modes | the toolkit manifest, the robot model, the practice simulator |
+| `seat/` | modes | the toolkit manifest, the robot model, robot-only physics, the practice service's client |
 | `lowlevel/` | modes | the evaluator hooks, the reference and boundary skills, the API test's cases |
-| `builtin_players.py` | built-in players | `Reference` (camera-only; carries copies of plan.py and tactics.py; at the low level the same play through the arbiter's commands, or an evaluated hit), `Random` |
+| `builtin_players.py` | built-in players | `Reference` (camera-only; carries copies of plan.py and tactics.py; at the low level the same play through the arbiter's commands, or an evaluated hit), `OpenReference` (the low level's oracle: its hits by our reference skill in its own process), `Random` |
 | `b9.py`, `grade.py`, `tests/`, `golden/` | | B9; reward fields; one test per exploit and B9; golden replays |
 
 Run everything: `PYTHON=python3.12 tools/check beachvolleyball` (MuJoCo 3.3.7, as the simulator image).

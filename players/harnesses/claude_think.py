@@ -7,7 +7,7 @@ game clock; the agent container receives only a placeholder token, so it cannot 
 Without the variable this behaves exactly like Harbor's claude-code agent.
 
     RCB_THINK_PROXY_URL=http://sim:18090 harbor run -p tasks/<task> \\
-        -a harbor_agents.claude_think:ClaudeThink -m anthropic/claude-opus-5-5 --env-file .env -k 1 -n 1
+        -a players.harnesses.claude_think:ClaudeThink -m anthropic/claude-opus-5-5 --env-file .env -k 1 -n 1
 """
 from __future__ import annotations
 
@@ -17,8 +17,14 @@ from harbor.agents.installed.claude_code import ClaudeCode
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .persistence import CLAUDE_SESSION, open_session, pop_policy
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from .wake import pop_kwargs as pop_wake
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from persistence import CLAUDE_SESSION, open_session, pop_policy
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from wake import pop_kwargs as pop_wake
 
 PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
 
@@ -38,6 +44,9 @@ def with_web_tools_off(disallowed: str | None) -> str:
 
 class ClaudeThink(GuardedModelRequests, ClaudeCode):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
+        self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
+        self._wake = pop_wake(kwargs)             # the re-wake settings (wake.py; the TaskSpec's review.wake)
+        self._policy = pop_policy(kwargs)         # persistent: the Entry's resume policy (none | last); None: fresh
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
         # archive/direct-play.)
@@ -47,6 +56,9 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
 
     def _resolve_auth_env(self) -> dict[str, str]:
         env = super()._resolve_auth_env()
+        if self._policy is None:                        # a fresh match: no auto memory (10-19: a session directory
+            env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"  # reused across trials would be a cross-trial channel); a
+            #                                             persistent line carries its memory (fw 3.7), so it stays on
         url = _think_url(self._think_proxy_url)
         if not url:
             return env
@@ -56,6 +68,25 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         env["ANTHROPIC_BASE_URL"] = self.guarded(url)
         return env
 
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
+        await super().setup(environment)
+
+    async def _rerun(self, prompt, environment, context) -> None:
+        """The re-wake (wake.py): the harness again on its own session (Harbor: --continue)."""
+        self._resume = True
+        try:
+            await super().run(prompt, environment, context)
+        finally:
+            self._resume = False
+
     async def run(self, instruction, environment, context) -> None:
         await self.start_model_guard(environment, _think_url(self._think_proxy_url))
-        await super().run(instruction, environment, context)
+        opened = await open_session(self, environment, self._policy, CLAUDE_SESSION)   # persistent: resume or not
+        self._resume = bool(opened["resumed"])              # Harbor's Claude Code adds --continue
+        try:
+            await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
+            await run_seat(self, environment, super().run(instruction, environment, context),   # harness exit = event
+                           rerun=lambda prompt: self._rerun(prompt, environment, context))   # re-wake
+        finally:
+            self._resume = False

@@ -295,7 +295,7 @@ def test_reference_throws_back_to_back_trials():
 
 
 def test_the_players_robot_model_is_the_sports():
-    for name, xml in seat.models(SPORT.ev).items():                     # kit/throwing/seat.py
+    for name, xml in seat.models(SPORT.ev).items():                     # sports/_kit/throwing/seat.py
         assert (HERE / "seat" / name).read_text() == xml, name
 
 
@@ -418,7 +418,7 @@ def test_reference_mark_is_the_score_unit():
 
 
 def test_exploit_skill_in_the_loop():
-    """E12: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, skilleval/inloop.py) a plan sent directly in the
+    """E12: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, framework/skilleval/inloop.py) a plan sent directly in the
     athlete's trial is refused (409) and a stance passes; a throw call is lowered by the seat's throw.py (the reference
     skill: its stance first), and a skill that fails lowers to noop, which changes nothing."""
     import os
@@ -472,7 +472,7 @@ def test_spec_has_the_skill_contract():
 
 
 def test_scene_variants_draw_differently_and_play_alike():
-    """The scene variants (kit/throwing/scene.py VARIANTS: the default indoor hall, the open stadium for robustness
+    """The scene variants (sports/_kit/throwing/scene.py VARIANTS: the default indoor hall, the open stadium for robustness
     tests, $RO_THROWS_SCENE) change only what is drawn: the same trial leaves the same state in both, both render, and
     their pictures differ."""
     import os

@@ -87,7 +87,7 @@ first = ["A", "B"]                    # FIRST_PLAYER's robot runs in lane 4 in r
 seats = ["A", "B"]
 first = ["A", "B"]
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high = Agent as Athlete: run on the platform's running policy, plus the
                                       # player's own joint plans taking groups over (100 m only: the platform's run
                                       # has no hurdle skill, README); low = Agent as Robotics Engineer: joint-target plans, no
@@ -98,16 +98,16 @@ b9_test = "test_b9_feasible_within_the_real_limits"   # robot and mode rule 2 (t
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["run"]                      # the high level's act {type: run, vx, vy, wz}
-contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (skilleval/contract.py)
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (framework/skilleval/contract.py)
 implementation = "plugin.py:RunLayer" # our implementation (run_policy.py in the world): the low level's reference row
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
 implements = ["run"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["robot_model", "robot_meshes", "robot_licence", "plan_interface"]
 forbidden = ["run"]                   # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test); both with the
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test); both with the
                                       # real-time timing (owner 2026-10-10): a call every 20 ms, each given the
                                       # observation of the control step before its plan takes effect
 reference = "lowlevel/reference"      # our running policy trained from the toolkit only (rule 4; run.py, README)
@@ -121,7 +121,7 @@ optional = ["reset(*, state, spec) -> None"]
 allowed = "the Python standard library, numpy, scipy, mujoco, the toolkit under /opt/robot and files inside /app/output/skill (for example weights you trained during the match, CPU only); module-level memory between calls of one run; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (each API case starts from a standing robot)
 time_limits_s = { load = 30, run = 1 }
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/robot/practice.jsonl"

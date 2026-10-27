@@ -19,8 +19,8 @@ The time lost (`api_wait_s`) is the union of the failed calls (start to the next
 the harness's back-off before its retry) and the proxy's own 429 waits. Azure deployment switches (azure_failovers) are
 not errors: the request completed on another replica.
 
-The same file is copied into every Olympiad task's sim (scripts/olympiad/generate.py) and used by
-scripts/olympiad/regrade_transient.py. Standard library only.
+The same file is copied into every Olympiad task's sim (tools/olympiad/generate.py) and used by
+tools/olympiad/regrade_transient.py. Standard library only.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ import threading
 
 # Sanity cap on recovered errors (2026-10-17). Our harnesses retry a model request or a broken stream up to 40
 # times, so one call that got through on its last reconnect already makes 40 transient errors; the cap sits above
-# that, so a single hard-won call never voids a trial. Our healthy long Azure sessions see a few drops in 60-150 calls (STUNTCAR Big Air
+# that, so a single hard-won call never voids a trial. Our healthy long Azure sessions see a few drops in 60-150 calls (the stunt-car Big Air
 # L3, 2026-10-17: 6 stream drops in 66 calls, 15 s lost in 937 s); 50 recovered errors in one seat means the provider
 # failed on the order of every second call or worse, and the match measures the API rather than the model.
 MAX_TRANSIENT_API_ERRORS = 50

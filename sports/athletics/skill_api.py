@@ -1,4 +1,4 @@
-"""athletics' skill API (docs/framework_zh.md §6.3; skilleval/README.md): one skill, `run`, the same in both modes.
+"""athletics' skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `run`, the same in both modes.
 
   high  Agent as Athlete: the act {type: run, vx, vy, wz} IS the skill; the platform implements it (run_policy.py: a
         G1 running policy stepped every 20 ms in the simulator, its targets through the arbiter's plans)
@@ -6,7 +6,7 @@
         (seat/toolkit.toml: the robot model, the joint-plan interface), at /app/output/skill/run.py
 
 This file is the contract's single source: the request ranges (the high level's act schema is built from them), what
-is measured, the tolerances and what counts as success (skilleval/contract.py). Standard library only."""
+is measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only."""
 
 from skilleval.contract import SkillContract, Tolerance
 

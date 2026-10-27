@@ -1,0 +1,136 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad-soccer/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client"
+   ]
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "team",
+   "kind": "seed_pool",
+   "ref": "private://soccer_hsl/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/booster_t1/body.toml",
+   "bodies/limits.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "core/",
+   "renderers/",
+   "sports/soccer_hsl/models/NOTICE.md",
+   "sports/soccer_hsl/models/ball_texture.png",
+   "sports/soccer_hsl/models/config/lower_t1.yaml",
+   "sports/soccer_hsl/models/make_ball_texture.py",
+   "sports/soccer_hsl/models/make_walk_npz.py",
+   "sports/soccer_hsl/models/robot/lower_t1_control.pt",
+   "sports/soccer_hsl/models/t1/LICENSE",
+   "sports/soccer_hsl/models/t1/NOTICE.md",
+   "sports/soccer_hsl/models/t1/meshes/AL1.stl",
+   "sports/soccer_hsl/models/t1/meshes/AL2.stl",
+   "sports/soccer_hsl/models/t1/meshes/AL3.stl",
+   "sports/soccer_hsl/models/t1/meshes/AR1.stl",
+   "sports/soccer_hsl/models/t1/meshes/AR2.stl",
+   "sports/soccer_hsl/models/t1/meshes/AR3.stl",
+   "sports/soccer_hsl/models/t1/meshes/Ankle_Cross_Left.stl",
+   "sports/soccer_hsl/models/t1/meshes/Ankle_Cross_Right.stl",
+   "sports/soccer_hsl/models/t1/meshes/H1.stl",
+   "sports/soccer_hsl/models/t1/meshes/H2.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Pitch_Left.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Pitch_Right.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Roll_Left.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Roll_Right.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Yaw_Left.stl",
+   "sports/soccer_hsl/models/t1/meshes/Hip_Yaw_Right.stl",
+   "sports/soccer_hsl/models/t1/meshes/Shank_Left.stl",
+   "sports/soccer_hsl/models/t1/meshes/Shank_Right.stl",
+   "sports/soccer_hsl/models/t1/meshes/Trunk.stl",
+   "sports/soccer_hsl/models/t1/meshes/Waist.stl",
+   "sports/soccer_hsl/models/t1/meshes/left_foot_link.stl",
+   "sports/soccer_hsl/models/t1/meshes/left_hand_link.stl",
+   "sports/soccer_hsl/models/t1/meshes/right_foot_link.stl",
+   "sports/soccer_hsl/models/t1/meshes/right_hand_link.stl",
+   "sports/soccer_hsl/models/t1/v1/robot_lower.xml",
+   "sports/soccer_hsl/overhead.py",
+   "sports/soccer_hsl/plugin.py",
+   "sports/soccer_hsl/seat/lib/t1_sim.py",
+   "sports/soccer_hsl/seat/lib/t1_walk.py",
+   "sports/soccer_hsl/seat/lib/t1_walk_policy.npz",
+   "sports/soccer_hsl/seat/make_robot_only.py",
+   "sports/soccer_hsl/seat/t1_robot_only.xml",
+   "sports/soccer_hsl/seat/toolkit.toml",
+   "sports/soccer_hsl/soccer.py",
+   "sports/soccer_hsl/soccer_scene.py",
+   "sports/soccer_hsl/sport.toml",
+   "sports/soccer_hsl/step_kick.py",
+   "sports/soccer_hsl/swing_kick.py"
+  ],
+  "deny": [
+   "sports/soccer_hsl/builtin_players.py",
+   "sports/soccer_hsl/coach.py",
+   "sports/soccer_hsl/grade.py",
+   "sports/soccer_hsl/reference_check.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/booster_t1/body.toml",
+    "name": "booster_t1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/soccer_hsl/sport.toml",
+   "name": "soccer_hsl"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "soccer-hsl-team-athlete"
+}

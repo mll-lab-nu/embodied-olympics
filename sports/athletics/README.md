@@ -4,7 +4,7 @@ The straight sprints for humanoid robots on the v0.2 framework (docs/framework_z
 **110 m hurdles** under the World Athletics Competition and Technical Rules (TR 16-22), with the deviations D1-D10 of
 `sport.toml`. The athlete is the robot library's **Unitree G1** (`bodies/unitree_g1`: Menagerie's G1, 29 joints, the
 real joint and motor limits), driven through the library's joint-group arbiter (`bodies/control/arbiter.py`, the one
-trusted limit / servo path). The two modes follow the common framework of `skilleval/` (#39).
+trusted limit / servo path). The two modes follow the common framework of `framework/skilleval/` (#39).
 
 ## Two modes (framework §6.3; sport.toml [modes.high] / [modes.low])
 
@@ -169,7 +169,7 @@ drives the rest). A taken group goes back to the policy when the plan's rows hav
 level": running stays the platform's skill, while a start posture or a hurdle step can be the player's own
 engineering. The 110 m hurdles still has no high level: it needs a reference hurdle clearance first (stage 5).
 
-### The low level's deliverable and its evaluation (§6.3.7, rule 10; skilleval/)
+### The low level's deliverable and its evaluation (§6.3.7, rule 10; framework/skilleval/)
 
 The match runs as usual (the player's own plans). After the match `tools/skill_eval.py athletics SKILL_DIR OUT` runs
 the player's final `/app/output/skill/run.py` (`run(vx, vy, wz, *, state, spec)` -> a plan or None, every 20 ms; a

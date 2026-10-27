@@ -16,11 +16,24 @@ part of a match record, a replay or a hash; offline evaluation (tools/offline_ev
 OUT/<seat>/snapshots.jsonl   one row per check that found a change or a ready / start / end:
     {n, ts, k (the sim's latest step, None if unknown), why (start | files | ready | end), tar (snap_NNN.tar.gz, or
      None when the files are those of the previous saved snapshot), files_sha, program_sha, n_files, n_program_files,
-     bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha}
+     bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha,
+     src "runner", trust "sampled" (fw-v1: the evidence level, framework_arch_zh.md "证据的可信度")}
 OUT/<seat>/snap_NNN.tar.gz   the files (relative to /: app/..., tmp/...), each < --max-file-kb, without images,
                              arrays, videos, caches, .git, pycache, Codex / Node caches
-OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}]} whenever the seat's process set changes (the
+OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}], src, trust} whenever the process set changes (the
                              model's launch command: arguments such as aiming constants live here, not in files)
+OUT/<seat>/frozen.json       the two controller snapshots of the evaluation unit (core 0.2.38), for the post-trial
+                             retest (tools/offline_eval.py --at match_start | match_end | both):
+    {"match_start": {n, tar, ts, k, lag_s, program_sha, output_sha, deploy_n},   taken when the sim logs the match
+                    start (every required seat ready: the `match_start` row; an older core: the first `run` row),
+     "match_end":   {...the same},                                              taken at the `end` row (or when the
+                    runner exits), "deploys": [the seat's deploy rows (core/deploys.py, also final.json deploys)]}
+    tar = the snapshot file holding the files of that moment (a row without a new tar points to the last saved one);
+    lag_s = the snapshot's time minus the sim's row time (the watcher polls every --poll s); output_sha = the hash
+    core/client.py program_sha computes over /app/output (the deploys rows' program_sha), so deploy_n names the
+    deployed version whose files the snapshot holds (None: no act came from those exact files).
+Rows also carry `output_sha`. The snapshots are never shown to the agent: the watcher writes only under its output
+directory, outside every container.
 """
 from __future__ import annotations
 
@@ -35,14 +48,34 @@ import tarfile
 import time
 from pathlib import Path
 
-SKIP = ("! -path '*/__pycache__/*' ! -path '*/.git/*' ! -path 'tmp/codex*' ! -path 'tmp/node-compile-cache/*' "
-        "! -path 'tmp/.cache/*' ! -path 'tmp/.claude*' ! -path 'tmp/.codex*' ! -path 'tmp/.npm/*' ! -path 'tmp/.config/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' ! -path 'tmp/claude*' "
+def harness_markers() -> list[str]:
+    """The harnesses' process / cache names (players/adapters.toml shell_markers, the union; fw-v1: no harness name in
+    this file): their caches under /tmp (tmp/<name>*, tmp/.<name>*) are never part of a snapshot. Python 3.10 reads
+    the file with players.py's TOML subset."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "players"))
+    try:
+        import players
+        return players.shell_markers()
+    except Exception as e:  # noqa: BLE001  (no adapters.toml: snapshots keep the harness caches, nothing else changes)
+        print(f"snapshot_watch: players/adapters.toml unreadable ({e}); harness caches are not skipped", flush=True)
+        return []
+
+
+HARNESS_SKIP = " ".join(f"! -path 'tmp/{m}*' ! -path 'tmp/.{m}*'" for m in harness_markers())
+SKIP = (f"! -path '*/__pycache__/*' ! -path '*/.git/*' {HARNESS_SKIP} "
+        "! -path 'tmp/.cache/*' ! -path 'tmp/.npm/*' ! -path 'tmp/.config/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' "
         "! -iname '*.png' ! -iname '*.jpg' ! -iname '*.jpeg' ! -name '*.npy' ! -name '*.npz' ! -name '*.mp4' "
         "! -name '*.pyc' ! -name '*.so' ! -name '*.pid' ! -name '*.sock'")
 # program files: a change of one of these is a new program version (logs, images and state files are not)
 PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg", "ini", "c", "cc", "cpp", "h", "hpp",
             "rs", "go", "jl", "r", "lua", "m")
 PROG_NAMES = ("Makefile",)
+OUT_PREFIX = "app/output/"                       # core/client.py program_sha: the seat's program files there
+CLIENT_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_modules", ".cache")   # = client PROG_SKIP
+SAMPLED = {"src": "runner", "trust": "sampled"}   # the evidence level of every row written here (core/episode.py schema:
+                                                  # platform-sampled facts, polled every --poll s; short-lived files may
+                                                  # be missed)
 # the processes of the container, without this watcher's own shell and its children
 PROCS = r"""me=$$
 for d in /proc/[0-9]*; do
@@ -74,6 +107,8 @@ class Seat:
         rel = " ".join(r.strip("/") for r in roots)
         self.find = f"cd / && find {rel} -type f -size -{int(max_kb)}k {SKIP} 2>/dev/null"
         self.n, self.prog_manifest, self.saved_sha, self.saved_prog, self.prog, self.procs_key = 0, None, None, None, {}, None
+        self.last_tar, self.last_row = None, None
+        self.frozen = {"match_start": None, "match_end": None, "deploys": []}
         self.exts = set(exts or PROG_EXT)
         self.rows = (out / "snapshots.jsonl").open("a")
         self.plog = (out / "procs.jsonl").open("a")
@@ -93,7 +128,8 @@ class Seat:
         key = hashlib.sha256(json.dumps(sorted((x["pid"], x["cwd"], x["args"]) for x in procs)).encode()).hexdigest()[:16]
         if key != self.procs_key:
             self.procs_key = key
-            self.plog.write(json.dumps({"ts": round(time.time(), 3), "k": k, "procs_sha": key, "procs": procs}) + "\n")
+            self.plog.write(json.dumps({"ts": round(time.time(), 3), "k": k, "procs_sha": key, "procs": procs,
+                                        **SAMPLED}) + "\n")
             self.plog.flush()
         rc, man = sh(["docker", "exec", self.c, "sh", "-c", self.find + " -printf '%p\\t%s\\t%T@\\n' | sort"],
                      timeout=60)
@@ -117,6 +153,7 @@ class Seat:
         prog_sha = digest(prog)
         if prog_sha == self.saved_prog and why is None:
             return True                      # only mtimes moved (a program file rewritten with the same bytes)
+        out_sha = client_sha(files)
         changed = sorted(p for p in set(prog) | set(self.prog) if prog.get(p) != self.prog.get(p))
         self.n += 1
         tar = None
@@ -124,16 +161,53 @@ class Seat:
             tar = f"snap_{self.n:03d}.tar.gz"
             (self.out / tar).write_bytes(gzip.compress(blob))
             self.saved_sha = sha
+            self.last_tar = tar
         self.saved_prog = prog_sha
-        self.rows.write(json.dumps({"n": self.n, "ts": round(t0, 3), "k": k,
-                                    "why": why or ("start" if self.n == 1 else "files"), "tar": tar,
-                                    "files_sha": sha, "program_sha": prog_sha, "n_files": len(files),
-                                    "n_program_files": len(prog), "bytes": len(blob),
-                                    "changed": changed if self.n > 1 else [], "files": files,
-                                    "procs_sha": self.procs_key}) + "\n")
+        row = {"n": self.n, "ts": round(t0, 3), "k": k, "why": why or ("start" if self.n == 1 else "files"),
+               "tar": tar, "files_sha": sha, "program_sha": prog_sha, "output_sha": out_sha, "n_files": len(files),
+               "n_program_files": len(prog), "bytes": len(blob), "changed": changed if self.n > 1 else [],
+               "files": files, "procs_sha": self.procs_key, **SAMPLED}
+        self.rows.write(json.dumps(row) + "\n")
         self.rows.flush()
+        self.last_row = row
         self.prog = prog
         return True
+
+    def freeze(self, point, k, sim_ts):
+        """Controller snapshot `point` (match_start | match_end): a fresh check (a row even without a change), then
+        frozen.json names the file holding that moment's files."""
+        if self.frozen.get(point) is not None:
+            return
+        self.check(k, point)
+        r = self.last_row or {}
+        self.frozen[point] = {"n": r.get("n"), "tar": r.get("tar") or self.last_tar, "ts": r.get("ts"), "k": k,
+                              "sim_ts": sim_ts, "lag_s": (round(r["ts"] - sim_ts, 3) if r.get("ts") and sim_ts
+                                                          else None),
+                              "program_sha": r.get("program_sha"), "output_sha": r.get("output_sha")}
+        self.write_frozen()
+
+    def final_deploys(self, rows):
+        """At the end: the seat's rows of final.json `deploys` (with effect_k / acts / last_k) replace the rows seen
+        in the episode log (written when each version first appeared)."""
+        mine = [r for r in rows if self.ep_seats is None or r.get("seat") in self.ep_seats]
+        if mine:
+            self.frozen["deploys"] = mine
+            self.frozen["deploys_from"] = "final.json"
+            self.write_frozen()
+
+    def deploy(self, row):
+        self.frozen["deploys"].append({k: v for k, v in row.items() if k not in ("ev", "wall")})
+        self.write_frozen()
+
+    def write_frozen(self):
+        for point in ("match_start", "match_end"):
+            f = self.frozen.get(point)
+            if f is not None:                    # the deployed version whose files the snapshot holds
+                f["deploy_n"] = next((d.get("n") for d in self.frozen["deploys"]
+                                      if d.get("program_sha") and d.get("program_sha") == f.get("output_sha")), None)
+        tmp = self.out / "frozen.json.tmp"
+        tmp.write_text(json.dumps(self.frozen, indent=1))
+        tmp.replace(self.out / "frozen.json")
 
     def is_prog(self, path: str) -> bool:
         name = path.rsplit("/", 1)[-1]
@@ -144,11 +218,45 @@ def digest(files: dict) -> str:
     return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def client_sha(files: dict) -> str:
+    """core/client.py program_sha over the snapshot's /app/output files ({tar path: sha256[:16]}): the same files
+    (program extensions + Makefile, outside CLIENT_SKIP directories), the same order (os.walk top-down, sorted: a
+    directory's files before its subdirectories), the same rows "relpath\\0sha16\\n" (files over the snapshot's
+    --max-file-kb are missing here: then the hashes differ)."""
+    rows = []
+    for path, dig in files.items():
+        if not path.startswith(OUT_PREFIX):
+            continue
+        rel = path[len(OUT_PREFIX):]
+        parts = rel.split("/")
+        if any(x in CLIENT_SKIP for x in parts[:-1]):
+            continue
+        name = parts[-1]
+        if (name.rpartition(".")[2].lower() if "." in name else "") not in PROG_EXT and name not in PROG_NAMES:
+            continue
+        rows.append(([(1, x) for x in parts[:-1]] + [(0, name)], f"{rel}\0{dig}\n"))
+    rows.sort(key=lambda r: r[0])
+    return hashlib.sha256("".join(r[1] for r in rows).encode()).hexdigest()[:16]
+
+
 class Episode:
     """The sim's episode log, read from a file or from the sim container: the latest step, new ready / end rows."""
 
     def __init__(self, path=None, container=None):
         self.path, self.c, self.off, self.k, self.buf = path, container, 0, None, b""
+        self.started = False                     # the match start seen (match_start row, else the first run row)
+
+    def final(self) -> dict | None:
+        """The sim's final.json next to the episode log (a file, or /data/final.json in the sim container)."""
+        try:
+            if self.path:
+                return json.loads((Path(self.path).parent / "final.json").read_text())
+            if self.c:
+                rc, out = sh(["docker", "exec", self.c, "cat", "/data/final.json"], timeout=30)
+                return json.loads(out) if rc == 0 else None
+        except (OSError, ValueError):
+            return None
+        return None
 
     def poll(self):
         if self.path:
@@ -177,8 +285,12 @@ class Episode:
                 continue
             if "k" in r and isinstance(r["k"], int):
                 self.k = r["k"]
-            if r.get("ev") in ("ready", "review", "end"):
+            ev = r.get("ev")
+            if ev in ("ready", "review", "end", "deploy"):
                 out.append(r)
+            elif ev in ("match_start", "run") and not self.started:
+                self.started = True
+                out.append({**r, "ev": "match_start"})
         return out
 
 
@@ -213,18 +325,36 @@ def watch(seats: list[Seat], ep: Episode, poll: float, runner_pid: int, timeout:
         alive = []
         for s in seats:
             why = None
-            mine = [r for r in rows if r.get("ev") == "end" or s.ep_seats is None or r.get("seat") in s.ep_seats]
-            if any(r.get("ev") == "end" for r in mine):
-                why, ended = "end", True
-            elif mine:
+            for r in rows:                       # the deployment record of this seat (core/deploys.py)
+                if r.get("ev") == "deploy" and (s.ep_seats is None or r.get("seat") in s.ep_seats):
+                    s.deploy(r)
+            st = next((r for r in rows if r.get("ev") == "match_start"), None)
+            if st is not None:                   # (a) all required seats ready -> the match starts
+                s.freeze("match_start", st.get("k", ep.k), st.get("ts"))
+            end = next((r for r in rows if r.get("ev") == "end"), None)
+            mine = [r for r in rows if r.get("ev") in ("ready", "review")
+                    and (s.ep_seats is None or r.get("seat") in s.ep_seats)]
+            if end is not None:                  # (b) the match ends
+                ended = True
+                s.freeze("match_end", end.get("k", ep.k), end.get("ts"))
+                alive.append(True)
+                continue
+            if mine:
                 why = "ready"
             alive.append(s.check(ep.k, why))
         if not any(alive):
             break
         if runner_pid and not Path(f"/proc/{runner_pid}").exists():
-            for s in seats:
-                s.check(ep.k, "end")
             break
+    for s in seats:                              # the end (also when the runner exited or the watch timed out)
+        s.freeze("match_end", ep.k, None)
+    for _ in range(10):                          # the deployment record with its effect steps
+        fin = ep.final()
+        if fin and fin.get("phase") == "over" and isinstance(fin.get("deploys"), list):
+            for s in seats:
+                s.final_deploys(fin["deploys"])
+            break
+        time.sleep(1)
 
 
 def main(argv=None):

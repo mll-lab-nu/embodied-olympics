@@ -5,9 +5,9 @@ what the golden replay and the checks run:
   <sim>/core/          the match core (one copy)
   <sim>/renderers/     the renderer plugins (the players' images), without renderers/presentation (spectators only)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
-  <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
+  <sim>/spectator/     broadcast_log.py of tools/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/, presentation/ and README.md
-  <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
+  <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (framework/skilleval/README.md): the two-mode library
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/<body>/body.toml (the real robot's joint
@@ -40,7 +40,9 @@ IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/: spectator renders only
               "seed_commitments.json",                     # the verifier's (core/seeds.py), not the sim's
               "screen",                                    # the screening hooks (tools/screen), not the sim's
-              "diagnose.py", "diag"}                       # post-match analysis (core/diagnose.py), never in a match
+              "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
+              "npc"}                                       # the black-box practice NPC: only its own container mounts it
+                                                           # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
 
 
@@ -53,13 +55,26 @@ def decl(sport: str) -> dict:
 
 
 def uses_kit(sport: str) -> bool:
-    """Does the sport import the shared toolbox kit/ (anywhere in its directory)? Then its simulator gets a copy of
-    kit/ (assemble_sim), as it gets core/ and bodies/. Interim until #56 (A4) settles where kit/ lives."""
+    """Does the sport import the shared toolbox sports/_kit/ (anywhere in its directory)? Then its simulator gets a copy of
+    sports/_kit/ (assemble_sim), as it gets core/ and bodies/. Interim until #56 (A4) settles where sports/_kit/ lives."""
     pat = re.compile(r"^\s*(from|import)\s+kit\b", re.M)
     return any(pat.search(p.read_text()) for p in (SPORTS / sport).rglob("*.py"))
 
 
 def image(sport: str) -> str:
+    """The sport's simulator image as the tools run it: by its pinned digest (tools/images/digests.json,
+    framework/task/images.py; gen-2), never by the tag a host may have rebuilt; the tag when it has no pin."""
+    tag = decl(sport)["sport"]["image"]
+    try:
+        import json
+        pins = json.loads((REPO / "tools" / "images" / "digests.json").read_text())["images"]
+        return pins[tag]["digest"] if tag in pins else tag
+    except (OSError, ValueError, KeyError):
+        return tag
+
+
+def image_tag(sport: str) -> str:
+    """The image tag the sport declares (sport.toml [sport] image), for people."""
     return decl(sport)["sport"]["image"]
 
 
@@ -124,7 +139,9 @@ def hidden_cases(d: dict) -> str | None:
 
 
 def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
-    """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ (checks);
+    """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ and its
+    black-box practice NPC directory (sport.toml [devworld.npc] dir: the tests play against it in-process; checks
+    only, never in a generated task, and gen_package.build_sandbox skips it as it skips the tests);
     hidden: also the API test's hidden requests (default: with the tests; never in a generated task)."""
     out = Path(out)
     if out.exists():
@@ -137,14 +154,14 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     (out / "metering").mkdir()
     shutil.copy2(REPO / "players" / "metering" / "think_proxy.py", out / "metering" / "think_proxy.py")
     (out / "spectator").mkdir()
-    shutil.copy2(REPO / "scripts" / "olympiad" / "broadcast" / "broadcast_log.py", out / "spectator" / "broadcast_log.py")
+    shutil.copy2(REPO / "tools" / "olympiad" / "broadcast" / "broadcast_log.py", out / "spectator" / "broadcast_log.py")
     d, src = decl(sport), SPORTS / sport
     dst = out / "sport"
     shutil.copytree(src, dst, ignore=lambda dirpath, items: [
         x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
         or (Path(dirpath) == src and x in NOT_IN_SIM)])
     if two_modes(d):
-        shutil.copytree(REPO / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
+        shutil.copytree(REPO / "framework" / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
         hc = hidden_cases(d)
         if hc and not (with_tests if hidden is None else hidden):
             (dst / hc).unlink(missing_ok=True)
@@ -159,10 +176,20 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     if (d.get("self_collision") or {}).get("body"):
         copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if uses_kit(sport):
-        shutil.copytree(REPO / "kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
+        shutil.copytree(REPO / "sports" / "_kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
+    nd = npc_dir(d)
+    if with_tests and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
+        shutil.copytree(src / nd, dst / nd, ignore=IGNORE)
     return out
+
+
+def npc_dir(d: dict) -> str | None:
+    """The directory of the sport's black-box practice NPC (sport.toml [devworld.npc] dir, default "npc"), None
+    without one."""
+    n = (d.get("devworld") or {}).get("npc")
+    return str(n.get("dir", "npc")) if isinstance(n, dict) else None
 
 
 def uses_servo(src: Path) -> bool:

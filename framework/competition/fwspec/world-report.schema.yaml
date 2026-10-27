@@ -1,0 +1,83 @@
+# eo-world-report/1：官方世界的报告（Host 写，证据之一；现在的 final.json）。
+# 它是世界的自述：运动插件 result() 的原样输出、Host 的退出事实、各座位的计数、实时完整性、重放核对。
+# 权威判定是 verdict.json；Judge 不只信这份报告，还要核对任务摘要、平台事件、网关记录、资源和时间的完整性。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/world-report.schema.yaml"
+title: "eo-world-report/1"
+description: "世界报告：终局、result()、退出事实、座位计数、完整性、重放核对。"
+type: object
+additionalProperties: false
+required: [schema, run_id, task_release, t0, end, result, exits, seats, integrity, replay]
+properties:
+  schema: {const: "eo-world-report/1", description: "记录类型和版本。"}
+  run_id: {$ref: "common.schema.yaml#/definitions/RunId"}
+  task_release: {$ref: "common.schema.yaml#/definitions/Digest"}
+  t0:
+    type: object
+    description: 开局屏障：怎么开的、各座位第一次到达的时间。
+    additionalProperties: false
+    required: [source, arrivals]
+    properties:
+      source: {enum: [barrier, barrier_timeout, none], description: "none：从没开局（有座位没到达）。"}
+      arrivals: {type: object, description: "座位 → 第一次请求的 UTC 时间。", additionalProperties: {type: string}}
+  end:
+    type: object
+    additionalProperties: false
+    required: [reason, step]
+    description: "比赛怎么结束、结束在哪一步。"
+    properties:
+      reason: {enum: [completed, resigned, no_show, wall_cap, platform_fault, integrity_abort, not_started], description: "Host 记的结束原因（和 Verdict 的 termination 同一套词）；integrity_abort 是 Runner 按 Task 的 abort 规则经管理通道结束比赛。"}
+      step: {type: integer, minimum: 0, description: 结束时世界所在的步。}
+      where: {type: string, description: "platform_fault 时出事的位置（world、render、gateway.<座位> ……）。"}
+  result:
+    $ref: "world-plugin.schema.yaml#/definitions/Result"
+  exits:
+    type: array
+    description: "Host 层面的退出：认输、缺席；按运动规则出局的写在 result() 里。"
+    items:
+      type: object
+      additionalProperties: false
+      required: [side, kind, step]
+      properties:
+        side: {$ref: "common.schema.yaml#/definitions/SideId"}
+        kind: {enum: [resigned, no_show], description: 退出方式：认输或缺席。}
+        step: {type: integer, description: 退出时世界所在的步。}
+        seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
+  seats:
+    type: object
+    description: "每个参赛座位的计数（不含平台方）。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [arrived, started, acts, refused, reviews_due, reviews_submitted]
+      properties:
+        arrived: {type: boolean, description: 座位是否到达过。}
+        started: {type: boolean, description: 座位是否发过开赛准备（ready / start）。}
+        acts: {type: integer, minimum: 0, description: "生效的动作数。"}
+        observations: {type: integer, minimum: 0, description: 观测次数。}
+        refused: {type: object, description: "被拒的请求：invalid、conflict、in_flight、rate、open。", additionalProperties: {type: integer}}
+        reviews_due: {type: integer, minimum: 0, description: 应交的复盘次数。}
+        reviews_submitted: {type: integer, minimum: 0, description: 已交的复盘次数。}
+        sources: {type: object, description: "动作来源标签计数：agent、program、program_raw。", additionalProperties: {type: integer}}
+        harness_exits: {type: array, items: {type: integer}, description: "harness 退出时世界所在的步（Backend 转给 Host 的会话事件，不参与重放）。"}
+  integrity:
+    type: object
+    description: 实时完整性的实测值（Host 测得）。
+    additionalProperties: false
+    required: [world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction]
+    properties:
+      world_lag_p99_s: {type: number, description: "世界落后墙钟的 p99（秒；FWINT2 10-20 加入，草案尚无）。"}
+      world_lag_max_s: {type: number, description: 世界落后墙钟的最大值（秒）。}
+      late_step_p99_s: {type: number, description: 控制步迟到的 p99（秒）。}
+      render_miss_fraction: {type: number, description: 没按声明延迟交付的相机帧占比。}
+      plan_miss_fraction: {type: number, description: skill 规划没按时备好的占比。}
+  replay:
+    type: object
+    additionalProperties: false
+    required: [state_digest, commands_digest, steps, fresh_process_equal]
+    description: "新进程重放和实况的核对（只证明同样的输入走出同样的过程，不证明物理正确）。"
+    properties:
+      state_digest: {$ref: "common.schema.yaml#/definitions/Digest"}
+      commands_digest: {$ref: "common.schema.yaml#/definitions/Digest"}
+      steps: {type: integer, description: 重放到的步数。}
+      fresh_process_equal: {type: [boolean, "null"], description: "没开赛写 null。"}

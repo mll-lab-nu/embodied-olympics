@@ -1,0 +1,133 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:3e94cc3aa655764532b55ba8142192850bdc0dbba166436b532dd94b14239162",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.9"
+  },
+  "judge": {
+   "digest": "sha256:3b2219ad537daf21484561b9bdea276cc937f8215f23a15e297021d7fe32ed8b",
+   "ref": "soccer_ssl-judge@soccer_ssl-6"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:422a81667f2ec7d964dbb2e781156100869ed6a4f37f720d3950078fb5ae5e01",
+   "in": "seat_runtime",
+   "ref": "soccer_ssl-practice@soccer_ssl-6"
+  },
+  "practice_npc": {
+   "digest": "sha256:939c004b5bc9fb5e0540f3236479374c18bc84d9cd09427713b4eb2bd9939f63",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-practice-npc@soccer_ssl-6"
+  },
+  "renderer": {
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.9"
+  },
+  "robot_assets": {
+   "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
+   "in": "official_runtime",
+   "ref": "ssl_robot"
+  },
+  "rules": {
+   "digest": "sha256:bc62f21657ab6416a70e8d2d953b8a176cc00cd14d60d923c70ef06811afafd9",
+   "in": "seat_runtime",
+   "ref": "soccer-ssl-duel-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:d263b2b7c9ac6ddd9b9e7e3b9519f29f49d00b023dfcaa4541b1d76edb965b93",
+   "ref": "build:environment/seat"
+  },
+  "world_decl": {
+   "digest": "sha256:be08eb26b6eca0584c2f6815bad6a5fb7804b1358644252f60595faa62805e42",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world-decl@soccer_ssl-6"
+  },
+  "world_plugin": {
+   "digest": "sha256:70db28da5aaee252d9fd0d61df336e9c180e375e618363cd4d4508e0b601cffb",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world@soccer_ssl-6"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:cb961c370cf5a1bdc5934893876c0e1b5645a766422e88d2757f27d2c3fa15b9",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:6af379a2662adecee54a6785efa8d09c4065198f484ecf1b36f749e873425dae",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:0199230bdf2c189da8cb02edcf92f463735f9b17d837ee7e12a828d2bf38bd5e",
+   "ref": "private://soccer_ssl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.9",
+  "gaps": [
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
+   },
+   {
+    "path": "sensors.cameras",
+    "why": "the probe found no camera of the seat"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
+  "plugin_facts": {
+   "source": "sha256:114b164f191f9edadaf6a541c5da32b718d46a2be15ea8cedf3c3abc01ea9c29",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer_ssl-6"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-ssl-duel-athlete",
+ "taskspec": {
+  "digest": "sha256:e5fbaee952fc8da140fa3dc54f57194fed0b70bad21d40b479e84330068ac76d",
+  "path": "taskspec.json"
+ }
+}

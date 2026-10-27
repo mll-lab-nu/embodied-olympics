@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "drone-match-athlete/e4bb8246bc86",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:c0fc2b4485a60fba622d30dd8be184db558444b4a249c7471acd4d4289a366e4",
+  "lock": "sha256:68619c9bf2909a2b33aad7f53d32b530009c91eb7c0ef34378f8621468737ecc",
+  "taskspec": "sha256:13cbb258f37560f358c2cadd1ab0d17b8aa515bca20f9d27a1d43b8048e11b4e"
+ },
+ "release": "sha256:e4bb8246bc86aa8e80d6ea34c06a29eae67db0c5e2eefb6c765ec9532456574a",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "drone-match-athlete"
+}

@@ -2,7 +2,6 @@
 entity for acts), the chess clock of the turn protocol, and the validity fields every final.json carries."""
 from __future__ import annotations
 
-import os
 import threading
 import time
 from pathlib import Path
@@ -12,10 +11,19 @@ from .metering.think_clock import ThinkClock, read_usage
 
 
 class Seat:
-    def __init__(self, name: str, data: Path, clock_s: float | None = None, side: str | None = None):
+    def __init__(self, name: str, data: Path, clock_s: float | None = None, side: str | None = None,
+                 mode: str | None = None, act_rule: str | None = None):
+        """`mode`: the seat's player mode (model | oracle | builtin; the Run's binding, core/taskspec.fixture; None:
+        read it there); `act_rule`: the metering's decision rule (TaskSpec runtime act_rule; None: read it there)."""
+        from . import taskspec
         self.name, self.side = name, side or name
-        self.mode = os.environ.get(f"PLAYER_MODE_{name}", os.environ.get("RCB_PLAYER_MODE", "model"))
-        self.meter = ThinkClock(usage_file=str(Path(data) / f"think_usage_{name}.json"), mode=self.mode)
+        if mode is None:
+            mode = taskspec.fixture((name,))["modes"][name]
+        if act_rule is None:
+            act_rule = taskspec.setting("RCB_ACT_RULE")
+        self.mode = mode
+        self.meter = ThinkClock(usage_file=str(Path(data) / f"think_usage_{name}.json"), mode=self.mode,
+                                act_rule=act_rule)
         self.act_locks: dict[str, threading.Lock] = {}
         self.view_lock = threading.Lock()
         self.joined = self.ready = self.retired = False
@@ -68,7 +76,10 @@ class Seat:
 
 def validity_fields(seats: dict[str, Seat], need_meter) -> dict:
     """Metering and model-API validity of every seat (the one rule of api_errors.py)."""
-    usage = {s: read_usage(st.meter.usage_file) for s, st in seats.items()}
+    # (core 0.4.6) a read that fails here (the lock may be held: no retry) falls back to the last valid reading the
+    # seat's meter checked during the match; a meter that was never valid still has none
+    usage = {s: read_usage(st.meter.usage_file) or (dict(st.meter.last_good) if need_meter(st) else {})
+             for s, st in seats.items()}
     meter = {s: bool(need_meter(seats[s]) and (not usage[s].get("epoch") or not usage[s].get("requests")))
              for s in seats}
     apis = {s: seat_api_errors(seats[s].meter.usage_file, usage[s]) for s in seats}

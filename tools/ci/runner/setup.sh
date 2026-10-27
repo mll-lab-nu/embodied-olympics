@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# The fw CI self-hosted runners for CHIGUI0/roboolympics (IMPL-JUDGE 10-20), one per lab server: eo-host-1, eo-host-2,
+# eo-host-3 (EO_RUNNER_DIR / EO_RUNNER_NAME pick the one to install). The runner process is light; the jobs cap their
+# own steps (limit.sh, docker --cpus/--memory/--pids-limit) and wait for a quiet host (wait_load.sh). Labels:
+# self-hosted, linux, x64, eo-ci, and the runner's own name. fw-ci.yml (every PR into main / fw-v2, every push to them)
+# runs on any eo-ci runner; fw-nightly.yml stays on eo-host-1. A runner's .env may set EO_GOLDEN_JOBS (golden.sh).
+# A new host needs the pinned sim images of tools/images/digests.json (docker save IMAGE_ID | ssh HOST docker load).
+#
+#   tools/ci/runner/setup.sh install   download the pinned runner (sha256 checked), register it with a registration
+#                                       token fetched through the gh CLI's own login (repository admin; valid 1 h),
+#                                       start it
+#   tools/ci/runner/setup.sh start | stop | status
+#   tools/ci/runner/setup.sh remove    stop it and unregister it (a removal token through gh)
+#
+# The runner runs as this user: jobs can read what this user can read. Only workflows of this private repository
+# reach it (fork pull requests do not run workflows in a private repository by default; fw-ci.yml also skips them).
+# Stop it by PID (stop), never by process name. It is not a system service: after a reboot run `setup.sh start`.
+set -euo pipefail
+REPO="${EO_RUNNER_REPO:-CHIGUI0/roboolympics}"
+DIR="${EO_RUNNER_DIR:-/data/user/gh-runner/eo-host-1}"
+NAME="${EO_RUNNER_NAME:-eo-host-1}"
+LABELS="${EO_RUNNER_LABELS:-eo-ci,$NAME}"
+VERSION=2.338.0
+SHA256=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32
+TARBALL="actions-runner-linux-x64-$VERSION.tar.gz"
+
+pid() { [ -f "$DIR/runner.pid" ] && kill -0 "$(cat "$DIR/runner.pid")" 2>/dev/null && cat "$DIR/runner.pid"; }
+
+start() {
+  if p=$(pid); then echo "runner already running (pid $p)"; return; fi
+  cd "$DIR"
+  # a clean environment: the jobs get HOME and PATH, nothing of the shell that started the runner
+  local rt="/run/user/$(id -u)"
+  setsid env -i HOME="$HOME" USER="$USER" LANG=C.UTF-8 PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" \
+      XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+      RUNNER_ALLOW_RUNASROOT=0 nohup ./run.sh >> runner.log 2>&1 < /dev/null &
+  echo $! > runner.pid
+  sleep 5
+  echo "runner started (pid $(cat runner.pid)); log $DIR/runner.log"
+}
+
+stop() {
+  if p=$(pid); then
+    kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p"       # the session setsid made: run.sh and its listener
+    rm -f "$DIR/runner.pid"; echo "runner stopped (pid $p)"
+  else
+    echo "runner not running"
+  fi
+}
+
+case "${1:-status}" in
+  install)
+    mkdir -p "$DIR"; cd "$DIR"
+    if [ ! -x ./config.sh ]; then
+      curl -fsSL -o "$TARBALL" "https://github.com/actions/runner/releases/download/v$VERSION/$TARBALL"
+      echo "$SHA256  $TARBALL" | sha256sum -c -
+      tar xzf "$TARBALL" && rm -f "$TARBALL"
+    fi
+    if [ ! -f .runner ]; then
+      token=$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
+      ./config.sh --unattended --url "https://github.com/$REPO" --token "$token" --name "$NAME" \
+          --labels "$LABELS" --work _work --replace
+    fi
+    start ;;
+  start) start ;;
+  stop) stop ;;
+  status)
+    if p=$(pid); then echo "running (pid $p)"; else echo "not running"; fi
+    gh api "repos/$REPO/actions/runners" --jq '.runners[] | "\(.name) \(.status) busy=\(.busy) \([.labels[].name] | join(","))"' ;;
+  remove)
+    stop
+    cd "$DIR"
+    token=$(gh api -X POST "repos/$REPO/actions/runners/remove-token" --jq .token)
+    ./config.sh remove --token "$token" ;;
+  *) echo "usage: $0 install | start | stop | status | remove" >&2; exit 2 ;;
+esac

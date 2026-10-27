@@ -1,0 +1,357 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 2,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 1,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "hold_last",
+   "text": "Engineer (low level): a vel or wheels command holds for its hold_s (default 0.1 s, the robot firmware's command timeout; at most 1 s); if your program sends no new base command by then, the robot brakes to rest at its limits (3 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed for its armed_for. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
+  }
+ },
+ "action_layer": "skill",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
+   "token_budget": 20000,
+   "window_s": 240.0
+  }
+ },
+ "format": "duel",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_npc",
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "self",
+    "npc"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "goal_margin",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 2,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "4GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 128,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "duel",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A",
+    "B"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "ssl_robot",
+    "id": "r1"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r2"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r3"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r4"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r5"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r6"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r7"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r8"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r9"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r10"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r11"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r12"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r13"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r14"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r15"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r16"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r17"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r18"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r19"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r20"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r21"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r22"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5",
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10",
+     "r11"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1",
+       "r2",
+       "r3",
+       "r4",
+       "r5",
+       "r6",
+       "r7",
+       "r8",
+       "r9",
+       "r10",
+       "r11"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "B",
+    "kind": "entrant",
+    "robots": [
+     "r12",
+     "r13",
+     "r14",
+     "r15",
+     "r16",
+     "r17",
+     "r18",
+     "r19",
+     "r20",
+     "r21",
+     "r22"
+    ],
+    "seats": [
+     {
+      "id": "B",
+      "robots": [
+       "r12",
+       "r13",
+       "r14",
+       "r15",
+       "r16",
+       "r17",
+       "r18",
+       "r19",
+       "r20",
+       "r21",
+       "r22"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "soccer_ssl",
+ "task_key": "soccer-ssl-duel-athlete",
+ "termination": {
+  "max_sim_s": 3600,
+  "max_unit_sim_s": 3600,
+  "max_units": 10,
+  "rule": {
+   "ref": "soccer_ssl/duel@soccer_ssl-6",
+   "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
+  },
+  "wall_bound_s": 22800.2
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.05,
+  "prepare_s": 1800.0,
+  "slowdown": 5.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 23941.0
+ },
+ "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Athlete",
+ "tools": {
+  "tier": "baseline"
+ },
+ "track": "athlete",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "duel"
+  }
+ }
+}

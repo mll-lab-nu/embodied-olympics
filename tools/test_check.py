@@ -372,7 +372,7 @@ class CapabilitiesPreview(unittest.TestCase):
 
 
 class Kit(unittest.TestCase):
-    """sportlib.uses_kit: a sport that imports kit/ gets a copy of it in its simulator (assemble_sim)."""
+    """sportlib.uses_kit: a sport that imports sports/_kit/ gets a copy of it in its simulator (assemble_sim)."""
 
     def test_uses_kit(self):
         import sportlib
@@ -385,7 +385,116 @@ class Kit(unittest.TestCase):
                 self.assertEqual([s for s in "abcd" if sportlib.uses_kit(s)], ["a", "b"])
 
 
+class NpcInCheckSim(unittest.TestCase):
+    """A check's sim (assemble_sim with_tests) carries the sport's black-box practice NPC directory ([devworld.npc]
+    dir), so a test that plays against it in-process (soccer_hsl E27) runs in stage 2; a task's sim never does, and the
+    practice sandbox built from either sim leaves it out."""
+
+    def test_npc_only_with_the_tests(self):
+        import gen_package
+        import sportlib
+        for sport in ("soccer_hsl", "sim3d"):
+            d = sportlib.decl(sport)
+            nd = sportlib.npc_dir(d)
+            self.assertEqual(nd, "npc")
+            npc_files = sorted(p.relative_to(sportlib.SPORTS / sport / nd).as_posix()
+                               for p in (sportlib.SPORTS / sport / nd).rglob("*")
+                               if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc"))
+            self.assertTrue(npc_files, sport)
+            with tempfile.TemporaryDirectory() as tmp:
+                task_sim = sportlib.assemble_sim(sport, Path(tmp) / "task")
+                self.assertFalse((task_sim / "sport" / nd).exists(), sport)
+                sim = sportlib.assemble_sim(sport, Path(tmp) / "check", with_tests=True)
+                got = sorted(p.relative_to(sim / "sport" / nd).as_posix() for p in (sim / "sport" / nd).rglob("*")
+                             if p.is_file())
+                self.assertEqual(got, npc_files, sport)
+                man = gen_package.build_sandbox(sim, d, Path(tmp) / "sandbox")
+                self.assertFalse([f for f in man["files"] if f.startswith(f"sport/{nd}/")], sport)
+                self.assertFalse((Path(tmp) / "sandbox" / "sport" / nd).exists(), sport)
+
+    def test_no_npc_declared(self):
+        import sportlib
+        self.assertIsNone(sportlib.npc_dir({}))
+        self.assertIsNone(sportlib.npc_dir({"devworld": {"access": "throughout"}}))
+        self.assertEqual(sportlib.npc_dir({"devworld": {"npc": {"name": "x", "dir": "partner"}}}), "partner")
+
+
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
+class OpenControl(unittest.TestCase):
+    """[modes.low] official = "open" (the user's decisions of 2026-10-18 / 10-19; fw-v1): the low task is open robot
+    control and every action goes through /act: no skill container, no on-board controller section, task.toml
+    engineer_task = "open" with an optional deliverable whose post-match test is only a diagnostic. A "skill" low task
+    is the legacy framework's (tools/legacy/skill_gen.py, task.toml legacy = true) and keeps its skill in the loop;
+    the high task is unchanged."""
+
+    LOW = {"implements": ["hit"], "forbidden": ["hit"], "toolkit_path": "/opt/robot/toolkit.toml",
+           "tools": ["joint_interface", "ik_library"], "inloop": {"skills": ["hit"]},
+           "deliverable": {"path": "/app/output/skill/hit.py", "signature": "hit(t, *, state, spec)",
+                           "allowed": "numpy", "time_limits_s": {"load": 30, "hit": 5}},
+           "cases": {"practice_path": "/opt/robot/cases.jsonl"}}
+
+    def decl(self, official, inloop=True):
+        low = dict(self.LOW, **({"official": official} if official else {}))
+        if not inloop:
+            low.pop("inloop")
+        return {"sport": {"name": "x"}, "modes": {"action_levels": ["high", "low"], "high": {"skills": ["hit"]},
+                                                  "low": low}}
+
+    def test_open_low_task(self):
+        import generate
+        t, hi = {"action_level": "low", "format": "match"}, {"action_level": "high", "format": "match"}
+        for inloop in (True, False):                   # [modes.low.inloop] is ignored under open control
+            d = self.decl("open", inloop=inloop)
+            self.assertTrue(generate.open_control(d, t))
+            self.assertFalse(generate.legacy(d, t))
+            self.assertIsNone(generate.inloop(d, t))   # no skill container, no step() called by the sim
+            lines = generate.skill_lines(d, t)
+            for x in ('engineer_task = "open"', "skill_deliverable_required = false", "optional diagnostic"):
+                self.assertIn(x, lines)
+            self.assertNotIn("skill_in_loop", lines)
+            self.assertNotIn("legacy", lines)
+            sec = generate.modes_section(d, t)
+            for x in ("open robot control", "Optional diagnostic", "not scored"):
+                self.assertIn(x, sec)
+            for x in ("on-board controller", "The skill in the loop", "bypass the skill are refused"):
+                self.assertNotIn(x, sec)
+            self.assertNotIn("on-board controller next to", generate.inloop_note(d, t))
+        self.assertFalse(generate.open_control(d, hi))
+        self.assertIn("skill API", generate.modes_section(d, hi))
+
+    def test_skill_low_task_is_legacy(self):
+        import generate
+        for official in (None, "skill"):
+            d, t = self.decl(official), {"action_level": "low", "format": "match"}
+            self.assertFalse(generate.open_control(d, t))
+            self.assertTrue(generate.legacy(d, t))
+            self.assertIsNotNone(generate.inloop(d, t))
+            self.assertIn("skill_in_loop = true", generate.skill_lines(d, t))
+            self.assertTrue(generate.skill_lines(d, t).endswith("\nlegacy = true"))
+            self.assertNotIn("engineer_task", generate.skill_lines(d, t))
+            self.assertIn("The skill in the loop", generate.modes_section(d, t))
+            d = self.decl(official, inloop=False)      # the skill contract without the loop: legacy too
+            self.assertTrue(generate.legacy(d, t))
+            self.assertIsNone(generate.inloop(d, t))
+            self.assertIn("Your engineering task (Engineer track)", generate.modes_section(d, t))
+
+    def test_generated_open_task_has_no_skill_container(self):
+        """A real open-control sport's low task as generated: the stage-6 legal-control and static isolation rows."""
+        import generate
+        sport = "tabletennis"
+        tid, t = next((i, x) for i, x in generate.tasks_of(sport) if x.get("action_level") == "low")
+        with tempfile.TemporaryDirectory() as tmp:
+            task = generate.write_task(sport, tid, t, Path(tmp))
+            compose = (task / "environment" / "docker-compose.yaml").read_text()
+            self.assertNotIn("skill_", compose)
+            self.assertNotIn("RCB_SKILL_INLOOP", compose)
+            self.assertFalse((task / "environment" / "skill").exists())
+            instr = (task / "instruction.md").read_text()
+            self.assertFalse([x for x in check.ONBOARD_TEXT if x in instr])
+            self.assertEqual(check.static_leaks(check.sportlib.decl(sport), task), [])
+            self.assertNotIn("legacy", (task / "task.toml").read_text())
+
+
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 

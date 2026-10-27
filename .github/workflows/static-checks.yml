@@ -2,7 +2,7 @@ name: static-checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, fw-v1]           # fw-v1: the framework refactor's integration base (PRs of any base run anyway)
 permissions:
   contents: read
 concurrency:
@@ -18,31 +18,49 @@ jobs:
       - name: MuJoCo for the robot library's self-collision check (check-robot-limits.py L5); Pillow for the broadcast tests
         run: python3 -m pip install --quiet mujoco==3.3.7 numpy pillow==12.3.0
       - name: Static checks on all tasks (includes tools/generate.py check)
-        run: bash ci_checks/run_all.sh
-      - name: Task conventions (README, task.toml, test.sh are what scripts/task_conventions.py writes)
-        run: python3 scripts/task_conventions.py --check tasks/*/
+        run: bash tools/ci/run_all.sh
+      - name: Task conventions (README, task.toml, test.sh are what tools/task_conventions.py writes)
+        run: python3 tools/task_conventions.py --check tasks/*/
       - name: Unit tests that need no simulator
         env:
           BILLIARDS_HELPER_TEST: "0"     # the billiards helper part needs the billiards sim image
         run: |
           set -e
-          python3 scripts/olympiad/test_dispatch.py
-          python3 scripts/olympiad/test_program_play.py          # the metering sources (core/metering, players/metering)
-          for t in tasks/*/; do python3 scripts/olympiad/test_program_play.py "$t"; done   # every task's copies
-          python3 scripts/olympiad/test_sol_route.py
-          python3 scripts/olympiad/test_codex_sub.py             # astra-sub: ChatGPT subscription, seat-scoped
-          python3 scripts/olympiad/test_harbor_guard.py          # run scripts start only the pinned multi-seat Harbor fork
-          python3 scripts/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
-          python3 ci_checks/test_robot_limits.py                 # check-robot-limits S2: a replayed preview sport only warns
-          python3 ci_checks/test_hidden_seeds.py                 # check-hidden-seeds: a private set of any schema version fails
+          python3 tools/olympiad/test_dispatch.py
+          python3 tools/olympiad/test_program_play.py          # the metering sources (core/metering, players/metering)
+          for t in tasks/*/; do python3 tools/olympiad/test_program_play.py "$t"; done   # every task's copies
+          python3 tools/olympiad/test_sol_route.py
+          python3 tools/olympiad/test_codex_sub.py             # astra-sub: ChatGPT subscription, seat-scoped
+          python3 tools/olympiad/test_harbor_guard.py          # run scripts start only the pinned multi-seat Harbor fork
+          python3 tools/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
+          python3 tools/ci/test_robot_limits.py                 # check-robot-limits S2: a replayed preview sport only warns
+          python3 tools/ci/test_hidden_seeds.py                 # check-hidden-seeds: a private set of any schema version fails
           python3 tools/test_check.py                            # tools/check stage 5 reference check (official levels only)
           python3 tools/test_docker_limits.py                    # every container our tools start has --pids-limit / --memory
-          python3 scripts/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
+          python3 tools/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
           python3 players/metering/test_think_proxy.py
           python3 players/harnesses/test_model_guard.py           # the harnesses' guard against a hung model request
           python3 bodies/tests/test_limits.py                   # the arm's setpoint generator: no overshoot, no ringing, within the limits
-          python3 skilleval/tests/test_skilleval.py             # skilleval: contracts, the skill in the loop (hosts, socket, timing, rules)
+          python3 bodies/tests/test_opencontrol.py              # open full-body control (G1, H1-2): walker parity, ownership, limits, standing
+          python3 framework/skilleval/tests/test_skilleval.py             # skilleval: contracts, the skill in the loop (hosts, socket, timing, rules)
           python3 tools/test_check.py                            # tools/check stage 5 verdicts (no docker)
+          python3 tools/test_generate.py                         # fw-v1: TaskSpec, options, --variant, tasks/STALE
+          python3 framework/task/tests/test_task.py              # gen-2: TaskSpec v1, instruction, lock, release, scans
+          python3 tools/test_conformance.py                      # fw-v1: the conformance cases and verdicts (no docker)
+          python3 tools/test_pool.py                             # the per-seat resource pool (generate.py, pool_alloc.py)
+          python3 tools/olympiad/test_matchrun.py              # fw-v1: the MatchRun record, run_round's rerun rule
+          python3 framework/run/tests/test_run.py                # IMPL-RUN: the Runner, Run record, evidence, fixtures, snapshots
+          python3 framework/analyze/tests/test_analyze.py        # eo analyze: post-match analysis of sealed Runs
+          python3 framework/backends/tests/test_units.py         # IMPL-RUN: the backends' pure parts (no docker)
+          python3 framework/backends/tests/test_crash_files.py   # core dumps left out of the collect, recorded
+          python3 framework/backends/tests/test_compose_model.py # model entries on ComposeBackend (no docker)
+          python3 framework/run/tests/test_floatmode.py          # the Runner's float mode (portable + MKL_CBWR)
+          python3 players/harnesses/test_seat_session.py         # IMPL-RUN: harness exit is an event; the carry-in
+          python3 players/harnesses/test_stub_wake.py            # the re-wake test seat (stub) and the wake loop, offline
+          python3 tools/test_collect.py                          # the verifier waits for the match end (bounded)
+          python3 players/harnesses/test_minish.py               # the minimal shell agent (a fake Responses API)
+          python3 framework/backends/tests/test_persistent_state.py   # persistent state: declarations, skip, resume
+          python3 players/harnesses/test_persistence.py          # the adapters' resume decision; minish --resume
           for t in airhockey audience billiards delivery program quality racing soccer; do
-            python3 scripts/olympiad/test_broadcast_$t.py
+            python3 tools/olympiad/test_broadcast_$t.py
           done

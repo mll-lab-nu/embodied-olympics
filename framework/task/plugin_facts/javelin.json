@@ -1,0 +1,165 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:078acf2a95bdac9b064e9b7a1e435c83609c5fa7b5585323caa825f54bcf768c",
+ "sport": "javelin",
+ "tasks": {
+  "javelin-single-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "javelin-12",
+   "seats": {
+    "A": {
+     "actions": [
+      "handback",
+      "plan",
+      "stance",
+      "walk"
+     ],
+     "cameras": [
+      {
+       "focal_px": 494.54593550183205,
+       "fovy_deg": 40.0,
+       "height": 360,
+       "name": "behind",
+       "width": 640
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "side",
+       "width": 640
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "aero",
+      "air_density_kg_m3",
+      "arc_radius_m",
+      "body",
+      "cameras",
+      "field",
+      "field_levels",
+      "flight",
+      "format",
+      "gravity_m_s2",
+      "high",
+      "images",
+      "implement",
+      "measuring",
+      "plan",
+      "play",
+      "protocol",
+      "reference_m",
+      "release_jitter_s",
+      "revision",
+      "robot",
+      "rounds",
+      "runway_width_m",
+      "scatter",
+      "seat",
+      "sector_deg",
+      "series",
+      "settle_s",
+      "side",
+      "skill_contract",
+      "throws",
+      "tiebreaks",
+      "trial_cap_s",
+      "venue",
+      "wind",
+      "wind_max_m_s",
+      "windsock_full_speed_m_s",
+      "windsocks",
+      "world"
+     ]
+    }
+   }
+  },
+  "javelin-single-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "javelin-12",
+   "seats": {
+    "A": {
+     "actions": [
+      "throw"
+     ],
+     "cameras": [
+      {
+       "focal_px": 494.54593550183205,
+       "fovy_deg": 40.0,
+       "height": 360,
+       "name": "behind",
+       "width": 640
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "side",
+       "width": 640
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "aero",
+      "air_density_kg_m3",
+      "arc_radius_m",
+      "body",
+      "cameras",
+      "field",
+      "field_levels",
+      "flight",
+      "format",
+      "gravity_m_s2",
+      "high",
+      "images",
+      "implement",
+      "measuring",
+      "plan",
+      "play",
+      "protocol",
+      "reference_m",
+      "release_jitter_s",
+      "revision",
+      "robot",
+      "rounds",
+      "runway_width_m",
+      "scatter",
+      "seat",
+      "sector_deg",
+      "series",
+      "settle_s",
+      "side",
+      "skill_contract",
+      "throws",
+      "tiebreaks",
+      "trial_cap_s",
+      "venue",
+      "wind",
+      "wind_max_m_s",
+      "windsock_full_speed_m_s",
+      "windsocks",
+      "world"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,4 +1,4 @@
-"""Capability diagnostics of wheeled 5 v 5 soccer (DIAG, 2026-10-14; framework review-notes/
+"""Capability diagnostics of wheeled robot soccer (Division A 11 v 11, B 5 v 5) (DIAG, 2026-10-14; framework review-notes/
 capability_measurement_zh.md §1-§2, §7; the shared interface of handoff/diag_common.md). Analysis only: nothing in
 the match path imports this file, nothing here changes a match, writes into an episode or enters a replay hash.
 
@@ -36,11 +36,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 VALIDITY_REPORT = "http://host-1.example.org:8042/read/?doc=diagssl"   # screening/diag_ssl_zh.md
-D_STEPS = 2              # sport.toml [timing] reaction_delay_steps (local episodes: an act takes effect exactly D after)
+def _d_steps():
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return int((tomllib.load(f).get("timing") or {}).get("reaction_delay_steps", 0))
+
+
+D_STEPS = _d_steps()     # sport.toml [timing] reaction_delay_steps (local episodes: an act takes effect exactly D after)
 DT = 0.01                # control step (s)
 REACH = 0.09             # robot centre -> the ball at its dribbler (bodies/ssl_robot; builtin_players.KICK_REACH)
-HALF_L, GOAL_HW = 4.5, 0.5
+HALF_L, GOAL_HW = 6.0, 0.9      # the field of the replayed match (trace() sets them: Division A 6.0 / 0.9, B 4.5 / 0.5)
 OWN_GOAL = (-HALF_L, 0.0)
+NT = 11                         # robots per team of the replayed match (trace() sets it: A 11, B 5)
+
+
+def _field(half_l, goal_hw, nt):
+    global HALF_L, GOAL_HW, OWN_GOAL, NT
+    HALF_L, GOAL_HW, NT = float(half_l), float(goal_hw), int(nt)
+    OWN_GOAL = (-HALF_L, 0.0)
 
 # The validity of every metric on the frozen sport (screening/diag_ssl_zh.md §0.1, the matrix of 10-14: camera
 # reference, L2 and L3, 40 seeds per main row): official = both strengths of the target impairment |g| >= 0.8 with the
@@ -110,7 +123,10 @@ def trace(rep, cache=True) -> dict:
     cpath = Path(rep["run_dir"]) / "diag_trace.npz"
     if cache and cpath.exists():
         z = np.load(cpath)
-        return {k: z[k] for k in z.files}
+        out = {k: z[k] for k in z.files}
+        if "field" in out:
+            _field(*out["field"])
+        return out
     T, RUN, SG, BALL, ROB, ON, TOUCH, KICKS = [], [], [], [], [], [], [], []
     st = {"m": None, "touch": 0, "kicks": []}
 
@@ -155,11 +171,13 @@ def trace(rep, cache=True) -> dict:
 
     w = rep["world"]()
     observer(w.at(0))                              # hook the referee before the first step
+    from sim import field as F                     # noqa: PLC0415 (the division the replayed match configured)
+    _field(F.HALF_L, F.GOAL_W / 2, len(st["ids"]) // 2)
     m = w.run(observer)
     out = dict(t=np.array(T), running=np.array(RUN, bool), sign=np.array(SG, np.int8),
                ball=np.array(BALL, np.float32), robots=np.array(ROB, np.float32), on=np.array(ON, bool),
                touch=np.array(TOUCH, np.int32), kicks=np.array(st["kicks"] or np.zeros((0, 2)), np.int32).reshape(-1, 2),
-               k_end=np.array(int(m.k)))
+               k_end=np.array(int(m.k)), field=np.array([HALF_L, GOAL_HW, NT], float))
     if cache:
         np.savez_compressed(cpath, **out)
     return out
@@ -198,13 +216,15 @@ def _flip_for(seat, tr):
     r = tr["robots"].copy()
     r[:, :, [0, 1, 3, 4]] *= -1
     r[:, :, 2] = np.arctan2(np.sin(r[:, :, 2] + np.pi), np.cos(r[:, :, 2] + np.pi))
-    order = list(range(5, 10)) + list(range(5))
+    n = r.shape[1] // 2
+    order = list(range(n, 2 * n)) + list(range(n))
     out.update(ball=b, robots=r[:, order], on=tr["on"][:, order])
     tm = tr["touch"]
-    out["touch"] = ((tm >> 5) & 31) | ((tm & 31) << 5)
+    mask = (1 << n) - 1
+    out["touch"] = ((tm >> n) & mask) | ((tm & mask) << n)
     kk = tr["kicks"].copy()
     if len(kk):
-        kk[:, 1] = (kk[:, 1] + 5) % 10
+        kk[:, 1] = (kk[:, 1] + n) % (2 * n)
     out["kicks"] = kk
     return out
 
@@ -339,7 +359,7 @@ def _phase_numbers(tr, cmds, i0, i1, team):
             g += int(math.hypot(mx - b[0], my - b[1]) < 0.5)
         S["getters"] += g
         if team == 1:
-            them = [m for m in range(5, 10) if on[m] and m != 5]
+            them = [m for m in range(NT, 2 * NT) if on[m] and m != NT]
             free = [m for m in them if math.hypot(R[m, 0] - b[0], R[m, 1] - b[1]) > 0.5 and R[m, 0] < 1.5]
             if free:
                 th = min(free, key=lambda m: math.hypot(R[m, 0] - OWN_GOAL[0], R[m, 1] - OWN_GOAL[1]))
@@ -369,7 +389,7 @@ def _implied_seat(rep, us, seat, tr):
              implied = that target, truth = the true ball path's nearest point to it; err_space = the miss distance;
              extra: the ball's true speed there, the lane's openness (nearest opponent to the kick-target segment at
              the kick), outcome (complete / intercepted / out), receiver
-      shot   a kick of ours heading at the opponent goal (crossing x = 4.5 within |y| < 0.8)
+      shot   a kick of ours heading at the opponent goal (crossing the goal line within 0.3 m of the posts)
     """
     tr = _prep(_flip_for(seat, tr))
     cmds = commands(rep, seat)
@@ -488,7 +508,7 @@ def _implied_seat(rep, us, seat, tr):
         # shot?
         if d[0] > 0.05:
             yc = p0[1] + d[1] * (HALF_L - p0[0]) / d[0]
-            if abs(yc) < 0.8 and HALF_L - p0[0] < 7.0:
+            if abs(yc) < GOAL_HW + 0.3 and HALF_L - p0[0] < 7.0:
                 claims.append(dict(unit=u["id"], seat=seat, k_cmd=u["k0"], k_obs=None, act_id=None, quantity="shot",
                                    implied=None, truth=[HALF_L, round(yc, 3)], err_space=round(abs(yc), 3),
                                    err_time=None, speed=round(sp, 3), outcome=_who(who), robot=n))
@@ -519,15 +539,16 @@ def _implied_seat(rep, us, seat, tr):
         dd = np.hypot(seg[:, 0] - tgt[0], seg[:, 1] - tgt[1])
         jn = int(np.argmin(dd))
         bq = ball[i + 1 + jn]
-        lane = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, tgt)[0] for o in range(5, 10) if on[i, o]), default=3.0)
+        lane = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, tgt)[0] for o in range(NT, 2 * NT) if on[i, o]),
+                   default=3.0)
         # the choice against the alternatives: every on-field teammate's lane (to where it truly is at the kick);
         # rank 1 = the chosen receiver had the most open lane of all
         lanes = {}
-        for t_ in range(5):
+        for t_ in range(NT):
             if t_ == n or not on[i, t_]:
                 continue
             q_ = (float(R[i, t_, 0]), float(R[i, t_, 1]))
-            lanes[t_] = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, q_)[0] for o in range(5, 10) if on[i, o]),
+            lanes[t_] = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, q_)[0] for o in range(NT, 2 * NT) if on[i, o]),
                             default=3.0)
         others = [v for t_, v in lanes.items() if t_ != k_]
         rank = (sum(1 for v in others if v <= lanes.get(k_, 0.0)) / len(others)) if others else None
@@ -559,7 +580,7 @@ def _roll_distance(v0):
 def _who(who, recv=None):
     if who is None:
         return "out"
-    if who >= 5:
+    if who >= NT:
         return "intercepted"
     return "complete" if recv is None or who == recv else "teammate"
 

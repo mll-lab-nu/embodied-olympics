@@ -41,6 +41,9 @@ def decide(match, forfeit_seat: str | None = None, why: str | None = None, sides
         ranking = list(match.ranking() or [])
         if sorted(ranking) != sorted(sides):
             raise RuntimeError("a match of more than two sides must rank every side (Match.ranking)")
+        # core 0.4.0 (eo-seat/1 9.7): the sides that left are ranked after those still in play, in the sport's order
+        # (a no-op for a sport that ranks its retired sides last already)
+        ranking = [s for s in ranking if s not in retired] + [s for s in ranking if s in retired]
         return Outcome(ranking[0], "ranking", scores, ranking)
     for name, rule in rules:
         w = rule(match)

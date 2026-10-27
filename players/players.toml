@@ -26,6 +26,8 @@
 #                    azure_sol), if any; "chatgpt": the ChatGPT backend only (a subscription player): the run script
 #                    exports THINK_OPENAI_ROUTE_<seat>=chatgpt, the seat's proxy forwards /backend-api/* and refuses any
 #                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
+#   persistent_start the resume policy of a persistent line, when it differs from its adapter's (players/adapters.toml):
+#                    resume_session (continue the previous session) or new_session_with_memory (a new session)
 #   config_version   bump on any change that can alter results (results record it, rule: 4 versions per result)
 
 schema_version = "1"
@@ -37,10 +39,10 @@ harness = "claude-code"
 harness_version = "2.1.284"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch" }
-disabled_tools = ["WebSearch", "WebFetch"]
+agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2"]
-config_version = "1"
+config_version = "2"
 
 [[player]]
 id = "fable"
@@ -49,10 +51,10 @@ harness = "claude-code"
 harness_version = "2.1.284"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch" }
-disabled_tools = ["WebSearch", "WebFetch"]
+agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
-config_version = "1"
+config_version = "2"
 
 [[player]]
 id = "astra"
@@ -151,6 +153,68 @@ agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = 
 disabled_tools = ["web_search"]
 account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
+config_version = "1"
+
+# luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
+# test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
+# proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
+# Azure: LUNA_ROUTE=azure with run_single.sh, as for luna.
+[[player]]
+id = "luna-minish"
+model = "openrouter/openai/gpt-6-luna"
+harness = "minish"
+harness_version = "1"
+agent_import_path = "players.harnesses.minish:Minish"
+play = ["program"]
+agent_kwargs = { version = "1", reasoning_effort = "medium" }
+disabled_tools = []
+account_env = ["OPENROUTER_API_KEY"]
+route = "openrouter"
+config_version = "1"
+
+[[player]]
+id = "astra-minish"
+model = "openrouter/openai/gpt-6-astra"
+harness = "minish"
+harness_version = "1"
+agent_import_path = "players.harnesses.minish:Minish"
+play = ["program"]
+agent_kwargs = { version = "1", reasoning_effort = "medium" }
+disabled_tools = []
+account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
+route = "azure"
+config_version = "1"
+
+# stub-wake / stub-stay: the platform test seats of the re-wake (players/harnesses/stub_wake.py; decided 10-24): no model,
+# no credentials. stub-wake deploys the task's reference program and exits after the kick-off; every wake resumes its
+# stub session and answers (a short review; the post-match controller.toml); its 3rd wake hangs (the wall budget must
+# stop it) and at most 4 review wakes are allowed (the cap: below the windows of an HSL or stunt-car match). stub-stay
+# stays in session and answers every review itself
+# (it must never be woken). Test use only (route none: the seat gets no model API).
+[[player]]
+id = "stub-wake"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { slow_wake = 3, wake_max_wakes = 4, wake_after_window_s = 30 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
+[[player]]
+id = "stub-stay"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { stay = 1 }
+disabled_tools = []
+account_env = []
+route = "none"
 config_version = "1"
 
 # Built-in players (no model): the sport's reference player (solution/) and a seat that never calls.

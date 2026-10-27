@@ -1,5 +1,5 @@
 # Toolkit manifest: athletics x the Unitree G1 (bodies/unitree_g1 + arbiter), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the
+# docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the
 # low-level seat gets is listed here, the same for every player; the platform's run (run_policy.py and its weights
 # policy/) is not. The seat has this file as /opt/robot/toolkit.toml. Changing it changes the task: bump [toolkit]
 # version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit check

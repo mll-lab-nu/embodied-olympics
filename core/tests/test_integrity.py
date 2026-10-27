@@ -1,0 +1,320 @@
+"""The world thread and the observation pipeline (IMPL-CORE item 6, fwspec world-report integrity; core 0.4.0): the
+world thread does only the boundary and the step (final.json is written by a reporter thread from a snapshot taken
+under the lock, the newest snapshot wins; the episode file stays open and its commands digest is kept as rows arrive);
+every step's lag and costs are measured (final.json `integrity`, slow_step rows); an observation's newest frame is
+delivered at its available step (the declared camera latency), never earlier, its state is the world's at delivery,
+and a drawing that misses it is late (render_miss_fraction). Run in the sim image:
+    docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_integrity.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_core as tc  # noqa: E402
+
+from core import taskspec  # noqa: E402
+from core.episode import REPLAYED, Episode, read_rows  # noqa: E402
+from core.realtime import RealtimeService  # noqa: E402
+from core.sport import MatchConfig, sha_json  # noqa: E402
+
+
+def test_episode_digest_is_kept_as_rows_arrive():
+    d = Path(tempfile.mkdtemp(prefix="integ-ep-"))
+    ep = Episode(d / "episode.jsonl")
+    assert ep.commands_sha() == sha_json([])
+    rnd = random.Random(3)
+    for i in range(400):
+        ev = rnd.choice(["cmd", "observe", "resume", "end", "forfeit", "header", "retire"])
+        ep.write(ev, k=i, seat=rnd.choice("AB"), cmd={"v": rnd.random(), "t": (1, 2), "e": None, "s": "x"})
+        if i % 37 == 0:
+            assert ep.commands_sha() == sha_json(ep.commands)
+    rows = [{k: v for k, v in r.items() if k not in ("ts", "wall")} for r in read_rows(d / "episode.jsonl")
+            if r["ev"] in REPLAYED and r["ev"] != "header"]
+    assert sha_json(rows) == ep.commands_sha() == sha_json(ep.commands)       # the file's rows, the replay's digest
+
+
+def test_background_episode_writer_writes_the_same_file_and_never_blocks_the_caller():
+    """Episode(background=True) (the match service): the same bytes and the same commands_sha as the synchronous
+    writer for the same rows; write() returns at once while the file is slow (the writer thread waits for the disk,
+    not the world thread); flush() returns once every row is in the file."""
+    import core.episode as E
+    rows = []
+    rnd = random.Random(7)
+    for i in range(300):
+        rows.append((rnd.choice(["cmd", "observe", "event", "resume"]), dict(k=i, seat=rnd.choice("AB"),
+                                                                            cmd={"v": rnd.random(), "t": [1, 2]})))
+    clock = {"t": 0.0}
+    real_time, real_mono = E.time.time, E.time.monotonic
+
+    def fake():
+        clock["t"] += 0.001
+        return 1000.0 + clock["t"]
+    files = {}
+    try:
+        E.time.time = E.time.monotonic = fake
+        for bg in (False, True):
+            clock["t"] = 0.0
+            d = Path(tempfile.mkdtemp(prefix=f"ep-bg{int(bg)}-"))
+            ep = Episode(d / "episode.jsonl", background=bg)
+            for ev, row in rows:
+                ep.write(ev, **row)
+            assert ep.flush(timeout=30)
+            files[bg] = ((d / "episode.jsonl").read_bytes(), ep.commands_sha())
+            ep.close()
+    finally:
+        E.time.time, E.time.monotonic = real_time, real_mono
+    assert files[True] == files[False] and files[True][0].count(b"\n") == len(rows)
+
+    class SlowFile:                                   # a disk that takes 0.3 s per write
+        closed = False
+
+        def __init__(self):
+            self.parts = []
+
+        def write(self, text):
+            time.sleep(0.3)
+            self.parts.append(text)
+
+        def flush(self):
+            pass
+
+        def close(self):
+            self.closed = True
+    ep = Episode(Path(tempfile.mkdtemp(prefix="ep-slow-")) / "episode.jsonl", background=True)
+    ep._f = SlowFile()
+    t = time.monotonic()
+    for i in range(20):
+        ep.write("cmd", k=i, seat="A", cmd={"i": i})
+    assert time.monotonic() - t < 0.25                 # the caller never waited for the slow file
+    assert ep.flush(timeout=30)
+    assert "".join(ep._f.parts).count("\n") == 20
+
+    # a reader in the same process sees every row written before its call (read_rows waits for the writer)
+    from core.episode import read_rows  # noqa: PLC0415
+    p = Path(tempfile.mkdtemp(prefix="ep-read-")) / "episode.jsonl"
+    ep = Episode(p, background=True)
+    real_drain = ep._drain
+
+    def slow_drain():
+        time.sleep(0.5)                                # the writer starts late
+        real_drain()
+    ep._drain = slow_drain
+    for i in range(50):
+        ep.write("cmd", k=i, seat="A", cmd={"i": i})
+    assert [r["k"] for r in read_rows(p)] == list(range(50))
+    ep.close()
+
+
+def test_host_pressure_reads_the_kernels_stall_information():
+    """host_pressure (the slow_step row's host-stall probe): per resource of /proc/pressure the some / full shares
+    (avg10, avg60, avg300) and totals; None where the kernel has none."""
+    from core.realtime import host_pressure
+    p = host_pressure()
+    if not os.path.exists("/proc/pressure/io"):
+        assert p is None
+        return
+    assert set(p) <= {"io", "cpu", "memory"} and "io" in p
+    assert {"avg10", "avg60", "avg300", "total"} <= set(p["io"]["some"])
+
+
+def test_final_json_never_goes_back_in_time():
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-final-")))  # no loop, no
+    with svc.cond:                                                                                    # reporter
+        old, s1 = svc.final_record()
+        svc.errors.append({"where": "test", "error": "newer"})
+        new, s2 = svc.final_record()
+        svc.errors.pop()
+    svc.write_record(new, s2)
+    svc.write_record(old, s1)                          # an older snapshot written later: dropped
+    assert json.loads((svc.data / "final.json").read_text())["errors"] == [{"where": "test", "error": "newer"}]
+    assert svc.final_written == s2 > s1
+
+
+def test_mid_match_final_json_is_cheap_and_the_graded_one_is_whole():
+    """The reporter's mid-match final.json (every second) summarizes the per-request lists (act_s, obs_age_s: n and
+    percentiles, recomputed at most every 30 s), has no reaction report and reuses the integrity percentiles between
+    refreshes with the maxima and counts current; the graded final.json has the whole lists and the reaction report
+    (core/service.py summarize_list, core/realtime.py HEAVY_EVERY_S: an 11 v 11 match's reporter took ~100 ms a
+    second at 56 000 command rows and 1.56 MB, holding the GIL off the world thread)."""
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-cheap-")))
+    rnd = random.Random(5)
+    for s in ("A", "B"):
+        svc.seats[s].stats["act_s"] = [rnd.random() for _ in range(500)]
+    for i in range(200):
+        svc.ep.write("cmd", k=i, seat="AB"[i % 2], cmd={"type": "x"}, seen=i, received_step=i)
+    for i in range(300):
+        svc.costs.add(lag=0.001 * (i % 7), lock=0.0, apply=0.0, step=0.01, host=0.0)
+        svc.lates.append(0.002)
+    svc.late_max = 0.002
+    svc.write_final()
+    mid = json.loads((svc.data / "final.json").read_text())
+    assert mid["reaction"] is None and mid["seats"]["A"]["act_s"]["n"] == 500 and mid["seats"]["A"]["act_s"]["summary"]
+    assert mid["integrity"]["world_lag_max_s"] == 0.006 and mid["integrity"]["as_of_step"] == svc.run_steps
+    svc.costs.add(lag=0.5, lock=0.0, apply=0.0, step=0.01, host=0.0)    # a new maximum and more acts: current at once
+    svc.lates.append(0.3)
+    svc.late_max = 0.3
+    svc.seats["A"].stats["act_s"].append(0.5)
+    svc.write_final()
+    mid2 = json.loads((svc.data / "final.json").read_text())
+    assert mid2["integrity"]["world_lag_max_s"] == 0.5 and mid2["integrity"]["late_step_max_s"] == 0.3
+    assert mid2["seats"]["A"]["act_s"]["n"] == 501
+    svc.grading = True
+    svc.write_final()
+    graded = json.loads((svc.data / "final.json").read_text())
+    assert isinstance(graded["seats"]["A"]["act_s"], list) and len(graded["seats"]["A"]["act_s"]) == 501
+    assert isinstance(graded["reaction"], dict) and "as_of_step" not in graded["integrity"]
+    assert graded["integrity"]["world_lag_max_s"] == 0.5
+
+
+def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
+    svc, post = tc.service(["A", "B"], fmt="duel")
+    writers = []
+    orig = svc.write_record
+
+    def spy(final, seq):
+        writers.append(threading.current_thread().name)
+        return orig(final, seq)
+    svc.write_record = spy
+    world = []
+    loop0 = svc.loop
+
+    m = svc.m
+    step0 = m.step
+
+    def step():
+        world.append(threading.current_thread().name)
+        if m.k == 20:
+            time.sleep(0.12)                            # one slow step (an in-world planner, say)
+        return step0()
+    m.step = step
+    fin = tc.run_all(svc, post, ["A", "B"])
+    assert world and writers and not set(world) & set(writers), (set(world), set(writers))
+    i = fin["integrity"]
+    assert i["costs"]["step"]["max"] >= 0.1 and i["slow_steps"]["step"] >= 1, i
+    assert i["world_lag_max_s"] >= 0.05 and i["late_step_p99_s"] >= 0 and i["plan_miss_fraction"] == 0.0, i
+    assert i["render_miss_fraction"] is None and i["observation_latency_steps"] is None   # no camera declared
+    rows = read_rows(svc.data / "episode.jsonl")
+    slow = [r for r in rows if r["ev"] == "slow_step"]
+    assert slow and slow[0]["what"] == ["step"] and slow[0]["step_s"] >= 0.1, slow[:1]
+    assert fin["sim_lag"]["late_max_s"] >= 0.05 and fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    del loop0
+
+
+def _img_service(latency, slow_draw=0.0, slowdown=1.0):
+    """A realtime fixture with one camera (core/observe.py drawing in-process) and a declared camera latency."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from renderers.base import Scene
+    World = type(tc.SPORT.build(MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)))
+
+    class ImgWorld(World):
+        def cameras(self, seat, query=None):
+            return [tc._CAM]
+
+        def render_state(self):
+            return {"qpos": [], "mocap_pos": [[self.pos["A.e0"] * 0.01, 0.0, 0.2]], "mocap_quat": [[1, 0, 0, 0]]}
+
+    class ImgSport(type(tc.SPORT)):
+        def build(self, cfg):
+            return ImgWorld(cfg)
+
+        def scene(self, cfg):
+            return Scene(xml=tc._TINY)
+
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    env = {**os.environ, "RO_CAMERA_LATENCY_STEPS": str(latency)}
+    env.pop("RO_TASKSPEC", None)
+    ts = taskspec.load(env)
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
+    svc = RealtimeService(ImgSport(), tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-img-")), ts=ts)
+    if slow_draw:
+        draw0 = svc.draw
+
+        def draw(seat, job):
+            time.sleep(slow_draw)
+            return draw0(seat, job)
+        svc.draw = draw
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    for s in ("A", "B"):
+        threading.Thread(target=post["start"], args=(s, {}), daemon=True).start()
+    while svc.phase != "running":
+        time.sleep(0.01)
+    return svc, post
+
+
+def test_observations_arrive_at_the_declared_latency():
+    svc, post = _img_service(4, slowdown=5.0)          # 1 step = 50 ms: the drawing fits in 4 steps
+    assert svc.spec("A")[1]["sensors"]["camera_latency_steps"] == 4
+    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    got = []
+    while len(got) < 6 and svc.phase != "over":
+        code, out = post["observe"]("A", {})
+        ob = out.get("observation") or {}
+        if code == 200 and ob.get("frames"):
+            got.append((ob, out["now"]))
+    fin = tc.finish(svc)
+    assert len(got) >= 3, len(got)
+    on_time = 0
+    for ob, now in got:
+        f = ob["frames"][-1]
+        assert f["available_step"] == f["step"] + 4 and ob["latency_steps"] == 4, f
+        assert ob["step"] == ob["delivered_step"] == now["step"]   # the state is the world's at delivery
+        if not f["late"] and now["world"] == "running":           # (a freeze during the hold delivers at once)
+            assert ob["delivered_step"] >= f["available_step"], (ob["delivered_step"], f)
+            on_time += 1
+    assert on_time, [o["frames"][-1] for o, _ in got]
+    i = fin["integrity"]
+    assert i["observation_latency_steps"] == 4 and i["observations"] >= 5 and i["render_miss_fraction"] is not None
+    assert i["observation_age_steps"]["p50"] >= 4, i["observation_age_steps"]
+    rows = [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "observe"]
+    assert all("delivered_step" in r for r in rows)
+
+
+def test_a_late_drawing_is_a_render_miss():
+    svc, post = _img_service(1, slow_draw=0.15)          # 1 step = 10 ms: a 150 ms drawing misses it
+    try:
+        code, out = post["observe"]("A", {})
+        ob = out["observation"]
+        assert code == 200 and ob["frames"][-1]["late"] is True, ob["frames"]
+        assert ob["delivered_step"] - ob["frames"][-1]["step"] > 1
+    finally:
+        fin = tc.run_all(svc, post, ["A", "B"])
+    i = fin["integrity"]
+    assert i["late_observations"] >= 1 and i["render_miss_fraction"] > 0, i
+
+
+def main():
+    tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
+    only = sys.argv[1:]
+    bad = 0
+    for name, f in tests:
+        if only and not any(o in name for o in only):
+            continue
+        t = time.time()
+        try:
+            f()
+            print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)
+        except Exception:  # noqa: BLE001
+            bad += 1
+            print(f"FAIL {name}\n{traceback.format_exc()}", flush=True)
+    print(f"{len(tests) - bad}/{len(tests)} passed" if not only else f"{bad} failed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -12,13 +12,20 @@
              is the truth-perception variant. A new pilot every unit (it maps the course again). In the duel one copy
              corners a little harder than the other (d from seed and heat), so two copies fly different heats.
   Random     random valid commands (generic tests: no draw, whitelist, determinism).
+  OpenReference  the low level's open-control oracle (sport.toml [modes.low] oracle_class; 2026-10-18): the camera
+             reference's decisions lowered to acro commands in the player's own process by our reference velocity skill
+             (lowlevel/reference/fly.py, in a task solution/skill/fly.py, called as a library: Lowering), the drone's
+             state rolled forward over the reaction delay with the toolkit's quad_model first; with `truth` the
+             truth-perception variant.
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
 
 import base64
 import io
 import math
+import os
 import random
+import sys
 
 import numpy as np
 W, H = 320, 240
@@ -292,7 +299,7 @@ class Cam:
         self.f = self.h / 2 / math.tan(math.radians(c["fovy_degrees"]) / 2)
         self.c2b = np.asarray(c["camera_to_body_rotation"], float) @ np.diag([1.0, -1.0, -1.0])   # cv axes in body
         self.mount = np.asarray(c["body_position"], float)
-        self.lat = float(c.get("latency_s", 0.0))
+        self.lat = self.lat0 = float(c.get("latency_s", 0.0))   # lat: this image's (lat0 + its delivery delay)
 
     def pose(self, robot):
         R = quat_matrix(robot["quaternion_wxyz"])
@@ -1288,6 +1295,19 @@ def fly_cmd(v, yaw_rate, duration=FLY_DURATION):
             "yaw_rate": round(float(np.clip(yaw_rate, -lyr, lyr)), 6), "duration": duration}
 
 
+def image_age(view) -> float:
+    """The game seconds between the observation's request and its delivery, when the Host holds the image for the
+    task's declared camera latency (observation.frames[].step: the request step, delivered_step: the state's step);
+    0 without stamps (in-process screening: delivered at once). The image itself shows the world /spec camera
+    latency_s before the request."""
+    obs = view.get("observation") or {}
+    fr = (obs.get("frames") or [{}])[0].get("step")
+    k = obs.get("delivered_step")
+    if fr is None or k is None:
+        return 0.0
+    return max(0, int(k) - int(fr)) * 0.01
+
+
 def image_of(view):
     from PIL import Image
     obs = view.get("observation") or {}
@@ -1420,6 +1440,7 @@ class Reference:
         rgb = image_of(view) if (self.truth is None or self.shared) else None
         if rgb is None and (self.truth is None or self.shared):
             return None
+        self.pilot.cam.lat = self.pilot.cam.lat0 + image_age(view)
         self.next_t = st["time_s"] + CADENCE
         if self.shared and st["time_s"] < self.go_t:
             return fly_cmd(np.zeros(3), 0.0)
@@ -1459,3 +1480,131 @@ class SkillReference(Reference):
     """The skill in the loop's oracle (sport.toml [modes.low.inloop] reference_class): the camera reference's
     decisions sent as fly calls (the same as Reference: its acts are fly, which the low level lowers through the
     seat's own fly.py)."""
+
+
+# ------------------------------------------------------------------------------------------------ open robot control
+# The low level's official task (sport.toml [modes.low] official = "open", the user's decision of 2026-10-18): the
+# player's own program sends the acro commands. Our open reference = the camera reference's decisions (a world-frame
+# velocity and a yaw rate every CADENCE) lowered to acro commands in the player's own process by our reference velocity
+# skill (lowlevel/reference/fly.py, toolkit only; in a task's solution/: skill/fly.py), called as a plain library.
+HERE = os.path.dirname(os.path.abspath(__file__))
+_LOADED = [0]
+
+
+def skill_path() -> str:
+    """Our reference velocity skill: solution/skill/fly.py in a task, lowlevel/reference/fly.py in the sport."""
+    for p in (os.path.join(HERE, "skill", "fly.py"), os.path.join(HERE, "lowlevel", "reference", "fly.py")):
+        if os.path.isfile(p):
+            return p
+    raise FileNotFoundError("no reference fly.py next to builtin_players.py")
+
+
+def load_skill(path=None):
+    """A fresh copy of a fly module (its own module memory: one per seat and heat). It imports the toolkit's
+    quad_model from /opt/drone/lib (the player's image); outside a seat, from the sport's seat/lib."""
+    lib = os.path.join(HERE, "seat", "lib")
+    if not os.path.isfile("/opt/drone/lib/quad_model.py") and os.path.isdir(lib) and lib not in sys.path:
+        sys.path.append(lib)
+    _LOADED[0] += 1
+    path = path or skill_path()
+    ns = {"__name__": f"_open_fly_{_LOADED[0]}", "__file__": path}
+    with open(path) as f:
+        exec(compile(f.read(), path, "exec"), ns)     # a module of its own (its globals are ns)
+    mod = type("SkillModule", (), {})()
+    mod.__dict__.update(ns)
+    return mod
+
+
+class Lowering:
+    """Open robot control: fly decisions (vx, vy, vz, yaw_rate, duration) lowered to the flight controller's acro
+    commands by a velocity skill called in the player's own process (a new skill memory every heat). command() is
+    called at every decision point: with the latest fly decision when there is one (fly), else the skill's step()
+    (its velocity loop between decisions; zero velocity with the heading held before the first and after a fly's
+    duration). The acro command holds DURATION game seconds (refreshed at every call)."""
+
+    DURATION = 0.1
+    PREDICT = True
+
+    def __init__(self, spec, path=None):
+        self.spec, self.path = spec, path
+        self.mod, self.heat, self.qm = None, None, None
+        self.delay = int((spec.get("timing") or {}).get("reaction_delay_steps", 3))   # game spec (sport.toml: 3)
+
+    def predicted(self, st):
+        """The state the command will meet: the observed telemetry rolled out over the reaction delay with the acro
+        command in force (the toolkit's vehicle model, no wind), the step advanced by the delay."""
+        k = int(st.get("step", st.get("tick", 0)))
+        if not self.PREDICT or not self.delay:
+            return {**st, "step": k}
+        if self.qm is None:
+            self.qm = sys.modules["quad_model"]   # the toolkit's vehicle model, as the skill imported it
+        q = self.qm.Quad.from_state(st["robot"], self.spec)
+        c = st.get("command") or {}
+        th = float(c.get("throttle", q.hover_throttle()))
+        tick, until = int(st.get("tick", 0)), int(st.get("command_until_tick", 0))
+        for i in range(self.delay):
+            q.step(th, c.get("rates", [0.0, 0.0, 0.0]) if tick + i < until else [0.0, 0.0, 0.0])
+        robot = {**st["robot"], "position": q.pos.tolist(), "velocity": q.vel.tolist(),
+                 "quaternion_wxyz": q.quat.tolist(), "angular_velocity_body": q.omega_body.tolist(),
+                 "rotor_speed_rad_s": q.rotor.tolist(), "battery_v": float(q.v_term)}
+        return {**st, "robot": robot, "step": k + self.delay}
+
+    def command(self, st, fly=None):
+        if self.mod is None or st.get("heat") != self.heat:
+            self.mod, self.heat = load_skill(self.path), st.get("heat")
+        state = self.predicted(st)
+        if fly is not None and fly.get("type") == "fly":
+            cmd = self.mod.fly(fly["vx"], fly["vy"], fly["vz"], fly["yaw_rate"], fly["duration"], state=state,
+                               spec=self.spec)
+        else:
+            cmd = self.mod.step(state=state, spec=self.spec)
+        if not isinstance(cmd, dict) or cmd.get("type") != "acro":
+            return None
+        return {**cmd, "duration": max(float(cmd.get("duration", 0.0)), self.DURATION)}
+
+
+def flying(st) -> bool:
+    return st.get("world", "running") == "running" and not st.get("flight_over") and "robot" in st
+
+
+class OpenReference(Reference):
+    """The low level's open-control oracle (sport.toml [modes.low] oracle_class): the camera reference's decisions
+    (Reference.act: a fly every CADENCE game seconds) lowered locally to acro commands by our reference velocity skill
+    (Lowering), one acro command at every decision point of the loop (every_s; in screening every D control steps).
+    With `truth` the truth-perception variant (screening calibration)."""
+
+    every_s = 0.01                                # the client loop's wait after each decision (game seconds): one control
+                                                  # step (each observation's image already waits for the camera latency)
+    PERSIST = True                                # keep-clear only on a drone seen at two decisions in a row
+
+    def __init__(self, spec, seat, seed=0, truth=None, skill=None):
+        super().__init__(spec, seat, seed, truth)
+        self.low = Lowering(spec, skill)
+
+    def act(self, view):
+        st = view["state"]
+        if not flying(st):
+            return None
+        if self.traffic is not None and self.PERSIST and not isinstance(self.traffic, Persistent):
+            self.traffic = Persistent(self.traffic)
+        return self.low.command(st, super().act(view))
+
+
+class Persistent:
+    """Traffic whose keep-clear factor takes effect only when the previous decision also called for one (a drone seen
+    at two decisions in a row): a single-frame false detection close ahead (e.g. a lit part of a gate in the LED hue
+    band) no longer brakes the drone hard for one decision, which a program flying acro over the reaction delay does
+    not ride out as smoothly as the platform's velocity controller does. A real drone in the way is kept clear of one
+    decision (0.1 s) later."""
+
+    def __init__(self, t):
+        self.t, self.prev = t, 1.0
+
+    def see(self, *a, **k):
+        return self.t.see(*a, **k)
+
+    def adjust(self, v, pos, gate=None):
+        v = np.asarray(v, float)
+        f = keep_clear(v, pos, [(p, vo) for p, vo, _ in self.t.tracks])
+        used, self.prev = max(f, self.prev), f
+        return v * used
