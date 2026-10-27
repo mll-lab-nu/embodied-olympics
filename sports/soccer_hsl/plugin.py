@@ -573,23 +573,24 @@ def scene_xml():
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
 # pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 BODY_TITLE = S.BODY.decl["body"]["title"]
+ROW_RULE = "no per-step rate limit on the leg joints' targets (Chi 10-27: no mainstream framework has one; smoothness comes from the action-rate penalties of training; the torque and speed limits of the motor curves and the vendor's safety stops stay); arm joints would keep their vendor controller's limits where a body declares them (Franka / KUKA style): the Booster T1 and T2 publish none for their arms, so none apply"
 SIM_TEXT = ("mujoco 3.3.7 (5 ms physics, 20 ms control steps); six %s robots (bodies/%s revision %s: the vendor's "
             "official model, joint ranges, armature and torque-speed curves; the platform's fixed PD from the armature "
             "every 5 ms behind a 20 ms action latency)" % (BODY_TITLE, S.BODY_NAME, S.BODY.revision))
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
 # pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 JOINT_SPEC_TEXT = {
-    "actions": "the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
+    "actions": ("the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
                "[%d joint targets, rad]} for the next 20 ms control step, {\"type\": \"traj\", \"k0\": K, \"q\": [[%d], "
                "...]} a plan of up to 50 rows from control step K (a new act replaces the rest of the plan; after its "
                "last row the robot keeps that row), {\"type\": \"hold\"} (keep the row in effect). Order and ranges: "
                "joint_level.joints / range_rad (every joint of the robot: head, arms, waist, legs). Each row is limited "
-               "to the ranges (no rate limit: the motors' curves bound the speed), then the platform's PD every 5 ms "
+               "to the ranges (" + ROW_RULE + "), then the platform's PD every 5 ms "
                "with fixed gains (joint_level.pd) behind a 20 ms action latency, then the motors (the vendor's "
                "torque-speed curves and torque limits). There is no skill layer at this level: balance, walking, "
                "turning, kicking and getting up after a fall are yours (HSL 2026: a fallen robot must get up by itself; "
                "robot.fallen_robots). A command for a penalized robot is refused (HTTP 409); a fallen robot takes your "
-               "rows; one act per robot in flight; it takes effect at the next control-step boundary" % (NJ, NJ),
+               "rows; one act per robot in flight; it takes effect at the next control-step boundary") % (NJ, NJ),
     "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, getting_up, "
                    "penalized) and the joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, "
                    "accelerometer, trunk_pos_z, trunk_vel, row, plan_rows_left, held_s, step; in the formats team and "
@@ -790,8 +791,7 @@ class Soccer:
                     "joints": JOINT_ORDER,
                     "range_rad": [[round(float(lo), 4), round(float(hi), 4)] for lo, hi in
                                   zip(m.w._jlo[robots[0]], m.w._jhi[robots[0]])],
-                    "rows": "clipped to range_rad; no rate limit (the motors' torque-speed curves bound the joint "
-                            "speeds; soccer-rc-9)",
+                    "rows": "clipped to range_rad; %s" % ROW_RULE,
                     "pd": {"kp": [round(float(x), 3) for x in S.BODY.kp], "kd": [round(float(x), 4) for x in S.BODY.kd],
                            "law": "tau = kp (target - q) - kd qd every 5 ms; the target is your row of 20 ms ago (the "
                                   "action latency); the gains from each joint's armature J: kp = J (2 pi f)^2, kd = 2 "
