@@ -11,7 +11,9 @@ What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's t
   state    Match.observe of its robot (the seat's observation fields; state latency 0)
   camera   the 4 frames of its two cameras that a seat's observe delivers at that step: the newest taken
            camera_latency_steps before it (the seat's [observation] latency_steps), drawn by the sport's own View in
-           the player's process from the world's snapshots (the same tiles a seat gets, no PNG round trip)
+           the player's process from the world's snapshots (the same tiles a seat gets, no PNG round trip); each
+           snapshot is drawn and its ball detected as soon as it is taken (a pipeline: the decision itself then only
+           fits and infers), but a decision uses only the frames a seat would have by then
   truth    (BOSS only) the ball's true position and velocity at the decision step
 Its commands take effect D + L control steps after the decision (the seat's reaction delay; the joint layer plans
 nothing): each carries decided_step and info_steps, the Host holds and measures them like a seat's acts.
@@ -63,26 +65,38 @@ class Brain:
         if self.ball == "camera":
             import plugin
             self.view = plugin.View(self.side)
-        self.calls, self.render_s, self.decide_s = 0, 0.0, 0.0
+        self.calls, self.frames, self.render_s, self.decide_s = 0, 0, 0.0, 0.0
+        self.det: dict = {}
+
+    def frame(self, f: dict):
+        """A camera snapshot as it is taken: its tiles drawn and the ball detected now; the detections are used only
+        by decisions camera_latency_steps or more later (the frames a seat's observe delivers then)."""
+        t0 = time.perf_counter()
+        tiles = [self.view.tile(ci, f["qpos"], f["ball"], f["text"]) for ci in range(len(self.view.cams))]
+        self.det[int(f["k"])] = self.player.tracker.detect_frame(tiles)
+        if len(self.det) > 64:
+            for k in sorted(self.det)[:-48]:
+                del self.det[k]
+        self.frames += 1
+        self.render_s += time.perf_counter() - t0
+        return None
 
     def decide(self, job: dict) -> list:
         t0 = time.perf_counter()
-        frames = None
-        if self.view is not None:
-            frames = [(f["k"], [self.view.tile(ci, f["qpos"], f["ball"], f["text"]) for ci in range(len(self.view.cams))])
-                      for f in job["frames"]]
-        t1 = time.perf_counter()
-        out = self.player.decide(job["k"], job["state"], frames=frames, truth=job.get("truth"),
-                                 truth_parked=bool(job.get("parked")))
+        dets = [(kf, self.det[kf]) for kf in job.get("frame_steps") or () if kf in self.det]
+        out = self.player.decide(job["k"], job["state"], truth=job.get("truth"), truth_parked=bool(job.get("parked")),
+                                 detections=dets)
         self.calls += 1
-        self.render_s += t1 - t0
-        self.decide_s += time.perf_counter() - t1
+        self.decide_s += time.perf_counter() - t0
         return out
 
+    def call(self, op, job=None):
+        return self.decide(job) if op == "decide" else self.frame(job) if op == "frame" else self.report()
+
     def report(self) -> dict:
-        n = max(self.calls, 1)
-        return {"decisions": self.calls, "render_ms_mean": round(1e3 * self.render_s / n, 2),
-                "decide_ms_mean": round(1e3 * self.decide_s / n, 2), "player": dict(self.player.stats)}
+        return {"decisions": self.calls, "frames": self.frames,
+                "frame_ms_mean": round(1e3 * self.render_s / max(self.frames, 1), 2),
+                "decide_ms_mean": round(1e3 * self.decide_s / max(self.calls, 1), 2), "player": dict(self.player.stats)}
 
 
 def _send(f, obj):
@@ -132,7 +146,7 @@ class _InThread:
         self.brain = Brain(init)
 
     def call(self, op, job=None):
-        return self.brain.decide(job) if op == "decide" else self.brain.report()
+        return self.brain.call(op, job)
 
     def close(self):
         pass
@@ -155,7 +169,7 @@ def _brain_main():
         except EOFError:
             return
         try:
-            _send(out, (True, brain.decide(job) if op == "decide" else brain.report()))
+            _send(out, (True, brain.call(op, job)))
         except Exception as exc:  # noqa: BLE001
             import traceback
             _send(out, (False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1500:]}"))
@@ -209,46 +223,50 @@ class PlatformSide:
     def after_step(self):
         g = self.g
         k = int(g.k)
-        if g.done or k % EVERY or not self.planning:     # a replay never plans (the Host never asked: due())
+        if g.done or not self.planning:              # a replay never plans (the Host never asked: due())
             return
-        if self.realtime and self.jobs and self.jobs[-1]["fut"] is not None and not self.jobs[-1]["fut"].done():
+        decide = k % EVERY == 0
+        if decide and self.realtime and self.jobs and self.jobs[-1]["fut"] is not None \
+                and not self.jobs[-1]["fut"].done():
             self.timing["skipped"] += 1                  # real time: the previous decision is still computing
-            return
-        st = self.m.observe(self.side)
-        st["step"] = k
-        job = {"k": k, "state": st}
-        info = {"state": k}
-        if self.cfg["ball"] == "camera":
-            import plugin
-            hist = [h for h in g.hist if h["k"] <= k - self.cam_latency]
-            frames = []
-            if hist:
+            decide = False
+        if decide:
+            st = self.m.observe(self.side)
+            st["step"] = k
+            job = {"k": k, "state": st}
+            info = {"state": k}
+            if self.cfg["ball"] == "camera":
                 import referee as RF
-                sel = [hist[max(0, len(hist) - 1 - b)] for b in reversed(RF.VIEW_BACK)]
-                info["camera"] = int(sel[-1]["k"])
-                for h in sel:
-                    if h["k"] in self.sent:
-                        continue
-                    self.sent.add(int(h["k"]))
-                    frames.append({"k": int(h["k"]), "qpos": np.asarray(h["qpos"], float).copy(),
-                                   "ball": tuple(float(x) for x in h["ball"]),
-                                   "text": f"k={h['k']} t={(h['k'] - h['played_k']) * plugin.DT:.2f}s"})
-                if len(self.sent) > 64:
-                    self.sent = {x for x in self.sent if x > k - 64}
-            job["frames"] = frames
-        else:
-            import g1world as GW
-            info["truth"] = k
-            if g.W.b_mode == "parked":
-                job["parked"] = True
+                hist = [h for h in g.hist if h["k"] <= k - self.cam_latency]
+                if hist:                                 # the 4 frames a seat's observe delivers at k
+                    sel = [hist[max(0, len(hist) - 1 - b)] for b in reversed(RF.VIEW_BACK)]
+                    info["camera"] = int(sel[-1]["k"])
+                    job["frame_steps"] = [int(h["k"]) for h in sel]
             else:
-                p, v, _w = g.W.ball()
-                job["truth"] = (GW.own(self.side, p), GW.own(self.side, v))
-        self.n_jobs += 1
-        rec = {"id": self.n_jobs, "k": k, "k_eff": k + self.lead, "info": info, "job": job, "fut": None}
-        self.jobs.append(rec)
-        if self.planning:
+                import g1world as GW
+                info["truth"] = k
+                if g.W.b_mode == "parked":
+                    job["parked"] = True
+                else:
+                    p, v, _w = g.W.ball()
+                    job["truth"] = (GW.own(self.side, p), GW.own(self.side, v))
+            self.n_jobs += 1
+            rec = {"id": self.n_jobs, "k": k, "k_eff": k + self.lead, "info": info, "job": job, "fut": None}
+            self.jobs.append(rec)
             self._submit(rec)
+        if self.cfg["ball"] == "camera":                 # every camera snapshot, drawn and detected as it is taken
+            import plugin
+            for h in g.hist:                             # (after this step's decision: it never waits for them)
+                if int(h["k"]) in self.sent:
+                    continue
+                self.sent.add(int(h["k"]))
+                f = {"k": int(h["k"]), "qpos": np.asarray(h["qpos"], float).copy(),
+                     "ball": tuple(float(x) for x in h["ball"]),
+                     "text": f"k={h['k']} t={(h['k'] - h['played_k']) * plugin.DT:.2f}s"}
+                self._start()
+                self.ex.submit(lambda f=f: self.impl.call("frame", f))
+            if len(self.sent) > 64:
+                self.sent = {x for x in self.sent if x > k - 64}
 
     def _submit(self, rec):
         self._start()
@@ -258,9 +276,6 @@ class PlatformSide:
     def due(self, k, wait):
         self.planning = True
         self.realtime = not wait
-        for j in self.jobs:
-            if j["fut"] is None:
-                self._submit(j)
         out = []
         while self.jobs and self.jobs[0]["k_eff"] <= k:
             j = self.jobs[0]
