@@ -144,7 +144,7 @@ def run(la, lb, seed, first, lv_a=None, lv_b=None, maxk=60000, external_b=False)
                 wall=round(time.time() - t0, 1), points=pts, balls=balls, shots=shots,
                 falls={s: g.W.robots[s].falls for s in "AB"}, reflexes={s: g.W.robots[s].n_reflex for s in "AB"},
                 selfcol={s: g.W.robots[s].selfcol_events for s in "AB"},
-                decide_ms={s: getattr(o, "decide_ms", []) for s, o in (("A", A), ("B", opp))})
+                decide_ms={s: o.timing["plan_ms"] for s, o in (("A", A), ("B", opp))})
 
 
 def summary(files):
