@@ -29,12 +29,12 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## Rules
 - After exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns.
-- You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed).
-- The receiver's 13th good return in a rally wins it the point (expedite rule).
-- At 40 points played (lets included) the player ahead wins, at a level score the player who won the last point.
+- You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed); and the receiver's 13th good return in a rally wins it the point (expedite rule)
 - The players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 4:4 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s.
 - Toss within 5 s of the serve opening, else a failed service (the third loses the match).
 - Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally.
+- Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone).
+- Winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 40 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)
 - Full rules and every deviation from the ITTF Laws of Table Tennis (ITTF Statutes 2025, chapter 2): `game rules`.
 
 ## Not allowed

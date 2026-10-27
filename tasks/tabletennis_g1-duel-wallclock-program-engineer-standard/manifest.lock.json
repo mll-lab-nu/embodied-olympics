@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:375aa0ee39c334deccb0820333ea9a5e50dc9f4bf88ab143a06a21a797f10004",
+   "digest": "sha256:f16bbdebf077f4a723ad18a2237bc2749fced409ab8241bd779a125d46365492",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-3+core-0.4"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:f442a521493ffa5281b360f302cad63506b80df224373cbdb759005161cb2347",
+   "digest": "sha256:612bacce187b555268b440e9d107e23aecbf974379f6db87cccb5df29a6f7dbb",
    "in": "seat_runtime",
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e932335da2d671ea569b0d304b8dec0ab61238baa8f46fc783cc69b833901cc7",
+   "digest": "sha256:7686b6c5f564bf5a346c950b8e089c21bf8c1de2cf96ac792808a459ea47b840",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-3+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:99a49db7295aea2adbc453ca26e6d9eee67840ba3ffd927ad4a60479255de2ca",
+   "digest": "sha256:d619923416aa9cb3298bca7173036583ffc3c77f99abc5c9573c84fbb6d6da05",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:e2c63edbce9d74a243dafe1408269fae43e9054d752ced3d5635b08be45573ba",
+   "digest": "sha256:116bd89e27c9d314183551a417db930a6425e127c37886ff2379ba8d8f085b10",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-3+core-0.4"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fa9fc48e8ec95d0b3083ee004b2e1e25a90418b60069ef389880b14a60fc0671",
+  "digest": "sha256:8050ad3daab4a953fea54d4d540fee6d37d8093cd5f7df8ba2479d079429940d",
   "path": "instruction.md"
  },
  "private": {},
@@ -108,7 +108,7 @@
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
    "source": "sha256:d355026b13144b521f2fa4ee0cf4ae08c41d5947d2f5bb9b84d11d81e8ec7630",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-3+core-0.4"
