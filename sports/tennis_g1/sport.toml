@@ -281,6 +281,24 @@ camera_seeds = 8
 [golden]
 episodes = "golden"
 
+[devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
+opponents = ["none", "self"]          # none: the other robot stands (the walker holds it at its spot); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none"], duel = ["none", "self"] }
+max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
+formats = ["match", "duel"]
+levels = ["low"]
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never serves (its serves run into undue delay: it loses the game after three); the game follows the duel's rules (/new first: you | opponent); self (format duel): both robots yours."
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice (as tabletennis / soccer_ssl): the import boundary holds ([package] below)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim/g1world.py", "sim/referee.py"]
+public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
+private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "sim/trained.py", "trained",
+                    "lowlevel/baseline", "lowlevel/boundary"]   # the platform side (the placeholder now, the trained levels next), the reference player and library, the grader
+lazy_private = ["plugin.py:platform_side", "plugin.py:builtin_players"]   # format match's platform side (never built in practice: practice_config); Sport.players()
+
 # Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the platform's G1 decides on the state of step k and its
 # commands take effect at k + D + L (sim/platform_side.py: decided_step, info_steps), as a seat's act does; it reads
 # its own robot as a seat does (state latency 0). Every remaining difference in its favour is declared here
