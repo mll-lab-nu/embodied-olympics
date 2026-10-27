@@ -1,0 +1,999 @@
+{
+ "what": "the practice NPC (npc/partner.py, [devworld.npc]) against the official levels: screen/npc_strength.py (an official format-match world at level L, the trained player on robot B in its process; the NPC on seat A through core/npc.py Local with a practice NPC's view: the observation state + the PNG of the frames 6 steps old; its acts through the joint layer, one in flight, effect D later, every 5 steps); 4 whole games per level (seeds 110-113, 120-123, 130-133), 2026-10-27, tennis_g1-3 + the NPC of commit 2ff4ac458",
+ "games": [
+  {
+   "level": 1,
+   "seed": 110,
+   "score": {
+    "A": 1,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 392,
+   "npc_refused": 0,
+   "k": 3546,
+   "wall_s": 128.4
+  },
+  {
+   "level": 1,
+   "seed": 111,
+   "score": {
+    "A": 2,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 444,
+   "npc_refused": 0,
+   "k": 3821,
+   "wall_s": 141.9
+  },
+  {
+   "level": 1,
+   "seed": 112,
+   "score": {
+    "A": 1,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 387,
+   "npc_refused": 0,
+   "k": 3546,
+   "wall_s": 125.4
+  },
+  {
+   "level": 1,
+   "seed": 113,
+   "score": {
+    "A": 2,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 439,
+   "npc_refused": 0,
+   "k": 3815,
+   "wall_s": 125.1
+  },
+  {
+   "level": 2,
+   "seed": 120,
+   "score": {
+    "A": 0,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    }
+   ],
+   "npc_acts": 329,
+   "npc_refused": 0,
+   "k": 3102,
+   "wall_s": 108.5
+  },
+  {
+   "level": 2,
+   "seed": 121,
+   "score": {
+    "A": 0,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    }
+   ],
+   "npc_acts": 337,
+   "npc_refused": 0,
+   "k": 3137,
+   "wall_s": 114.9
+  },
+  {
+   "level": 2,
+   "seed": 122,
+   "score": {
+    "A": 0,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    }
+   ],
+   "npc_acts": 328,
+   "npc_refused": 0,
+   "k": 3104,
+   "wall_s": 111.9
+  },
+  {
+   "level": 2,
+   "seed": 123,
+   "score": {
+    "A": 0,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    }
+   ],
+   "npc_acts": 328,
+   "npc_refused": 0,
+   "k": 3109,
+   "wall_s": 108.8
+  },
+  {
+   "level": 3,
+   "seed": 130,
+   "score": {
+    "A": 1,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 387,
+   "npc_refused": 0,
+   "k": 3441,
+   "wall_s": 121.7
+  },
+  {
+   "level": 3,
+   "seed": 131,
+   "score": {
+    "A": 2,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 469,
+   "npc_refused": 0,
+   "k": 3817,
+   "wall_s": 144.7
+  },
+  {
+   "level": 3,
+   "seed": 132,
+   "score": {
+    "A": 2,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 464,
+   "npc_refused": 0,
+   "k": 3820,
+   "wall_s": 140.7
+  },
+  {
+   "level": 3,
+   "seed": 133,
+   "score": {
+    "A": 2,
+    "B": 5
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "npc_serves": [],
+     "return_in": false,
+     "npc_hits": 0
+    }
+   ],
+   "npc_acts": 440,
+   "npc_refused": 0,
+   "k": 3823,
+   "wall_s": 128.6
+  }
+ ]
+}
