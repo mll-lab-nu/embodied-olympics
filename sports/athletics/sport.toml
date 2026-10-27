@@ -87,6 +87,11 @@ first = ["A", "B"]                    # FIRST_PLAYER's robot runs in lane 4 in r
 seats = ["A", "B"]
 first = ["A", "B"]
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high = Agent as Athlete: run on the platform's running policy, plus the
                                       # player's own joint plans taking groups over (100 m only: the platform's run
@@ -263,31 +268,37 @@ episodes = "golden"
 # hurdles) exceed the tasks' 4 h cap (ci_checks), so the single formats get 14400 s: a player that would spend every
 # race at the time limit must finish races sooner or withdraw the rest (act {type: withdraw}) within its time
 [[tasks]]
+track = "athlete"
 id = "athletics-100m-wallclock-program-standard"
 format = "100m"
 action_level = "high"
 agent_timeout_s = 14400
 [[tasks]]
+track = "athlete"
 id = "athletics-100m-duel-wallclock-program-standard"
 format = "100m-duel"
 action_level = "high"
 agent_timeout_s = 10200
 [[tasks]]
+track = "engineer"
 id = "athletics-100m-wallclock-program-lowlevel-standard"
 format = "100m"
 action_level = "low"
 agent_timeout_s = 14400
 [[tasks]]
+track = "engineer"
 id = "athletics-110mh-wallclock-program-lowlevel-standard"
 format = "110mh"
 action_level = "low"
 agent_timeout_s = 14400
 [[tasks]]
+track = "engineer"
 id = "athletics-100m-duel-wallclock-program-lowlevel-standard"
 format = "100m-duel"
 action_level = "low"
 agent_timeout_s = 10200
 [[tasks]]
+track = "engineer"
 id = "athletics-110mh-duel-wallclock-program-lowlevel-standard"
 format = "110mh-duel"
 action_level = "low"
