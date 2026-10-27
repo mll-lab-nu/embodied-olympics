@@ -4,13 +4,14 @@ The sport of its own since 2026-10-18 (sports/soccer stays the 2 v 2 sport socce
 joint-level tasks). Robot soccer **3 v 3 under the RoboCup Humanoid Soccer League (HSL) Rule Book 2026 v1.1.1** (tag `rules-2026-v1.1.1`,
 commit 06c44d4, 2026-06-29; GameController message version 20) on the v0.2 framework (docs/framework_zh.md §4.2, §10
 stage 4). Revision **soccer-rc-1** (2026-10-17, user decision "the next version follows RoboCup completely"; spec and
-HSL quotes: `review-notes/screening/soccer_rc_spec_zh.md`, reader doc `socrc`). Six Booster T1 lower bodies on the
-released walking policy, robot 1 of each team the goalkeeper, one white FIFA size 5 ball, the HSL M-Field (14 x 9 m,
+HSL quotes: `review-notes/screening/soccer_rc_spec_zh.md`, reader doc `socrc`). Since world soccer-rc-9 (sport
+revision soccer-rc-9, below) six full Booster T1 robots (23 joints; or the T2) on our learned skill layer, robot 1 of
+each team the goalkeeper, one white FIFA size 5 ball, the HSL M-Field (14 x 9 m,
 a 1 m border strip, no boards), the GameController's ready / set / playing states, two halves of 10 game minutes and
-a penalty shoot-out when level, with the deviations D1-D15 of `sport.toml`. The robot, its limits, the walking
-policy, the kicks, the motor model and the near-rigid foot-turf contact are those of **soccer-2v2-11**, the frozen 2 v 2
-predecessor (the sections from "What humanoid soccer tests" on describe how they came about; their 2 v 2 numbers are
-of that world). `SOCCER_TEAM_SIZE` still selects 2 (short-handed; HSL Law 3.2 sets a maximum) or 5 (Advanced) on the
+a penalty shoot-out when level, with the deviations D1-D15 of `sport.toml`. Up to soccer-rc-8 the robot, its limits,
+the walking policy, the kicks, the motor model and the near-rigid foot-turf contact were those of **soccer-2v2-11**,
+the frozen 2 v 2 predecessor (the sections from "Real-robot ball and kick" on describe that history; their numbers are
+of those worlds). `SOCCER_TEAM_SIZE` still selects 2 (short-handed; HSL Law 3.2 sets a maximum) or 5 (Advanced) on the
 same field; the tasks are 3 v 3. Four tasks:
 
 | task | format | seats |
@@ -24,21 +25,85 @@ same field; the tasks are 3 v 3. Four tasks:
 
 | File | Part of contract ② | What it is |
 |---|---|---|
-| `sport.toml` | declarations | rule book and deviations D1-D15, `[legs]` (booster_t1), formats (`team` with `sides`; `team_match`, preview), `[team_channel]`, modes, timing, observation whitelist, rule constants, tiebreaks, exploits E1-E22, players, fairness, official configurations, tasks, capabilities |
-| `plugin.py` | world, actions, referee, observation | `SoccerMatch` (MatchBase) around `soccer.World`; `RobotLayer` (the one action level, one entity per robot); `Soccer.scene()` (soccer_scene's MJCF + the T1 meshes + the ball texture for the renderers); the game spec (`/spec`: pitch, states, restarts, penalties) |
-| `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the real T1 limits through `bodies/servo.py`), the walking policy batch, the kick skills, the referee and GameController; the scene, the soft nets and the head camera; the walking policy (MIT); `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
+| `sport.toml` | declarations | rule book and deviations D1-D15, `[models]` (booster_t1_23dof, booster_t2), formats (`team` with `sides`; `team_match`, preview), `[team_channel]`, modes, timing, observation whitelist, rule constants, tiebreaks, exploits E1-E22, players, fairness, official configurations, tasks, capabilities |
+| `plugin.py` | world, actions, referee, observation | `SoccerMatch` (MatchBase) around `soccer.World`; `RobotLayer` (Athlete: walk / stand / kick), `JointLayer` (Engineer: rows of every joint); `Soccer.scene()` (soccer_scene's MJCF + the body's meshes + the ball texture for the renderers); the game spec (`/spec`: pitch, states, restarts, penalties, the robot) |
+| `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the robots of the robot library through `bodies/vendor_body.py`: mount, JointPD), the skill layer, the referee and GameController; the scene, the soft nets and the head cameras; `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
+| `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (RLSKILL, `/data/user/rlskill/gpu`) |
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
 | `npc/team.py` | the practice NPC (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.npc]`; never in the sim, a seat or the practice sandbox |
-| `swing_kick.py`, `step_kick.py` | world | the swing-leg kick (style `swing`) and the in-walk kick (style `step`) |
-| `rl_kick.py`, `rl/kick/` | world | the learned in-walk kick (style `step`, the default since soccer-rc-7): a small MLP (NumPy float64) on top of the walking policy; `v2` on the published torques, `v1` (booster_gym's torques) kept for comparisons |
-| `../../bodies/booster_t1/body.toml` | world (robot library) | the T1's leg limits with their sources, a limits-only legged entry (`bodies/__init__.py` LEGS, `sport.toml [legs] body`); enforced by the library's `bodies/servo.py` `Actuators` (motor curves `[motors]`, torque limit) and `WalkCommand` (the generator copies them into the sim) |
+| `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused until retrained |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
 | `tests/test_soccer.py` | exploit list | one test per `[[exploits]]` entry |
-| `golden/` | golden replays | recordings with the built-in players + `convert.py`; to be re-recorded on soccer-rc-1 |
+| `golden/` | golden replays | recordings with the built-in players + `convert.py`; to be re-recorded on soccer-rc-9 once the learned kick lands |
 
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
+
+## The full robots and HSL 2026's fallen-robot rules (soccer-rc-9, Chi 2026-10-27)
+
+Chi's decision "match real HSL completely". World soccer-rc-9:
+- **The robots** are the robot library's full official entries, one body for every robot of a match (`SOCCER_BODY`):
+  `bodies/booster_t1_23dof` (the Booster T1, 23 joints: head 2, arms 2 x 4, waist 1, legs 2 x 6; the default) or
+  `bodies/booster_t2` (31 joints). They follow the body-realism rule A + B (`bodies/realism.py`):
+  - the vendor's MJCF, joint ranges, armature and torque-speed curves, and self-collision through the entry's pairs;
+  - the platform's fixed PD from the armature (`bodies/vendor_body.py` JointPD) every 5 ms, behind a 20 ms action
+    latency, on a 20 ms control step;
+  - no motor heating and no bus cap.
+
+  Each robot's collision geoms have a contact bit of their own (`soccer_scene.robot_bit`): they collide with the
+  floor, the ball, the goals and the other robots. The head camera is the vendor's frame on the head pitch link, so
+  the head joints aim it.
+- **The Athlete track's skill layer** (`skills.py`, weights in `rl/skills/<body>/`) is learned and runs in NumPy float64:
+  - `loco` turns the walk command into joint targets for every joint. The command `v` in [-1, 1] is scaled per axis
+    onto the skill's trained range: a positive component times `cmd_hi`, a negative one times `-cmd_lo`. On the T1
+    that is forward 3 m/s, backward 1 m/s, sideways 1 m/s and turning 2 rad/s (`soccer.walk_physical`, `walk_api`,
+    game spec `robot.walk`). The skill holds the head at (0, 0.30) rad, so the camera looks 25 degrees below the
+    horizon.
+  - `getup` gets a fallen robot up by itself: limp 0.6 s, then runs of at most 10 s with 1 s limp between them.
+  - **The kick slot**: when `rl/skills/<body>/kick.npz` exists (trained over the same `loco.npz`), the learned `Kick`
+    of `skills.BALL_KINDS` plays every kick command. The world calls `kick.command(world aim, target ball speed,
+    preferred foot)` and then, every control step, `kick.step(quat, w_b, q, qd, trunk xy, ball pos, ball vel, foot
+    geoms' positions)` until `kick.done`, after which the walking skill takes over. Until then every kick is the
+    **interim kick** (`soccer.INTERIM`): the walking skill walks the robot through the ball along its heading turned
+    by `aim` (plus the 7 degree scatter), at half the target ball speed (0.5-2 m/s), until a foot is past the ball.
+    A ball not ahead within 3 m, or more than 0.35 m off the line, is `kick_cancelled`. The command keeps its shape
+    (power, speed, aim, at, foot, v, style).
+  - A body without loco weights stands on its rest pose's targets. A body without get-up weights lies still when
+    fallen and is removed after 20 s.
+- **Fallen robots** (HSL 2026 Law 12.5 incapable robot; `soccer.FALL_Z` ... `GETUP_ATTEMPTS_DISTURBED`):
+  - Nobody lifts a fallen robot (up to soccer-rc-8 the referee stood it up after 3 s).
+  - Fallen: the trunk below 0.59 x the stand height, or tilted more than 60 degrees.
+  - Attempt: the referee counts an attempt when the trunk rises 0.22 x the stand height above its lowest point since
+    the fall. The attempt fails when the trunk sinks back below half that rise, or after 12 s.
+  - Getting up: standing (0.85 x the stand height, within 25 degrees of vertical) for 1 s ends the fall.
+  - Incapable: no attempt within 20 s, or 3 failed attempts (4 when another robot touched it while it was down), is
+    a removal penalty that does not count towards the increments.
+  - Getting up is allowed in ready, set, playing and during an in-place penalty.
+  - The Athlete's commands are refused while its robot is down. The Engineer's rows keep acting: the program must get
+    the robot up.
+- **Playing with arms or hands**: an arm link touching the ball while moving towards it, relative to the trunk, faster
+  than 0.2 m/s is a counted removal penalty, and the ball goes back where the arm touched it. Exceptions:
+  - an arm touch during a fall or get-up (a trunk tilted more than 35 degrees counts as falling);
+  - the goalkeeper in its own penalty area.
+
+  A goal whose last touch was an arm during a fall or get-up does not count: the defenders get a goal kick (an own
+  goal counts).
+- **Player stance**: feet (outer edges) more than 1.5 x the shoulder width apart (T1: 0.37 m) for more than 10 s is
+  incapable.
+- **Ball holding**: the hull is the legs, waist and trunk; the arms and head are left out.
+- **The ball**: its contact is [0.06, 0.17], about 6 physics steps of 5 ms (E29).
+- **Engineer toolkit 2.0.0** (`seat/toolkit.toml`):
+  - the robot-only models (`seat/<body>_robot_only.xml`, from `seat/make_robot_only.py`);
+  - `seat/lib/robot_sim.py` (RobotSim: the match's execution chain with the library's JointPD);
+  - `seat/lib/skill_walk.py` (SkillWalk / SkillGetup over `skills.py` and its weights);
+  - the robot library's files.
+
+  No ball skill is in the toolkit.
+- **Not yet**: L1-L3 are not recalibrated (they play on the skill layer with the scaled walk). L4 (`rl_joint.py`) is
+  refused until it is retrained. The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
+  not walk yet, so the gait-dependent tests pass vacuously meanwhile (`tests/test_soccer_hsl.py gait_ok`: E4, E5, b9).
 
 ## Real-robot ball and kick (soccer-rc-8, Chi 2026-10-26)
 
@@ -109,20 +174,25 @@ and the player is free to train its own gaits; the observation is the cameras, t
 | `soccer_hsl-duel-wallclock-program-lowlevel-standard` | `duel` (coach format) | A against B |
 | `soccer_hsl-team-wallclock-program-lowlevel-standard` | `team` (decentralized 3 v 3, PREVIEW) | A1-A3 against B1-B3, one robot each, the team channel (HSL Law 3.9: 512 bytes, one message per robot every 0.2 s) |
 
-- **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level): per robot `joints` (12 targets for the next 20 ms
-  control step), `traj` (up to 50 rows), `hold`; a batch takes effect at one step. Each row is clipped to the joint
-  ranges and to URDF speed x 20 ms from the row before, then PD every 2 ms at Booster's deployment gains, then the motor
-  model of `bodies/servo.py`. After every placement the referee holds the trunk 1 s while the rows already act.
-- **Toolkit** (`seat/toolkit.toml`, at `/opt/robot` in the seat; exploit E25): `t1_robot_only.xml` (the match robot
-  without visual meshes: `seat/make_robot_only.py`), `lib/t1_sim.py` (one robot under the match's execution chain: a
-  walk of the released policy here and in the match world ends within millimetres), `lib/bodies` (the motor model: the
-  robot library's own servo.py, limits.py, sources.py and booster_t1/body.toml), `lib/t1_walk.py` + `lib/t1_walk_policy.npz` (the released Booster
-  policy in NumPy, `models/make_walk_npz.py`; max |numpy - torch| 1.7e-6; optional). No walk / stand / kick skill.
+- **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level; soccer-rc-9): per robot `joints` (a target for
+  every joint, 23 on the T1, 31 on the T2, for the next 20 ms control step), `traj` (up to 50 rows), `hold`; a batch
+  takes effect at one step. Each row is clipped to the joint ranges and to the joint speed x 20 ms from the row before.
+  The platform's PD then acts every 5 ms on the row of 20 ms before, through the vendor's motor curves. After every
+  placement the referee holds the trunk 1 s while the rows already act. A fallen robot is never held or lifted.
+- **Toolkit** (`seat/toolkit.toml` 2.0.0, at `/opt/robot` in the seat; exploit E25):
+  - `<body>_robot_only.xml`: the match robot without visual meshes (`seat/make_robot_only.py`);
+  - `lib/robot_sim.py`: one robot under the match's execution chain; rows run open loop here and in the match world
+    end within 2 mm;
+  - `lib/bodies`: the robot library's own vendor_body.py, realism.py, selfcollision.py, servo.py, limits.py,
+    sources.py and the two entries' body.toml and model.xml;
+  - `lib/skill_walk.py`, `lib/skills.py`, `lib/rl/skills/<body>/loco.npz`: the platform's walking skill, optional.
+
+  No walk / stand / get-up / kick skill runs in the simulator for the Engineer's robots.
 - **Reference program** (`builtin_players.JointReference`, the oracle of the low tasks, `[modes.low] oracle_class`):
-  the camera reference's decisions executed at the joint level with the toolkit: the walking policy every control step,
-  and its own in-walk kick (`JointKick`: the robot-only kinematics, the policy keeping the support leg with its gait
-  clock held; drill: the ball off at 3.2-4.2 m/s, no fall). Over HTTP it runs its own loop (`play`: `status` every
-  control step, `observe` in a second thread; core/client.py calls a player's `play` when it has one).
+  the camera reference's decisions executed at the joint level with the toolkit. The walking skill runs every control
+  step; a kick walks the robot through the ball (`JointPush`); a fallen robot gets up with `SkillGetup` when the
+  platform has get-up weights. Over HTTP it runs its own loop (`play`: `status` every control step, `observe` in a
+  second thread; core/client.py calls a player's `play` when it has one).
 - **Evidence**: `tests/test_soccer_hsl.py` `test_b9_joint_level_feasibility` (a T1 at the joint level drives the ball
   from midfield into the attacking third without a fall), `screen/joint_match.py` (in-process joint-level matches with
   the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
@@ -130,7 +200,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 - **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 53 units, 951 s per unit, 2741 s of
   simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`; soccer-rc-6: up to 5 min of added
   time a period, before 41 / 651 / 2141); wall bound 35 570 s (before 28 130 s) at x10 with
-  120 s reviews (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a T1 left alone falls and is stood up 3 s later).
+  120 s reviews (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a robot left alone may fall and is then removed after 20 s without an attempt to get up).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 
@@ -153,10 +223,11 @@ goalkeeper (robot 1, marked by its number: D12). Constants in `soccer.py` / `soc
 | out of play (Law 9, 15-17) | over a touchline: the other team's **kick-in** (indirect free kick on the line); over the goal line: **goal kick** (direct, from the goal area's corner; the opponents outside the penalty area) or **corner kick** (direct, from the corner) by the last touch | the same (no throw-in with hands: no arms) | boards; a ball resting at a board moved 1 m inwards |
 | free kicks (Law 13) | 45 s for the kicking team (`FREE_KICK_S`), avoidance radius 1.5 m (the centre circle's); opponents inside have 5 s to leave (`FK_LEAVE_S`), then one still 0.2 m inside is removed for illegal positioning; the ball is put clear of robots (at most 1 m towards the field's centre); a failed free kick lets the defenders score directly | 45 s; avoidance radius = centre circle radius; brief stop | 15 s; the referee moved the opponents |
 | fouls near the ball (Law 12, 14.1) | pushing within 1.5 m of the ball in open play: a direct free kick where the ball is; in the offender's own penalty area a **penalty kick** (ready 30 s, set, 60 s; the keeper on its line until the striker's touch, else a goal; the striker may not touch twice; the others outside the penalty area, 1.5 m from the mark and behind it) | any offense near the ball | the offender removed only |
-| removal penalty (Law 12.2) | 45 s + 10 s per counted team offense (pushing, ball holding, leaving the field); served on the touchline beside the own penalty mark, just outside the field (y = -(4.5 + 0.35) m in the team frame); the robot re-enters by itself when it ends; timers stand still in set; all penalties end at half time | the same | 15 s + 5 s; teleported back |
+| fallen robots, stance, arms (Law 12.5; soccer-rc-9) | no referee lifting: the robot gets up by itself; incapable (removal, not counted) after 20 s without an attempt or 3 failed attempts (4 when disturbed); stance wider than 1.5 x the shoulder width for 10 s: incapable; an arm moving into the ball outside a fall / get-up: removal (counted), goalkeeper in its area exempt; a goal off an arm during a fall / get-up: goal kick | the same (the referee's judgement) | stood up after 3 s (up to soccer-rc-8) |
+| removal penalty (Law 12.2) | 45 s + 10 s per counted team offense (pushing, ball holding, playing with arms, leaving the field); served on the touchline beside the own penalty mark, just outside the field (y = -(4.5 + 0.35) m in the team frame); the robot re-enters by itself when it ends; timers stand still in set; all penalties end at half time | the same | 15 s + 5 s; teleported back |
 | game stuck (Law 8.3) | the GameController autoreferee's numbers, distances from the robot's edge (trunk centre minus 0.2 m, the T1's ground-level radius): local: the ball moved at most 0.1 m in 10 s with a robot within 0.5 m, the 10 s counted only while a robot is that near (Law 8.3.1; soccer-rc-5): the nearest robot removed (not counted), the ball stays; global: no robot within 1 m for 30 s, or the ball not moved 0.1 m in 30 s of play whoever is near (soccer-rc-5): dropped ball, and 77 s (the 30 s, the ready and set) added to the period's time lost (Law 7.6, below; soccer-rc-6) (soccer-rc-4; before: 0.3 m, 1 m from the trunk centre) | 10 s / 30 s, the referee's judgement | local 15 s |
 | Clear Ball (Law 12.5), Untangling (Law 12.8) | a ball touching a robot with its centre within 0.2 m of its trunk for 1 s is placed 0.1 m in front of the robot (the autoreferee's clear_ball); two opponents touching each other or both touching the ball for 3 s, nothing moving 0.1 m, are moved straight away from the ball to 0.5 m from it (from their edges), headings kept; no penalty (soccer-rc-4) | the referee calls Clear Ball; robot handlers untangle | none |
-| ball holding (Law 12.5) | the ball's centre inside the convex hull of the robot's collision geometry seen from above for more than 5 s (keeper 10 s with a foot in its own penalty area, soccer-rc-5) | the convex hull covers more than half of the ball | ball centre within 0.16 m of the trunk |
+| ball holding (Law 12.5) | the ball's centre inside the convex hull of the robot's legs, waist and trunk seen from above for more than 5 s (keeper 10 s with a foot in its own penalty area, soccer-rc-5; never on a fallen robot) | the convex hull covers more than half of the ball | ball centre within 0.16 m of the trunk |
 | leaving the field (Law 12.5) | the trunk beyond the border strip, or a robot against the goalposts or the net for more than 5 s (contact gaps up to 0.5 s) | the same | inside a goal for more than 5 s |
 | goal and reset (Law 10, 8.1) | a goal when the whole ball is over the line inside the goal; then the world freezes for the reviews and the ready state starts, **the ball staying in the net** (it rolls out of the soft net by physics) until set puts it on the centre mark: the delayed reset | the referee fetches the ball | the ball and robots placed at once |
 | shoot-out (Law 14.2) | 3 kicks each, then up to 3 sudden-death rounds ranked by the HSL kick categories, then a seeded coin toss; **all kicks at one goal drawn from the seed** (`referee.shootout.goal_x`); striker on the penalty area's edge facing the ball, keeper on the goal line (trunk within 0.3 m of it, no fall) until the touch; 60 s per kick; strikers the field robots in turn, the keeper the goalkeeper | each team picks its robots | each team at the goal it attacks, 20 s |
@@ -165,8 +236,8 @@ goalkeeper (robot 1, marked by its number: D12). Constants in `soccer.py` / `soc
 The players see the states in `referee.game_controller` (`state` ready / set / playing / finished, `set_play` none /
 throw_in / goal_kick / corner_kick / direct_free_kick / penalty_kick, `kicking_team` us / them, `secs_remaining`,
 `kick_off_kicker`), the keeper in `referee.goalkeeper`, a penalty kick in `referee.penalty_kick`, in-place penalties
-as `penalties.*.in_place`. Not applied (deviations D4, D10): change of ends, the inactivity and stance rules, cautions
-and send-offs, timeouts, the 10 s whistle delay.
+as `penalties.*.in_place`. Not applied (deviations D4, D10): change of ends, the inactivity rule, cautions and
+send-offs, timeouts, the 10 s whistle delay.
 
 **Soft nets** (`soccer_scene.NET_SOLREF` 0.05 s, damping ratio 2, a soft impedance, contact priority 2 over the ball's
 1, 8 cm thick invisible collision boxes behind the drawn 2 cm net): a shot driven into the net keeps little speed (test

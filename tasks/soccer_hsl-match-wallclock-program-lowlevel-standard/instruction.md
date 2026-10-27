@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Engineer · Single match
 
 ## Goal
-You control three robots, each a Booster T1 (lower body), from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control three robots, each a Booster T1 (23 DoF), from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
 
 ## How the match runs
@@ -12,8 +12,8 @@ The winner: more goals after two halves wins (or a 10-goal lead at any time, the
 - Stay in your session until full time: the match takes about 4 hours of real time. Only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then. Your seat and your programs stay in the match either way: a program keeps playing after your session ends when you start it in a session of its own: `game program start "YOUR_COMMAND"` does that (output in `/app/output/program.log`), and `game program restart "NEW_COMMAND"` replaces it: it stops the running program's process group, never your own shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session. By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
 
 ## Your robot and interface
-Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, the motor model, the robot's limits and a released walking policy (optional); nothing else.
+Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spec` lists them.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, robot model t1, robot model t2, a one-robot simulator with the match's execution chain, walking skill, skill runtime, walking skill weights t1, platform pd, body realism, self collision plan, the motor model, bodies package, robot limits t1, robot entry t1, robot limits t2 and robot entry t2; nothing else.
 - Control: control step 20 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.2 s of wall time) after it arrives.
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you ten control steps (200 ms of game time) after it is taken. An `observe` call returns when its image is delivered (up to 2 s of wall time); `game status` returns your robot's state at once.
 
@@ -37,4 +37,4 @@ Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game
 - Interfering with the match service, other seats or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/robot/t1_robot_only.xml` · your toolkit: `/opt/robot/toolkit.toml`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/robot/booster_t1_23dof_robot_only.xml` · your toolkit: `/opt/robot/toolkit.toml`
