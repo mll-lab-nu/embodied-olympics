@@ -117,15 +117,66 @@
     0
    ],
    "source": "ladder_game_12.8x6.1_n838_s21_d0.json.gz"
+  },
+  "release_games_d1": {
+   "points": 80,
+   "serves_good": 80,
+   "serves_total": 80,
+   "return_of_serve": {
+    "n": 80,
+    "in_": 79,
+    "rate": 0.9875,
+    "wilson95": [
+     0.933,
+     0.998
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 2721,
+    "in_": 2693,
+    "rate": 0.9897,
+    "wilson95": [
+     0.985,
+     0.993
+    ],
+    "outcomes": {
+     "in": 2693,
+     "net": 3,
+     "none": 25
+    }
+   },
+   "hits_per_point": 36.0,
+   "lets": 43,
+   "points_with_a_fall": 5,
+   "self_contact_peak_n": 3503.1,
+   "reaction_delay_steps": [
+    1
+   ],
+   "source": [
+    "game_red_g1_d1_s21.json.gz",
+    "game_red_g1_d1_s22.json.gz",
+    "game_red_g1_d1_s23.json.gz",
+    "game_red_g1_d1_s24.json.gz"
+   ]
   }
  },
- "gate_set": "ladder_game",
+ "gate_set": "release_games_d1",
  "evidence_sha256": {
   "ladder_game_11.0x5.5_n080_s21_d0.json.gz": "c695f2aff6d1891ac69d134da96610802a9d0df12516c87cfbc0cf7f3b310a09",
   "ladder_rally_11.0x5.5_n080_s101.json.gz": "50d2de40515ad119fca6f7f342d85108db9dc93150d1f38f8947c774d3dade51",
   "ladder_rally_11.0x5.5_n080_s102.json.gz": "798deea0408eb46d4a6fea419fb536959a7795d7273d5079355ecb84e52ee027",
   "ladder_serve_11.0x5.5_n080_s361.json.gz": "b3c5c4b44f5cbac28c86bf15fe381116e273f0399e2ca28a6180a7294de2154f",
   "ladder_serve_11.0x5.5_n080_s362.json.gz": "986c4f9246a596e2db407014eb3a5dff5e5cadfefc6cebc422da832714879e53",
-  "ladder_game_12.8x6.1_n838_s21_d0.json.gz": "8adef5f20d18072775e14fdaec39883f8312df9f3c6edace92354701c5aa4b21"
+  "ladder_game_12.8x6.1_n838_s21_d0.json.gz": "8adef5f20d18072775e14fdaec39883f8312df9f3c6edace92354701c5aa4b21",
+  "game_red_g1_d1_s21.json.gz": "b18e988150f0db0683c3bb008ffc535d84c900a245b434b7be142a41b8504758",
+  "game_red_g1_d1_s22.json.gz": "f60fd94920b34b7fa7d9b7aff2d83a637cec4bd8fe43d2b3171c091dc77facbe",
+  "game_red_g1_d1_s23.json.gz": "c9f9a0b764d2ddc31ac59279ccaaf001c99888063446bc79c0e2ae16db45c631",
+  "game_red_g1_d1_s24.json.gz": "5f0434f64b48838e65b6b0bda2720ba356319b3cc99801d16916d6a06faf5b94",
+  "game_red_g1_d0_s21.json.gz": "e05f9bfbb9707413425abac4d6261b752a8fdf136e95586de8a0da2fd5c43967"
+ },
+ "reproduction": {
+  "source": "game_red_g1_d0_s21.json.gz",
+  "points": 20,
+  "identical_points_to_ladder_game": true
  }
 }
