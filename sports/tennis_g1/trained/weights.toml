@@ -1,0 +1,34 @@
+# tennis_g1: the trained G1 tennis controllers (numpy actors, np.load(allow_pickle=False)). The ONE place the weights
+# are named: code loads them only through this manifest, so a later swap (e.g. to weights trained without ATHLETE's)
+# changes this file and the .npz files, nothing else.
+# LICENCE PENDING (LICENCE-PENDING.txt): derived from ATHLETE's released weights, whose licence is unclear. Local
+# branch only; sport.toml publish = false; the owner decides about any push.
+schema = "tennis_g1-weights/1"
+licence = "PENDING (LICENCE-PENDING.txt)"
+architecture = "the ATHLETE actor (arXiv 2610.13572: a transformer over the proprioceptive and ball history), our numpy forward pass (eo/train/harness/np_actor.py); the joint order, default pose, action scale and gains come from ATHLETE's m14_11 ONNX metadata (eo/train/harness/athlete_policy.py)"
+derived_from = "ATHLETE's released G1 tennis policy m14_11 (deploy/policies/m14_11/model_36499.onnx), fine-tuned with RL (PPO) in our MuJoCo Warp environment with OUR G1 (bodies/unitree_g1 g1-4: Unitree's motor torque-speed curves and URDF limits, 544 self-collision pairs with ATHLETE's racket), owner-approved 2026-10-22"
+training_log = "eo/train/WORKLOG.md (the training session's log; outside the repository)"
+
+[[weights]]
+id = "rally_c1"
+file = "C1.npz"
+sha256 = "b42e3e72b8c6f7135c803bfaece98b02cb1e4a73b88e7874ee16f9b74dcbead8"
+role = "rally policy, training stage 1 (run R1, iteration 1234, 0.77 eq-GPU-h)"
+
+[[weights]]
+id = "rally_c2"
+file = "C2.npz"
+sha256 = "5d81d11d78875a2ba2df4ca9e0c982fe93140a2703099c9a1b494afc7d1cf167"
+role = "rally policy, training stage 2 (run R1, iteration 3039: + serve returns from the serve bank, corners)"
+
+[[weights]]
+id = "rally_c3"
+file = "C3.npz"
+sha256 = "ea1d3a79022cdccf36c6cfae1dccfa5a011cf2a3796226b67c6806056c02ace0"
+role = "rally policy, training stage 3, the best (run R1: + the world's ball law on serve returns, self-contact penalty); the court ladder and B9 (tests/b9_record.json)"
+
+[[weights]]
+id = "serve_s1c2"
+file = "S1C2.npz"
+sha256 = "305a36da7ed972455c245b49040a295234e6233d2c60b334532ce372a2f74975"
+role = "the drop serve (D13; run S1, iteration 3682, 2.30 eq-GPU-h): released from rest 1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis, bounced once behind the baseline, struck; the court ladder and B9"
