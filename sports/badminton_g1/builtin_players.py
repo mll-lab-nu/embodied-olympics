@@ -218,14 +218,7 @@ def tiles(obs):
 
 # serves a G1 delivered legally from its spot with its feet still (the feasibility gate's serve sets, diag/gate.py):
 # the act relative to the pelvis, the toss above the contact, the toss's time after the act takes effect
-SERVES = {"right": [{"t": 0.9, "pos": [0.7, 0.1, 1.1], "normal": [-0.2286, 0.52525, 0.81967],
-                     "vel": [-1.5687, 3.6042, 3.1015], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63},
-                    {"t": 0.9, "pos": [0.75, 0.0, 1.1], "normal": [-0.11453, 0.3793, 0.91816],
-                     "vel": [-0.8365, 2.7703, 4.1831], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}],
-          "left": [{"t": 0.9, "pos": [0.75, 0.0, 1.1], "normal": [-0.01175, 0.40006, 0.91642],
-                    "vel": [-0.0891, 3.0359, 4.4312], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63},
-                   {"t": 0.9, "pos": [0.75, 0.0, 1.1], "normal": [-0.06333, 0.39635, 0.91591],
-                    "vel": [-0.486, 3.0418, 4.5062], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}]}
+SERVES = {"0.35": {"right": [{"t": 0.9, "pos": [0.65, 0.25, 1.1], "normal": [-0.1806, 0.3706, 0.9111], "vel": [-1.5523, 3.1847, 5.3071], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.65, 0.25, 1.1], "normal": [-0.1303, 0.3788, 0.9163], "vel": [-0.9914, 2.8827, 4.4507], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}], "left": [{"t": 0.9, "pos": [0.7, 0.1, 1.02], "normal": [0.0511, 0.404, 0.9133], "vel": [0.4162, 3.2912, 4.9166], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 1.02], "normal": [0.1195, 0.5577, 0.8214], "vel": [0.8061, 3.7621, 3.0183], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}]}, "0.4": {"right": [{"t": 0.9, "pos": [0.65, 0.25, 1.1], "normal": [-0.1892, 0.3742, 0.9079], "vel": [-1.7633, 3.4878, 5.9399], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 1.02], "normal": [-0.2865, 0.6923, 0.6623], "vel": [-2.1123, 5.1044, 2.3601], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}], "left": [{"t": 0.9, "pos": [0.75, 0.0, 1.1], "normal": [0.0313, 0.4201, 0.9069], "vel": [0.2993, 4.0131, 6.1409], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 1.02], "normal": [0.0956, 0.4128, 0.9058], "vel": [0.9426, 4.0704, 6.4074], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}]}, "0.45": {"right": [{"t": 0.9, "pos": [0.75, 0.0, 0.95], "normal": [-0.2512, 0.7196, 0.6474], "vel": [-2.0521, 5.8771, 2.7648], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 0.95], "normal": [-0.1717, 0.5787, 0.7972], "vel": [-1.5027, 5.0639, 4.4529], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}], "left": [{"t": 0.9, "pos": [0.75, 0.0, 0.95], "normal": [0.0153, 0.4321, 0.9017], "vel": [0.1695, 4.7928, 7.4772], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.65, 0.25, 0.95], "normal": [0.0267, 0.4201, 0.9071], "vel": [0.2538, 3.9957, 6.1053], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}]}, "0.5": {"right": [{"t": 0.9, "pos": [0.75, 0.0, 1.1], "normal": [-0.198, 0.5837, 0.7875], "vel": [-1.9597, 5.776, 5.2701], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 0.95], "normal": [-0.2245, 0.7313, 0.6441], "vel": [-1.8785, 6.118, 2.8657], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}], "left": [{"t": 0.9, "pos": [0.75, 0.0, 1.02], "normal": [0.0788, 0.4874, 0.8696], "vel": [0.8106, 5.0155, 6.4265], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}, {"t": 0.9, "pos": [0.75, 0.0, 1.02], "normal": [0.1053, 0.4834, 0.869], "vel": [1.0979, 5.0399, 6.5372], "toss_rel": [0.0, 0.0, 0.35], "toss_after_s": 0.63}]}}     # per court scale (diag/gate.py serves, forehand spots): the deepest legal ones
 
 
 # the joint layer's canned forehand (diag/canned.py: planned once by the platform's act on a robot standing at its
@@ -366,9 +359,12 @@ class Reference:
                 self.serving["tossed"] = True
                 return {"type": "toss", "pos": self.serving["toss"], "height": 0.0}
             return None
-        if serve.get("phase") != "open" and float(serve.get("opens_in_s") or 0) > self.lead_s + 0.2:
+        if not self.low and (serve.get("phase") != "open" or float(serve.get("deadline_in_s") or 3.0) > 2.6):
+            return None                                 # the robot settled: 0.4 s after the serve opens
+        if self.low and serve.get("phase") != "open" and float(serve.get("opens_in_s") or 0) > self.lead_s + 0.2:
             return None
-        sv = SERVES["right" if serve.get("court") == "right" else "left"]
+        table = SERVES[min(SERVES, key=lambda x: abs(float(x) - self.court.scale))]
+        sv = table["right" if serve.get("court") == "right" else "left"]
         r = sv[int(self.rng.integers(0, len(sv)))]
         pc = np.array([me[0] + r["pos"][0], me[1] + r["pos"][1], r["pos"][2]])
         toss = (pc + np.array(r["toss_rel"])).round(4).tolist()

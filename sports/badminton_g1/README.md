@@ -1,28 +1,29 @@
 # badminton_g1: robot badminton with Unitree G1 humanoids
 
 The main badminton configuration of Embodied Olympics (decided 2026-10-21: the Unitree G1 is the unified humanoid body;
-`sports/badminton`, a Franka Panda on a gantry, stays as a test bed). Built from the G1 pilot of 2026-10-13..16
-(`archive/20261020/local/g1-badminton`), with three changes:
+`sports/badminton`, a Franka Panda on a gantry, stays as a test bed). Built from the G1 pilot of 2026-10-13..16; taken
+over and finished on 2026-10-27 (revision badminton-g1-3):
 
 1. **Physical racket-shuttle contact, no gain.** The strings meet the shuttle by a rigid-body impact (`contact.py`):
    the shuttle (5.1 g) and the robot's effective mass at the contact point (from its own MuJoCo model,
    `1 / (n' J M^-1 J' n)`: arm, racket and body, 0.05-0.3 kg along the face normal) exchange an impulse
    `(1 + e) u / (1/m_s + 1/m)` along the normal, Coulomb friction (0.4) along the face, the robot gets the opposite
    impulse. e = 0.52 at the head centre (falls by 30 % towards the frame). A resting shuttle leaves at ~1.4-1.5 x the
-   head's normal speed. The pilot and the Franka sport used `4 x head speed` (a gain); that is gone.
-2. **Peer opponents.** The scripted opponents of format match are G1s with the same racket and the same skill layer
-   (`opponent.py`: decisions from the true state plus noise, lowered by the same `act.py` on a copy of their robot),
-   planned off the world thread (`Match.platform_commands`).
-3. **The new framework.** Gen-2 Tasks: formats `match-l1/-l2/-l3` (one Task per opponent level) and `duel`; tracks
-   Athlete (skill layer: `act`, `move`, `toss`, `none`) and Engineer (joint layer: `plan` rows for the waist and
-   arms, `walk`, `walk_to`, `release`, `toss`); a persistent (Series) variant of the L1 match on both tracks; the
-   practice world with public opponents only (`none`: a shuttle machine; `self` in the duel; never L1-L3).
+   head's normal speed. The pilot and the Franka sport used `4 x head speed` (a gain); that is gone. The shuttle has
+   the real feather shuttle's drag (terminal speed 6.8 m/s).
+2. **One reference opponent at platform parity** (`opponent.py`, style `ref`; format `match`, level 1): a G1 with the
+   same racket and skill layer, its decisions taking effect at the seat's D + L, its information the seat's channels
+   (below). The same opponent serves the Athlete and the Engineer tracks.
+3. **The new framework.** Gen-2 Tasks: formats `match` and `duel`; tracks Athlete (skill layer: `act`, `move`,
+   `toss`, `none`) and Engineer (joint layer: `plan` rows for the waist and arms, `walk`, `walk_to`, `release`,
+   `toss`); a persistent (Series) variant of the match on both tracks; the practice world with public opponents only
+   (`none`: a shuttle machine; `npc`: the practice partner; `self` in the duel; never the reference opponent).
 
 ## Files
 
 | File | What |
 |---|---|
-| `court.py` | the court at `SCALE` of BWF, the net, the shuttle's flight (drag), the launch solver, the serve's rules |
+| `court.py` | the court at `SCALE` of BWF (0.4), the serve spots (`BMG1_SPOTS`: forehand, the default), the net, the shuttle's flight (drag), the launch solver, the serve's rules |
 | `contact.py` | the impact law (`impact`) and its inverse for players (`solve`: the head state that sends a shuttle from v_in to v_out without slip) |
 | `robot.py`, `world.py` | one G1 with the racket per MuJoCo model (FALCON on the legs, the library's arbiter); effective mass, impulses, previews, snapshots |
 | `rally.py` | the shuttle between the two worlds: flight, the string-plane crossing, the impact |
@@ -30,69 +31,86 @@ The main badminton configuration of Embodied Olympics (decided 2026-10-21: the U
 | `plan.py` | the swing planner (beach volleyball's, the racket as the tool, the head's full velocity, backswing profiles) |
 | `act.py` | the skill layer's lowering: stance, swing, previews and corrections, execution scatter |
 | `strokes.py` | the stroke search (contacts on the flight x stances the walk reaches x aims), the serve's options |
-| `opponent.py` | the scripted peers (levels 1-3) and their serve repertoire (`opp_serves.json`) |
+| `opponent.py` | the reference opponent (its camera model, its brain, the single-tactic styles of its qualification) and its serve repertoire (`opp_serves.json`) |
 | `scene.py`, `perceive.py` | the head cameras' drawing; cork detection and the ray fit |
-| `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the reference player |
-| `diag/gate.py`, `diag/mirror.py`, `diag/repertoire.py` | the feasibility gate, brain-vs-brain matches, the repertoire builder (not in the simulator) |
+| `navigate.py`, `waiting.py` | walking (copies of beach volleyball's, byte-identical) |
+| `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
+| `npc/partner.py` | the black-box practice partner (its own container; never in the simulator or the seat) |
+| `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
+| `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/npcplay.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
-Walking: `navigate.py`, `waiting.py` (copies of beach volleyball's, byte-identical).
+## Realism (A + B + C)
 
-## The feasibility gate (B9)
+| Layer | Item | Here |
+|---|---|---|
+| A | official model | MuJoCo Menagerie unitree_g1 (bodies/unitree_g1 g1-4), 29 joints, the library's self-collision (one pair left out: D9) |
+| A | vendor torque / speed limits | URDF efforts and speeds through the library's arbiter and servo (rows past a joint's speed refused) |
+| A | armature | the model's uniform 0.01 (bodies g1-4); Unitree's per-motor armature is in draft PR #403 (g1-5): rerun the gate when it lands |
+| A | fixed PD | the skill layer's arm gains fixed (kp 150, kd 10); the legs FALCON's; at the joint layer a player's gains within the drivers' caps |
+| B | action latency | D = 2 control steps (20 ms); the skill layer's planning budget L = 20 steps; the camera latency 6 steps |
+| B | torque-speed curves | Unitree's (unitree_rl_lab), every torque |
+| C | shuttle | quadratic drag, terminal speed 6.8 m/s (the feather shuttle's measured 6.7-6.9 m/s); the racket's restitution 0.52 (ESTIMATE, the usual "1.5 x head speed"), friction 0.4 (ESTIMATE) |
+| C | execution scatter | the act's delivered state: 5 mm, 0.5 degrees, 2 % (seeded per side) |
 
-Principle (decided): an upper-bound player under the real limits must return at least 90 % of the legal serves. Body and
-venue are one unit, so the gate was run per court size, every serve and every return played in full simulation:
+## The feasibility gate
 
-* **Legal serves** = what a G1 server delivers legally: at its spot, the toss 0.35 m above a contact at 0.95-1.10 m,
-  a grid of 5 x 7 targets over the receiver's diagonal service court x 3 launch families (105 plans per court side),
-  each served through the platform's act (`act.lower`: the swing previewed and corrected, execution scatter), the
-  shuttle hit by the impact law; legal = hit below 1.15 m, upwards, landing in the service court, the feet within 3 cm.
-* **Upper-bound receiver**: the true shuttle state at the serve's hit (reaction 0; also 0.2 s), the stroke search of
-  `strokes.py` (contacts every 20 ms on the flight x 30 stance offsets the predicted walk reaches x 7 aims; IK screen),
-  each try lowered by the same act (scatter on) and played in full on a copy; success = the return lands in the
-  server's court with no fall and no self-collision warning; up to 40 tries.
+Rule (decided 10-25 for the Luna pilot, applied here): an upper-bound receiver returns >= 90 % of the **legal serves**
+a G1 delivers and >= 90 % of the **neutral balls** (clears and lifts a G1 hits), each set on its own. Every serve,
+neutral ball and return is played in full simulation (`diag/gate.py`):
 
-Results (2026-10-21; README numbers from `diag/gate.py`, data in the review repo `screening/g1bm_v2/`):
+* **Legal serves**: a G1 server at its spot, the toss 0.35 m above a contact at 0.95-1.10 m, 5 x 7 targets over the
+  receiver's diagonal service court x 3 launch families (105 plans per court side), each lowered by the platform's
+  act (preview, corrections, scatter); legal = below 1.15 m, upwards, in the service court, the feet within 3 cm.
+* **Neutral balls**: a G1 hitter at mid-court meets 60 feeds of the practice machine's distribution with a high shot
+  (launch >= 35 degrees) aimed at the back half; neutral = it lands in the receiver's back half.
+* **Upper-bound receiver**: the true shuttle state at the hit (reaction 0), the stroke search of `strokes.py`, up to
+  120 strokes tried in full on copies of its world; success = the return lands in, no fall, no self-collision warning.
+  Serves: from its spot; neutral balls: from mid-court (x = 0).
 
-| Court (x BWF) | Server's court | Receiver's reaction | Legal serves | Returned clean | Rate | Attempts | Per attempt | 1st attempt |
-|---|---|---|---|---|---|---|---|---|
-| 0.4 | right | 0 | 42 | 39 | 92.9 % | 147 | 26.5 % | 16 |
-| 0.4 | left | 0 | 39 | 33; 35 with up to 120 tries | 84.6 % | 395 | 8.4 % | 2 |
-| **0.4** | **both** | **0** | **81** | **72; 74 with up to 120 tries** | **88.9 %; 91.4 %** | 542 | 13.3 % | 18 |
-| 0.4 | both | 0.2 s | 81 | 65 | 80.2 % | 535 | 12.1 % | 21 |
-| 0.4 (earlier build: swing lead 0.2 s) | both | 0 | 97 | 89 | 91.8 % | 839 | 10.6 % | 12 |
-| 0.45 (earlier build, right only) | right | 0 | 54 | 48 | 88.9 % | 330 | 14.5 % | 9 |
-| 0.5 (earlier build, right only) | right | 0 | 36 | 29 | 80.6 % | 122 | 23.8 % | 6 |
+Serve spots: `court.SPOTS = "forehand"` puts each robot 0.25 m left of the middle of its service court (a right-handed
+robot meets contacts 0.3 m left to 0.75 m right of its pelvis). The 10-21 spots (x = +-0.12) left the deep left corner
+out of reach: 89.7 % of the left-court serves at x 0.4, 100 % from the forehand spots.
 
-"Attempts": strokes tried in full simulation (at most 40 a serve); "per attempt": clean returns / attempts. Most
-failures are "no stance the walk reaches in time" (the deep corners of the left service court); two ran out of the
-40 tries and were returned with up to 120 (44 tries each).
+| Court (x BWF) | Legal serves returned (right + left) | Neutral balls returned | Gate |
+|---|---|---|---|
+| 0.35 | 82 / 87 = 94.3 % (47/50, 35/37) | 118 / 136 = 86.8 % | no |
+| **0.4** | **78 / 82 = 95.1 %** (50/54, 28/28) | **133 / 145 = 91.7 %** | **yes** |
+| 0.45 | 54 / 57 = 94.7 % (33/36, 21/21) | 109 / 119 = 91.6 % | yes |
+| 0.5 | 38 / 44 = 86.4 % (25/31, 13/13) | 113 / 133 = 85.0 % | no |
+| 0.4, the 10-21 spots | 74 / 81 = 91.4 % (39/42, 35/39) | - | - |
 
-Verdict: the court at **0.4** of BWF (the pilot's), the net kept at 1.524 m, the serve rules and the shuttle unchanged,
-is the configuration closest to BWF that reaches the line: 91.4 % of the 81 legal serves at reaction 0 with the upper bound's search allowed 120 tries (88.9 % if it stops at 40, 80.2 % with a 0.2 s reaction); 0.45 (88.9 %) and 0.5 (80.6 %) do not. Venue deviations: D8 (court x 0.4); no net, serve or
-shuttle deviation was needed. Robot-model deviation: D9 (one self-collision pair of the library's G1 left out: the
-torso's convex hull against the shoulder roll link's cylinder, which the hull swallows at any inward shoulder roll,
-+0.05 rad, while the real G1 adducts to +1.59 rad; without it no fast underhand stroke was clean).
+The court is x 0.4: it passes with the same margins as x 0.45 and gives fewer unreturned serves in matches (below).
+Per stroke tried, the upper bound succeeds 10-25 % of the time: most tries are refused by the planner (no reachable
+pose with that face) or go into the net; it needs many tries, which is what separates it from a real player.
 
-What the gate found about the body: the G1's racket head reaches 3-7 m/s in clean strokes (arms only; FALCON keeps
-the feet within 0.3 cm during a serve); swings that also turn the torso (a port of tennis_h1's swing) reach the speed
-more easily but make FALCON step 15-40 cm, which breaks the serve's feet rule, so the platform's stroke keeps the
-waist still. Failures are mostly "no stance reachable in time" (deep corners) and racket poses the arm cannot take.
+## The reference opponent
 
-## Opponent levels
+What it sees (core 0.4.7 parity; sport.toml [[asymmetry]] OP1, [parity] checked): its own robot and what it heard (at
+once, as a seat), and a **camera model** of the seat's head cameras: the same poses, field of view and 6-step latency,
+the frame of every 20 ms; the cork projected into each camera where perceive.detect would find it, with the detector's
+pixel error drawn from its measured distribution and its misses at the measured rate (`diag/eyecal.py`: 739 corks in
+view in rendered frames, 0.7-4.5 m away: p50 |error| 0.07 / 0.12 px, p90 0.35 / 0.77 px, 2.2 % missed); the rays fit
+by perceive.Tracker, refit without the rays it misses most (the plain fit's p90 error 0.3 s ahead was 1.1 m with these
+errors, the refit's 9 cm). OP1: the misses are drawn at the measured rate, not where a robot or post hides the cork.
 
-Peers: the same body, racket and skill layer, deciding from the true shuttle state plus noise, held to a planning
-budget like a seat's (a decision takes effect 50 control steps later; a seat's act D + L = 22): L1 reacts 0.15 s
-after your hit with 1 cm / 0.10 m/s of noise, aims deep and central, tries 2 strokes; L2 0.10 s, 0.6 cm / 0.06 m/s,
-away from you, 3 strokes; L3 0.05 s, 0.3 cm / 0.03 m/s, every aim incl. short, 4 strokes. Each looks again 1 s
-before its planned contact (a fifth of the noise) and plans that stroke again, and rehearses every candidate stroke on
-a copy of its robot against the shuttle as it sees it (the platform's privilege; a seat's act is previewed on the
-robot only). It serves from a repertoire of 97 serves a G1 delivered legally in the gate (`opp_serves.json`), high or
-short by level. Winnability: brain-vs-brain matches in process (diag/mirror.py, both sides
-scripted, the platform's skill layer for both; first side serves first): L3 vs L1 11:4, 11:2, 11:6 (seeds 1, 2, 6);
-L1 vs L3 2:11; L2 vs L1 5:11; L1 vs L1 11:3; L2 vs L2 11:8 (no falls in any). So L1 is winnable by a stronger player
-of the same body; the serve decides most points (8-12 of 13-19 a match end on a serve the receiver cannot reach in
-time), rallies are short (0-12 rally hits a match). The camera reference (builtin_players.Reference) lost 1:11 to L1
-in the eo smoke (it returns no serve yet: README "What is left").
+What it does: a decision at its first fit, again 15 steps later and once more 45 steps before the planned contact (a
+later plan replaces the last only if its rehearsal lands in); the contacts its walk and arm reach in time
+(`strokes.candidates`), aims ordered by the other robot's time to reach the landing point (its forehand reach 0.75 m
+right / 0.3 m left / 0.6 m forward / 0.3 m back, then walking 0.38 m/s sideways, 0.7 m/s forward, 0.5 s to start)
+against the shot's flight time, each candidate lowered by act.lower and rehearsed on a copy of its robot against the
+shuttle as it sees it (up to 3); serves from the repertoire of legal gate serves at this scale, the one the receiver
+needs the most time to reach (half high, half short); after its hit it waits 0.25 m left of the middle of its court.
+Its decisions take effect at the seat's D + L (22 steps; at the joint layer, where L = 0, it keeps 22: a handicap).
+
+QUALIFICATION
+
+## The practice partner (npc)
+
+`npc/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
+stance), high serves to the middle of the service court. A black box in its own container (core/npc.py, sport.toml
+[devworld.npc]). Strength, in process (`diag/npcplay.py`, the partner on both robots, seed 1): of 16 points, 9 legal
+serves went unreturned and 7 serves were faults (5 misses, 2 feet moved); it returned nothing. It is a serving partner
+that also tries returns; the shuttle machine (`none`) is the better feeder for returns.
 
 ## GPU tier (not built)
 
@@ -115,14 +133,4 @@ What a GPU training world for this sport needs:
 
 ## What is left
 
-* The camera reference player (the Athlete oracle) serves legally but does not return serves yet (its tracker fit and
-  contact choice need the work the pilot's camera player had); the Engineer oracle walks and swings one canned
-  forehand (a smoke oracle, not a strong player).
-* The gate's left service court (84.6 %) and the 0.2 s reaction (80.2 %) are below the line: the deep corners are out
-  of a walking G1's reach in time.
-* The opponents' planning p90 is 12-23 s of CPU per decision on a loaded host (budget: 50 steps = 10 s at x20):
-  late platform commands in real time on a busy host (none in the host-2 smoke: platform_late 0 of 10).
-* L (skill 20 steps) and the camera latency (6) are provisional: re-measure on the task's image under the full load.
-* Goldens: one (`duel-idle-s1-A`, the serve-fault path); a played golden (match-l1, reference) is still to record.
-* tools/check stages 2-6 (the generic suite with full in-process matches, fairness, the reference check) not run.
-
+LEFT

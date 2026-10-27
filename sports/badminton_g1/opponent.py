@@ -11,10 +11,10 @@ Parity (core 0.4.7, core/parity.py; sport.toml [parity], [[asymmetry]]):
                cameras (the G1's stereo pair: the same poses, 58 degree field of view, 480 x 360 tiles, the frame of
                every 20 ms snapshot delivered at the camera latency the Host keeps, 6 control steps): the cork's
                centre projected into each camera where the seat's detector would find it (in front, not cut by the
-               image's edge, not too close), with the detector's pixel noise (EYE_PIX), turned back into rays and fit
+               image's edge, not too close), with the detector's measured pixel error and misses (EYE_QU, EYE_QV, EYE_MISS), turned back into rays and fit
                by the seat's own Tracker (perceive.py: the flight model through the rays since the shot); the other
-               robot's pelvis where that camera sees it (EYE_OTHER of noise). Not modelled (declared, OP1): occlusion
-               of the cork by a robot, the racket or the net posts, and the detector's rare misses
+               robot's pelvis where that camera sees it (EYE_OTHER of noise). Not modelled (declared, OP1): which corks
+               a robot, the racket or a post hides (the misses are drawn at the measured rate, not where they happen)
 Brain(style): what a side does from what it sees (its own frame):
   serve    SERVE_DELAY steps after the serve opens: one of the serves a G1 delivered legally in the feasibility gate
            (opp_serves.json), high and deep or short by the style's share, lowered like an act
@@ -55,7 +55,15 @@ MIN_FRAMES = 5                      # camera frames (20 ms apart) since the shot
 RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
 LOOKS = 3                           # decisions per shot at most
 LAST_LOOK = 45                      # steps before the planned contact: the final look's decision (>= D + L + margin)
-EYE_PIX = 0.5                       # px: the detector's centroid noise (diag/eyecal.py: rendered frames vs projection)
+# the seat's detector on the seat's images (diag/eyecal.py, 2026-10-27: 739 corks in view of side 1's head cameras
+# over both halves, 0.7-4.5 m away): its pixel error against the projection of the true position, as 21 quantiles per
+# axis (the error is drawn from them: p50 |error| 0.07 / 0.12 px, p90 0.35 / 0.77 px, rare partial occlusions of up
+# to 13 px), and the share of corks in view it misses (hidden behind a robot, the racket or a post)
+EYE_QU = (-9.276, -0.377, -0.201, -0.145, -0.113, -0.094, -0.074, -0.063, -0.049, -0.038, -0.025, -0.013, -0.003,
+          0.009, 0.024, 0.042, 0.06, 0.082, 0.142, 0.323, 12.626)
+EYE_QV = (-4.551, -0.784, -0.291, -0.232, -0.201, -0.179, -0.161, -0.145, -0.129, -0.115, -0.103, -0.09, -0.078,
+          -0.06, -0.044, -0.021, -0.002, 0.026, 0.098, 0.729, 3.604)
+EYE_MISS = 0.022
 EYE_OTHER = 0.05                    # m: the other robot's pelvis as the camera sees it
 CORK_R = 0.06                       # m: the drawn cork's radius (scene.py): its image must not touch the edge
 FOVY = 58.0
@@ -66,7 +74,7 @@ BASE = (-0.25, -0.45)               # (m left of the centre line, share of the h
                                     # rally (a right-handed robot a step left of the middle: its forehand covers more)
 STYLES = {
     # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
-    "ref": dict(aims="margin", serve_high=0.5, plans=3, base=BASE),
+    "ref": dict(aims="margin", serve_high=0.5, serve_aim="margin", plans=3, base=BASE),
     # single tactics (qualification baselines)
     "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=BASE),
     "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
@@ -78,6 +86,7 @@ STYLES = {
     "sshort": dict(aims="margin", serve_high=0.0, plans=3, base=BASE),
     "shigh": dict(aims="margin", serve_high=1.0, plans=3, base=BASE),
 }
+SERVE_NET_CLEAR, SERVE_LINE_MARGIN = 0.12, 0.10    # m: the reference serves only serves this clear of the net / lines
 LEVELS = {1: "ref"}                 # format match's level -> style (one official opponent: the reference, 10-27)
 MARGIN_AIMS = tuple((x, y) for y in (0.85, 0.6, 0.35) for x in (-0.75, 0.0, 0.75))
 
@@ -135,11 +144,13 @@ class Eyes:
             return []
         rng = np.random.default_rng([self.seed, 11, self.side, int(snap["k"])])
         out = []
+        q = np.linspace(0.0, 1.0, len(EYE_QU))
         for cam in snap["cams"]:
             uvz = project(cam, snap["p"])
-            noise = rng.normal(0.0, EYE_PIX, 2)
-            if visible(uvz):
-                out.append(unproject(cam, (uvz[0] + noise[0], uvz[1] + noise[1])))
+            a, b, miss = rng.uniform(size=3)
+            if visible(uvz) and miss >= EYE_MISS:
+                out.append(unproject(cam, (uvz[0] + float(np.interp(a, q, EYE_QU)),
+                                           uvz[1] + float(np.interp(b, q, EYE_QV)))))
         return out
 
     def other(self, snap):
@@ -149,24 +160,49 @@ class Eyes:
         return (np.asarray(snap["other"], float) + rng.normal(0.0, EYE_OTHER, 2)).tolist()
 
 
-def fit(obs, k_at):
-    """The shuttle's state (p, v) at control step k_at from rays [(k, origin, direction)] (perceive.Tracker, the seat's
-    own fit), or None while the fit does not hold."""
+def fit(obs, k_at, rounds=3):
+    """The shuttle's state (p, v) at control step k_at from rays [(k, origin, direction)], or None while the fit does
+    not hold: perceive.Tracker's flight fit (the seat's own), refit up to `rounds` times without the rays it misses by
+    more than max(8 mm, 3 x the median miss) (a partly hidden cork; with the detector's measured errors the plain fit's
+    p90 error 0.3 s ahead was 1.1 m, this one's 9 cm: diag/eyecal.py)."""
     tr = PC.Tracker()
     for kk, o, d in obs:
         d = np.asarray(d, float)
         tr.obs.append((kk * W.DT, np.asarray(o, float), np.eye(3) - np.outer(d, d)))
-    tr.obs = [x for x in tr.obs if obs[-1][0] * W.DT - x[0] <= tr.WINDOW]
-    est = tr.solve()
-    if est is None:
-        return None
-    t0, p, v, rms, span, n = est
+    keep = [x for x in tr.obs if obs[-1][0] * W.DT - x[0] <= tr.WINDOW]
+    got = None
+    for _ in range(rounds + 1):
+        got = tr.solve_rays(keep)
+        if got is None:
+            return None
+        miss = got[6]
+        lim = max(0.008, 3.0 * float(np.median(miss)))
+        if not (miss > lim).any():
+            break
+        keep = [x for x, mm in zip(keep, miss) if mm <= lim]
+    t0, p, v, rms = got[0], got[1], got[2], got[3]
     if not np.isfinite(rms) or rms > 0.02:
         return None
     return PC.rollout(p, v, max(0.0, k_at * W.DT - t0))
 
 
 # ---------------------------------------------------------------------------------------------- the brain
+def reach_time(o, a):
+    """Seconds the other robot (pelvis o, in this side's frame: it faces -y) needs before its racket can meet a shuttle
+    at a (xy): its forehand meets contacts REACH_R to its right and REACH_L to its left, REACH_F in front of it and
+    REACH_B behind without a step (the platform's stances); beyond that it walks (WALK_V)."""
+    dx = a[0] - o[0]                                    # > 0: towards the other robot's left (its frame is turned)
+    dy = a[1] - o[1]                                    # < 0: in front of it (towards the net)
+    ex = max(0.0, dx - REACH_L) if dx >= 0 else max(0.0, -dx - REACH_R)
+    ey = max(0.0, -dy - REACH_F) if dy < 0 else max(0.0, dy - REACH_B)
+    if ex == 0.0 and ey == 0.0:
+        return 0.0
+    return math.hypot(ex / WALK_V[0], ey / WALK_V[1]) + WALK_V[2]
+
+
+REACH_R, REACH_L, REACH_F, REACH_B = 0.75, 0.3, 0.6, 0.3   # m: a G1's forehand reach without a step (strokes.STANCE_OFFSETS)
+
+
 class Brain:
     def __init__(self, style: str = "ref", court: C.Court = C.COURT):
         self.style = style
@@ -185,8 +221,7 @@ class Brain:
         q = np.asarray(contact if contact is not None else (0.0, -0.5 * c.Y, 1.0), float)
 
         def margin(a):
-            dx, dy = abs(a[0] - o[0]), abs(a[1] - o[1])
-            reach = math.hypot(dx / WALK_V[0], dy / WALK_V[1]) + WALK_V[2]
+            reach = reach_time(o, a)
             dist = math.hypot(a[0] - q[0], a[1] - q[1])
             flight = 0.25 + 0.18 * dist if a[1] < 0.5 * c.Y else 0.45 + 0.17 * dist   # high and deep flies longer
             return reach - flight + rng.uniform(0.0, 0.15)
@@ -279,10 +314,19 @@ def plan_serve(w, body, brain, right, rng_seed):
     rep = [r for r in repertoire() if bool(r["right"]) == bool(right) and round(r.get("scale", 0.4), 3) == scale
            and r.get("spots", "central") == brain.court.spots]
     high = brain.serve_high(rng)
+    if rep and brain.lv.get("serve_aim") == "margin":   # serves with room for the execution scatter only
+        rep = [r for r in rep if r.get("net_clear", 1.0) >= SERVE_NET_CLEAR and
+               r.get("line_margin", 1.0) >= SERVE_LINE_MARGIN] or rep
     if rep:
         pick = [r for r in rep if r["high"] == high] or rep
+        order = rng.permutation(len(pick))
+        if brain.lv.get("serve_aim") == "margin":       # the receiver at its spot (court.spot, its frame mirrored)
+            recv = C.mirror(brain.court.spot(right))
+            key = [reach_time(recv, C.mirror(np.array(r["land"]))) - float(r.get("t_flight", 1.0))
+                   + rng.uniform(0.0, 0.3) for r in pick]
+            order = np.argsort(key)[::-1]
         tried, best = [], None
-        for i in rng.permutation(len(pick))[:6]:
+        for i in order[:12]:
             r = pick[int(i)]
             a = {"t": r["act"]["t"], "pos": (np.r_[base, 0.0] + np.array(r["act"]["pos"])).tolist(),
                  "normal": r["act"]["normal"], "vel": r["act"]["vel"], "base": None}

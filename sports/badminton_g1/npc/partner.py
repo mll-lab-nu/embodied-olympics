@@ -196,8 +196,8 @@ class Partner:
                 return {"type": "toss", "pos": self.serving["toss"], "height": 0.0}
             return None
         opens = float(serve.get("opens_in_s") or 0.0)
-        if serve.get("phase") != "open" and opens > self.lead + 0.2:
-            return None
+        if serve.get("phase") != "open" or float(serve.get("deadline_in_s") or 3.0) > 2.6:
+            return None                                 # the robot settled: 0.4 s after the serve opens
         table = SERVES.get(min(SERVES, key=lambda s: abs(float(s) - self.scale)))
         r = table["right" if serve.get("court") == "right" else "left"][0]
         pc = np.array([me[0] + r["pos"][0], me[1] + r["pos"][1], r["pos"][2]])

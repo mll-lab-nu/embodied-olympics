@@ -38,8 +38,10 @@ def classify(p, shots):
 def play(sa, sb, seed, first=0, scale=None, senses=("camera", "camera"), max_steps=80000):
     court = C.Court(scale) if scale else C.COURT
     g = M.G1Match(first=first, court=court)
-    brains = [OPP.Opponent(sa, seed, side=0, court=court, sense=senses[0]),
-              OPP.Opponent(sb, seed + 7919, side=1, court=court, sense=senses[1])]
+    from core import parity
+    timing = parity.SeatTiming(react=2, plan=int(os.environ.get("QUAL_L", "20")), camera=6, state=0)
+    brains = [OPP.Opponent(sa, seed, side=0, court=court, sense=senses[0], timing=timing),
+              OPP.Opponent(sb, seed + 7919, side=1, court=court, sense=senses[1], timing=timing)]
     held = []                                       # [effect_k, seq, side, cmd]
     seq = 0
     t0 = time.time()
@@ -72,6 +74,7 @@ def play(sa, sb, seed, first=0, scale=None, senses=("camera", "camera"), max_ste
     for s in g.shots:
         rally[s["point"]] = rally.get(s["point"], 0) + 1
     return {"styles": [sa, sb], "senses": list(senses), "seed": seed, "first": first, "scale": court.scale,
+            "lead": brains[0].lead, "spots": court.spots,
             "score": g.score, "winner": g.winner, "hits": g.hits, "steps": g.k, "points": pts, "by_kind": by,
             "hits_per_point": [rally.get(i, 0) for i in range(len(pts))], "shots": g.shots, "falls": g.falls,
             "logs": [b.log for b in brains], "parity": [b.report() for b in brains],
