@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5548886dccef6ea81976c9d0a9934442d0b549fe690b9ca03714e2832489a05d",
+   "digest": "sha256:8638f492b4ac25bcfa72ff1ace29f0df61eea73723ae376ed4d0577bf7736c57",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:b5cc6b1d7335474ac63d98e46651f7f16022f88b43264bdbed1e185a13e30a59",
-   "ref": "racing_full-judge@racing-full-2+core-0.2"
+   "digest": "sha256:21fc28b79a6a05a7a1ead631c15867495cc486dc4b675887fc5f68f3028eb70c",
+   "ref": "racing_full-judge@racing-full-3+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:50570b598fbbc11674708ab9440471cd969cde6e3e82aa3fc1c4489a4ef66f63",
+   "digest": "sha256:951fecf0914f75104dd2eecaa3e4c4427bc0c77fcbc850a1fd12c7d09d4ce72d",
    "in": "seat_runtime",
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e9e8db13e3244e246904956498fe3a1d2bd839a7900090a1e618983cf73d847e",
+   "digest": "sha256:716253bde62f12ca0f6f3483c0a5c6457a08b7483ff73eb05cba97f559bed24d",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:28b1eeb5d9097ef7a38d8ea8a86cd05a379bca402582586a5528b979a336fe57",
+   "digest": "sha256:d984426bf52619341f56b586a12ce4ee4130e917aaaeef9fe3cb73dd94458858",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-2+core-0.2"
+   "ref": "racing_full-world-decl@racing-full-3+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7a0467a16fd64c06213db257a7d4c6ad04a3883386fda43dc15053cb22284840",
+   "digest": "sha256:ba89a5c575723003c170bf2cb7b1f00ff171fc9feeff0ebd2e3c8d155f7c8418",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-2+core-0.2"
+   "ref": "racing_full-world@racing-full-3+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:87056e0cb21824bf589f4a49a8e21a587fae7fa9aa0c1d0208a6acc967802395",
+  "digest": "sha256:a6c166cd08030bd6f7dce94b89de8d70f6374d10199b767f1854a5ae1ea172b8",
   "path": "instruction.md"
  },
  "private": {
@@ -66,10 +66,10 @@
    "commitment": {
     "cell": "passing",
     "count": 80,
-    "published": "sha256:9aacb05ad1881739680a519f72ccb3215f33aa050043dd33f9deb4c892ea7808",
+    "published": "sha256:a029151b8532aa9a3c43c8f548a52a8ef91f8c736af5617b0c651caddc5e5e28",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:87ad5ca56713c1068457434f11a4cc1363f8dd1c96a9f3bafe44ef3b4a2fff80",
+   "digest": "sha256:d157b7860a3ba6fa7778f7e845847db18df4c80c7fc8e59acd6b4101380ee605",
    "ref": "private://racing_full/hidden-seeds"
   }
  },
@@ -83,18 +83,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[front].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -126,15 +114,15 @@
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-2+core-0.2"
+  "sport_revision": "racing-full-3+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:eb9a30d187d2ff145d56e07a269eda5c200c84ebd82e44f204ac5add245cce55",
+  "digest": "sha256:057a7628f6fcea9a6b031c0399c61a0affcc87708719305f9affbb8749f203e7",
   "path": "taskspec.json"
  }
 }

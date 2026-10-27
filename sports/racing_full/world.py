@@ -36,7 +36,8 @@ CAM_W, CAM_H, CAM_FOVY = 480, 270, 60
 RUNS, ATTEMPTS = 2, 2
 START_BACK, DEF_AHEAD = 15.0, 25.0
 DEF_LAPS = 2                                   # an attempt lasts until the defender has driven two laps (IAC 2022: two laps)
-PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.98}
+PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.97}   # racing-full-3: level 4 0.98 -> 0.97 (no privileged program won 0.98;
+                                               # narrow_truth wins some seeds at 0.97, docs/screening/racing_full.md 6.7)
 REF_F = 0.95                                   # the reference plan's grip fraction (lap time of the score)
 PASS_LEAD, PASS_CLEAN_S, MAX_LIMITS = 30.0, 3.0, 3
 ALONGSIDE_M = 4.0
@@ -45,6 +46,9 @@ LIMIT_LAT = T.WIDTH / 2 + HALF_W               # all four wheels past the white 
 BARRIER_LAT = T.BARRIER - HALF_W               # the car's side touches the barrier
 LIMIT_REARM_S = 1.0
 STOP_S = 10.0                                  # a car below 1 m/s for this long ends its run / attempt (stopped)
+MAX_RUN_S, MAX_ATTEMPT_S = 250.0, 380.0         # racing-full-3: hard caps of a run / an attempt (sport.toml [termination]);
+                                               # above the rule limits 3.6 t_plan + 30 s and 5 t_plan / PACE[1] for any
+                                               # plan lap up to 60 s (200 circuits: t_plan 45.6-54.4 s), so they never bind
 YELLOW_LEN, YELLOW_KMH = 250.0, 100.0
 DRAFT_MAX, DRAFT_MIN, DRAFT_LAT, DRAFT_DRAG, DRAFT_DOWN = 60.0, 5.0, 2.5, 0.30, 0.15
 FAULTS = ('barrier', 'contact: the attacker at fault', f'{MAX_LIMITS} track-limit calls')
@@ -365,7 +369,7 @@ class World:
                 why, won = f'{MAX_LIMITS} track-limit calls', False
             elif self.st['B']['prog'] >= DEF_LAPS * self.tr.length or self.st['B']['dnf']:
                 why, won = f'the defender completed {DEF_LAPS} laps', False
-            elif t >= DEF_LAPS * 2.5 * self.t_plan / PACE[self.level]:
+            elif t >= min(MAX_ATTEMPT_S, DEF_LAPS * 2.5 * self.t_plan / PACE[self.level]):
                 why, won = 'time limit', False
             if why is None:
                 return []
@@ -378,7 +382,7 @@ class World:
                 why = 'stopped'
             elif A['laps'] >= 2:
                 why = 'two laps'
-            elif t >= 2 * 1.8 * self.t_plan + 30:
+            elif t >= min(MAX_RUN_S, 2 * 1.8 * self.t_plan + 30):
                 why = 'time limit'
             if why is None:
                 return []

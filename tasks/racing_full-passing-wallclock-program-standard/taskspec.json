@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee ends the run or attempt. If you leave the match, it ends."
   }
  },
  "action_layer": "joint",
@@ -122,7 +122,7 @@
     "height": 270,
     "history": 1,
     "id": "front",
-    "latency_steps": 0,
+    "latency_steps": 1,
     "rate_hz": 100.0,
     "width": 480
    }
@@ -194,14 +194,14 @@
  "sport": "racing_full",
  "task_key": "racing-full-passing-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 760,
+  "max_unit_sim_s": 380,
+  "max_units": 2,
   "rule": {
-   "ref": "racing_full/passing@racing-full-2+core-0.2",
+   "ref": "racing_full/passing@racing-full-3+core-0.2",
    "text": "The winner: time_trial: no opponent (success by the score). passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 10000.2
  },
  "timing": {
   "clock_s": null,
@@ -217,7 +217,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 10501.0
  },
  "title": "Full-size autonomous racing · Fixed opponent · Engineer",
  "tools": {
