@@ -29,6 +29,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 ## Rules
 - Winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game.
 - The pitcher has 15 s from its placing to release the ball with the bases empty, 18 s with a runner on base (the 2026 pitch timer), else a ball; a pitch released with the pitcher's pelvis more than 0.6 m from the rubber is a ball (an illegal pitch; no balks, rules.py D12: Little League Majors' sources conflict and the G1 makes no deceptive motions)
+- Each side knows its own robots' exact poses: the observation's robots give each pelvis's x, y, heading and velocity in the field's frame. Why: a real G1 would have to localise itself by vision (or an outside system); localisation is not what this match tests, so the platform gives it. The ball's state and the other side's robots are not given: they are seen through the cameras only.
 - A fallen robot (D6), on either side, is in the G1's damping state until it is stood up 3 s later: each motor's torque is -8 N m s/rad times its joint's speed (Unitree's damping command), with no position target, walking policy or gravity torque; its commands are refused. Why: a G1 is stopped in this state, and a damped motor only brakes its joint, so a fallen robot uses no power (the power caps)
 - Full rules and every deviation from the MLB Official Baseball Rules (OBR): `game rules`.
 
