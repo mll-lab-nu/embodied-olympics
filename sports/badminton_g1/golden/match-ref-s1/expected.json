@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "4a088dea8dd483fe43f26694c0274c8048c49773aea9620e3f34c0a4f3e2d4f4",
+  "scores": {
+   "A": 2,
+   "opponent": 11
+  },
+  "winner": "opponent",
+  "k": 4731
+ },
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'badminton_g1', 'format': 'match', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
+}

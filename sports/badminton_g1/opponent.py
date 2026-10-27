@@ -70,11 +70,11 @@ FOVY = 58.0
 TILE = PC.TILE
 F_PIX = 0.5 * TILE[1] / math.tan(math.radians(FOVY) / 2)
 WALK_V = (0.38, 0.7, 0.5)           # m/s sideways, m/s forward / back, s to get going: the walk the aims are timed by
-BASE = (-0.25, -0.45)               # (m left of the centre line, share of the half length): where a side waits in a
+BASE = (-0.25, -float(os.environ.get("BMG1_BASE_Y", "0.35")))              # (m left of the centre line, share of the half length): where a side waits in a
                                     # rally (a right-handed robot a step left of the middle: its forehand covers more)
 STYLES = {
     # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
-    "ref": dict(aims="margin", serve_high=0.5, serve_aim="margin", plans=3, base=BASE),
+    "ref": dict(aims="margin", serve_high=None, serve_aim="margin", plans=3, base=BASE),
     # single tactics (qualification baselines)
     "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=BASE),
     "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
@@ -88,7 +88,8 @@ STYLES = {
 }
 SERVE_NET_CLEAR, SERVE_LINE_MARGIN = 0.12, 0.10    # m: the reference serves only serves this clear of the net / lines
 LEVELS = {1: "ref"}                 # format match's level -> style (one official opponent: the reference, 10-27)
-MARGIN_AIMS = tuple((x, y) for y in (0.85, 0.6, 0.35) for x in (-0.75, 0.0, 0.75))
+MARGIN_AIMS = tuple((x, y) for y in (0.75, 0.55, 0.38) for x in (-0.55, 0.0, 0.55))   # inside the lines: room for the
+                                    # stroke's scatter (the 10-27 qualification: corner aims lost points to errors)
 
 
 # ---------------------------------------------------------------------------------------------- the camera model
@@ -228,6 +229,9 @@ class Brain:
         return sorted(aims, key=margin, reverse=True)
 
     def serve_high(self, rng) -> bool:
+        if self.lv["serve_high"] is None:              # any kind: the serve choice decides (serve_aim)
+            rng.uniform()
+            return True
         return rng.uniform() < self.lv["serve_high"]
 
 
@@ -318,7 +322,7 @@ def plan_serve(w, body, brain, right, rng_seed):
         rep = [r for r in rep if r.get("net_clear", 1.0) >= SERVE_NET_CLEAR and
                r.get("line_margin", 1.0) >= SERVE_LINE_MARGIN] or rep
     if rep:
-        pick = [r for r in rep if r["high"] == high] or rep
+        pick = rep if brain.lv["serve_high"] is None else [r for r in rep if r["high"] == high] or rep
         order = rng.permutation(len(pick))
         if brain.lv.get("serve_aim") == "margin":       # the receiver at its spot (court.spot, its frame mirrored)
             recv = C.mirror(brain.court.spot(right))
@@ -482,8 +486,8 @@ class Opponent:
                           near=self.planned.get(key), relook=self.planned.get(key) is not None,
                           truth=[list(RL.to_side(s, g.sh.p)), list(RL.to_side(s, g.sh.v))]
                           if self.sense_mode == "truth" else None)
-        if leg.get("last_hitter") == s and leg.get("state") == "rally" and ("recover", leg["point"], leg["last_k"]) \
-                not in self.seen and k >= leg["last_k"] + RECOVER:
+        if leg.get("last_hitter") == s and leg.get("state") in ("served", "rally") and \
+                ("recover", leg["point"], leg["last_k"]) not in self.seen and k >= leg["last_k"] + RECOVER:
             self.seen.add(("recover", leg["point"], leg["last_k"]))
             bx, by = self.brain.lv["base"]
             self.jobs.append({"id": self._id(), "k": k, "k_eff": k + self.lead, "kind": "move", "fut": None,

@@ -349,3 +349,27 @@ digest = "sha256:485ca6602c5243e9250fe5dd9fefc8b7c9091ba1944f3d26ac5b816bd34ca15
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
 digest = "sha256:2cb3e693b27425b7ad3b08ab5be5121b1eff1190c0657f533913d66e1543ccee"
 
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-duel-program-lowlevel-standard"
+digest = "sha256:ba4e185506e7e3559e41d272e8675721459a960d5532f232464e2aece46ebd65"
+
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-duel-program-standard"
+digest = "sha256:a91a5835c01d81c48dab26392bd1cc2c5bed828e6ae90c71ad7f52e89a032fbd"
+
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-match-program-lowlevel-persistent-standard"
+digest = "sha256:25fda727f5f86bfd667ea632ba751b373f7f1a6b3d61b9f9ea2bba48e094a14c"
+
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-match-program-lowlevel-standard"
+digest = "sha256:8367ac479762241f351e4b2db09decc1337c173d7b749066c21e2ef5a0c24541"
+
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-match-program-persistent-standard"
+digest = "sha256:4ef02d40d3c4cee204686eb584f70bdfe3c58c0c53b1eefba43c5a4e5eb431b4"
+
+[[tasks]]
+name = "robot-coding-bench/badminton_g1-match-program-standard"
+digest = "sha256:090055aadae1d89129b83b7607636d3cbc9dd1427585fd1a2eb419acac440d18"
+

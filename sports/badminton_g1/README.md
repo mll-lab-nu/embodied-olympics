@@ -99,7 +99,9 @@ later plan replaces the last only if its rehearsal lands in); the contacts its w
 right / 0.3 m left / 0.6 m forward / 0.3 m back, then walking 0.38 m/s sideways, 0.7 m/s forward, 0.5 s to start)
 against the shot's flight time, each candidate lowered by act.lower and rehearsed on a copy of its robot against the
 shuttle as it sees it (up to 3); serves from the repertoire of legal gate serves at this scale, the one the receiver
-needs the most time to reach (half high, half short); after its hit it waits 0.25 m left of the middle of its court.
+needs the most time to reach (high or short, whichever is harder to reach; only serves with 12 cm over the net and 10 cm inside the lines
+in the gate); aims inside the lines (x 0.55, y 0.38-0.75 of the half); after each of its hits, serves included, it
+walks back to 0.25 m left of the middle, 0.35 of the half length from the net.
 Its decisions take effect at the seat's D + L (22 steps; at the joint layer, where L = 0, it keeps 22: a handicap).
 
 QUALIFICATION
@@ -133,4 +135,16 @@ What a GPU training world for this sport needs:
 
 ## What is left
 
-LEFT
+* **The match form (Chi's decision).** At the seat's timing and information the matches are serve contests: in
+  reference mirrors at x 0.4 about half the points are serves left unreturned and no point has a third hit; a return of
+  serve placed away from the server is almost never returned (the second return: 1 % with the camera, 3 % with the true
+  state). The cause is the body: arms only, 0.38 m/s sideways (Unitree's joystick limits), a racket head 0.54 m beyond
+  the wrist (no contact close to the body). Options: accept it; rule deviations that blunt serves and placement; a
+  stronger platform stroke (Luna's linear-program joint speeds, the torso in the swing, more stances); a shorter L.
+* **Real-time planning budget.** The opponent's return decisions take 3.4 s CPU at the median and 17-24 s at p90 in
+  process (budget: D + L = 22 steps = 4.4 s of wall time at x 20): in live matches it will often act late (a handicap).
+  Faster planning or a larger slowdown before official runs.
+* The camera reference player (the tasks' oracle) is weak: most incoming shots have no reachable stance it can name;
+  the Engineer oracle walks and swings one canned forehand (a smoke oracle).
+* Unitree's armature (draft #403, g1-5): rerun the gate on x 0.4 when it lands.
+* tools/check stages 3-6 and the live tasks (eo run) on the final code.
