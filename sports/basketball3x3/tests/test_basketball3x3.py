@@ -747,41 +747,36 @@ def test_exploit_release_jitter_is_paired():
 
 # ------------------------------------------------------------------------------------------------ E18 - E19
 def test_exploit_release_point_measured():
-    """E18: the API test measures where the ball leaves the hand against the release point our reference strategy aims
-    from (skill_api.RELEASE_POINT = builtin_players.RELEASE, and the strategy's request for a shot is the ballistics
-    from that point to the ring); a release 0.2 m away fails, however exact its velocity, one within 0.05 m passes;
-    the task text states the point. (low-10: the strategy's shots need more than the contract's 7 m/s for the 3.05 m
-    ring, so the ballistics are checked with a wider speed range; our throw, an arm-only swing calibrated with the
-    rubber hand, is measured on a hidden request but no longer delivers it with the Dex3-1's mass: README, known
-    issues.)"""
+    """E18: the API test measures where the ball leaves the hand against the request's release point (skill_api
+    release_point: [ahead, left] of the pelvis at the call in its heading's frame, and the height); our strategy's
+    request for a shot is one of its table throws' release states (builtin_players.request_of: the table's release
+    point and velocity); a release 0.2 m away fails, however exact its velocity, one within 0.05 m passes; our throw
+    delivers a hidden request within the tolerances; the task text states the rule."""
     ev = _evaluator()
     import builtin_players as bp
     import skill_api as S
     from skilleval import cases as C
     from skilleval.sandbox import InProcessSkill
 
-    R = S.RELEASE_POINT
-    assert bp.RELEASE == R
     text = DECL["spec"]["skill"]
-    for v in (f"{R['ahead']} m ahead", f"{-R['left']} m to its right", f"{R['h0']} + {R['h_per_deg']} x", "0.05 m"):
+    for v in ("release_point", "within 0.05 m of the requested point", "1 s before the call"):
         assert v in text, v
     spec = ev.skill_spec()
-    bal = bp.Ballistics(spec)
-    import copy
-
-    wide = copy.deepcopy(spec)  # the 3.05 m ring needs 8-11 m/s from these spots (the contract stops at 7 m/s)
-    wide["skill_contract"]["request"]["speed"]["max"] = 14.0
-    for x, y, yaw in ((4.4, 0.0, math.pi), (5.0, 3.4, -2.3), (6.6, -1.0, 2.9)):
-        pose = {"x": x, "y": y, "yaw": yaw}
-        v, e, az = bp.shot_request({"pose": pose}, wide, bal)
-        rp = S.release_point(pose, az, e)
-        assert abs(bal.speed_for(math.hypot(rp[0], rp[1]) + bp.AIM_PAST_M, e, bal.rim_z, rp[2]) - v) < 2e-3, pose
+    tb = bp.throw_table(W.C.RIM_Z)
+    assert tb, "the reference's throw table has no throws for this ring"
+    for e in tb[:: max(1, len(tb) // 7)]:  # a request is the table throw's release state, valid for the contract
+        req = dict(zip(S.THROW.args, bp.request_of(e, 0.0)))
+        assert S.THROW.valid_request(req) is None, (e["D"], req)
+        rp = S.release_point({"x": 1.0, "y": 2.0, "yaw": 0.7}, req)
+        c, s_ = math.cos(0.7), math.sin(0.7)
+        assert abs(rp[0] - (1.0 + c * e["ahead"] - s_ * e["left"])) < 1e-3 and abs(rp[2] - e["h0"]) < 1e-3
     hidden = C.load(HERE / DECL["modes"]["low"]["cases"]["hidden"])
     case = hidden[0]
     m = ev.api_case(case, InProcessSkill(ev.platform(), context={"spec": spec}))
-    assert math.isfinite(m["release_point_err_m"]) and not m["no_release"], (case["id"], m)
+    assert not m["no_release"] and m["release_point_err_m"] < S.RELEASE_TOL_M, (case["id"], m)
+    assert S.THROW.judge(m)["success"], (case["id"], m)
     pose, req = case["state"], case["request"]
-    rp = S.release_point(pose, req["azimuth_deg"], req["elevation_deg"])
+    rp = S.release_point(pose, req)
     off = ev.release_point_err([rp[0] + 0.12, rp[1] - 0.16, rp[2]], pose, req)
     near = ev.release_point_err([rp[0] + 0.03, rp[1] - 0.03, rp[2]], pose, req)
     assert abs(off - 0.2) < 1e-3 and near < S.RELEASE_TOL_M, (off, near)
@@ -800,7 +795,7 @@ class _CountingSkill:
         self.t_open, self.calls = None, []
         _CountingSkill.made.append(self)
 
-    def throw(self, speed, elevation_deg, azimuth_deg, *, state, spec):
+    def throw(self, speed, elevation_deg, azimuth_deg, release_point, *, state, spec):
         self.t_open = state["t"] + 0.7
         self.calls.append(("throw", state["robot"], state["t"], state["has_ball"]))
         return {"type": "walk", "v": [0.0, 0.0, 0.0]}
@@ -816,24 +811,18 @@ class _CountingSkill:
 def test_exploit_competition_calls_step_as_the_contract_says():
     """E19: in the competition test our strategy decides to throw, and the evaluated step() is then called at every
     team-program tick (skill_api.COMPETITION_STEP_S, 0.1 s; the API test: every world step) with the world's clock in
-    state["t"], until 0.5 s after the ball leaves the hand: the first seconds of seed 1, team A's check ball (robot 1
-    throws), without images; each robot has its own instance, the others are never called."""
+    state["t"], until STEP_AFTER_S after the ball leaves the hand: the first seconds of seed 1, team A's check ball
+    (robot 1 throws once it has stood PLACE_S, its request the reference's own), without images; each robot has its
+    own instance, the others are never called."""
     ev = _evaluator()
     import skill_api as S
     from skilleval.sandbox import InProcessSkill
 
-    import builtin_players as bp
-
     _CountingSkill.made.clear()
-    shot = bp.shot_request  # low-10: the strategy has no shot within the contract's 7 m/s at the 3.05 m ring; here a
-    bp.shot_request = lambda st, spec, bal, **kw: (6.5, 56.0, 0.0)  # fixed request (the call cadence is the subject)
-    try:
-        ev.competition_match(InProcessSkill(_CountingSkill(), context={"spec": ev.skill_spec()}), 1, max_steps=100,
-                             render=False)
-    finally:
-        bp.shot_request = shot
+    ev.competition_match(InProcessSkill(_CountingSkill(), context={"spec": ev.skill_spec()}), 1, max_steps=400,
+                         render=False)
     a1, a2, a3 = _CountingSkill.made
-    assert a2.calls == [] and a3.calls == [] and a1.calls[0][:2] == ("throw", 1), a1.calls[:2]
+    assert a2.calls == [] and a3.calls == [] and a1.calls and a1.calls[0][:2] == ("throw", 1), a1.calls[:2]
     t0, dt = a1.calls[0][2], S.COMPETITION_STEP_S
     steps = [c for c in a1.calls[1:] if c[0] == "step"]
     assert len(steps) == len(a1.calls) - 1 and {c[1] for c in steps} == {1}
@@ -1191,6 +1180,151 @@ def test_b9_shots_feasible_under_the_real_limits():
         made.append(ok and not fell)
         info.append((D, round(phi, 2), ok, fell, round(float(np.hypot(*w.xy(0))), 2)))
     assert sum(made) >= 15, info
+
+
+def test_reference_gravity_model_is_the_arbiters_support():
+    """The reference's legs' feed-forward (builtin_players.Gravity: numpy, the toolkit model's kinematic tree; the
+    player's container has no simulator) equals the arbiter's own support (bias - J^T F with the left sole level and
+    zero velocity) for the world's robot, at its standing pose and at the throw table's and the squat's poses."""
+    import mujoco
+
+    import builtin_players as bp
+
+    w = W.World(mode="solo")
+    w.place("A1", 1.0, 2.0, 0.4)
+    for _ in range(25):
+        w.advance()
+    arb, rig, m = w.arbs[0], w.rigs[0], w.m
+    G = bp.gravity()
+    tb = bp.throw_table(W.C.RIM_Z)
+    poses = [w.d.qpos[arb.qadr].copy(), np.array(bp.SQUAT_Q)] + [bp.Throw(e["x"]).q0 for e in tb[:: max(1, len(tb) // 4)]]
+    d = mujoco.MjData(m)
+    for q in poses:
+        d.qpos[:] = w.d.qpos
+        d.qvel[:] = 0.0
+        d.qpos[arb.qadr] = q
+        d.qpos[rig.fqadr + 3:rig.fqadr + 7] = (1, 0, 0, 0)
+        mujoco.mj_kinematics(m, d)
+        Rf = d.xmat[m.body("A1_left_ankle_roll_link").id].reshape(3, 3)
+        qq = np.zeros(4)
+        mujoco.mju_mat2Quat(qq, Rf.T.reshape(9))
+        d.qpos[rig.fqadr + 3:rig.fqadr + 7] = qq
+        d.qpos[w.bq:w.bq + 3] = (9.0, 9.0, 0.07)  # the ball away (its mass is not the robot's)
+        mujoco.mj_forward(m, d)
+        ref = arb._support_ff(d)
+        got = G.ffs(np.array([q]))[0]
+        assert np.abs(ref - got).max() < 2e-3, (np.round(ref, 3), np.round(got, 3))
+
+
+def _check_ball_shot(r, ang, yerr, jitter_seed=None):
+    """The reference's check-ball shot in the solo world (its shot path, builtin_players.check_plan / shot_entry /
+    ThrowSkill, through the low level's checks): the holder placed at (r, ang) facing the ring + yerr, the ball in its
+    right hand, FALCON PLACE_S; the planned turn program, then the throw; (basket, fell, the plan)."""
+    import builtin_players as bp
+    from core.sport import parse_action
+
+    spec = _evaluator().skill_spec()
+    x, y = r * math.cos(ang), r * math.sin(ang)
+    w = W.World(mode="solo")
+    w.place("A1", x, y, math.atan2(-y, -x) + yerr)
+    w.hand_ball("A1")
+    if jitter_seed is not None:
+        g = np.random.default_rng(jitter_seed)
+        w.hand_rng = {"A": g, "B": g}
+    import mujoco
+
+    mujoco.mj_forward(w.m, w.d)
+    _run_world(w, bp.PLACE_S)
+    plan = bp.check_plan(w.self_state("A1"), spec)
+    if plan is None:
+        return None, None, None
+    pid = plan[1]
+    if pid:
+        pr = bp.turn_programs(W.C.RIM_Z)[pid]
+        w.command("A1", {"type": "walk", "v": [0.0, 0.0, float(pr["wz"])]})
+        _run_world(w, pr["t"])
+        w.command("A1", {"type": "walk", "v": [0.0, 0.0, 0.0]})
+        _run_world(w, bp.PLACE_S)
+    st = w.self_state("A1")
+    st["t"] = round(w.t(), 3)
+    se = bp.shot_entry(st, spec, prog=pid)
+    assert se is not None, ("the program's pose was not the planned one", pid, st["pose"])
+    layer, sk = SPORT.action_layer("low"), bp.ThrowSkill()
+
+    class _M:
+        def __init__(self, w):
+            self.w = w
+
+        def robot(self, seat):
+            return seat
+
+    mm = _M(w)
+    assert w.command("A1", parse_action(layer, "A1", sk.throw(*bp.request_of(*se), state=st, spec=spec), mm, {})) == {}
+    t_end, fell = sk.req["t_hand"] + 1.5, False
+    while w.t() < t_end:
+        w.advance()
+        s2 = w.self_state("A1")
+        s2["t"] = round(w.t(), 3)
+        c = sk.step(state=s2, spec=spec)
+        if c is not None:
+            w.command("A1", parse_action(layer, "A1", c, mm, {}))
+        fell = fell or w.fallen["A1"] is not None
+    return any(e["ev"] == "basket" for e in w.events), fell, plan
+
+
+def _run_world(w, s):
+    for _ in range(int(round(s / W.CONTROL_DT))):
+        w.advance()
+
+
+def test_b10_reference_throws_from_the_check_ball():
+    """B10: the reference's own whole-body throw (builtin_players: the table searched and verified in the world from
+    the check ball's reproducible states, a turn program when the holder's facing needs one) scores from check-ball
+    spots (6.95-7.25 m behind the arc, the holder facing the ring +- 0.35 rad: world.CHECK) through the low level's
+    checks, and the robot stands through the throw and its recovery. No release jitter here (deterministic); the
+    rates under the jitter are the table's (README)."""
+    spots = [(7.0, 0.0, 0.0), (7.2, 0.4, -0.2), (6.97, -0.5, 0.25), (7.1, 0.2, 0.33), (7.05, -0.2, -0.3)]
+    res = [_check_ball_shot(*sp) for sp in spots]
+    planned = [r for r in res if r[2] is not None]
+    assert len(planned) >= 4, res
+    assert sum(bool(r[0]) for r in planned) >= len(planned) - 1 and not any(r[1] for r in planned), res
+
+
+def test_reference_picks_a_floor_ball_up():
+    """The reference's pick-up (builtin_players.PickUp: study C's squat with the right arm re-solved onto the ball,
+    the hand closed on the way down, the legs' support per row, then the legs to FALCON) takes a ball lying 8 cm off
+    the squat's nominal spot and stands up with it."""
+    import builtin_players as bp
+    import mujoco
+
+    spec = _evaluator().skill_spec()
+    for off in ((0.08, 0.0), (-0.05, 0.06)):
+        w = W.World(mode="solo")
+        w.place("A1", 3.0, 1.0, 0.6)
+        _run_world(w, 1.0)
+        st = w.self_state("A1")
+        o = bp.squat_offset(spec)
+        c, s_ = math.cos(st["pose"]["yaw"]), math.sin(st["pose"]["yaw"])
+        bx = st["pose"]["x"] + c * (o[0] + off[0]) - s_ * (o[1] + off[1])
+        by = st["pose"]["y"] + s_ * (o[0] + off[0]) + c * (o[1] + off[1])
+        w.release_all()
+        w.d.qpos[w.bq:w.bq + 3] = (bx, by, W.C.BALL_R + 0.0005)
+        w.d.qvel[w.bv:w.bv + 6] = 0.0
+        mujoco.mj_forward(w.m, w.d)
+        pk = bp.PickUp()
+        st["t"] = round(w.t(), 3)
+        cmd = pk.start(st, spec, (bx, by, W.C.BALL_R))
+        assert cmd is not None and w.command("A1", cmd) == {}
+        fell = False
+        while w.t() < pk.req["t_hand"] + 1.0:
+            w.advance()
+            s2 = w.self_state("A1")
+            s2["t"] = round(w.t(), 3)
+            c2 = pk.step(s2)
+            if c2 is not None:
+                assert w.command("A1", c2) == {}
+            fell = fell or w.fallen["A1"] is not None
+        assert w.holder == "A1" and not fell and w.ball_pos()[2] > 0.4, (off, w.holder, fell, w.ball_pos())
 
 
 # ------------------------------------------------------------------------------------------------ E20 (D23)

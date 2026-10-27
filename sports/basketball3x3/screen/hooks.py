@@ -64,15 +64,31 @@ class TruthRef(BP.Reference):
         super().__init__(spec, seat, seed, skill)
         self.opt = dict(opt or {})
         self.noise_rng = np.random.default_rng(int(seed) * 7907 + sum(map(ord, seat)) + 11)
+        self.truth_src = None  # a coach seat's: the truth of its view (CoachTruth)
 
     def perceive(self, view, st, t):
         if st["has_ball"]:
             return
-        b = np.array(view["truth_ball"], float)
+        b = np.array(view["truth_ball"] if "truth_ball" in view else self.truth_src(), float)
         sd = self.opt.get("ball_noise_m")
         if sd:
             b = b + self.noise_rng.normal(0.0, sd, 3)
-        self.ball = (b, t)
+        self.note_ball(b, t)
+
+
+class CoachTruth(BP.CoachReference):
+    """A coach seat (formats match, duel) of TruthRef players: the reference coach with the ball's true position."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.truth = None
+        self.players = {n: TruthRef({**spec, "your_robot": n}, f"{seat}{n}", seed) for n in self.robots}
+        for p in self.players.values():
+            p.truth_src = lambda: self.truth
+
+    def act(self, view):
+        self.truth = view.get("truth_ball")
+        return super().act(view)
 
 
 class Weak(TruthRef):
@@ -160,8 +176,9 @@ class Weak(TruthRef):
 
 
 class ShootNow(TruthRef):
-    """The holder shoots at once from where it holds the ball; the others stand (opt reflex: they chase it; opt drive:
-    the holder first walks to 2.1 m from the ring)."""
+    """The holder shoots at once from where it holds the ball (the reference's throw: turning to a facing its table
+    covers), never walking with it; the others stand (opt reflex: they pick a floor ball up, else chase the ball; opt
+    drive: the holder first walks to 2.1 m from the ring)."""
 
     def act(self, view):
         now = view["state"]
@@ -169,18 +186,21 @@ class ShootNow(TruthRef):
         if st is None or st.get("fallen"):
             return None
         t = float(now.get("t", 0.0))
-        self.placement(now, t)  # a check ball also when it does not hold the ball (the throw's table: FRESH_S)
+        self.placement(now, t)
         if not st.get("has_ball"):
             self.drive_done, self.track = False, []
-        if st.get("has_ball") or self.mode == "throw":
+        if st.get("has_ball") or self.mode in ("throw", "pickup"):
             return super().act(view)
         self.perceive(view, st, t)
         if self.opt.get("reflex") and self.ball is not None:
+            fb = self.pick_target(st, t, None)
+            if fb is not None:
+                return self.pickup(st, t, fb)
             return self.chase(st, self.ball[0])
         return self.ready(st, "ready", "open") or self.stand(st)
 
     def offence(self, st, ref, t):
-        if self.mode == "throw" or st.get("ball_hand") == "left" or self.arms != "carry":
+        if self.mode in ("throw", "pickup") or st.get("ball_hand") == "left" or self.arms != "carry":
             return super().offence(st, ref, t)
         if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
             return None
@@ -195,16 +215,7 @@ class ShootNow(TruthRef):
                 return BP.walk_to(st, tgt, face=math.atan2(tgt[1] - p["y"], tgt[0] - p["x"]) if r > 2.6 else
                                   math.atan2(-p["y"], -p["x"]), vmax=0.6, tol=0.05)
             self.drive_done = True
-        face = math.atan2(-p["y"], -p["x"])
-        if abs(BP.wrap(face - p["yaw"])) > math.radians(25):
-            return {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * BP.wrap(face - p["yaw"]), -0.8, 0.8)),
-                                                          2)]}
-        if self.still_t is None or t - self.still_t < BP.SETTLE_S or (ref.get("live_in_s") or 0.0) > BP.EARLY_S:
-            return self.stand(st)  # the throw needs a settled stance; its hand opens once the ball is live
-        req = BP.shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(BP.ARCS)))
-        if req is None:
-            return self.stand(st)
-        return self.throw(st, t, req)
+        return self.shoot(st, ref, t, walk=False)
 
 
 def _boundary(seat):
@@ -221,6 +232,8 @@ CAPS = {f"{c.lower()}_{w}": dict(cap=c.lower(), lvl=1 + (w == "s")) for c in SEN
 def make_player(variant, spec, seat, seed, delay, opts):
     if variant == "camera":
         return BP.Reference(spec, seat, seed)
+    if variant == REFERENCE and "your_robots" in spec and "your_robot" not in spec:  # a coach seat
+        return CoachTruth(spec, seat, seed)
     if variant == REFERENCE:
         return TruthRef(spec, seat, seed)
     if variant in ("rep1", "rep2"):
@@ -249,7 +262,7 @@ def augment_view(view, m, seat, player):
 
 
 def wants_images(player, m, seat):
-    return type(player) is BP.Reference
+    return type(player) in (BP.Reference, BP.CoachReference)
 
 
 def summary(result, players):
