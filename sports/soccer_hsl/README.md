@@ -81,6 +81,13 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
       ball is more than 1.5 m away (event `dribble_lost`, stats `dribble_s`, `dribble_losses`). A new dribble while
       one runs only changes the velocity.
     - Like every command they are refused for a fallen or penalized robot.
+  - **The stand kick** (a `kick.npz` with `kick_stand = 1`, RLSKILL `train_ball.py` KICK_STAND): trained from a
+    standstill with a still ball 0.15-0.35 m ahead of a foot. A kick command first walks the robot there with the
+    walking skill (`soccer.STAND_KICK`: the kicking foot 0.25 m behind the ball along the aim, facing it; at most
+    0.6 m/s, 1 rad/s), stops, waits until the trunk is still (under 0.1 m/s over 0.3 s), then runs the kick. It is
+    called off after 4 s, when the ball moves 0.5 m, or on a fall. Stats `kick_t_approach` (command to set),
+    `kick_t_release` (set to strike), `kick_t_command` (command to strike). Limitation: no kick of a rolling ball (the
+    approach waits for it to be still).
   - A body without loco weights stands on its rest pose's targets. A body without get-up weights lies still when
     fallen and is removed after 20 s.
 - **Fallen robots** (HSL 2026 Law 12.5 incapable robot; `soccer.FALL_Z` ... `GETUP_ATTEMPTS_DISTURBED`):

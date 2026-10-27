@@ -889,7 +889,9 @@ class Soccer:
                                        "torque_nm": [round(float(x), 2) for x in S.BODY.limits()["torque_nm"]],
                                        "torque_speed": "the vendor's curve per motor (bodies/%s body.toml [motors])"
                                                        % S.BODY_NAME},
-                      "kick": {"now": S.INTERIM_DOC, "speed_mps": "speed, else %g + %g power (power 1: the strong "
+                      "kick": {"now": (S.STAND_KICK_DOC if S.is_stand_kick(m.w.skl[robots[0]].get("kick"))
+                                       else "the learned kick skill" if "kick" in m.w.skl[robots[0]] else S.INTERIM_DOC),
+                               "learned_stand_kick": S.STAND_KICK_DOC, "speed_mps": "speed, else %g + %g power (power 1: the strong "
                                                                      "kick, %g m/s)" % (
                                    S.KICK_SPEED["min"], S.KICK_SPEED["max"] - S.KICK_SPEED["min"], S.KICK_SPEED["strong"]),
                                "aim_max_rad": S.INTERIM["aim_max"], "aim_scatter_sd_deg": round(math.degrees(S.KICK_AIM_SD), 1)},

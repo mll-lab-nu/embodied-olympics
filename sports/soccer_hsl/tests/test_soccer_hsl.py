@@ -1824,6 +1824,103 @@ def test_receive_and_dribble_commands():
     assert shas[0] == shas[1]
 
 
+def dummy_stand_kick():
+    """A temporary skill library with a tiny seeded stand kick (kick_stand = 1, the swing template's fields) over the
+    real loco weights (never committed: it only drives the code path). Returns restore()."""
+    import hashlib
+    _, restore = dummy_ball_skills(kinds=())
+    dst = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    loco = np.load(os.path.join(dst, "loco.npz"))
+    sha = hashlib.sha256(open(os.path.join(dst, "loco.npz"), "rb").read()).hexdigest()
+    nj = S.NJ
+    n_obs, n_out = 3 + 3 + nj + nj + (nj + 5) + 3 + 2 + 5 + 10, nj + 5
+    g = np.random.default_rng(1)
+    b1 = np.zeros(n_out)
+    b1[nj + 3] = 2.0                                       # the template's trigger always on (the gate decides)
+    np.savez(os.path.join(dst, "kick.npz"), mean=np.zeros(n_obs), std=np.ones(n_obs), eps=np.array(0.01),
+             w0=0.01 * g.normal(size=(n_obs, 16)), b0=np.zeros(16), w1=0.01 * g.normal(size=(16, n_out)), b1=b1,
+             joints=np.array(S.JOINT_NAMES), default=loco["default"], scale=loco["scale"], body=np.array(S.BODY_NAME),
+             body_revision=loco["body_revision"], task=np.array("kick"), cmd_scale=np.array([1.0, 0.5, 1.0]),
+             res_clip=np.array(0.2), task_max=np.array(100), kick_after=np.array(30), loco_sha=np.array(sha),
+             kick_stand=np.array(1), kick_template=np.array(1), tpl_t=np.array([0.12, 0.3]),
+             tpl_back=np.array([0.3, 0.5, -0.2]), tpl_fwd=np.array([-0.6, 0.1, 0.2]), tpl_fwd_a=np.array([-0.3, 0.0, 0.1]),
+             tpl_rearm=np.array(0.5), gate_ahead=np.array([0.1, 0.4]), gate_side=np.array(0.12))
+    return restore
+
+
+def test_stand_kick_approach():
+    """The learned stand kick (kick.npz with kick_stand = 1; a tiny dummy here, never committed): a kick command
+    walks the robot with the walking skill until the ball lies in the stand kick's zone of a foot, stops, then runs the
+    kick (release latencies counted from the command and from the set moment); a ball already in the zone is kicked
+    without walking; a ball that moves away calls the kick off; deterministic."""
+    def build(ball_rel, yaw=0.0):
+        restore = dummy_stand_kick()
+        try:
+            w = world()
+        finally:
+            restore()
+        assert S.is_stand_kick(w.skl["A1"]["kick"])
+        for r in S.ROBOTS:
+            if r != "A1":
+                w._penalize(r, "test", counts=False)
+        w.ko, w.state, w.ready = None, "play", None
+        w.place("A1", -3.0, 0.0, yaw)
+        w.place_ball(-3.0 + ball_rel[0], ball_rel[1])
+        mujoco.mj_forward(w.m, w.d)
+        return w
+    # the ball 1.2 m ahead and to the left: walk, stop, kick
+    w = build((1.2, 0.4))
+    w.command("A1", dict(type="kick", speed=2.0, aim=0.0))
+    p = w.prog["A1"]
+    assert p["stand"] and p["phase"] == "approach"
+    phases, cmds = [], []
+    for _ in range(int((S.STAND_KICK["max_s"] + 3.0) / S.CONTROL_DT)):
+        if w.prog["A1"].get("phase"):
+            phases.append(w.prog["A1"]["phase"])
+        if w.prog["A1"]["type"] == "kick" and w.prog["A1"]["phase"] == "approach":
+            cmds.append(w._cmd_now("A1").copy())
+        w.advance()
+        if w.prog["A1"]["type"] != "kick":
+            break
+    assert "approach" in phases
+    c = np.array(cmds)
+    assert len(c) and np.all(np.hypot(c[:, 0], c[:, 1]) <= S.STAND_KICK["v_max"] + 1e-9)
+    assert np.all(np.abs(c[:, 2]) <= S.STAND_KICK["wz_max"] + 1e-9)
+    if "kick" in phases:                                   # set: the kick ran from the zone
+        assert "settle" in phases and len(w.stats["A1"]["kick_t_approach"]) == 1
+    else:                                                  # (or called off at max_s: never a kick on the move)
+        assert w.stats["A1"]["kicks_cancelled"] == 1
+    # the ball already in the zone of a foot: no walk, settle and kick
+    w = build((0.0, 0.0))
+    fl = w.d.site_xpos[w.rob["A1"].feet[1]][:2]
+    w.place_ball(fl[0] + 0.25, fl[1])
+    mujoco.mj_forward(w.m, w.d)
+    assert w._stand_zone("A1", 0.0) == 1
+    w.command("A1", dict(type="kick", speed=2.0, foot="right"))
+    for _ in range(int(1.5 / S.CONTROL_DT)):
+        w.advance()
+        if w.prog["A1"].get("phase") == "kick":
+            break
+    assert w.prog["A1"].get("phase") == "kick" and w.prog["A1"]["k_set"] is not None
+    assert w.stats["A1"]["kick_t_approach"] and w.stats["A1"]["kick_t_approach"][0] <= 1.5
+    # the ball moved away: called off
+    w = build((1.0, 0.0))
+    w.command("A1", dict(type="kick", speed=2.0))
+    w.advance()
+    w.place_ball(-1.0, 2.0)
+    mujoco.mj_forward(w.m, w.d)
+    w.advance()
+    assert w.prog["A1"]["type"] == "stand" and w.stats["A1"]["kicks_cancelled"] == 1
+    assert "moved" in [e for e in w.events if e["ev"] == "kick_cancelled"][-1]["why"]
+    shas = []                                              # deterministic
+    for _ in range(2):
+        w = build((1.0, 0.3))
+        w.command("A1", dict(type="kick", speed=2.0))
+        run_steps(w, 100)
+        shas.append(w.state_sha())
+    assert shas[0] == shas[1]
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
