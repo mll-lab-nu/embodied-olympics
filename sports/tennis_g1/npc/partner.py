@@ -124,7 +124,7 @@ class Partner:
         sv = st.get("serve") or {}
         if st.get("you_serve") and st.get("ball") == "serve" and sv.get("phase") in ("waiting", "open", "tossed"):
             return self._serve(st, sv, k)
-        if incoming:
+        if incoming and sv.get("phase") != "tossed":     # (the opponent's drop before its strike: keep the spot)
             return self._receive(st, k)
         return self._recover(st, k)
 
@@ -146,8 +146,10 @@ class Partner:
             e = np.asarray(goal, float)[:2] - pel[:2]
             c, s = math.cos(yaw), math.sin(yaw)
             fwd, left = e[0] * c + e[1] * s, -e[0] * s + e[1] * c
-            vx = float(np.clip(W["gain"] * fwd, -W["vx"], W["vx"])) if abs(fwd) > W["dead"] else 0.0
-            vy = float(np.clip(W["gain"] * left, -W["vy"], W["vy"])) if abs(left) > W["dead"] else 0.0
+            vx = W["gain"] * fwd if abs(fwd) > W["dead"] else 0.0
+            vy = W["gain"] * left if abs(left) > W["dead"] else 0.0
+            f = max(abs(vx) / W["vx"], abs(vy) / W["vy"], 1.0)   # one scale for both: the direction is kept
+            vx, vy = float(vx / f), float(vy / f)
             sp = math.hypot(vx, vy)
             if 0.0 < sp < W["min"]:
                 vx, vy = vx * W["min"] / sp, vy * W["min"] / sp
@@ -244,6 +246,10 @@ class Partner:
             return None
         k_c = k_rel + int(round(T[i_c] / DT))
         self.stats["serves"] += 1
+        if self.dbg is not None:
+            self.dbg.append({"serve": half, "k": k, "yaw": round(float(st["pelvis"]["yaw"]), 3),
+                             "pel": np.round(st["pelvis"]["pos"], 3).tolist(), "toss": np.round(pos, 3).tolist(),
+                             "p_b": np.round(p_b, 3).tolist(), "v_want": np.round(v_want, 2).tolist(), "k_c": k_c})
         return self._stroke(st, k, p_b, v_in, v_want, k_c, cal, S["stroke"], seed)
 
     # ------------------------------------------------------------------ the stroke (serve and return)
@@ -312,7 +318,7 @@ class Partner:
             return self._walk(st, None)
         own_b = [b for b in bnc if b[2] < 0.0]
         if not bounced and not own_b:
-            return self._walk(st, self._home(st))
+            return self._walk(st, None)
         i0 = 0 if bounced else int(round(own_b[0][0] / FL.H))
         i1 = len(T) - 1
         if not bounced and len(own_b) > 1:
@@ -328,6 +334,12 @@ class Partner:
             if not (R["z"][0] <= z <= R["z"][1]) or Vb[i][2] > R["vz_max"] or Pb[i][1] > -0.8:
                 continue
             cands.append((k_s + int(round(T[i] / DT)), i))
+        if self.dbg is not None:
+            zs = Pb[i0:i1 + 1:20, 2]
+            self.dbg.append({"k": k, "fit": [k_s, np.round(p, 2).tolist(), np.round(v, 2).tolist()], "bounced": bounced,
+                             "pel": np.round(pel[:2], 2).tolist(), "cands": len(cands),
+                             "first": None if not cands else [cands[0][0] - k, np.round(Pb[cands[0][1]], 2).tolist()],
+                             "zmax_after": round(float(zs.max()), 2) if len(zs) else None, "i0": i0, "i1": i1})
         if not cands:
             self.stats["no_contact"] += 1
             return self._walk(st, self._home(st))
