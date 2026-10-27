@@ -477,8 +477,9 @@ def _play_platform(m, steps, record=None, replay=None):
 
 
 def test_same_inputs_same_digest_and_replay():
-    """Two live games (the platform's placeholder planning in its worker) give the same digest; a replay of the
-    recorded command rows, without planning, gives it too."""
+    """Two live games (the platform's trained player planning in its own process: numpy on one BLAS thread, its
+    camera tiles drawn there) give the same digest; a replay of the recorded command rows, without planning, gives
+    it too."""
     digests = []
     rec = {}
     for i in range(2):
@@ -491,7 +492,38 @@ def test_same_inputs_same_digest_and_replay():
     assert m.state_digest() == digests[0]
     assert m.platform is not None and not m.platform.planning
     import builtin_players as bp
-    assert bp.OpenReference
+    assert bp.TrainedReference and bp.OpenReference
+
+
+def test_platform_levels_at_seat_parity():
+    """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks C1,
+    C2, C3 on the cameras, the BOSS (4) C3 on the true ball, all with the S1C2 drop serve; every command carries its
+    decision step and takes effect at the seat's D + L; L1-L3 decide on camera frames exactly camera_latency_steps
+    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS)."""
+    import tomllib
+    import platform_side as PS
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    assert sorted(PS.LEVELS) == decl["formats"]["match"]["levels"] == decl["official"]["levels"]
+    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_c1", "rally_c2", "rally_c3", "rally_c3"]
+    assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
+    boss = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
+    assert len(boss) == 1 and boss[0]["levels"] == [4]
+    lat, D = decl["observation"]["latency_steps"], decl["timing"]["reaction_delay_steps"]
+    for level in (1, 4):
+        S, m = _build(level=level, seed=3)
+        seen = []
+        for _ in range(160):
+            for side, c in m.platform_commands(m.k, wait=True):
+                assert c["decided_step"] + D == m.k, (c["decided_step"], m.k)
+                seen.append(c["info_steps"])
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+            m.step()
+        assert seen
+        for info in seen:
+            if level == 4:
+                assert info["truth"] == info["state"]
+            elif "camera" in info:
+                assert info["state"] - info["camera"] == lat, info
 
 
 def test_oracle_acts_pass_the_core_checks():
