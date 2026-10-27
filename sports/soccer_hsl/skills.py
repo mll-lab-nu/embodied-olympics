@@ -175,13 +175,15 @@ class BallSkill(Skill):
         self.cmd_scale = np.asarray(z["cmd_scale"], float)
         self.res_clip = float(z["res_clip"])
         self.task_max = int(z["task_max"])
-        self.act = np.zeros(self.n + 3)
+        self.template = bool(int(z["kick_template"])) if "kick_template" in z.files else False
+        self.na = self.n + 3 + (2 if self.template else 0)
+        self.act = np.zeros(self.na)
         self.done = True
         self.t = 0
         self.first = False
 
     def start(self):
-        self.act = np.zeros(self.n + 3)
+        self.act = np.zeros(self.na)
         self.t = 0
         self.first = True
         self.done = False
@@ -215,6 +217,7 @@ class BallSkill(Skill):
         """quat: trunk (wxyz); root_xy: the trunk free joint's x, y; ball_pos (3), ball_vel (2: x, y) world;
         foot_pos: the world positions of the feet's collision geoms (k, 3). Returns the joint targets."""
         yaw = _yaw(quat)
+        self._yaw = yaw
         L = self.loco
         if self.first:                       # the command's step: no action yet (train_ball: act zeroed at start)
             self.first = False
@@ -227,10 +230,15 @@ class BallSkill(Skill):
         if self.done or self.over():
             self.done = True
             return self.loco._targets(L.action(quat, w_b, q, qd, np.zeros(3)))
-        want = np.clip(self.act[self.n:], -1.0, 1.0) * self.cmd_scale
+        want = np.clip(self.act[self.n:self.n + 3], -1.0, 1.0) * self.cmd_scale
         la = L.action(quat, w_b, q, qd, want)
         res = np.clip(self.act[:self.n], -self.res_clip, self.res_clip)
-        return np.clip(self.default + self.scale * (la + res), self.lo, self.hi)
+        tg = self.default + self.scale * (la + res)
+        self.shape_targets(tg, ball_pos, foot_pos)
+        return np.clip(tg, self.lo, self.hi)
+
+    def shape_targets(self, tg, ball_pos, foot_pos):
+        """a skill's own change of this step's targets before the joint-range clip (Kick: the swing template)"""
 
 
 class Kick(BallSkill):
@@ -240,13 +248,54 @@ class Kick(BallSkill):
 
     def __init__(self, path, joint_names, lo, hi, loco):
         super().__init__(path, joint_names, lo, hi, loco)
-        self.kick_after = int(self.net.z["kick_after"])
+        z = self.net.z
+        self.kick_after = int(z["kick_after"])
         self.aim, self.vt, self.pref = 0.0, 1.0, 2
         self.struck, self.t_strike, self.bv_prev = False, 0, np.zeros(2)
+        self.sw_t, self.sw_leg, self.sw_amp = -1, 0, 0.0
+        if self.template:              # the swing template (train_ball.py KICK_TEMPLATE): trigger + amplitude actions
+            self.tpl_t = np.asarray(z["tpl_t"], float)
+            self.tpl_back, self.tpl_fwd, self.tpl_fwd_a = (np.asarray(z[k], float) for k in ("tpl_back", "tpl_fwd", "tpl_fwd_a"))
+            self.tpl_rearm = float(z["tpl_rearm"]) if "tpl_rearm" in z.files else 1e9
+            self.gate_ahead = np.asarray(z["gate_ahead"], float) if "gate_ahead" in z.files else np.array([-1e9, 1e9])
+            self.gate_side = float(z["gate_side"]) if "gate_side" in z.files else 1e9
+            names = list(joint_names)
+            self.tpl_j = [[names.index(f"{side}_{j}") for j in ("hip_pitch_joint", "knee_pitch_joint", "ankle_pitch_joint")]
+                          for side in ("left", "right")]
 
     def command(self, aim, speed, pref=2):
         self.aim, self.vt, self.pref = float(aim), float(speed), int(pref)
+        self.sw_t, self.sw_leg, self.sw_amp = -1, 0, 0.0
         self.start()
+
+    def shape_targets(self, tg, ball_pos, foot_pos):
+        if not self.template:
+            return
+        n = self.n
+        if self.sw_t < 0 and self.act[n + 3] > 0:                       # the trigger: the leg nearer the ball
+            fp = np.asarray(foot_pos, float)
+            k = len(fp) // 2
+            b = np.asarray(ball_pos, float)
+            dl = np.sqrt(((fp[:k] - b) ** 2).sum(-1)).min()
+            dr = np.sqrt(((fp[k:] - b) ** 2).sum(-1)).min()
+            leg = 1 if dr < dl else 0
+            h = np.array([math.cos(self._yaw), math.sin(self._yaw)])
+            rel = b[:2] - (fp[k:, :2] if leg else fp[:k, :2]).mean(0)
+            ahead, side = float(rel @ h), abs(float(rel[1] * h[0] - rel[0] * h[1]))
+            if self.gate_ahead[0] < ahead < self.gate_ahead[1] and side < self.gate_side:   # the gate: ball at that foot
+                self.sw_leg = leg
+                self.sw_amp = (float(np.clip(self.act[n + 4], -1.0, 1.0)) + 1.0) / 2.0
+                self.sw_t = 0
+        if self.sw_t >= 0:
+            tau = self.sw_t * CTRL_DT
+            if tau < self.tpl_t[1]:
+                off = self.tpl_back * (0.6 + 0.4 * self.sw_amp) if tau < self.tpl_t[0] else \
+                    self.tpl_fwd + self.tpl_fwd_a * self.sw_amp
+                idx = self.tpl_j[self.sw_leg]
+                tg[idx] = self.default[idx] + off
+            self.sw_t += 1
+            if self.sw_t * CTRL_DT >= self.tpl_t[1] + self.tpl_rearm and not self.struck:
+                self.sw_t = -1                                              # re-armed until the strike
 
     def bookkeep(self, root_xy, yaw, ball_pos, ball_vel, foot_pos, start=False):
         bv = np.asarray(ball_vel, float)[:2]
@@ -262,7 +311,12 @@ class Kick(BallSkill):
         ar = _wrap(self.aim - yaw)
         pref = np.zeros(3)
         pref[self.pref] = 1.0
-        return np.concatenate([[math.cos(ar), math.sin(ar), self.vt / 6.0], pref, [self.t * CTRL_DT, float(self.struck)]])
+        out = [[math.cos(ar), math.sin(ar), self.vt / 6.0], pref, [self.t * CTRL_DT, float(self.struck)]]
+        if self.template:
+            prog = -1.0 if self.sw_t < 0 else min(self.sw_t * CTRL_DT / self.tpl_t[1], 1.0)
+            leg = 0.0 if self.sw_t < 0 else 1.0 - 2.0 * self.sw_leg
+            out.append([prog, leg])
+        return np.concatenate(out)
 
     def over(self):
         return (self.struck and self.t >= self.t_strike + self.kick_after) or self.t >= self.task_max
@@ -270,7 +324,8 @@ class Kick(BallSkill):
 
 class Receive(BallSkill):
     """receive / trap a rolling ball: stop it at the control point ctrl_pt ahead of the trunk (speed < 0.3 m/s within
-    0.4 m for 0.3 s: .ok); .failed when it escapes (behind, or > 2.5 m after passing within 1 m)."""
+    0.4 m for 0.3 s: .ok); .failed when it gets past the robot (behind its trunk within 1.5 m) or rolls > 2.5 m away
+    after passing within 1 m (train_ball.py also counts a timeout without control as a failure)."""
     name = "receive"
 
     def __init__(self, path, joint_names, lo, hi, loco):
@@ -292,7 +347,8 @@ class Receive(BallSkill):
         dc = float(np.hypot(*(rel - self.ctrl_pt * h)))
         sp = float(np.hypot(*np.asarray(ball_vel, float)[:2]))
         self.near = self.near or dc < 1.0
-        if self.near and ((rel @ h) < -0.4 or np.hypot(*rel) > 2.5):
+        dist = float(np.hypot(*rel))
+        if ((rel @ h) < -0.4 and dist < 1.5) or (self.near and dist > 2.5):     # past the robot, or away after near
             self.failed = True
         self.hold = self.hold + 1 if (dc < 0.4 and sp < 0.3) else 0
         self.ok = self.ok or self.hold >= 15
