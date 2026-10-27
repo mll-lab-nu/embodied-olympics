@@ -1,7 +1,8 @@
 """The [reference] match hook of tools/check stage 5 (sport.toml [reference]): the step-4 screening loop
-(tools/screen/play.py) with the sport's [players] reference (builtin_players.OpenReference: camera images only; in
-process every act is one control cycle, so it plays every 2 control steps: its striker's 50 Hz). The peer evidence
-(the platform opponent's own player on your side, the mirror rule of 2026-10-16) is screen/levels.py."""
+(tools/screen/play.py, the sport's reaction delay D = 1) with screen/hooks.py's variants: the camera-only reference
+(builtin_players.OpenReference: camera images only) and its truth-perception twin (reference_truth: the ball's true
+position in the frames the cameras would draw). OpenReference sends its joint targets at 50 Hz of game time whatever
+the observation cadence (its live control loop's rate)."""
 from reference_hook import hook
 
-match = hook(every=2)
+match = hook("hooks.py", camera="reference", truth="reference_truth", every=2)

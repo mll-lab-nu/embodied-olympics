@@ -50,6 +50,8 @@ def _load(name):
 TP = _load("ttplan")
 SK = _load("striker")
 CL = _load("control_loop")
+CAP = _load("capability")
+RP = _load("rallyplan")
 BALL_R, E_PADDLE, G, KD, OFFSET, SERVE_LATE = TP.BALL_R, TP.E_PADDLE, TP.G, TP.KD, TP.OFFSET, TP.SERVE_LATE
 fit_flight, paddle_for, predict_contact, rollout, solve_out = (TP.fit_flight, TP.paddle_for, TP.predict_contact,
                                                                TP.rollout, TP.solve_out)
@@ -298,6 +300,53 @@ class Player:
                           "vy": self._chosen[0], "side": self._chosen[1]})
         return act
 
+    def decide_cap(self, k_now_fn, planner, replan_s=0.04):
+        """The capability-aware decision (lowlevel/reference/rallyplan.py): the arc after the bounce on our half
+        from the camera frames (a service: the frames after its bounce on the server's half), corrected by the frames
+        after our bounce once it is heard; the option this striker executes best among contacts every 40 ms x the
+        aims x outgoing speeds, the aim preferring the side away from the opponent. Re-plans at most every
+        replan_s s and not within 0.10 s of the contact; within LOCK_S of it a re-plan keeps the contact time. Returns an act dict (T from the step after k_now) or None."""
+        L = self.leg
+        if L is None or L["done"]:
+            return None
+        serve = L["kind"] == "serve"
+        t_opp, t_own = self._bounce_t("opp"), self._bounce_t("own")
+        if serve and t_opp is None:
+            return None
+        t_now = (k_now_fn() - L["launch"]) * DT
+        last = L["acts"][-1] if L["acts"] else None
+        if last is not None and (t_now - last["t_now"] < replan_s or last["tc"] - t_now < 0.10):
+            return None
+        F = sorted(L["frames"].items())
+        arc = RP.predict_arc(F, t_opp if serve else 0.0, t_own, sig_meas=0.012)
+        if arc is None:
+            return None
+        k_eff = math.floor(k_now_fn())
+        t_cmd = (k_eff + 1 - L["launch"]) * DT
+        if last is not None and last["tc"] - t_now < LOCK_S:
+            cands = RP.contact_at(arc, last["tc"])    # the swing is under way: refine the stroke, keep its time
+        else:
+            cands = RP.arc_contacts(arc, t_min=t_cmd + 0.12, step_s=0.04)
+        if not cands:
+            return None
+        ox = self.opp_x()
+        p_mid = cands[len(cands) // 2][1]
+        side = -1.0 if ox > 0.05 else (1.0 if ox < -0.05 else (-1.0 if p_mid[0] > 0 else 1.0))
+        ch = planner.choose(cands, L.get("t_first", t_cmd), aim_pref=(side * self.aim_x, self.aim_y))
+        if ch is None:
+            return None
+        L.setdefault("t_first", t_cmd)
+        T = ch["t"] - t_cmd
+        if T <= 0.02:
+            return None
+        act = {"t": round(float(T), 4), "pos": [round(float(x), 4) for x in ch["p"]],
+               "normal": [round(float(x), 4) for x in ch["n"]],
+               "vel": [round(float(x) * RP.V_GAIN, 3) for x in ch["v"]]}
+        L["acts"].append({"tc": ch["t"], "t_now": t_now, "p_hit": ch["ball"], "phase": "cap", "k_eff": k_eff,
+                          "act": act, "nfr": len(F), "aim": ch["aim"], "vp": float(np.linalg.norm(ch["v"])),
+                          "est": ch["est"], "vy": ch["vy"], "side": side, "post": arc[3]["n_post"]})
+        return act
+
     def on_act_reply(self, stroke: dict | None):
         """The service says how much of the paddle speed the arm can deliver (speed_scale): cap the next strokes of this
         ball below that, and re-plan."""
@@ -315,8 +364,17 @@ class Player:
 # ================================================================================================ the oracle
 VP_MAX = 1.4                       # the blade speed the reference asks for at most (returns)
 SETTLE_S = 1.8                     # serve: s at the serve stance before the toss
+LOCK_S = 0.25                      # re-plans within 0.25 s of the planned contact keep its time (moving a late contact
+                                   # 40-80 ms later made the striker meet the service with a still blade: a duel of
+                                   # two references lost 11 of 13 service returns that way, 2026-10-26)
+REST_LEAD = 0.5                    # the ready command's strike time stays 0.5 s ahead (as the platform opponent's: with
+                                   # 0.6 the G1 striker holds the blade 7 cm higher and further forward, where the
+                                   # forehand service's ball rests on the toss device: struck before its projection)
 POLICY_EVERY = 2                   # the striker at 50 Hz (control steps)
 STRIKER = os.path.join(LIB, "g1tt_striker.npz")
+CAPNET = os.path.join(LIB, "g1tt_capnet.npz")    # the striker's capability (network form of its table)
+AIM = (0.40, 0.80)                 # the reference's preferred aim: 0.40 m off the centre line away from the opponent,
+                                   # 0.80 m from the net (the capability decides contact and speed)
 
 
 def _own_state(st: dict) -> dict:
@@ -334,8 +392,10 @@ class OpenReference:
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         self.spec, self.seat = spec, seat
         self.period = (spec.get("timing") or {}).get("period_s")      # None in-process (core/local.py)
-        self.P = Player([Cam(c) for c in spec["cameras"]], vp_max=VP_MAX, tangential=False)
+        self.P = Player([Cam(c) for c in spec["cameras"]], aim_y=AIM[1], aim_x=AIM[0], vp_max=VP_MAX,
+                        tangential=False)
         self.S = SK.Striker(STRIKER)
+        self.planner = RP.Planner(CAP.Capability(CAPNET), vp_max=1.8)
         self.home = np.array(spec.get("home", [-0.30, -1.52]), float)
         self.base_rest = self.home.copy()
         self.cmd = None                    # the racket command in force (striker form, game-time t_strike)
@@ -347,10 +407,11 @@ class OpenReference:
         self.loop = None                   # the live control loop (lowlevel/reference/control_loop.py)
         self.now = None
         self.sent = {"joints": 0, "toss": 0, "refused": 0}
+        self._joints_k = None              # in-process: the step of the last joints act (the striker at 50 Hz)
 
     # ---------------------------------------------------------------- the racket command
     def _rest(self, k):
-        return self.S.rest_command(self.base_rest, k * DT)
+        return self.S.rest_command(self.base_rest, k * DT, lead=REST_LEAD)
 
     def _command(self, k):
         c = self.cmd
@@ -440,7 +501,7 @@ class OpenReference:
         obs = dict(st, view_steps=ob.get("view_steps"), view_times=ob.get("view_times"))
         self.P.update(obs, img, int(st["step"]))
         if incoming:
-            a = self.P.decide(k_now)
+            a = self.P.decide_cap(k_now, self.planner)
             if a:
                 self._strike(a, k_now())
         return None
@@ -462,6 +523,10 @@ class OpenReference:
         toss = self._decide(view)
         if toss is not None:
             return toss
+        k = int(st["step"])
+        if self._joints_k is not None and 0 <= k - self._joints_k < POLICY_EVERY:
+            return None                                      # the striker runs at 50 Hz of game time, as live (a
+        self._joints_k = k                                   # loop that observes every step does not run it at 100)
         return self._joints(st)
 
     def review(self, reply):

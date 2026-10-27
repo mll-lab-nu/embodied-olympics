@@ -1,0 +1,105 @@
+"""Step-4 screening hooks of tabletennis_g1 (tools/screen/play.py, tools/screen/README.md; the [reference] hook of
+tools/check stage 5, screen/reference.py). Variants:
+
+  reference        the sport's reference player (builtin_players.OpenReference): camera images only
+  reference_truth  the same player with its perception replaced by the true state: the ball's true position at the
+                   control steps of the frames the cameras would draw (the plugin's camera_job selection), on the ball's
+                   own clock; no images. The sport declares no perception noise for a player, so none is added
+  idle             never acts (the skill-necessity floor: it never serves, so it loses by its undue-delay faults)
+  stand            hands its legs to the walker once and never serves
+
+The effect delay is the sport's declared reaction delay (sport.toml [timing] reaction_delay_steps = 1): play.py then
+observes every control step while nothing is in flight; the reference sends its joint targets at 50 Hz of game time
+(OpenReference: every 2 control steps, as its live control loop), so every observation cadence plays it the same way.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+import builtin_players as bp
+
+VARIANTS = ("reference", "reference_truth", "idle", "stand")
+TRUTH = ["reference_truth"]
+REFERENCE_TRUTH = "reference_truth"
+NO_IMAGES = {"reference_truth", "idle", "stand"}
+
+
+class TruthPlayer(bp.Player):
+    """The reference's Player fed with the true ball position in the frames the cameras would show."""
+
+    def update(self, obs, img, k_req):
+        L = super().update(obs, None, k_req)
+        for k, pos in (obs.get("ball_true") or []):
+            t = round((int(k) - L["launch"]) * bp.DT, 3)
+            if not L["done"] and t > 0.005:
+                L["frames"][t] = np.asarray(pos, float)
+        return L
+
+
+class TruthReference(bp.OpenReference):
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        P = self.P
+        self.P = TruthPlayer(P.cams, aim_y=P.aim_y, aim_x=P.aim_x, vys=P.vys, vp_max=P.vp_max,
+                             tangential=P.tangential)
+
+    def _decide(self, view):
+        st = view["state"]
+        if st.get("ball_true") is not None:      # the truth frames go into the observation the Player reads
+            view = dict(view, state=dict(st), observation=dict(view.get("observation") or {}, image_png_b64=None))
+        return super()._decide(view)
+
+
+def make_player(variant, spec, seat, seed, delay, opts):
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant} (one of {VARIANTS})")
+    cls = {"reference": bp.OpenReference, "reference_truth": TruthReference, "idle": bp.Idle, "stand": bp.Stand}
+    p = cls[variant](spec, seat, seed)
+    p.variant = variant
+    return p
+
+
+def augment_view(view, m, seat, player):
+    """reference_truth: the ball's true position (the seat's own frame) at the steps of the frames the cameras would
+    draw, only while a ball comes to the player (screening only; never in a task)."""
+    if getattr(player, "variant", None) != "reference_truth" or not hasattr(m, "g"):
+        return
+    st = view["state"]
+    if st.get("ball_state") == "coming to you" and st.get("ball_in_play"):
+        import g1duel
+        import g1world
+        g = m.g
+        side = "A" if seat == "A" else ("B" if m.duel else "A")
+        hist = list(g.hist) or [g._snap()]
+        sel = [hist[max(0, len(hist) - 1 - b)] for b in reversed(g1duel.VIEW_BACK)]
+        st["ball_true"] = [(int(h["k"]), [float(x) for x in g1world.own(side, np.asarray(h["qpos"][0:3], float))])
+                           for h in sel]
+
+
+def wants_images(player, m, seat):
+    """Speed only: images are drawn only while a ball comes to a player that looks at them (OpenReference decodes them
+    only then)."""
+    if getattr(player, "variant", None) in NO_IMAGES:
+        return False
+    if not hasattr(m, "g"):
+        return True
+    g = m.g
+    side = "A" if seat == "A" else "B"
+    return bool(g.in_play() and g.rs["expect"] == side)
+
+
+def summary(res, players):
+    ff = res["final_fields"]
+    sc = ff.get("score") or {}
+    pts = ff.get("points") or []
+    if res.get("format") == "duel":
+        return {"won": res.get("winner") == "A", "first_server": ff.get("first_server"), "score": sc}
+    you, opp = sc.get("A", 0), sc.get("opponent", 0)
+    serves = ff.get("serves") or []
+    own_srv = [s for s in serves if s.get("server") == "A" and s.get("verdict")]
+    rally = [p for p in pts if p.get("winner") is not None]
+    return {"won": bool(ff.get("won")), "scores": [you, opp],
+            "point_share": you / max(1, you + opp),
+            "report": {"legal services": [sum(s.get("verdict") in ("good", "let") for s in own_srv), len(own_srv)],
+                       "points won in a rally (hits >= 2)": [sum(p.get("winner") == "A" and (p.get("hits") or 0) >= 2
+                                                                 for p in rally), len(rally)]}}

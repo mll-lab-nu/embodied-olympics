@@ -3,19 +3,28 @@ opponents: the same body, observations of the same kind and the same action inte
 with the same racket in the same world, driven through the same joint interface (g1world.Robot.command: 29 joint
 targets at its own gains, the arbiter's limits) by the learned whole-body striker (lowlevel/reference/striker.py,
 50 Hz, its command taking effect DELAY control steps after the state it read, as a player's at the declared reaction
-delay); it decides with the planning of our reference player (lowlevel/reference/ttplan.py: flight fit, the G1's
-contact choice, the aim, HITTER's blade velocity, the G1 serve repertoire).
+delay); it decides with the planning of our reference player: the flight fit and the serve repertoire of
+lowlevel/reference/ttplan.py and the capability-aware stroke choice of lowlevel/reference/rallyplan.py (contacts on
+the predicted arc x aims x outgoing speeds, ranked by the striker's own measured capability, g1tt_capnet.npz, with a
+preference for the level's aim). After each stroke it walks back to its ready stance (x within 0.6 m of the centre
+line, at home depth) until the next ball.
 
 What it perceives: the ball's position at 50 Hz, CAM_LAT control steps old (the cameras' declared latency), with a
 Gaussian error of NOISE[level] metres per axis (a camera-only player's triangulation is about 1-2 cm), and the
-bounces it hears; never the ball's velocity, spin or the player's commands. Its level sets only what it perceives and
-how it decides, never its robot or controller:
+bounces it hears; never the ball's velocity, spin or the player's commands (levels 1-3). Its level sets only what it
+perceives and how it decides, never its robot or controller:
 
-  level   noise   decides after the player's contact   aim (depth from the net, off the centre line)   serves
-  1       2.0 cm  0.32 s                                0.95 m, 0.05 m                                  mid
-  2       1.2 cm  0.26 s                                0.85 m, 0.25 m                                  mid, wide_fh
-  3       0.6 cm  0.20 s                                0.75 m, 0.40 m (away from the player)           all four
+  level   noise   first plan after the player's contact   re-plans                      aims (depth, off the centre)
+  1       2.0 cm  0.34 s                                  1 (before its bounce)         0.95 m, 0.05 m; 6 central aims
+  2       1.2 cm  0.30 s                                  3, the arc corrected after    0.85 m, 0.25 m; 10 aims
+                                                          its bounce
+  3       0.6 cm  0.26 s                                  7, corrected after its bounce 0.75 m, 0.40 m away from the
+                                                                                        player; all 15 aims
+  4 BOSS  none    0.10 s                                  9                             0.80 m, 0.45 m away; all 15
+  (not official; GROUND TRUTH: the ball's true position, velocity and spin, no latency, rolled out in the venue's own
+  ball model sim/ballmodel.py)
 
+Serves: level 1 one central serve, level 2 two, levels 3-4 three (ttplan.SERVE_ORDER).
 Every number is drawn from the match seed: the match replays bit for bit (its state is in the digest).
 """
 from __future__ import annotations
@@ -23,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +42,8 @@ REF = HERE.parent / "lowlevel" / "reference"
 if str(REF) not in sys.path:
     sys.path.insert(0, str(REF))
 
+import capability as CAP  # noqa: E402
+import rallyplan as RP  # noqa: E402
 import striker as SK  # noqa: E402
 import ttplan as TP  # noqa: E402
 
@@ -43,12 +55,24 @@ DELAY = 1                           # control steps from the state it read to it
 POLICY_EVERY = 2                    # the striker at 50 Hz
 SETTLE_S = 1.8                      # serve: s at the serve stance before the toss
 STRIKER = REF / "g1tt_striker.npz"
+CAPNET = REF / "g1tt_capnet.npz"   # the striker's capability (network form of its table: rallyplan.Planner)
+_PLANNERS: dict = {}
+_AIMS1 = [(x, y) for y in (0.80, 1.05) for x in (-0.25, 0.0, 0.25)]
+_AIMS2 = [(x, y) for y in (0.80, 1.05) for x in (-0.50, -0.25, 0.0, 0.25, 0.50)]
 LEVELS = {
-    1: dict(noise=0.020, react=0.34, refine=False, aim_y=0.95, aim_x=0.05, serves=("mid",), vp_max=1.4),
-    2: dict(noise=0.012, react=0.30, refine=True, aim_y=0.85, aim_x=0.25, serves=("mid", "wide_fh"), vp_max=1.4),
-    3: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=TP.SERVE_ORDER, vp_max=1.4),
+    1: dict(noise=0.020, react=0.34, refine=False, aim_y=0.95, aim_x=0.05, serves=("mid",), vp_max=1.4,
+            planner="cap", max_plans=2, replan_s=0.10, post=False, aims=_AIMS1, vys=(4.4, 3.8, 3.2)),
+    2: dict(noise=0.012, react=0.30, refine=True, aim_y=0.85, aim_x=0.25, serves=("mid", "wide_fh"), vp_max=1.4,
+            planner="cap", max_plans=4, replan_s=0.08, post=True, aims=_AIMS2, vys=None),
+    3: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=TP.SERVE_ORDER, vp_max=1.4,
+            planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None),
+    # BOSS (level 4, not official): GROUND TRUTH - the ball's true state (position, velocity and spin, no camera
+    # latency, no noise) rolled out in the venue's own ball model; decides 0.10 s after the player's contact
+    4: dict(noise=0.0, react=0.10, refine=True, aim_y=0.80, aim_x=0.45, serves=TP.SERVE_ORDER, vp_max=1.4,
+            planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None, vys=None, truth=True),
 }
 VYS = (5.0, 4.6, 4.2, 3.8, 3.4, 3.0)
+V_GAIN = RP.V_GAIN                  # the capability planner's blade velocity x V_GAIN is commanded (rallyplan.py)
 REFINE_BEFORE_BOUNCE = 0.03         # s: levels 2-3 plan again this long before the predicted bounce on their half
                                     # (all the flight seen so far; plans from the few frames after the bounce were
                                     # worse: a 12 of 14 loss of a mirror match, 2026-10-21)
@@ -67,6 +91,7 @@ class Opponent:
         self.queue: list = []              # (step, striker output)
         self.n_serves = 0
         self.shots: list[dict] = []        # its decisions (final.json)
+        self.decide_ms: list = []          # the wall time of each capability-aware decision (ms)
         self.ball_hist: dict = {}          # step -> true ball position (own frame) while the ball is in view
         self.serve_plans: dict = {}
         for name in self.lv["serves"]:     # solved at construction (the match's build), not during play
@@ -86,6 +111,10 @@ class Opponent:
         self.serve = None
         self.bounce_t = None
         self.t_bounce = None
+        self.other_bounce_t = None
+        self.ball_serve = False
+        self.first_cmd_t = None
+        self.last_plan_t = None
         self.ball_hist = {}
 
     def new_point(self, k):
@@ -95,6 +124,8 @@ class Opponent:
         """A ball contact the robot hears (the referee's event): its own bounce times the re-plan."""
         if ev["kind"] == f"table_{self.side}" and self.bounce_t is None:
             self.bounce_t = ev["k"] * DT
+        elif ev["kind"] == f"table_{GW.OTHER[self.side]}" and self.other_bounce_t is None:
+            self.other_bounce_t = ev["k"] * DT
 
     def digest(self) -> str:
         h = hashlib.sha256(np.ascontiguousarray(self.S.last_act, dtype=np.float64).tobytes())
@@ -134,6 +165,8 @@ class Opponent:
         key = (g.rs["point"], g.rs["ball_id"])
         if key != self.ball_key:                       # a new ball (the toss, a strike): a new flight segment
             self.ball_key, self.samples, self.plans, self.bounce_t, self.t_bounce = key, [], 0, None, None
+            self.other_bounce_t, self.first_cmd_t, self.last_plan_t = None, None, None
+            self.ball_serve = bool(g.rs["serve_phase"])      # this flight is a service (it bounces on both halves)
             self.played_k = g.rs["played_k"]
         kk = k - CAM_LAT
         if k % 2 == 0 and kk in self.ball_hist and kk >= self.played_k:
@@ -143,10 +176,18 @@ class Opponent:
             del self.ball_hist[old]
 
     # ------------------------------------------------------------------ the rally
+    def planner(self):
+        key = (str(CAPNET), self.lv.get("vp_max_cap", 1.8))
+        if key not in _PLANNERS:
+            _PLANNERS[key] = RP.Planner(CAP.Capability(CAPNET), vp_max=key[1])
+        return _PLANNERS[key]
+
     def _rally(self, k):
         g = self.g
         if g.rs["state"] != "live" or g.rs["expect"] != self.side or g.rs["last_hitter"] == self.side:
             return
+        if self.lv.get("planner", "cap") == "cap":
+            return self._rally_cap(k)
         t_hit = g.rs["played_k"] * DT
         t = k * DT
         if self.plans == 0 and t < t_hit + self.lv["react"]:
@@ -188,7 +229,88 @@ class Opponent:
         self.strike_k = k_strike
         self.rest_base = np.array([float(np.clip(base[0], -0.6, 0.6)), self.home[1]])
         self.shots.append({"k": int(k), "plan": self.plans, "k_strike": k_strike, "p": np.round(p_c, 3).tolist(),
-                           "aim": aim.tolist(), "vy": vy, "n_samples": len(self.samples)})
+                           "aim": aim.tolist(), "vy": vy, "n_samples": len(self.samples),
+                           "ball": np.round(p, 3).tolist(), "n": np.round(n, 3).tolist(),
+                           "v": np.round(v_p, 3).tolist()})
+
+    def _rally_cap(self, k):
+        """The capability-aware choice (lowlevel/reference/rallyplan.py): the first plan `react` s after the
+        player's contact, then a re-plan every `replan_s` s up to `max_plans` plans while the contact is more than
+        0.12 s away; after the bounce on its half (`post`: levels 2-3) the samples after it correct the arc."""
+        g = self.g
+        lv = self.lv
+        t_hit = g.rs["played_k"] * DT
+        t = k * DT
+        if self.plans == 0 and t < t_hit + lv["react"]:
+            return
+        if self.plans >= lv.get("max_plans", 1):
+            return
+        if self.plans > 0 and (t - self.last_plan_t < lv.get("replan_s", 0.06) or
+                               (self.strike_k is not None and self.strike_k * DT - t < 0.12)):
+            return
+        serve_in = self.ball_serve
+        if serve_in and self.other_bounce_t is None:
+            return                                         # a service before its bounce on the server's half
+        start = self.other_bounce_t if serve_in else self.played_k * DT
+        own_b = self.bounce_t if lv.get("post", False) else None
+        S = self.samples if own_b is not None or self.bounce_t is None else \
+            [(ts, X) for ts, X in self.samples if ts < self.bounce_t - 0.003]
+        t0c = time.perf_counter()
+        arc = self._true_arc(k) if lv.get("truth") else RP.predict_arc(S, start, own_b, sig_meas=max(lv["noise"], 0.003))
+        self.plans += 1
+        self.last_plan_t = t
+        t_cmd = (k + DELAY) * DT
+        cands = RP.arc_contacts(arc, t_min=t_cmd + 0.12, step_s=lv.get("step_s", 0.04))
+        if not cands:
+            return
+        ox = float(self.samples[0][1][0]) if self.samples else 0.0     # where the player struck it (own frame x)
+        p_mid = cands[len(cands) // 2][1]
+        side = -1.0 if ox > 0.05 else (1.0 if ox < -0.05 else (-1.0 if p_mid[0] > 0 else 1.0))
+        aim_pref = np.array([side * lv["aim_x"], lv["aim_y"]])
+        P = self.planner()
+        t_first = self.first_cmd_t if self.first_cmd_t is not None else t_cmd
+        ch = P.choose(cands, t_first, aim_pref=aim_pref, aims=lv.get("aims"), vys=lv.get("vys"))
+        self.decide_ms.append(round(1000 * (time.perf_counter() - t0c), 1))
+        if ch is None:
+            return
+        if self.first_cmd_t is None:
+            self.first_cmd_t = t_cmd
+        p_c, n = ch["p"], ch["n"]
+        v_p = ch["v"] * lv.get("v_gain", V_GAIN)           # the striker delivers ~3/4 of the commanded blade speed
+        base = self.S.base_for(p_c, self.R.state(g.d)["pelvis"][:2])
+        k_strike = int(round(ch["t"] / DT))
+        self.cmd = {"base": base, "p": p_c, "v": v_p, "n": n, "t_strike": k_strike * DT, "rest": 0}
+        self.strike_k = k_strike
+        self.rest_base = np.array([float(np.clip(base[0], -0.6, 0.6)), self.home[1]])
+        self.shots.append({"k": int(k), "plan": self.plans, "k_strike": k_strike, "p": np.round(p_c, 3).tolist(),
+                           "aim": ch["aim"], "vy": ch["vy"], "n_samples": len(self.samples), "est": round(ch["est"], 3),
+                           "ball": np.round(ch["ball"], 3).tolist(), "n": np.round(n, 3).tolist(),
+                           "v": np.round(v_p, 3).tolist(), "post": arc[3]["n_post"]})
+
+    def _true_arc(self, k):
+        """The BOSS level's ground truth: the ball's true state now (position, velocity, spin; no camera latency, no
+        noise) rolled out in the venue's own ball model (sim/ballmodel.py: the same MuJoCo ball, table and spin)."""
+        if "bm" not in _PLANNERS:
+            import ballmodel
+            _PLANNERS["bm"] = ballmodel.BallModel()
+        bm = _PLANNERS["bm"]
+        p, v, w = self.g.W.ball()
+        p, v, w = GW.own(self.side, p), GW.own(self.side, v), GW.own(self.side, w)
+        n = 1400
+        state0 = np.r_[0.0, p, 1.0, 0.0, 0.0, 0.0, v, w]
+        states, dist = bm.native.rollout(bm.m, bm.d, state0, nstep=n)
+        P, V = states[0][:, 1:4], states[0][:, 8:11]
+        touch = dist[0][:, 0] <= 0                       # the table
+        onset = np.flatnonzero(touch & ~np.r_[False, touch[:-1]])
+        own = [i for i in onset if P[i, 1] < 0]
+        if not own:
+            return None
+        i_b = own[0]
+        later = [i for i in onset if i > i_b]
+        floor = np.flatnonzero(dist[0][:, 2] <= 0)
+        end = min([n - 1] + later + [int(j) for j in floor if j > i_b])
+        T = k * DT + 0.001 * (1 + np.arange(i_b, end + 1))
+        return T, P[i_b:end + 1].copy(), V[i_b:end + 1].copy(), {"n_post": -1, "truth": True}
 
     def _predict(self):
         """(t_contact, ball position, ball velocity, t of the bounce on its half) on the flight fitted to the noisy

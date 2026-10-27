@@ -146,6 +146,7 @@ G1_BEHIND = -1.75                  # G1: no contact more than 0.38 m behind the 
 G1_MIN_Z = 0.05                    # G1: no contact lower than this behind the end line (the ball's centre, table frame)
 G1_MIN_Z_OVER = 0.10               # ... and over the table (receive study 10-15: 43 vs 25 of 93 library serves with 0.05;
                                    # B9's first options of this controller: blade centre ~0.09 m, first-try 156 of 318)
+G1_Y_PREF = -1.25                  # the capability planner's tie-break: contacts near the end line (rallyplan.Planner)
 
 
 # ------------------------------------------------------------------------------------------------ stroke
