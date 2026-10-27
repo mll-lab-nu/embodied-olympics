@@ -194,7 +194,7 @@
   "max_unit_sim_s": 10,
   "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/eightball@billiards_g1-5",
+   "ref": "billiards_g1/eightball@billiards_g1-6",
    "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
   "wall_bound_s": 10400.2
