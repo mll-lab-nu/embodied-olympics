@@ -63,9 +63,22 @@ KICKOFF_SPOTS = {
 }
 
 
+# the walk command's scale (world soccer-rc-9, game spec robot.walk): [-1, 1] per axis times the walking skill's range;
+# the players plan in m/s and rad/s and send walk_api(v)
+WALK_LO, WALK_HI = [-1.0, -1.0, -2.0], [3.0, 1.0, 2.0]
+
+
+def walk_api(v):
+    """m/s, m/s, rad/s -> the walk command's [-1, 1] (game spec robot.walk range_min / range_max)"""
+    return [round(float(np.clip(x / hi if x >= 0 else -x / lo, -1.0, 1.0)), 3) for x, lo, hi in zip(v, WALK_LO, WALK_HI)]
+
+
 def configure(spec):
     """The field and team numbers from the game spec (pitch, match), when it has them."""
-    global HALF_L, HALF_W, GOAL_W, CENTER_R, PEN_MARK, PEN_AREA_L, PEN_AREA_W, N_TEAM, KEEPER
+    global HALF_L, HALF_W, GOAL_W, CENTER_R, PEN_MARK, PEN_AREA_L, PEN_AREA_W, N_TEAM, KEEPER, WALK_LO, WALK_HI
+    wk = (spec.get("robot") or {}).get("walk") or {}
+    if wk.get("range_min") and wk.get("range_max"):
+        WALK_LO, WALK_HI = [float(x) for x in wk["range_min"]], [float(x) for x in wk["range_max"]]
     pt = spec.get("pitch") or {}
     if pt.get("field_length"):
         HALF_L, HALF_W = float(pt["field_length"]) / 2, float(pt["field_width"]) / 2
@@ -502,7 +515,7 @@ def go(me, tgt, face=None, slow=False, others=(), opps=()):
     wz = float(np.clip(1.8 * err, -LV["wmax"], LV["wmax"]))
     if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
         return dict(type="stand")
-    return dict(type="walk", v=[round(vx, 2), round(vy, 2), round(wz, 2)])
+    return dict(type="walk", v=walk_api([vx, vy, wz]))
 
 
 def kick_spot(ball, aim):
@@ -656,7 +669,7 @@ def find_blobs(tile, colour, min_px=40, radius=30.0):
 
 
 def search(me):
-    return dict(type="walk", v=[0.0, 0.0, 0.6])
+    return dict(type="walk", v=walk_api([0.0, 0.0, 0.6]))
 
 
 def image_of(obs):
@@ -1052,185 +1065,46 @@ class OverheadChase(Reference):
 
 
 # ------------------------------------------------------------------------------------------------ the joint level's kick
-# (JointReference's own in-walk kick, built from the toolkit only: robot-only kinematics + the released walking policy;
-# drill on soccer-rc-1, 2026-10-21: the ball 0.7-1.0 m ahead and 0.14-0.20 m to the right, 10 kicks: ball off at
-# 3.2-4.2 m/s, no fall)
-JK_GAIT_LIFT = {"right": (0.50, 0.68), "left": (0.00, 0.18)}
-JK_GAIT_HOLD = {"right": 0.72, "left": 0.22}
-JK_GAIT_RELEASE = {"right": 0.86, "left": 0.36}
-JK_PARAMS = dict(reach_min=0.16, reach_max=0.40, side_max=0.08, back=0.08, height=0.07, follow=0.12, xmax=0.42,
-                 land=0.10, land_h=0.035, n_wind=4, n_retract=4, speed_min=2.4, speed_max=4.0, lead=2, approach_max_s=2.0)
+# (JointReference's own kick at the joint level, from the toolkit only; world soccer-rc-9: the full-body robots): the
+# walking skill walks the robot straight through the ball along its heading turned by aim, holding the heading, until
+# its trunk is JP_THROUGH past the ball's centre or JP_MAX_S, the same walk-through as the Athlete track's interim kick
+# (soccer.INTERIM). Up to soccer-rc-8 an inverse-kinematics in-walk kick of the 12-joint lower body (JointKick).
+JP_RUN_MPS, JP_THROUGH, JP_MAX_S = 1.0, 0.25, 4.0
 
 
-def _minjerk(s):
-    s = min(max(s, 0.0), 1.0)
-    return 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+class JointPush:
+    """One walk-through kick: step(st, ball) -> the walk command (API units) of this control step; .done at the end."""
 
+    def __init__(self, st, ball, aim=0.0, run_api=0.33):
+        self.yaw0 = float(st["pose"]["yaw"])
+        self.dir = self.yaw0 + float(aim)
+        self.u = np.array([math.cos(self.dir), math.sin(self.dir)])
+        self.end = float((np.asarray(ball, float) - np.array([st["pose"]["x"], st["pose"]["y"]])) @ self.u) + JP_THROUGH
+        self.p0 = np.array([st["pose"]["x"], st["pose"]["y"]])
+        self.run, self.t, self.done, self.cancelled = float(run_api), 0.0, False, False
 
-def _rot_z(a):
-    c, s = math.cos(a), math.sin(a)
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
-
-
-class JointKin:
-    """The robot-only model's kinematics (the toolkit's /opt/robot/t1_robot_only.xml through t1_sim) at an observed
-    state, in the team frame: the feet's sites, the strike point on the kicking foot, IK of one leg."""
-
-    def __init__(self):
-        import t1_sim                                     # the toolkit (/opt/robot/lib); its MuJoCo
-        self.mj = t1_sim.mujoco
-        self.default = t1_sim.DEFAULT
-        self.sim = t1_sim.T1Sim()
-        m = self.m = self.sim.m
-        self.d = self.mj.MjData(m)
-        self.site = {"left": m.site("left_foot").id, "right": m.site("right_foot").id}
-        self.trunk = m.body("Trunk").id
-        fb = m.body("right_foot_link").id
-        box = next(g for g in range(m.ngeom) if m.geom_bodyid[g] == fb and m.geom_contype[g])
-        d = self.d
-        d.qpos[:] = m.qpos0
-        d.qpos[self.sim.rq + 3:self.sim.rq + 7] = [1, 0, 0, 0]
-        d.qpos[self.sim.jq] = self.default
-        self.mj.mj_kinematics(m, d)
-        sid = self.site["right"]
-        Rs = d.site_xmat[sid].reshape(3, 3)
-        rel = Rs.T @ (d.geom_xpos[box] - d.site_xpos[sid])
-        front = rel[0] + m.geom_size[box][0]
-        self.sis = np.array([front - 0.03, 0.0, rel[2]])
-        self.cols = {"left": np.arange(0, 6), "right": np.arange(6, 12)}
-        self.qlo, self.qhi = self.sim.lo.copy(), self.sim.hi.copy()
-        self.qlo[[3, 9]] = 0.15
-
-    def set(self, st, q=None):
-        d, s = self.d, self.sim
-        d.qpos[s.rq:s.rq + 3] = [st["pose"]["x"], st["pose"]["y"], st["trunk_pos_z"]]
-        d.qpos[s.rq + 3:s.rq + 7] = st["trunk_quat"]
-        d.qpos[s.jq] = st["joint_pos"] if q is None else q
-        self.mj.mj_kinematics(self.m, d)
-
-    def ik(self, st, foot, target, Rt, q0, iters=12):
-        m, d, s = self.m, self.d, self.sim
-        q = np.array(q0, float)
-        c = self.cols[foot]
-        sid = self.site[foot]
-        jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
-        for _ in range(iters):
-            self.set(st, q)
-            self.mj.mj_comPos(m, d)
-            p = d.site_xpos[sid]
-            R = d.site_xmat[sid].reshape(3, 3)
-            e = np.r_[target - p, 0.5 * (np.cross(R[:, 0], Rt[:, 0]) + np.cross(R[:, 1], Rt[:, 1]) + np.cross(R[:, 2], Rt[:, 2]))]
-            self.mj.mj_jacSite(m, d, jp, jr, sid)
-            cols = s.jv[c]
-            J = np.vstack([jp[:, cols], jr[:, cols]])
-            dq = J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(6), e)
-            n = float(np.abs(dq).max())
-            if n > 0.15:
-                dq *= 0.15 / n
-            q[c] = np.clip(q[c] + dq, self.qlo[c], self.qhi[c])
-        return q
-
-
-class JointKick:
-    """One in-walk kick at the joint level (the reference program's own, from the toolkit only): the walking policy
-    walks on with v; at the kicking foot's lift-off (the policy's gait clock) with the ball (the camera estimate) in
-    reach of that foot's swing, the kicking leg follows an inverse-kinematics path (wind back, a minimum-jerk swing
-    through the ball along the heading turned by aim, retract) while the policy keeps the support leg with its gait
-    clock held; then the policy puts the foot down. Called off after approach_max_s without a reachable step. The same
-    geometry as the Athlete track's step kick (step_kick.py), executed through the joint interface at 20 ms rows and the
-    deployment gains. step(st, walker, ball_xy_team, v) -> 12 targets for this control step (walker = T1Walk)."""
-
-    def __init__(self, kin, power=1.0, aim=0.0, foot="right", params=None):
-        self.k, self.P = kin, dict(JK_PARAMS, **(params or {}))
-        self.speed = self.P["speed_min"] + (self.P["speed_max"] - self.P["speed_min"]) * float(power)
-        self.aim, self.foot = float(aim), foot
-        self.sup = "left" if foot == "right" else "right"
-        self.phase, self.t, self.i, self.q, self.plan, self.done, self.cancelled = "approach", 0.0, 0, None, None, False, False
-
-    def frames(self, st):
-        a = st["pose"]["yaw"] + self.aim
-        u = np.array([math.cos(a), math.sin(a), 0.0])
-        return a, u, np.array([-u[1], u[0], 0.0])
-
-    def reachable(self, st, ball):
-        k = self.k
-        k.set(st)
-        a, u, lat = self.frames(st)
-        sup = k.d.site_xpos[k.site[self.sup]].copy()
-        kf = k.d.site_xpos[k.site[self.foot]].copy()
-        sp = _rot_z(a) @ k.sis
-        rel = np.array([ball[0], ball[1], 0.11]) - sup
-        ahead = float(rel @ u)
-        line = float((kf - sup) @ lat) + float(sp @ lat)
-        side = float(rel @ lat) - line
-        ok = self.P["reach_min"] <= ahead <= self.P["reach_max"] and abs(side) <= self.P["side_max"]
-        return ahead, side, ok, sup, kf, u, lat, a
-
-    def _plan(self, st, ball):
-        P, k = self.P, self.k
-        ahead, side, ok, sup, f0, u, lat, a = self.reachable(st, ball)
-        sp = _rot_z(a) @ k.sis
-        side = float(np.clip(side, -P["side_max"], P["side_max"]))
-        line_off = float((f0 - sup) @ lat)
-        lat_t = line_off + side
-        strike = np.array([ball[0], ball[1], 0.11]) - u * (0.11 + 0.03)
-        x_strike = float((strike - sp - sup) @ u)
-        x_end = min(x_strike + P["follow"], P["xmax"])
-        z = float(sup[2]) + P["height"]
-        def pt(x, l, zz):
-            return sup + u * x + lat * l + np.array([0.0, 0.0, zz - sup[2]])
-        self.plan = dict(f0=f0, back=pt(-P["back"], lat_t, z), end=pt(x_end, lat_t, z),
-                         land=pt(P["land"], line_off, float(sup[2]) + P["land_h"]), R=_rot_z(a))
-        dist = x_end + P["back"]
-        self.n_sw = max(3, int(round(1.875 * dist / max(self.speed, 0.5) / 0.02)))
-
-    def step(self, st, walker, ball, v):
-        P = self.P
+    def step(self, st):
         self.t += 0.02
-        if self.phase == "approach":
-            lo, hi = JK_GAIT_LIFT[self.foot]
-            g = walker.gait
-            if ball is not None and (lo <= g <= hi or (self.foot == "left" and g >= 0.98)):
-                if self.reachable(st, ball)[2]:
-                    self._plan(st, ball)
-                    self.phase, self.i, self.q = "wind", 0, np.array(st["joint_pos"], float)
-            if self.phase == "approach":
-                if self.t >= P["approach_max_s"]:
-                    self.done = self.cancelled = True
-                return walker.step(st, v)
-        pol = np.array(walker.step(st, v, stepping=True))
-        walker.gait = JK_GAIT_HOLD[self.foot]
-        pl, name = self.plan, self.phase
-        n = {"wind": P["n_wind"], "swing": self.n_sw, "retract": P["n_retract"]}[name]
-        s = min(1.0, (self.i + 1 + (P["lead"] if name == "swing" else 0)) / n)
-        kk = _minjerk(s)
-        tgt = (pl["f0"] + (pl["back"] - pl["f0"]) * kk if name == "wind" else
-               pl["back"] + (pl["end"] - pl["back"]) * kk if name == "swing" else pl["end"] + (pl["land"] - pl["end"]) * kk)
-        self.q = self.k.ik(st, self.foot, tgt, pl["R"], self.q)
-        out = pol.copy()
-        c = self.k.cols[self.foot]
-        out[c] = self.q[c]
-        self.i += 1
-        if self.i >= n:
-            self.i = 0
-            nxt = {"wind": "swing", "swing": "retract", "retract": None}[name]
-            if nxt is None:
-                self.done, self.phase = True, "over"
-                walker.gait = JK_GAIT_RELEASE[self.foot] - (0.0 if self.foot == "right" else 0.0)
-            else:
-                self.phase = nxt
-        return [float(x) for x in out]
+        p = np.array([st["pose"]["x"], st["pose"]["y"]])
+        if float((p - self.p0) @ self.u) >= self.end or self.t >= JP_MAX_S or self.end <= JP_THROUGH:
+            self.done = True
+            return [0.0, 0.0, 0.0]
+        yaw = float(st["pose"]["yaw"])
+        a = self.dir - yaw
+        e = wrap(self.yaw0 - yaw)
+        return [self.run * math.cos(a), self.run * math.sin(a), float(np.clip(1.0 * e, -0.5, 0.5))]
 
 
 class JointReference(Reference):
     """The Engineer track's reference program (joint level, open robot control; soccer_hsl Engineer tasks): the camera
-    reference's perception and decisions (walk / stand / in-walk kick per robot, from the head-camera tiles, the own
-    robots' state and the referee) executed in this process at the joint level with the Engineer toolkit only: the
-    released walking policy (/opt/robot/lib/t1_walk.py, T1Walk) turns each robot's velocity command into its 12 leg
-    joint targets every 20 ms control step, sent as one batch of `joints` acts; a kick decision runs this program's own
-    in-walk kick (JointKick: the robot-only kinematics of /opt/robot/lib/t1_sim.py, the policy keeping the support leg)
-    with the camera's ball estimate. Reads no ball or opponent coordinates (none are served): the ball and the
-    opponents only from the cameras, as every player.
+    reference's perception and decisions (walk / stand / kick per robot, from the head-camera tiles, the own robots'
+    state and the referee) executed in this process at the joint level with the Engineer toolkit only: the platform's
+    learned walking skill (/opt/robot/lib/skill_walk.py SkillWalk over skills.py and rl/skills/<body>/loco.npz) turns
+    each robot's velocity command into its joint targets (every joint of the body) every 20 ms control step, sent as
+    one batch of `joints` acts; a kick decision walks the robot through the ball (JointPush, the camera's ball
+    estimate); a fallen robot gets up with the toolkit's learned get-up (SkillGetup) when the platform has one, else
+    it lies still (and is removed: HSL 2026 incapable robot). Reads no ball or opponent coordinates (none are served):
+    the ball and the opponents only from the cameras, as every player.
 
     Over HTTP (core/client.py main) it runs its own loop (play): a control thread reads `status` every control step
     and sends the batch, a perception thread observes the cameras as fast as they come. In process (act(view)) one
@@ -1247,10 +1121,17 @@ class JointReference(Reference):
         for p in ("/opt/robot/lib", os.path.join(os.path.dirname(os.path.abspath(__file__)), "seat", "lib")):
             if os.path.isdir(p) and p not in sys.path:
                 sys.path.insert(0, p)
-        import t1_walk
-        self.walk = {r: t1_walk.T1Walk() for r in self.robots}
-        self.kin = JointKin()
-        self.kicks = {}                          # robot -> JointKick under way
+        import skill_walk
+        rob = spec.get("robot") or {}
+        body = rob.get("body_id", "booster_t1_23dof")
+        ranges = (spec.get("joint_level") or {}).get("range_rad")
+        self.walk = {r: skill_walk.SkillWalk(body, ranges) for r in self.robots}
+        self.run_api = JP_RUN_MPS / float((rob.get("walk") or {}).get("range_max", [3.0])[0])
+        try:
+            self.getup = {r: skill_walk.SkillGetup(body, ranges) for r in self.robots}
+        except (FileNotFoundError, OSError):
+            self.getup = {}                      # no get-up weights in the toolkit yet
+        self.kicks = {}                          # robot -> JointPush under way
         self.want = {}                           # robot -> the last decision (walk / stand / kick)
         self.dec_t = -1.0
         self.lock = threading.Lock()
@@ -1300,7 +1181,7 @@ class JointReference(Reference):
                 self.want[r] = go(st, ball + (self.STUCK_NEAR_M + 0.3) * away, face=math.atan2(-away[1], -away[0]))
 
     def rows(self, now):
-        """{robot: 12 joint targets} for this control step (the robots that may act)."""
+        """{robot: joint targets} for this control step (the robots that may act)."""
         t = float(now.get("t_sim", 0.0))
         rs = now["robots"]
         state = (now.get("referee") or {}).get("state")
@@ -1313,14 +1194,23 @@ class JointReference(Reference):
             for r in self.robots:
                 st = rs[r]
                 w = self.walk[r]
-                if st.get("fallen") or st.get("penalized"):
+                if st.get("penalized"):
                     w.reset()
                     self.kicks.pop(r, None)
                     continue
+                if st.get("fallen"):                 # HSL 2026: the program gets its robot up
+                    w.reset()
+                    self.kicks.pop(r, None)
+                    g = self.getup.get(r)
+                    if g is not None:
+                        out[r] = g.step(st)
+                    continue
+                if r in self.getup:
+                    self.getup[r].reset()
                 if (st.get("held_s") or 0) > 0:  # placed by the referee: start from standing
                     w.reset()
                     self.kicks.pop(r, None)
-                    out[r] = [float(x) for x in w.step(st, (0.0, 0.0, 0.0))]
+                    out[r] = w.step(st, (0.0, 0.0, 0.0))
                     w.reset()
                     continue
                 if state in ("ready", "set"):
@@ -1331,15 +1221,15 @@ class JointReference(Reference):
                     self.kicks.pop(r)
                     kk = None
                 cmd = self.want.get(r)
-                if kk is None and cmd is not None and cmd["type"] == "kick" and state not in ("ready", "set"):
-                    kk = JointKick(self.kin, power=float(cmd.get("power", 1.0)), aim=float(cmd.get("aim", 0.0)),
-                                   foot=cmd.get("foot", "right"))
-                    kk.v = self.velocity(cmd)
+                ball = self.ball_now(t)
+                if kk is None and cmd is not None and cmd["type"] == "kick" and state not in ("ready", "set") \
+                        and ball is not None:
+                    kk = JointPush(st, ball, aim=float(cmd.get("aim", 0.0)), run_api=self.run_api)
                     self.kicks[r] = kk
                     self.want[r] = None              # one kick per decision
                     self.stats["kicks"] += 1
                 if kk is not None:
-                    out[r] = kk.step(st, w, self.ball_now(t), kk.v)
+                    out[r] = w.step(st, kk.step(st))
                     continue
                 v = self.velocity(cmd) if state != "set" else [0.0, 0.0, 0.0]
                 out[r] = w.step(st, v)
