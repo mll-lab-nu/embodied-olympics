@@ -102,8 +102,26 @@ name = "walking_skill_weights_t1"
 kind = "data"
 file = "/opt/robot/lib/rl/skills/booster_t1_23dof/loco.npz"
 source = "rl/skills/booster_t1_23dof/loco.npz"
-sha256 = "31b44f57219a07ef70f64c6063aaa71d191f94a81b6bf5b75a76022e50b9946b"
+sha256 = "0b86b711c907b36da4c020bb6e84dec399d12e146c5d686352f8161153f45acf"
 api = ["the T1's walking skill (float arrays: the observation normaliser, the MLP's weights, the joint order, the default pose and action scale, the command range cmd_lo / cmd_hi)"]
+license = "the repository's"
+
+[[tools]]
+name = "walking_skill_weights_t2"
+kind = "data"
+file = "/opt/robot/lib/rl/skills/booster_t2/loco.npz"
+source = "rl/skills/booster_t2/loco.npz"
+sha256 = "237198c341dfa812d8b0eaa3530e42d25297d0f112dd28d085ca61e987a760d5"
+api = ["the T2's walking skill (the same layout as the T1's)"]
+license = "the repository's"
+
+[[tools]]
+name = "getup_skill_weights_t1"
+kind = "data"
+file = "/opt/robot/lib/rl/skills/booster_t1_23dof/getup.npz"
+source = "rl/skills/booster_t1_23dof/getup.npz"
+sha256 = "ea727d95fee6c5a0f910d7337e7a321dc25602c242cbb65e49467d87c49faa25"
+api = ["the T1's get-up skill (SkillGetup: the observation normaliser, the MLP's weights, the joint order, the default pose and action scale, stand_z)"]
 license = "the repository's"
 
 [[tools]]
