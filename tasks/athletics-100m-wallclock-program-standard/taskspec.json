@@ -102,7 +102,7 @@
   "pool": "shared_per_seat"
  },
  "seeds": {
-  "cell": "100m",
+  "cell": "100m-practice",
   "dev": [
    1,
    2,
@@ -154,13 +154,13 @@
   ]
  },
  "sport": "athletics",
- "task_key": "athletics-100m-athlete",
+ "task_key": "athletics-100m-practice-athlete",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "athletics/100m@athletics-7.1",
+   "ref": "athletics/100m-practice@athletics-7.1",
    "text": "You play alone; success is a valid, complete match with a score of at most 120.0."
   },
   "wall_bound_s": null
@@ -200,7 +200,7 @@
  },
  "world": {
   "params": {
-   "format": "100m"
+   "format": "100m-practice"
   }
  }
 }

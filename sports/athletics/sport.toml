@@ -86,6 +86,20 @@ first = ["A", "B"]                    # FIRST_PLAYER's robot runs in lane 4 in r
 [formats.110mh-duel]
 seats = ["A", "B"]
 first = ["A", "B"]
+# The Athlete track's 100 m (the high level) is a practice task, not official (owner 2026-10-27, docs/screening/athletics.md
+# section 6.1): a camera-free program that runs at 4 m/s on the platform's running policy and holds its IMU heading
+# finishes 11 of 20 seeds as fast as the Reference (the simple-baseline gate fails; docs/construction_zh.md "不适合设高层
+# 的情况": the platform skill does the sport). The same race as 100m / 100m-duel under its own format names, so that
+# `preview` (core 0.2.21: official_config = 0; tools/seeds.py: no hidden-seed cell) takes them out of the release only.
+[formats.100m-practice]
+seats = ["A"]
+opponent = false
+success = { score_at_most = 120.0 }
+preview = true
+[formats.100m-duel-practice]
+seats = ["A", "B"]
+first = ["A", "B"]
+preview = true
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
@@ -174,8 +188,8 @@ robot = "Unitree G1 (29 joints in the Unitree SDK order: legs 2 x 6, waist 3, ar
 actions = "withdraw = leave the race (did not finish; TR 17.6). High level (100 m): run = vx, vy, wz, the velocity command of the platform's G1 running policy in the robot frame (0 <= vx <= 5 m/s, |vy| <= 0.12 m/s, |wz| <= 0.5 rad/s, rate-limited: forward 1.5 m/s per second; the first run starts the policy from the stand at once; measured on this G1: 100 m in 27.1 s at vx 4.0, the robot falls within about 5 s at 5.1); plan (as the low level's, the same checks, at most one of the player's plans per 20 ms) takes its groups from the running policy until its rows run out or the next run, then the policy drives them again from the plan's last targets. Low level: plan = groups (some of legs, waist, arms, in order) and q: 1-300 rows of their joint targets, one per 10 ms control step (the last row held), optional qd, tau (q's shape), kp, kd (one per column, capped); every 1 ms the motors apply kp (q_row - q) + kd (qd_row - qd) + tau_row through their torque-speed curves; rows within the joint ranges (else HTTP 400) and within the speed limits row to row and from the current target (else the plan is rejected at its effect step); at most one plan per 20 ms; a planned group gets no gravity compensation; no walking policy. A command takes effect at the next control step"
 observation = "robot: joint positions q, velocities dq, motor torques tau, the joint targets now in effect q_target (29 each, `joints` order), who controls each joint group (owner: hold, plan; high level: control = run, player or stand) and the plans' progress, the running command now applied (high level), the pelvis and torso IMUs (orientation quaternion w x y z in the track frame, gyro rad/s, accelerometer m/s^2, all in the IMU's frame); the head camera (one tile, 480 x 270, 58 degree vertical field of view, the G1's head camera tilted 0.35 rad down, near plane 0.1 m; skip it with the observation query {\"images\": false}); race_phase (on_your_marks, set, running, finished), clock_s (since the gun), your status, the starter's commands and your own referee calls, the results of finished races (both robots); no position, velocity or ground truth"
 meeting = "alone: six races (race 1 to race 6); the duel: three races (heat, semi-final, final); after each race the world freezes and every player reviews: you may change, test and restart your program, then game ready WHY PLAN and the robots are placed for the next race (your lane may change: `your_lanes` in /spec)"
-single_format = "100m / 110mh: your robot runs alone in lane 4; your result is your best valid time of the six races; success = a valid finish within the time limit"
-duel_format = "100m-duel / 110mh-duel: two robots in lanes 4 and 5 (FIRST_PLAYER in lane 4 in race 1, swapped in race 2, drawn in race 3); each race is won by the faster finisher, else by the farther robot that did not finish (a disqualified robot is last); the first to win two races wins the meeting"
+single_format = "100m / 110mh (100m-practice: the same race, a practice task): your robot runs alone in lane 4; your result is your best valid time of the six races; success = a valid finish within the time limit"
+duel_format = "100m-duel / 110mh-duel (100m-duel-practice: the same race, a practice task): two robots in lanes 4 and 5 (FIRST_PLAYER in lane 4 in race 1, swapped in race 2, drawn in race 3); each race is won by the faster finisher, else by the farther robot that did not finish (a disqualified robot is last); the first to win two races wins the meeting"
 
 [score]                               # the continuous score (core/score.py; CONTRIBUTING.md "Freeze a sport")
 name = "performance"
@@ -246,6 +260,16 @@ reference_class = "reference_player:Reference"   # = builtin_players.py + the sk
 module = "reference_player"
 check = []                            # no extra policy: every in-process meeting runs its races to the time limit
 
+[reference]                            # the reference check (docs/screening/README.md, rule of 2026-10-11): these formats
+                                       # have no scripted opponent and no levels, so tools/check stage 5 keeps their success
+                                       # line (reference -> success 1, nop -> 0) and the duels' playability; the hook plays the
+                                       # Reference with camera or true perception (screen/hooks.py: 100 m high level,
+                                       # screen/hooks_110mh.py: 110 m hurdles low level, a plan every 20 ms) for the step-4
+                                       # truth / camera numbers (tools/screen/batch.py, docs/screening/athletics.md section 6)
+match = "screen.reference:match"
+seeds = 20
+camera_seeds = 20
+
 [fairness]
 policy = "reference"
 matches_per_order = 20
@@ -270,13 +294,13 @@ episodes = "golden"
 [[tasks]]
 track = "athlete"
 id = "athletics-100m-wallclock-program-standard"
-format = "100m"
+format = "100m-practice"            # practice (preview), not official
 action_level = "high"
 agent_timeout_s = 14400
 [[tasks]]
 track = "athlete"
 id = "athletics-100m-duel-wallclock-program-standard"
-format = "100m-duel"
+format = "100m-duel-practice"            # practice (preview), not official
 action_level = "high"
 agent_timeout_s = 10200
 [[tasks]]
