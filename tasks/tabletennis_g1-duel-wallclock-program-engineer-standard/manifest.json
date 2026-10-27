@@ -92,6 +92,7 @@
    "sports/tabletennis_g1/lowlevel/reference/g1tt_striker.npz",
    "sports/tabletennis_g1/lowlevel/reference/striker.py",
    "sports/tabletennis_g1/lowlevel/reference/ttplan.py",
+   "sports/tabletennis_g1/sim/opp_worker.py",
    "sports/tabletennis_g1/sim/opponent.py"
   ]
  },

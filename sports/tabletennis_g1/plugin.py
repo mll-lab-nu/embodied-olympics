@@ -28,8 +28,11 @@ import sys
 import time
 from pathlib import Path
 
+import tomllib
+
 import numpy as np
 
+from core import parity
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused
 
 HERE = Path(__file__).resolve().parent
@@ -39,10 +42,11 @@ if str(SIM) not in sys.path:
 
 import g1world as GW  # noqa: E402
 
+DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-1+core-0.4"                              # = sport.toml revision
+REVISION = "g1tt-2+core-0.4"                              # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -197,7 +201,10 @@ class G1TT(MatchBase):
                 lv = c.get("level")
             level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
             self.level = level
-            self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level)
+            # core 0.4.7 (core/parity.py): the opponent plays under the seat's timing (D + L, the camera latency);
+            # its rally decisions are planned off the world thread and come back through platform_commands
+            self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level,
+                                 opponent_timing=parity.seat_timing(cfg, DECL), opponent_inline=False)
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
@@ -218,8 +225,23 @@ class G1TT(MatchBase):
             return [{"kind": "point", **{k: v for k, v in p.items() if k != "robots"}}]
         return []
 
+    def platform_commands(self, k, wait=True):
+        """The opponent's rally decisions (core 0.4.1 / 0.4.7, Match.platform_commands): planned in its own process
+        from the snapshot of their decision step, each with its decided_step (the core holds it until decided + D +
+        L), applied through apply(OPPONENT, ...) and recorded, so a replay installs them without planning."""
+        opp = getattr(self.g, "opp", None)
+        return [(OPPONENT, c) for c in opp.due(k, wait)] if opp is not None else []
+
+    def platform_report(self):
+        """core 0.4.7: the opponent's in-world timing (its PlatformLink: the striker's joint targets, the toss, the
+        service's stroke; the camera and state channels)."""
+        opp = getattr(self.g, "opp", None)
+        return {OPPONENT: opp.report()} if opp is not None else {}
+
     def apply(self, seat, cmd):
         g = self.g
+        if seat == OPPONENT:                            # a platform command: the opponent's rally decision
+            return g.opp.install(cmd, g.k) if g.opp is not None else {"rejected": "no opponent"}
         side = _side(g, seat)
         if cmd.get("type") == "noop":
             return {}
@@ -333,7 +355,8 @@ class G1TT(MatchBase):
                "physics_steps": int(W.sim_steps_total)}
         if not self.duel and self.machine is None:
             out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",
-                       opponent_decisions=g.opp.shots if g.opp else [])
+                       opponent_decisions=g.opp.shots if g.opp else [],
+                       opponent_timing=g.opp.timing_report() if g.opp else {})
         if self.machine is not None:
             out["machine"] = self.machine.summary()
         return out

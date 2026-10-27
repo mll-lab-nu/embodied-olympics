@@ -25,6 +25,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands always take effect one control step (10 ms) after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets, camera images six control steps late as yours.
 
 ## Rules
 - After exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns.
