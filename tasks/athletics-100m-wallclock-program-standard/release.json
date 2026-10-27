@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "athletics-100m-athlete/824f15e761cf",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:b16a19114e5cca37d1a4014098d6736e72e0661b35fa2b1259a7fd75a4b9f97a",
+  "lock": "sha256:5e90ed6cc76679e3470003e5e532a5ff72d1e882c61b49f5fa3aedb2d9193d57",
+  "taskspec": "sha256:d8d6c35c0c2382ae090673672f0049eed9f8169ee3bb1913ee6c80ecbb8a82eb"
+ },
+ "release": "sha256:824f15e761cf54324d58b55e56b68bf410a06d13b37de723cc3fa39a2abe5f1c",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "athletics-100m-athlete"
+}

@@ -1,0 +1,138 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:27538bf6bfad426dab055e145d399c57d189712248591d204b62f1fc849f70e5",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.9"
+  },
+  "judge": {
+   "digest": "sha256:1c16c25fd7c443443072f46d8449ce304a1cc115fab9e4f19af4a31abe079d6b",
+   "ref": "athletics-judge@athletics-7.1"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "in": "seat_runtime",
+   "ref": "none"
+  },
+  "renderer": {
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.9"
+  },
+  "robot_assets": {
+   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:6b47dea28aa752b1fa064bbff4fbd8aa0e2839ba6e16537128597480c5262c9d",
+   "in": "seat_runtime",
+   "ref": "athletics-110mh-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:6207377f0937157d2a1cfef47924aee63d4934c6de4cfee170ce2a250b78b0cc",
+   "ref": "build:environment"
+  },
+  "toolkit": {
+   "digest": "sha256:47209902dec6a480f0a7e616d3ccb770134f0e461b27a97139b33f526eb8ae6f",
+   "in": "seat_runtime",
+   "ref": "athletics-toolkit@athletics-7.1"
+  },
+  "world_decl": {
+   "digest": "sha256:2b0cbdaa0224dd5d69db394d6fc99b441b5d2b5fba4e9647a7b0ade963948a66",
+   "in": "official_runtime",
+   "ref": "athletics-world-decl@athletics-7.1"
+  },
+  "world_plugin": {
+   "digest": "sha256:008ca77b6609d135ef01926abf22f9c12f316391be73c10ed2d00bb6623da830",
+   "in": "official_runtime",
+   "ref": "athletics-world@athletics-7.1"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:1cb320ab19b57a097dbf3edb9f9ddebf692be8c2faa56c34008a3f519d37befa",
+  "path": "instruction.md"
+ },
+ "private": {},
+ "provenance": {
+  "core": "0.4.9",
+  "gaps": [
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "timing.control_dt_s",
+    "why": "no plugin facts (framework/task/facts.py probe)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+   },
+   {
+    "path": "scoring.continuous",
+    "why": "[score] has no range"
+   },
+   {
+    "path": "sensors.cameras",
+    "why": "the probe found no camera of the seat"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+   },
+   {
+    "path": "private.seed_pool",
+    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "athletics-110mh-wallclock-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": null,
+   "stale": "no facts (python3 -m framework.task.facts probe athletics)"
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "athletics-7.1"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "athletics-110mh-engineer",
+ "taskspec": {
+  "digest": "sha256:6c6212cd2bfc644d53db8180b96a735f3426ea71fea193988bce1dd9daeea32f",
+  "path": "taskspec.json"
+ }
+}
