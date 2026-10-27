@@ -82,7 +82,7 @@ THROW = SkillContract(
         },
     },
     returns="one low-level command (walk, plan, release, grip: the game's act body) or None; then step() returns the "
-    "next command or None, until 0.5 s after the hand opens (optional function), called every 20 ms in the API test "
+    "next command or None, until 1 s after the hand opens (optional function), called every 20 ms in the API test "
     "and every 0.1 s in the competition test: time the throw from state['t'] (notes: timing), never by counting calls",
     measured="the ball's velocity at the 1 ms physics step its hand opens, and the ball's centre then: its distance "
     "from the requested release point (notes: release_point) (the robot alone on the court, standing at a reference "

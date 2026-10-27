@@ -161,8 +161,8 @@ reference_results = "lowlevel/reference_results.json"   # platform / reference /
 thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates (open control: reported only)
 [modes.low.deliverable]               # robot and mode rule 10; optional (open control): evaluated if present, never scored
 path = "/app/output/skill/throw.py"
-signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one joint-level command (joints | walk | plan | release | grip, the act body) or None"
-optional = ["step(*, state, spec) -> a joint-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
+signature = "throw(speed, elevation_deg, azimuth_deg, release_point, *, state, spec) -> one joint-level command (joints | walk | plan | release | grip, the act body) or None"
+optional = ["step(*, state, spec) -> a joint-level command or None (after throw(), until 1 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
 allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, bodies/: the robot library, lib/: kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
 time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
