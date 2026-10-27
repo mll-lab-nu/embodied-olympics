@@ -150,6 +150,44 @@ class Analyze(unittest.TestCase):
                   "## 5. 失分归因", "## 6. 平台和完整性"):
             self.assertIn(h, md)
 
+    def test_reviews_in_session_woken_missed_and_the_exit_against_the_worlds_end(self):
+        """The re-wake (players/harnesses/wake.py): a review sent inside a wake counts as woken, one sent before as
+        in session, a missing one as missed; tokens per wake from the wake's usage line; the harness exit is
+        measured against the world's own end row (the backend's timeline.match_end comes minutes later)."""
+        r = Run(self.tmp, "FX-W")
+        r.start()
+        r.point("you", "goal", [1, 0], review=("in session", "keep"))
+        exit_at = r.at(5.0)
+        r.point("you", "goal", [2, 0], dt=20.0, review=("woken", "keep"))
+        woken_ts = r.rows[-3]["ts"]
+        r.point("opponent", "goal", [2, 1], dt=20.0)
+        r.rows.insert(len(r.rows) - 2, {"ev": "review_missing", "ts": r.rows[-2]["ts"] - 0.1, "seat": "A",
+                                        "after_unit": 3, "k": 300})   # the window ran out (the world's own row)
+        r.point("you", "pso_kick", [3, 1], dt=20.0)                     # no review between kicks: resumed at once
+        r.point("you", "goal", [4, 1], dt=20.0)
+        d = r.finish({"A": 4, "OPPONENT": 1}, winner="A")
+        end = r.rows[-1]["ts"]
+        ag = d / "seats" / "A" / "agent"
+        ag.mkdir(parents=True)
+        (ag / "harness_exits.jsonl").write_text(json.dumps({"at": exit_at, "status": "ok"}) + "\n")
+        (ag / "harness_wakes.jsonl").write_text(json.dumps(
+            {"n": 1, "why": "review", "start": woken_ts - 0.5, "end": woken_ts + 3.0, "calls": 3, "stopped": None,
+             "review_sent": True, "usage": {"input_tokens": 400000, "cached_input_tokens": 390000,
+                                            "output_tokens": 900}}) + "\n")
+        run = json.loads((d / "run.json").read_text())
+        run["timeline"] = {"match_end": "2027-01-15T08:30:00Z"}
+        run["sessions"] = {"A": {"harness_exits": [{"at": "2027-01-15T08:00:00Z", "code": 0}]}}
+        (d / "run.json").write_text(json.dumps(run))
+        a = single.analyze(load.load(d))
+        rv = a["seats"]["A"]["reviews"]
+        self.assertEqual(rv["by_how"], {"in_session": 1, "woken": 1, "missed": 1})
+        self.assertEqual(rv["due"], 3)                               # the shoot-out kick held no review
+        self.assertEqual([it["how"] for it in rv["items"]], ["in_session", "woken"])
+        self.assertEqual(rv["wakes"]["count"], 1)
+        self.assertEqual(rv["wakes"]["per_wake"][0]["tokens"]["in"], 400000)
+        self.assertAlmostEqual(a["platform"]["harness_exits"]["A"]["vs_match_end_s"], exit_at - end, places=0)
+        self.assertIn("唤醒后 1", render.markdown(a))
+
     def test_program_reviews_short_prep_own_faults(self):
         r = Run(self.tmp)
         r.fixture["continuity"] = "persistent"

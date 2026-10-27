@@ -16,7 +16,7 @@ from __future__ import annotations
 
 FORMAT = "match"
 ACTION_LEVEL = "high"
-DELAY = 2                   # control steps (10 ms) = sport.toml [timing] reaction_delay_steps (core 0.2.18; LATENCY 10-13)
+DELAY = 1                   # control steps (10 ms) = sport.toml [timing] reaction_delay_steps (soccer_ssl-5: 1; was 2)
 LEVELS = [2, 3]             # the official opponent levels (L1 is the warm-up)
 REFERENCE = "reference"
 REPLICAS = ["reference_rep1", "reference_rep2"]

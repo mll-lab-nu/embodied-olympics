@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9e0e4cebe2b3f0d2bd6a91541f0e8947e5ca1b3fe9846474b978b478f4f4e941",
+   "digest": "sha256:27f0c2c285c7949815d74bbfff24aeee460e68ba21cc957cdc0ec3ae7a1d5bf8",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.8"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:d854a8bdb6051f046a88284641ef226fc547cd42c9abd6ae960724966e449d44",
+   "digest": "sha256:85f2db1246d272c033e4c1999b57ae769235c5c4934af0b74ea788792ef2e744",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.8"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:e66446d4cbeabd2567056cc4842abfa951bbc70137020236cd1c6a3e986ae447",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f45c15ebc230df86278d0441a5b878807a4924de60394d4b17a028a3dc18504b",
+   "digest": "sha256:488140efbe08c9b5406e36fba44bdd80eded2fed6828580bc3e69ed28fd46fbe",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d49c0cb5a94845e1ddfe9984cc62b02809e2e5860729706c1186d4472dbd3bc1",
+  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.8",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:e6ea99157fd8682e078d03c0382b11bf828690d06e6e9682c2628d9f71d5f66c",
+  "digest": "sha256:3a35650e8e873c9df529e1360c3781199cbca97c113dfba41d52e955d052127c",
   "path": "taskspec.json"
  }
 }

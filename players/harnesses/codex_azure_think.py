@@ -15,10 +15,12 @@ try:                                       # the guard against hung model reques
     from .model_guard import GuardedModelRequests
     from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from .wake import pop_kwargs as pop_wake
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
     from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
+    from wake import pop_kwargs as pop_wake
 
 
 class CodexAzureThink(GuardedModelRequests, Codex):
@@ -26,6 +28,7 @@ class CodexAzureThink(GuardedModelRequests, Codex):
 
     def __init__(self, *args, **kwargs):
         self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
+        self._wake = pop_wake(kwargs)             # the re-wake settings (wake.py; the TaskSpec's review.wake)
         self._policy = pop_policy(kwargs)         # persistent: the Entry's resume policy (none | last); None: fresh
         kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
         super().__init__(*args, **kwargs)
@@ -69,6 +72,14 @@ class CodexAzureThink(GuardedModelRequests, Codex):
         await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
         await super().setup(environment)
 
+    async def _rerun(self, prompt, environment, context) -> None:
+        """The re-wake (wake.py): the harness again on its own session (Harbor: `exec resume --last`)."""
+        self._resume = True
+        try:
+            await super().run(prompt, environment, context)
+        finally:
+            self._resume = False
+
     async def run(self, instruction, environment, context) -> None:
         if not re.fullmatch(r"azure/[A-Za-z0-9_.-]+", str(self.model_name or "")):
             raise ValueError("Expected azure/<deployment-name>")
@@ -77,6 +88,7 @@ class CodexAzureThink(GuardedModelRequests, Codex):
         self._resume = bool(opened["resumed"])              # Harbor's Codex runs `exec resume --last`
         try:
             await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
-            await run_seat(self, environment, super().run(instruction, environment, context))   # harness exit = event
+            await run_seat(self, environment, super().run(instruction, environment, context),   # harness exit = event
+                           rerun=lambda prompt: self._rerun(prompt, environment, context))   # re-wake
         finally:
             self._resume = False

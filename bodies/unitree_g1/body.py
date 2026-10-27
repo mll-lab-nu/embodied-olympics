@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import selfcollision as SC
+from .. import realism as RL
 from .. import servo as SV
 
 HERE = Path(__file__).resolve().parent
@@ -137,6 +138,8 @@ class G1Body:
                 for i, (n, typ, ax) in enumerate((("base_x", "slide", "1 0 0"), ("base_y", "slide", "0 1 0"),
                                                   ("base_yaw", "hinge", "0 0 1"))):
                     pelvis.insert(i, ET.Element("joint", name=n, type=typ, axis=ax, damping="0", armature="0.1"))
+        assign = self.decl["motors"]["assign"]       # Unitree's armature per motor (body-realism rule A)
+        RL.set_armature(root, self.decl, lambda n: short(n) if short(n) in assign else None)
         for el in root.iter():
             for a in NAME_ATTRS:
                 v = el.get(a)
