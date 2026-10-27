@@ -159,7 +159,10 @@ prepare_timeout_s = 1800
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
 video_timeout_s = 1200
 
-[termination]                         # the declared worst case (tests/test_tennis_g1.py checks the world keeps it)
+[termination]                         # the declared worst case (tests/test_tennis_g1.py checks the world keeps it); the
+                                      # TaskSpec's wall bound at slowdown 10 (framework/task/spec.py wall_bound): prepare
+                                      # 1800 s + 40 units x review 300 s + 900 s x 10 = 22 800 s (cap 23 941 s); measured:
+                                      # a live match of the oracle vs L1 826 s, stage 6's duel of two oracles 1275 s
 max_units = 40                        # points played, replays included (D8)
 max_unit_sim_s = 90                   # a point is replayed at 88 s of game time (D9)
 max_sim_s = 900                       # the game ends at 900 s of game time (D8)
@@ -189,8 +192,13 @@ renderer = "mujoco"                   # the sport draws its own images (camera_j
 frame_budget_ms = 1500
 columns = 4
 render_threads = 2
-latency_steps = 6                     # TO CALIBRATE under full load (FWSPEC-4): the frame of step c delivered at c + 6;
-                                      # two G1s at 640 x 480 (tabletennis_g1: 41 ms a 480 x 360 tile at 2 threads)
+latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 6; a later one is a render miss). Measured live in the image (osmesa, x10, the
+                                      # oracle on seat A and the platform's player process drawing its own frames, a shared
+                                      # host at load 13-20, no reserved cores; tennis_g1-3, 2026-10-27): 1332 observations,
+                                      # age 6 steps p50 / p99 / max, 0 late (render misses 0); tools/check stage 6 (match
+                                      # + duel) valid. Not measured: the competition's full load with reserved cores
+                                      # (FWSPEC-4 decision 4) and a lower value
 sim_cpus = 6
 
 [spec]
