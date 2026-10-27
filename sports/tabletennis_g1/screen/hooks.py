@@ -7,6 +7,9 @@ tools/check stage 5, screen/reference.py). Variants:
                    own clock; no images. The sport declares no perception noise for a player, so none is added
   idle             never acts (the skill-necessity floor: it never serves, so it loses by its undue-delay faults)
   stand            hands its legs to the walker once and never serves
+  astra_serve      the open-loop service GPT-6 Astra found in its first trial (screen/astra_serve.json: a pose, the
+                   lowest toss, one joint trajectory) on its own services, and nothing else (it never returns a ball):
+                   the simple-baseline check of a service the lowest level could not return (screening report §7)
 
 The effect delay is the sport's declared reaction delay (sport.toml [timing] reaction_delay_steps = 1): play.py then
 observes every control step while nothing is in flight; the reference sends its joint targets at 50 Hz of game time
@@ -23,13 +26,13 @@ ACTION_LEVEL = "low"
 LEVELS = [1, 2, 3]
 REFERENCE = "reference"
 REPLICAS = []
-BASELINES = ["stand"]
+BASELINES = ["stand", "astra_serve"]
 NECESSITY = ["idle"]
 SENSITIVITY = {}
-VARIANTS = ("reference", "reference_truth", "idle", "stand")
+VARIANTS = ("reference", "reference_truth", "idle", "stand", "astra_serve")
 TRUTH = ["reference_truth"]
 REFERENCE_TRUTH = "reference_truth"
-NO_IMAGES = {"reference_truth", "idle", "stand"}
+NO_IMAGES = {"reference_truth", "idle", "stand", "astra_serve"}
 
 
 class TruthPlayer(bp.Player):
@@ -58,6 +61,36 @@ class TruthReference(bp.OpenReference):
         return super()._decide(view)
 
 
+class AstraServe:
+    """Astra's recorded service on every own service (the same commands, the same step offsets), idle otherwise."""
+
+    def __init__(self, spec, seat, seed=0):
+        import json
+        from pathlib import Path
+        self.S = json.loads((Path(__file__).resolve().parent / "astra_serve.json").read_text())
+        self.point, self.plan = None, []
+
+    def act(self, view):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None:
+            return None
+        k, sv = int(st["step"]), st.get("serve") or {}
+        if st.get("point") != self.point:
+            self.point, self.plan = st.get("point"), []
+        if not self.plan and st.get("you_serve") and sv.get("server") == "you" and sv.get("phase") == "open":
+            k_toss = k + 1 + int(self.S["toss_after_pose_steps"])        # the offsets of Astra's commands
+            self.plan = [[k + 1, self.S["pose"]], [k_toss, self.S["toss"]],
+                         [k_toss + int(self.S["swing_after_toss_steps"]), self.S["swing"]]]
+        for row in self.plan:                       # the command due at the next step (D = 1), or the first overdue
+            if row[1] is not None and row[0] <= k + 1:
+                body, row[1] = row[1], None
+                return body
+        return None
+
+    def review(self, reply):
+        return "astra_serve: scripted", "astra_serve: same service"
+
+
 def prepare(variant, opts):
     """Calibration experiments only (never a task): opts opp = JSON {level: {key: value}} overrides of the platform
     opponent's level dicts (sim/opponent.py LEVELS), e.g. --opt 'opp={"4": {"aim_x": 0.3}}'."""
@@ -71,7 +104,8 @@ def prepare(variant, opts):
 def make_player(variant, spec, seat, seed, delay, opts):
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant} (one of {VARIANTS})")
-    cls = {"reference": bp.OpenReference, "reference_truth": TruthReference, "idle": bp.Idle, "stand": bp.Stand}
+    cls = {"reference": bp.OpenReference, "reference_truth": TruthReference, "idle": bp.Idle, "stand": bp.Stand,
+           "astra_serve": AstraServe}
     p = cls[variant](spec, seat, seed)
     p.variant = variant
     return p

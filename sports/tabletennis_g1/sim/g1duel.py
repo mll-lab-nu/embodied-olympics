@@ -41,7 +41,7 @@ READY_STEPS = 80                # the serve opens 0.8 s after a point
 CAM_EVERY = 2
 DEAD_STEPS = 250                # 2.5 s after the last event without a decisive one: the player to hit loses
 HIDE = np.array([0.0, -9.0, 4.0])   # the ball before its toss (server's frame): far behind and above, out of view
-REVISION = "g1tt-3"             # bump on any change that alters play (the world, the rules, the observation)
+REVISION = "g1tt-4"             # bump on any change that alters play (the world, the rules, the observation)
 CAMS = (([0.0, 0.30, 0.05], 3.6, 72.0, -33.0),      # behind and above the robot, looking down the table
         ([0.0, 0.05, 0.25], 4.0, 0.0, -8.0))        # from the side
 CAM_INFO = [{"name": "behind", "position": [-0.933, -2.5714, 2.0107], "forward": [0.2592, 0.7976, -0.5446],

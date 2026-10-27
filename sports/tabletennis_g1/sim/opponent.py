@@ -75,8 +75,11 @@ LEVELS = {
     # levels 1-2: at parity (the seat's camera channel, latency 6, with the level's error); mix: a seeded mixed choice
     # among the options within `mix` of the best; serve_mix: each serve drawn from the seed (calibration 2026-10-27,
     # docs/screening/tabletennis_g1.md)
+    # level 1 (g1tt-4, the simple-baseline gate): re-plans up to 4 times, every 0.06 s, over the full aim and speed
+    # sets. g1tt-3's 2 plans over central aims never returned the low long service GPT-6 Astra found (its service
+    # alone won 9/20 matches; screen/hooks.py astra_serve; screening report §6.1)
     1: dict(noise=0.020, react=0.34, refine=False, aim_y=0.95, aim_x=0.05, serves=("mid",), vp_max=1.4,
-            planner="cap", max_plans=2, replan_s=0.10, post=False, aims=_AIMS1, vys=(4.4, 3.8, 3.2)),
+            planner="cap", max_plans=4, replan_s=0.06, post=False, aims=None, vys=None),
     2: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=("mid", "wide_fh"), vp_max=1.4,
             planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
     # level 3: a declared asymmetry (sport.toml [[asymmetry]] TP1): the ball's true state as the cameras would show it
