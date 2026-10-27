@@ -1,22 +1,22 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d230267d829559669121a33ef9ad139e7704cd06aba12a0971067534ff77945e",
+   "digest": "sha256:623a42f03242fe8865f48e4a9b4a7582cb437be3cdadc3d566a6c3fca7b754e9",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:ae82a6cf205e572afd2bd187278585240a407a099c1f83fba9701a8bbda909c8",
-   "ref": "tabletennis_g1-judge@g1tt-2+core-0.4"
+   "digest": "sha256:45123f4317781e2772ad1d016d3b0d7acf48f5b110f3a9e98a89dd453f74b34c",
+   "ref": "tabletennis_g1-judge@g1tt-3+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3de8ef59a7d247ed7a1f359f0e69cd23cdfef2602a19fdfbb904af503aafe1ce",
+   "digest": "sha256:c548284db052ac79b5c5b597dab1b6ab6ad50a93abbc61c468bb763e7c6f5feb",
    "in": "seat_runtime",
-   "ref": "tabletennis_g1-practice@g1tt-2+core-0.4"
+   "ref": "tabletennis_g1-practice@g1tt-3+core-0.4"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -29,28 +29,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:69a88d71413878c526f6fb24d112ded9b8f487348783df4013c92bc4f426f699",
+   "digest": "sha256:edee1934ea1a2052a1f53d1d0828f4f87577b5f44960dce2263de9fa48437557",
    "in": "seat_runtime",
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b30e66c4d273fb9fe55b4e4972d2d18a3c863801f3ff5e8cd07cb3e024b36945",
+   "digest": "sha256:313b9882fefb15f4995c81f0bc234d54fe6a3a91584fadbafab93fc122eeb34d",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:b841136ede3febc8cd64632f37ce303315ad1efc97897469447f5cc2166ba2c4",
    "in": "seat_runtime",
-   "ref": "tabletennis_g1-toolkit@g1tt-2+core-0.4"
+   "ref": "tabletennis_g1-toolkit@g1tt-3+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:fb14a354272c63002eba28542f6b856dc6f0a056c74193293b8b828fcd9ff95c",
+   "digest": "sha256:40fbc6fc11aa7fde31cbec1839ce8aa1b47b669e2f93eeed6fff7af7b45ac725",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-world-decl@g1tt-2+core-0.4"
+   "ref": "tabletennis_g1-world-decl@g1tt-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:b6e51061a435adb61368e51920d29f22e6c3e5e561aec25485c9ba6963c29687",
+   "digest": "sha256:e2c63edbce9d74a243dafe1408269fae43e9054d752ced3d5635b08be45573ba",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-world@g1tt-2+core-0.4"
+   "ref": "tabletennis_g1-world@g1tt-3+core-0.4"
   }
  },
  "compat": {
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4e54ced17c80833c9742aa5028cb3e802b33d493eb582cbbd259391068a33ec8",
+  "digest": "sha256:babc24475adc15d853418a205cc67a089a4a24c8d37e2f71930f6300aba6c180",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d603cf94777bf83c2f3d1bdfc46659fa27971ca1da071c533972c4739a62bad8",
+   "digest": "sha256:ddffd9708ca4004a4d259ccd95683ea3da581206c30179740c9d783c225032a0",
    "ref": "private://tabletennis_g1/opponent"
   }
  },
@@ -73,7 +73,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "slots.first.meaning",
@@ -120,12 +120,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "g1tt-2+core-0.4"
+  "sport_revision": "g1tt-3+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:2cc6b5670061a8e94e823c18cab52ff7e6ad854ce071fa2b1a6ecc7073c872b9",
+  "digest": "sha256:18b5aee3adfbdfc306e04a99a4311d8cc20000b5e0a399cdd460f81f1b6a14b6",
   "path": "taskspec.json"
  }
 }

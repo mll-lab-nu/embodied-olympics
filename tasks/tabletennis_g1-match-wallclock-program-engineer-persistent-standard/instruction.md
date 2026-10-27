@@ -1,7 +1,7 @@
 # Table tennis (G1) · Fixed opponent · Engineer · Series
 
 ## Goal
-You control one robot, a legged humanoid (Unitree G1, 29 DOF), from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control one robot, a legged humanoid (Unitree G1, 29 DOF), from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
 First to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most).
 This match is part of a series; your seat carries over between matches (see Series). `game spec` says which match of the series this is.
 
@@ -24,8 +24,8 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
-- Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
-- The platform runs it under your timing and information: its commands always take effect one control step (10 ms) after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets, camera images six control steps late as yours.
+- Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
+- The platform runs it under your timing and information: its commands always take effect one control step (10 ms) after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets, camera images six control steps late as yours. Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those of your level): L3: level 3 reads the ball's true position and velocity as your cameras would show them (6 control steps old, with an error of 0.6 cm and 5 cm/s per axis) and the ball's true spin, which no camera shows, and rolls them out in the venue's own ball model; its commands still take effect one control step after the state they answer, as yours, and it never reads your robot's commands; L4: the BOSS (level 4) reads the ball's true position, velocity and spin at its decision step instead of your cameras' frames (no camera latency, no measurement error) and rolls them out in the venue's own ball model; its commands still take effect one control step after the state they answer, as yours, and it never reads your robot's commands.
 
 ## Rules
 - After exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns.

@@ -9,22 +9,23 @@ the predicted arc x aims x outgoing speeds, ranked by the striker's own measured
 preference for the level's aim). After each stroke it walks back to its ready stance (x within 0.6 m of the centre
 line, at home depth) until the next ball.
 
-What it perceives (levels 1-3): the ball's position at 50 Hz, the seat camera's latency old (CAM_LAT = 6 control
+What it perceives (levels 1-2): the ball's position at 50 Hz, the seat camera's latency old (CAM_LAT = 6 control
 steps), with a Gaussian error of NOISE[level] metres per axis (a camera-only player's triangulation is about 1-2 cm),
 and the bounces it hears; never the ball's velocity, spin or the player's commands. Its level sets only what it
 perceives and how it decides, never its robot or controller:
 
-  level   noise   first plan after the player's contact   re-plans                      aims (depth, off the centre)
-  1       2.0 cm  0.34 s                                  1 (before its bounce)         0.95 m, 0.05 m; 6 central aims
-  2       1.2 cm  0.30 s                                  3, the arc corrected after    0.85 m, 0.25 m; 10 aims
-                                                          its bounce
-  3       0.6 cm  0.26 s                                  7, corrected after its bounce 0.75 m, 0.40 m away from the
-                                                                                        player; all 15 aims
-  4 BOSS  none    0.10 s                                  9                             0.80 m, 0.45 m away; all 15
-  (GROUND TRUTH, a declared asymmetry: the ball's true position, velocity and spin at the decision step, rolled out
-  in the venue's own ball model sim/ballmodel.py; its commands still take effect at the seat's D + L)
+  level   perception                          first plan   plans   aim (depth, off the centre)    choice
+  1       camera, 2.0 cm error                0.34 s       2       0.95 m, 0.05 m; 6 central aims  best
+  2       camera, 0.6 cm error                0.26 s       8       0.75 m, 0.40 m away; 15 aims    mixed (3 %)
+  3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %)
+          (6 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
+  4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %)
+          spin, no error (declared asymmetry TP2)
+  (levels 2-4 re-plan every 0.05-0.06 s while the contact is more than 0.12 s away and correct the arc after its
+  bounce; the truth levels roll the state out in the venue's own ball model sim/ballmodel.py; every level's commands
+  take effect at the seat's D + L)
 
-Serves: level 1 one central serve, level 2 two, levels 3-4 three (ttplan.SERVE_ORDER).
+Serves: level 1 one central serve, level 2 two, levels 3-4 three (ttplan.SERVE_ORDER), levels 2-4 in the seed's order.
 Every number is drawn from the match seed: the match replays bit for bit (its state is in the digest).
 
 Timing and information (core 0.4.7, core/parity.py: a platform side plays under the seat's timing and information):
@@ -71,19 +72,27 @@ _PLANNERS: dict = {}                # per process (the world's, the planner's): 
 _AIMS1 = [(x, y) for y in (0.80, 1.05) for x in (-0.25, 0.0, 0.25)]
 _AIMS2 = [(x, y) for y in (0.80, 1.05) for x in (-0.50, -0.25, 0.0, 0.25, 0.50)]
 LEVELS = {
+    # levels 1-2: at parity (the seat's camera channel, latency 6, with the level's error); mix: a seeded mixed choice
+    # among the options within `mix` of the best; serve_mix: each serve drawn from the seed (calibration 2026-10-27,
+    # docs/screening/tabletennis_g1.md)
     1: dict(noise=0.020, react=0.34, refine=False, aim_y=0.95, aim_x=0.05, serves=("mid",), vp_max=1.4,
             planner="cap", max_plans=2, replan_s=0.10, post=False, aims=_AIMS1, vys=(4.4, 3.8, 3.2)),
-    2: dict(noise=0.012, react=0.30, refine=True, aim_y=0.85, aim_x=0.25, serves=("mid", "wide_fh"), vp_max=1.4,
-            planner="cap", max_plans=4, replan_s=0.08, post=True, aims=_AIMS2, vys=None),
-    3: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=TP.SERVE_ORDER, vp_max=1.4,
-            planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None),
-    # BOSS (level 4): GROUND TRUTH - the ball's true state (position, velocity and spin at the decision step, no
-    # camera latency, no noise) rolled out in the venue's own ball model; decides 0.10 s after the player's contact
+    2: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=("mid", "wide_fh"), vp_max=1.4,
+            planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
+    # level 3: a declared asymmetry (sport.toml [[asymmetry]] TP1): the ball's true state as the cameras would show it
+    # (truth_lag = the camera latency, 6 steps; position error 0.6 cm, velocity error 5 cm/s per axis) with its true
+    # spin, which no camera shows, rolled out in the venue's ball model
+    3: dict(noise=0.006, v_noise=0.05, truth=True, truth_lag=6, react=0.14, refine=True, aim_y=0.80, aim_x=0.45,
+            serves=TP.SERVE_ORDER, vp_max=1.4, planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None,
+            vys=None, mix=0.03, serve_mix=True),
+    # BOSS (level 4; TP2): GROUND TRUTH - the ball's true state at the decision step (position, velocity and spin, no
+    # camera latency, no error) rolled out in the venue's own ball model; decides 0.10 s after the player's contact
     4: dict(noise=0.0, react=0.10, refine=True, aim_y=0.80, aim_x=0.45, serves=TP.SERVE_ORDER, vp_max=1.4,
-            planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None, vys=None, truth=True),
+            planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None, vys=None, truth=True, mix=0.03,
+            serve_mix=True),
 }
 LV_JOB = ("aim_x", "aim_y", "vp_max", "planner", "noise", "post", "aims", "vys", "step_s", "v_gain", "vp_max_cap",
-          "truth", "gains")                 # what a decision reads of its level (the snapshot's copy)
+          "truth", "gains", "mix")                 # what a decision reads of its level (the snapshot's copy)
 V_GAIN = RP.V_GAIN                  # the capability planner's blade velocity x V_GAIN is commanded (rallyplan.py)
 VYS = (5.0, 4.6, 4.2, 3.8, 3.4, 3.0)
 REFINE_BEFORE_BOUNCE = 0.03         # s: levels 2-3 plan again this long before the predicted bounce on their half
@@ -186,7 +195,9 @@ def decide_cap(job: dict) -> dict | None:
     aim_pref = np.array([side * lv["aim_x"], lv["aim_y"]])
     P = _planner(lv.get("vp_max_cap") or 1.8)
     t_first = job["first_cmd_t"] if job["first_cmd_t"] is not None else t_cmd
-    ch = P.choose(cands, t_first, aim_pref=aim_pref, aims=lv.get("aims"), vys=lv.get("vys"), gains=lv.get("gains"))
+    pick = (job["u"], lv["mix"]) if lv.get("mix") and job.get("u") is not None else None
+    ch = P.choose(cands, t_first, aim_pref=aim_pref, aims=lv.get("aims"), vys=lv.get("vys"), gains=lv.get("gains"),
+                  pick=pick)
     if ch is None:
         return None
     v_p = np.asarray(ch["v"], float) * (lv.get("v_gain") or V_GAIN)
@@ -358,6 +369,7 @@ class Opponent:
         self.ball_serve = False
         self.first_cmd_t = None
         self.last_plan_t = None
+        self.true_hist: dict = {}          # step -> the ball's true (p, v, w), own frame (a truth_lag level)
         self.link.reset_views()
 
     def new_point(self, k):
@@ -447,6 +459,10 @@ class Opponent:
         if k % 2 == 0 and snap is not None and kk is not None and kk >= self.played_k:
             X = snap + self.rng.normal(0.0, self.lv["noise"], 3)
             self.samples.append((kk * DT, X))
+        if self.lv.get("truth") and self.lv.get("truth_lag") and live:     # the true state, kept for its lag
+            bp, bv, bw = g.W.ball()
+            self.true_hist[k] = (GW.own(self.side, bp), GW.own(self.side, bv), GW.own(self.side, bw))
+            self.true_hist.pop(k - 40, None)
 
     # ------------------------------------------------------------------ the rally
     def _rally(self, k):
@@ -482,17 +498,30 @@ class Opponent:
         self.last_plan_t = t
         truth = None
         info = {"camera": self.link.step_of("camera"), "state": int(k)}
-        if lv.get("truth"):                             # the BOSS: the ball's true state at the decision step
-            bp, bv, bw = self.g.W.ball()
-            truth = {"k": int(k), "p": GW.own(self.side, bp).tolist(), "v": GW.own(self.side, bv).tolist(),
-                     "w": GW.own(self.side, bw).tolist()}
+        if lv.get("truth"):
+            # the ball's true state (position, velocity, spin): the BOSS at the decision step; a level with
+            # truth_lag (L3) as it was truth_lag steps earlier (the cameras' latency), its position and velocity
+            # with the level's error (noise, v_noise), its spin exact
+            lag = int(lv.get("truth_lag") or 0)
+            if lag:
+                kk = int(k) - lag
+                if kk < self.played_k or kk not in self.true_hist:
+                    return
+                bp, bv, bw = self.true_hist[kk]
+                bp = bp + self.rng.normal(0.0, lv["noise"], 3)
+                bv = bv + self.rng.normal(0.0, lv.get("v_noise", 0.0), 3)
+            else:
+                kk = int(k)
+                bp, bv, bw = (GW.own(self.side, x) for x in self.g.W.ball())
+            truth = {"k": kk, "p": np.asarray(bp).tolist(), "v": np.asarray(bv).tolist(), "w": np.asarray(bw).tolist()}
             self.link.sense("truth", k, truth)
-            info["truth"] = int(k)
+            info["truth"] = kk
         job = {"id": self.n_jobs, "k": int(k), "lead": self.link.lead, "ball": list(self.ball_key),
                "plan": self.plans, "cam_k": info["camera"], "info": info,
                "samples": [(float(ts), np.asarray(X, float).tolist()) for ts, X in self.samples],
                "played_k": int(self.played_k), "bounce_t": self.bounce_t, "start_t": start_t,
                "first_cmd_t": self.first_cmd_t, "truth": truth,
+               "u": float(self.rng.random()) if lv.get("mix") else None,      # the mixed choice's draw (the seed's)
                "pelvis": self.R.state(g.d)["pelvis"][:2].tolist(),
                "lv": {x: lv[x] for x in LV_JOB if x in lv}}
         self.n_jobs += 1
@@ -574,7 +603,8 @@ class Opponent:
         sv = g.rs["serve"]
         if self.serve is None or self.serve["point"] != g.rs["point"]:
             names = self.lv["serves"]
-            name = names[self.n_serves % len(names)]
+            name = (names[int(self.rng.integers(len(names)))] if self.lv.get("serve_mix") and len(names) > 1
+                    else names[self.n_serves % len(names)])          # serve_mix: the seed's draw, else in turn
             plan = self._serve_plan(name)
             self.serve = {"point": g.rs["point"], "name": name, "plan": plan, "move_k": k, "tossed": False,
                           "hit": False}

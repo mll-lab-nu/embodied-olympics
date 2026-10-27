@@ -265,10 +265,12 @@ class Planner:
                 + r["slow"] * np.clip(4.4 - vy, 0, None) + r["far"] * np.clip(np.abs(p_ball[:, 1]) - 1.15, 0, None)
                 + r["low"] * np.clip(0.12 - p_ball[:, 2], 0, None))
 
-    def choose(self, cands, t_cmd, aim_pref=None, aims=None, vys=None, gains=None):
+    def choose(self, cands, t_cmd, aim_pref=None, aims=None, vys=None, gains=None, pick=None):
         """cands: contacts(); t_cmd: when the command takes effect (the striker's T = t_contact - t_cmd).
         Every option is estimated at each command gain (the commanded blade velocity = gain x the contact law's);
-        the returned v is the commanded one. Returns dict(t, ball, p, n, v, aim, vy, gain, est, n_opts) or None."""
+        the returned v is the commanded one. pick = (u, tol): a mixed choice, the option at u in [0, 1) among those
+        scoring within tol of the best (u drawn by the caller; None: the best). Returns dict(t, ball, p, n, v, aim, vy,
+        gain, est, n_opts) or None."""
         if not cands:
             return None
         aims = self.aims if aims is None else np.asarray(aims, float)
@@ -298,6 +300,9 @@ class Planner:
         if aim_pref is not None:
             score = score - self.w_aim * np.linalg.norm(aims[ai[idx]] - np.asarray(aim_pref, float), axis=1)
         jj = int(np.argmax(score))
+        if pick is not None and pick[1] > 0:
+            near = np.flatnonzero(score >= score[jj] - float(pick[1]))
+            jj = int(near[min(len(near) - 1, int(float(pick[0]) * len(near)))])
         j = idx[jj]
         self.last = dict(t=float(tc[j]), ball=pb[j], p=p_c[j], n=n[j], v=v_cmd[jj], aim=aims[ai[j]].tolist(),
                          vy=float(vys[si[j]]), gain=float(gg[jj]), est=float(est[jj]), score=float(score[jj]),

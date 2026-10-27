@@ -18,6 +18,14 @@ import numpy as np
 
 import builtin_players as bp
 
+FORMAT = "match"
+ACTION_LEVEL = "low"
+LEVELS = [1, 2, 3]
+REFERENCE = "reference"
+REPLICAS = []
+BASELINES = ["stand"]
+NECESSITY = ["idle"]
+SENSITIVITY = {}
 VARIANTS = ("reference", "reference_truth", "idle", "stand")
 TRUTH = ["reference_truth"]
 REFERENCE_TRUTH = "reference_truth"
@@ -48,6 +56,16 @@ class TruthReference(bp.OpenReference):
         if st.get("ball_true") is not None:      # the truth frames go into the observation the Player reads
             view = dict(view, state=dict(st), observation=dict(view.get("observation") or {}, image_png_b64=None))
         return super()._decide(view)
+
+
+def prepare(variant, opts):
+    """Calibration experiments only (never a task): opts opp = JSON {level: {key: value}} overrides of the platform
+    opponent's level dicts (sim/opponent.py LEVELS), e.g. --opt 'opp={"4": {"aim_x": 0.3}}'."""
+    import json
+    if opts.get("opp"):
+        import opponent as OP
+        for lv, over in json.loads(opts["opp"]).items():
+            OP.LEVELS[int(lv)] = dict(OP.LEVELS[int(lv)], **over)
 
 
 def make_player(variant, spec, seat, seed, delay, opts):

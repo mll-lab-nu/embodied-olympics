@@ -3,8 +3,9 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
 
   world + referee  sim/g1duel.Game: two G1s at the two ends of the table (sim/g1world.World), the ITTF referee and
                    service judge (sim/serve.py), one game to 5. format match: seat A against the platform's opponent
-                   (side "opponent" = robot B, sim/opponent.py: a peer G1 on the same joint interface, levels 1-3);
-                   format duel: seats A and B. step = Game.step(); a point end freezes the world for the reviews.
+                   (side "opponent" = robot B, sim/opponent.py: a peer G1 on the same joint interface, levels 1-3
+                   and the BOSS level 4); format duel: seats A and B. step = Game.step(); a point end freezes the
+                   world for the reviews.
   actions          the joint layer (no skill): joints {q (rows of 29 targets, or 17 of the waist and arms), kp, kd,
                    qd, walk} and walk {v} through the robot's open-control arbiter (bodies/control/opencontrol.py:
                    targets saturated at the ranges and speed limits, the gains within the body's caps, the motors'
@@ -46,7 +47,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-2+core-0.4"                              # = sport.toml revision
+REVISION = "g1tt-3+core-0.4"                              # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
