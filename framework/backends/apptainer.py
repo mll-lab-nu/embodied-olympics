@@ -41,21 +41,25 @@ import json
 import os
 import shlex
 import shutil
+import threading
 import time
 from pathlib import Path
 
-from framework.run import alloc, canon, ids, stop
+from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import base
+from . import crash_files
 from . import docker as dk
 from . import model_seats as ms
 from .apptainer_images import SifStore
 from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
-from .base import Backend, BackendError, EventLog, Plan
+from .base import Backend, BackendError, EventLog, Plan, TransportFault
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
 POLL_S = 3.0
 WALL_CAP_MARGIN_S = float(os.environ.get("EO_WALL_CAP_MARGIN_S", 300))
+LINK_WARN_S = float(os.environ.get("EO_LINK_WARN_S", 300))       # the submit side unreachable this long: said once
+LINK_PATIENCE_S = float(os.environ.get("EO_LINK_PATIENCE_S", 1800))  # after the match: how long to wait for it
 CONTROLLER = {"cpus": 1, "mem_mb": 2048}              # the job controller and the egress proxies (the batch step)
 
 
@@ -83,6 +87,12 @@ class ApptainerHandle:
         self.seen_start = False
         self.homes: dict = {}
         self.harness_info: dict = {}
+        self.poll_lock = threading.Lock()
+        self.link_down_since: float | None = None   # the submit side unreachable since (None: reachable)
+        self.link_fails = 0
+        self.link_warned = False
+        self.failed: list = []        # the collect's transfers that failed (the remote run directory is then kept)
+        self.carry_failed: dict = {}  # seat -> why its carry-out was not collected
 
 
 class ApptainerBackend(Backend):
@@ -109,6 +119,11 @@ class ApptainerBackend(Backend):
         d["site"] = self.site.describe()
         return d
 
+    def executes_here(self) -> bool:
+        """The local scheduler on this machine runs the match here; a Slurm job (or a site reached over ssh) runs it on
+        the allocated node, whose load the job controller records (status/node.json)."""
+        return self.site.scheduler == "local" and not self.site.ssh
+
     # ------------------------------------------------------------------ capabilities and check
     def shape(self) -> dict:
         if self._shape is None:
@@ -124,7 +139,8 @@ class ApptainerBackend(Backend):
         return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "apptainer",
                 "version": self.version,
                 "hosts": [{"name": self.site.name, "physical_cores": int(sh.get("cpus") or 0), "reserved_cores": 0,
-                           "memory": size_text((sh.get("mem_mb") or 0) << 20) or "0GiB", "gpus": [],
+                           "memory": size_text((sh.get("mem_mb") or 0) << 20) or "0GiB",
+                           "gpus": list(range(self.gpus_per_node())),
                            "cpu_model": None}],
                 "certification": {"id": self.certification, "suites": [], "passed_at": None},
                 "capabilities": {
@@ -133,17 +149,37 @@ class ApptainerBackend(Backend):
                     "isolation": {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"},
                     "cpu": {"whole_cores": cg, "cpuset": True, "smt_share": False},
                     "memory": {"pool": "per_step" if cg else "not_enforced"},
-                    "gpu": {"exclusive_per_seat": False, "max_per_match": 0},
+                    "gpu": {"exclusive_per_seat": self.site.scheduler == "slurm" and cg,
+                            "max_per_match": self.gpus_per_node(), "models": self.gpu_models(),
+                            "min_driver": self.site.min_driver()},
                     "network": {"networks_per_match": "none: loopback-only namespaces and unix-socket relays",
                                 "address_pool_free": 0},
-                    "snapshot": {"supported": False, "method": "not yet (persistent lines run on the docker backends)",
-                                 "max_size": "0B"},
+                    "snapshot": {"supported": True,
+                                 "method": "the seat's declared roots unpacked on the node before any step starts "
+                                           "(digest checked) and packed there once the seats are reclaimed; the "
+                                           "deterministic tar built on this side (framework/run/carry.py); over the "
+                                           "quota: carry_nothing",
+                                 "max_size": size_text(carry.cap_bytes())},
                     "seat_auth": "address",
                     "events": ["job_submitted", "job_start", "step_start", "container_exit", "oom_kill",
                                "harness_start", "harness_exit", "harness_reclaimed", "match_start", "match_end",
                                "seat_reclaimed", "fault_injected", "cleanup"],
                     "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
                     "service_guarantees": base.declared_service_guarantees("apptainer")}}
+
+    def gpus_per_node(self) -> int:
+        """GPUs one node of the site offers: [gpu] per_node (Slurm), this machine's (local)."""
+        if self.site.scheduler == "local":
+            return len(alloc.PA.gpus())
+        return self.site.gpus_per_node()
+
+    def gpu_models(self) -> list[str]:
+        """The site's GPU model ([gpu] model, the name nvidia-smi gives) for the pre-start check's gpu_model row;
+        locally this machine's. The model a seat really got is read on the node (delivered, gpu probe)."""
+        if self.site.scheduler == "local":
+            return super().gpu_models()
+        m = self.site.gpu.get("model")
+        return [str(m)] * max(1, self.gpus_per_node()) if m else []
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and _builtin_kind(entry) in ("oracle", "nop"):
@@ -192,6 +228,10 @@ class ApptainerBackend(Backend):
         if not local:
             row("whole_cores", need["cpus"], int(sh.get("cpus") or 0), need["cpus"] <= int(sh.get("cpus") or 0))
         cg = self.site.cgroup()
+        if request["per_seat"]["gpus"]:
+            drv = self.site.gpu.get("driver")
+            row("gpu_driver", f"NVIDIA driver >= {self.site.min_driver()}", f"{drv} (declared)" if drv else
+                "checked on the node at provisioning (gpu probe)", not drv or _major(drv) >= self.site.min_driver())
         row("seat_cpuset", "each seat's pool in its own cgroup (cpuset, memory)",
             "cgroup per step" if cg else "CPU affinity only, memory not enforced per step (the site's scheduler has "
             "no per-step cgroup)", cg)
@@ -286,13 +326,27 @@ class ApptainerBackend(Backend):
             b.job["slug"] = slug
             b.job["keep_node_tmp"] = bool(self.keep)
             h.bundle = b
+            from framework.ckpt import replay  # noqa: PLC0415
+            for s, ev in plan.entries.items():           # a frozen controller: its own /solution
+                if replay.is_controller(ev):
+                    b.uploads[f"seats/{s}/solution"] = replay.solution_dir(ev, task)
+                elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
+                    b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
+            self._carry_job(h)
+            ck = self._ckpt_job(h)
+            if ck:
+                b.job["ckpt"] = ck
             self._stage(h)
             self._credentials(h)
             need_cpus = sum(st["cpus"] for st in b.steps) + CONTROLLER["cpus"]
+            need_gpus = sum(int(st.get("gpus") or 0) for st in b.steps)
+            b.job["job_gpus"] = need_gpus
             need_mem = sum(st["mem_mb"] for st in b.steps) + CONTROLLER["mem_mb"]
             from framework.run.runner import outer_bound_s  # noqa: PLC0415
             tlim = self._job_time(task, plan.wall_cap_s)
-            h.jid = self.sched.submit(h.rdir, f"eo-{slug[:40]}", need_cpus, need_mem, tlim)
+            if need_gpus:                                # job.json again: the steps without GPUs ask for none
+                self.tr.write(f"{h.rdir}/job.json", json.dumps(b.job, indent=1, sort_keys=True), mode="644")
+            h.jid = self.sched.submit(h.rdir, f"eo-{slug[:40]}", need_cpus, need_mem, tlim, gpus=need_gpus)
             events.add("job_submitted", job=h.jid, scheduler=self.site.scheduler, cpus=need_cpus,
                        memory=size_text(need_mem << 20), time_limit=fmt_time(tlim),
                        outer_bound=fmt_time(outer_bound_s(task, plan.wall_cap_s)))
@@ -300,9 +354,12 @@ class ApptainerBackend(Backend):
                      f"{fmt_time(tlim)})")
             self._await_start(h)
             self._await_ready(h)
+            self._carry_in_check(h)
+            self._await_drivers(h)
             if getattr(h, "node_creds", None):
                 self._credentials_check(h)
             self._probe(h)
+            self._gpu_check(h)
             h.numeric = self._world_probe(h)
             return h
         except BaseException:
@@ -319,11 +376,9 @@ class ApptainerBackend(Backend):
         sifs = {"world": w["sif"]}
         h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
                            "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
-        ctx = Path(task.path) / "environment" / "seat"
-        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"
-        if not ctx.is_dir():
-            raise BackendError("the task has no seat build context (environment/seat)")
-        dk.build_image(ctx, tag, log=self.log)
+        ctx, dockerfile = _seat_context(task)
+        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"   # ComposeBackend's tag
+        dk.build_image(ctx, tag, dockerfile, log=self.log)
         s = self.store.ensure(tag)
         sifs["seat"] = s["sif"]
         seat_ident = {"id": s["docker_id"], "repo_digests": s["repo_digests"], "ref": tag, "sif": s["sif"],
@@ -365,6 +420,8 @@ class ApptainerBackend(Backend):
         for f in NODE_FILES.iterdir():
             if f.is_file() and f.suffix in (".py", ".sh"):
                 shutil.copy2(f, stage / "ctl" / f.name)
+        from framework.ckpt import snap as ckpt_snap  # noqa: PLC0415  (the node's controller snapshots: stdlib only)
+        shutil.copy2(ckpt_snap.__file__, stage / "ctl" / "ckpt_snap.py")
         for rel, text in b.files.items():
             p = stage / rel
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -389,6 +446,173 @@ class ApptainerBackend(Backend):
             self.tr.put(local, f"{h.rdir}/{rel}")
         self.tr.write(f"{h.rdir}/world.env", b.world_env)
         h.events.add("staged", dir=h.rdir, files=len(b.files), uploads=sorted(b.uploads))
+
+    def _ckpt_job(self, h: ApptainerHandle) -> dict | None:
+        """job.json `ckpt`: what the node's controller snapshots read (ckpt_node.py): per seat its service, the seat
+        paths and where they are on the node (/app and the seat user's home in the Run directory, /tmp in the node's
+        scratch: apptainer's --workdir), the Entry's excluded and reinstallable paths, the image's identity."""
+        cfg, b = h.plan.controllers, h.bundle
+        if not cfg:
+            return None
+        from framework.ckpt import rules_for  # noqa: PLC0415
+        seats = {}
+        for s in h.plan.entries:
+            svc = h.plan.task.services[s]
+            c = b.containers.get(svc)
+            home = c.home[1] if c is not None and c.home else None
+            rules = rules_for(cfg, (h.plan.snapshot_paths or {}).get(s), home or "/nonexistent-home")
+            roots = [r for r in rules.roots if home or not r.startswith("/nonexistent-home")]
+            mounts = [["/app", f"$R/seats/{s}/fs/app"], ["/tmp", f"$NT/work/{svc}/tmp"]]
+            if home:
+                mounts.insert(0, [home, f"$R/seats/{s}/home"])
+            img = h.images.get(svc) or {}
+            seats[s] = {"svc": svc, "home": home, "roots": roots, "mounts": mounts, "exclude": rules.exclude,
+                        "skip": rules.skip,
+                        "image": {k: img[k] for k in ("id", "ref", "sif_sha256") if img.get(k)} or None}
+        from framework.ckpt import postmatch  # noqa: PLC0415
+        pm = postmatch.settings(h.plan.task)          # the post-match step: keep snapshotting through its window, so
+        after = float((pm or {}).get("window_s") or 0)   # the files a submission names are in the last snapshot
+        return {"seats": seats, "weights_quota": cfg["weights_quota"], "poll_s": cfg["poll_s"],
+                "small_max": cfg["small_max"], "markers": cfg.get("markers") or [], "stop_wait_s": 180,
+                **({"after_end_s": after + 15.0} if after else {})}
+
+    def _ckpt_collect(self, h: ApptainerHandle, run_dir: Path) -> None:
+        """The node's controller snapshots into the Run directory (controllers/, never sealed) and their blobs into
+        the shared store (merged: blobs are immutable, nothing is deleted)."""
+        cfg = h.plan.controllers
+        if not cfg or not (h.bundle and h.bundle.job.get("ckpt")):
+            return
+        try:
+            self._ckpt_fetch(h.rdir, Path(run_dir), cfg["store"], list(h.plan.entries))
+        except Exception as e:  # noqa: BLE001  (never fails the Run; the remote directory is kept for `eo collect`)
+            self.log(f"controller snapshots: collect failed: {type(e).__name__}: {e}")
+            h.failed.append({"kind": "ckpt", "what": "controllers", "remote": f"{h.rdir}/ckpt",
+                             "store": str(cfg["store"]), "seats": list(h.plan.entries),
+                             "error": f"{type(e).__name__}: {e}"[-300:]})
+
+    def _ckpt_fetch(self, rdir: str, run_dir: Path, store, seats: list) -> None:
+        if self.tr.exists(f"{rdir}/ckpt/store"):
+            self.tr.get(f"{rdir}/ckpt/store", Path(store), delete=False, extra=("--ignore-existing",))
+        for s in seats:
+            if self.tr.exists(f"{rdir}/ckpt/{s}"):
+                self.tr.get(f"{rdir}/ckpt/{s}", run_dir / "controllers" / s)
+        b = self.tr.read(f"{rdir}/status/ckpt.log")
+        if b:
+            (run_dir / "controllers" / "node.log").write_bytes(b[-200000:])
+        from framework.ckpt import link  # noqa: PLC0415
+        link.finalize(run_dir, store, seats=list(seats))
+
+    # ------------------------------------------------------------------ persistent carry (framework/run/carry.py)
+    def _seat_paths(self, h: ApptainerHandle, s: str) -> tuple[str | None, list, list, list, list]:
+        """(the seat user's home, include, exclude, skip, mounts [[seat path, node path]]) of a seat's snapshot."""
+        from .apptainer_plan import SEAT_WRITABLE  # noqa: PLC0415
+        svc = h.plan.task.services[s]
+        c = h.bundle.containers.get(svc)
+        home = c.home[1] if c is not None and c.home else None
+        sp = (h.plan.snapshot_paths or {}).get(s) or {"include": ["/app/output", "$HOME"], "exclude": []}
+        hm = home or "/nonexistent-home"
+        inc = [p for p in entmod.expand_home(sp.get("include") or [], hm) if home or not p.startswith(hm)]
+        mounts = [[p, f"$R/seats/{s}/fs{p}"] for p in SEAT_WRITABLE] + [["/tmp", f"$NT/work/{svc}/tmp"]]
+        if home:
+            mounts.append([home, f"$R/seats/{s}/home"])
+        return (home, inc, entmod.expand_home(sp.get("exclude") or [], hm),
+                entmod.expand_home(sp.get("skip") or [], hm), mounts)
+
+    def _carry_job(self, h: ApptainerHandle) -> None:
+        """job.json `carry` (persistent): each seat's roots, where they are on the node, its carry-in tar (uploaded
+        with the bundle; the node unpacks it before any step starts: carry_node.py) and whether to pack a
+        carry-out once the seats are reclaimed."""
+        plan, b = h.plan, h.bundle
+        if not plan.carry_out and not plan.carry_in:
+            return
+        spec = {}
+        for s in plan.entries:
+            home, inc, exc, skip, mounts = self._seat_paths(h, s)
+            h.homes[s] = home
+            spec[s] = {"include": inc, "exclude": exc, "skip": skip, "mounts": mounts}
+            cin = plan.carry_in.get(s)
+            if cin:
+                tar = Path(cin["tar"])
+                b.uploads[f"carry_in/{s}"] = tar
+                spec[s]["in_tar"] = f"carry_in/{s}/{tar.name}"
+        b.job["carry"] = spec
+        b.job["carry_out"] = bool(plan.carry_out)
+
+    def _carry_in_check(self, h: ApptainerHandle) -> None:
+        """The node unpacked each carry-in before the seats started: its loaded state's digest must be the snapshot's
+        (as ComposeBackend checks after loading; a mismatch is the Run's provisioning failure)."""
+        if not h.plan.carry_in:
+            return
+        got = self.tr.read_json(f"{h.rdir}/status/carry_in.json") or {}
+        for s, c in h.plan.carry_in.items():
+            r = got.get(s) or {}
+            home, inc, exc, skip, _m = self._seat_paths(h, s)
+            canon.write_json(h.plan.run_dir / "carry" / f"{s}.in.json",
+                             {"expected": c["digest"], "loaded": r.get("digest"), "include": inc,
+                              "roots": r.get("roots"), "exclude": exc, "skip": skip,
+                              **({"unmapped": r["unmapped"]} if r.get("unmapped") else {}),
+                              **({"error": r["error"]} if r.get("error") else {})})
+            h.events.add("carry_in_loaded", seat=s, digest=r.get("digest"), expected=c["digest"])
+            if r.get("digest") != c["digest"]:
+                raise BackendError(f"seat {s}: the loaded state {r.get('digest') or r.get('error')} is not the "
+                                   f"carry-in snapshot {c['digest']}")
+
+    def _carry_out(self, h: ApptainerHandle, run_dir: Path) -> dict:
+        """The carry-out snapshots: the node packs each reclaimed seat's roots (carry_node.pack), this side builds
+        and stores the snapshot from those streams exactly as the docker backends do (base.snapshot_streams).
+        A seat whose carry-out could not be collected (the node packed none, the copy failed even after the
+        transport's retries) is recorded in h.carry_failed and h.failed: the remote run directory is then kept and
+        `eo collect RUN` takes the snapshot later (retry_collect); the line never goes on without it."""
+        if not h.plan.carry_out or not h.jid:
+            return {}
+        rows = {}
+        for s in h.plan.entries:
+            home, inc, exc, skip, _m = self._seat_paths(h, s)
+            rows[s] = {"kind": "carry_out", "what": f"carry_out.{s}", "seat": s, "remote": f"{h.rdir}/carry_out/{s}",
+                       "include": inc, "exclude": exc, "skip": skip, "home": home or "",
+                       "declared": list((h.plan.snapshot_paths.get(s) or {}).get("exclude") or []),
+                       "cap": h.plan.snapshot_cap, "store": str(h.plan.snapshot_store.root)}
+
+        def failed(s, e):
+            why = f"{type(e).__name__}: {e}"[-300:]
+            h.carry_failed[s] = why
+            h.failed.append({**rows[s], "error": why})
+            self.log(f"seat {s}: carry-out not collected: {why}")
+        try:
+            if not h.reclaimed:
+                self._reclaim(h)
+        except Exception as e:  # noqa: BLE001
+            for s in h.plan.entries:
+                failed(s, e)
+            return {}
+        out = {}
+        for s in h.plan.entries:
+            try:
+                ok = base_poll(lambda: self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json") or
+                               self.tr.exists(f"{h.rdir}/status/done.json"), 900)
+                if not ok or not self.tr.exists(f"{h.rdir}/carry_out/{s}/roots.json"):
+                    raise BackendError(f"seat {s}: the node packed no carry-out")
+                out[s] = self._carry_seat(h.plan, h.events, rows[s], Path(run_dir))
+            except Exception as e:  # noqa: BLE001
+                failed(s, e)
+        return out
+
+    def _carry_seat(self, plan, events: EventLog, row: dict, run_dir: Path) -> dict:
+        """One seat's packed carry-out (row: a _carry_out row) copied here and stored as its snapshot."""
+        s = row["seat"]
+        raw = run_dir / "carry" / f"{s}.raw"
+        try:
+            self.tr.get(row["remote"], raw)
+            roots = json.loads((raw / "roots.json").read_text())
+            files = [open(raw / name, "rb") for _r, name in roots]
+            try:
+                return base.snapshot_streams(plan, events, s, [(r, f) for (r, _n), f in zip(roots, files)],
+                                             row["include"], row["exclude"], row["home"], run_dir, skip=row["skip"])
+            finally:
+                for f in files:
+                    f.close()
+        finally:
+            shutil.rmtree(raw, ignore_errors=True)
 
     def _credentials(self, h: ApptainerHandle) -> None:
         """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
@@ -456,15 +680,34 @@ class ApptainerBackend(Backend):
                 last = time.time()
             time.sleep(10)
 
-    def _poll(self, h: ApptainerHandle, force: bool = False) -> dict:
-        """The controller's summary and its new events (one round trip), every event into the Run's EventLog."""
+    def _poll(self, h: ApptainerHandle, force: bool = False, strict: bool = False, retries: int = 4) -> dict:
+        """The controller's summary and its new events (one round trip), every event into the Run's EventLog (one
+        poll at a time: the Runner's integrity monitor polls from its own thread). When the submit side cannot be
+        reached the last summary stands (`strict`: TransportFault instead); the outage is the platform's own event
+        (platform_link_lost / platform_link_restored), never the world's."""
+        with h.poll_lock:
+            return self._poll_locked(h, force, strict, retries)
+
+    def _poll_locked(self, h: ApptainerHandle, force: bool = False, strict: bool = False, retries: int = 4) -> dict:
         if not force and time.time() - h.summary_at < 1.0:
             return h.summary
         sep = "\n@@EO-EVENTS@@\n"
         q = shlex.quote(h.rdir)
-        r = self.tr.run(f"cat {q}/status/summary.json 2>/dev/null; printf '{sep.strip()}\\n'; "
-                        f"tail -c +{h.ev_offset + 1} {q}/status/events.jsonl 2>/dev/null", timeout=120)
-        text = (r.stdout or b"").decode(errors="replace")
+        try:
+            r = self.tr.run(f"cat {q}/status/summary.json 2>/dev/null; printf '{sep.strip()}\\n'; "
+                            f"tail -c +{h.ev_offset + 1} {q}/status/events.jsonl 2>/dev/null", timeout=120,
+                            retries=retries)
+            text = (r.stdout or b"").decode(errors="replace")
+            err = None if sep.strip() + "\n" in text else \
+                f"rc {r.returncode}: {(r.stderr or b'').decode(errors='replace').strip()[-300:]}"
+        except SiteError as e:                     # the command timed out over ssh
+            text, err = "", str(e)[-300:]
+        if err is not None:                        # the shell never ran: no reading, nothing about the job
+            self._link_down(h, err)
+            if strict:
+                raise TransportFault(err)
+            return h.summary
+        self._link_up(h)
         head, _, evs = text.partition(sep.strip() + "\n")
         try:
             h.summary = json.loads(head) if head.strip() else h.summary
@@ -519,6 +762,44 @@ class ApptainerBackend(Backend):
                 raise BackendError("the seats were not ready within the provisioning window")
             time.sleep(POLL_S)
 
+    def _await_drivers(self, h: ApptainerHandle) -> None:
+        """Every model seat's driver has run its adapter's setup() through the exec channel (the harness found
+        installed; as ComposeBackend awaits the install before the start): harness_install events; a failed setup
+        is the Run's provisioning failure."""
+        seats = [s for s, k in h.kinds.items() if k == "adapter"]
+        if not seats:
+            return
+        t_end = time.time() + ms.setup_timeout_s() + 300
+        done: dict = {}
+        while len(done) < len(seats):
+            stop.check()
+            for s in seats:
+                if s not in done:
+                    st = self.tr.read_json(f"{h.rdir}/seats/{s}/driver/setup.json")
+                    if isinstance(st, dict) and "ok" in st:
+                        done[s] = st
+            if len(done) < len(seats):
+                steps = (self._poll(h, force=True).get("steps") or {})
+                gone = [s for s in seats if s not in done and (steps.get(f"driver_{s}") or {}).get("ended")]
+                if gone:
+                    raise BackendError(f"harness install failed: the seat driver of {', '.join(gone)} ended without "
+                                       f"its setup record ({self._tail(h, f'status/step_driver_{gone[0]}.log', 300)})")
+                if time.time() > t_end:
+                    raise BackendError(f"harness install failed: no setup record from {sorted(set(seats) - set(done))}")
+                time.sleep(POLL_S)
+        bad = []
+        for s, st in done.items():
+            agent = st.get("agent") or {}
+            h.events.add("harness_install", at=ids.epoch_of(st.get("finished_at")), seat=s,
+                         started=st.get("started_at"), finished=st.get("finished_at"), harness=agent.get("name"),
+                         version=agent.get("version"), ok=bool(st.get("ok")))
+            if not st.get("ok"):
+                err = st.get("error") or {}
+                bad.append(f"seat {s}: {err.get('type')}: {str(err.get('message'))[-300:]}")
+        if bad:
+            raise BackendError("harness install failed (the harness should already be in the seat's image): "
+                               + "; ".join(bad))
+
     def _tail(self, h: ApptainerHandle, rel: str, n: int = 400) -> str:
         b = self.tr.read(f"{h.rdir}/{rel}") or b""
         return b.decode(errors="replace")[-n:].replace("\n", " | ")
@@ -539,6 +820,46 @@ class ApptainerBackend(Backend):
         if not all(v.get("ok") for v in res.values()):
             raise BackendError(f"isolation probe failed: {json.dumps(res)[:600]}")
         return res
+
+    def _gpu_check(self, h: ApptainerHandle) -> dict:
+        """Each GPU seat's probe (gpu_probe.py, run by its entry before anything of the entrant): nvidia-smi works
+        inside its image and shows its GPU(s), the driver is new enough for the seat images' CUDA stacks, the GPU
+        stack's caches are writable, and PyTorch (when the image has it) runs a CUDA operation. Any of these failing
+        is the platform's: the Run's provisioning failed (BackendError)."""
+        out, bad = {}, []
+        for st in h.bundle.steps:
+            if st["kind"] != "seat" or not st.get("gpus"):
+                continue
+            s, svc = st["seat"], h.plan.task.services[st["seat"]]
+            r = self.tr.read_json(f"{h.rdir}/logs/{svc}/gpu_probe.json") or {"error": "no gpu probe result"}
+            why = []
+            if not (r.get("nvidia_smi") or {}).get("ok"):
+                why.append("nvidia-smi does not work inside the seat image")
+            if len(r.get("devices") or []) < st["gpus"]:
+                why.append(f"{len(r.get('devices') or [])} GPU(s) visible, {st['gpus']} reserved")
+            if r.get("driver") and _major(r["driver"]) < self.site.min_driver():
+                why.append(f"driver {r['driver']} < {self.site.min_driver()}")
+            if (r.get("writable") or {}).get("WARP_CACHE_PATH") is False:
+                why.append("WARP_CACHE_PATH not writable")
+            cuda = [t for t in r.get("torch") or [] if t.get("cuda_build")]
+            if cuda and not any(t.get("ok") for t in cuda):
+                why.append("no CUDA build of PyTorch in the image can run a CUDA operation: " + "; ".join(
+                    f"{t.get('python')}: {t.get('error') or ('available' if t.get('available') else 'no GPU')}"
+                    for t in cuda))
+            r["ok"] = not why
+            r["problems"] = why
+            out[s] = r
+            if why:
+                bad.append(f"seat {s}: " + "; ".join(why))
+        if out:
+            canon.write_json(h.plan.run_dir / "platform" / "gpu.json", out)
+            h.events.add("gpu_probe", ok=not bad, seats={s: {"driver": v.get("driver"), "devices": [
+                d.get("name") for d in v.get("devices") or []], "torch": [
+                    (t.get("python"), t.get("ok")) for t in v.get("torch") or [] if t.get("cuda_build")]}
+                for s, v in out.items()})
+        if bad:
+            raise BackendError("GPU check failed: " + " | ".join(bad))
+        return out
 
     def _world_probe(self, h: ApptainerHandle) -> dict:
         from framework.run import fingerprint  # noqa: PLC0415
@@ -592,22 +913,65 @@ class ApptainerBackend(Backend):
         h.events.add("fault_injected", fault=fault, service="sim")
         return {"queued": fault}
 
+    def world_final(self, h: ApptainerHandle) -> dict | None:
+        return (self._poll(h, force=True) or {}).get("final")
+
     def live_metrics(self, h: ApptainerHandle) -> dict:
+        """base.Backend.live_metrics from the job controller's summary: the world's final.json and the controller's
+        own judgment of the Host's beat (jobctl.Beat, on the node's clock: `heartbeat.node`, with the summary's time
+        `t` so the monitor also sees a controller that stopped writing). TransportFault when the submit side cannot
+        be reached (one quick retry: the monitor backs off on its own)."""
         from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
-        final = (self._poll(h) or {}).get("final")
+        sm = self._poll(h, strict=True, retries=1) or {}
+        final = sm.get("final")
         out = integrity_of(final)
-        if (final or {}).get("phase") == "over":
-            return {**out, "over": True}
         hb = heartbeat_of(final)
+        if hb and isinstance(sm.get("heartbeat"), dict):
+            hb["node"] = {**sm["heartbeat"], "t": sm.get("t")}
+        if (final or {}).get("phase") == "over":
+            return {**out, "over": True, **({"heartbeat": hb} if hb else {})}
         if hb:
             out["heartbeat"] = hb
         if h.tail is None:
             h.tail = GatewayTail(model_seats(h.plan), lambda s, off: (self.tr.read(
-                f"{h.rdir}/world_data/think_calls_{s}.jsonl", off) or b"").decode(errors="replace"))
-        access = h.tail.access()
+                f"{h.rdir}/world_data/think_calls_{s}.jsonl", off, retries=1) or b"").decode(errors="replace"))
+        try:
+            access = h.tail.access()
+        except SiteError as e:                     # the gateway logs could not be read: the next poll reads them
+            self._link_down(h, str(e)[-300:])
+            raise TransportFault(str(e)[-300:]) from e
         if access:
             out["model_access"] = access
         return out
+
+    def _link_down(self, h: ApptainerHandle, err: str) -> None:
+        now = time.time()
+        h.link_fails += 1
+        if h.link_down_since is None:
+            h.link_down_since, h.link_warned = now, False
+            h.events.add("platform_link_lost", where="transport", error=err)
+            self.log(f"job {h.jid}: the submit side is unreachable ({err[-160:]}); the match goes on, retrying")
+        elif not h.link_warned and now - h.link_down_since >= LINK_WARN_S:
+            h.link_warned = True
+            h.events.add("platform_link_long", where="transport", down_s=round(now - h.link_down_since, 1),
+                         failures=h.link_fails, error=err)
+            self.log(f"job {h.jid}: the submit side unreachable for {now - h.link_down_since:.0f} s; the match "
+                     "goes on, retrying")
+
+    def _link_up(self, h: ApptainerHandle) -> None:
+        if h.link_down_since is None:
+            h.link_fails = 0
+            return
+        down = time.time() - h.link_down_since
+        h.events.add("platform_link_restored", where="transport", down_s=round(down, 1), failures=h.link_fails)
+        self.log(f"job {h.jid}: the submit side reachable again after {down:.0f} s ({h.link_fails} failed reads)")
+        h.link_down_since, h.link_fails, h.link_warned = None, 0, False
+
+    def _await_link(self, h: ApptainerHandle) -> None:
+        """After the match: wait (up to LINK_PATIENCE_S) for an unreachable submit side before the steps that must
+        write or copy there (the reclaim, the collection); a match that ended well is not lost to an outage."""
+        if not self.tr.await_link(LINK_PATIENCE_S, log=self.log):
+            self.log(f"job {h.jid}: the submit side still unreachable after {LINK_PATIENCE_S:g} s")
 
     # ------------------------------------------------------------------ start, events, wait
     def start(self, h: ApptainerHandle) -> None:
@@ -697,6 +1061,7 @@ class ApptainerBackend(Backend):
         """Match end + grace: every seat's steps (its pool, its sidecars, its driver) stopped by the controller."""
         if h.reclaimed or not h.jid:
             return
+        self._await_link(h)
         self._note_reclaims(h)
         h.events.tearing_down()
         self._ctl(h, "reclaim")
@@ -714,37 +1079,73 @@ class ApptainerBackend(Backend):
 
     # ------------------------------------------------------------------ collect and release
     def collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
-        run_dir = Path(run_dir)
+        """Everything of the Run from the remote run directory. A copy that fails (even after the transport's
+        retries) while its source is there, a carry-out not collected, the controller snapshots not collected: each
+        is a row of h.failed; release() then keeps the remote run directory and records it (remote_kept.json, the
+        Run's remote_kept) for `eo collect RUN` (retry_collect), which removes it once everything is here."""
+        try:
+            return self._collect(h, Path(run_dir))
+        except BaseException as e:
+            if not h.failed:
+                h.failed.append({"kind": "collect", "what": "run directory", "remote": h.rdir, "local": "remote",
+                                 "error": f"{type(e).__name__}: {e}"[-300:]})
+            raise
+
+    def _copy(self, h: ApptainerHandle, run_dir: Path, crashes, what: str, remote: str, local: str,
+              seat: str | None = None, extra=()) -> None:
+        """_get_clean of one item; a failed copy is a row of h.failed when its source is there (or the link cannot
+        tell): a path the match never wrote is only missing, as before."""
+        try:
+            self._get_clean(remote, run_dir / local, crashes, seat=seat, extra=extra)
+        except SiteError as e:
+            try:
+                there = self.tr.run(f"[ -e {shlex.quote(remote)} ]", timeout=60).returncode != 1
+            except SiteError:
+                there = True
+            if there:
+                h.failed.append({"kind": "copy", "what": what, "remote": remote, "local": local, "extra": list(extra),
+                                 **({"seat": seat} if seat else {}), "error": str(e)[-300:]})
+            raise
+
+    def _collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
+        self._await_link(h)
         self._note_reclaims(h)
         missing = []
+        crashes = crash_files.Ledger(run_dir, h.events)
         world = run_dir / "world"
         try:
-            self.tr.get(f"{h.rdir}/world_data", world, extra=("--exclude", "server.pid"))
+            self._copy(h, run_dir, crashes, "world", f"{h.rdir}/world_data", "world", extra=("--exclude", "server.pid"))
         except SiteError as e:
             missing.append({"name": "world_report", "reason": f"the world's /data could not be copied ({e})"[:300]})
         (world / "server.pid").unlink(missing_ok=True)
         for s in h.plan.entries:
-            sd = run_dir / "seats" / s
             try:
-                self.tr.get(f"{h.rdir}/seats/{s}/fs/app/output", sd / "output")
+                self._copy(h, run_dir, crashes, f"output.{s}", f"{h.rdir}/seats/{s}/fs/app/output",
+                           f"seats/{s}/output", seat=s)
             except SiteError:
                 missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
             try:
-                self.tr.get(f"{h.rdir}/seats/{s}/fs/logs/agent", sd / "agent")
+                self._copy(h, run_dir, crashes, f"agent.{s}", f"{h.rdir}/seats/{s}/fs/logs/agent",
+                           f"seats/{s}/agent", seat=s)
             except SiteError:
                 pass
             if h.kinds.get(s) == "adapter":
                 try:
-                    self.tr.get(f"{h.rdir}/seats/{s}/driver", run_dir / "platform" / "seats" / s,
-                                extra=("--exclude", "spec.json"))
+                    self._copy(h, run_dir, crashes, f"driver.{s}", f"{h.rdir}/seats/{s}/driver",
+                               f"platform/seats/{s}", seat=s, extra=("--exclude", "spec.json"))
                 except SiteError:
                     pass
         try:
             self._poll(h, force=True)
-            self.tr.get(f"{h.rdir}/status", run_dir / "platform" / "apptainer" / "status")
-            self.tr.get(f"{h.rdir}/logs", run_dir / "platform" / "apptainer" / "logs")
         except SiteError:
             pass
+        for what, rel, local in (("status", "status", "platform/apptainer/status"),
+                                 ("logs", "logs", "platform/apptainer/logs")):
+            try:
+                self._copy(h, run_dir, crashes, what, f"{h.rdir}/{rel}", local)
+            except SiteError:
+                pass
+        crash_rows = crashes.write()
         images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
                   "seat_runtime": next((v.get("id") for k, v in h.images.items()
                                         if k in h.plan.task.services.values()), None),
@@ -765,9 +1166,33 @@ class ApptainerBackend(Backend):
                        **({"installed_image": h.harness_info[s]} if s in h.harness_info else {})}
                    for s, ev in h.plan.entries.items()}
         canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
-        return {"missing": missing, "carry_out": {}, "world_env": wenv, "events": list(h.events.rows),
+        try:
+            carry_out = self._carry_out(h, run_dir)
+        finally:
+            self._ckpt_collect(h, run_dir)
+        return {"missing": missing, "carry_out": carry_out, "world_env": wenv, "events": list(h.events.rows),
+                **({"carry_failed": dict(h.carry_failed)} if h.carry_failed else {}),
+                **({"collect_failed": [{"what": r["what"], "error": r["error"]} for r in h.failed]}
+                   if h.failed else {}),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
-                "numeric": h.numeric, "seat_runtime": runtime}
+                "numeric": h.numeric, "seat_runtime": runtime, "crash_artifacts": crash_rows}
+
+    def _get_clean(self, remote: str, local: Path, crashes, seat: str | None = None, extra=()) -> None:
+        """tr.get without the crash artefacts (core dumps, framework/backends/crash_files.py): listed on the submit
+        side first and left out of the copy, so they never travel; whatever the copy still brought is removed here.
+        Each one is recorded (platform/crash_artifacts.json, a crash_artifact_excluded event)."""
+        rows = []
+        try:
+            r = self.tr.run(crash_files.scan_cmd(remote.rstrip("/")), timeout=300)
+            if r.returncode == 0:
+                rows = crash_files.parse_scan(r.stdout.decode(errors="replace"), remote.rstrip("/"))
+        except SiteError:
+            rows = []                      # no listing: the copy runs as before, prune() below still applies
+        try:
+            self.tr.get(remote, local, extra=(*extra, *crash_files.rsync_excludes(rows)))
+        finally:
+            crashes.note(local, rows, seat)
+            crashes.note(local, crash_files.prune(local), seat)
 
     def release(self, h: ApptainerHandle) -> dict:
         if h.released:
@@ -803,12 +1228,15 @@ class ApptainerBackend(Backend):
         for s in h.plan.entries:
             if s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
+        kept = bool(h.failed and h.jid)          # a transfer of the collect failed: the remote copy is all there is
         try:
             self.tr.run(f"rm -f {shlex.quote(h.rdir)}/world.env", timeout=60)
-            if not (self.site.keep_remote or self.keep):
+            if not (self.site.keep_remote or self.keep or kept):
                 self.tr.run(f"rm -rf {shlex.quote(h.rdir)}", timeout=600)
         except SiteError as e:
             h.events.add("cleanup_failed", error=str(e)[:200])
+        if kept:
+            delivered["remote_kept"] = self._keep(h)
         key = (h.plan.reservation or {}).get("key")
         if key:
             alloc.release(key)
@@ -819,6 +1247,80 @@ class ApptainerBackend(Backend):
                                 "leftover": len(left)}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
+
+    # ------------------------------------------------------------------ a kept remote run directory
+    def _keep(self, h: ApptainerHandle) -> dict:
+        """The collect left something behind: the remote run directory stays, recorded in <run>/remote_kept.json
+        (what failed, how to copy it, the site file; never sealed) for `eo collect RUN`. Returns the Run record's
+        remote_kept."""
+        run_dir = Path(h.plan.run_dir)
+        retry = f"eo collect {run_dir}"
+        rec = {"schema": KEPT_SCHEMA, "backend": self.kind, "site": self.site.path, "scheduler": self.site.scheduler,
+               "run_id": h.plan.run_id, "dir": h.rdir, "job": h.jid, "at": ids.utc_now(), "failures": h.failed,
+               "retry": retry}
+        canon.write_json(run_dir / KEPT_FILE, rec)
+        whats = [r["what"] for r in h.failed]
+        h.events.add("remote_kept", dir=h.rdir, failures=whats)
+        self.log(f"{h.plan.run_id}: NOT everything was collected ({', '.join(whats)}): the remote run directory "
+                 f"{h.rdir} is kept. Retry the collect later with: {retry}"
+                 + (" (a Persistent line cannot go on before it succeeds)" if h.carry_failed else ""))
+        return kept_view(rec)
+
+    def retry_collect(self, run_dir: Path) -> dict:
+        """`eo collect RUN`: the failed transfers of a kept remote run directory again (remote_kept.json). Copies
+        of sealed evidence go to <run>/late/ (the Run was sealed and judged without them; they never change its
+        evidence), a carry-out becomes its snapshot as in the match, the controller snapshots go to controllers/.
+        Once nothing is left the remote directory is removed (unless the site or --keep keeps it)."""
+        run_dir = Path(run_dir)
+        kept = canon.read_json(run_dir / KEPT_FILE)
+        if not isinstance(kept, dict) or not kept.get("dir"):
+            raise BackendError(f"{run_dir}: no kept remote run directory ({KEPT_FILE})")
+        if kept.get("done_at"):
+            return {"collected": [], "failed": [], "carry_out": {}, "removed": kept.get("removed"),
+                    "remote_kept": kept_view(kept), "already": True}
+        if not self.tr.await_link(LINK_PATIENCE_S, log=self.log):
+            raise BackendError(f"the submit side is unreachable: {kept['dir']} stays, retry later")
+        from types import SimpleNamespace  # noqa: PLC0415
+        events = EventLog(run_dir / "late" / "events.jsonl")     # never the sealed platform/events.jsonl
+        crashes = crash_files.Ledger(run_dir)
+        done, still, carry_out = [], [], {}
+        for row in kept.get("failures") or []:
+            try:
+                if row["kind"] in ("copy", "collect"):
+                    self._get_clean(row["remote"], run_dir / "late" / row.get("local", "remote"), crashes,
+                                    seat=row.get("seat"), extra=tuple(row.get("extra") or ()))
+                elif row["kind"] == "carry_out":
+                    if not self.tr.exists(f"{row['remote']}/roots.json"):
+                        raise BackendError(f"seat {row['seat']}: the node packed no carry-out")
+                    plan = SimpleNamespace(snapshot_cap=row.get("cap"), run_id=kept.get("run_id"),
+                                           snapshot_store=carry.SnapshotStore(Path(row["store"])))
+                    carry_out[row["seat"]] = {**self._carry_seat(plan, events, row, run_dir),
+                                              "declared": row.get("declared") or [], "store": row["store"]}
+                elif row["kind"] == "ckpt":
+                    self._ckpt_fetch(kept["dir"], run_dir, row["store"], row["seats"])
+                else:
+                    raise BackendError(f"unknown kind {row['kind']!r}")
+                done.append(row["what"])
+            except Exception as e:  # noqa: BLE001
+                still.append({**row, "error": f"{type(e).__name__}: {e}"[-300:]})
+        kept["failures"] = still
+        kept.setdefault("retries", []).append({"at": ids.utc_now(), "collected": done,
+                                               "failed": [r["what"] for r in still]})
+        removed = False
+        if not still:
+            if not (self.site.keep_remote or self.keep):
+                r = self.tr.run(f"rm -rf {shlex.quote(kept['dir'])}", timeout=600)
+                removed = r.returncode == 0
+            kept["done_at"], kept["removed"] = ids.utc_now(), removed
+        canon.write_json(run_dir / KEPT_FILE, kept)
+        if still:
+            self.log(f"{kept.get('run_id')}: still not collected: {', '.join(r['what'] for r in still)}; "
+                     f"{kept['dir']} stays. Retry: {kept.get('retry') or f'eo collect {run_dir}'}")
+        else:
+            self.log(f"{kept.get('run_id')}: collected {', '.join(done) or 'nothing left'}; remote run directory "
+                     + ("removed" if removed else f"{kept['dir']} left in place (keep)"))
+        return {"collected": done, "failed": still, "carry_out": carry_out, "removed": removed,
+                "remote_kept": kept_view(kept)}
 
     def _delivered(self, h: ApptainerHandle) -> dict:
         """What each step really got (its stepinfo.py reading): cpuset, whole cores (by the node's topology),
@@ -837,24 +1339,55 @@ class ApptainerBackend(Backend):
                     "memory": size_text(mem or 0) if mem else "0MiB", "pids": r.get("pids_max") or 0,
                     "cgroup_cpuset": r.get("cpuset"), "requested": {"cpus": st["cpus"], "mem_mb": st["mem_mb"]},
                     "memory_limited": bool(lim), "cpuset_by": "cgroup" if (r.get("cpuset") or "") == cpus
-                    else "affinity", "host": r.get("host")}
+                    else "affinity", "host": r.get("host"),
+                    "gpu": _gpu_text(r.get("gpu")) if st.get("gpus") else None}
         steps = {st["name"]: st for st in h.bundle.steps}
         w = view(res("world"), steps["world"])
         out = {"world": {**w, "host": node.get("host")}, "seats": {}, "node": {k: node.get(k) for k in (
-            "host", "job", "scheduler", "apptainer", "cpu_model", "python")}}
+            "host", "job", "scheduler", "apptainer", "cpu_model", "python", "load_1m")}}
         for s in h.plan.entries:
             pool = view(res(f"seat_{s}"), steps[f"seat_{s}"])
             others = {n: view(res(n), st) for n, st in steps.items() if st.get("seat") == s and n != f"seat_{s}"}
             mem = (pool.get("memory_bytes") or 0) + sum(v.get("memory_bytes") or 0 for n, v in others.items()
                                                        if steps[n]["kind"] == "sidecar")
             out["seats"][s] = {"cpuset": pool["cpuset"], "whole_cores": pool["whole_cores"],
-                               "memory": size_text(mem) if mem else "0MiB", "gpu": None, "pids": pool["pids"],
+                               "memory": size_text(mem) if mem else "0MiB", "gpu": pool.get("gpu"),
+                               "pids": pool["pids"],
                                "network": "isolated: own network namespace (loopback only), unix-socket relays to "
                                           "the world, its gateway and its practice",
                                "memory_layout": "parent_cgroup",      # one step (cgroup) holds the seat's pool
                                "containers": {**{m: pool for m in steps[f"seat_{s}"]["members"]},
                                               **{n: v for n, v in others.items()}}}
         return out
+
+
+KEPT_FILE = "remote_kept.json"          # in the Run directory, never sealed (evidence.DIRS / TOP leave it out)
+KEPT_SCHEMA = "eo-remote-kept/1"
+
+
+def kept_view(kept: dict) -> dict:
+    """run.schema remote_kept: where the kept remote run directory is, what is still not collected, the retry."""
+    out = {"dir": kept.get("dir"), "at": kept.get("at"), "retry": kept.get("retry"),
+           "failures": [{"what": r.get("what"), "error": r.get("error")} for r in kept.get("failures") or []]}
+    if kept.get("done_at"):
+        out.update(collected_at=kept["done_at"], removed=bool(kept.get("removed")))
+    return out
+
+
+def _major(version) -> int:
+    try:
+        return int(str(version).strip().split(".")[0])
+    except ValueError:
+        return 0
+
+
+def _gpu_text(g) -> str | None:
+    """A step's GPU(s) as delivered: "<name> <uuid>[, ...]" from its own nvidia-smi reading."""
+    devs = (g or {}).get("devices") or []
+    if not devs:
+        vis = ((g or {}).get("env") or {}).get("CUDA_VISIBLE_DEVICES")
+        return f"CUDA_VISIBLE_DEVICES={vis}" if vis else None
+    return ", ".join(f"{d.get('name')} {d.get('uuid')}" for d in devs)
 
 
 def base_poll(fn, timeout_s: float, every: float = 2.0):
@@ -876,8 +1409,25 @@ def _whole_cores(cpuset: str, siblings: dict) -> int:
     return sum(1 for c in cores if c and set(c) <= cpus)
 
 
+def _seat_context(task) -> tuple[Path, str]:
+    """(build context, Dockerfile) of the seat image: the seat service's `build` in the task's compose file (the
+    generator writes either environment/seat or the environment directory itself)."""
+    from . import apptainer_plan as ap  # noqa: PLC0415
+    comp = Path(task.path) / "environment" / "docker-compose.yaml"
+    svcs = (ap.load_compose(comp).get("services") or {})
+    for seat in task.seats:
+        b = (svcs.get(task.services.get(seat)) or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            return (comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile")
+    raise BackendError("the task's compose builds no seat image")
+
+
 def _builtin_kind(ev) -> str:
-    return str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+    """oracle | nop; a frozen controller snapshot (framework/ckpt/replay.py) runs as the oracle does, from its own
+    /solution."""
+    k = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+    return "oracle" if k == "controller" else k
 
 
 def _route(ev) -> str:

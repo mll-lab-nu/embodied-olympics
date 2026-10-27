@@ -150,6 +150,44 @@ class Analyze(unittest.TestCase):
                   "## 5. 失分归因", "## 6. 平台和完整性"):
             self.assertIn(h, md)
 
+    def test_reviews_in_session_woken_missed_and_the_exit_against_the_worlds_end(self):
+        """The re-wake (players/harnesses/wake.py): a review sent inside a wake counts as woken, one sent before as
+        in session, a missing one as missed; tokens per wake from the wake's usage line; the harness exit is
+        measured against the world's own end row (the backend's timeline.match_end comes minutes later)."""
+        r = Run(self.tmp, "FX-W")
+        r.start()
+        r.point("you", "goal", [1, 0], review=("in session", "keep"))
+        exit_at = r.at(5.0)
+        r.point("you", "goal", [2, 0], dt=20.0, review=("woken", "keep"))
+        woken_ts = r.rows[-3]["ts"]
+        r.point("opponent", "goal", [2, 1], dt=20.0)
+        r.rows.insert(len(r.rows) - 2, {"ev": "review_missing", "ts": r.rows[-2]["ts"] - 0.1, "seat": "A",
+                                        "after_unit": 3, "k": 300})   # the window ran out (the world's own row)
+        r.point("you", "pso_kick", [3, 1], dt=20.0)                     # no review between kicks: resumed at once
+        r.point("you", "goal", [4, 1], dt=20.0)
+        d = r.finish({"A": 4, "OPPONENT": 1}, winner="A")
+        end = r.rows[-1]["ts"]
+        ag = d / "seats" / "A" / "agent"
+        ag.mkdir(parents=True)
+        (ag / "harness_exits.jsonl").write_text(json.dumps({"at": exit_at, "status": "ok"}) + "\n")
+        (ag / "harness_wakes.jsonl").write_text(json.dumps(
+            {"n": 1, "why": "review", "start": woken_ts - 0.5, "end": woken_ts + 3.0, "calls": 3, "stopped": None,
+             "review_sent": True, "usage": {"input_tokens": 400000, "cached_input_tokens": 390000,
+                                            "output_tokens": 900}}) + "\n")
+        run = json.loads((d / "run.json").read_text())
+        run["timeline"] = {"match_end": "2027-01-15T08:30:00Z"}
+        run["sessions"] = {"A": {"harness_exits": [{"at": "2027-01-15T08:00:00Z", "code": 0}]}}
+        (d / "run.json").write_text(json.dumps(run))
+        a = single.analyze(load.load(d))
+        rv = a["seats"]["A"]["reviews"]
+        self.assertEqual(rv["by_how"], {"in_session": 1, "woken": 1, "missed": 1})
+        self.assertEqual(rv["due"], 3)                               # the shoot-out kick held no review
+        self.assertEqual([it["how"] for it in rv["items"]], ["in_session", "woken"])
+        self.assertEqual(rv["wakes"]["count"], 1)
+        self.assertEqual(rv["wakes"]["per_wake"][0]["tokens"]["in"], 400000)
+        self.assertAlmostEqual(a["platform"]["harness_exits"]["A"]["vs_match_end_s"], exit_at - end, places=0)
+        self.assertIn("唤醒后 1", render.markdown(a))
+
     def test_program_reviews_short_prep_own_faults(self):
         r = Run(self.tmp)
         r.fixture["continuity"] = "persistent"
@@ -232,6 +270,92 @@ class Analyze(unittest.TestCase):
         u = a["seats"]["A"]["score"]["units"]
         self.assertEqual([(x["for"], x["against"], x["won"]) for x in u], [(1, 0, True), (1, 1, False)])
 
+    def _goal(self, r, score, team, robot, typ="GOAL"):
+        r.unit += 1
+        r.row("event", 10.0, events=[{"t": r.unit * 10.0, "type": typ, "team": team, "robot": robot,
+                                      "kicked_by": robot, "score": score}])
+        r.row("unit_over", 0.0, unit=r.unit, reason="goal")
+        r.row("resume", 0.5)
+        r.row("run", 0.0)
+
+    def _colour_run(self, goals, final_scores, final_extra, seats=("A",), name="SSL-1"):
+        r = Run(self.tmp, name=name, seats=seats)
+        r.start()
+        r.deploy("v1")
+        sc = {"blue": 0, "yellow": 0}
+        for team, robot in goals:
+            sc[team] += 1
+            self._goal(r, dict(sc), team, robot)
+        r.row("event", 1.0, events=[{"type": "MATCH_END", "score": dict(sc)}])     # repeats the score: no unit
+        d = r.finish({k.upper() if k == "opponent" else k: v for k, v in final_scores.items()})
+        (d / "world" / "final.json").write_text(json.dumps({"scores": final_scores, "score": dict(sc), "first": "A",
+                                                            "sport_fields": {"score": dict(sc), **final_extra}}))
+        return single.analyze(load.load(d))
+
+    def test_colour_labels_single_seat_with_an_own_goal(self):
+        """An SSL-like one-seat match scored by team colour: blue (the seat) and yellow (the platform team) must not
+        both fold into the opponent; an own goal by a yellow robot is a blue goal (the 1:5 that read 0:6)."""
+        a = self._colour_run([("blue", "yellow1"), ("yellow", "yellow7"), ("yellow", "yellow4")],
+                             {"A": 1, "opponent": 2}, {"first_kickoff": "blue"})
+        self.assertEqual(a["score_labels"], {"map": {"blue": "A", "yellow": "opponent"}, "source": "final score"})
+        x = a["seats"]["A"]
+        u = x["score"]["units"]
+        self.assertEqual([(v["for"], v["against"], v["won"]) for v in u], [(1, 0, True), (1, 1, False), (1, 2, False)])
+        self.assertTrue(u[0]["own_goal"])
+        self.assertEqual(u[0]["how"], "own_goal (yellow1)")
+        self.assertEqual(u[1]["how"], "GOAL (yellow7)")
+        self.assertEqual(x["losses"]["scorers"], {"self": {"yellow1 (own goal)": 1}, "other": {"yellow7": 1,
+                                                                                               "yellow4": 1}})
+        self.assertEqual(x["programs"]["deploys"][0]["won_while_live"], 1)
+        self.assertEqual(x["programs"]["deploys"][0]["lost_while_live"], 2)
+        self.assertIn("1:0 1:1 1:2", render.markdown(a))
+
+    def test_colour_labels_on_a_draw_use_the_first_kickoff(self):
+        """A 1:1 draw cannot pair colours with seats by the score; final.json's first_kickoff (the first seat's
+        colour) does, here with the seat playing yellow."""
+        a = self._colour_run([("blue", "blue3"), ("yellow", "yellow2")], {"A": 1, "opponent": 1},
+                             {"first_kickoff": "yellow"}, name="SSL-2")
+        self.assertEqual(a["score_labels"]["map"], {"blue": "opponent", "yellow": "A"})
+        self.assertEqual(a["score_labels"]["source"], "final score + first_kickoff")
+        u = a["seats"]["A"]["score"]["units"]
+        self.assertEqual([(v["for"], v["against"], v["won"]) for v in u], [(0, 1, False), (1, 1, True)])
+
+    def test_colour_labels_two_seats(self):
+        a = self._colour_run([("yellow", "yellow1"), ("blue", "blue2"), ("yellow", "yellow1")],
+                             {"A": 1, "B": 2}, {}, seats=("A", "B"), name="SSL-3")
+        self.assertEqual(a["score_labels"]["map"], {"yellow": "B", "blue": "A"})
+        self.assertEqual(a["seats"]["B"]["score"]["for"], 2)
+        self.assertEqual(a["seats"]["A"]["score"]["against"], 2)
+
+    def test_colour_labels_without_a_final_score_follow_side_order(self):
+        r = Run(self.tmp, name="SSL-4")
+        r.start()
+        self._goal(r, {"blue": 0, "yellow": 1}, "yellow", "yellow1")
+        d = r.finish(None)
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["score_labels"], {"map": {"blue": "A", "yellow": "opponent"},
+                                             "source": "side order (unverified)"})
+        self.assertEqual(a["seats"]["A"]["score"]["against"], 1)
+
+    def test_sim3d_like_list_scores(self):
+        """sim3d: list scores [left, right] with the scoring side as an index and no named winner; the seat plays
+        left. Oriented by the verdict's final scores (a loss), and a draw keeps the seat first."""
+        for name, goals, final in (("S3-1", [1, 0, 1], {"A": 1, "OPPONENT": 2}), ("S3-2", [1, 0], {"A": 1, "OPPONENT": 1})):
+            r = Run(self.tmp, name=name)
+            r.start()
+            sc = [0, 0]
+            for i, side in enumerate(goals):
+                sc[side] += 1
+                r.unit += 1
+                r.row("event", 10.0, events=[{"kind": "goal", "side": side, "k": 500 * (i + 1), "play_time": 10.0 * i,
+                                              "score": list(sc)}])
+            a = single.analyze(load.load(r.finish(final)))
+            u = a["seats"]["A"]["score"]["units"]
+            want = [(sum(1 for g in goals[:i + 1] if g == 0), sum(1 for g in goals[:i + 1] if g == 1))
+                    for i in range(len(goals))]
+            self.assertEqual([(v["for"], v["against"]) for v in u], want, name)
+            self.assertIsNone(a["score_labels"])
+
     def test_void_run_and_series(self):
         dirs = []
         for i, faults in enumerate((4, 1, 0)):
@@ -282,6 +406,25 @@ class Analyze(unittest.TestCase):
         a = single.analyze(load.load(d))
         self.assertEqual(a["findings"][0]["kind"], "void")
         self.assertIn("## 6. 平台和完整性", render.markdown(a))
+
+    def test_core_dumps_left_out_of_the_collect_are_shown(self):
+        r = Run(self.tmp, "FX-C")
+        r.start()
+        r.deploy("v1")
+        r.point("you", "the opponent missed the ball", [1, 0])
+        d = r.finish({"A": 1, "OPPONENT": 0}, winner="A")
+        (d / "platform").mkdir()
+        (d / "platform" / "crash_artifacts.json").write_text(json.dumps({"excluded": [
+            {"seat": "A", "path": "seats/A/output/gait/core.python.1.2.3", "bytes": 1_600_000_000, "kind": "core_dump"},
+            {"seat": "A", "path": "seats/A/output/core.9", "bytes": 1_600_000_000, "kind": "core_dump"}]}))
+        a = single.analyze(load.load(d))
+        self.assertEqual(len(a["platform"]["crash_artifacts"]), 2)
+        f = next(x for x in a["findings"] if x["kind"] == "core_dump")
+        self.assertEqual(f["seat"], "A")
+        self.assertIn("2 个 core dump（共 3.2 GB", f["text"])
+        self.assertIn("seats/A/output/core.9", render.markdown(a))
+        clean = single.analyze(load.load(comeback_run(self.tmp, "FX-D")))
+        self.assertEqual(clean["platform"]["crash_artifacts"], [])
 
     def test_a_deploy_in_a_review_window(self):
         r = Run(self.tmp)

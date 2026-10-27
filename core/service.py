@@ -4,6 +4,7 @@ and final.json (common validity fields + the sport's own fields)."""
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from . import VERSION
 from . import deploys as deploys_mod
+from . import parity as parity_mod
 from . import reviews as reviews_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
@@ -87,6 +89,24 @@ def size_text(n: int) -> str:
             return f"{n // mult}{suf}"
     return f"{n}B"
 
+
+
+LIST_SUMMARY_EVERY_S = 30.0      # a mid-match summary's percentiles are recomputed at most this often (its n is current)
+
+
+def summarize_list(v: list) -> dict:
+    """A mid-match final.json's stand-in for a per-request list of numbers (core: the reporter's cost): its length and
+    p50 / p99 / max (the graded final.json writes the list itself)."""
+    import numpy as np
+    n = len(v)
+    if not n:
+        return {"n": 0, "summary": True}
+    try:
+        x = np.asarray(v, dtype=float)
+    except (TypeError, ValueError):
+        return {"n": n, "summary": True}
+    return {"n": n, "p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
+            "max": round(float(x.max()), 4), "summary": True}
 
 class Later:
     """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
@@ -248,8 +268,17 @@ class Service(Views, PhaseRules):
         if getattr(self, "ts", None) is None:    # the task's options (core/taskspec.py, core 0.3.0): read once
             self.ts = taskspec_mod.load(environ)
         self.fx = fixture if fixture is not None else taskspec_mod.fixture(cfg.seats, environ)
+        salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
+        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
+                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
+        if self.hidden:                          # core 0.4.4: the world plays the keyed world seed (seeds.world_seed)
+            self.hidden["world"] = seeds_mod.world_seed(sport.name, cfg.seed, salt)
+            self.cfg = cfg = dataclasses.replace(cfg, seed=self.hidden["world"])
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
+        # core 0.4.7 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
+        # (so the episode header carries it and a replay builds the same platform side)
+        self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
         self.m = sport.build(cfg)
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
@@ -267,10 +296,7 @@ class Service(Views, PhaseRules):
         self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
         self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
                          "players": {s: self.fx["players"].get(s, "") for s in cfg.seats}}
-        salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
-        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
-                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
-        self.ep = Episode(self.data / "episode.jsonl")
+        self.ep = Episode(self.data / "episode.jsonl", background=True)   # the world thread never waits for the disk
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
@@ -278,7 +304,8 @@ class Service(Views, PhaseRules):
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
-                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"], "world": seeds_mod.WORLD}}
+                         if self.hidden else {}),
                       taskspec={"id": self.ts.id, "sha256": self.ts.sha256}, **self.header_extra())
         self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
@@ -303,7 +330,7 @@ class Service(Views, PhaseRules):
         (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
         if not self.hidden:
             return obj
-        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
+        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"], self.hidden["world"])
 
     def extra_source_dirs(self):
         """The renderer code is part of the match only when it draws the players' images."""
@@ -468,6 +495,7 @@ class Service(Views, PhaseRules):
                 self.forfeit(forfeiting, reason)
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
+            self.ended_at = time.monotonic()         # core 0.4.9: the post-match window counts from here
             self.ep.write("end", k=self.m.k, reason=reason)
             self.settle_seats(reason, forfeiting)    # core 0.3.0: every seat's final status
             self.devgate("over")
@@ -479,12 +507,35 @@ class Service(Views, PhaseRules):
     def on_end(self):
         pass
 
+    def post_match_view(self) -> dict | None:
+        """core 0.4.9 (decided 10-24): after the final whistle, the TaskSpec's post-match request (option
+        final_program = post_match, its text and bounds in deliverables.post_match, written by the framework's
+        instruction templates), in every reply that carries the seat's state; `left_s`: the window that is left. The
+        result is already decided: nothing the seat does now changes it (affects_result false). None during the match,
+        with another option, or when the TaskSpec gives no text. A harness adapter that re-wakes an exited session
+        takes this as its full-time wake point: `text` is the whole prompt, `left_s` bounds the wake's wall time."""
+        if self.phase != "over" or self.ts.options.get("final_program") != "post_match":
+            return None
+        pm = (self.ts.data.get("deliverables") or {}).get("post_match")
+        if not isinstance(pm, dict) or not str(pm.get("text") or "").strip():
+            return None
+        window = float(pm.get("window_s") or 0.0)
+        ended = getattr(self, "ended_at", None)
+        left = max(0.0, window - (time.monotonic() - ended)) if ended is not None else window
+        out = {"text": str(pm["text"]), "file": pm.get("file"), "window_s": window, "left_s": round(left),
+               "affects_result": False}
+        if pm.get("token_budget") is not None:
+            out["token_budget"] = pm["token_budget"]
+        return out
+
     def setting(self, name):
         """A deployment setting of this service (core/taskspec.py ENV)."""
         return taskspec_mod.setting(name, environ=self.environ)
 
     def finalize(self):
         try:
+            if not self.ep.flush(timeout=float(self.setting("RO_REPLAY_TIMEOUT_S"))):   # every row in the file first
+                raise RuntimeError("the episode writer did not flush in time")
             subprocess.run([sys.executable, "-m", "core.episode", self.plugin, str(self.data)], check=True,
                            timeout=float(self.setting("RO_REPLAY_TIMEOUT_S")), cwd=ROOT.parent,
                            stdout=subprocess.DEVNULL)
@@ -503,6 +554,7 @@ class Service(Views, PhaseRules):
                 w.lock.release()
         if self.setting("RCB_RENDER_VIDEO") == "1":      # after graded-ready: spectators only, never an error
             try:
+                self.ep.flush(timeout=60)
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
                                timeout=float(self.setting("RCB_VIDEO_TIMEOUT_S")), cwd=ROOT.parent,
                                stdout=subprocess.DEVNULL)
@@ -586,8 +638,20 @@ class Service(Views, PhaseRules):
         self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
                             "proxy_error": any(v["proxy_error"].values())}
         sport = self.m.final_fields()
-        seats = {s: {k: (list(v) if isinstance(v, list) else v) for k, v in st.stats.items()}   # copies (the
-                 for s, st in self.seats.items()}                    # file is written after the lock is released)
+        # copies (the file is written after the lock is released). Mid-match (not graded; the realtime reporter's
+        # rewrite every second) each per-request list (act_s, obs_age_s, ...) is written as its summary
+        # (summarize_list): copying and serializing the whole lists every second grew with the match and held the GIL
+        # off the world thread (an 11 v 11 match: 24 ms at 1.56 MB). The graded final.json keeps the full lists.
+        now = time.monotonic()
+        cache = self.__dict__.setdefault("list_summaries", {})
+
+        def summary(s, k, v):                    # mid-match: recomputed at most every LIST_SUMMARY_EVERY_S
+            c = cache.get((s, k))
+            if c is None or now - c[0] >= LIST_SUMMARY_EVERY_S:
+                c = cache[(s, k)] = (now, summarize_list(v))
+            return dict(c[1], n=len(v))
+        seats = {s: {k: ((list(v) if graded else summary(s, k, v)) if isinstance(v, list) else v)
+                     for k, v in st.stats.items()} for s, st in self.seats.items()}
         for s, extra in (sport.pop("seats", None) or {}).items():
             seats.setdefault(s, {}).update(extra)
         final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
@@ -780,6 +844,32 @@ class Service(Views, PhaseRules):
         res.pop("detail", None)                      # = sport_fields (final_fields), already in final.json
         return res
 
+    def parity_final(self) -> dict:
+        """With the lock held (core 0.4.7, core/parity.py): every platform side's measured timing (the queue's for
+        Match.platform_commands, the plugin's Match.platform_report for a side inside the world) against the seat's
+        timing and the sport's [[asymmetry]] declarations: {side: {report..., differences, undeclared}}."""
+        reports: dict = {}
+        sched = getattr(self, "sched", None)
+        for side, rep in (sched.parity_report() if sched is not None and hasattr(sched, "parity_report")
+                          else {}).items():
+            reports[side] = rep
+        try:
+            own = self.m.platform_report() if own_hook(self.m, "platform_report") else {}
+        except Exception as exc:  # noqa: BLE001  (a report never breaks the match)
+            own = {"_error": {"error": f"{type(exc).__name__}: {exc}"}}
+        for side, rep in (own or {}).items():
+            reports[str(side)] = rep if side not in reports else {**reports[side], "world": rep}
+        if not reports:
+            return {}
+        timing = parity_mod.seat_timing(self.cfg, self.decl)
+        dec = parity_mod.declared_for(self.decl, self.cfg.format, self.cfg.level,
+                                      parity_mod.track_of(self.cfg, self.decl))
+        out = {}
+        for side, rep in reports.items():
+            diffs = parity_mod.compare(rep, timing, dec)
+            out[side] = {**rep, "differences": diffs, "undeclared": len(parity_mod.undeclared(diffs))}
+        return out
+
     def slots_view(self, seat) -> dict:
         """/spec `slots` (eo-seat/1 9.8; core 0.4.0, IMPL-CORE item 7): your seat, side and robots; your teammates
         and the opposing sides by their pseudonyms only (the fixture's codes: RO_FIXTURE / RO_SEAT_CODES; empty when
@@ -800,12 +890,25 @@ class Service(Views, PhaseRules):
         platform = getattr(self.cfg, "platform", None) or {}
         for pside, c in platform.items():
             out["opponents"].append({"side": pside, "kind": "platform", "category": platform_category(c),
-                                     "robots": list(c.get("robots") or [])})
+                                     "robots": list(c.get("robots") or []), "parity": self.parity_text()})
         if not platform and len(self.cfg.side_list()) == 1 and self.m.tiebreaks():
             lvl = f" (level L{self.cfg.level})" if self.cfg.level is not None else ""
             out["opponents"].append({"side": "opponent", "kind": "platform",
-                                     "category": f"a player built into the world{lvl}", "robots": []})
+                                     "category": f"a player built into the world{lvl}", "robots": [],
+                                     "parity": self.parity_text()})
         return out
+
+    def parity_text(self) -> dict:
+        """/spec slots: a platform opponent's timing and information against yours (core 0.4.7, core/parity.py), with
+        the sport's declared asymmetries of this level ([[asymmetry]])."""
+        if not parity_mod.checked(self.decl):
+            return {"rule": "not yet checked for this sport (the platform opponents' timing and information may "
+                            "differ from yours)", "declared_asymmetries": "none"}
+        timing = parity_mod.seat_timing(self.cfg, self.decl)
+        lines = parity_mod.asymmetry_lines(self.decl, self.cfg.format, parity_mod.track_of(self.cfg, self.decl),
+                                           self.cfg.level)
+        return {"rule": parity_mod.rule_text(timing, getattr(self.m, "dt", None) or None),
+                "declared_asymmetries": lines or "none"}
 
     def continuity_view(self, seat) -> dict:
         """/spec `continuity`: fresh, or persistent and this seat's place in its line (the fixture's carry_in), what is

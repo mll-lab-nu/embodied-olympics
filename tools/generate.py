@@ -718,6 +718,8 @@ def taskspec(d, t, tid) -> dict:
                        "match_s": sec(te.get("MATCH_TIMEOUT_S")),
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
             "options": {k: jsonable(v) for k, v in opts.items()},
+            # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
+            "deliverables": task_spec.deliverables(opts["final_program"]),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
             "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]}
@@ -1214,7 +1216,10 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`." if realtime else ""),
+                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
+                     "act's reply comes only once it has taken effect, so try your loop's timing there."
+                     if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
@@ -1360,7 +1365,7 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     the player's `cpus`, the sim to its own."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d)
+    sc = sim_cpus(d, t)
 
     def span(a: int, n: int) -> str:
         return f"{a}-{a + n - 1}" if n > 1 else str(a)
@@ -1393,9 +1398,14 @@ def official_image(d) -> str:
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
-def sim_cpus(d) -> int:
-    """The sim container's CPUs: sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g. fine
-    visual meshes drawn on the CPU), else 4."""
+def sim_cpus(d, t=None) -> int:
+    """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
+    draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
+    fine visual meshes drawn on the CPU), else 4."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus")
+        if own is not None:
+            return int(own)
     return int(d.get("observation", {}).get("sim_cpus", 4))
 
 
@@ -1426,7 +1436,7 @@ def compose(d, t) -> str:
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
-              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", "    mem_limit: 8g", "    pids_limit: 256"]),
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]

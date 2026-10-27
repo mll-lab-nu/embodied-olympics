@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ccacd8c4fec24618a896542732dd0e86e9849f3afe24dec29e270b3d7d535770",
+   "digest": "sha256:5548886dccef6ea81976c9d0a9934442d0b549fe690b9ca03714e2832489a05d",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:58b8244e95b11275d9137149f4618efd9871c4ceb819675cdedbd98142afb5c6",
-   "ref": "racing_full-judge@racing-full-1+core-0.2"
+   "digest": "sha256:b5cc6b1d7335474ac63d98e46651f7f16022f88b43264bdbed1e185a13e30a59",
+   "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,23 +29,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:faeae48ea591e153910810cbdeb833db2c9fb957b238e2a45f0fa4b649cf0282",
+   "digest": "sha256:50570b598fbbc11674708ab9440471cd969cde6e3e82aa3fc1c4489a4ef66f63",
    "in": "seat_runtime",
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1318a5b5b843a9c82a5be2768430ffe95c893f37c20c888d9059b277c6c9f28e",
+   "digest": "sha256:e9e8db13e3244e246904956498fe3a1d2bd839a7900090a1e618983cf73d847e",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:9511feac8dfe5ae814cb3ef22fe8ae37eacc168a52ab0cd154d4d2aa50e7bdbe",
+   "digest": "sha256:28b1eeb5d9097ef7a38d8ea8a86cd05a379bca402582586a5528b979a336fe57",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-1+core-0.2"
+   "ref": "racing_full-world-decl@racing-full-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:31ac1a11d1890c25f1beefb2d3b0efaf010abe98da3e24916d6e0ce4c63e5ce0",
+   "digest": "sha256:7a0467a16fd64c06213db257a7d4c6ad04a3883386fda43dc15053cb22284840",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-1+core-0.2"
+   "ref": "racing_full-world@racing-full-2+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:efd55ad3b1ce96f83683ced0c2ffd7d438833bb5d563a9b111626c89ac00fcab",
+  "digest": "sha256:87056e0cb21824bf589f4a49a8e21a587fae7fa9aa0c1d0208a6acc967802395",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -125,16 +125,16 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:5656b08ef19c61dee840b4d67f87ef903267afc434ac17dc7ecbed7745cd3d5e",
+   "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-1+core-0.2"
+  "sport_revision": "racing-full-2+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:f8bcf8e775f439aa2e2146848d152ff551b2413b9fb1580876a8b81f7979ab74",
+  "digest": "sha256:eb9a30d187d2ff145d56e07a269eda5c200c84ebd82e44f204ac5add245cce55",
   "path": "taskspec.json"
  }
 }

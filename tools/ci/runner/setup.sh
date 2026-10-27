@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# The fw CI self-hosted runner on host-1 for CHIGUI0/roboolympics (IMPL-JUDGE 10-20). The runner process is light;
-# the jobs cap their own steps (limit.sh, docker --cpus/--memory/--pids-limit) and wait for a quiet host
-# (wait_load.sh). Name eo-host-1, labels self-hosted, linux, x64, eo-host-1. Workflows that use it:
-# .github/workflows/fw-ci.yml (every PR into fw-v2, every push to fw-v2) and fw-nightly.yml.
+# The fw CI self-hosted runners for CHIGUI0/roboolympics (IMPL-JUDGE 10-20), one per lab server: eo-host-1, eo-host-2,
+# eo-host-3 (EO_RUNNER_DIR / EO_RUNNER_NAME pick the one to install). The runner process is light; the jobs cap their
+# own steps (limit.sh, docker --cpus/--memory/--pids-limit) and wait for a quiet host (wait_load.sh). Labels:
+# self-hosted, linux, x64, eo-ci, and the runner's own name. fw-ci.yml (every PR into main / fw-v2, every push to them)
+# runs on any eo-ci runner; fw-nightly.yml stays on eo-host-1. A runner's .env may set EO_GOLDEN_JOBS (golden.sh).
+# A new host needs the pinned sim images of tools/images/digests.json (docker save IMAGE_ID | ssh HOST docker load).
 #
 #   tools/ci/runner/setup.sh install   download the pinned runner (sha256 checked), register it with a registration
 #                                       token fetched through the gh CLI's own login (repository admin; valid 1 h),
@@ -17,7 +19,7 @@ set -euo pipefail
 REPO="${EO_RUNNER_REPO:-CHIGUI0/roboolympics}"
 DIR="${EO_RUNNER_DIR:-/data/user/gh-runner/eo-host-1}"
 NAME="${EO_RUNNER_NAME:-eo-host-1}"
-LABELS="${EO_RUNNER_LABELS:-eo-host-1}"
+LABELS="${EO_RUNNER_LABELS:-eo-ci,$NAME}"
 VERSION=2.338.0
 SHA256=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32
 TARBALL="actions-runner-linux-x64-$VERSION.tar.gz"

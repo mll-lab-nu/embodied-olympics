@@ -49,6 +49,12 @@ t0_wait_s = 600                    # the start barrier (core/taskspec.py TIMING_
 lead_s = 0.2
 heartbeat_max_stall_s = 30         # the world-progress heartbeat (10-21): the spec draft's value, not calibrated yet
 
+[post_match]                       # decided 10-24 (packaging_ab_1024): the post-match step (TaskSpec option
+window_s = 240                     # final_program = post_match, the default): after the final whistle the world's
+token_budget = 20000               # replies ask for controller.toml (framework/task/instruction.py post_match_text);
+file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (spec.validate); token_budget: the output
+                                   # tokens the request names (not enforced; the record counts the calls after the end)
+
 [seat]
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
 uid = 1000
@@ -63,3 +69,8 @@ on_exit = "stop"
 [review]                           # decided (fw_pattern §7 decision 3); the numbers are the core's
 text_max_chars = 2000
 diagnostics = ["missing", "empty", "template"]
+wake_on = ["review", "full_time"]  # decided 10-24 (sol_early_exit_1024_zh.md): an exited seat is woken on its own
+wake_max = 16                      # session at each review window due from it and once at full time (the post-match
+wake_calls = 24                    # request); at most wake_max review wakes per match, each ending after wake_calls
+wake_after_window_s = 120          # model calls, or wake_after_window_s after the review window closes (at most
+wake_max_wall_s = 600              # wake_max_wall_s); players/harnesses/wake.py. Realtime tasks only.

@@ -71,6 +71,7 @@ os.environ.setdefault("LP_NUM_THREADS", "2")
 import soccer as S  # noqa: E402  (the legacy simulator; reads its own defaults from the environment at import)
 import soccer_scene as SC  # noqa: E402
 import overhead as OH  # noqa: E402
+from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the seat's timing)
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"                        # the scripted team's side in the `match` format
@@ -82,8 +83,8 @@ SCHEMA = {
     "stand": {},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
                        "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
-                              "the ball off at about 1.2 m/s at power 0 to 4.3 m/s at power 1); step: the in-walk "
-                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.7-3.9 m/s); push: the run "
+                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: the in-walk "
+                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s); push: the run "
                               "speed 0.6 + 0.4 power m/s"},
              "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
@@ -230,6 +231,13 @@ class SoccerMatch(MatchBase):
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
+        # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
+        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # steps; it was 5, the screening's)
+        timing = parity.seat_timing(cfg, DECL)
+        for t, c in self.w.coaches.items():
+            c.cam_latency = timing.latency("camera")
+            c.link = parity.PlatformLink(timing, t)
         self.forfeited = None                 # (seat, why): a core decision (the world itself never changes on it)
         self.refused = {s: 0 for s in cfg.seats}     # acts refused at the request (robot penalized or fallen)
         self.overhead = FORMAT_PERCEPTION.get(getattr(cfg, "format", None) or "", "onboard") == "overhead"
@@ -452,6 +460,10 @@ class SoccerMatch(MatchBase):
         w = self.w
         return {"q": [round(float(x), 5) for x in w.d.qpos], "score": dict(w.score), "period": w.period,
                 "clock": round(w.clock(), 2), "state": w.state}
+
+    def platform_report(self):
+        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink), by its team."""
+        return {t: c.link.report() for t, c in self.w.coaches.items() if getattr(c, "link", None) is not None}
 
     def final_fields(self):
         """The legacy final.json fields the Season-1 readers use (live_board, broadcast, regrade_transient)."""
@@ -770,6 +782,8 @@ class Soccer:
                          "policy",
             "match": {"players_per_team": S.N, "goalkeeper": None if not S.GOALKEEPER else S.GOALKEEPER,
                       "halves": 2, "half_s": S.HALF_S,
+                      "added_time": "a period lasts half_s plus referee.added_s (HSL Law 7.6; whole minutes, at "
+                                    "most %g s, for global game stuck: /spec referee)" % S.ALLOWANCE_MAX_S,
                       "first_kickoff": "us" if m.first == team else "them",
                       "opponent": "scripted team" if m.single else "another player", "opponent_level":
                           m.level if m.single else None,
@@ -881,6 +895,36 @@ class Soccer:
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
                                     "it ends your robot walks back onto the field itself" % S.HALF_W},
+            "referee": {"robot_radius_m": S.ROBOT_R,
+                        "distances": "from a robot's edge = the distance from its trunk centre minus robot_radius_m "
+                                     "(the HSL GameController autoreferee's)",
+                        "local_game_stuck": {"ball_moved_at_most_m": S.LOCAL_STUCK_M, "for_s": S.LOCAL_STUCK_S,
+                                             "robot_within_m": S.LOCAL_STUCK_NEAR_M,
+                                             "counted": "the for_s are counted only while a robot is within "
+                                                        "robot_within_m of the still ball; nobody there for more than "
+                                                        "%g s and they start again; the ball stays where it is"
+                                                        % S.LOCAL_STUCK_GAP_S,
+                                             "then": "the robot nearest the ball (of those within) gets a removal "
+                                                     "penalty that does not count towards the increments"},
+                        "global_game_stuck": {"no_robot_within_m": S.GLOBAL_STUCK_NEAR_M, "for_s": S.GLOBAL_STUCK_S,
+                                              "then": "dropped ball",
+                                              "also": "a ball that has not moved %g m in %g s of play, whoever is "
+                                                      "near it (stoppage why: ball still)"
+                                                      % (S.LOCAL_STUCK_M, S.STILL_STUCK_S),
+                                              "time_added": "HSL Law 7.6 allowance for time lost: each call (either "
+                                                            "kind) adds %g s (the %g s nobody played the ball, the "
+                                                            "dropped ball's ready and set) to the period's time lost; "
+                                                            "the period runs on by that total rounded up to whole "
+                                                            "minutes, at most %g s a period, from the call (referee "
+                                                            "added_s)" % (S.GLOBAL_STUCK_S + S.READY_S + S.SET_S,
+                                                                          S.GLOBAL_STUCK_S, S.ALLOWANCE_MAX_S)},
+                        "clear_ball": {"touching_with_centre_within_m_of_trunk": S.ROBOT_R, "for_s": S.CLEAR_BALL_S,
+                                       "touch_gap_s": S.TOUCH_DEBOUNCE_S,
+                                       "placed_ahead_of_edge_m": S.CLEAR_BALL_M, "penalty": None},
+                        "untangling": {"locked_s": S.UNTANGLE_S, "moving_less_than_m": S.UNTANGLE_MOVE_M,
+                                       "moved_to_from_ball_m": S.UNTANGLE_BALL_M,
+                                       "locked": "two opponents touching each other (gaps up to %g s) or both "
+                                                 "touching the ball" % S.PUSH_GAP_S, "penalty": None}},
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)

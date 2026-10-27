@@ -10,7 +10,9 @@ program in request headers:
     X-RO-Program-Files  how many program files that hash covers
     X-RO-Proc           JSON {"pid", "start" (/proc/<pid>/stat starttime, clock ticks after boot), "argv" (at most 8
                         arguments of at most 200 characters), "via" ("game" | "client"), "interactive" (true: the
-                        caller is the agent's own shell, not a program)}: the program process = the nearest process,
+                        caller is the agent's own shell, not a program), and for a program started by
+                        `game program` (core 0.4.8) "program" (its name) and "launch" (its launch number: the row of
+                        <program dir>/.ro_program/launches.jsonl in the seat)}: the program process = the nearest process,
                         from the caller up, that is not a command wrapper (sh -c, env, timeout, nohup, ...; for `game`
                         the walk starts at its parent)
 A program that speaks HTTP itself sends none of them: its acts count as one unidentified version (program_sha None).
@@ -65,6 +67,9 @@ def _clean_proc(raw: str | None) -> dict | None:
         out["via"] = p["via"]
     if isinstance(p.get("interactive"), bool):
         out["interactive"] = p["interactive"]
+    if isinstance(p.get("program"), str) and isinstance(p.get("launch"), int) and not isinstance(p["launch"], bool) \
+            and 0 < p["launch"] < 2 ** 31:          # started by `game program` (core 0.4.8): its launch row
+        out["program"], out["launch"] = p["program"][:40], p["launch"]
     return out or None
 
 

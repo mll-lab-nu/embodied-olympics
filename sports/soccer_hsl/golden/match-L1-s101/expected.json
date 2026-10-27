@@ -1,27 +1,12 @@
 {
  "expect": {
-  "state_sha": "5d943a20875b314cc6922d923f845861a14e266727d69cf5a4ef628813d49ec6",
+  "state_sha": "46cd033d16a9b9052e33673c1b4e42ae1d06821654be603baf62760080427804",
   "scores": {
-   "A": 8,
-   "opponent": 0
+   "A": 3,
+   "opponent": 1
   },
   "winner": "A",
-  "k": 64764
+  "k": 76700
  },
- "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-2, recorded with docker on host-1, pids/memory-limited)",
- "re_recorded": {
-  "why": "soccer-rc-2 (Chi 2026-10-22): level 1 plays on camera observation (coach.CamView); the commands of the soccer-rc-1 record no longer meet the same opponent",
-  "previous": {
-   "expect": {
-    "state_sha": "73f6934750479509b4325426edd774123e0dcdf4e9f190cb21f6c257f2d4caf6",
-    "scores": {
-     "A": 3,
-     "opponent": 2
-    },
-    "winner": "A",
-    "k": 64700
-   },
-   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1} (soccer_hsl, revision soccer-rc-1, recorded with docker on host-1, pids/memory-limited)"
-  }
- }
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
 }

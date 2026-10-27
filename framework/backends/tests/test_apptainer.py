@@ -80,6 +80,42 @@ class SiteFile(unittest.TestCase):
             with self.assertRaises(site_mod.SiteError):                 # a Slurm site needs a shared workdir
                 site_mod.Site.load(str(f))
 
+    def test_where_the_match_runs(self):
+        """The Runner's admission checks this machine's load only when the match runs here (framework/run/admission.py):
+        the local scheduler on this machine; not a Slurm job, not a site reached over ssh."""
+        here = ab.ApptainerBackend(site=site_mod.Site(scheduler="local"), log=lambda *a: None)
+        job = ab.ApptainerBackend(site=site_mod.Site(scheduler="slurm", workdir="/shared/eo"), log=lambda *a: None)
+        remote = ab.ApptainerBackend(site=site_mod.Site(scheduler="local", ssh="box.example"), log=lambda *a: None)
+        self.assertEqual([b.executes_here() for b in (here, job, remote)], [True, False, False])
+        self.assertTrue(base.Backend.executes_here(here))
+
+    def test_ssh_control_tag(self):
+        """$EO_SSH_CONTROL_TAG: opt-in; with ssh_multiplex a run with it has a connection of its own, without it every
+        run shares one; on a site without ssh_multiplex (the operator's own connection) it changes nothing, with a
+        warning."""
+        def path_of(tr):
+            return [o for o in tr.ssh_opts() if o.startswith("ControlPath=")]
+        mux = site_mod.Site(name="keyed", ssh="login.example", ssh_multiplex=True)
+        own = site_mod.Site(name="twofa", ssh="login.example")
+        old = os.environ.pop("EO_SSH_CONTROL_TAG", None)
+        try:
+            self.assertEqual(path_of(site_mod.Transport(mux)), ["ControlPath=~/.ssh/eo-cm-%C"])
+            os.environ["EO_SSH_CONTROL_TAG"] = "pilot/7 x;y"
+            self.assertEqual(path_of(site_mod.Transport(mux)), ["ControlPath=~/.ssh/eo-cm-pilot7xy-%C"])
+            said = []
+            tr = site_mod.Transport(own, said.append)
+            self.assertEqual(path_of(tr), [])                          # the ssh config's own master, untouched
+            self.assertEqual(len(said), 1)
+            self.assertIn("ignored", said[0])
+            said.clear()
+            site_mod.Transport(mux, said.append)
+            site_mod.Transport(site_mod.Site(), said.append)            # this machine: no ssh at all
+            self.assertEqual(said, [])
+        finally:
+            os.environ.pop("EO_SSH_CONTROL_TAG", None)
+            if old is not None:
+                os.environ["EO_SSH_CONTROL_TAG"] = old
+
     def test_times(self):
         self.assertEqual(site_mod.parse_time("2-00:00:00"), 172800)
         self.assertEqual(site_mod.parse_time("04:00:00"), 14400)
@@ -174,6 +210,193 @@ class JobPlan(unittest.TestCase):
         self.assertEqual(ap.subst("${E-x}", env), "")
         self.assertEqual(ap.subst("${N:-${A:-z}}", env), "1")
         self.assertEqual(ap.subst("${N}", env), "")
+
+
+GPU_COMPOSE = """
+services:
+  main:
+    depends_on: [sim]
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    cpus: 4
+    mem_limit: 8g
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+      RO_SEED: "${DUEL_SEED:-1}"
+  player:
+    build:
+      context: .
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 12g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+    environment:
+      SEAT: A
+  practice:
+    image: sha256:aaaa
+    command: ["python3", "-m", "core.practice"]
+    cpus: 6
+    cpuset: "${RCB_POOL_CPUS_A:-4-9}"
+    mem_limit: 4g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RCB_POOL_GPU_A:-0}"]
+              capabilities: [gpu]
+    networks:
+      play:
+        aliases: [practice]
+      npc: {}
+  practice_npc:
+    image: sha256:aaaa
+    command: ["python3", "/srv/npc_server.py", "serve"]
+    cpus: 1
+    mem_limit: 1g
+    networks:
+      npc:
+        aliases: [npc]
+networks:
+  play: {internal: true}
+  npc: {internal: true}
+  egress: {}
+volumes:
+  agent_output: {}
+"""
+
+
+class GpuPlan(unittest.TestCase):
+    """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
+    for one GPU, the seat and its practice run with --nv, the world and the NPC get none."""
+
+    def build(self, scheduler="slurm", reservation=None, gres=None):
+        d = Path(tempfile.mkdtemp(prefix="eo-gpu-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "environment" / "docker-compose.yaml").write_text(GPU_COMPOSE)
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        task = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "7"}, seat_env={"A": entries.seat_env(ent, "A")},
+                               entries={"A": ent}, reservation=reservation or {}, run_dir=Path("/tmp/x/run-1"),
+                               run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler=scheduler, workdir="/shared", gpu={"gres": gres} if gres else {})
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"}
+        return ap.build(task, plan, sifs=sifs, entry_kinds={"A": "oracle"}, egress={}, site=site)
+
+    def test_gpu_steps(self):
+        b = self.build(gres="gpu:a100:{n}")
+        steps = {st["name"]: st for st in b.steps}
+        self.assertEqual((steps["seat_A"]["gpus"], steps["seat_A"]["gres"]), (1, "gpu:a100:1"))
+        self.assertEqual(sorted(steps["seat_A"]["members"]), ["player", "practice"])
+        self.assertEqual((steps["world"]["gpus"], steps["world"]["gres"]), (0, ""))
+        self.assertEqual(steps["practice_npc"]["gpus"], 0)
+        seat = b.files["steps/seat_A.sh"]
+        self.assertEqual(seat.count("--nv"), 2)                      # the seat and its practice
+        self.assertIn("APPTAINERENV_CUDA_VISIBLE_DEVICES", seat)
+        self.assertIn("seat_entry.sh player oracle gpu", seat)
+        self.assertNotIn("--nv", b.files["steps/world.sh"])
+        self.assertNotIn("--nv", b.files["steps/practice_npc.sh"])
+        self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
+
+    def test_local_gpu_device(self):
+        b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "1", "RCB_POOL_CPUS_A": "4-9"}})
+        st = next(x for x in b.steps if x["name"] == "seat_A")
+        self.assertEqual((st["gpu_devices"], st["gres"]), ("1", "gpu:1"))
+
+    def test_site_gpu(self):
+        s = site_mod.Site(gpu={"per_node": 4, "model": "NVIDIA A100-SXM4-40GB", "gres": "gpu:{n}"})
+        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 525))
+        sched = site_mod.Scheduler(s, site_mod.Transport(s))
+        self.assertIn("#SBATCH --gres=gpu:1", sched.batch_script("/r", "x", 12, 1000, 3600, gpus=1))
+        self.assertNotIn("--gres", sched.batch_script("/r", "x", 12, 1000, 3600))
+        self.assertEqual(ab._major("535.104.05"), 535)
+        self.assertEqual(ab._gpu_text({"devices": [{"name": "A100", "uuid": "GPU-1"}]}), "A100 GPU-1")
+        self.assertEqual(base.category_of("gpu_driver"), "resource_shape")
+
+
+SEAT_COMPOSE = """
+services:
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+  player:
+    build:
+      context: {context}
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 6
+    mem_limit: 12g
+    volumes: [agent_output:/app/output]
+    networks: [play, egress]
+networks:
+  play: {{internal: true}}
+  egress: {{}}
+volumes:
+  agent_output: {{}}
+"""
+
+
+class SeatImage(unittest.TestCase):
+    """The seat image's build context and the seat's volumes come from the compose file, whatever its layout (the
+    generator writes the context as environment/seat or as the environment directory itself)."""
+
+    def task(self, context: str):
+        d = Path(tempfile.mkdtemp(prefix="eo-seat-ctx-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment" / "seat").mkdir(parents=True)
+        (d / "environment" / "docker-compose.yaml").write_text(SEAT_COMPOSE.format(context=context))
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        return SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 6})
+
+    def test_context_from_the_compose_file(self):
+        for context, want in ((".", "environment"), ("./seat", "seat")):
+            t = self.task(context)
+            ctx, dockerfile = ab._seat_context(t)
+            self.assertEqual((ctx, dockerfile), ((t.path / "environment" / ("seat" if want == "seat" else "")).resolve(),
+                                                 "Dockerfile"), context)
+
+    def test_no_build_is_an_error(self):
+        t = self.task(".")
+        (t.path / "environment" / "docker-compose.yaml").write_text(
+            SEAT_COMPOSE.format(context=".").replace("    build:\n      context: .\n", "    image: x\n"))
+        with self.assertRaises(ab.BackendError):
+            ab._seat_context(t)
+
+    def test_the_seats_output_volume_is_the_backends(self):
+        t = self.task(".")
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={}, seat_env={"A": entries.seat_env(ent, "A")}, entries={"A": ent},
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+        b = ap.build(t, plan, sifs={"world": "/w.sif", "seat": "/s.sif", "seat:A": "/s.sif"},
+                     entry_kinds={"A": "oracle"}, egress={}, site=site_mod.Site(scheduler="slurm", workdir="/shared"))
+        seat = b.files["steps/seat_A.sh"]
+        self.assertNotIn("agent_output", seat)              # not bound over the backend's writable /app
+        self.assertIn('"$R/seats/A/fs/app:/app"', seat)
 
 
 class Relays(unittest.TestCase):
@@ -317,7 +540,8 @@ exec "$@"
 class Controller(unittest.TestCase):
     """jobctl.py with stand-in steps (shell scripts, no containers)."""
 
-    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = ""):
+    def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False,
+                  world_loop: str = 'exec sleep 300\n'):
         self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
         r = self.d / "R"
         (r / "ctl").mkdir(parents=True)
@@ -330,8 +554,7 @@ class Controller(unittest.TestCase):
         py = sys.executable
         (r / "steps" / "world.sh").write_text(
             f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_world.json"\n'
-            'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n'
-            'exec sleep 300\n')
+            'touch "$EO_NT/k/w.sock"\necho \'{"phase": "running"}\' > "$EO_R/world_data/final.json"\n' + world_loop)
         (r / "steps" / "seat_A.sh").write_text(
             f'#!/bin/bash\n{py} "$EO_R/ctl/stepinfo.py" > "$EO_R/status/res_seat_A.json"\n'
             'touch "$EO_R/logs/seat/ready"\nexec sleep 300\n')
@@ -346,7 +569,9 @@ class Controller(unittest.TestCase):
                           "needs": ["k/w.sock"]}],
                "harness": {"A": {"kind": "builtin", "exit_file": "seats/A/harness_exit.code"}},
                "seat_ready": {"A": "logs/seat/ready"}, "world_final": "world_data/final.json",
-               "world_step": "world", "srun_extra": [], "ready_timeout_s": 30}
+               "world_step": "world", "srun_extra": [], "ready_timeout_s": 30, "job_gpus": 1 if gpu else 0}
+        if gpu:
+            job["steps"][1].update(gpus=1, gres="gpu:1", gpu_devices="0")
         (r / "job.json").write_text(json.dumps(job))
         bin_ = self.d / "bin"
         bin_.mkdir()
@@ -383,6 +608,8 @@ class Controller(unittest.TestCase):
         self.setup_run("slurm")
         self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
         self.assertFalse((self.r / "world.env").exists())               # moved to the node, deleted here
+        node = json.loads((self.r / "status" / "node.json").read_text())
+        self.assertIsInstance(node["load_1m"], float)                   # the node's load at the start (admission)
         self.assertTrue((self.d / "nt" / "eo-t" / "world.env").is_file())
         self.assertEqual((self.r / "prepared.txt").read_text().strip(), "prepared")
         log = (self.d / "srun.log").read_text()
@@ -396,6 +623,15 @@ class Controller(unittest.TestCase):
         self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
         self.assertFalse((self.d / "nt" / "eo-t").exists())              # the node's scratch removed
         self.assertTrue(wait_for(lambda: self.p.poll() is not None, 30))
+
+    def test_slurm_gpu_step(self):
+        self.setup_run("slurm", gpu=True)
+        self.assertTrue(wait_for(lambda: self.summary().get("seats_ready", {}).get("A")))
+        log = (self.d / "srun.log").read_text()
+        self.assertIn("-J eo-world --kill-on-bad-exit=0 --mem=1024M --cpu-bind=cores --gres=none", log)
+        self.assertIn("-J eo-seat_A --kill-on-bad-exit=0 --mem=2048M --cpu-bind=cores --gres=gpu:1", log)
+        self.cmd("stop")
+        self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
 
     def test_slurm_without_memory(self):
         self.setup_run("slurm", srun_mem=False)
@@ -412,6 +648,293 @@ class Controller(unittest.TestCase):
         self.assertFalse((self.d / "srun.log").exists())                 # no srun locally
         self.cmd("stop")
         self.assertTrue(wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60))
+
+
+# a world that runs: its Host rewrites final.json five times a second (elapsed_s and the step count grow)
+BEATING_WORLD = r"""i=0
+while [ $i -lt 600 ]; do
+  i=$((i+1))
+  printf '{"phase": "running", "elapsed_s": %s, "steps": %s, "t0": {"epoch": 1.0, "arrivals": {"A": 1}}}' "$i" "$i" \
+    > "$EO_R/world_data/final.tmp" && mv -f "$EO_R/world_data/final.tmp" "$EO_R/world_data/final.json"
+  sleep 0.2
+done
+"""
+
+# a stand-in for ssh: while $FAKE_SSH_DOWN exists it fails like an sshd that resets new connections; otherwise it runs
+# the command here (`-O exit`, closing a master connection, does nothing)
+FAKE_SSH = r"""#!/bin/bash
+for a in "$@"; do [ "$a" = "-O" ] && exit 0; done
+if [ -e "$FAKE_SSH_DOWN" ]; then
+  echo "kex_exchange_identification: Connection reset by peer" >&2; exit 255
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in -o) shift 2;; --) shift; break;; *) shift;; esac
+done
+exec bash -c "$1"
+"""
+
+
+class RemoteLink(unittest.TestCase):
+    """The submit side reached over ssh loses its link to the match (the login node's sshd resets connections) while
+    the world runs on: the job controller judges the Host's beat on the node (summary heartbeat), the backend's
+    live_metrics raises TransportFault and records the outage, the monitor never takes it for a stalled world; a world
+    that does stall while the link is down is still caught, from the node's own record, once the link is back."""
+
+    def setUp(self):
+        from unittest import mock
+        from framework.run import monitor
+        self.setup_run("local", world_loop=BEATING_WORLD)
+        b = self.d / "bin"
+        (b / "ssh").write_text(FAKE_SSH)
+        (b / "ssh").chmod(0o755)
+        self.down = self.d / "ssh_down"
+        self.patches = [mock.patch.dict(os.environ, {"PATH": f"{b}:{os.environ['PATH']}",
+                                                     "FAKE_SSH_DOWN": str(self.down)}),
+                        mock.patch.object(site_mod, "time", SimpleNamespace(time=time.time, sleep=lambda s: None)),
+                        #                                       (Transport's retry back-off: none here)
+                        mock.patch.object(monitor, "LINK_BACKOFF_MAX_S", 0.2),
+                        mock.patch.object(monitor, "FORCE_END_S", 0.5)]
+        for x in self.patches:
+            x.start()
+        self.be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local", ssh="submit-host",
+                                                         workdir=str(self.d)), log=lambda *a: None)
+        self.h = ab.ApptainerHandle(SimpleNamespace(entries={}), base.EventLog(self.d / "events.jsonl"),
+                                    str(self.r))
+        self.assertTrue(wait_for(lambda: ((self.summary().get("heartbeat") or {}).get("host_s") is not None)))
+
+    setup_run, summary, events, cmd = Controller.setup_run, Controller.summary, Controller.events, Controller.cmd
+
+    def tearDown(self):
+        for x in reversed(self.patches):
+            x.stop()
+        self.cmd("stop")                          # the controller stops its steps (each in its own session)
+        wait_for(lambda: (self.r / "status" / "done.json").is_file(), 60)
+        Controller.tearDown(self)
+
+    def monitor(self, limit):
+        from framework.run import monitor
+        return monitor.Monitor(self.be, self.h, {"protocol": "realtime", "integrity": {"abort": "at_breach"},
+                                                 "timing": {"heartbeat": {"max_stall_s": limit}}},
+                               lambda *a: None, poll_s=0.1).start()
+
+    def evs(self):
+        return [e["ev"] for e in self.h.events.rows]
+
+    def test_live_metrics_and_the_lost_link(self):
+        got = self.be.live_metrics(self.h)
+        node = got["heartbeat"]["node"]
+        self.assertLess(node["host_s"], 3.0)
+        self.assertIsInstance(node["t"], float)
+        self.down.touch()
+        time.sleep(1.1)                           # past the summary's 1 s cache
+        with self.assertRaises(base.TransportFault):
+            self.be.live_metrics(self.h)
+        self.assertEqual(self.evs().count("platform_link_lost"), 1)
+        self.assertEqual(self.be.sched.state("1"), "UNKNOWN")   # the job's state unknown, not DONE
+        self.down.unlink()
+        self.assertIn("heartbeat", self.be.live_metrics(self.h))
+        self.assertIn("platform_link_restored", self.evs())
+
+    def test_a_long_outage_while_the_world_runs_is_no_stall(self):
+        mon = self.monitor(1.5)
+        time.sleep(0.6)
+        self.down.touch()
+        time.sleep(4.0)                           # no reading for more than twice max_stall_s
+        self.assertIsNone(mon.fired)
+        self.down.unlink()
+        time.sleep(1.5)
+        mon.stop()
+        self.assertIsNone(mon.fired)
+        self.assertGreater(mon.link["failures"], 2)
+        self.assertEqual(mon.link["outages"], 1)
+        self.assertNotIn("integrity_breach", self.evs())
+
+    def test_a_world_stalled_during_the_outage_is_caught_from_the_node(self):
+        mon = self.monitor(1.5)
+        time.sleep(0.6)
+        self.down.touch()
+        self.cmd("stall_world:3")                 # SIGSTOP to the world's step for 3 s, then SIGCONT
+        self.assertTrue(wait_for(lambda: any(e["ev"] == "world_resumed" for e in self.events()), 15))
+        self.assertIsNone(mon.fired)               # the monitor saw nothing (no reading)
+        self.down.unlink()
+        self.assertTrue(wait_for(lambda: mon.fired, 10))
+        mon.stop()
+        self.assertEqual((mon.fired["where"], mon.fired["judged"]), ("world_stall", "node"))
+        self.assertGreaterEqual(mon.fired["value"], 2.0)
+        self.assertIn("integrity_breach", self.evs())
+
+
+
+class RsyncRetry(unittest.TestCase):
+    """rsync to / from a remote site is retried when the link drops, before or in the middle of a transfer (a carry-out
+    lost to one dropped connection loses a Persistent line's state); any other failure is raised at once."""
+
+    def run_with(self, codes):
+        from unittest import mock
+        calls = []
+
+        def fake_run(argv, capture_output=True, timeout=None):
+            code, err = codes[min(len(calls), len(codes) - 1)]
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, code, b"", err.encode())
+        t = site_mod.Transport(site_mod.Site(name="t", scheduler="slurm", ssh="submit-host", workdir="/w"))
+        with mock.patch.object(site_mod.subprocess, "run", fake_run), \
+                mock.patch.object(site_mod, "time", SimpleNamespace(time=time.time, sleep=lambda s: None)):
+            try:
+                t.get("/w/runs/x/carry_out/A", tempfile.mkdtemp())
+                return len(calls), None
+            except site_mod.SiteError as e:
+                return len(calls), e
+
+    def test_dropped_mid_transfer_is_retried(self):
+        n, err = self.run_with([(12, "rsync: connection unexpectedly closed (0 bytes received so far)"),
+                                (255, "rsync: connection unexpectedly closed"), (0, "")])
+        self.assertEqual((n, err), (3, None))
+
+    def test_other_failures_raise_at_once(self):
+        n, err = self.run_with([(23, "rsync: change_dir failed: No such file or directory (2)")])
+        self.assertEqual(n, 1)
+        self.assertIsNotNone(err)
+
+    def test_gives_up_after_the_tries(self):
+        n, err = self.run_with([(30, "timeout in data send/receive")])
+        self.assertEqual(n, site_mod.RSYNC_TRIES)
+        self.assertIsNotNone(err)
+
+    def test_classification(self):
+        self.assertTrue(site_mod.rsync_link_dropped(12, ""))
+        self.assertTrue(site_mod.rsync_link_dropped(255, "Connection reset by peer"))
+        self.assertTrue(site_mod.rsync_link_dropped(255, "rsync: connection unexpectedly closed"))
+        self.assertFalse(site_mod.rsync_link_dropped(255, "Permission denied (publickey)."))
+        self.assertFalse(site_mod.rsync_link_dropped(23, "partial transfer"))
+
+class KeptRemote(unittest.TestCase):
+    """A transfer of the collect that fails even after the retries (here: the carry-out copy of seat A breaks) keeps
+    the remote run directory: release() leaves it, records it (remote_kept.json, the Run's remote_kept, an event)
+    and says how to retry; retry_collect (`eo collect RUN`) takes the carry-out later, the snapshot becomes the same
+    one the match would have stored, and only then is the remote directory removed. A path the match never wrote is
+    only missing (no keep); a clean collect removes the directory as before."""
+
+    HOME = "/home/player"
+
+    def setUp(self):
+        from unittest import mock
+        sys.path.insert(0, str(NODE))
+        import carry_node
+        from framework.run import carry
+        self.d = Path(tempfile.mkdtemp(prefix="eo-kept-"))
+        self.logs = []
+        self.run_dir = self.d / "runs" / "FX" / "run-1"
+        self.rdir = self.d / "site" / "runs" / "fx-run-1"
+        self.store = carry.SnapshotStore(self.d / "runs" / "_snapshots")
+        for s in ("A", "B"):                          # each seat's state, packed on the "node" as carry_node does
+            seat = self.d / "seat" / s
+            (seat / "app" / "output").mkdir(parents=True)
+            (seat / "app" / "output" / "HANDOFF.md").write_text(f"seat {s}: next aim left\n")
+            (seat / "home" / ".notes").mkdir(parents=True)
+            (seat / "home" / ".notes" / "memory.md").write_text(f"{s} remembers\n")
+            spec = {"include": ["/app/output", self.HOME], "exclude": [], "skip": [],
+                    "mounts": [["/app", str(seat / "app")], [self.HOME, str(seat / "home")]]}
+            carry_node.pack(carry_node.Seat(spec, lambda q: q), str(self.rdir / "carry_out" / s))
+        (self.rdir / "seats" / "A" / "fs" / "app" / "output").mkdir(parents=True)
+        (self.rdir / "seats" / "A" / "fs" / "app" / "output" / "play.py").write_text("print(1)\n")
+        (self.rdir / "status").mkdir(parents=True)
+        (self.rdir / "status" / "done.json").write_text("{}")
+        self.be = ab.ApptainerBackend(site=site_mod.Site(name="t", scheduler="local", workdir=str(self.d / "site")),
+                                      log=self.logs.append)
+        self.be.sched = SimpleNamespace(state=lambda j: "DONE", cancel=lambda j: None)
+        plan = SimpleNamespace(run_id="FX/run-1", run_dir=self.run_dir, entries={"A": None, "B": None},
+                               carry_out=True, snapshot_cap=None, snapshot_store=self.store, reservation={},
+                               snapshot_paths={s: {"include": ["/app/output", "$HOME"], "exclude": []}
+                                               for s in ("A", "B")}, controllers=None)
+        self.h = ab.ApptainerHandle(plan, base.EventLog(self.run_dir / "platform" / "events.jsonl"), str(self.rdir))
+        self.h.jid, self.h.reclaimed = "1", True
+        self.broken: set = set()
+        real_get = self.be.tr.get
+
+        def get(remote, local, *a, **kw):
+            if any(remote.rstrip("/").endswith(b) for b in self.broken):
+                raise site_mod.SiteError(f"rsync {remote}: rsync: connection unexpectedly closed (tries used up)")
+            return real_get(remote, local, *a, **kw)
+        self.patches = [mock.patch.object(self.be.tr, "get", get),
+                        mock.patch.object(self.be, "_seat_paths",
+                                          lambda h, s: (self.HOME, ["/app/output", self.HOME], [], [], []))]
+        for x in self.patches:
+            x.start()
+
+    def tearDown(self):
+        for x in reversed(self.patches):
+            x.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_failed_carry_out_keeps_the_remote_dir_and_eo_collect_takes_it(self):
+        self.broken = {"carry_out/A"}
+        out = self.be._carry_out(self.h, self.run_dir)
+        self.assertEqual(sorted(out), ["B"])                   # B is collected, A is not lost: it is recorded
+        self.assertIn("connection unexpectedly closed", self.h.carry_failed["A"])
+        self.assertEqual([r["what"] for r in self.h.failed], ["carry_out.A"])
+        delivered = self.be.release(self.h)
+        self.assertTrue(self.rdir.is_dir())                    # kept
+        kept = json.loads((self.run_dir / ab.KEPT_FILE).read_text())
+        self.assertEqual((kept["dir"], kept["backend"], kept["run_id"]), (str(self.rdir), "apptainer", "FX/run-1"))
+        self.assertEqual(delivered["remote_kept"]["retry"], f"eo collect {self.run_dir}")
+        self.assertEqual([f["what"] for f in delivered["remote_kept"]["failures"]], ["carry_out.A"])
+        self.assertIn("remote_kept", [e["ev"] for e in self.h.events.rows])
+        self.assertTrue(any("eo collect" in str(m) for m in self.logs))
+        self.assertFalse((self.rdir / "world.env").exists())
+        # the link is back: eo collect
+        self.broken = set()
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual((got["collected"], got["failed"], got["removed"]), (["carry_out.A"], [], True))
+        a = got["carry_out"]["A"]
+        self.assertTrue(self.store.tar(a["digest"]).is_file())
+        self.assertEqual(a["store"], str(self.store.root))
+        self.assertFalse(self.rdir.exists())                   # removed only now
+        self.assertTrue((self.run_dir / "carry" / "A.out.json").is_file())
+        self.assertEqual(got["remote_kept"]["failures"], [])
+        self.assertTrue(got["remote_kept"]["removed"])
+        self.assertTrue(self.be.retry_collect(self.run_dir).get("already"))
+
+    def test_a_retry_that_fails_again_keeps_it(self):
+        self.broken = {"carry_out/A"}
+        self.be._carry_out(self.h, self.run_dir)
+        self.be.release(self.h)
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual(([r["what"] for r in got["failed"]], got["removed"]), (["carry_out.A"], False))
+        self.assertTrue(self.rdir.is_dir())
+        kept = json.loads((self.run_dir / ab.KEPT_FILE).read_text())
+        self.assertNotIn("done_at", kept)
+        self.assertEqual(len(kept["retries"]), 1)
+
+    def test_a_copy_fails_only_when_its_source_is_there(self):
+        crashes = ab.crash_files.Ledger(self.run_dir)
+        with self.assertRaises(site_mod.SiteError):          # never written by the match: missing, as before
+            self.be._copy(self.h, self.run_dir, crashes, "world", f"{self.rdir}/world_data", "world")
+        self.assertEqual(self.h.failed, [])
+        self.broken = {"fs/app/output"}
+        with self.assertRaises(site_mod.SiteError):          # there, the copy broke: kept for eo collect
+            self.be._copy(self.h, self.run_dir, crashes, "output.A", f"{self.rdir}/seats/A/fs/app/output",
+                          "seats/A/output", seat="A")
+        self.assertEqual([(r["kind"], r["what"], r["local"]) for r in self.h.failed],
+                         [("copy", "output.A", "seats/A/output")])
+        self.be.release(self.h)
+        self.assertTrue(self.rdir.is_dir())
+        self.broken = set()
+        got = self.be.retry_collect(self.run_dir)
+        self.assertEqual(got["collected"], ["output.A"])
+        self.assertTrue((self.run_dir / "late" / "seats" / "A" / "output" / "play.py").is_file())   # beside the
+        self.assertFalse((self.run_dir / "seats" / "A" / "output").exists())      # sealed evidence, never in it
+        self.assertFalse(self.rdir.exists())
+
+    def test_a_clean_collect_removes_the_remote_dir(self):
+        out = self.be._carry_out(self.h, self.run_dir)
+        self.assertEqual(sorted(out), ["A", "B"])
+        delivered = self.be.release(self.h)
+        self.assertNotIn("remote_kept", delivered)
+        self.assertFalse(self.rdir.exists())
+        self.assertFalse((self.run_dir / ab.KEPT_FILE).exists())
+        with self.assertRaises(base.BackendError):
+            self.be.retry_collect(self.run_dir)
 
 
 class Helpers(unittest.TestCase):
