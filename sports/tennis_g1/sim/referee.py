@@ -14,8 +14,8 @@ deterministic function of the world's events inside every 1 ms physics step (g1w
                        the serve opens READY_STEPS after the placement (Rule 21: the receiver is ready)
   the service          the server's toss device (D2: toss {pos, height}; the ball rests at pos TOSS_REST_STEPS, then
                        rises height metres straight up, no spin), struck by its strings before it hits the ground
-                       (Rule 16); with the DROP_SERVE switch (D13, off) released from rest, bounced once behind the
-                       baseline, then struck (the ITF wheelchair rules c iii). Refused (not a fault): out of turn, before the serve opens, out of the device's reach,
+                       (Rule 16); with the DROP_SERVE switch (D13, ON since revision tennis_g1-2) released from
+                       rest, bounced once behind the baseline, then struck (the ITF wheelchair rules c iii). Refused (not a fault): out of turn, before the serve opens, out of the device's reach,
                        the server not at rest behind its baseline within its half (Rule 16, the toss would not start a
                        legal service). Faults (Rule 19; two in a point: the point, Rule 24 a): a foot fault (Rule 18:
                        a foot on the baseline, the court, beyond the sideline's or the centre mark's extension, or the
@@ -67,9 +67,10 @@ TOSS_REST_STEPS = 10            # D2: the ball rests on the device 0.1 s before 
 TOSS_REACH = 0.9                # D2 (G4): the toss point within this of the server's pelvis horizontally (ESTIMATE)
 TOSS_Z = (0.3, 1.9)             # D2: the toss point's height above the court (ESTIMATE: the device's reach)
 TOSS_H = (0.0, 1.5)             # D2: how far it rises (0: released from rest, Rule 16 "in any direction")
-DROP_SERVE = False              # D13 (a switch, OFF): the ITF wheelchair rules' drop serve (c iii) for every serve of
-                                # the match: the toss device releases the ball from rest (height 0), it bounces once on
-                                # the server's side behind the baseline, then it is struck
+DROP_SERVE = True               # D13 (a switch, ON since revision tennis_g1-2, the owner 2026-10-27): the ITF wheelchair
+                                # rules' drop serve (c iii) for every serve of the match: the toss device releases the
+                                # ball from rest (height 0), it bounces once on the server's side behind the baseline,
+                                # then it is struck (the only serve a G1 controller has been shown to make: sport.toml D13)
 SERVE_STILL_M = 0.30            # Rule 18 a: the pelvis moving more than this from the toss to the strike: walking
 AT_REST_M_S = 0.25              # Rule 16: at rest = the pelvis slower than this when the toss is sent
 SWING_M_S = 2.0                 # Rule 19 b: the racket faster than this while the toss is in the air: a swing

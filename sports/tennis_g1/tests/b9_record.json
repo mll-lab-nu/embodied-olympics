@@ -1,9 +1,131 @@
 {
- "status": "pending",
- "venue": "red",
- "why": "B9 (the research plan, eo/tennis/REPORT.md section 3.5: an upper-bound receiver under the real limits returns >= 90 % of legal serves) needs the trained whole-body controller (W3, GPU); not built in this run",
- "baseline": {
-  "kind": "scripted baseline (lowlevel/baseline/g1bot.py), true state: the first feasibility data, NOT the upper bound",
-  "measured": "2026-10-21, this world (red court, junior racket), bot against bot; see the build WORKLOG"
+ "status": "measured",
+ "venue": "red_g1",
+ "revision": "tennis_g1-2",
+ "what": "B9 of tennis_g1 (release plan 4.2 item 1: an upper-bound player under the real limits returns >= 90 % of the legal serves): two G1s driven by our trained controller (trained/weights.toml rally_c3 + serve_s1c2) through this world's joint interface, judged by this world's referee on the default venue red_g1 (11.0 x 5.5 m, net 0.80 m flat, the yellow ball) with the drop serve (D13); the controller reads the ball's true state (an upper bound: information only). Gate: returns of serve that land in / points with a good serve >= 0.90 on the gate set. How the evidence was made and how to rerun it: tests/b9.py",
+ "weights": {
+  "rally": "rally_c3 ea1d3a79022cdccf36c6cfae1dccfa5a011cf2a3796226b67c6806056c02ace0",
+  "serve": "serve_s1c2 305a36da7ed972455c245b49040a295234e6233d2c60b334532ce372a2f74975"
+ },
+ "gate": {
+  "what": "return_of_serve.rate of the gate set",
+  "min": 0.9
+ },
+ "notes": [
+  "ladder_*: the court ladder of 2026-10-26 (eo/train/harness/sweep.sh), the same world as this revision's default (tests: test_default_venue_is_the_ladder_court), reaction delay 0 (a command in effect at the step of the state it answers); ladder_serve in the training harness's physics, everything else in this world",
+  "larger_court_12.8x6.1_n838: the next court of the ladder (Appendix VIII's largest red court), failed in the game only (the server runs 3.3 m forward to the rally policy's fixed ready spot after its serve and falls): the current controller's limit, deviation G0",
+  "release_games_d1: this worktree's default world at the seat's reaction delay D = 1 (eo/tennis_rel/b9/run_b9.sh); reproduction: seed 21 at delay 0 against the ladder's game"
+ ],
+ "sets": {
+  "ladder_game": {
+   "points": 20,
+   "serves_good": 20,
+   "serves_total": 20,
+   "return_of_serve": {
+    "n": 20,
+    "in_": 19,
+    "rate": 0.95,
+    "wilson95": [
+     0.764,
+     0.991
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 590,
+    "in_": 585,
+    "rate": 0.9915,
+    "wilson95": [
+     0.98,
+     0.996
+    ],
+    "outcomes": {
+     "in": 585,
+     "none": 4,
+     "out": 1
+    }
+   },
+   "hits_per_point": 31.45,
+   "lets": 6,
+   "points_with_a_fall": 1,
+   "self_contact_peak_n": 700.7,
+   "reaction_delay_steps": [
+    0
+   ],
+   "source": "ladder_game_11.0x5.5_n080_s21_d0.json.gz"
+  },
+  "ladder_rally": {
+   "shots": 308,
+   "in_": 305,
+   "rate": 0.9903,
+   "wilson95": [
+    0.972,
+    0.997
+   ],
+   "falls": 0,
+   "source": [
+    "ladder_rally_11.0x5.5_n080_s101.json.gz",
+    "ladder_rally_11.0x5.5_n080_s102.json.gz"
+   ]
+  },
+  "ladder_serve": {
+   "serves": 160,
+   "in_box": 160,
+   "rate": 1.0,
+   "wilson95": [
+    0.977,
+    1.0
+   ],
+   "foot_faults": 0,
+   "falls": 0,
+   "source": [
+    "ladder_serve_11.0x5.5_n080_s361.json.gz",
+    "ladder_serve_11.0x5.5_n080_s362.json.gz"
+   ]
+  },
+  "larger_court_12.8x6.1_n838": {
+   "points": 20,
+   "serves_good": 20,
+   "serves_total": 20,
+   "return_of_serve": {
+    "n": 20,
+    "in_": 10,
+    "rate": 0.5,
+    "wilson95": [
+     0.299,
+     0.701
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 25,
+    "in_": 21,
+    "rate": 0.84,
+    "wilson95": [
+     0.653,
+     0.936
+    ],
+    "outcomes": {
+     "in": 21,
+     "net": 2,
+     "none": 2
+    }
+   },
+   "hits_per_point": 2.75,
+   "lets": 0,
+   "points_with_a_fall": 6,
+   "self_contact_peak_n": 3023.3,
+   "reaction_delay_steps": [
+    0
+   ],
+   "source": "ladder_game_12.8x6.1_n838_s21_d0.json.gz"
+  }
+ },
+ "gate_set": "ladder_game",
+ "evidence_sha256": {
+  "ladder_game_11.0x5.5_n080_s21_d0.json.gz": "c695f2aff6d1891ac69d134da96610802a9d0df12516c87cfbc0cf7f3b310a09",
+  "ladder_rally_11.0x5.5_n080_s101.json.gz": "50d2de40515ad119fca6f7f342d85108db9dc93150d1f38f8947c774d3dade51",
+  "ladder_rally_11.0x5.5_n080_s102.json.gz": "798deea0408eb46d4a6fea419fb536959a7795d7273d5079355ecb84e52ee027",
+  "ladder_serve_11.0x5.5_n080_s361.json.gz": "b3c5c4b44f5cbac28c86bf15fe381116e273f0399e2ca28a6180a7294de2154f",
+  "ladder_serve_11.0x5.5_n080_s362.json.gz": "986c4f9246a596e2db407014eb3a5dff5e5cadfefc6cebc422da832714879e53",
+  "ladder_game_12.8x6.1_n838_s21_d0.json.gz": "8adef5f20d18072775e14fdaec39883f8312df9f3c6edace92354701c5aa4b21"
  }
 }

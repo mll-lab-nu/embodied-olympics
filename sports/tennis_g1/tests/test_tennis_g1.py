@@ -1,7 +1,7 @@
 """tennis_g1's tests (run in the sport's image, repo root on the path; core/testkit.py runs the [[exploits]] tests).
 
-  b9            the feasibility gate's record (tests/b9_record.json): PENDING (no trained controller yet); the record
-                holds the scripted baseline's first data
+  b9            the feasibility gate's record (tests/b9_record.json, built by tests/b9.py from tests/b9/): measured
+                with the trained controller on this revision's venue
   exploits      E1-E10 of sport.toml
   physics       the ball's ITF rebound, the players' ball model = the simulator's, the toolkit's robot = the match's
   determinism   two in-process games of the same inputs give the same digest; a replay of the recorded command rows
@@ -52,8 +52,8 @@ def _until(m, cond, n_max=3000):
 
 
 def _serve_in_play(m, side="A", v=None):
-    """The serve of `side` struck at once (a synthetic strike of the projected toss: the referee's state as after the
-    server's hit; for the tests that need the ball in play)."""
+    """The serve of `side` struck at once (a synthetic strike of the projected toss, after its bounce with the drop
+    serve: the referee's state as after the server's hit; for the tests that need the ball in play)."""
     g = m.g
     _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
     import court as CO
@@ -61,6 +61,9 @@ def _serve_in_play(m, side="A", v=None):
     r = g.toss(side, [pel[0] - 0.4, -CO.COURT_Y - 0.15, 1.0], 0.0)
     assert "toss" in r, r
     _until(m, lambda: g.rs["state"] == "toss")
+    import referee as RF
+    if RF.DROP_SERVE:                                              # D13: struck after its bounce behind the baseline
+        _until(m, lambda: g.rs["sv"]["drop_bounced"] and g.W.b_v[2] > 0, 400)
     import g1world as GW
     vw = GW.own(side, np.asarray(v if v is not None else [0.0, 6.0, 3.0], float))
     g.W.ball_set(g.W.b_p, tuple(vw))
@@ -71,17 +74,23 @@ def _serve_in_play(m, side="A", v=None):
 
 # ------------------------------------------------------------------------------------------------ B9
 def test_b9_feasibility_record():
-    """The feasibility gate (research plan section 3.5): NOT MEASURED YET. It needs the trained whole-body controller
-    (W3); the record says so and holds the scripted baseline's first data (not the upper bound). Once B9 is measured
-    the record's status becomes "measured" and the gate (>= 90 % returned) is asserted here."""
+    """The feasibility gate (release plan 4.2 item 1; tests/b9.py): the record is MEASURED on this revision's default
+    venue with the trained controller, and recomputing it from its evidence (tests/b9/, byte-identical gzipped copies
+    of the runs' result JSONs) gives the record; its gate set returns >= 90 % of the good serves."""
+    import court as CO
+    sys.path.insert(0, str(HERE))
+    import b9
     rec = json.loads(B9_RECORD.read_text())
-    assert rec["venue"] in ("red", "orange", "full", "full_2b")
-    if rec["status"] == "measured":
-        for name in ("library", "synthetic"):
-            r = rec["sets"][name]
-            assert r["returned"] / r["serves"] >= 0.90, (name, r)
-    else:
-        assert rec["status"] == "pending" and rec["baseline"]["kind"].startswith("scripted")
+    assert rec["status"] == "measured" and rec["venue"] == CO.VENUE_ID
+    fresh = b9.build()
+    assert fresh["sets"] == rec["sets"] and fresh["evidence_sha256"] == rec["evidence_sha256"], "re-run tests/b9.py record"
+    assert fresh["gate_set"] == rec["gate_set"]
+    g = rec["sets"][rec["gate_set"]]
+    assert g["return_of_serve"]["rate"] >= rec["gate"]["min"] == b9.GATE, g["return_of_serve"]
+    assert g["serves_good"] == g["serves_total"] > 0
+    for v in rec["sets"]["ladder_game"]["source"], *rec["sets"]["ladder_rally"]["source"]:
+        assert b9.load(v)["summary"]["venue"]["court_y"] == CO.COURT_Y         # the evidence is this court's
+    assert rec.get("reproduction", {}).get("identical_points_to_ladder_game", True)
 
 
 # ------------------------------------------------------------------------------------------------ exploits
@@ -139,35 +148,40 @@ def test_exploit_never_serving_is_disqualified():
 
 
 def test_exploit_toss_rules():
-    """Out of turn (409) and out of reach (400) refused at parse; not at rest refused at the effect; a toss let fall
-    without a swing is tossed again (Rule 19 Case 1); a toss falling while a swing (a joint plan) runs is a fault."""
+    """Out of turn (409), out of reach (400) and, with the drop serve on (D13, the default), any height but 0 (400)
+    refused at parse; not at rest refused at the effect; a drop that bounces twice without a swing is dropped again
+    (Rule 19 Case 1); one bouncing twice while a swing (a joint plan) runs is a fault (missed_toss)."""
     import plugin
+    import referee as RF
+    assert RF.DROP_SERVE is True
     S, m = _build(fmt="duel")
     g = m.g
     L = _layer()
+    y_ok = -CO_COURT_Y() - 0.2                                     # 0.2 m behind the baseline
     try:
-        L.parse("B", {"type": "toss", "pos": [0.0, -5.7, 1.0], "height": 0.3}, m, {})
+        L.parse("B", {"type": "toss", "pos": [0.0, y_ok, 1.0], "height": 0.0}, m, {})
         raise AssertionError("B tossed out of turn")
     except Refused as e:
         assert e.code == 409
     _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
     pel = g.pelvis_own("A")
-    for bad in ([pel[0], -5.0, 1.0], [pel[0] + 2.0, -5.7, 1.0], [pel[0], -5.7, 2.5]):
+    for bad, h in (([pel[0], -CO_COURT_Y() + 0.5, 1.0], 0.0), ([pel[0] + 2.0, y_ok, 1.0], 0.0),
+                   ([pel[0], y_ok, 2.5], 0.0), ([pel[0] - 0.4, y_ok, 1.0], 0.3)):
         try:
-            L.parse("A", {"type": "toss", "pos": bad, "height": 0.3}, m, {})
-            raise AssertionError(f"toss {bad} accepted")
+            L.parse("A", {"type": "toss", "pos": bad, "height": h}, m, {})
+            raise AssertionError(f"toss {bad} height {h} accepted")
         except Refused as e:
             assert e.code == 400
     R = g.W.robots["A"]
     g.d.qvel[R.root_v:R.root_v + 2] = [0.5, 0.0]                  # not at rest
-    assert "rejected" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
+    assert "rejected" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, y_ok, 1.0], "height": 0.0})
     g.d.qvel[R.root_v:R.root_v + 2] = 0.0
-    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
-    _until(m, lambda: g.serve_log[-1].get("verdict") is not None, 400)
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, y_ok, 1.0], "height": 0.0})
+    _until(m, lambda: g.serve_log[-1].get("verdict") is not None, 600)
     assert g.serve_log[-1]["verdict"] == "dropped" and g.rs["serve_no"] == 1 and g.rs["sv"]["phase"] == "open"
-    # the toss again (on its left: out of the racket's way), now with a swing under way (a joint plan swinging the
+    # the drop again (on its left: out of the racket's way), now with a swing under way (a joint plan swinging the
     # right arm)
-    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, y_ok, 1.0], "height": 0.0})
     q = R.arb.q_b.copy()
     rows = []
     for i in range(60):
@@ -175,39 +189,46 @@ def test_exploit_toss_rules():
         r[22] = q[22] - 1.4 * math.sin(math.pi * i / 59.0)          # the shoulder's pitch: the racket up and back
         rows.append(r[12:29].tolist())
     assert m.apply("A", {"type": "joints", "q": rows, "kp": 400.0, "kd": 10.0}).get("command") == "joints"
-    _until(m, lambda: g.rs["serve_no"] == 2 or g.points, 400)
+    _until(m, lambda: g.rs["serve_no"] == 2 or g.points, 600)
     assert any(s.get("code") == "missed_toss" for s in g.serve_log), g.serve_log
     assert plugin.REVISION
 
 
+def CO_COURT_Y():
+    import court as CO
+    return CO.COURT_Y
+
+
 def test_drop_serve_switch():
-    """D13 (the switch, off by default): with DROP_SERVE on, a toss must have height 0; the dropped ball's bounce
-    behind the baseline is the method's (no fault), a strike before it or a bounce in front of the baseline is a
-    fault; off, the referee is the plain Rule 16 one."""
+    """D13 (the switch, ON by default since revision tennis_g1-2): a drop must have height 0; the dropped ball's bounce
+    behind the baseline is the method's (no fault), a strike before it is a fault; off, the referee is the plain Rule
+    16 one (a toss with height is accepted)."""
     import referee as RF
-    assert RF.DROP_SERVE is False
+    assert RF.DROP_SERVE is True
+    y_ok = -CO_COURT_Y() - 0.2
+    assert RF.toss_problem([0.5, y_ok, 1.0], 0.3, [0.45, -CO_COURT_Y() - 0.4]) is not None
+    assert RF.toss_problem([0.5, y_ok, 1.0], 0.0, [0.45, -CO_COURT_Y() - 0.4]) is None
+    S, m = _build(fmt="duel")
+    g = m.g
+    _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+    pel = g.pelvis_own("A")
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, y_ok, 1.0], "height": 0.0})
+    _until(m, lambda: g.rs["sv"]["drop_bounced"] or g.serve_log[-1].get("verdict"), 300)
+    assert g.rs["sv"]["drop_bounced"] and g.serve_log[-1].get("verdict") is None, g.serve_log[-1]
+    # a strike before the bounce: a fault
+    S, m = _build(fmt="duel")
+    g = m.g
+    _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+    pel = g.pelvis_own("A")
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, y_ok, 1.0], "height": 0.0})
+    _until(m, lambda: g.rs["state"] == "toss")
+    g._serve_event({"kind": "hit", "side": "A", "speed": 5.0, "racket_speed": 4.0, "pos": list(g.W.b_p),
+                    "offcentre": 0.0, "t": g.d.time, "k": g.k})
+    assert g.serve_log[-1]["code"] == "drop_not_bounced", g.serve_log[-1]
     saved = RF.DROP_SERVE
     try:
-        RF.DROP_SERVE = True
-        assert RF.toss_problem([0.5, -5.7, 1.0], 0.3, [0.45, -5.9]) is not None
-        assert RF.toss_problem([0.5, -5.7, 1.0], 0.0, [0.45, -5.9]) is None
-        S, m = _build(fmt="duel")
-        g = m.g
-        _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
-        pel = g.pelvis_own("A")
-        assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.0})
-        _until(m, lambda: g.rs["sv"]["drop_bounced"] or g.serve_log[-1].get("verdict"), 300)
-        assert g.rs["sv"]["drop_bounced"] and g.serve_log[-1].get("verdict") is None, g.serve_log[-1]
-        # a strike before the bounce: a fault
-        S, m = _build(fmt="duel")
-        g = m.g
-        _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
-        pel = g.pelvis_own("A")
-        assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.0})
-        _until(m, lambda: g.rs["state"] == "toss")
-        g._serve_event({"kind": "hit", "side": "A", "speed": 5.0, "racket_speed": 4.0, "pos": list(g.W.b_p),
-                        "offcentre": 0.0, "t": g.d.time, "k": g.k})
-        assert g.serve_log[-1]["code"] == "drop_not_bounced", g.serve_log[-1]
+        RF.DROP_SERVE = False                                      # the switch off: a toss with height is legal
+        assert RF.toss_problem([0.5, y_ok, 1.0], 0.3, [0.45, -CO_COURT_Y() - 0.4]) is None
     finally:
         RF.DROP_SERVE = saved
 
@@ -232,6 +253,29 @@ def test_venue_switches_are_complete():
     finally:
         BL.RETENTION, BL.E_COURT = saved
     assert CO.HAND == "tennis_racket_athlete" and CO.RACKET["strung"] == (0.12, 0.17)
+
+
+def test_default_venue_is_the_ladder_court():
+    """Revision tennis_g1-2 (G0, D13, G3): the default venue is EXACTLY the court of the court ladder that the trained
+    controller passed (eo/train/harness/sweep.sh "11.0x5.5_n080 5.5 2.75 0.80", g1game_drive.py set_venue), inside
+    the red court's range of ITF Appendix VIII; the drop serve is on, and the device limits (D2) admit the trained
+    serve's drop (1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis at the server's spot)."""
+    import court as CO
+    import referee as RF
+    v = CO.VENUES[CO.VENUE_ID]
+    assert CO.VENUE_ID == "red_g1" and CO.BALL is CO.BALLS["yellow"]
+    want = dict(court_x=2.75, court_y=5.5, service_y=round(6.40 / 11.885 * 5.5, 4), net_centre=0.80, net_post=0.80,
+                post_out=0.914, stick_r=0.0375, runback=3.0, runside=1.5, serve_spot=(0.45, 0.40),
+                receive_spot=(0.0, round(3.5 - 5.5, 3)), bounces=1, ball="yellow")
+    assert {k: v[k] for k in want} == want, {k: v[k] for k in want}
+    assert 10.97 <= 2 * CO.COURT_Y <= 12.80 and 4.27 <= 2 * CO.COURT_X <= 6.10 and 0.800 <= CO.NET_H <= 0.838
+    assert CO.net_top(0.0) == CO.net_top(CO.NET_POST) == 0.80                 # flat: the posts not raised (G0)
+    assert RF.DROP_SERVE is True and RF.RECEIVE_SPOT == (0.0, 3.5)            # the receiver 3.5 m from the net (G3)
+    pel = RF.spot("server", "right")
+    for half in ("right", "left"):
+        pel = RF.spot("server", half)
+        pos = [pel[0] + 0.50, min(pel[1] + 0.30, -CO.COURT_Y - 0.0335 - 0.02), 1.3]
+        assert RF.toss_problem(pos, 0.0, pel) is None, (half, pos, RF.toss_problem(pos, 0.0, pel))
 
 
 def test_racket_self_collision_pairs():

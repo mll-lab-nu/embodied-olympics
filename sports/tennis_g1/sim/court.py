@@ -3,18 +3,23 @@ read it. Source: the ITF Rules of Tennis 2026 (sport.toml [rulebook]): Rule 1 (t
 mass, size and rebound), Appendix VIII (the 10-and-under courts and which ball goes with which court), the Rules of
 Wheelchair Tennis (a) (the two-bounce rule).
 
-    VENUE_ID = "red"      DEFAULT (the owner, 2026-10-21): ITF Play and Stay red court (Appendix VIII), the stage 3
-                          (red) ball (Appendix I d); the owner's study may set a smaller court
-               "orange"   ITF orange court (Appendix VIII), the stage 2 (orange) ball: B9 decides whether play can move
-                          up to it
-               "athlete"  a candidate: ATHLETE's training court (10 x 5.5 m, net 0.914 m, the yellow Type-2 ball with
-                          their court restitution 0.745 and tangent retention 0.825)
+    VENUE_ID = "red_g1"   DEFAULT since revision tennis_g1-2 (the owner, 2026-10-27, option A): 11.0 x 5.5 m (inside
+                          Appendix VIII's red-court range), the net 0.80 m flat (centre and posts), the yellow ball
+                          (Appendix I type 2), the receiver placed on the centre line 3.5 m from the net: EXACTLY the
+                          court of the court ladder that the trained controller passed (sport.toml G0, B9 record)
+               "red"      ITF Play and Stay red court (Appendix VIII, the smallest), the stage 3 (red) ball (Appendix
+                          I d): the default of revision tennis_g1-1
+               "orange"   ITF orange court (Appendix VIII), the stage 2 (orange) ball
+               "athlete"  ATHLETE's training court (10 x 5.5 m, net 0.914 m, the yellow Type-2 ball with their court
+                          restitution 0.745 and tangent retention 0.825)
                "full"     the ITF singles court (Rule 1), the yellow ball (parameters only)
                "full_2b"  the full court with the wheelchair two-bounce rule (parameters only)
 
-Why a youth court (deviation G0 in sport.toml): the G1 is 1.32 m tall (bodies/unitree_g1/body.toml), the WHO 2007
+Why a red-court size (deviation G0 in sport.toml): the G1 is 1.32 m tall (bodies/unitree_g1/body.toml), the WHO 2007
 reference median height of a boy of 9 years 0 months (132.6 cm, WHO height-for-age 5-19 years, percentile table),
-and the ITF's own Play and Stay courts and balls exist for players of that size (Appendix VIII).
+and the ITF's own Play and Stay courts exist for players of that size (Appendix VIII). Within that range the size is
+set by what a controller of the real body has shown it can play (the court ladder: 11.0 x 5.5 m passes, 12.8 x 6.1 m
+fails on the current controller's fixed ready spot); the court grows when a controller passes the gate on a larger one.
 
 Every venue sets the court (half-length, half-width, service line), the net (centre, posts), the ball and the ready
 spots of every point (G3). Changing VENUE_ID changes the game: bump sport.toml [sport] revision and plugin.REVISION,
@@ -38,6 +43,26 @@ FULL = dict(court_x=8.23 / 2,         # ITF Rule 1: 27 ft (8.23 m) wide for sing
                                       # behind the baseline): our choice
 
 VENUES = {
+    "red_g1": dict(
+        name="11.0 x 5.5 m (inside the ITF red court's range, Appendix VIII), net 0.80 m flat, yellow ball (Appendix "
+             "I type 2), one bounce",
+        # EXACTLY the court of the court ladder the trained controller passed (eo/train/harness/sweep.sh court
+        # "11.0x5.5_n080 5.5 2.75 0.80"; g1game_drive.py set_venue; results eval/sweep/*_11.0x5.5_n080*): every number
+        # below is the ladder's, so that the world equals what passed (sport.toml G0, tests/b9_record.json)
+        court_x=5.5 / 2,              # Appendix VIII: red court 14-20 ft (4.27-6.10 m) wide: 5.5 m is inside
+        court_y=11.0 / 2,             # Appendix VIII: red court 36-42 ft (10.97-12.80 m) long: 11.0 m is inside
+        service_y=2.9617,             # ESTIMATE: Appendix VIII sets no service line; the full court's ratio
+                                      # (6.40 of 11.885 m) x 5.5 m = 2.96172, rounded to 0.1 mm as the ladder ran it
+        net_centre=0.800,             # Appendix VIII: red court net 31.5-33.0 in (0.800-0.838 m) at the centre
+        net_post=0.800,               # NOT RAISED at the posts (the ladder's flat net; Appendix VIII gives only the
+                                      # centre; Rule 1's full-court net is 0.156 m higher at the posts): deviation G0
+        post_out=0.914,               # ESTIMATE: Rule 1's 3 ft outside the singles court
+        stick_r=0.0375, runback=3.0, runside=1.5,     # run-back / side: ESTIMATE (no ITF guide for red courts)
+        serve_spot=(0.45, 0.40),      # G3: the server's pelvis 0.40 m behind its baseline, 0.45 m from the centre mark
+        receive_spot=(0.0, -2.0),     # G3: the receiver on the centre line 2.0 m inside its baseline = 3.5 m from the
+                                      # net (the trained rally policy's ready spot; the ladder's placement)
+        bounces=1,                    # ITF Rule 24 b
+        ball="yellow"),               # Appendix I type 2 (the controller is trained on it; deviation G0)
     "red": dict(
         name="ITF Play and Stay red court (Appendix VIII, the smallest), stage 3 red ball (Appendix I d), one bounce",
         court_x=4.27 / 2,             # Appendix VIII: red court 14-20 ft (4.27-6.10 m) wide: the narrowest
@@ -126,7 +151,7 @@ BALLS = {
                            rgb=(0.85, 0.95, 0.20)),
 }
 
-VENUE_ID = "red"                      # the switch (module docstring)
+VENUE_ID = "red_g1"                   # the switch (module docstring); changing it changes the game (revision, goldens)
 V = VENUES[VENUE_ID]
 BALL = BALLS[V["ball"]]
 

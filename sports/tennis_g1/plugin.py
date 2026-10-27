@@ -40,7 +40,7 @@ import g1world as GW  # noqa: E402
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "tennis_g1-1+core-0.4"                         # = sport.toml revision
+REVISION = "tennis_g1-2+core-0.4"                         # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -530,7 +530,8 @@ class TennisG1Sport:
             ball=dict(radius_m=BL.BALL_R, mass_kg=BL.BALL_M, drag_cd=BL.C_D, court_restitution=BL.E_COURT,
                       court_friction=BL.MU_COURT, tangent_retention=BL.RETENTION, kind=CO.V["ball"]),
             serve=dict(toss="{'type':'toss','pos':[x,y,z],'height':H}", toss_rest_s=RF.TOSS_REST_STEPS * DT,
-                       height_range=list(RF.TOSS_H), toss_z=list(RF.TOSS_Z), toss_reach_m=RF.TOSS_REACH,
+                       height_range=[0.0, 0.0] if RF.DROP_SERVE else list(RF.TOSS_H),   # D13: released from rest
+                       toss_z=list(RF.TOSS_Z), toss_reach_m=RF.TOSS_REACH,
                        opens_after_placement_s=RF.READY_STEPS * DT, toss_within_s=RF.SERVE_CLOCK_S,
                        next_serve_after_s=RF.SECOND_GAP_STEPS * DT, delay_faults_to_lose=RF.DELAY_LIMIT,
                        lets_in_point_max=RF.LET_LIMIT - 1, pelvis_still_m=RF.SERVE_STILL_M,
