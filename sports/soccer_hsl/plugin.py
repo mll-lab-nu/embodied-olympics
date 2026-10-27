@@ -130,7 +130,7 @@ NJ = S.NJ
 LOW_SCHEMA = {
     "joints": {"q": {"type": "vector", "len": NJ, "min": -3.3, "max": 3.3, "digits": 5, "unit": "rad",
                      "doc": "the %d joint targets for the next control step (order: spec robot.joint_level.joints); "
-                            "limited: at most speed x 20 ms from the row before, inside the joint ranges" % NJ}},
+                            "clipped to the joint ranges" % NJ}},
     "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row (earlier: now)"},
              "q": {"type": "rows", "len": NJ, "max_rows": S.TRAJ_MAX,
                    "doc": "row i = the %d joint targets of control step k0 + i (each limited like joints); after "
@@ -584,7 +584,7 @@ JOINT_SPEC_TEXT = {
                "...]} a plan of up to 50 rows from control step K (a new act replaces the rest of the plan; after its "
                "last row the robot keeps that row), {\"type\": \"hold\"} (keep the row in effect). Order and ranges: "
                "joint_level.joints / range_rad (every joint of the robot: head, arms, waist, legs). Each row is limited "
-               "to joint_level.row_step_rad from the previous row and to the ranges, then the platform's PD every 5 ms "
+               "to the ranges (no rate limit: the motors' curves bound the speed), then the platform's PD every 5 ms "
                "with fixed gains (joint_level.pd) behind a 20 ms action latency, then the motors (the vendor's "
                "torque-speed curves and torque limits). There is no skill layer at this level: balance, walking, "
                "turning, kicking and getting up after a fall are yours (HSL 2026: a fallen robot must get up by itself; "
@@ -790,7 +790,8 @@ class Soccer:
                     "joints": JOINT_ORDER,
                     "range_rad": [[round(float(lo), 4), round(float(hi), 4)] for lo, hi in
                                   zip(m.w._jlo[robots[0]], m.w._jhi[robots[0]])],
-                    "row_step_rad": [round(float(x), 4) for x in S.ROW_STEP],
+                    "rows": "clipped to range_rad; no rate limit (the motors' torque-speed curves bound the joint "
+                            "speeds; soccer-rc-9)",
                     "pd": {"kp": [round(float(x), 3) for x in S.BODY.kp], "kd": [round(float(x), 4) for x in S.BODY.kd],
                            "law": "tau = kp (target - q) - kd qd every 5 ms; the target is your row of 20 ms ago (the "
                                   "action latency); the gains from each joint's armature J: kp = J (2 pi f)^2, kd = 2 "

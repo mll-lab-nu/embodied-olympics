@@ -28,7 +28,7 @@ api = ["act joints {q: one target per joint (rad, the order of game spec robot.j
        "status: per robot pose (exact self-localization, team frame), velocity, imu, trunk_height, joint_pos, joint_vel, trunk_quat, gyro, accelerometer, trunk_pos_z, trunk_vel, row, plan_rows_left, held_s, fallen, getting_up, penalized; the referee (game controller state, score, clock, penalties); no ball or opponent coordinates",
        "observe: the same + one head-camera tile per robot (480 x 360, 80 degree vertical field of view; the camera on the head link: the head joints aim it; game spec camera)"]
 rate = "50 Hz: one row per robot per 20 ms control step (soccer.World joint level)"
-checks = ["each row limited to the joint ranges and to (the joint's speed limit x 20 ms) from the row before (clipped, not refused)",
+checks = ["each row clipped to the joint ranges (not refused); no rate limit (the motors' curves bound the joint speeds)",
           "a non-finite value keeps the previous row's", "a command for a penalized robot is refused (HTTP 409); a fallen robot takes rows (your program gets it up: HSL 2026)",
           "<= 50 rows per traj, finite numbers in [-3.3, 3.3], an integer k0 >= 0"]
 servo = "the platform's fixed PD every 5 ms: kp = J (2 pi f)^2, kd = 2 zeta J (2 pi f) from each joint's armature J (the vendor's f, zeta), acting on the row of 20 ms before (the action latency), through the vendor's torque-speed curves and torque limits (bodies/vendor_body.py JointPD, bodies/servo.py Actuators); no thermal model, no bus cap (bodies/realism.py rule A + B)"
@@ -39,7 +39,7 @@ name = "robot_model_t1"
 kind = "model"
 file = "/opt/robot/booster_t1_23dof_robot_only.xml"
 source = "seat/booster_t1_23dof_robot_only.xml"
-sha256 = "ff6394a448c4ed822a98518b8f3cb51cee8e2e54e2c5ebf1e3e9c6a931739063"
+sha256 = "06be7a8832f3462557f492c534ab20c454c59497b4ae09b11818f319b4699b3d"
 api = ["MJCF of one full Booster T1 (23 joints) on the turf, exactly the match robot (soccer_scene.robot_root: the vendor model through bodies/vendor_body.py mount, the self-collision pairs, the near-rigid feet, the head camera egocentric, the sensors torso_quat / torso_gyro / accelerometer, the sites left_foot / right_foot, one torque motor m_<joint> per joint) without its visual meshes; nothing of the world"]
 frame = "the robot's own: the trunk's free joint; place it where you like"
 license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t1_23dof/LICENSE)"
@@ -49,7 +49,7 @@ name = "robot_model_t2"
 kind = "model"
 file = "/opt/robot/booster_t2_robot_only.xml"
 source = "seat/booster_t2_robot_only.xml"
-sha256 = "89277e4531a427546ef490bd22c7dded61f2a66a4ea1de6dcc5c4a7a38880536"
+sha256 = "ae7156da11926034e5bafc1db56fdd4243d02e0b7ffec6ba419fff57f9744921"
 api = ["MJCF of one full Booster T2 (31 joints) on the turf, as robot_model_t1 (its collision meshes inline)"]
 license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t2/LICENSE)"
 
@@ -58,7 +58,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/robot/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "03da280abf30017af6134c79933828542e7b42e6a3c4d13c19b8f458c9249fb5"
+sha256 = "d38ecc0b81d54df0efa2937410569f83cc54a0c818bffbd64a7a8e208ea617d4"
 version = "2.0.0"
 api = ["RobotSim(body).reset(x, y, yaw, q=None, hold_s=1.0) -> state", "RobotSim.step(row, n=1) -> state (one 20 ms control step: the match's row limiter, the platform's PD at 5 ms behind the 20 ms latency, the motors)", "RobotSim.state() -> the joint level's observation fields of the robot", "RobotSim.limit_row(row)"]
 module = "robot_sim"
@@ -237,7 +237,7 @@ license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t2/LICE
 
 [limits]
 source = "bodies/booster_t1_23dof/body.toml, bodies/booster_t2/body.toml (the vendor's joint ranges, speeds, torques, torque-speed curves and armature, with their sources)"
-enforced_by = "soccer.World joint level: the row limiter (ranges, speed x 20 ms) and bodies/vendor_body.py JointPD with bodies/servo.py Actuators (the only writer of the motors)"
+enforced_by = "soccer.World joint level: the row limiter (ranges) and bodies/vendor_body.py JointPD with bodies/servo.py Actuators (the only writer of the motors)"
 
 [forbidden]
 skills = ["walk: the Athlete track's skill layer inside the simulator (velocity commands executed for you) - not given at this level; its walking skill is in this toolkit only as a tool your own program runs",

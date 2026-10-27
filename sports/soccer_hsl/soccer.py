@@ -24,7 +24,7 @@ come once per control step from one of two sources:
           when their weights arrive; until then a kick command runs the INTERIM kick: the loco skill walks through the
           ball along the aimed direction (interim_kick).
   Engineer track (the joint level): the seat's rows of joint targets (every joint of the body, the entry's order),
-          limited to the joint ranges and the joint speeds x 20 ms; nothing else: balance, walking, getting up and
+          clipped to the joint ranges; nothing else: balance, walking, getting up and
           kicking are the program's.
 Up to soccer-rc-8 the robots were the sai-mujoco Booster T1 lower body (12 leg joints) on the released walking policy
 (torch), with model-based and learned 12-joint kicks (swing_kick.py, step_kick.py, rl_kick.py), Booster's deployment
@@ -295,8 +295,11 @@ KICKOFF_SPOT = (0.32, 0.06)                 # the kick-off robot: the ball this 
 KICK = dict(stand_s=0.5, run_m=1.32, after_s=0.5, run_max_factor=2.0, through_m=0.0)       # (the scripted push's numbers)
 STRIKE_ZONE = dict(ahead=(0.90, 1.05), right=(0.10, 0.20))   # where the scripted players put the ball for a push
 # The joint level (the Engineer track): a robot under joint control takes rows of NJ joint targets (every joint of the
-# body, JOINT_NAMES' order) instead of the skill layer's; each row is limited (at most the joint's speed limit x 20 ms
-# from the row before, inside the joint ranges, a non-finite value keeps the previous one), then the platform's PD and
+# body, JOINT_NAMES' order) instead of the skill layer's; each row is clipped to the joint ranges (a non-finite value
+# keeps the previous one). No rate limit on the rows (soccer-rc-9, the realism rule A + B leaves rate limits out on
+# legged bodies; the motor curves bound the joints' speed): up to soccer-rc-8 a row moved at most the joint's speed x
+# 20 ms from the row before, which the learned walking skill's targets exceed on 94 % of control steps (up to 8 x on
+# the ankle pitch): the Athlete's skill run through the joint interface fell where the skill layer walked (b9), then the platform's PD and
 # motors (bodies/vendor_body.py JointPD: the entry's gains from the armature, the 20 ms action latency, the vendor's
 # torque-speed curves; the only writer of the motors). After every placement by the referee (kick-off, restart, back
 # from a penalty, untangling) the referee holds the trunk where it put it for PLACE_HOLD_S while the rows already act
@@ -304,7 +307,7 @@ STRIKE_ZONE = dict(ahead=(0.90, 1.05), right=(0.10, 0.20))   # where the scripte
 # A fallen robot is never held or lifted: the program gets it up (or the referee removes it: incapable).
 PLACE_HOLD_S = 1.0                          # (not HOLD_S: that is the ball-holding rule's 5 s)
 TRAJ_MAX = 50                               # rows in one plan (1 s)
-ROW_STEP = np.asarray(BODY.limits()["speed_rad_s"], float) * CONTROL_DT
+JOINT_SPEED = np.asarray(BODY.limits()["speed_rad_s"], float)   # (the curves' ends: game spec joint_limits)
 ROLL_DECEL = float(os.environ.get("SOCCER_ROLL_DECEL", "0.30"))
 # the ball's rolling deceleration on the turf (m/s^2; a world parameter, SOCCER_ROLL_DECEL for screening). soccer-rc-8
 # (Chi 2026-10-26, review doc t1kickreal): 0.30, B-Human's ball model for the T1 / K1 fields of HSL 2026
@@ -1267,15 +1270,14 @@ class World:
         return t
 
     def _joint_targets(self, name):
-        """The joint level's row of this control step (limited: the joint speeds x 20 ms from the row before, the
-        joint ranges; a non-finite value keeps the previous one); after its last row a plan holds it."""
+        """The joint level's row of this control step (clipped to the joint ranges; a non-finite value keeps the
+        previous one); after its last row a plan holds it."""
         plan, row = self.jplan.get(name), self.jrow[name]
         if plan is not None:
             k0, rows = plan
             j = min(self.k - k0, len(rows) - 1)
             if j >= 0:
                 t = np.where(np.isfinite(rows[j]), rows[j], row)
-                t = np.clip(t, row - ROW_STEP, row + ROW_STEP)
                 row = np.clip(t, self._jlo[name], self._jhi[name])
             if self.k - k0 >= len(rows) - 1:
                 self.jplan[name] = None                  # used up: the last row stays

@@ -105,6 +105,13 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   incapable.
 - **Ball holding**: the hull is the legs, waist and trunk; the arms and head are left out.
 - **The ball**: its contact is [0.06, 0.17], about 6 physics steps of 5 ms (E29).
+- **The feet**: the robots keep MuJoCo's default contact parameters on their side, so a foot-turf contact mixes them
+  with the floor's (about a 15 ms time constant), exactly as the skills were trained. With the floor's stiffer
+  parameters on the feet too, the trained walking skill fell after 2-4 s standing and after 7 s walking.
+- **The Engineer's rows** are clipped to the joint ranges only. The soccer-rc-8 rate limit (the joint speed x 20 ms
+  per row) clipped the learned walking skill's own targets on 94 % of control steps: the skill run through the joint
+  interface fell where the skill layer walked. The realism rule A + B leaves rate limits out on legged bodies, and
+  the motor curves bound the speeds. This is a decision for Chi to confirm.
 - **Engineer toolkit 2.0.0** (`seat/toolkit.toml`):
   - the robot-only models (`seat/<body>_robot_only.xml`, from `seat/make_robot_only.py`);
   - `seat/lib/robot_sim.py` (RobotSim: the match's execution chain with the library's JointPD);
@@ -190,7 +197,8 @@ and the player is free to train its own gaits; the observation is the cameras, t
 
 - **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level; soccer-rc-9): per robot `joints` (a target for
   every joint, 23 on the T1, 31 on the T2, for the next 20 ms control step), `traj` (up to 50 rows), `hold`; a batch
-  takes effect at one step. Each row is clipped to the joint ranges and to the joint speed x 20 ms from the row before.
+  takes effect at one step. Each row is clipped to the joint ranges; there is no rate limit (the motors' curves bound
+  the speeds; the rate limit of soccer-rc-8 clipped the learned walking skill's own targets).
   The platform's PD then acts every 5 ms on the row of 20 ms before, through the vendor's motor curves. After every
   placement the referee holds the trunk 1 s while the rows already act. A fallen robot is never held or lifted.
 - **Toolkit** (`seat/toolkit.toml` 2.0.0, at `/opt/robot` in the seat; exploit E25):

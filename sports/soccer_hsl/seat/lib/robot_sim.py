@@ -8,7 +8,7 @@ executes your rows (an optional Engineer tool: develop, test and train your own 
     st = s.step(row)                       # one 20 ms control step with your joint targets (JOINTS order) -> the state
 
 The execution chain is the match's (soccer.World._physics_tick, game spec robot.joint_level): the row limited to the
-joint ranges and to (the joint's speed limit x 20 ms) from the row before, then every 5 ms the platform's PD with the
+joint ranges (no rate limit: the motors' curves bound the speed), then every 5 ms the platform's PD with the
 entry's gains from the armature behind the 20 ms action latency, through the vendor's torque-speed curves and torque
 limits (bodies/vendor_body.py JointPD with servo.Actuators: the robot library's own code). state() returns the joint
 level's observation fields of the robot (joint_pos, joint_vel, trunk_quat, gyro, accelerometer, trunk_pos_z,
@@ -70,7 +70,6 @@ class RobotSim:
         self.lo, self.hi = m.jnt_range[jid, 0].copy(), m.jnt_range[jid, 1].copy()
         self.dt = float(m.opt.timestep)
         self.sub = int(round(CONTROL_DT / self.dt))
-        self.row_step = np.asarray(self.body.limits()["speed_rad_s"], float) * CONTROL_DT
         self.pd = self.body.pd(m, "", self.dt)
         R = self.body.decl["rest"]
         self.base_z = float(R["base_z_m"])
@@ -94,10 +93,9 @@ class RobotSim:
         return self.state()
 
     def limit_row(self, row):
-        """The match's row limiter: non-finite values keep the previous row, then the speed and range limits."""
+        """The match's row limiter: non-finite values keep the previous row, then the joint ranges."""
         t = np.asarray(row, float)
         t = np.where(np.isfinite(t), t, self.row)
-        t = np.clip(t, self.row - self.row_step, self.row + self.row_step)
         return np.clip(t, self.lo, self.hi)
 
     def step(self, row, n=1):

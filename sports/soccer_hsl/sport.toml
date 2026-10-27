@@ -95,7 +95,7 @@ affects_result = true
 [[deviations]]
 id = "D15"
 rule = "Law 1.1 (field surface: artificial turf 20-30 mm), Law 2 (ball)"
-text = "the turf is a ball model calibrated to the FIFA Quality Programme for Football Turf (soccer-2v2-8): a constant rolling deceleration of 0.30 m/s^2 (soccer-rc-8: B-Human's T1 ball model; 0.52 before), a 2 m drop rebounds 0.65-0.82 m (FIFA 0.60-1.00 m), a ball at 50 km/h and 15 degrees keeps about 70 % of its horizontal speed (FIFA 45-80 %), the ball a thin shell; not measured on a real HSL field. Physics note (world soccer-rc-9, the 5 ms physics step of the full-body robots): MuJoCo resolves the ball's contacts (turf, robots, posts) as a damped spring over about 30 ms (6 physics steps; solref [0.06, 0.17]; soccer-rc-2 .. -8 [0.03, 0.14] at 2 ms), so the vertical restitution is 0.57-0.71 at every impact speed 1-20 m/s (0.64 at 0.5 m/s), at most 0.77 at shallow angles (a real ball's falls slowly with speed; here it is flat) and a bounce never gains energy; the remaining spread comes from where a contact starts within a 5 ms step; the robots' feet meet the turf with a near-rigid contact: friction coefficient 1.0, no sliding below the friction limit, a 10 ms time constant (two 5 ms steps, MuJoCo's smallest stable one; 4 ms at 2 ms up to soccer-rc-8); the ball is the classic white 32-panel ball with black pentagons (HSL: a FIFA size 5 ball, colour not specified); the goal nets are soft (a ball driven into them keeps little speed)"
+text = "the turf is a ball model calibrated to the FIFA Quality Programme for Football Turf (soccer-2v2-8): a constant rolling deceleration of 0.30 m/s^2 (soccer-rc-8: B-Human's T1 ball model; 0.52 before), a 2 m drop rebounds 0.65-0.82 m (FIFA 0.60-1.00 m), a ball at 50 km/h and 15 degrees keeps about 70 % of its horizontal speed (FIFA 45-80 %), the ball a thin shell; not measured on a real HSL field. Physics note (world soccer-rc-9, the 5 ms physics step of the full-body robots): MuJoCo resolves the ball's contacts (turf, robots, posts) as a damped spring over about 30 ms (6 physics steps; solref [0.06, 0.17]; soccer-rc-2 .. -8 [0.03, 0.14] at 2 ms), so the vertical restitution is 0.57-0.71 at every impact speed 1-20 m/s (0.64 at 0.5 m/s), at most 0.77 at shallow angles (a real ball's falls slowly with speed; here it is flat) and a bounce never gains energy; the remaining spread comes from where a contact starts within a 5 ms step; the robots' feet meet the turf with the contact the skills were trained on: friction coefficient 1.0, the floor's 10 ms time constant mixed with MuJoCo's default on the robot's side (about 15 ms; up to soccer-rc-8 a near-rigid 4 ms at 2 ms steps; with the floor's 10 ms on the feet too the trained walking skill fell within seconds); the ball is the classic white 32-panel ball with black pentagons (HSL: a FIFA size 5 ball, colour not specified); the goal nets are soft (a ball driven into them keeps little speed)"
 affects_result = true
 
 [formats.match]                       # one seat against the scripted team inside the world (soccer.Coach)
@@ -269,7 +269,7 @@ text = "bulldozing an opponent is pushing (removal penalty); charging at full sp
 test = "test_exploit_ramming_is_pushing"
 [[exploits]]
 id = "E5"
-text = "a team that never plays loses to the scripted level-1 team (stalling gains nothing)"
+text = "a team that never plays loses to the scripted team (stalling gains nothing); soccer-rc-9: tested against level 3 over a half (level 1 with the interim walk-through kick did not score in a half)"
 test = "test_exploit_stalling_loses_to_the_scripted_team"
 [[exploits]]
 id = "E6"
@@ -310,7 +310,7 @@ test = "test_exploit_team_channel_teammates_only"
 
 [[exploits]]
 id = "E15"
-text = "the robots cannot do what the real robot cannot (soccer-rc-9, the body-realism rule A + B): every motor within the vendor's torque limit and torque-speed curve, the platform's PD from the armature at 5 ms acting on targets 20 ms old (the action latency), the joint level's rows within the ranges and the speed limits x 20 ms, the walking skill's command rate limited (no instant reversal)"
+text = "the robots cannot do what the real robot cannot (soccer-rc-9, the body-realism rule A + B): every motor within the vendor's torque limit and torque-speed curve, the platform's PD from the armature at 5 ms acting on targets 20 ms old (the action latency), the joint level's rows within the ranges (no rate limit on the rows: the curves bound the speeds), the walking skill's command rate limited (no instant reversal)"
 test = "test_exploit_real_limits_hold"
 
 [[exploits]]
