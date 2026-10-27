@@ -14,17 +14,19 @@ part changed:
 
 simple baselines (whole teams; they keep the reference's check-ball handling and hand swap)
   stand       builtin_players.Stand              random   builtin_players.Random
-  shootnow    the holder shoots at once from where it holds the ball (turning to the ring if needed), never walks
-              with it; the others stand
+  shootnow    the holder shoots at once from where it holds the ball (the reference's throw: turning to a facing its
+              table covers), never walks with it; the others stand
   drive       the holder walks straight to 2.1 m from the ring (in or out; blocked for 1 s: stops) and shoots there
-  reflex      every robot chases the ball whenever it does not hold it; the holder shoots at once (as shootnow)
+  reflex      every robot picks a floor ball up or chases the ball whenever it does not hold it; the holder shoots at
+              once (as shootnow)
 
 skill necessity (the low level: the tools only, no skill developed)
   noskill     the reference with the boundary implementation's throw (lowlevel/boundary/throw.py)
 
 capability sensitivity (weak, strong)
   A1 3D perception   a1_w, a1_s   the ball's position seen with N(0, 0.15 / 0.40 m) per axis and call
-  A2 physics         a2_w, a2_s   the shot's ballistic model: drag 25 % low / no drag
+  A2 physics         a2_w, a2_s   the shot's ballistic model: drag 25 % low / no drag (low-10: the reference shoots
+                                  its table's throws, the ballistic model is unused: no effect)
   A3 execution       a3_w, a3_s   the requested throw speed scattered N(0, 1 % / 2.5 %) per shot
   A4 time and delay  a4_w, a4_s   the hand's opening latency under-compensated: the open event 2 / 5 ms late
   B1 rules           b1_w, b1_s   travelling ignored / clearing ignored (shoots without clearing: no points)
