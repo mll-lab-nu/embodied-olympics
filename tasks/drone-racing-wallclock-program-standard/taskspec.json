@@ -6,15 +6,21 @@
   "limits": "derived",
   "reaction_delay_steps": 3,
   "safe_action": {
-   "on_exit": "stop",
-   "on_silence": "hold_last",
-   "text": "If your program stops sending commands, your last acro command runs to the end of its duration (at most 1 s); then the body rates are 0 and the throttle stays, so the drone keeps its tilt and throttle and drifts until it crashes, leaves the arena or reaches the 180 s limit."
+   "on_exit": "park",
+   "on_silence": "brake_hold",
+   "text": "If your program stops sending fly commands, the platform's velocity controller brakes the drone to zero velocity after the last fly's duration and holds its heading (it does not hold a position: wind and gusts move it). A side that leaves an event that goes on (format race) has its drone disarmed and taken off the course."
   }
  },
  "action_layer": "skill",
  "continuity": "fresh",
  "deliverables": {
-  "final_program": "optional"
+  "final_program": "post_match",
+  "post_match": {
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
+   "token_budget": 20000,
+   "window_s": 240.0
+  }
  },
  "format": "single",
  "integrity": {
@@ -63,6 +69,16 @@
   "on_timeout": "auto_resume",
   "plan_max_chars": 2000,
   "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
   "why_max_chars": 2000,
   "window_s": 300.0
  },
@@ -108,7 +124,7 @@
     "height": 240,
     "history": 1,
     "id": "fpv",
-    "latency_steps": 0,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 320
    }
@@ -157,14 +173,14 @@
  "sport": "drone",
  "task_key": "drone-racing-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 540,
+  "max_unit_sim_s": 180,
+  "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-8+core-0.2",
+   "ref": "drone/racing@drone-race-11+core-0.2",
    "text": "You play alone; success is a valid, complete match with a score of at least 1."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 8100.2
  },
  "timing": {
   "clock_s": null,
@@ -180,7 +196,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 8506.0
  },
  "title": "Drone racing · Solo · Athlete",
  "tools": {

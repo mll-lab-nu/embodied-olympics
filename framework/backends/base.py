@@ -13,6 +13,7 @@ per seat, each seat's containers sharing its resource pool), a gateway identity 
     events(h)                 platform events so far: container start / exit / OOM, harness exits, egress cut, ...
     wait(h, deadline)         until the world reports the match over, the world dies, or the wall cap
     collect(h, run_dir)       the world's files, the gateway logs, each seat's workspace, the carry-out snapshots
+                              (core dumps left out and recorded: crash_files.py, platform/crash_artifacts.json)
     release(h) -> delivered   tear everything down (also after a failure) and report what was actually delivered
 
 Every method after provision() must work on a handle whose provisioning failed halfway: release() always cleans up.
@@ -35,6 +36,12 @@ class BackendError(RuntimeError):
     """A backend failure during provision / start / collect (the Run is aborted, sealed, judged, cleaned up)."""
 
 
+class TransportFault(BackendError):
+    """Backend.live_metrics could not reach the match (a remote backend's ssh or transport failure, a timeout): a
+    fault of the platform's communication, which says nothing about the world. The Runner's monitor retries with a
+    back-off and never takes it for a stalled world; the match goes on."""
+
+
 class Refused(RuntimeError):
     """The pre-start check refused the match (the Run is `refused`; nothing was started)."""
 
@@ -54,6 +61,7 @@ class Plan:
     snapshot_cap: int | None = None                # bytes: the Task's snapshot quota (the same for every entrant)
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
+    controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
@@ -143,9 +151,14 @@ CHECK_CATEGORY = {
     "seat_adapters": "harness",
     "harbor_pinned_fork": "harness",
     "termination_bounds": "timing",           # spec1021/deadline (#280): an official Run needs the Task's worst-case
-}                                             # bound; a dev Run only warns (the row stays ok), never a waiver
+    #                                           bound; a dev Run only warns (the row stays ok), never a waiver
+    "site_reachable": "topology",             # ApptainerBackend: its site answers and runs a container with no network
+    "job_time_limit": "resource_shape",       # ApptainerBackend under a scheduler: the job's time covers the bound
+    "gpu_driver": "resource_shape",           # ApptainerBackend: the site's NVIDIA driver is new enough (also checked
+    #                                           inside every GPU seat at provisioning, never waived there)
+}
 PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
-                   ("credentials.", "harness"), ("carry.", "snapshot"))
+                   ("credentials.", "harness"), ("carry.", "snapshot"), ("egress.", "harness"))
 assert not set(WAIVABLE_CATEGORIES) & set(NEVER_WAIVED + NEVER_WAIVED_UNLISTED)
 assert set(CHECK_CATEGORY.values()) | {c for _, c in PREFIX_CATEGORY} <= set(CATEGORIES)
 
@@ -216,6 +229,11 @@ class Backend(abc.ABC):
 
     def descriptor(self) -> dict:
         return {"id": self.backend_id, "kind": self.kind, "version": self.version, "certification": self.certification}
+
+    def executes_here(self) -> bool:
+        """True when the match runs on this machine (its load and GPUs are the Run's admission check,
+        framework/run/admission.py); a backend that runs it on a scheduler's node or a remote host says False."""
+        return True
 
     # ---------------------------------------------------------------- the contract
     @abc.abstractmethod
@@ -387,11 +405,19 @@ class Backend(abc.ABC):
         self.world_exec(h, "printf %s " + _shq(req) + " > " + self.ABORT_FILE + " && kill -USR2 $(cat /data/server.pid)")
         return {"abort": reason, "where": where}
 
+    def world_final(self, h) -> dict | None:
+        """The world's final.json as it is now (the Host rewrites it every second while the match runs); None when the
+        backend cannot read it."""
+        return None
+
     def live_metrics(self, h) -> dict:
         """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
         `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
         backend cannot read them yet. The Runner's monitor (framework/run/monitor.py) compares them with the Task's
-        tolerance."""
+        tolerance. `heartbeat` is the Host's beat (heartbeat_of), with `node` when a controller next to the world
+        judged it there (its own clock: host_s / world_s, how long the Host has not beaten / the world not stepped,
+        worst_s the longest such stall so far). A backend that cannot reach the match raises TransportFault (no
+        reading at all from a backend that can always reach it, {}: the world's container frozen or gone)."""
         return {}
 
     def force_end(self, h, why: str = "") -> dict:
@@ -419,6 +445,12 @@ class Backend(abc.ABC):
         res = (preflight or {}).get("reservation") or {}
         if res.get("key"):
             alloc.release(res["key"])
+
+    def retry_collect(self, run_dir) -> dict:
+        """`eo collect RUN`: the transfers a remote backend's collect could not finish, again, from the remote run
+        directory it kept (ApptainerBackend). {collected, failed, carry_out: {seat: snapshot record}, removed,
+        remote_kept}. A backend that runs on this machine keeps nothing."""
+        raise BackendError(f"{self.kind}: this backend keeps no remote run directory to collect from")
 
 
 PROBE = r"""
@@ -542,9 +574,18 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     credential paths and without what the harness reinstalls (skip: its program, package caches), size-capped, into
     the content-addressed store; carry/<seat>.out.json and the manifest as evidence. Shared by ComposeBackend and
     HarborBackend."""
+    return snapshot_streams(plan, events, seat, container_streams(cid, include), include, exclude, home, run_dir,
+                            skip=skip)
+
+
+def snapshot_streams(plan: Plan, events: EventLog, seat: str, streams: list, include: list, exclude: list, home: str,
+                     run_dir: Path, skip: list | None = None) -> dict:
+    """snapshot_seat from the seat's root streams [(seat path, tar bytes or binary file of `docker cp <path> -`)]
+    however the backend read them (ApptainerBackend: packed on the node, framework/backends/apptainer_node/
+    carry_node.py)."""
     from framework.run import carry  # noqa: PLC0415
     tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
-    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
+    man = carry.build(streams, exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
     plan.snapshot_store.put(tmp, man, plan.run_id, seat)        # taken over the cap too (kept, never carried)

@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7e585fd36be8d3d1227c271983fd7ab525675f4a9107a7483f58ac80be87c13d",
+   "digest": "sha256:e3c586642bfd5defbb06a8ce9f35f5db368deaeac0b6430ffdc14f4520249943",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:0098edba03530606dd9c5a6dbeb0b46d3f9c7a1be9c14e5b982948ff80810db0",
-   "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
+   "digest": "sha256:58ad91188f7c85ffd305c01208dff360460163cbcb13be01f2c3274b12c306d4",
+   "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -29,23 +29,23 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:2b2fb0689719c2961c879e7926c3487bd821543947f1ca5977031c0dbca062b6",
+   "digest": "sha256:e72d3189c3a02bd3c6b93f9f5f71e3fbc630b1d150cc6cb4aeaa1e2ccf29cbed",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25b5f66ba626e6e8983d8351a58553aaa27714f76f73a0751533b28119ed3665",
+   "digest": "sha256:57f4cb9b1b7d5cc314dacf0dfcfe4ad8a633542f468747d4dfa367832d0094b1",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:514512e857f09070b09d3eb84b862ca797f2f1603c581d4cab53ff80531ee769",
+   "digest": "sha256:d17ddfbdc3a1ae4f55784e09bf7fa2cccc79726cfe751b5e59410ad7a4237dc4",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3a3a8e7f7a375d80266c1102a24ea1678f1ee9a2c3f31593fa1943efde38deef",
+   "digest": "sha256:8bfc05c980387bed0853f8d302a4bbc92f0951c32ccd345f8f2beecdadfec38e",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fcb8c1761cae39564ca89dacf08cdeb17c662a7eecfe34f1fe5b79eb561fcf84",
+  "digest": "sha256:4ae71f537e36f3bd0d2ca665b4960f00b5f4ea255b6cb1ff32e114276039e46c",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -79,18 +79,6 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[robot1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -120,16 +108,16 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6fe939adc0abfd796de5714794edb0f963ebd87e77039e3a88601fa598fa2821",
-   "stale": null
+   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-1+core-0.2"
+  "sport_revision": "soccer-rc-6a+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:3dfa000cf02f963c321f5d9fb11a4b5d28b89e7abafacf08b7e3d2fc92fb605a",
+  "digest": "sha256:dd2529a4a179ef8928f48cb9d06768ea30fd390f2e98ee7e5441b6277917a456",
   "path": "taskspec.json"
  }
 }

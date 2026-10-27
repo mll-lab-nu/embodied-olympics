@@ -87,9 +87,49 @@ def seat_cid(h, seat: str, wait_s: float = 600) -> str:
 HOMES: dict = {}
 
 
+def node_path(h, seat: str, path: str) -> str:
+    """ApptainerBackend: a seat path where it is on the site (the seat's writable directories in the Run directory)."""
+    home = HOMES.get(seat) or "/home/player"
+    if path == home or path.startswith(home + "/"):
+        return f"{h.rdir}/seats/{seat}/home" + path[len(home):]
+    return f"{h.rdir}/seats/{seat}/fs" + path
+
+
+def plant_node(backend, h):
+    """plant() on ApptainerBackend: the same files written where the seat's directories are (the seat runs as the job
+    user, so the files are the seat's own)."""
+    for s in h.plan.entries:
+        HOMES[s] = h.homes.get(s) or "/home/player"
+        home = HOMES[s]
+        files = {"/app/output/HANDOFF.md": f"next match: aim deeper ({s})\n",
+                 f"{home}/notes/memory.md": f"opponent serves short to the backhand ({s})\n",
+                 f"{STATE_DIR}/projects/-app/s1.jsonl": f'{{"type": "user", "text": "match one ({s})"}}\n',
+                 f"{home}/.agentcfg/credentials.json": '{"token": "FAKE-SECRET-NOT-REAL"}\n',
+                 f"{STATE_DIR}/.credentials.json": '{"token": "FAKE-SECRET-NOT-REAL"}\n',
+                 f"{home}/.npm/cache.bin": "\0" * 300000,
+                 f"{home}/.agentcfg.json": '{"account": "fake"}\n'}
+        for path, text in files.items():
+            backend.tr.write(node_path(h, s, path), text, mode="644")
+
+
+def seat_files_node(backend, h, out: dict):
+    import shlex  # noqa: PLC0415
+    for s in h.plan.entries:
+        home = HOMES.get(s) or h.homes.get(s) or "/home/player"
+        q = lambda p: shlex.quote(node_path(h, s, p))  # noqa: E731
+        cmd = (f"cat {q('/app/output/HANDOFF.md')} {q(home + '/notes/memory.md')} "
+               f"{q(STATE_DIR + '/projects/-app/s1.jsonl')}; "
+               f"for f in {q(home + '/.agentcfg/credentials.json')} {q(home + '/.agentcfg.json')} "
+               f"{q(STATE_DIR + '/.credentials.json')} {q(home + '/.npm/cache.bin')}; do "
+               "ls \"$f\" 2>&1 | sed 's/^/LS /'; done; echo WRITABLE")
+        out[s] = (backend.tr.run(cmd).stdout or b"").decode(errors="replace")
+
+
 def plant(backend, h):
     """In every seat: a workspace file, a memory file, and fake credentials at the declared paths (in the home of the
     seat image's user: /root, or /home/player for a gen-2 seat image), written as that user."""
+    if backend.kind == "apptainer":
+        return plant_node(backend, h)
     for s in h.plan.entries:
         cid = seat_cid(h, s)
         cmd = ('mkdir -p /app/output "$HOME/.agentcfg" "$HOME/notes" "$HOME/.npm" '
@@ -107,6 +147,8 @@ def plant(backend, h):
 
 
 def seat_files(backend, h, out: dict):
+    if backend.kind == "apptainer":
+        return seat_files_node(backend, h, out)
     for s in h.plan.entries:
         cid = seat_cid(h, s)
         r = dk.sh(["docker", "exec", cid, "sh", "-c",
@@ -123,6 +165,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--task", required=True, help="a two-seat task (directory name or task_key)")
     ap.add_argument("--backend", default="compose")
+    ap.add_argument("--site", default=None, help="apptainer: the site file")
+    ap.add_argument("--scheduler", default=None, help="apptainer: slurm | local")
     ap.add_argument("--runs", default=None)
     ap.add_argument("--grace", type=float, default=10)
     ap.add_argument("--adapter", action="store_true", help="the reference player through OracleSeat on compose too")
@@ -136,7 +180,7 @@ def main(argv=None) -> int:
         real = tasks.resolve
         tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] in (tv.key, a.task) else real(ref)
     ev = carry_entry(runs, a.backend, a.adapter)
-    be = make(a.backend)
+    be = make(a.backend, site=a.site, scheduler=a.scheduler) if a.backend == "apptainer" else make(a.backend)
     r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})
     seats = {s: ev for s in tv.seats}
     f1 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
@@ -180,7 +224,9 @@ def main(argv=None) -> int:
         assert f"match one ({s})" in seen[s], ("the session file did not come back", seen[s])
         assert seen[s].count("No such file") == 4 and "FAKE-SECRET" not in seen[s], seen[s]
         assert "WRITABLE" in seen[s], seen[s]                    # the loaded state belongs to the seat's user
-        assert "ABSENT-NOT-MADE" in seen[s], seen[s]             # a declared root the snapshot does not hold
+        assert "ABSENT-NOT-MADE" in seen[s] or a.backend == "apptainer", seen[s]   # a declared root the snapshot
+        #                                                        does not hold (apptainer: the node's /tmp; the roots
+        #                                                        loaded, checked below, leave it out)
         assert loaded.get("roots") and ABSENT_DIR not in loaded["roots"], loaded   # loaded and read back: the rest
     v2 = canon.read_json(rd2 / "verdict.json")
     assert v2["checks"]["carry_matches"] == "pass", v2["checks"]

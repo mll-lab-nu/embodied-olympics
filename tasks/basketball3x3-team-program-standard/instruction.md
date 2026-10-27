@@ -8,13 +8,13 @@ The winner: more points after 4 minutes (or 11 points in regulation) wins; if le
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect at the next 20 ms control step after it arrives.
 - Reviews: after every scoring unit, the world freezes for up to 300 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when every seat has sent it, or at the deadline.
-- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses). When it has ended, `game status` gives one short post-match step; it never changes your result.
+- Stay in your session until full time: the match takes as long as its rules take of real time. Only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then. Your seat and your programs stay in the match either way: a program keeps playing after your session ends when you start it in a session of its own: `game program start "YOUR_COMMAND"` does that (output in `/app/output/program.log`), and `game program restart "NEW_COMMAND"` replaces it: it stops the running program's process group, never your own shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session. By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
 - You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, its meshes, licenses, robot spec, falcon policy, falcon weights, an inverse-kinematics library and practice simulator; nothing else.
-- Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`.
+- Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.2 s of wall time) after it arrives.
 - What you see: one camera (`head`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
@@ -42,7 +42,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Each robot is controlled only by its own seat; a teammate cannot take over yours.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml` · your toolkit: `/opt/ro/toolkit.toml`
 
 ## The skill contract (legacy task)
 ## Your engineering task (Engineer track)

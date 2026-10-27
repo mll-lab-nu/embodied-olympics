@@ -9,10 +9,11 @@
                the two modes when declared ([modes.high] / [modes.low], framework/skilleval/declare.py: skill API and contract,
                toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
                core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
-               official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json
+               official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json; core 0.4.7:
+               [[asymmetry]] (core/parity.py: the platform opponent's declared exceptions to parity)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
-               budget of the task renderer) and the sport's exploit tests
+               budget of the task renderer, core 0.4.7: platform parity) and the sport's exploit tests
   3 golden     the sport's golden matches replay identically in a fresh process (tools/golden.py); for a migrated
                sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
   4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
@@ -76,7 +77,8 @@ import declare as skilleval_declare  # noqa: E402  (framework/skilleval/declare.
 FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
-                       "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
+                       "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__",
+                       "threading"}   # threading: a player with its own loop (control and perception apart)
 
 
 def registry() -> dict:
@@ -172,6 +174,10 @@ def contract(sport: str, R: Report):
     R.add(S, "[[deviations]] id, rule, text; ids unique",
           all(x.get("id") and x.get("rule") and x.get("text") for x in devs) and len(ids) == len(set(ids)),
           f"{len(devs)} deviation(s)")
+    from core import parity as parity_mod  # noqa: PLC0415  (core 0.4.7: standard library only)
+    bad = parity_mod.problems(d)
+    R.add(S, "[[asymmetry]] id, what, channel, levels / formats / tracks, text (core/parity.py)", not bad,
+          bad[:4] or f"{len(d.get('asymmetry') or [])} declared asymmetr{'y' if len(d.get('asymmetry') or []) == 1 else 'ies'}")
     fm = d.get("formats", {})
     R.add(S, "[formats] declared", bool(fm), sorted(fm))
     multi = False

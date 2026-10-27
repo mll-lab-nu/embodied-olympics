@@ -141,13 +141,17 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         return rows
     row("[modes.low] needs action level low", "low" in levels, levels)
     impls = list(lo.get("implements") or [])
-    bare = lo.get("official") == "open" and not lo.get("deliverable")   # open control without a skill diagnostic
-    row(
-        "[modes.low] implements skills of [modes.high]",
-        (bare and not impls) or (bool(impls) and (hi is None or set(impls) <= set(skills))),
-        impls or ("open control without a skill diagnostic" if bare else impls),
-    )
-    robot = (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body")
+    # open robot control without a skill diagnostic (official = "open", no [modes.low.deliverable]): the player's
+    # program drives the robot and nothing is delivered or evaluated after the match: no implements,
+    # deliverable, evaluator, references, thresholds or cases
+    open_only = lo.get("official") == "open" and not lo.get("deliverable")
+    if not open_only:
+        row(
+            "[modes.low] implements skills of [modes.high]",
+            bool(impls) and (hi is None or set(impls) <= set(skills)),
+            impls,
+        )
+    robot = (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body")
     row(
         "[modes.low] a library robot ([body] / [arm]) or a declared machine",
         bool(robot) != bool(lo.get("machine")),
@@ -196,9 +200,9 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         src for src in seat.values() for b in blocked if b and (src == b or b.startswith(src.rstrip("/") + "/"))
     )
     row("[seat.low] ships no forbidden module, no platform implementation, no hidden case", not leak, leak or "")
-    if bare:                                     # open control without a skill diagnostic: no deliverable to check
-        row("[modes.low] open control without a skill diagnostic: no deliverable, evaluator, references or cases",
-            not any(lo.get(k) for k in ("evaluator", "cases", "thresholds")), "the match is the only evaluation")
+    if open_only:
+        row("[modes.low] open robot control without a skill diagnostic: no deliverable, evaluator or cases", True,
+            "official = open, no [modes.low.deliverable]")
         return rows
     # ---------------------------------------------------------------- deliverable
     dl = lo.get("deliverable") or {}

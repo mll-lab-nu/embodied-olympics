@@ -126,6 +126,61 @@ def test_self_opponent():
     assert "now_by_seat" not in w1.step({"n": 1})
 
 
+class _Mirror:
+    """A practice NPC for the fixture: it moves its entity against the seat's last observed position."""
+
+    def __init__(self, spec, seat, seed):
+        self.seat, self.n = seat, 0
+
+    def act(self, view):
+        self.n += 1
+        return {"type": "move", "v": -1}
+
+
+def _npc_fixture(tmp: Path) -> str:
+    """The realtime fixture with a declared practice NPC (sport.toml [devworld.npc])."""
+    import shutil
+    d = tmp / "fixture"
+    shutil.copytree(ROOT / "core" / "tests" / "fixture", d)
+    toml = (d / "sport.toml").read_text()
+    if "[devworld]" not in toml:
+        toml += '\n[devworld]\nopponents = ["none", "npc", "self"]\n'
+    toml += '\n[devworld.npc]\nname = "npc"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
+    (d / "sport.toml").write_text(toml)
+    return str(d / "plugin.py")
+
+
+def test_npc_opponent():
+    """The black-box practice NPC (core/npc.py): it drives the seats that are not yours, every `every` steps, from the
+    observation of its seat, through the same action layer; without an NPC connection the opponent is refused."""
+    from core import npc as npc_mod
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = _npc_fixture(Path(tmp))
+        cfg = rt_cfg(("A", "B"), fmt="duel")
+        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        from core import taskspec
+        taskspec.reset()
+        try:
+            practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
+            raise AssertionError("an NPC world without an NPC connection must be refused")
+        except practice.Refused as exc:
+            assert exc.code == 409
+        os.environ["PRACTICE_NPC_LOCAL"] = "test_practice:_Mirror"
+        taskspec.reset()
+        try:
+            w = practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
+            assert w.mine == ("A",) and w.npc_seats == ("B",) and isinstance(w.npc, npc_mod.Local)
+            r = w.step({"acts": [{"type": "move", "v": 1}], "n": 4})
+            assert r["npc"]["acts"] == 2 and r["npc"]["faults"] == 0, r       # it observed at steps 0 and 2
+            assert w.m.scores()["B"] < 0, w.m.scores()
+            view = w.npc_view("B")
+            assert view["state"]["seat"] == "B" and "step" in view["state"], view
+            w.close()
+        finally:
+            os.environ.pop("PRACTICE_NPC_LOCAL", None)
+            taskspec.reset()
+
+
 def test_render_worker_starts_lazily():
     import core.episode as episode
     load = episode.load_plugin

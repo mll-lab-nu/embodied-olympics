@@ -85,6 +85,8 @@ def components(task: Path) -> dict:
     }
     if (ctx / "seat_files").is_dir():
         out["toolkit"] = canon.digest_files(_tree(task, [f"{crel}/seat_files"]))
+    if (task / "environment" / "practice_npc").is_dir():   # the black-box practice NPC's container mount (10-21)
+        out["practice_npc"] = canon.digest_files(_tree(task, ["environment/practice_npc"]))
     return out
 
 
@@ -171,6 +173,9 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
     }
     if "toolkit" in comp:
         arts["toolkit"] = {"ref": f"{sport}-toolkit@{rev}", "digest": comp["toolkit"], "in": "seat_runtime"}
+    if "practice_npc" in comp:                       # in the official image, never in the seat
+        arts["practice_npc"] = {"ref": f"{sport}-practice-npc@{rev}", "digest": comp["practice_npc"],
+                                "in": "official_runtime"}
     private = {}
     sp = seed_pool(d, ts["seeds"]["cell"])
     if sp:

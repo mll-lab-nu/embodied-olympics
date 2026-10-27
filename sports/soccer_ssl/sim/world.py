@@ -1,5 +1,5 @@
-"""The world of wheeled 5 v 5 soccer (SSL Division B): field + ball + 2 x n robots in one MuJoCo model, the skills'
-entry point, and the automatic referee (referee.py).
+"""The world of wheeled robot soccer (SSL Division A 11 v 11; Division B 5 v 5 as a preview; sim/division.py): field +
+ball + 2 x n robots in one MuJoCo model, the skills' entry point, and the automatic referee (referee.py).
 
 Time (interfaces v1 §2): 1 ms physics steps; one control step = 10 ms = 10 physics steps. `apply()` queues a skill
 command; it takes effect at the start of the next control step. `step()` advances one control step:
@@ -20,6 +20,7 @@ The world additionally uses Rig.reset(pose, data) when the referee moves a robot
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import math
 import os
@@ -40,10 +41,11 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-1"  # world-1: World.execute (feedback at once), substitute, vision delay, truth views
+REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-COMMANDS = SKILLS + ("substitute",)
+FIRMWARE = ("vel", "wheels")  # the low level's base commands (the Engineer track, lowlevel_api.py): the robot's own frame
+COMMANDS = SKILLS + FIRMWARE + ("substitute",)
 VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
 # 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
 # own robot events a player may see (bodies/ssl_robot Rig events) and the fields of each (the rest is truth: the
@@ -54,19 +56,49 @@ OWN_EVENT_FIELDS = {
     "kicker_not_ready": ("t", "wait_s", "charge"),
     "kick_clipped": ("t", "mode", "speed"),
     "base_resync": ("t", "err_m"),
+    "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
+N_DEFAULT = 11  # robots per team of the configured division (configure())
+
+
+def configure(d: dict):
+    """The parking and substitution spots and the team size of one division (sim/division.py; field.configure first)."""
+    global PARK_Y, SUB_Y, N_DEFAULT
+    PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)
+    SUB_Y = -(F.HALF_W + F.MARGIN / 2)
+    N_DEFAULT = int(d["robots"])
 
 
 # ----------------------------------------------------------------------------------------------- formations
+# Division A (11 per team, 12 x 9 m): keeper in front of its goal, a kicker at the ball, a front line just outside the
+# centre circle, two wings, a midfield, four defenders outside the 3.6 x 1.8 m defense area
+_SPOTS_A_KICK = [(-5.6, 0.0), (-0.25, 0.0), (-1.0, 1.4), (-1.0, -1.4), (-1.3, 3.0), (-1.3, -3.0), (-2.6, 0.0),
+                 (-3.2, 2.2), (-3.2, -2.2), (-3.8, 0.9), (-3.8, -0.9)]
+_SPOTS_A_DEF = [(-5.6, 0.0), (-0.9, 0.0), (-1.0, 1.4), (-1.0, -1.4), (-1.3, 3.0), (-1.3, -3.0), (-2.6, 0.0),
+                (-3.2, 2.2), (-3.2, -2.2), (-3.8, 0.9), (-3.8, -0.9)]
+
+
 def _team_spots(n, kicking: bool):
     """team-frame spots for a kick-off (§5.3.2: own half, outside the centre circle; the kicker inside it)."""
+    if F.DIVISION == "A":
+        return (_SPOTS_A_KICK if kicking else _SPOTS_A_DEF)[:n]
     if kicking:
         spots = [(-4.2, 0.0), (-0.25, 0.0), (-1.2, 1.5), (-1.2, -1.5), (-2.8, 0.0), (-2.2, 2.4)]
     else:
         spots = [(-4.2, 0.0), (-0.9, 0.0), (-1.2, 1.5), (-1.2, -1.5), (-2.8, 0.0), (-2.2, -2.4)]
     return spots[:n]
+
+
+def _penalty_slots(bx):
+    """the spots of the robots that wait 1 m behind the ball (§5.3.5): one row 1.25 m behind it (Division B: the
+    eight spots of soccer_ssl-1), two rows across the field in Division A."""
+    if F.DIVISION != "A":
+        return [(bx - 1.25, y) for y in (-2.6, -1.95, -1.3, -0.65, 0.65, 1.3, 1.95, 2.6)]
+    ys = [round(-4.0 + 0.8 * i, 3) for i in range(11)]  # -4.0 .. 4.0
+    ys = [y for y in ys if abs(y) > 0.3]
+    return [(bx - 1.25, y) for y in ys] + [(bx - 1.75, y + 0.4) for y in ys if abs(y + 0.4) <= 4.2]
 
 
 def kickoff_formation(n, seed, half=1, kicking="blue"):
@@ -91,7 +123,7 @@ def penalty_formation(n, half, kicking, ball):
     s = attack_sign(kicking, half)
     bx = ball[0] * s  # the ball in the kicking team's frame
     out = {}
-    slots = [(bx - 1.25, y) for y in (-2.6, -1.95, -1.3, -0.65, 0.65, 1.3, 1.95, 2.6)]
+    slots = _penalty_slots(bx)
     k = 0
     for team in TEAMS:
         for num in range(n):
@@ -100,7 +132,7 @@ def penalty_formation(n, half, kicking, ball):
             elif team != kicking and num == KEEPER:
                 x, y, yaw = F.HALF_L - 0.05, 0.0, math.pi
             elif team == kicking and num == KEEPER:
-                x, y, yaw = -4.2, 0.0, 0.0
+                x, y, yaw = -(F.HALF_L - 0.3), 0.0, 0.0
             else:
                 x, y = slots[k % len(slots)]
                 yaw = 0.0 if team == kicking else math.pi
@@ -123,7 +155,8 @@ def shootout_formation(n, kicking, kicker_number, half=2):
 
 
 def park_pose(team, number):
-    x = (-4.6 + 0.3 * number) if team == "blue" else (4.6 - 0.3 * number)
+    x0 = F.HALF_L + 0.1
+    x = (-x0 + 0.3 * number) if team == "blue" else (x0 - 0.3 * number)
     return (x, PARK_Y, math.pi / 2)
 
 
@@ -194,7 +227,7 @@ class World:
         self,
         seed: int = 0,
         level=None,
-        n_per_team: int = 5,
+        n_per_team: int | None = None,
         body=None,
         first_kickoff: str = "blue",
         half_s: float = 300.0,
@@ -203,10 +236,13 @@ class World:
         vision_delay_steps: int = VISION_DELAY_STEPS,
         vision_period: int = 1,
         onboard: bool = False,
+        ssl_vision: bool = False,
     ):
         import mujoco
 
-        self.seed, self.level, self.n = int(seed), level, int(n_per_team)
+        self.seed, self.level = int(seed), level
+        self.n = int(n_per_team if n_per_team is not None else N_DEFAULT)
+        self.division = F.DIVISION
         cfg = SimpleNamespace(sport=SPORT, seed=self.seed)
         self.cfg = cfg
         poses = kickoff_formation(self.n, self.seed, half=1, kicking=first_kickoff)
@@ -236,6 +272,10 @@ class World:
                 kw = {}
             self.rigs[rid] = self.body.rig(m, d, h, None, **kw)
         self.rig_list = [self.rigs[rid] for rid in self.ids]
+        # move's max_speed and avoid (skill_api.py, soccer_ssl-5): each rig's own base limits (a move lowers the speed
+        # for itself) and the detour state of the moves with obstacles
+        self.full_lim = {rid: getattr(self.rigs[rid], "base_lim", None) for rid in self.ids}
+        self.avoid: dict = {}
         self.substep_rigs = [r for r in self.rig_list if hasattr(r, "substep")]
         # line A's fast path (bodies/ssl_robot/body.py Group, what SSL.step_world uses): one plan per control step,
         # one vectorised PD per physics step; the world keeps its own physics loop to see every sub-step's contacts
@@ -256,7 +296,12 @@ class World:
         self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
         self.referee = Referee(
-            self.n, first_kickoff=first_kickoff, seed=self.seed, half_s=half_s, rng=RNG.stream(cfg, "coin")
+            self.n,
+            first_kickoff=first_kickoff,
+            seed=self.seed,
+            half_s=half_s,
+            rng=RNG.stream(cfg, "coin"),
+            placement_rng=RNG.stream(cfg, "placement"),
         )
         self.queue: list = []
         self.events: list = []
@@ -271,6 +316,14 @@ class World:
         # the onboard perception mode (formats *_onboard): each robot's wheel odometry and gyro (sim/odometry.py) and
         # the poses the robot handlers told it (start of each half, every move by the referee); none otherwise
         self.onboard = bool(onboard)
+        # SSL-Vision's detection frames for the players (the main perception of Division A, sim/vision.py); the noise
+        # comes from its own stream: the physics never depends on it
+        self.ssl_vision = None
+        if ssl_vision:
+            from .vision import Vision
+
+            self.ssl_vision = Vision(RNG.stream(cfg, "vision"))
+            self.ssl_vision.capture(self)
         self.odo, self.odo_vb, self.told = {}, {}, {}
         # teams whose move targets are true team-frame poses even in the onboard mode: a scripted team reads the
         # truth (World.truth_view) and has no odometry frame of its own (set by the plugin / the screening harness)
@@ -287,6 +340,7 @@ class World:
     # ------------------------------------------------------------------------------------------------ robots
     def _reset_robot(self, rid, pose):
         rig = self.rigs[rid]
+        self.avoid.pop(rid, None)  # a robot moved by the handler or the referee forgets its detour
         self.base[rid].set_pose(self.data, pose)
         if getattr(self, "onboard", False) and rid in self.odo:  # the robot handler tells the robot where it stands
             o = self.odo[rid]
@@ -363,7 +417,7 @@ class World:
             return dict(status="refused", reason="no_such_robot")
         if not self.on_field[rid]:
             return dict(status="refused", reason="robot_off_field")
-        if skill not in SKILLS:
+        if skill not in SKILLS + FIRMWARE:
             return dict(status="refused", reason="unknown_skill")
         args = dict(args or {})
         for k, v in args.items():
@@ -417,11 +471,104 @@ class World:
         self.events.append(res)
         return res
 
+    # ------------------------------------------------------------------------------------------------ move's speed, detours
+    def _set_speed(self, rid, v):
+        """A move's cruise speed limit (skill_api.py max_speed): the rig's base limits with the speed lowered to v;
+        acceleration, braking and jerk stay the robot's. v None or at least the robot's speed: the robot's own limits
+        (a command without max_speed, e.g. one recorded before soccer_ssl-5 or a direct World call). Returns the speed
+        in force."""
+        rig, full = self.rigs[rid], self.full_lim.get(rid)
+        if full is None or not hasattr(rig, "pb"):  # a body without the library's setpoint generator: its own limits
+            return None
+        top = float(np.max(full.speed))
+        if v is None or float(v) >= top - 1e-9:
+            lim = full
+        else:
+            sp = np.minimum(full.speed, float(v)) if isinstance(full.speed, np.ndarray) else float(v)
+            lim = dataclasses.replace(full, speed=sp)
+        rig.base_lim = lim
+        rig.pb.lim = lim
+        return float(np.max(lim.speed))
+
+    AVOID_LOOK = 0.6  # m: a detour aims this far beyond the tangent point (the setpoint generator brakes towards a
+    # pose target, so a robot slows while it goes round: measured about 2.3 m/s past a circle at the default speed)
+    AVOID_EXTRA = 0.01  # m: the tangent is taken at r + this, so the robot's centre passes outside r
+
+    def _detour(self, A, p):
+        """the detour point of a move with obstacles from the robot's position p (world frame), or None when the
+        straight line to the target crosses none of the circles (skill_api.py: the first circle on the way, its
+        tangent on the shorter side, kept for that circle until the move ends)."""
+        gx, gy = A["goal"][0], A["goal"][1]
+        px, py = float(p[0]), float(p[1])
+        dx, dy = gx - px, gy - py
+        D = math.hypot(dx, dy)
+        if D < 1e-6:
+            return None
+        best = None
+        for i, (cx, cy, r) in enumerate(A["circles"]):
+            if r <= 0.0 or math.hypot(gx - cx, gy - cy) < r:  # a target inside the circle: the circle is ignored
+                continue
+            dc = math.hypot(cx - px, cy - py)
+            if dc <= r:  # the robot inside the circle: it leaves on its straight line
+                continue
+            u = ((cx - px) * dx + (cy - py) * dy) / D  # along the line
+            uu = min(max(u, 0.0), D)
+            if math.hypot(px + dx / D * uu - cx, py + dy / D * uu - cy) >= r:
+                continue
+            if best is None or u < best[0]:
+                best = (u, i, cx, cy, r, dc)
+        if best is None:
+            return None
+        _, i, cx, cy, r, dc = best
+        R = min(r + self.AVOID_EXTRA, dc * (1.0 - 1e-9))
+        alpha = math.asin(R / dc)
+        base = math.atan2(cy - py, cx - px)
+        lt = math.sqrt(max(0.0, dc * dc - R * R))
+        side = A["side"].get(i)
+        if side is None:  # the shorter way round: robot -> tangent point -> target
+            lengths = []
+            for sd in (1.0, -1.0):
+                a = base + sd * alpha
+                tx, ty = px + lt * math.cos(a), py + lt * math.sin(a)
+                lengths.append(lt + math.hypot(gx - tx, gy - ty))
+            side = 1.0 if lengths[0] <= lengths[1] else -1.0
+            A["side"][i] = side
+        a = base + side * alpha
+        L = lt + self.AVOID_LOOK
+        lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
+        return (float(np.clip(px + L * math.cos(a), -lx, lx)), float(np.clip(py + L * math.sin(a), -ly, ly)))
+
+    def _avoid_step(self, rid):
+        """once per control step for a move with obstacles: head for the detour point while the straight line is
+        blocked, then the move itself (its t and v_end) once the way is clear."""
+        A = self.avoid[rid]
+        if not self.on_field[rid]:
+            self.avoid.pop(rid, None)
+            return
+        rig = self.rigs[rid]
+        wp = self._detour(A, self.robot_pose(rid)[0])
+        if wp is None:
+            if A["detour"] is not None:
+                A["detour"] = None
+                rig.set_base_target(*A["goal"], t=A["t"], v_end=A["v_end"])
+            return
+        last = A["detour"]
+        if last is None or math.hypot(wp[0] - last[0], wp[1] - last[1]) > 0.02:
+            A["detour"] = wp
+            rig.set_base_target(wp[0], wp[1], A["goal"][2])
+
     def _execute(self, rid, skill, a):
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
+        if skill != "move":
+            self.avoid.pop(rid, None)
+            if skill in FIRMWARE:  # the low level's base commands run at the robot's own limits
+                self._set_speed(rid, None)
         if skill == "move":
+            cap = self._set_speed(rid, a.get("max_speed"))
+            if cap is not None and a.get("max_speed") is not None:
+                res["max_speed"] = round(cap, 4)
             x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
             rot = 0.0
             odom_frame = self.onboard and rid[0] not in self.truth_frame_teams
@@ -435,6 +582,19 @@ class World:
             if rot:
                 vex, vey = math.cos(rot) * vex - math.sin(rot) * vey, math.sin(rot) * vex + math.cos(rot) * vey
             r = rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
+            self.avoid.pop(rid, None)
+            if a.get("avoid"):  # obstacles named by the player (team frame -> world, as the target)
+                circles = []
+                for ox, oy, orad in a["avoid"]:
+                    wx, wy, _ = to_world(s, float(ox), float(oy), 0.0)
+                    if odom_frame:
+                        wx, wy, _ = self.odom_to_world(rid, wx, wy, 0.0)
+                    circles.append((wx, wy, float(orad)))
+                A = dict(goal=(cx, cy, wrap(yaw)), t=a.get("t"), v_end=(vex, vey), circles=circles, side={},
+                         detour=None)
+                self.avoid[rid] = A
+                self._avoid_step(rid)
+                res["avoiding"] = A["detour"] is not None
             res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
@@ -447,6 +607,12 @@ class World:
             else:
                 tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
                 res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
+        elif skill == "vel":  # the robot's own frame: no team / world frame change, no odometry frame
+            r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
+            res["status"], res["until"] = r["status"], r["until"]
+        elif skill == "wheels":
+            r = rig.set_wheel_speeds([float(x) for x in a["rad_s"]], a.get("hold_s"))
+            res.update({k: r[k] for k in ("status", "until", "vel_body", "slip_rad_s")})
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -474,6 +640,8 @@ class World:
             if self.on_field[rid]:
                 self._execute(rid, skill, a)
         self.queue = []
+        for rid in list(self.avoid):  # the moves with obstacles: detour or straight, from where the robot is now
+            self._avoid_step(rid)
         d.xfrc_applied[self.ball.body] = 0.0  # (the stub's dribbler; line A uses qfrc_applied: untouched)
         if self.group is not None:
             self.group.step(d)
@@ -556,6 +724,8 @@ class World:
             self._ev_seen = len(ev)
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
+        if self.ssl_vision is not None:
+            self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
 
@@ -696,6 +866,12 @@ class World:
         if "kicker_armed" in st:
             out["kicker_armed"] = st["kicker_armed"]
         tg = st.get("target")
+        A = self.avoid.get(rid)
+        if A is not None:  # a move with obstacles: its own target (the detour point is the controller's)
+            out["avoiding"] = A["detour"] is not None
+            if tg:
+                g = A["goal"]
+                tg = dict(tg, x=g[0], y=g[1], yaw=g[2], t=A["t"], v_end=A["v_end"])
         if tg and not self.onboard:  # onboard: the world target would tell the odometry error
             tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
             ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)
@@ -708,6 +884,10 @@ class World:
             )
         if st.get("eta") is not None:
             out["eta"] = st["eta"]
+        if st.get("base_cmd") is not None:  # the velocity command in force (the low level)
+            bc = st["base_cmd"]
+            out["base_cmd"] = dict(vel_body=[round(float(x), 4) for x in bc["vel_body"]], until=bc["until"],
+                                   lapsed=bc["lapsed"])
         return out
 
     def own_event(self, e: dict, team: str):
@@ -785,6 +965,9 @@ class World:
                 "them": sum(1 for r in self.ids if r[0] != team and self.on_field[r]),
             },
             placement=[round(px, 4), round(py, 4)],
+            placement_time_left=st["placement_time_left"],  # BALL_PLACEMENT (Division A): seconds left to place
+            placement_failures={"us": st["placement_failures"][team], "them": st["placement_failures"][other(team)]},
+            robot_placement=st["robot_placement"],  # Division A: the robots place the ball (B: the referee)
             keeper=st["keeper"],
             attack_sign=s,
             winner=who.get(st["winner"]),

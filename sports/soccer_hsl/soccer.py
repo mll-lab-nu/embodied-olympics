@@ -1,5 +1,5 @@
 """Robot soccer world: N v N Booster T1 lower bodies (N = SOCCER_TEAM_SIZE: 2 or 5), one ball, a referee (RoboCup HSL
-rules with the deviations of the README), and the scripted coach used by the single-player opponent team.
+rules with the deviations of the README); the scripted coach (the single-player opponent team) is coach.py.
 
 Everything that changes the world happens in World.advance() (one 20 ms control step = 10 physics steps of 2 ms) and
 in World.command() (a robot's new command, applied at a control-step boundary). The referee's decisions (fouls, falls,
@@ -67,7 +67,7 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-1"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-5"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
@@ -80,6 +80,15 @@ HALF_S = float(os.environ.get("SOCCER_HALF_S", "600"))   # HSL Law 7.2: two halv
 MERCY_DIFF = 10                             # HSL Law 7 mercy rule
 KICKOFF_FREE_S = 10.0                       # HSL Law 8.1: the ball is in play after 10 s at the latest
 BALL_STOP_EXT_S = 3.0                       # HSL Law 7 ball stop rule: a period runs on at most 3 s while the ball moves
+# HSL Law 7.6 Allowance for time lost ("wasting time", "any other cause"; the head referee's, "always expressed in whole
+# minutes", added "immediately after an incident" in exceptional circumstances): ours is automatic for global game stuck
+# (world soccer-rc-5, D4): each call adds the time nobody played the ball (GLOBAL_STUCK_S) and the dropped ball's ready
+# and set (READY_S + SET_S; the clock runs, Law 7.5) to the period's time lost (either kind: nobody within
+# GLOBAL_STUCK_NEAR_M, or the ball still for STILL_STUCK_S whoever is near); the period lasts HALF_S plus that total
+# rounded up to whole minutes, from the call on, at most ALLOWANCE_MAX_S a period (the match stays finite: sport.toml
+# [termination]). Without it a leading team gained the clock by keeping every robot off a still ball
+# (ADHOC-20261023T202822-eeb89a: 3 calls, about 3 x 77 s of the second half, E31)
+ALLOWANCE_ROUND_S, ALLOWANCE_MAX_S = 60.0, 300.0
 FALL_Z = 0.40                               # imu height below which a robot has fallen
 GETUP_S = 3.0                               # a fallen robot is stood up where it lies after 3 s
 PENALTY_S, PENALTY_INC_S = 45.0, 10.0       # HSL Law 12.2 standard removal penalty: 45 s + 10 s per counted team offense
@@ -91,10 +100,43 @@ REENTRY_GRACE_S = 20.0                      # a robot back from a removal penalt
 PK_TIME_S = 60.0                            # HSL Law 14.1 penalty kick time limit
 HOLD_R, HOLD_S = 0.16, 5.0                  # ball holding: ball centre within 0.16 m of a standing robot's trunk, 5 s
 HOLD_KEEPER_S = 10.0                        # HSL Law 12: the goalkeeper in its own penalty area may hold 10 s
+FOOT_TOL_M = 0.15                           # a robot's feet reach about 0.15 m beyond its trunk (D5: the referee's allowance;
+                                            # the goalkeeper's 10 s apply with a foot in its penalty area, world soccer-rc-4)
 PUSH_WINDOW_S, PUSH_MIN_V, PUSH_LONG_S = 0.5, 0.15, 5.0
 PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s; pushing an opponent 0.6 m back is pushing
-LOCAL_STUCK_S, LOCAL_STUCK_M, GLOBAL_STUCK_S, STUCK_NEAR_M = 10.0, 0.3, 30.0, 1.0   # HSL Law 8.3 (soccer-rc-1; 15 s
-                                            # in soccer-2v2-4..11 for the 5 s swing kick; the in-walk kick takes 0.8 s)
+# HSL Law 8.3 game stuck with the GameController autoreferee's numbers (world soccer-rc-3; game_controller_autoreferee
+# check_game_stuck): local = the ball moved at most 0.1 m in 10 s while a robot is within 0.5 m of it, measured from
+# the robot's edge (its trunk centre within ROBOT_R + 0.5 m): the nearest is removed (not counted); global = no robot
+# within 1 m of the ball (from its edge) for 30 s: dropped ball. Up to soccer-rc-2: 0.3 m, 1.0 m from the trunk centre
+# (15 s in soccer-2v2-4..11 for the 5 s swing kick)
+LOCAL_STUCK_S, LOCAL_STUCK_M, GLOBAL_STUCK_S = 10.0, 0.1, 30.0
+LOCAL_STUCK_NEAR_M, GLOBAL_STUCK_NEAR_M = 0.5, 1.0          # from the robot's edge (the autoreferee's distances)
+# world soccer-rc-4 (D5, E32): local game stuck's 10 s are 10 s of a still ball WITH a robot in proximity (Law 8.3.1:
+# "the ball has not moved significantly for 10 s while robots are in proximity to the ball"); with nobody within
+# LOCAL_STUCK_NEAR_M for more than LOCAL_STUCK_GAP_S the count starts again. The autoreferee times the ball's stillness
+# alone: a ball left still for 10 s removed any robot the moment it came within 0.5 m, and the next one 10 s later
+# (ADHOC-20261024T024609-b75bfe: all three of a team at once, an empty-net goal; a Persistent run: 12 removals of both
+# teams in turn at one ball over 290 s)
+LOCAL_STUCK_GAP_S = 1.0
+# ... and a ball that has not moved LOCAL_STUCK_M in STILL_STUCK_S of play is a global game stuck (dropped ball) whoever is
+# near it (our reading of Law 8.3 "play has stalled and intervention is required"; HL 2025 Law 8, virtual competition:
+# a dropped ball when "the ball has moved less than 5 centimeters in the last 2 minutes of play"): without it robots
+# waiting 0.5-1 m from a ball that nobody plays stop both the local and the global count (a stall of 357 s in the
+# screening) and the carousel at one ball is at most two removals long
+STILL_STUCK_S = GLOBAL_STUCK_S
+ROBOT_R = 0.20                              # the autoreferee's PlayerPose radius: a robot's approximate radius at ground
+                                            # level standing upright (ESTIMATE for the T1: the circle round its standing
+                                            # footprint, feet 0.22 m long, outer edges about 0.32 m apart)
+# Clear Ball (HSL Law 12.5 ball holding: a ball stuck between a robot's legs is not ball holding, the referee calls
+# "Clear Ball"; the autoreferee's clear_ball): the ball touching a robot (contacts within 0.2 s) with its centre within
+# ROBOT_R of the robot's trunk for 1 s is placed 0.1 m in front of the robot's edge (ROBOT_R + BALL_R + 0.1 m ahead of
+# the trunk along its heading, kept on the field), no penalty
+CLEAR_BALL_S, CLEAR_BALL_M, TOUCH_DEBOUNCE_S = 1.0, 0.1, 0.2
+# Untangling (HSL Law 12.8): two opponents locked together (in contact with each other, or both touching the ball wedged
+# between them) for 3 s with neither trunk nor the ball moving more than 0.1 m are separated: each moved straight away
+# from the ball to at least 0.5 m from it (from its edge; and 2 ROBOT_R + 0.2 m from each other), heading unchanged, no
+# penalty (Law 12.8 leaves "entangled" to the referee; this is our reading, D5)
+UNTANGLE_S, UNTANGLE_MOVE_M, UNTANGLE_BALL_M = 3.0, 0.1, 0.5
 PEN_AREA_X, PEN_AREA_Y = HALF_L - PEN_AREA[0], PEN_AREA[1] / 2   # the penalty area (team frame: x < -PEN_AREA_X,
                                             # |y| < PEN_AREA_Y; the goal included)
 GOAL_AREA_X, GOAL_AREA_Y = HALF_L - GOAL_AREA[0], GOAL_AREA[1] / 2
@@ -390,8 +432,12 @@ class World:
                 self._geom_robot[g] = r.name
         self.scripted = dict(scripted or {})
         # {team: level} or {team: (level, style)} (style: the 5 v 5 team plan of the feasibility study)
-        self.coaches = {t: (Coach(t, *lv) if isinstance(lv, (tuple, list)) else make_coach(t, lv))
-                        for t, lv in self.scripted.items()}
+        if self.scripted:                               # the scripted team: coach.py (private_official), imported
+            import coach as _coach                      # only here, so the world builds without it (practice)
+            self.coaches = {t: (_coach.Coach(t, *lv) if isinstance(lv, (tuple, list)) else _coach.make_coach(t, lv))
+                            for t, lv in self.scripted.items()}
+        else:
+            self.coaches = {}
         for t, c in self.coaches.items():               # a joint-level opponent: its team under joint control
             if getattr(c, "joint", False):
                 self.joint = tuple(r for r in ROBOTS if r in self.joint or r[0] == t)
@@ -557,8 +603,13 @@ class World:
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
         self.stuck_anchor = None
-        self.stuck_k = 0
+        self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
+        self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
+        self.still_anchor, self.still_k = None, 0        # the ball still in play, whoever is near (STILL_STUCK_S)
         self.global_k = 0
+        self.lost_s, self.added_s = 0.0, 0.0             # the period's time lost to global game stuck, the added time
+        self.clear_k = {r: None for r in ROBOTS}         # step since the ball is stuck between a robot's legs
+        self.tangle = {}                                 # (A robot, B robot) -> locked together since (Law 12.8)
         self.extension_k = 0
         self.stats = {r: dict(goals=0, own_goals=0, shootout_goals=0, touches=0, passes_completed=0, kicks=0, kick_falls=0, kicks_cancelled=0, kicks_timed=0, kicks_retimed=0, kicks_late=0, falls=0, pushed_over=0,
                               penalties=0, offenses=[], distance_m=0.0) for r in ROBOTS}
@@ -632,6 +683,8 @@ class World:
         mark): the delayed reset. A dropped ball and a period's start: the ball on the centre mark now."""
         self.kickoff_index += 1
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
+        self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         for r in ROBOTS:
             if self.penalty[r] and not self.penalty[r].get("pso"):
                 continue                                       # a removal penalty is served off the pitch
@@ -805,6 +858,8 @@ class World:
         kind = rd["kind"]
         self.event("playing", kind=kind)
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
+        self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         if kind == "kickoff":
             self.state = "kickoff"
             self.ko = dict(team=self.kickoff_team, k0=k, in_play=False, touched_outside=False, touchers=[],
@@ -1263,7 +1318,17 @@ class World:
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
-            for name, cmd in c.decide(self).items():
+            got = c.decide(self)
+            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + D + L)
+            if link is None:
+                pairs = got.items()
+            else:
+                cmds = [(name, cmd) for name, cmd in got.items() if cmd is not None]
+                if cmds:
+                    f = getattr(c, "info_steps", None)
+                    link.submit(self.k, cmds, f(self.k) if f is not None else {"truth": self.k})
+                pairs = link.due(self.k)
+            for name, cmd in pairs:
                 if cmd is not None:
                     self._set_prog(name, cmd)
         for r in ROBOTS:                        # in-place penalties: the robot stands (HSL Law 12.1)
@@ -1472,8 +1537,8 @@ class World:
                 continue
             if np.hypot(*(bxy - self.rob[r].xy(d))) < 0.35 and self._covers_ball(r, bxy):
                 self.hold[r] += 1
-                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER
-                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)))) else HOLD_S
+                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER       # Law 12.5.7: "at least one
+                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)), FOOT_TOL_M)) else HOLD_S
                 if self.hold[r] * CONTROL_DT > lim:
                     self._penalize(r, "ball holding")
                     self.hold[r] = 0
@@ -1514,29 +1579,142 @@ class World:
         elif abs(bp[1]) > HALF_W + BALL_R or abs(bp[0]) > HALF_L + BALL_R:
             self._ball_out(bp)
             bxy = self.ball_xy()
-        # game stuck
-        near = [r for r in ROBOTS if not self.on_bench(r) and np.hypot(*(self.rob[r].xy(d) - bxy)) < STUCK_NEAR_M]
+        bxy = self._clear_ball(bxy)
+        bxy = self._untangle(bxy)
+        # game stuck (HSL Law 8.3; distances from the robots' edges, the autoreferee's check_game_stuck)
+        edge = {r: float(np.hypot(*(self.rob[r].xy(d) - bxy))) - ROBOT_R for r in ROBOTS if not self.on_bench(r)}
+        near = [r for r, e in edge.items() if e <= LOCAL_STUCK_NEAR_M]
         if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or \
                 (self.fk is not None and not self.fk["in_play"]):         # no game stuck before a free kick is taken
-            self.stuck_anchor, self.stuck_k = bxy, 0
-        else:
-            self.stuck_k += 1
+            self.stuck_anchor, self.stuck_k, self.stuck_away_k = bxy, 0, 0
+        else:                                             # 10 s of a still ball while robots are in proximity
+            self.stuck_away_k = 0 if near else self.stuck_away_k + 1
+            if self.stuck_away_k * CONTROL_DT > LOCAL_STUCK_GAP_S:
+                self.stuck_k = 0                          # nobody near it: the 10 s start again
+            elif near:
+                self.stuck_k += 1
         if BOARDS and self.state == "play" and self.stuck_k * CONTROL_DT > BOARD_STUCK_S and self._at_board(bxy):
             self._replace_ball(bxy)                       # instead of kick-ins, goal kicks and corners
             bxy = self.ball_xy()
             self.stuck_anchor, self.stuck_k = bxy, 0
         if self.stuck_k * CONTROL_DT > LOCAL_STUCK_S and near and self.state == "play":
-            nearest = min(near, key=lambda r: (np.hypot(*(self.rob[r].xy(d) - bxy)), r))
+            nearest = min(near, key=lambda r: (edge[r], r))
             self._penalize(nearest, "local game stuck", counts=False)
             self.stuck_anchor, self.stuck_k = bxy, 0
-        self.global_k = 0 if near else self.global_k + 1
+        self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
+            self._allow_time(self.global_k * CONTROL_DT + READY_S + SET_S)
             return self._stop("global_game_stuck", "dropped")
+        if self.still_anchor is None or np.hypot(*(bxy - self.still_anchor)) > LOCAL_STUCK_M or \
+                self.state != "play" or (self.fk is not None and not self.fk["in_play"]):
+            self.still_anchor, self.still_k = bxy, 0
+        else:
+            self.still_k += 1
+        if self.still_k * CONTROL_DT > STILL_STUCK_S:  # nobody plays a still ball (STILL_STUCK_S): dropped ball
+            self._allow_time(self.still_k * CONTROL_DT + READY_S + SET_S)     # Law 7.6 as for any global game stuck
+            return self._stop("global_game_stuck", "dropped", why="ball still")
         self._period_end()
 
+    def _clear_ball(self, bxy):
+        """Clear Ball (HSL Law 12.5; the autoreferee's clear_ball): a ball stuck between a robot's legs (touching it,
+        its centre within ROBOT_R of the trunk) for CLEAR_BALL_S is placed CLEAR_BALL_M in front of the robot's edge
+        along its heading (on the field); no penalty. At most one robot's per step (by name). Returns the ball's xy."""
+        d, k = self.d, self.k
+        deb = int(round(TOUCH_DEBOUNCE_S / CONTROL_DT))
+        play = self.state in ("play", "kickoff")
+        for r in ROBOTS:
+            xy = self.rob[r].xy(d)
+            if not play or self.on_bench(r) or k - self.ball_contact[r] > deb or np.hypot(*(bxy - xy)) >= ROBOT_R:
+                self.clear_k[r] = None
+                continue
+            if self.clear_k[r] is None:
+                self.clear_k[r] = k
+            if (k - self.clear_k[r]) * CONTROL_DT >= CLEAR_BALL_S - 1e-9:
+                self.clear_k[r] = None
+                yaw = self.rob[r].yaw(d)
+                dist = ROBOT_R + BALL_R + CLEAR_BALL_M
+                x = float(np.clip(xy[0] + dist * math.cos(yaw), -(HALF_L - BALL_R), HALF_L - BALL_R))
+                y = float(np.clip(xy[1] + dist * math.sin(yaw), -(HALF_W - BALL_R), HALF_W - BALL_R))
+                self.place_ball(x, y)
+                mujoco.mj_forward(self.m, d)
+                self.event("clear_ball", robot=r)
+                return self.ball_xy()
+        return bxy
+
+    def _untangle(self, bxy):
+        """Untangling (HSL Law 12.8): two opponents locked together (in contact with each other within PUSH_GAP_S, or
+        both touching the ball within TOUCH_DEBOUNCE_S) for UNTANGLE_S while neither trunk nor the ball moves more
+        than UNTANGLE_MOVE_M are separated without a penalty: each straight away from the ball until its edge is
+        UNTANGLE_BALL_M from it (the two at least 2 ROBOT_R + 0.2 m apart; clear of the other robots), heading kept.
+        Returns the ball's xy."""
+        d, k = self.d, self.k
+        deb, gap = int(round(TOUCH_DEBOUNCE_S / CONTROL_DT)), int(round(PUSH_GAP_S / CONTROL_DT))
+        if self.state not in ("play", "kickoff"):
+            self.tangle = {}
+            return bxy
+        for a in TEAM_ROBOTS["A"]:
+            for b in TEAM_ROBOTS["B"]:
+                key = (a, b)
+                if any(self.on_bench(r) or self.fallen[r] is not None for r in key):
+                    self.tangle.pop(key, None)
+                    continue
+                c = self.contact_opp.get(key)
+                touching = c is not None and k - c["k"] <= gap
+                wedged = k - self.ball_contact[a] <= deb and k - self.ball_contact[b] <= deb
+                if not (touching or wedged):
+                    self.tangle.pop(key, None)
+                    continue
+                xa, xb = self.rob[a].xy(d), self.rob[b].xy(d)
+                t = self.tangle.get(key)
+                if t is None or max(np.hypot(*(xa - t["pa"])), np.hypot(*(xb - t["pb"])),
+                                    np.hypot(*(bxy - t["ball"]))) > UNTANGLE_MOVE_M:
+                    self.tangle[key] = dict(k0=k, pa=xa, pb=xb, ball=bxy.copy())
+                    continue
+                if (k - t["k0"]) * CONTROL_DT < UNTANGLE_S - 1e-9:
+                    continue
+                self._separate(a, b, bxy)
+                return self.ball_xy()
+        return bxy
+
+    def _separate(self, a, b, bxy):
+        d = self.d
+        far = ROBOT_R + UNTANGLE_BALL_M
+        pos = {}
+        for r, o in ((a, b), (b, a)):
+            xy = self.rob[r].xy(d)
+            u = xy - bxy
+            n = float(np.hypot(*u))
+            if n < 1e-3:                                 # on the ball: away from the other robot
+                u = xy - self.rob[o].xy(d)
+                n = max(float(np.hypot(*u)), 1e-6)
+            pos[r] = bxy + max(n, far) * u / n
+        sep = 2 * ROBOT_R + 0.2
+        v = pos[b] - pos[a]
+        n = float(np.hypot(*v))
+        if n < sep:                                      # both on one side of the ball: apart, symmetrically
+            v = v / n if n > 1e-6 else np.array([-(pos[a] - bxy)[1], (pos[a] - bxy)[0]]) / far
+            pos[a], pos[b] = pos[a] - 0.5 * (sep - n) * v, pos[b] + 0.5 * (sep - n) * v
+        for r in (a, b):
+            p = self.free_spot(r, pos[r][0], pos[r][1], ignore=(a, b), r_ball=far)
+            self.place(r, float(p[0]), float(p[1]), self.rob[r].yaw(d))
+        self.contact_opp.pop((a, b), None)
+        self.tangle.pop((a, b), None)
+        mujoco.mj_forward(self.m, d)
+        self.event("untangled", robots=[a, b])
+
+    def _allow_time(self, lost_s):
+        """HSL Law 7.6 Allowance for time lost (ALLOWANCE_ROUND_S): the period runs on by its time lost rounded up to
+        whole minutes, at most ALLOWANCE_MAX_S; told at once (event time_added, referee added_s)."""
+        self.lost_s += float(lost_s)
+        added = min(ALLOWANCE_MAX_S, ALLOWANCE_ROUND_S * math.ceil(round(self.lost_s / ALLOWANCE_ROUND_S, 6)))
+        if added != self.added_s:
+            self.added_s = added
+            self.event("time_added", added_s=added, lost_s=round(self.lost_s, 2), why="global game stuck")
+
     def _period_end(self):
-        """The period's end (ball stop rule: up to BALL_STOP_EXT_S while the ball rolls in play)."""
-        if self.clock() < HALF_S:
+        """The period's end: HALF_S plus the added time (Law 7.6, _allow_time); ball stop rule: up to BALL_STOP_EXT_S
+        while the ball rolls in play."""
+        if self.clock() < HALF_S + self.added_s:
             return
         if self.state not in ("ready", "set") and float(np.hypot(*self.ball_v())) > 0.2 and \
                 self.extension_k * CONTROL_DT < BALL_STOP_EXT_S:
@@ -1547,6 +1725,7 @@ class World:
             self.penalty[r] = None                          # removal and in-place penalties end with the half
             self.inplace[r] = None                          # (HSL Law 12.1, 12.2)
         self.pk = self.fk = self.ko = None
+        self.lost_s, self.added_s = 0.0, 0.0                # the allowance is per period (Law 7.6)
         if self.period == 1:
             self.kickoff_team = OTHER[self.first_kickoff]
             self._stop("half_time", "half")
@@ -1598,11 +1777,12 @@ class World:
 
     def _fk_violator(self, r, team, kind, spot, margin):
         """An opponent of the free kick's team inside its avoidance region (the centre circle radius around the ball;
-        at a goal kick also the kicking team's penalty area); its goalkeeper on its own goal line between the posts is
-        exempt."""
+        at a goal kick also the kicking team's penalty area); a robot on its own goal line between the posts is exempt,
+        any of them (HSL Law 13.3.2 "unless they are on their own goal line between the goalposts"; world soccer-rc-4:
+        up to soccer-rc-3 only the goalkeeper)."""
         xy = self.rob[r].xy(self.d)
         p = to_team(r[0], xy)
-        if GOALKEEPER and int(r[1:]) == GOALKEEPER and p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
+        if p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
             return False
         if np.hypot(*(xy - np.asarray(spot))) < CENTER_R - margin:
             return True
@@ -1617,6 +1797,7 @@ class World:
         self.last_touch = None
         self.pk = None
         self.stuck_anchor, self.stuck_k, self.global_k = np.asarray(spot, float), 0, 0
+        self.still_anchor = None
         self.fk = dict(team=team, kind=kind, k0=self.k, spot=np.asarray(spot, float), in_play=False, kicker=None,
                        other=False, indirect=kind == "kick_in")
         self.restarts[team][kind] += 1
@@ -1949,7 +2130,7 @@ class World:
         """What the game controller tells a team (its own frame)."""
         o = OTHER[team]
         out = dict(score=dict(us=self.score[team], them=self.score[o]), period=self.period,
-                   clock_s=round(self.clock(), 2), half_s=HALF_S, state=self.state,
+                   clock_s=round(self.clock(), 2), half_s=HALF_S, added_s=self.added_s, state=self.state,
                    kickoff=None if not self.ko else dict(ours=self.ko["team"] == team, ball_in_play=self.ko["in_play"]),
                    free_kick=None if not self.fk else dict(ours=self.fk["team"] == team, kind=self.fk["kind"],
                                                            ball_in_play=self.fk["in_play"]),
@@ -2065,959 +2246,7 @@ class World:
         return out
 
 
-# ---------------------------------------------------------------------------------------------- scripted coach
-COACH_LEVELS = {                            # pos_tol / yaw_tol: how close to the swing kick's spot it kicks
-    1: dict(delay_s=0.6, vmax=0.45, vlat=0.25, wmax=0.6, pos_tol=0.10, yaw_tol=0.15, every=5, shoot_m=6.0, feet="both"),
-    2: dict(delay_s=0.3, vmax=0.65, vlat=0.35, wmax=0.8, pos_tol=0.07, yaw_tol=0.10, every=3, shoot_m=7.0, feet="both"),
-    "ref": dict(delay_s=0.0, vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, every=1, shoot_m=7.5,
-                feet="both"),
-}
-# level 3 (soccer-2v2-6): the strongest scripted team found in the screening: every robot goes for the ball (the
-# "chase" plan) at the reference's speed and precision, no delay (docs/screening/soccer.md)
-COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
-# soccer-2v2-9 (screening on the soccer-2v2-8 physics, 2026-10-12): the 2 v 2 levels kick with the in-walk kick (style
-# step), the platform's fastest kick; with the swing kick only, every level lost to the in-walk kick's teams by 6-9 goals
-# a match. "reference": the strongest play found, every robot goes for the ball at the reference's speed with the
-# in-walk kick (the tools/check stage-5 truth reference); a coordinated plan (one strikes, one covers or presses behind)
-# lost to it head to head 4-7 / 40 (docs/screening/soccer.md)
-for _k in (1, 2, 3):                        # soccer-rc-1: every team size (soccer-2v2-9: 2 v 2)
-    COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], step=True)
-COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
-# level 4 (L-RL, not official; RCB_LEVEL=4): the RL-trained opponent of rl_opponent.py (a fixed-weight policy that
-# chooses skills per robot); levels 1-3 unchanged
-# level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with
-# PPO on the joint level's GPU world, under a team plan): its team is under joint control like the agent's
-RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
-for _k, (_kind, _ver) in RL_LEVELS.items():
-    COACH_LEVELS[_k] = dict(COACH_LEVELS["reference"], rl=_ver, rl_kind=_kind)
-
-
-def make_coach(team, level):
-    """The scripted team of a level: soccer.Coach, or an RL opponent (rl_opponent.RLCoach, rl_joint.JointTeam)."""
-    if level in RL_LEVELS:
-        kind, ver = RL_LEVELS[level]
-        if kind == "joint":
-            import rl_joint
-            return rl_joint.JointTeam(team, version=ver)
-        import rl_opponent
-        return rl_opponent.RLCoach(team, version=ver)
-    return Coach(team, level)
-COACH_STYLES = ("positional", "chase", "defensive")   # 5 v 5 team plans (the single-player opponent: positional)
-STAND_X = HALF_L - 0.3 if BOARDS else PLAY_X - 0.6  # where the scripted players may walk (the border strip too)
-STAND_Y = HALF_W - 0.3 if BOARDS else PLAY_Y - 0.6
-
-
-def ready_spots(w, team):
-    """{robot: (xy, face)} (team frame): where the scripted team (and the truth reference) walks in the ready state
-    (HSL Law 7.1): the kick-off / dropped-ball formations of World.KICKOFF_SPOTS; at a penalty kick the striker
-    0.75 m behind the mark inside the penalty area, the others outside the area and the avoidance radius, behind the
-    mark, the defending keeper on its goal line."""
-    rd = w.ready
-    mine = TEAM_ROBOTS[team]
-    if rd["kind"] != "penalty_kick":
-        ours = rd["kind"] == "kickoff" and w.kickoff_team == team
-        spots = World.KICKOFF_SPOTS[N][0 if ours else 1]
-        return {r: (np.array(spots[j], float), 0.0) for j, r in enumerate(mine)}
-    mark = HALF_L - PEN_MARK
-    gk = mine[GOALKEEPER - 1] if GOALKEEPER else None
-    out = {}
-    if rd["team"] == team:
-        field = [r for r in mine if r != gk]
-        tr = w.truth(team)
-        st = min(field, key=lambda r: (float(np.hypot(*(tr["robots"][r]["xy"] - np.array([mark, 0.0])))), r))
-        out[st] = (np.array([mark - 0.75, 0.16]), 0.0)
-        rest = [(mark - 2.2, 1.8), (mark - 2.2, -1.8), (mark - 3.2, 0.0), (mark - 3.2, 2.5)]
-        for j, r in enumerate([r for r in field if r != st]):
-            out[r] = (np.array(rest[j], float), 0.0)
-        if gk:
-            out[gk] = (np.array([-HALF_L + 0.45, 0.0]), 0.0)
-        return out
-    kp = rd.get("keeper")
-    rest = [(-mark + 1.6, 1.8), (-mark + 1.6, -1.8), (-mark + 2.6, 0.0), (-mark + 2.6, 2.5)]
-    others = [r for r in mine if r != kp]
-    for j, r in enumerate(others):
-        out[r] = (np.array(rest[j], float), 0.0)
-    if kp in mine:
-        out[kp] = (np.array([-HALF_L + 0.15, 0.0]), 0.0)
-    return out
-
-
-def shoot_m(lv):
-    """the scripted players shoot from at most this far: the level's range, within the reach of its kick (soccer-2v2-8)"""
-    return min(lv["shoot_m"], shot_range("step" if lv.get("step") else "swing"))
-
-
-def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
-    """The scripted player's command for robot `me` (team frame values). role: striker | support | keeper | wing_L |
-    wing_R | anchor_<i> | pso_striker | pso_keeper | idle. Returns a command dict or None (keep the current one)."""
-    st = robots[me]
-    if st["bench"] or st["fallen"]:
-        return None
-    if st["kicking"]:
-        return None
-    p, yaw = np.asarray(st["xy"], float), float(st["yaw"])
-    goal = np.array([HALF_L, 0.0])
-    own = np.array([-HALF_L, 0.0])
-    others = [np.asarray(robots[o]["xy"], float) for o in robots if o != me and not robots[o]["bench"]]
-    avoid = ref.get("avoid")                             # the opponents' free kick: (ball, radius, goal kick?)
-
-    def go(tgt, face=None, press=False, vmax=None):
-        vmax = vmax or lv["vmax"]
-        tgt = np.array([np.clip(tgt[0], -STAND_X, STAND_X), np.clip(tgt[1], -STAND_Y, STAND_Y)])
-        if avoid is not None:                            # stay out of the avoidance region (HSL Law 13)
-            c, rad, gk = avoid
-            u = tgt - c
-            dd = float(np.hypot(*u))
-            if dd < rad + 0.35:
-                u = u / dd if dd > 1e-6 else (own - c) / max(np.hypot(*(own - c)), 1e-6)
-                tgt = c + (rad + 0.5) * u
-            if gk and tgt[0] > PEN_AREA_X - 0.5 and abs(tgt[1]) < PEN_AREA_Y + 0.5:
-                tgt[0] = PEN_AREA_X - 0.6
-        e = tgt - p
-        dist = float(np.hypot(*e))
-        if face is None:
-            face = math.atan2(e[1], e[0]) if dist > 0.25 else yaw
-        elif dist > 0.8:
-            face = math.atan2(e[1], e[0])
-        v = 1.6 * e
-        if not press:
-            for o in others:
-                rel = p - o
-                dd = float(np.hypot(*rel))
-                if 1e-6 < dd < 0.75:
-                    v += 0.8 * (0.75 - dd) / 0.75 * rel / dd * 1.5
-        if avoid is not None:                            # walk round the avoidance region, not through it
-            rel = p - avoid[0]
-            dd = float(np.hypot(*rel))
-            if 1e-6 < dd < avoid[1] + 0.6:
-                v += 2.5 * (avoid[1] + 0.6 - dd) * rel / dd
-            if avoid[2] and p[0] > PEN_AREA_X - 0.5 and abs(p[1]) < PEN_AREA_Y + 0.5:
-                v[0] -= 1.5                              # a goal kick: out of their penalty area
-        sp = float(np.hypot(*v))
-        if sp > vmax:
-            v *= vmax / sp
-        c, s = math.cos(yaw), math.sin(yaw)
-        vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
-        err = float(_wrap(face - yaw))
-        if abs(err) > 0.9:
-            vx *= 0.3; vy *= 0.3
-        vx = float(np.clip(vx, -0.5 * vmax, vmax))
-        vy = float(np.clip(vy, -lv["vlat"], lv["vlat"]))
-        wz = float(np.clip(1.8 * err, -lv["wmax"], lv["wmax"]))
-        if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
-            return dict(type="stand")
-        return dict(type="walk", v=[round(vx, 3), round(vy, 3), round(wz, 3)])
-
-    face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
-    if role == "idle":
-        return dict(type="stand")
-    if role == "spot":                                   # the ready state: walk to the position (HSL Law 7.1)
-        return go(np.asarray(ref["spot"], float), face=float(ref.get("face", 0.0)), vmax=ref.get("vmax"))
-    if role == "pso_keeper":                             # on its goal line (keep_x: the line, team frame)
-        kx = float(ref.get("keep_x", -HALF_L))
-        y = float(np.clip(ball[1] + 0.6 * ball_v[1] if np.hypot(*ball_v) > 0.2 else 0.0, -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
-        return go(np.array([kx - np.sign(kx) * 0.15, y]), face=0.0 if kx < 0 else np.pi)
-    if role == "keeper":                                 # 5 v 5 goalkeeper: on its line, between the ball and the goal
-        y = float(np.clip(0.45 * ball[1], -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
-        return go(np.array([-HALF_L + 0.45, y]), face=face_ball)
-    if role in ("wing_L", "wing_R"):
-        side = 1.0 if role == "wing_L" else -1.0
-        tgt = np.array([np.clip(ball[0] - 0.8, -HALF_L + 2.5, HALF_L - 1.5), side * 0.55 * HALF_W])
-        return go(tgt, face=face_ball)
-    if role.startswith("anchor_"):                       # defensive line at the penalty area's edge
-        j = int(role[7:]) - 1
-        tgt = np.array([-PEN_AREA_X + 0.5, float(np.clip(0.5 * ball[1] + 1.3 * j, -PEN_AREA_Y, PEN_AREA_Y))])
-        return go(tgt, face=face_ball)
-    if role == "receive":                                # a pass is on its way to this robot: the planned spot
-        return go(np.asarray(ref["spot"], float), face=float(ref["face"]), vmax=ref.get("vmax"))
-    if role == "support":
-        b = ball
-        tgt = own + 0.42 * (b - own)
-        tgt[0] = min(tgt[0], -0.6) if ref.get("defend_half", True) else tgt[0]
-        mate = [np.asarray(robots[o]["xy"], float) for o in mine if o != me and not robots[o]["bench"]]
-        if N == 2 and mate and in_own_area(mate[0], 0.3) and in_own_area(tgt, 0.3):
-            tgt[0] = -(PEN_AREA_X - 0.45)                # the teammate defends inside the area: wait at its edge
-        return go(tgt, face=face_ball)
-    aim = goal.copy() if ref.get("aim_point") is None else np.asarray(ref["aim_point"], float)
-    if role == "pso_striker":
-        side = PSO_AIM_Y                                 # a corner (y = +-0.9 on the line)
-        aim = np.array([float(ref.get("goal_x", HALF_L)), side if ref.get("aim_left", True) else -side])
-    elif role == "striker" and float(np.hypot(*(goal - ball))) < shoot_m(lv) and ref.get("aim_point") is None:
-        # a shot: at the corner farther from the opponents between the ball and the goal (they block the middle)
-        opps = [np.asarray(robots[o]["xy"], float) for o in robots if o[0] != me[0] and not robots[o]["bench"]]
-        best, gap = goal.copy(), -1.0
-        for y in (SHOT_AIM_Y, -SHOT_AIM_Y):
-            c = np.array([HALF_L, y])
-            v = c - ball
-            n = float(np.hypot(*v))
-            d = min([abs(float(np.cross(v / n, o - ball))) for o in opps if 0 < float(np.dot(o - ball, v)) < n * n]
-                    or [9.0])
-            if d > gap:
-                best, gap = c, d
-        aim = best
-    u = aim - ball
-    u /= max(np.hypot(*u), 1e-6)
-    kick_aim = 0.0
-    if lv.get("wide") and role == "striker" and ref.get("aim_point") is not None and float(np.hypot(*(ball - p))) > 0.2:
-        # passes with the wider aim (soccer-2v2-7): of the feet and aims (0.1 rad steps), the kick spot nearest to reach (walk
-        # plus turn, small aims preferred): a fixed choice while the robot walks in
-        d = math.atan2(u[1], u[0])
-        best = None
-        for ft in ("right", "left"):
-            lo, hi = (-SWING["aim_max"], SWING["aim_in_max"]) if ft == "right" else (-SWING["aim_in_max"], SWING["aim_max"])
-            for a in np.arange(round(lo, 1), hi + 1e-9, 0.1):
-                a = float(round(a, 1))
-                f = d - a
-                fu = np.array([math.cos(f), math.sin(f)])
-                zx, zy = swing_zone(a, ft)
-                Pc = ball - zx * fu - zy * np.array([-fu[1], fu[0]])
-                cost = float(np.hypot(*(Pc - p))) + 0.25 * abs(_wrap(f - yaw)) + 0.6 * abs(a)
-                if best is None or cost < best[0] - 1e-9:
-                    best = (cost, ft, a)
-        _, foot, kick_aim = best
-        f = d - kick_aim
-        u = np.array([math.cos(f), math.sin(f)])
-        zx, zy = swing_zone(kick_aim, foot)
-        left = np.array([-u[1], u[0]])
-        a_x, r_y = zx, -zy
-        rel = p - ball
-        behind = float(np.dot(rel, u))
-        lat = float(np.dot(rel, left))
-    else:
-        left = np.array([-u[1], u[0]])
-        a_x, r_y = np.mean(SWING_ZONE["ahead"]), np.mean(SWING_ZONE["right"])
-        rel = p - ball
-        behind = float(np.dot(rel, u))
-        lat = float(np.dot(rel, left))
-        foot = "right"
-        if lv.get("feet") == "both" and lat < -0.03:    # the robot on the ball's right: the left foot
-            foot, r_y = "left", -r_y
-    P = ball - a_x * u + r_y * left                     # the swing kick's spot: the ball ahead and to the kicking foot's side
-    face = math.atan2(u[1], u[0])
-    if avoid is not None and role == "striker":          # the opponents' free kick: wait outside the region
-        return go(ball + (avoid[1] + 0.5) * (own - ball) / max(np.hypot(*(own - ball)), 1e-6), face=face_ball)
-    # an opponent at the ball: press it (only in open play)
-    opp_d = min([float(np.hypot(*(np.asarray(robots[o]["xy"]) - ball))) for o in robots
-                 if o[0] != me[0] and not robots[o]["bench"]] or [9.0])
-    if role == "striker":
-        my_d = float(np.hypot(*rel))
-        if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
-            return go(ball - 0.2 * u, face=face, press=True)
-    if lv.get("step") and role in ("striker", "pso_striker") and kick_aim == 0.0:
-        # the in-walk kick (soccer-2v2-8): line up on the kicking foot's line about 0.7 m behind the ball, then kick
-        # walking in (the kick waits for the step that reaches the ball)
-        foot_s, ry = ("right", STEP["line_m"]) if lat >= 0 or lv.get("feet") != "both" else ("left", -STEP["line_m"])
-        Ps = ball - STEP["stage_m"] * u + ry * left
-        err_y = float(_wrap(face - yaw))
-        if -STEP["stage_m"] - 0.25 < behind < -0.35 and abs(lat - ry) < STEP["lat_tol"] and abs(err_y) < STEP["yaw_tol"]:
-            if ref.get("no_kick"):
-                return dict(type="stand")
-            dist_goal = float(np.hypot(*(goal - ball)))
-            power = 1.0 if dist_goal < shoot_m(lv) or role == "pso_striker" else 0.6
-            if ref.get("kickoff_touch"):
-                power = 0.0
-            if ref.get("pass_power") is not None:
-                power = float(ref["pass_power"])
-            c, s_ = math.cos(yaw), math.sin(yaw)
-            e_lat = ry - lat                             # move along `left` by e_lat: robot frame lateral velocity
-            vy = float(np.clip(1.5 * e_lat * float(-s_ * left[0] + c * left[1]), -lv["vlat"], lv["vlat"]))
-            cmd = dict(type="kick", style="step", power=power,
-                       v=[round(min(lv["vmax"], STEP["approach_v"]), 3), round(vy, 3),
-                          round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
-            if foot_s != "right":
-                cmd["foot"] = foot_s
-            return cmd
-        if behind > -0.2:                                # not behind the ball: go round it
-            side = 1.0 if lat >= 0 else -1.0
-            tgt = ball - 0.75 * u + side * 0.75 * left
-            return go(tgt, face=face if np.hypot(*(p - tgt)) < 0.8 else None)
-        return go(Ps, face=face, vmax=min(lv["vmax"], 0.3) if np.hypot(*(Ps - p)) < 0.3 else None)
-    if behind > -0.2:                                    # not behind the ball: go round it
-        side = 1.0 if lat >= 0 else -1.0
-        tgt = ball - 0.75 * u + side * 0.75 * left
-        return go(tgt, face=face if np.hypot(*(p - tgt)) < 0.8 else None)
-    if role == "striker" and opp_d < CONTEST_M and behind < -0.6 and not ref.get("kickoff_touch") and \
-            ref.get("aim_point") is None:
-        # an opponent near the ball and room behind it: the quick push (no 2.5 s on one leg beside an opponent)
-        Pp = ball - np.mean(STRIKE_ZONE["ahead"]) * u + np.mean(STRIKE_ZONE["right"]) * left
-        ep = Pp - p
-        if np.hypot(*ep) < 1.5 * lv["pos_tol"] and abs(_wrap(face - yaw)) < lv["yaw_tol"]:
-            return dict(type="kick", power=1.0, style="push")
-        if np.hypot(*ep) < 0.5:
-            return go(Pp, face=face, vmax=min(lv["vmax"], 0.25))
-    e = P - p
-    if np.hypot(*e) < lv["pos_tol"] and abs(_wrap(face - yaw)) < lv["yaw_tol"]:
-        dist_goal = float(np.hypot(*(goal - ball)))
-        power = 1.0 if dist_goal < shoot_m(lv) or role == "pso_striker" else 0.6
-        if ref.get("kickoff_touch"):
-            power = 0.0                                  # kick-off: a short first touch (a goal needs a touch outside the circle)
-        if ref.get("pass_power") is not None:
-            power = float(ref["pass_power"])
-        if ref.get("no_kick"):
-            return dict(type="stand")                    # a set play: the receiver is not in place yet
-        cmd = dict(type="kick", power=power)
-        if foot != "right":
-            cmd["foot"] = foot
-        if kick_aim:
-            cmd["aim"] = round(kick_aim, 4)
-        if ref.get("pass_t") is not None:                # a pass: the timed kick of the still ball (a known strike time)
-            cmd["at"] = [float(ref["pass_t"]), float(ball[0]), float(ball[1])]
-        return cmd
-    if abs(lat - r_y) > 0.10 or behind > -(a_x - 0.05):  # off the line or too close: to the staging spot behind it
-        return go(ball - (a_x + STAGE_M) * u + r_y * left, face=face)
-    return go(P, face=face, vmax=min(lv["vmax"], 0.15) if np.hypot(*e) < 0.4 else None)   # then straight in, slowly
-
-
-# ------------------------------------------------------------------ passing (the reference's team play, soccer-2v2-7)
-PASS = dict(min_m=1.6, max_m=6.5,      # pass length
-            arrive_v=1.0,                  # the pass arrives at about this speed (m/s): its power from KICK_V
-            lane_m=0.45, opp_react_s=0.4, opp_v=0.65,   # lane clear: no opponent can reach the ball's path first
-            open_m=1.1, gain_m=0.5,        # block pass: receiver open, at least this much nearer the goal
-            aim_now=0.3,                   # open play: the pass direction within this of the striker's facing
-            onetouch_m=4.5, onetouch_cone=1.6, onetouch_open_m=1.0, better_rad=0.12,   # one-touch shot pass
-            third_m=4.0,                   # near their goal: a teammate takes a one-touch spot
-            arm_s=2.9, strike_s=2.6,       # the receiver arms when the ball arrives >= arm_s later; passer's strike
-            setplay_x=1.0,                 # set plays from x > -setplay_x
-            onetouch_free_m=1.0, cut_t=3.0,  # cut-back: no opponent this near the ball; the passer's timed kick
-            struck_v=0.4, max_s=7.0, plan_s=10.0,
-            through_lead=(0.6, 1.0, 1.4), through_gain_m=1.0, through_arrive_v=0.3,   # pass into space ("through")
-            through_setup_s=1.0, through_spare_s=0.0)
-# power -> the ball's rolling speed once its skid is over (m/s; what roll_time() needs): the swing kick at a still ball
-# (soccer-2v2-8 physics; before: the ball's speed off the foot, 0.7-3.5) and the in-walk kick (median of the drill)
-KICK_V = ((0.0, 0.8), (0.25, 1.0), (0.5, 1.8), (0.75, 2.45), (1.0, 2.8))
-KICK_V_STEP = ((0.0, 1.63), (0.25, 1.78), (0.5, 2.14), (0.75, 2.46), (1.0, 2.61))
-
-
-def shot_range(style="swing", arrive_v=0.8):
-    """how far (m) a full-power kick of this style rolls before it slows to arrive_v"""
-    v = (KICK_V_STEP if style == "step" else KICK_V)[-1][1]
-    return (v * v - arrive_v * arrive_v) / (2 * ROLL_DECEL)
-
-
-def power_for_speed(v, style="swing"):
-    """the kick's power for a ball speed (the drills' tables, linear between their points)"""
-    tab = KICK_V_STEP if style == "step" else KICK_V
-    xs = [p for p, _ in tab]
-    vs = [x for _, x in tab]
-    return float(np.interp(v, vs, xs))
-
-
-def roll_time(dist, v0):
-    """seconds for a ball rolling at v0 to cover dist (None if it stops first)"""
-    disc = v0 * v0 - 2 * ROLL_DECEL * dist
-    if disc < 0:
-        return None
-    return (v0 - math.sqrt(disc)) / ROLL_DECEL
-
-
-def goal_angle(p):
-    """the angle (rad) the goal mouth subtends from p (team frame): how open a shot from there is"""
-    a1 = math.atan2(GOAL_W / 2 - p[1], HALF_L - p[0])
-    a2 = math.atan2(-GOAL_W / 2 - p[1], HALF_L - p[0])
-    return abs(_wrap(a1 - a2))
-
-
-def one_touch_deflection(v_left):
-    """the timed swing's direction error from the ball's velocity across the kick (m/s, + = moving to the kicker's
-    left); the step-2 strike drill (right foot, power 1): about 0.3 rad per m/s from the right, 0.6 from the left"""
-    return 0.3 * v_left if v_left > 0 else 0.6 * v_left
-
-
-class Coach:
-    """The scripted team (single-player opponent; the feasibility study's team plans): reacts to the true ball and
-    robot positions of `delay_s` ago (its own robots: now); a new decision every `every` control steps. 5 v 5 plans
-    (`style`): positional (goalkeeper, striker, a defender, two wings), chase (every field player goes for the ball),
-    defensive (goalkeeper, striker, three on the edge of the own penalty area)."""
-
-    def __init__(self, team, level, style="positional"):
-        self.team, self.lv = team, COACH_LEVELS[level]
-        self.style = self.lv.get("style", style)          # a level may fix its team plan (level 3: chase)
-        self.hist = deque(maxlen=max(1, int(round(self.lv["delay_s"] / CONTROL_DT))) + 1)
-        self.reset()
-
-    def reset(self):
-        self.hist.clear()
-        self.striker = None
-        self.last = {}
-        self.plan = None                                 # a pass under way (lv "pass"): passer, receiver, spot, mode
-        self._ot_keep = None                             # the one-touch spot kept while valid (receiver, X)
-        self.log = getattr(self, "log", [])              # the passes' outcomes (screening diagnostics)
-
-    def roles(self, w, tr):
-        team = self.team
-        mine = TEAM_ROBOTS[team]
-        if w.state == "pso_kick" and w.pso:
-            cur = w.pso["cur"]
-            return {r: ("pso_striker" if r == cur["striker"] else "pso_keeper" if r == cur["keeper"] else "idle")
-                    for r in mine}
-        if w.pk is not None and not w.pk["touched"]:     # a penalty kick (HSL Law 14.1) before the striker's touch
-            if w.pk["team"] == team:
-                gk = TEAM_ROBOTS[team][GOALKEEPER - 1] if GOALKEEPER else None
-                field = [r for r in mine if r != gk and not tr["robots"][r]["bench"]]
-                st = min(field, key=lambda r: (float(np.hypot(*(tr["robots"][r]["xy"] - tr["ball"]))), r)) \
-                    if field else None
-                return {r: "pso_striker" if r == st else "idle" for r in mine}
-            return {r: "pso_keeper" if r == w.pk["keeper"] else "idle" for r in mine}
-        avail = [r for r in mine if not tr["robots"][r]["bench"] and not tr["robots"][r]["fallen"]]
-        if not avail:
-            return {r: "idle" for r in mine}
-        ball = tr["ball"]
-        dist = {r: float(np.hypot(*(tr["robots"][r]["xy"] - ball))) for r in avail}
-        out = {r: "idle" for r in mine}
-        gk = TEAM_ROBOTS[team][GOALKEEPER - 1] if GOALKEEPER else None
-        field = [r for r in avail if r != gk]
-        their_ko = bool(w.ko and not w.ko["in_play"] and w.ko["team"] != team)
-        if gk in avail:
-            out[gk] = "keeper"
-            # the goalkeeper clears a ball in its penalty area when it is the nearest
-            if in_own_area(ball) and all(dist[gk] <= dist[r] for r in field) and not their_ko:
-                out[gk] = "striker"
-        if not field:
-            return out
-        s = self.striker if self.striker in field else None
-        best = min(field, key=lambda r: (dist[r], r))
-        if s is None or dist[best] + 0.4 < dist[s]:
-            s = best
-        if their_ko:
-            s = None                                     # their kick-off: wait outside the circle
-        self.striker = s
-        rest = [r for r in field if r != s]
-        if self.style == "positional" or (N == 2 and self.style not in ("chase",)):
-            if N == 2:
-                for r in rest:
-                    out[r] = "support"
-            elif rest:
-                own = np.array([-HALF_L, 0.0])
-                dtgt = own + 0.42 * (ball - own)
-                dfd = min(rest, key=lambda r: (float(np.hypot(*(tr["robots"][r]["xy"] - dtgt))), r))
-                out[dfd] = "support"
-                wings = sorted([r for r in rest if r != dfd], key=lambda r: (-float(tr["robots"][r]["xy"][1]), r))
-                for r, role in zip(wings, ("wing_L", "wing_R")):
-                    out[r] = role
-                for r in wings[2:]:
-                    out[r] = "support"
-        elif self.style == "chase":
-            for r in rest:
-                out[r] = "striker" if not their_ko else "support"
-        else:                                            # defensive
-            line = sorted(rest, key=lambda r: (float(tr["robots"][r]["xy"][1]), r))
-            for j, r in enumerate(line):
-                out[r] = f"anchor_{j}"
-        if s is not None:
-            out[s] = "striker"
-        return out
-
-    def decide(self, w, robots=None):
-        tr = w.truth(self.team)
-        self.hist.append(tr)
-        if w.k % self.lv["every"]:
-            return {}
-        if w.state in ("ready", "set"):                  # HSL Law 7.1: walk to the positions, then stand still
-            out = {}
-            spots = ready_spots(w, self.team) if w.state == "ready" else {}
-            for r in (robots or TEAM_ROBOTS[self.team]):
-                if w.state == "set" or r not in spots:
-                    cmd = None if tr["robots"][r]["bench"] or w.kicking(r) else dict(type="stand")
-                else:
-                    sp, face = spots[r]
-                    cmd = plan_robot(self.lv, r, TEAM_ROBOTS[self.team], tr["ball"], tr["ball_v"], tr["robots"],
-                                     "spot", dict(spot=sp, face=face), self.team)
-                if cmd is not None and cmd != w.prog[r]:
-                    out[r] = cmd
-            return out
-        old = self.hist[0]
-        roles = self.roles(w, tr)
-        rob = {r: (tr["robots"][r] if r[0] == self.team else old["robots"][r]) for r in ROBOTS}
-        avoid = None
-        if w.fk and not w.fk["in_play"] and w.fk["team"] != self.team:
-            avoid = (to_team(self.team, w.fk["spot"]), CENTER_R, w.fk["kind"] == "goal_kick")
-        # shoot-out aim: the same side for both teams in a round (by round and seed), so neither team gets the weaker side
-        ref = dict(defend_half=True, aim_left=(w.pso["cur"]["n"] // 2 + w.seed) % 2 == 0 if w.pso else True,
-                   goal_x=float(to_team(self.team, (w.pso["goal_x"], 0.0))[0]) if w.pso else HALF_L,
-                   keep_x=float(to_team(self.team, (w.pso["goal_x"], 0.0))[0]) if w.pso else -HALF_L,
-                   kickoff_touch=bool(w.ko and w.ko["team"] == self.team and not w.ko["touched_outside"]
-                                      and float(np.hypot(*tr["ball"])) < CENTER_R), avoid=avoid)
-        out = {}
-        per = {}
-        if self.lv.get("pass"):
-            per = self._passing(w, tr, old, roles, rob, ref)
-        for r in (robots or TEAM_ROBOTS[self.team]):
-            role = roles[r]
-            if w.ko and not w.ko["in_play"]:
-                if w.ko["team"] != self.team or role != "striker":
-                    role = "idle"
-            if r in per:                                 # the pass: the passer's aim / the receiver's spot or kick
-                role, rref = per[r]
-                if role == "keep":
-                    continue
-                if role == "cmd":
-                    if rref != w.prog[r] and not (rref.get("type") == "kick" and w.kicking(r) and
-                                                  rref.get("at") is None):
-                        out[r] = rref
-                    continue
-                cmd = plan_robot(self.lv, r, TEAM_ROBOTS[self.team], old["ball"], old["ball_v"], rob, role,
-                                 {**ref, **rref}, self.team)
-                if cmd is not None and (cmd["type"] == "kick" or cmd != w.prog[r]):
-                    out[r] = cmd
-                continue
-            cmd = plan_robot(self.lv, r, TEAM_ROBOTS[self.team], old["ball"], old["ball_v"], rob, role, ref, self.team)
-            if self.lv.get("pass") and not self.lv.get("pass_never") and role == "striker" and cmd is not None and \
-                    cmd["type"] == "kick" and \
-                    self.plan is None and w.state == "play" and not (w.ko and not w.ko["in_play"]):
-                cmd = self._kick_or_pass(w, tr, r, cmd)
-            if cmd is not None and (cmd["type"] == "kick" or cmd != w.prog[r]):
-                out[r] = cmd
-        return out
-
-
-    # ------------------------------------------------------------------ passing (lv "pass": "block" | "onetouch")
-    def _opps(self, tr):
-        return [np.asarray(tr["robots"][o]["xy"], float) for o in ROBOTS if o[0] != self.team and
-                not tr["robots"][o]["bench"] and not tr["robots"][o]["fallen"]]
-
-    def _mates(self, tr, s):
-        return [r for r in TEAM_ROBOTS[self.team] if r != s and not tr["robots"][r]["bench"] and
-                not tr["robots"][r]["fallen"] and (GOALKEEPER is None or r != TEAM_ROBOTS[self.team][GOALKEEPER - 1])]
-
-    @staticmethod
-    def _lane_clear(a, b, v0, opps, lane_m=None, keeper_x=None):
-        """no opponent can reach the straight path a -> b before a ball rolling at v0 gets there"""
-        L = float(np.hypot(*(b - a)))
-        u = (b - a) / max(L, 1e-6)
-        for o in opps:
-            if keeper_x is not None and o[0] > keeper_x:
-                continue
-            sp = float(np.dot(o - a, u))
-            if sp < 0.2 or sp > L + 0.3:
-                continue
-            dperp = abs(float(np.cross(u, o - a)))
-            tb = (roll_time(min(sp, L), v0) if v0 else None) or 9.0
-            if dperp < (lane_m or PASS["lane_m"]) + PASS["opp_v"] * max(0.0, tb - PASS["opp_react_s"]):
-                return False
-        return True
-
-    def _get_open(self, tr, roles, s, ball):
-        """In possession (our striker within 0.8 m of the ball, every opponent at least 0.6 m farther from it): the
-        off-ball field players (2 v 2 support, 5 v 5 wings) move to open spots ahead of the ball (the most advanced
-        of a few candidates with no opponent within 1.2 m and a clear line from the ball); otherwise no change."""
-        me = np.asarray(tr["robots"][s]["xy"], float)
-        d_me = float(np.hypot(*(me - ball)))
-        opps = self._opps(tr)
-        d_op = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
-        out = {}
-        taken = []
-        self._ot_spot = None
-        if self.lv.get("pass") == "onetouch" and ball[0] > HALF_L - PASS["third_m"] and d_me < d_op:
-            # near their goal: one teammate stands where a pass from the ball runs into its strike zone for a shot
-            # (the cut-back: the ball from the side or the front, the robot facing the far corner)
-            spot = self._onetouch_spot(tr, s, ball, opps)
-            self._ot_spot = spot
-            if spot is not None:
-                r, S_, face = spot
-                out[r] = ("receive", dict(spot=S_, face=face, vmax=0.15 if float(np.hypot(*(
-                    S_ - np.asarray(tr["robots"][r]["xy"], float)))) < 0.4 else None))
-                taken.append(S_)
-        if d_me > 1.0 or d_op < d_me + 0.2:
-            return out
-        for r, ro in sorted(roles.items()):
-            if r in out:
-                continue
-            if ro not in ("support", "wing_L", "wing_R") or tr["robots"][r]["bench"] or tr["robots"][r]["fallen"]:
-                continue
-            p = np.asarray(tr["robots"][r]["xy"], float)
-            ys = (0.55 * HALF_W,) if ro == "wing_L" else (-0.55 * HALF_W,) if ro == "wing_R" else \
-                (0.45 * HALF_W, -0.45 * HALF_W, 0.15 * HALF_W, -0.15 * HALF_W)
-            best, bv = None, -1e9
-            for dx in (1.2, 2.0, 2.8):
-                for y in ys:
-                    q = np.array([min(ball[0] + dx, HALF_L - 0.8), y])
-                    if min([float(np.hypot(*(o - q))) for o in opps] or [9.0]) < 1.2:
-                        continue
-                    if any(float(np.hypot(*(t - q))) < 1.5 for t in taken):
-                        continue
-                    L = float(np.hypot(*(q - ball)))
-                    u = (q - ball) / max(L, 1e-6)
-                    lane = min([abs(float(np.cross(u, o - ball))) for o in opps
-                                if 0.2 < float(np.dot(o - ball, u)) < L] or [9.0])
-                    if lane < 0.6:
-                        continue
-                    val = q[0] - 0.3 * float(np.hypot(*(q - p))) - 0.2 * abs(q[1])
-                    if val > bv:
-                        best, bv = q, val
-            if best is not None:
-                taken.append(best)
-                out[r] = ("receive", dict(spot=best, face=math.atan2(ball[1] - best[1], ball[0] - best[0])))
-        return out
-
-    def _kick_or_pass(self, w, tr, s, cmd):
-        """At the moment the striker kicks (lined up, the ball in its strike zone): shoot, or pass to a teammate when
-        that is better, with an aim the striker can reach from where it stands (no new line-up: |aim| <= 0.3 rad, the
-        kick's own 8 cm correction covers the zone's shift). One-touch: a teammate standing so that the pass runs into
-        its right foot's strike zone, facing the goal, with a wider view of the goal than the striker's; block: a
-        teammate at least gain_m nearer the goal, open, when the striker is far from the goal. Returns the command."""
-        if cmd.get("style", "swing") not in ("swing", "step") or cmd.get("at") is not None:
-            return cmd
-        ball = np.asarray(tr["ball"], float)
-        me = tr["robots"][s]
-        yaw = float(me["yaw"])
-        foot = cmd.get("foot", "right")
-        lo, hi = (-PASS["aim_now"], min(PASS["aim_now"], SWING["aim_in_max"])) if foot == "right" else \
-            (-min(PASS["aim_now"], SWING["aim_in_max"]), PASS["aim_now"])
-        opps = self._opps(tr)
-        goal = np.array([HALF_L, 0.0])
-        zx, zy = np.mean(SWING_ZONE["ahead"]), -np.mean(SWING_ZONE["right"])
-        mine_ang = goal_angle(ball)
-        far = float(np.hypot(*(goal - ball))) > self.lv["shoot_m"] * 0.6
-        best, bval = None, -1e9
-        for r in self._mates(tr, s):
-            st = tr["robots"][r]
-            q, yr = np.asarray(st["xy"], float), float(st["yaw"])
-            fr = np.array([math.cos(yr), math.sin(yr)])
-            for mode in (("onetouch", "block") if self.lv["pass"] == "onetouch" else ("block",)):
-                if mode == "onetouch":
-                    X = q + zx * fr + zy * np.array([-fr[1], fr[0]])     # its right foot's strike zone
-                    yg = X[1] + (HALF_L - X[0]) * math.tan(yr) if abs(_wrap(yr)) < 1.3 else 9.0
-                    if abs(yg) > GOAL_W / 2 - 0.15 or float(np.hypot(*(goal - X))) > PASS["onetouch_m"]:
-                        continue                         # its shot would miss the goal or be too long
-                    frm = math.atan2(ball[1] - X[1], ball[0] - X[0])
-                    if abs(_wrap(frm - yr)) > PASS["onetouch_cone"]:
-                        continue                         # the pass would come from behind it
-                    if goal_angle(X) < mine_ang + PASS["better_rad"]:
-                        continue
-                else:
-                    if not far:
-                        continue
-                    X = q.copy()
-                    if float(np.hypot(*(goal - ball)) - np.hypot(*(goal - X))) < PASS["gain_m"]:
-                        continue
-                    if min([float(np.hypot(*(o - X))) for o in opps] or [9.0]) < PASS["open_m"]:
-                        continue
-                L = float(np.hypot(*(X - ball)))
-                if not PASS["min_m"] <= L <= PASS["max_m"]:
-                    continue
-                d = X - ball
-                aim = _wrap(math.atan2(d[1], d[0]) - yaw)
-                if not lo <= aim <= hi:
-                    continue
-                v0 = math.sqrt(PASS["arrive_v"] ** 2 + 2 * ROLL_DECEL * L)
-                if not self._lane_clear(ball, X, v0, opps):
-                    continue
-                val = (10.0 if mode == "onetouch" else 0.0) + goal_angle(X)
-                if val > bval:
-                    best, bval = dict(recv=r, X=X, L=L, v0=v0, mode=mode, aim=aim, S=q.copy(), face=yr), val
-        if best is None:
-            return cmd
-        step = cmd.get("style") == "step"
-        out = dict(cmd, aim=round(float(best["aim"]), 4), power=round(power_for_speed(best["v0"], cmd.get("style", "swing")), 4))
-        self.plan = dict(passer=s, k0=w.k, struck_k=None, kicked=True, k_kick=w.k, armed=False,
-                         t_p=STEP["strike_s"] if step else PASS["strike_s"], **{k: v for k, v in best.items() if k != "aim"})
-        return out
-
-    def _through(self, w, tr, s, ball, bv):
-        """A pass into space (lv pass "through", soccer-2v2-8): the striker at a still ball outside its shooting range;
-        a teammate nearer their goal; the spot X a little ahead of it toward the goal where the ball arrives slowly
-        (PASS through_arrive_v); the teammate waits behind X on its kicking foot's line, facing the goal, and kicks
-        when the ball is there. Only if every opponent needs clearly longer to reach X than the ball (the passer's
-        line-up and kick included) and the path is clear."""
-        if float(np.hypot(*bv)) > 0.3 or w.kicking(s):
-            return None
-        me = np.asarray(tr["robots"][s]["xy"], float)
-        if float(np.hypot(*(me - ball))) > 1.2:
-            return None
-        goal = np.array([HALF_L, 0.0])
-        if float(np.hypot(*(goal - ball))) < 0.6 * shoot_m(self.lv):
-            return None                                  # near enough: shoot
-        opps = self._opps(tr)
-        step = bool(self.lv.get("step"))
-        t_kick = PASS["through_setup_s"] + (STEP["strike_s"] if step else PASS["strike_s"])
-        best, bval = None, -1e9
-        for r in self._mates(tr, s):
-            q = np.asarray(tr["robots"][r]["xy"], float)
-            if GOALKEEPER is not None and int(r[1:]) == GOALKEEPER:
-                continue
-            ug = (goal - q) / max(float(np.hypot(*(goal - q))), 1e-6)
-            for lead in PASS["through_lead"]:
-                X = q + lead * ug
-                if abs(X[0]) > HALF_L - 0.6 or abs(X[1]) > HALF_W - 0.5:
-                    continue
-                if float(np.hypot(*(goal - X))) > float(np.hypot(*(goal - ball))) - PASS["through_gain_m"]:
-                    continue
-                L = float(np.hypot(*(X - ball)))
-                if not PASS["min_m"] <= L <= PASS["max_m"]:
-                    continue
-                v0 = math.sqrt(PASS["through_arrive_v"] ** 2 + 2 * ROLL_DECEL * L)
-                if v0 > (KICK_V_STEP if step else KICK_V)[-1][1]:
-                    continue
-                t_ball = t_kick + (roll_time(L, v0) or 9.0)
-                u2 = (goal - X) / max(float(np.hypot(*(goal - X))), 1e-6)
-                S_ = X - STEP["stage_m"] * u2 + STEP["line_m"] * np.array([-u2[1], u2[0]])
-                if float(np.hypot(*(S_ - q))) / max(self.lv["vmax"] * 0.75, 0.2) > t_ball:
-                    continue                             # the receiver would not be there in time
-                spare = self.lv.get("through_spare", PASS["through_spare_s"])   # screening variants: riskier passes
-                if min([float(np.hypot(*(o - X))) / PASS["opp_v"] for o in opps] or [99.0]) < t_ball + spare:
-                    continue                             # an opponent gets to the spot first
-                if spare > -5.0 and not self._lane_clear(ball, X, v0, opps):
-                    continue
-                d = X - ball                              # the receiver itself off the ball's path
-                sp = float(np.dot(S_ - ball, d / L))
-                if 0.0 < sp < L and abs(float(np.cross(d / L, S_ - ball))) < 0.35:
-                    continue
-                val = -float(np.hypot(*(goal - X))) + goal_angle(X)
-                if val > bval:
-                    best, bval = dict(recv=r, X=X, L=L, v0=v0, mode="through", S=S_,
-                                      face=math.atan2(u2[1], u2[0])), val
-        return best
-
-    def _cutback(self, w, tr, s, ball, bv):
-        """Open play near their goal: the striker at a still ball, no opponent within onetouch_free_m, and the teammate
-        on the one-touch spot (_get_open put it there; within 0.3 m) with a wider view of the goal: pass to it (the
-        striker lines up for the pass; the receiver arms its timed kick when the pass is kicked)"""
-        sp = getattr(self, "_ot_spot", None)
-        if sp is None or float(np.hypot(*bv)) > 0.3 or w.kicking(s):
-            return None
-        r, S_, face = sp
-        me = np.asarray(tr["robots"][s]["xy"], float)
-        if float(np.hypot(*(me - ball))) > 1.2:
-            return None
-        if float(np.hypot(*(np.asarray(tr["robots"][r]["xy"], float) - S_))) > 0.6:
-            return None                                  # it settles while the passer lines up (>= 3 s)
-        opps = self._opps(tr)
-        if min([float(np.hypot(*(o - ball))) for o in opps] or [9.0]) < PASS["onetouch_free_m"]:
-            return None
-        fu = np.array([math.cos(face), math.sin(face)])
-        X = S_ + np.mean(SWING_ZONE["ahead"]) * fu - np.mean(SWING_ZONE["right"]) * np.array([-fu[1], fu[0]])
-        if goal_angle(X) < goal_angle(ball) + PASS["better_rad"]:
-            return None
-        L = float(np.hypot(*(X - ball)))
-        if not PASS["min_m"] <= L <= PASS["max_m"]:
-            return None
-        v0 = math.sqrt(PASS["arrive_v"] ** 2 + 2 * ROLL_DECEL * L)
-        if not self._lane_clear(ball, X, v0, opps, lane_m=0.35):
-            return None
-        return dict(recv=r, X=X, L=L, v0=v0, mode="onetouch", S=S_, face=face)
-
-    def _setplay_choice(self, tr, s, ball):
-        """Our free kick (5 v 5 kick-in, corner, goal kick; the opponents keep their distance until the ball is in
-        play): near their goal a one-touch pass (the receiver's spot and facing from _onetouch_spot's geometry, the
-        nearest teammate), elsewhere a pass to the most advanced open teammate (block)"""
-        opps = self._opps(tr)
-        if ball[0] > HALF_L - PASS["third_m"] - 1.0 and self.lv.get("pass") == "onetouch":
-            sp = self._onetouch_spot(tr, s, ball, opps)
-            if sp is not None:
-                r, S_, face = sp
-                fu = np.array([math.cos(face), math.sin(face)])
-                X = S_ + np.mean(SWING_ZONE["ahead"]) * fu - np.mean(SWING_ZONE["right"]) * np.array([-fu[1], fu[0]])
-                L = float(np.hypot(*(X - ball)))
-                v0 = math.sqrt(PASS["arrive_v"] ** 2 + 2 * ROLL_DECEL * L)
-                if self._lane_clear(ball, X, v0, opps, lane_m=0.35):
-                    return dict(recv=r, X=X, L=L, v0=v0, mode="onetouch", S=S_, face=face)
-        goal = np.array([HALF_L, 0.0])
-        best, bval = None, -1e9
-        for r in self._mates(tr, s):
-            X = np.asarray(tr["robots"][r]["xy"], float)
-            L = float(np.hypot(*(X - ball)))
-            if not PASS["min_m"] <= L <= PASS["max_m"]:
-                continue
-            if min([float(np.hypot(*(o - X))) for o in opps] or [9.0]) < PASS["open_m"]:
-                continue
-            v0 = math.sqrt(PASS["arrive_v"] ** 2 + 2 * ROLL_DECEL * L)
-            if not self._lane_clear(ball, X, v0, opps):
-                continue
-            val = -float(np.hypot(*(goal - X)))
-            if val > bval:
-                best, bval = dict(recv=r, X=X, L=L, v0=v0, mode="block", S=X.copy(), face=0.0), val
-        return best
-
-    def _onetouch_spot(self, tr, s, ball, opps):
-        """(robot, spot, facing) of a teammate for a one-touch shot from a pass from the ball now: X in front of the
-        goal, the ball arriving from the robot's front half, no opponent within onetouch_open_m of the spot; the
-        teammate nearest the spot. Sticky: the previous X is kept while it stays valid (the receiver settles)."""
-        a_x, r_y = np.mean(SWING_ZONE["ahead"]), np.mean(SWING_ZONE["right"])
-        mates = self._mates(tr, s)
-
-        def at(X):
-            L = float(np.hypot(*(X - ball)))
-            if not PASS["min_m"] <= L <= PASS["max_m"]:
-                return None
-            u = (X - ball) / L
-            G = np.array([HALF_L, (GOAL_W / 2 - 0.5) * (-1.0 if X[1] > 0 else 1.0)])
-            d = G - X
-            shot = math.atan2(d[1], d[0])
-            vm = PASS["arrive_v"] * u
-            face = shot - one_touch_deflection(float(-math.sin(shot) * vm[0] + math.cos(shot) * vm[1]))
-            if abs(_wrap(math.atan2(-u[1], -u[0]) - face)) > PASS["onetouch_cone"] - 0.2:
-                return None
-            fu = np.array([math.cos(face), math.sin(face)])
-            S_ = X - a_x * fu + r_y * np.array([-fu[1], fu[0]])
-            if min([float(np.hypot(*(o - S_))) for o in opps] or [9.0]) < PASS["onetouch_open_m"]:
-                return None
-            return S_, face
-
-        prev = getattr(self, "_ot_keep", None)
-        if prev is not None and prev[0] in mates:
-            got = at(prev[1])
-            if got is not None:
-                return prev[0], got[0], got[1]
-        best, bc = None, 1e9
-        for dx in (1.8, 2.4, 3.0):
-            for y in (-0.9, -0.3, 0.3, 0.9):
-                X = np.array([HALF_L - dx, y])
-                got = at(X)
-                if got is None:
-                    continue
-                for r in mates:
-                    c = float(np.hypot(*(got[0] - np.asarray(tr["robots"][r]["xy"], float))))
-                    if c < bc:
-                        best, bc = (r, X, got[0], got[1]), c
-        if best is None:
-            self._ot_keep = None
-            return None
-        self._ot_keep = (best[0], best[1])
-        return best[0], best[2], best[3]
-
-    def _passing(self, w, tr, old, roles, rob, ref):
-        """The reference's passes: {robot: (role, ref overrides)} for the passer and the receiver of a pass under way
-        ({robot: ("cmd", command)}: a direct command; ("keep", None): no new command). Passes start in _kick_or_pass
-        (open play: at the moment the striker kicks) or here (lv "setplay": our free kick, the passer waits until the
-        receiver is in place). The receiver either stands in the ball's path (block: the ball stops at its legs) or,
-        for a one-touch shot, stands so that the ball runs into its strike zone, arms a timed kick at the goal once
-        the passer has kicked, and refines it when the pass has left. Without a pass: _get_open."""
-        ours_fk = bool(w.fk and not w.fk["in_play"] and w.fk["team"] == self.team)
-        if w.state != "play" or (w.ko and not w.ko["in_play"]) or (w.fk and not w.fk["in_play"] and not ours_fk):
-            self.plan = None
-            return {}
-        ball, bv = np.asarray(tr["ball"], float), np.asarray(tr["ball_v"], float)
-        dt = CONTROL_DT
-        self._plan_end(w, tr, ball, bv)
-        pl = self.plan
-        if pl is None:
-            s = next((r for r, ro in roles.items() if ro == "striker"), None)
-            if s is None:
-                return {}
-            never = self.lv.get("pass_never")            # screening control: the off-ball moves, never a pass
-            if ours_fk and self.lv.get("setplay") and ball[0] > -PASS["setplay_x"] and not never:
-                c = self._setplay_choice(tr, s, ball)    # our free kick: a pass to a teammate set up for it
-                if c is not None:
-                    self.plan = dict(passer=s, k0=w.k, struck_k=None, kicked=False, k_kick=None, armed=False,
-                                     t_p=PASS["strike_s"], setplay=True, **c)
-            if self.plan is None:
-                out = self._get_open(tr, roles, s, ball)  # the others move to where a pass can reach them
-                c = None if never else self._through(w, tr, s, ball, bv) if self.lv.get("pass") == "through" else \
-                    self._cutback(w, tr, s, ball, bv)
-                if c is None:
-                    return out
-                self.plan = dict(passer=s, k0=w.k, struck_k=None, kicked=False, k_kick=None, armed=False,
-                                 t_p=PASS["cut_t"], **c)
-            pl = self.plan
-        out = {}
-        passer, recv, X = pl["passer"], pl["recv"], pl["X"]
-        if pl["struck_k"] is None:
-            if w.kicking(passer):
-                if not pl["kicked"]:
-                    pl["k_kick"] = w.k
-                pl["kicked"] = True
-                out[passer] = ("keep", None)
-            else:
-                ready = True
-                if pl.get("setplay"):
-                    rs = tr["robots"][recv]
-                    dpos = float(np.hypot(*(np.asarray(rs["xy"], float) - pl["S"])))
-                    ready = dpos < 0.08 and abs(_wrap(float(rs["yaw"]) - pl["face"])) < 0.08 if pl["mode"] == "onetouch" \
-                        else dpos < 0.3
-                out[passer] = ("striker", dict(aim_point=X, pass_power=power_for_speed(pl["v0"], "step" if self.lv.get("step") else "swing"),
-                                               pass_t=None if pl.get("setplay") else pl["t_p"], no_kick=not ready))
-        else:
-            out[passer] = ("support", {})
-        if self.lv.get("pass_deaf"):                     # B3 weakened: the receiver does not know the pass is coming
-            return out
-        if pl["mode"] == "through":                      # into space: wait behind the spot, facing their goal
-            out[recv] = ("receive", dict(spot=pl["S"], face=pl["face"]))
-            return out
-        me = tr["robots"][recv]
-        p, yaw = np.asarray(me["xy"], float), float(me["yaw"])
-        moving = pl["struck_k"] is not None and float(np.hypot(*bv)) > 0.1
-        u = bv / float(np.hypot(*bv)) if moving else (X - ball) / max(float(np.hypot(*(X - ball))), 1e-6)
-        v = float(np.hypot(*bv)) if moving else pl["v0"]
-        if pl["mode"] == "onetouch":
-            sproj = float(np.dot(X - ball, u))
-            P = ball + u * max(sproj, 0.0)               # where the ball passes nearest the planned point
-            t_arr = None
-            if pl["struck_k"] is not None:
-                t_arr = roll_time(max(sproj, 0.0), v)
-            elif pl["k_kick"] is not None:
-                t_arr = (pl["k_kick"] - w.k) * dt + pl["t_p"] + (roll_time(pl["L"], pl["v0"]) or 3.0)
-            if w.kicking(recv) and w.prog[recv].get("at") is not None:
-                if t_arr is not None and pl["struck_k"] is not None:     # refine: the pass has left
-                    out[recv] = ("cmd", dict(type="kick", power=1.0, aim=0.0,
-                                             at=[round(t_arr, 3), float(P[0]), float(P[1])]))
-                else:
-                    out[recv] = ("keep", None)
-                return out
-            if pl["armed"]:                              # the armed kick is over (struck or missed)
-                out[recv] = ("keep", None)
-                return out
-            S, face = pl["S"], pl["face"]
-            there = float(np.hypot(*(S - p))) < 0.06 and abs(_wrap(face - yaw)) < 0.06
-            if there and t_arr is not None and t_arr > PASS["arm_s"]:
-                out[recv] = ("cmd", dict(type="kick", power=1.0, aim=0.0, at=[round(t_arr, 3), float(X[0]), float(X[1])]))
-                pl["armed"] = True
-                return out
-            if pl["struck_k"] is None or (t_arr is not None and t_arr > PASS["arm_s"]):
-                out[recv] = ("receive", dict(spot=S, face=face, vmax=0.15 if float(np.hypot(*(S - p))) < 0.4 else None))
-                return out
-            pl["mode"] = "block"                         # too late to arm: stop the ball instead
-        # block: the trunk on the ball's path, facing the ball; after the pass, the earliest reachable point
-        face = math.atan2(-u[1], -u[0])
-        if pl["struck_k"] is None:
-            spot = X
-        else:
-            spot = None
-            for i in range(1, 60):
-                t = 0.1 * i
-                dist = v * t - 0.5 * ROLL_DECEL * t * t if v > ROLL_DECEL * t else v * v / (2 * ROLL_DECEL)
-                q = ball + u * dist
-                if float(np.hypot(*(q - p))) / 0.55 + 0.3 <= t:
-                    spot = q
-                    break
-            if spot is None:
-                spot = ball + u * max(float(np.dot(p - ball, u)), 0.0)
-        out[recv] = ("receive", dict(spot=spot, face=face))
-        return out
-
-    def _plan_end(self, w, tr, ball, bv):
-        """end a pass plan (and log its outcome): not struck in time, the passer far from the ball or its kick over
-        without a strike; after the strike, any touch, 7 s, or the ball stopped"""
-        pl, dt = self.plan, CONTROL_DT
-        if pl is None:
-            return
-        passer, recv = pl["passer"], pl["recv"]
-        gone = any(tr["robots"][x]["bench"] or tr["robots"][x]["fallen"] for x in (passer, recv))
-        t_kick = None if pl["k_kick"] is None else round((pl["k_kick"] - pl["k0"]) * dt, 2)
-        if pl["struck_k"] is None:
-            pp = w.prog[passer]
-            swung = pp["type"] == "kick" and pp.get("kicker") is not None and \
-                pp["kicker"].phase() in ("swing", "follow", "retract", "lower")
-            if swung and w.k - w.ball_contact[passer] <= 1 and float(np.hypot(*bv)) > PASS["struck_v"]:
-                pl["struck_k"] = w.k
-                return
-            late = (w.k - pl["k0"]) * dt > (FREE_KICK_S - 1.0 if pl.get("setplay") else PASS["plan_s"])
-            far = float(np.hypot(*(np.asarray(tr["robots"][passer]["xy"]) - ball))) > 2.0 and not pl.get("setplay")
-            if gone or late or far or (pl["kicked"] and not w.kicking(passer)):
-                self.log.append(dict(k0=pl["k0"], mode=pl["mode"], end="not_struck", t_kick=t_kick,
-                                     why="gone" if gone else "timeout" if late else "far" if far else "kick_over",
-                                     passer=passer, recv=recv, setplay=bool(pl.get("setplay"))))
-                self.plan = None
-            return
-        touched = [x for x in ROBOTS if x != passer and w.ball_contact[x] > pl["struck_k"]]
-        if gone or touched or (w.k - pl["struck_k"]) * dt > PASS["max_s"] or \
-                (float(np.hypot(*bv)) < 0.05 and (w.k - pl["struck_k"]) * dt > 1.0):
-            first = min(touched, key=lambda x: w.ball_contact[x]) if touched else None
-            self.log.append(dict(k0=pl["k0"], mode=pl["mode"], armed=pl["armed"], end="struck", t_kick=t_kick,
-                                 t_prep=round((pl["struck_k"] - pl["k0"]) * dt, 2),
-                                 t_flight=round((w.k - pl["struck_k"]) * dt, 2),
-                                 by=None if first is None else "recv" if first == recv else
-                                 "mate" if first[0] == self.team else "opp", k_end=w.k,
-                                 passer=passer, recv=recv, first=first, struck_k=pl["struck_k"],
-                                 X=[round(float(x), 3) for x in pl["X"]], v0=round(float(pl["v0"]), 3),
-                                 setplay=bool(pl.get("setplay"))))
-            self.plan = None
+# ---------------------------------------------------------------------------------------------- the scripted levels
+# The scripted coach (the official fixed opponent L1-L3 and the truth reference) is coach.py (private_official, split
+# 2026-10-21); the world only knows which levels exist (plugin.py validates RCB_LEVEL against them).
+SCRIPTED_LEVELS = (1, 2, 3)

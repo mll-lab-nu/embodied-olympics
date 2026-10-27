@@ -365,7 +365,7 @@ def modes_section(d, t) -> str:
                 "(`skill_contract`) says exactly what it delivers.")
     if level != "low" or not isinstance(lo, dict):
         return ""
-    if open_control(d, t) and not lo.get("deliverable"):   # open control without a skill diagnostic
+    if open_control(d, t) and not lo.get("deliverable"):
         return open_section(d, lo, None)
     dl = lo["deliverable"]
     fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
@@ -379,7 +379,6 @@ def modes_section(d, t) -> str:
 def open_section(d, lo, fn) -> str:
     """The low task's engineering section under open robot control ([modes.low] official = "open"): the program drives
     the robot through /act (no on-board controller); the skill file is only an optional diagnostic."""
-    dl, cs = lo.get("deliverable"), lo.get("cases")
     given = ", ".join(f"`{s}`" for s in (lo.get("forbidden") or lo.get("implements") or []))
     high = " and the Athlete track's controller" if isinstance((d.get("modes") or {}).get("high"), dict) else ""
     extra = f"\n- {lo['open_note']}" if lo.get("open_note") else ""
@@ -394,8 +393,9 @@ and controlling are all yours.
 - Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); every tool but the
   interface is optional, and how you use them is up to you.
 - The match result is your score; nothing has to be delivered. Keep your programs in `/app/output/`.{extra}"""
-    if not dl:                                     # open control without a skill diagnostic
+    if not lo.get("deliverable"):                  # open control without a skill diagnostic
         return out
+    dl, cs = lo["deliverable"], lo["cases"]
     sdir, mod = str(Path(dl["path"]).parent), Path(dl["path"]).name
     out += f"""
 
@@ -428,10 +428,10 @@ def score_note(d) -> str:
 
 def inloop_note(d, t) -> str:
     """The README's note on the low task's form: open robot control, or the legacy skill contract."""
-    if open_control(d, t) and not d['modes']['low'].get('deliverable'):
+    if open_control(d, t) and not d["modes"]["low"].get("deliverable"):
         return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
                 "through the joint-level actions at any time (every action through `/act`, no on-board controller); "
-                "nothing is delivered and there is no skill diagnostic.")
+                "nothing is delivered and there is no post-match skill test.")
     if open_control(d, t):
         return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
                 "through the joint-level actions at any time (every action through `/act`, no on-board controller); `"
@@ -718,6 +718,8 @@ def taskspec(d, t, tid) -> dict:
                        "match_s": sec(te.get("MATCH_TIMEOUT_S")),
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
             "options": {k: jsonable(v) for k, v in opts.items()},
+            # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
+            "deliverables": task_spec.deliverables(opts["final_program"]),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
             "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]}
@@ -844,7 +846,43 @@ def sidecar_opponents(d, t) -> list[str]:
     sidecar_mode()                                 # the one mount: public
     if not practice_runnable(d):
         return []
-    return [x for x in opponents if x in PUBLIC_OPPONENTS]
+    npc = npc_name(d)                              # + the sport's declared non-official black-box NPC (10-21)
+    return [x for x in opponents if x in PUBLIC_OPPONENTS or (npc is not None and x == npc)]
+
+
+def npc_name(d) -> str | None:
+    """The sport's black-box practice NPC (sport.toml [devworld.npc] name), None without one."""
+    n = task_practice.npc_decl(d)
+    return None if n is None else n["name"]
+
+
+def offers_npc(d, t) -> bool:
+    return npc_name(d) is not None and npc_name(d) in sidecar_opponents(d, t)
+
+
+def npc_tree(d, out: Path) -> None:
+    """environment/practice_npc: what the NPC container mounts (core/npc_server.py + the sport's NPC directory), never
+    in the seat image, the sim or the practice tree."""
+    n = task_practice.npc_decl(d)
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(sportlib.SPORTS / d["sport"]["name"] / n["dir"], out, ignore=sportlib.IGNORE)
+    shutil.copy2(REPO / "core" / "npc_server.py", out / "npc_server.py")
+
+
+def npc_service(d, t, s, single) -> list[str]:
+    """The compose lines of seat s's practice NPC container: the official image, its tree read-only, its own internal
+    network shared only with that seat's practice service (the seat cannot reach it), small limits."""
+    n = task_practice.npc_decl(d)
+    r = {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
+    name, net = ("practice_npc", "npc") if single else (f"practice_npc_{s.lower()}", f"npc_{s.lower()}")
+    return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_npc:/srv:ro",
+            "    working_dir: /srv", '    command: ["python3", "/srv/npc_server.py", "serve"]',
+            f"    cpus: {r['cpus']}", f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
+            f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',
+            "    networks:", f"      {net}:", "        aliases: [npc]", "    environment:",
+            f"      NPC_PLAYER: {json.dumps(n['player'])}", '      NPC_PORT: "8200"', '      OMP_NUM_THREADS: "1"',
+            '      OPENBLAS_NUM_THREADS: "1"']
 
 
 def has_sidecar(d, t) -> bool:
@@ -948,6 +986,7 @@ def task_context(d, t, tid) -> dict:
         "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
         "robot_model": robot_model_path(d, t), "body_text": body_text(d),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
@@ -1152,6 +1191,8 @@ def practice_readme(d, t, tree: Path) -> None:
     sb = sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else []
     svc = sidecar_opponents(d, t)
     names = {"none": "`none` (no opponent)", "self": "`self` (every seat of the match is yours)"}
+    if npc_name(d):
+        names[npc_name(d)] = f"`{npc_name(d)}` (the practice partner: a program of its own, not the official opponent)"
     lines = ["# Practice", "",
              "A complete copy of this task's world: the same simulator code, scene, robot, physics, referee and action "
              "interface as the match (`MANIFEST.json` lists every file and its sha256). It is yours: build worlds, "
@@ -1175,11 +1216,16 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`." if realtime else ""),
+                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
+                     "act's reply comes only once it has taken effect, so try your loop's timing there."
+                     if realtime else ""),
                   ""]
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
-              "private data are not in this tree" + (" nor in the practice service" if sidecar_mode() == "public" else
+              "private data are not in this tree" + (" nor in the practice service" + (
+                  "; the practice partner is a separate program in its own container (a black box: you see its "
+                  "play, never its code)" if offers_npc(d, t) else "") if sidecar_mode() == "public" else
                                                      "; the practice service plays the official opponents as black "
                                                      "boxes (you see their behaviour, never their code)") + ".", ""]
     (tree / "README.md").write_text("\n".join(lines))
@@ -1215,24 +1261,30 @@ def practice_services(d, t, seats, single) -> list[str]:
     lines = []
     for s in seats:
         name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
+        npc_net = ("npc" if single else f"npc_{s.lower()}") if offers_npc(d, t) else None
         lines += [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", f"      - ./{tree}:/srv:ro",
                   *([f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
                   "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
-                  f"      {net}:", "        aliases: [practice]", "    environment:"]
+                  f"      {net}:", "        aliases: [practice]", *([f"      {npc_net}: {{}}"] if npc_net else []),
+                  "    environment:"]
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
         lines += [f"      {k}: null" for k in FLOAT_ENV]      # the Runner's float mode (the same as the world's)
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
                   f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}",
                   f"      PRACTICE_OPPONENTS: {json.dumps(','.join(sidecar_opponents(d, t)))}"]
+        if npc_net:                                # the black-box practice NPC's container (core/npc.py)
+            lines.append('      PRACTICE_NPC_URL: "http://npc:8200"')
         if pkg_open(d, t):
             lines.append('      PRACTICE_TRUTH: "1"')
         if devworld_gated(d, t):
             lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
             if d["sport"]["protocol"] == "turn":
                 lines.append('      DEVWORLD_PROTOCOL: "turn"')
+        if npc_net:
+            lines += npc_service(d, t, s, single)
     return lines
 
 
@@ -1313,7 +1365,7 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     the player's `cpus`, the sim to its own."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d)
+    sc = sim_cpus(d, t)
 
     def span(a: int, n: int) -> str:
         return f"{a}-{a + n - 1}" if n > 1 else str(a)
@@ -1346,9 +1398,14 @@ def official_image(d) -> str:
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
-def sim_cpus(d) -> int:
-    """The sim container's CPUs: sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g. fine
-    visual meshes drawn on the CPU), else 4."""
+def sim_cpus(d, t=None) -> int:
+    """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
+    draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
+    fine visual meshes drawn on the CPU), else 4."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus")
+        if own is not None:
+            return int(own)
     return int(d.get("observation", {}).get("sim_cpus", 4))
 
 
@@ -1379,7 +1436,7 @@ def compose(d, t) -> str:
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
-              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d, t)}", "    mem_limit: 8g", "    pids_limit: 256"]),
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
@@ -1406,10 +1463,14 @@ def compose(d, t) -> str:
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
     ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
     ipc += [f"  {GATE_VOLUME}: {{}}"] if gated else []
+    npc_nets = (["npc"] if single else [f"npc_{s.lower()}" for s in seats]) if offers_npc(d, t) else []
+    npc_lines = [line for n in npc_nets for line in (f"  {n}:", "    internal: true", *isolated)]
     if single:
-        lines += ["  play:", "    internal: true", *isolated, "  egress: {}", "volumes:", "  agent_output: {}", *ipc]
+        lines += ["  play:", "    internal: true", *isolated, *npc_lines, "  egress: {}", "volumes:",
+                  "  agent_output: {}", *ipc]
     else:
         lines += [line for s in seats for line in (f"  net_{s.lower()}:", "    internal: true", *isolated)]
+        lines += npc_lines
         lines += [f"  egress_{s.lower()}: {{}}" for s in seats]
         if il is not None or gated:
             lines += ["volumes:", *([f"  output_{s.lower()}: {{}}" for s in seats] if il is not None else []), *ipc]
@@ -1560,6 +1621,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
         sandbox_tree(d, env / "sim", env / tree)
         practice_readme(d, t, env / tree)
+    if offers_npc(d, t):                           # the practice NPC's container mount (never the seat's)
+        npc_tree(d, env / "practice_npc")
     if pkg_open(d, t):
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:

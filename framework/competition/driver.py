@@ -284,6 +284,11 @@ class Driver:
             fx = self.fixture(fid)
             if fx is None:
                 raise model.CompetitionError(f"{fid}: not made yet (no sealed fixture)")
+            if self.comp.mode == "persistent":    # nothing of a report whose valid Run's carry-out is missing
+                bad = [m for att in report.attempts if att.run_id not in row.run_ids
+                       for m in persistent.incomplete_carry(att)]
+                if bad:
+                    raise persistent.CarryIncomplete("; ".join(bad))
             new = 0
             for att in report.attempts:
                 if att.run_id in self.state.rows[fid].run_ids:
@@ -318,16 +323,19 @@ class Driver:
     def advance(self, runner=None) -> dict:
         """Collect results the Runner already has for ready / running fixtures (when a runner is given), then plan
         the next rows (ladder climb) and make every fixture that became playable (persistent lines)."""
-        recorded = []
+        recorded, blocked = [], {}
         if runner is not None:
             for row in self.playable(resume=True):
                 rep = runner.collect(row.fixture_id)
                 if rep is not None and rep.attempts:
-                    recorded.append(self.record(rep))
+                    try:
+                        recorded.append(self.record(rep))
+                    except persistent.CarryIncomplete as e:   # its lines wait; the other fixtures go on
+                        blocked[row.fixture_id] = str(e)
         with self._lock:
             planned = self._climb()
             made = self._make("advance")
-        return {"recorded": recorded, "planned": planned, "made": made}
+        return {"recorded": recorded, "planned": planned, "made": made, **({"blocked": blocked} if blocked else {})}
 
     def run(self, runner, *, max_fixtures: int | None = None, resume: bool = True, log=None) -> dict:
         """Hand playable fixtures to the Runner until nothing is playable: at most schedule.concurrency in flight,
@@ -367,7 +375,12 @@ class Driver:
                         failed[fid] = err
                         log(f"{fid}: {err}")
                         continue
-                    out = self.record(rep)
+                    try:
+                        out = self.record(rep)
+                    except persistent.CarryIncomplete as e:   # the next match of its lines never starts empty
+                        failed[fid] = f"carry-out incomplete, the line waits: {e}"
+                        log(f"{fid}: {failed[fid]}")
+                        continue
                     log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")
                     done.append(fid)
                     if out["status"] not in ("resolved", "no_result"):   # the Runner stopped without a result

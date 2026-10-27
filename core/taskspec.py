@@ -30,7 +30,11 @@ Options (OPTIONS below; the generator applies --variant > the task entry's optio
                                                        from the agent's own tool call (core/reviews.py);
                                                        seat: a research variant, any process of the seat (core 0.4.0's
                                                        default before 10-21; core/sources.py)
-    final_program      optional | required             required: the instructions ask for /app/output/final/run.sh
+    final_program      optional | required | post_match   post_match (the default, decided 10-24): after the final
+                                                       whistle the world's replies carry the TaskSpec's post-match
+                                                       request (deliverables.post_match: write controller.toml for
+                                                       the last fielded program; never scored); optional: no request;
+                                                       required: the instructions ask for /app/output/final/run.sh
     act.limits         derived | {"rate_per_s", "open_requests"}    the HTTP limits per seat (core/acts.py)
     api.outage_rule    unrecovered_or_cap              the verifier's rule for model-API failures
 
@@ -78,7 +82,7 @@ DEFAULTS: dict = {
     "timing.t0": "barrier",
     "timing.match_cap": "void",
     "review.source": "shell",                # the lead 10-21 (rule 3): only the agent's own tool call (core/reviews.py)
-    "final_program": "optional",
+    "final_program": "post_match",           # 10-24: the post-match controller.toml request (never scored)
     "act.limits": "derived",
     "api.outage_rule": "unrecovered_or_cap",
 }
@@ -88,7 +92,7 @@ CHOICES: dict = {
     "timing.t0": ("barrier", "service_start"),
     "timing.match_cap": ("void",),
     "review.source": ("shell", "seat"),
-    "final_program": ("optional", "required"),
+    "final_program": ("optional", "required", "post_match"),
     "api.outage_rule": ("unrecovered_or_cap",),
 }
 OPTIONS = tuple(DEFAULTS)
@@ -217,6 +221,8 @@ ENV: dict = {
     "PRACTICE_URL": Var("seat", "http://practice:8100", "the practice service"),
     "RO_AGENT_SHELLS": Var("seat", "", "the harness's own process names (players/adapters.toml shell_markers)"),
     "RO_PROGRAM_DIR": Var("seat", "/app/output", "the seat's program files (the deploy record's program sha)"),
+    "RO_PROGRAM_NAME": Var("seat", "", "set by `game program` for the program it starts: the program's name"),
+    "RO_PROGRAM_LAUNCH": Var("seat", "", "set by `game program` for the program it starts: its launch number"),
     "RO_SESSION_WAIT_S": Var("seat", "900", "ro_client --session: give up after this long"),
     "RO_SESSION_CONNECT_S": Var("seat", "300", "ro_client --session: wait this long for the service to answer"),
     "RO_PLAYER_SEED": Var("seat", "0", "a built-in player's seed (python -m core.client MODULE:FACTORY)"),
@@ -237,6 +243,9 @@ ENV: dict = {
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),
     "PRACTICE_OPPONENTS": Var("practice", "", "the practice service's opponents when set (gen-2: what its files build)"),
+    "PRACTICE_NPC_URL": Var("practice", "", "the practice NPC's container (core/npc.py; empty: no NPC)"),
+    "PRACTICE_NPC_LOCAL": Var("practice", "", "module:Class of an in-process practice NPC (tests and checks only)"),
+    "PRACTICE_NPC_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice NPC"),
 }
 # names with a seat or a worker kind in them: <SEAT> = a seat id, <KIND> = a worker kind (upper case)
 ENV_PATTERNS: dict = {
@@ -307,6 +316,14 @@ def process_default(name: str, value: str) -> None:
     os.environ.setdefault(name, value)
 
 
+def _launch(name, n):
+    """(name, n) of a program started by `game program` (core/client.py program_start), else None."""
+    try:
+        return (str(name)[:40], int(n)) if name and n else None
+    except ValueError:
+        return None
+
+
 def seat_settings(environ=None) -> dict:
     """The seat's client settings (core/client.py, core/game.py): the service, the seat, the practice service, the
     harness's shell markers, the program directory, the session waits, a built-in player's seed, the rules file."""
@@ -316,6 +333,7 @@ def seat_settings(environ=None) -> dict:
             "agent_shells": tuple(x.strip() for x in (setting("RO_AGENT_SHELLS", environ=e) or "").split(",")
                                   if x.strip()),
             "program_dir": setting("RO_PROGRAM_DIR", environ=e),
+            "program_launch": _launch(setting("RO_PROGRAM_NAME", environ=e), setting("RO_PROGRAM_LAUNCH", environ=e)),
             "session_wait_s": float(setting("RO_SESSION_WAIT_S", environ=e)),
             "session_connect_s": float(setting("RO_SESSION_CONNECT_S", environ=e)),
             "player_seed": int(setting("RO_PLAYER_SEED", environ=e)),

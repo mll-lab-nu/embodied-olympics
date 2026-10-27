@@ -26,7 +26,7 @@ ROOT = next(
     ),
     None,
 )
-for d in (ROOT, SPORT_DIR):
+for d in (ROOT, ROOT and os.path.join(ROOT, "framework"), SPORT_DIR):   # framework/: skilleval (the tidy layout)
     if d and d not in sys.path:
         sys.path.insert(0, d)
 
@@ -50,10 +50,15 @@ import skill_api as K  # noqa: E402
 from sim import field as F  # noqa: E402
 
 DECL = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
-SEATS = {"match": ("A",), "duel": ("A", "B"), "team": tuple(DECL["formats"]["team"]["seats"])}
+# The exploit tests run in the division SSL_TEST_DIVISION (default A, the main configuration; B: the previews): the
+# formats match / duel / team stand for that division's formats (A has no team format: team_b in both).
+DIVISION = os.environ.get("SSL_TEST_DIVISION", "A").upper()
+FORMAT_OF = {"match": "match", "duel": "duel", "team": "team_b"} if DIVISION == "A" else {
+    "match": "match_b", "duel": "duel_b", "team": "team_b"}
 
 
 def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
+    fmt = FORMAT_OF.get(fmt, fmt)
     f = DECL["formats"][fmt]
     cfg = MatchConfig(
         sport="soccer_ssl",
@@ -124,7 +129,9 @@ def test_contract_ranges_match_the_robot_and_the_field():
     assert K.KICK.notes["limits"]["direction_sigma_deg"] == L["kicker"]["direction_sigma_deg"]
     assert K.KICK.notes["limits"]["charge_full_s"] == L["kicker"]["charge_full_s"]
     assert K.DRIBBLE.notes["limits"]["torque_max_nm"] == L["dribbler"]["torque_max_nm"]
-    assert K.ROBOTS_PER_TEAM == P.N == 5
+    P.use_division(FORMAT_OF["duel"])
+    assert (K.WALL_X, K.WALL_Y, K.ROBOT_R) == (F.WALL_X, F.WALL_Y, F.ROBOT_R)
+    assert K.ROBOTS_PER_TEAM == P.N == (11 if DIVISION == "A" else 5)
 
 
 def test_schema_is_generated_from_the_contract():
@@ -139,11 +146,12 @@ def test_schema_is_generated_from_the_contract():
     json.dumps(spec)
 
 
-def test_low_level_is_the_servo_interface():
-    """the low level has no timed or moving arrival (that planning is the skill)."""
+def test_low_level_is_the_firmware_interface():
+    """the low level (the Engineer track, lowlevel_api.py; tests/test_engineer.py) has no move at all: a pose target is
+    the skill; its base command is the robot's velocity."""
     m, low = build("duel", action_level="low")
-    assert refused(m, low, "A", {"type": "move", "entity": "1", "x": 1, "y": 0, "theta": 0, "t": 3.0}) == 400
-    assert act(m, low, "A", {"type": "move", "entity": "1", "x": -1, "y": 0, "theta": 0})["status"] == "ok"
+    assert refused(m, low, "A", {"type": "move", "entity": "1", "x": -1, "y": 0, "theta": 0}) == 400
+    assert act(m, low, "A", {"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0})["status"] == "ok"
 
 
 # ------------------------------------------------------------------------------------------------ observation
@@ -192,13 +200,35 @@ def test_exploit_no_world_state_in_observation():
     assert str(m.cfg.seed * 7919) not in text
     kicked = [e for e in o["events"] if e.get("kind") == "kicked"]
     assert kicked and set(kicked[0]) == {"kind", "robot", "t", "mode", "speed_cmd", "ball_in_beam"}, kicked
-    assert set(o["robots"]) == {"0", "1", "2", "3", "4"}  # own robots only (they are the blue ones)
+    assert set(o["robots"]) == {str(n) for n in range(P.N)}  # own robots only (they are the blue ones)
     assert "Placeholder" not in text and 'opponent": {"class' not in text
 
 
 def test_exploit_images_are_delayed():
-    """E4: render_state is the world 4 control steps ago (40 ms), right after a command too; both teams the same."""
-    m, layer = build("duel")
+    """E4: the perception shows the world late: SSL-Vision's packets (Division A's main formats) are delivered 40 ms
+    after their capture and are the same for both teams; the camera images (previews) show render_state, the world 4
+    control steps ago, right after a command too; both teams the same."""
+    if DIVISION == "A":
+        m, layer = build("duel")
+        hist = {}
+        for i in range(30):
+            if i == 15:
+                act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 2.0, "theta": 1.0})
+            m.step()
+            hist[m.k] = m.w.robot_pose(("blue", 2))[0]
+        oa, ob = m.observe("A"), m.observe("B")
+        assert oa["vision"] == ob["vision"] and oa["tracked"] == ob["tracked"] and m.cameras("A") == []
+        caps = [p["detection"]["t_capture"] for p in oa["vision"]["packets"]]
+        assert caps and max(caps) <= (m.k - 4) * 0.01 + 1e-9, (max(caps), m.k)
+        newest = max(caps)
+        r = [x for p in oa["vision"]["packets"] if p["detection"]["t_capture"] == newest
+             for x in p["detection"]["robots_blue"] if x["robot_id"] == 2][0]
+        k_cap = int(round(newest / 0.01))
+        x, y, _ = hist[k_cap]
+        assert math.hypot(r["x"] / 1000 - x, r["y"] / 1000 - y) < 0.01  # where it was at the capture, 40 ms ago
+        m, layer = build("match_cam")
+    else:
+        m, layer = build("duel")
     qs = []
     for i in range(12):
         if i == 6:
@@ -220,10 +250,10 @@ def test_exploit_bad_commands_are_refused():
     d0 = m.state_digest()
     good = {"type": "move", "entity": "1", "x": 0.0, "y": 0.0, "theta": 0.0}
     bad = [
-        {**good, "x": 5.5},
+        {**good, "x": K.X_MAX + 0.5},
         {**good, "theta": 7.0},
         {**good, "x": float("nan")},
-        {**good, "entity": "5"},
+        {**good, "entity": str(P.N)},
         {**good, "entity": "B1"},
         {k: v for k, v in good.items() if k != "entity"},
         {k: v for k, v in good.items() if k != "theta"},
@@ -241,7 +271,7 @@ def test_exploit_bad_commands_are_refused():
         {"type": "batch", "commands": [good, {**good, "x": 9}]},
         {"type": "batch", "commands": [{k: v for k, v in good.items() if k != "entity"}]},
         {"type": "batch", "commands": [{"type": "batch", "commands": [good]}]},
-        {"type": "batch", "commands": [dict(good, entity=str(i)) for i in range(5)] + [dict(good, entity="0")]},
+        {"type": "batch", "commands": [dict(good, entity=str(i)) for i in range(P.N)] + [dict(good, entity="0")]},
         {"type": "batch", "commands": good},
     ]
     for b in bad:
@@ -289,7 +319,7 @@ def test_exploit_skills_are_actions_at_the_real_limits():
     assert 3.4 < sp < 4.6, sp
     assert abs(math.atan2(v[1], v[0]) - heading) < math.radians(4.0)
     # a target beyond the walls is clipped; the robot never leaves the field; the speed limit holds
-    r = act(m, layer, "A", {"type": "move", "entity": "1", "x": 4.95, "y": 3.45, "theta": 0.0})
+    r = act(m, layer, "A", {"type": "move", "entity": "1", "x": K.REACH_X + 0.24, "y": K.REACH_Y + 0.24, "theta": 0.0})
     assert r["status"] == "clipped" and r["target"][:2] == [K.REACH_X, K.REACH_Y], r
     vmax = 0.0
     for _ in range(400):
@@ -307,21 +337,21 @@ def test_exploit_scripted_team_uses_the_same_checks():
 
     class Bad:
         def act(self, truth):
-            assert truth["team"] == "yellow" and "ball" in truth
+            assert truth["team"] == "yellow" and ("ball" in truth or "vision" in truth)
             return [
                 {"type": "move", "entity": "1", "x": 99, "y": 0, "theta": 0},
-                {"type": "move", "entity": "7", "x": 0, "y": 0, "theta": 0},
+                {"type": "move", "entity": str(P.N + 2), "x": 0, "y": 0, "theta": 0},
                 {"type": "kick", "entity": "2", "speed": 3.0, "aim": 0.3},
                 {"type": "move", "entity": "2", "x": 1.0, "y": 1.0, "theta": 0.0},
             ]
 
     m, _ = build("match")
     m.opp = Bad()
-    blue = [m.w.robot_pose(("blue", n))[0] for n in range(5)]
+    blue = [m.w.robot_pose(("blue", n))[0] for n in range(P.N)]
     m.step()
     assert m.opp_refused == 3, m.opp_refused
     steps(m, 50)
-    assert all(np.allclose(m.w.robot_pose(("blue", n))[0], blue[n], atol=1e-3) for n in range(5))
+    assert all(np.allclose(m.w.robot_pose(("blue", n))[0], blue[n], atol=1e-3) for n in range(P.N))
     tg = m.w.rigs[("yellow", 2)].state()["target"]
     assert abs(tg["x"] + 1.0) < 1e-9 and abs(tg["y"] + 1.0) < 1e-9  # yellow's frame: world = -team in half 1
     assert m.final_fields()["opponent"]["refused"] >= 3
@@ -365,7 +395,7 @@ def test_exploit_seats_command_only_their_robots():
     assert r["robot"] == 3 and m.w.rigs[("yellow", 3)].w_target > 0
     assert set(m.observe("A2")["robots"]) == {"2"}
     m2, layer2 = build("duel")
-    assert m2.entities("B") == ("0", "1", "2", "3", "4")
+    assert m2.entities("B") == tuple(str(n) for n in range(P.N))
     act(m2, layer2, "B", {"type": "dribble", "entity": "1", "rpm": 800})
     assert m2.w.rigs[("yellow", 1)].w_target > 0 and m2.w.rigs[("blue", 1)].w_target == 0
 
@@ -408,7 +438,7 @@ def test_exploit_substitution_rules():
     )
     ref.card("blue", "yellow", reason="TEST")
     m.step()
-    assert m.observe("A")["referee"]["allowed_robots"]["us"] == 4
+    assert m.observe("A")["referee"]["allowed_robots"]["us"] == P.N - 1
     assert "remove_robot_within_s" in m.observe("A")["referee"]
     r = act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "off"})
     assert r["status"] == "ok" and not w.on_field[("blue", 3)], r
@@ -424,6 +454,31 @@ def test_exploit_substitution_rules():
     assert "ROBOT_SUBSTITUTED_OUT" in ev and "ROBOT_SUBSTITUTED_IN" in ev, ev
 
 
+def test_exploit_ball_placement_only_through_the_robots():
+    """E12 (Division A): the referee asks a team to place the ball; only its robots can move it there (no command or
+    field moves the ball), so a team that does nothing fails after 30 s and the other team places; the placing team
+    learns the position and the time left from the referee's information only."""
+    if DIVISION != "A":
+        return
+    m, layer = build("duel")
+    w, ref = m.w, m.w.referee
+    for r in w.ids:
+        w.remove_robot(r)
+    ball(w, 2.0, -3.0)
+    ref.ball[:2] = w.ball.pos[:2]
+    ref.stop(("FREE_KICK", "blue"), (3.0, 1.0))
+    ref.ball_left = True
+    steps(m, 150)
+    o = m.observe("A")["referee"]
+    assert o["command"] == "BALL_PLACEMENT" and o["for_team"] == "us" and o["placement_time_left"] > 25.0, o
+    assert o["placement"] == [3.0, 1.0] and m.observe("B")["referee"]["placement"] == [-3.0, -1.0]
+    for bad in ({"type": "place", "entity": "1", "x": 3.0, "y": 1.0}, {"type": "move", "entity": "1", "ball": [3, 1]}):
+        assert refused(m, layer, "A", bad) == 400
+    steps(m, 3000)
+    assert any(e["type"] == "PLACEMENT_FAILED" and e["team"] == "blue" for e in ref.events)
+    assert ref.next_cmd == ("FREE_KICK", "yellow") and ref.placement_failures["blue"] == 1
+
+
 def test_nonstop_foul_cool_down_per_robot():
     """A robot jiggling the ball at the edge of the opponent defense area (a new contact every 0.1 s) is called once
     per 2 s (TIGERs AutoReferee BotInDefenseAreaDetector coolDownTime 2.0 s), not at every new contact: before the fix
@@ -434,7 +489,7 @@ def test_nonstop_foul_cool_down_per_robot():
     for r in w.ids:
         if r != rid:
             w.remove_robot(r)
-    place(w, rid, 4.5 - 1.0 - 0.05, 0.3, 0.0)  # partly inside the yellow defense area (x >= 3.5), facing it
+    place(w, rid, F.HALF_L - F.DA_DEPTH - 0.05, 0.3, 0.0)  # partly inside the yellow defense area, facing it
     w.referee.force("RUNNING", ball=w.ball.pos)
     kx, ky = w.kick_point(rid)
     calls = []
@@ -485,10 +540,10 @@ def test_cards_beyond_the_robots_do_not_crash():
     m, layer = build("duel")
     w, ref = m.w, m.w.referee
     ref.force("RUNNING", ball=w.ball.pos)
-    ref.red["blue"] = 6
+    ref.red["blue"] = P.N + 1
     for _ in range(1200):
         w.step()
-    assert ref.allowed("blue") == 0 and not any(w.on_field[("blue", n)] for n in range(5))
+    assert ref.allowed("blue") == 0 and not any(w.on_field[("blue", n)] for n in range(P.N))
     for _ in range(300):
         w.step()
     assert m.observe("A")["referee"]["on_field"]["us"] == 0 and ref.stage == "FIRST_HALF"
@@ -614,6 +669,170 @@ def test_b9_pass_receive_and_shoot_feasible():
         if w.referee.score["blue"]:
             break
     assert w.referee.score["blue"] == 1, [e for e in w.events if e.get("type") not in ("skill", "robot_event")][-5:]
+
+
+# ------------------------------------------------------------------------------------------------ move: speed, obstacles
+def _alone(w, keep):
+    """take every robot but `keep` off the field (parked outside the walls)."""
+    for rid in w.ids:
+        if rid not in keep:
+            w.remove_robot(rid)
+    mujoco.mj_forward(w.model, w.data)
+
+
+def _run(m, rid, n, peak=0.0):
+    for _ in range(n):
+        m.step()
+        _, v = m.w.robot_pose(rid)
+        peak = max(peak, math.hypot(v[0], v[1]))
+    return peak
+
+
+def _fouls(w, kinds=None):
+    return [e for e in w.referee.events if e.get("foul") and (kinds is None or e["type"] in kinds)]
+
+
+def test_move_default_is_full_speed():
+    """soccer_ssl-5 (Chi 10-25: play has no speed limit): a move without max_speed runs at the robot's full 3 m/s,
+    as the built-in teams do; in a stop that is the referee's BOT_TOO_FAST_IN_STOP (1.5 m/s after a 2 s grace,
+    rulebook §8.4.3.2; tests/test_rules.py test_stop_speed), and the same move with max_speed 1.4 is legal."""
+    assert not hasattr(K, "DEFAULT_SPEED")
+    assert K.MOVE.args["max_speed"]["default"] == K.BASE_SPEED == K.MOVE.args["max_speed"]["max"]
+    m, layer = build("duel")
+    w, rid = m.w, ("blue", 2)
+    _alone(w, (rid,))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    x0 = F.HALF_L - 0.5
+    ball(w, 0.0, F.HALF_W - 0.5)
+    place(w, rid, -x0, 0.0, 0.0)
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": x0 * w.sign("blue"), "y": 0.0, "theta": 0.0})
+    assert r["status"] == "ok" and r["max_speed"] == K.BASE_SPEED, r
+    peak = _run(m, rid, 400)
+    assert 2.7 < peak <= K.BASE_SPEED * 1.02, peak
+    s = w.sign("blue")
+    for y, ms, foul in ((1.0, None, True), (-1.0, 1.4, False)):
+        ball(w, 0.0, -(F.HALF_W - 0.5) if y > 0 else F.HALF_W - 0.5)
+        place(w, rid, -x0, y, 0.0)
+        w.referee.stop(("FREE_KICK", "yellow"), (0.0, float(w.ball.pos[1])))
+        body = {"type": "move", "entity": "2", "x": x0 * s, "y": y * s, "theta": 0.0}
+        if ms is not None:
+            body["max_speed"] = ms
+        n0 = len(_fouls(w, ("BOT_TOO_FAST_IN_STOP",)))
+        act(m, layer, "A", body)
+        _run(m, rid, 350)
+        assert (len(_fouls(w, ("BOT_TOO_FAST_IN_STOP",))) > n0) == foul, (ms, [e["type"] for e in w.referee.events][-6:])
+
+
+def test_move_max_speed_caps_the_move():
+    """an optional lower max_speed caps the cruise speed of that move only; out of range is refused; a v_end above
+    it is clipped."""
+    m, layer = build("duel")
+    w, rid = m.w, ("blue", 2)
+    _alone(w, (rid,))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    x0 = F.HALF_L - 0.5
+    place(w, rid, -x0, 0.0, 0.0)
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": x0 * w.sign("blue"), "y": 0.0, "theta": 0.0,
+                            "max_speed": 1.4})
+    assert r["status"] == "ok" and r["max_speed"] == 1.4, r
+    peak = _run(m, rid, 500)
+    assert 1.33 < peak <= 1.43, peak
+    assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "max_speed": 3.5}) == 400
+    assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "max_speed": 0}) == 400
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 0.0, "theta": 0.0, "max_speed": 1.0,
+                            "v_end": [2.0, 0.0]})
+    assert r["status"] == "clipped" and r["max_speed"] == 1.0, r
+    # the next move without max_speed is back at the full speed
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": -x0 * w.sign("blue"), "y": 0.0, "theta": 0.0})
+    assert r["max_speed"] == K.BASE_SPEED, r
+    assert _run(m, rid, 400) > 2.7
+
+
+def test_move_avoid_goes_around_the_named_circles():
+    """avoid: the robot passes a standing opponent on its straight line without touching it (no crash, no pushing)
+    and arrives; the same move without avoid is a crash foul. Malformed circles are refused."""
+    m, layer = build("duel")
+    w, rid, opp = m.w, ("blue", 2), ("yellow", 2)
+    _alone(w, (rid, opp))
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    s = w.sign("blue")
+    place(w, rid, -3.0 * s, 0.0, 0.0)
+    place(w, opp, 0.0, 0.05, 0.0)
+    ball(w, 0.0, 3.0)
+    o = [0.0, 0.05 * s]  # the opponent in blue's frame
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": 3.0, "y": 0.0, "theta": 0.0, "avoid": [o]})
+    assert r["avoiding"] is True, r
+    assert w.own_state(rid)["target"]["x"] == 3.0 and w.own_state(rid)["avoiding"] is True
+    closest = 9.0
+    for _ in range(500):
+        m.step()
+        p, _ = w.robot_pose(rid)
+        q, _ = w.robot_pose(opp)
+        closest = min(closest, math.hypot(p[0] - q[0], p[1] - q[1]))
+    p, _ = w.robot_pose(rid)
+    assert closest >= 2 * F.ROBOT_R, closest
+    assert math.hypot(p[0] - 3.0 * s, p[1]) < 0.02, p
+    assert not _fouls(w), _fouls(w)
+    assert w.own_state(rid)["avoiding"] is False
+    # without avoid (the default full speed): through the opponent, a crash
+    act(m, layer, "A", {"type": "move", "entity": "2", "x": -3.0, "y": 0.0, "theta": 0.0})
+    steps(m, 400)
+    assert _fouls(w, ("BOT_CRASH_UNIQUE",)), [e["type"] for e in w.referee.events][-8:]
+    for bad in ([[1.0]], [[0.0, 0.0, 3.0]], [[0.0, 0.0, -0.1]], [[0.0, 99.0]], [[0.0, 0.0]] * (K.AVOID_MAX + 1),
+                [["a", 0.0]], [0.0, 0.0]):
+        assert refused(m, layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "avoid": bad}) == 400, bad
+    cmd = parse_action(layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0, "avoid": []}, m, {})
+    assert cmd["avoid"] is None and cmd["max_speed"] == K.BASE_SPEED, cmd
+    cmd = parse_action(layer, "A", {"type": "move", "entity": "2", "x": 0, "y": 0, "theta": 0,
+                                    "avoid": [[1, 2], [0.5, 0.5, 0.4]]}, m, {})
+    assert cmd["avoid"] == [[1.0, 2.0, K.AVOID_R], [0.5, 0.5, 0.4]], cmd
+
+
+def _rush(m, layer, max_speed, passes=3):
+    """three blue robots driven through three standing yellow robots, back and forth; returns blue's fouls."""
+    w = m.w
+    s = w.sign("blue")
+    pairs = [(("blue", n), ("yellow", n), y) for n, y in ((2, -1.0), (3, 0.0), (4, 1.0))]
+    for b, yel, y in pairs:
+        place(w, b, -2.0 * s, y, 0.0)
+        place(w, yel, 0.0, y, 0.0)
+    ball(w, 0.0, 3.5)
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    for k in range(passes):
+        x = 2.0 if k % 2 == 0 else -2.0
+        cmds = [{"type": "move", "entity": str(b[1]), "x": x, "y": y * s, "theta": 0.0} for b, _, y in pairs
+                if w.on_field[b]]
+        for c in cmds:
+            if max_speed is not None:
+                c["max_speed"] = max_speed
+        if cmds:
+            act(m, layer, "A", {"type": "batch", "commands": cmds})
+        steps(m, 300)
+    return [e for e in _fouls(w) if e.get("team") == "blue"]
+
+
+def test_practice_worlds_call_fouls_and_cards():
+    """The practice worlds (opponent none: the other team stands; npc: the duel's world the practice coach plays in)
+    are the match's world with its referee: robots driven through the opponents at the default (full) speed collect
+    crash fouls and a card there as in the match, shown in the observation (referee); with max_speed 1.4 the same
+    drill has no crash."""
+    f = DECL["formats"][FORMAT_OF["match"]]
+    cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["match"], seats=tuple(f["seats"]), seed=3, first="A",
+                      level=None, action_level="high", sides=f.get("sides"))
+    for opponent in ("none", P.NPC):
+        cfg_p = P.SPORT.practice_config(cfg, "A", opponent, 3, None)
+        m = P.SPORT.build(cfg_p)
+        layer = P.SPORT.action_layer("high")
+        fouls = _rush(m, layer, None)
+        kinds = {e["type"] for e in fouls}
+        assert "BOT_CRASH_UNIQUE" in kinds, (opponent, kinds)
+        ref = m.w.referee
+        assert sum(ref.cards_given["blue"].values()) >= 1, (opponent, ref.cards_given)
+        seen = m.observe("A")["referee"]
+        assert seen["fouls"]["us"] == ref.fouls["blue"] >= 3 and seen["allowed_robots"]["us"] < m.w.n, seen
+        m2 = P.SPORT.build(cfg_p)
+        clean = _rush(m2, layer, 1.4)
+        assert not [e for e in clean if e["type"].startswith("BOT_CRASH")], (opponent, clean)
 
 
 # ------------------------------------------------------------------------------------------------ runner

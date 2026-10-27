@@ -2,12 +2,14 @@
 
 Two teams play in sim.world.World: a scripted opponent "L1".."L3" (opponents.ScriptedTeam: World.truth_view every
 control step, its own reaction delay) or a built-in team in an agent's seat (a hooks.VARIANTS name or a
-builtin_players.make name: truth view + its own robots' sensors every `delay` control steps, one batch of at most 5
-commands per observation taking effect `delay` steps later, as tools/screen/play.py). Commands go through
+builtin_players.make name: truth view + its own robots' sensors every `delay` control steps, one batch of at most one
+command per robot of the team (11 in Division A, 5 in B) per observation taking effect `delay` steps later, as
+tools/screen/play.py). The division (sim/division.py; --division, default A) configures the world, the referee and
+the teams' field (builtin_players.configure_field). Commands go through
 World.execute (the agent's skills). The match is the referee's: two halves of `half_s` of playing
 time; a level score after the second half is a draw here (the shoot-out is not played: `--shootout` plays it).
 
-    python3 sports/soccer_ssl/screen/worldrun.py --blue reference --yellow L2 --seed 1 --half 120 --out R.json
+    python3 sports/soccer_ssl/screen/worldrun.py --blue reference --yellow L2 --seed 1 --half 120 --division A --out R.json
 """
 from __future__ import annotations
 
@@ -75,9 +77,20 @@ class ServiceLatency:
         return max(1, self.draw(self.w))
 
 
+def use_division(name="A"):
+    """point the world, the referee, the cameras and the built-in teams at one division (one per process)."""
+    from sim import division  # noqa: PLC0415
+    from sim import field as F  # noqa: PLC0415
+    import builtin_players as BP  # noqa: PLC0415
+
+    d = division.use(name)
+    BP.configure_field(F.geometry(), robots=d["robots"])
+    return d["name"]
+
+
 class AgentSide:
     """a built-in team in the seat of an agent: it observes every `delay` control steps (truth + its own robots'
-    sensors), and its commands, at most one batch of 5 per observation (Outbox), take effect `delay` steps later
+    sensors), and its commands, at most one batch (one command per robot) per observation (Outbox), take effect `delay` steps later
     (tools/screen/play.py's latency model)."""
 
     def __init__(self, name, team, seed):
@@ -98,7 +111,7 @@ class AgentSide:
         self.next_obs = 0
         self.tv_hist = {}
         self.color = team
-        self.box = BP.Outbox(5)
+        self.box = BP.Outbox(getattr(self.team, "per_act", None))   # a low-level team sends more per batch
         self.inflight = None  # (k_effect, commands)
         self.BP = BP
         self.acts = 0
@@ -237,8 +250,9 @@ class ScriptedSide:
     def __init__(self, level, team, seed, **over):
         import numpy as np  # noqa: PLC0415
         from opponents import ScriptedTeam  # noqa: PLC0415
+        from sim import field as F  # noqa: PLC0415
 
-        self.t = ScriptedTeam(level, team=team, rng=np.random.default_rng(seed), **over)
+        self.t = ScriptedTeam(level, team=team, rng=np.random.default_rng(seed), field=F.geometry(), **over)
         self.t.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.color = team
 
@@ -269,8 +283,10 @@ def side(name, team, seed):
     return AgentSide(name, team, seed)
 
 
-def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_every=0.0, max_world_s=None):
+def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_every=0.0, max_world_s=None,
+              division="A", profile=False):
     sys.path.insert(0, HERE)
+    division = use_division(division)
     from sim.world import World  # noqa: PLC0415
 
     first = first or ("blue" if seed % 2 else "yellow")
@@ -281,12 +297,19 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
     poss = Counter()
     trace = []
     crash = None
+    cost = {t: [] for t in sides}  # seconds per control step of each side's tick (profile)
+    t_world = 0.0
     while True:
         R = w.referee
         if R.stage == "POST_GAME" or (R.stage == "SHOOTOUT" and not shootout) or w.data.time > max_world_s:
             break
-        for s in sides.values():
-            s.tick(w)
+        for tm, s in sides.items():
+            if profile:
+                c0 = time.perf_counter()
+                s.tick(w)
+                cost[tm].append(time.perf_counter() - c0)
+            else:
+                s.tick(w)
         if w.k % 5 == 0 and R.state == "RUNNING":
             bx = float(w.ball.pos[0])
             poss["ball_in_yellow_half" if bx * R.sign("blue") > 0 else "ball_in_blue_half"] += 1
@@ -296,7 +319,12 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
                               robots={f"{rid[0][0]}{rid[1]}": [round(c, 3) for c in w.robot_pose(rid)[0]]
                                       for rid in w.ids if w.on_field[rid]}))
         try:
-            w.step()
+            if profile:
+                c0 = time.perf_counter()
+                w.step()
+                t_world += time.perf_counter() - c0
+            else:
+                w.step()
         except Exception as e:  # noqa: BLE001  (a world / referee error ends the match; recorded)
             crash = f"{type(e).__name__}: {e}"
             break
@@ -318,7 +346,7 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
             if team in fouls:
                 fouls[team][typ] += 1
     score = dict(R.score)
-    res = dict(blue=blue, yellow=yellow, seed=seed, half_s=half_s, first=first, score=score,
+    res = dict(blue=blue, yellow=yellow, seed=seed, half_s=half_s, first=first, division=division, score=score,
                winner=("blue" if score["blue"] > score["yellow"] else "yellow" if score["yellow"] > score["blue"]
                        else (R.winner if shootout else "draw")),
                stage=R.stage, world_s=round(float(w.data.time), 1), play_time=round(R.play_time, 1),
@@ -329,6 +357,24 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
                log={t: list(getattr(sides[t].team if hasattr(sides[t], "team") else sides[t].t.team, "log", []))
                     for t in sides} if log_every else None,
                referee_events=[e for e in ev if e.get("type") not in ("BALL_IN_PLAY",)] if log_every else None)
+    pl = Counter()
+    for e in ev:
+        if e.get("type") == "BALL_PLACEMENT":
+            pl[f"start_{e.get('team')}"] += 1
+        elif e.get("type") == "PLACEMENT_SUCCEEDED":
+            pl[f"ok_{e.get('team')}"] += 1
+            pl[f"time_{e.get('team')}"] += float(e.get("time_s") or 0.0)
+        elif e.get("type") == "PLACEMENT_FAILED":
+            pl[f"fail_{e.get('team')}"] += 1
+        elif e.get("type") in ("BOT_INTERFERED_PLACEMENT", "BALL_PLACED_BY_REFEREE", "BALL_PLACEMENT_NOT_NEEDED"):
+            pl[f"{e.get('type')}_{e.get('team')}" if e.get("team") else e.get("type")] += 1
+    res["placement"] = {k: round(v, 2) for k, v in pl.items()}
+    if profile:
+        import numpy as np  # noqa: PLC0415
+
+        res["cost_ms"] = {t: dict(mean=round(1e3 * float(np.mean(c)), 3), p99=round(1e3 * float(np.percentile(c, 99)), 2),
+                                  max=round(1e3 * float(np.max(c)), 1)) for t, c in cost.items() if c}
+        res["cost_ms"]["world"] = round(1e3 * t_world / max(1, w.k), 3)
     if trace:
         res["trace"] = trace
     return res
@@ -344,15 +390,18 @@ def main(argv=None):
     ap.add_argument("--first", default=None)
     ap.add_argument("--trace", type=float, default=0.0)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--division", default="A")
+    ap.add_argument("--profile", action="store_true", help="time each side's tick per control step (cost_ms)")
     a = ap.parse_args(argv)
-    res = run_match(a.blue, a.yellow, a.seed, a.half, a.shootout, a.first, a.trace)
+    res = run_match(a.blue, a.yellow, a.seed, a.half, a.shootout, a.first, a.trace, division=a.division,
+                    profile=a.profile)
     s = json.dumps(res, default=str)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         with open(a.out, "w") as f:
             f.write(s)
-    print(json.dumps({k: res[k] for k in ("blue", "yellow", "seed", "score", "winner", "world_s", "wall_s",
-                                          "fouls_total", "stats")}, default=str))
+    print(json.dumps({k: res.get(k) for k in ("blue", "yellow", "seed", "division", "score", "winner", "world_s",
+                                              "wall_s", "fouls_total", "placement", "cost_ms", "stats")}, default=str))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ A built-in player is an object made by factory(spec, seat, seed) with
                                  (POST /say; refused messages, e.g. faster than the channel allows, are dropped)
     every_s                      optional attribute (realtime): the game seconds the loop waits after each decision
                                  (default 0.05); a player that controls at a faster rate declares it (e.g. 0.01)
+    play(seat) -> final state    optional (realtime): the player's own loop over the Seat client (main opens the
+                                 session and sends start first), for a controller that acts every control step
 
     python3 -m core.client MODULE:FACTORY        (SIM_URL, SEAT; e.g. the task's solution/oracle_play.py)
     python3 -m ro_client --session               (core 0.3.0) open this seat's session: the harness adapter runs it
@@ -19,6 +21,17 @@ A built-in player is an object made by factory(spec, seat, seed) with
 Acts (core 0.3.0): Seat.call("act", body) adds a request_id (core/acts.py) and, when the connection drops before the
 reply, sends the act again with the same id (the service applies it at most once); Seat.act([act, ...]) sends a batch
 (one act per entity of the seat, all taking effect at the same control step).
+
+Act timing (core 0.4.5). In real time the reply to an act comes once the act has taken effect: at the control-step
+boundary e = r + D + L after its receipt step r (/spec action), i.e. after up to D + L + 1 control steps, at most
+(D + L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most once every
+D + L + 1 control steps (e.g. D = 3: every 4th step), and one that also waits for an image (an observation with
+images returns when its newest frame is delivered, after the camera latency) less often still. To act at every control
+step, send acts without waiting for their replies, up to /spec action.in_flight_per_robot per robot:
+Seat.act(cmd, wait=False) returns at once a concurrent.futures.Future of the reply (its request_id as .request_id);
+the act is sent from the Seat's own sender threads, with the same request id and resend rule as a blocking act, so it
+still takes effect at most once. The effect step and the information delay are the same either way (e = r + D + L);
+only the loop's rate changes. `status` returns the seat's state at once (no image).
 """
 from __future__ import annotations
 
@@ -28,6 +41,7 @@ import importlib
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -230,11 +244,275 @@ class Ident:
                 self.sha, self.t = program_sha(cache=self.cache), time.monotonic()
             if self.proc is None:
                 self.proc = proc_ident(self.via, self.pid) or {}
+                launch = settings()["program_launch"]   # started by `game program` (core 0.4.8): its launch row
+                if launch and self.proc:
+                    self.proc["program"], self.proc["launch"] = launch
             return {"X-RO-Program-Sha": self.sha[0], "X-RO-Program-Files": str(self.sha[1]),
                     "X-RO-Proc": json.dumps(self.proc, separators=(",", ":"))[:4000]}
         except Exception:  # noqa: BLE001  (a record only: never stop an act)
             return {}
 # ---------------------------------------------------------------- end D3
+
+
+# ---------------------------------------------------------------- programs: start, stop, replace (core 0.4.8)
+# `game program start | restart | stop | status` (core/game.py) and the same calls here (ro_client.program_restart(...)).
+# Replacing a program by hand went wrong (10-23, three matches): `pkill -f runner.py` also matches the agent's own shell
+# (its command line holds the pattern) and killed the session. Here a program runs in a session and process group of
+# its own (setsid: out of reach of a harness that stops its process groups when it exits, docs harness_exit_1022), its
+# pid, process group and start time are kept in <program dir>/.ro_program/<name>.json, and a stop signals that process
+# group only (TERM, then KILL after grace_s), never a group that holds the caller or one of its ancestors (the agent's
+# shell). Each start appends a launch row to .ro_program/launches.jsonl {n, name, t, cmd, cwd, log, pid, start,
+# program_sha, program_files, replaced}; the program's acts carry {"program": name, "launch": n} in X-RO-Proc, so the
+# match's deploy rows (final.json `deploys`, core/deploys.py) name the launch. Several programs run side by side under
+# different names (default "main").
+PROGRAM_STATE_DIR = ".ro_program"
+PROGRAM_NAME_OK = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")
+
+
+def _state_dir() -> str:
+    return os.path.join(settings()["program_dir"], PROGRAM_STATE_DIR)
+
+
+def _check_name(name: str) -> str:
+    if not name or len(name) > 40 or not set(name) <= PROGRAM_NAME_OK or name.startswith("."):
+        raise ValueError(f"program name {name!r}: 1-40 characters of [A-Za-z0-9_.-], not starting with '.'")
+    return name
+
+
+def _stat(pid: int):
+    """(state, ppid, pgid, sid, starttime) of a process, None if it is gone."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            rest = f.read().rpartition(")")[2].split()
+        return rest[0], int(rest[1]), int(rest[2]), int(rest[3]), int(rest[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _alive(pid: int, start: int | None = None) -> bool:
+    st = _stat(pid)
+    return st is not None and st[0] not in ("Z", "X") and (start is None or st[4] == start)
+
+
+def _protected() -> set[int]:
+    """This process and its ancestors (the agent's shell, the harness): never signalled."""
+    out, pid = set(), os.getpid()
+    for _ in range(64):
+        out.add(pid)
+        st = _stat(pid)
+        if st is None or st[1] <= 0:
+            break
+        pid = st[1]
+    return out
+
+
+def _all_pids() -> list[int]:
+    try:
+        return [int(x) for x in os.listdir("/proc") if x.isdigit()]
+    except OSError:
+        return []
+
+
+def _targets(pid: int, pgid: int | None) -> tuple[list[int], str]:
+    """The processes a stop signals: the program's process group when no protected process is in it, else the
+    program and its descendants (a program started without a session of its own shares the agent shell's group)."""
+    prot, stats = _protected(), {}
+    for p in _all_pids():
+        st = _stat(p)
+        if st is not None and st[0] not in ("Z", "X"):
+            stats[p] = st
+    if pgid is not None and pgid > 1:
+        group = [p for p, st in stats.items() if st[2] == pgid]
+        if group and not prot.intersection(group):
+            return sorted(group), "process_group"
+    tree, frontier = {pid}, [pid]
+    while frontier:
+        parent = frontier.pop()
+        for p, st in stats.items():
+            if st[1] == parent and p not in tree:
+                tree.add(p)
+                frontier.append(p)
+    return sorted(p for p in tree if p not in prot and p in stats), "process_tree"
+
+
+def _signal(pids, sig, group: int | None):
+    if group is not None:
+        try:
+            os.killpg(group, sig)
+            return
+        except OSError:
+            pass
+    for p in pids:
+        try:
+            os.kill(p, sig)
+        except OSError:
+            pass
+
+
+def _stop_pid(pid: int, start: int | None, grace_s: float) -> dict:
+    import signal as sg  # noqa: PLC0415
+    if pid in _protected():
+        return {"pid": pid, "stopped": False, "error": "refused: that is this command or one of its parents "
+                                                       "(your own shell)"}
+    st = _stat(pid)
+    if st is None or st[0] in ("Z", "X") or (start is not None and st[4] != start):
+        return {"pid": pid, "stopped": True, "how": "not running"}
+    pids, how = _targets(pid, st[2])
+    if not pids:
+        return {"pid": pid, "stopped": False, "error": "refused: nothing to stop outside your own shell"}
+    group = st[2] if how == "process_group" else None
+    starts = {p: (_stat(p) or (0, 0, 0, 0, None))[4] for p in pids}
+    _signal(pids, sg.SIGTERM, group)
+    end = time.monotonic() + max(0.0, grace_s)
+    left = pids
+    while time.monotonic() < end:
+        left = [p for p in pids if _alive(p, starts[p])]
+        if not left:
+            break
+        time.sleep(0.05)
+    else:
+        left = [p for p in pids if _alive(p, starts[p])]
+    killed = bool(left)
+    if left:
+        _signal(left, sg.SIGKILL, group)
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end and any(_alive(p, starts[p]) for p in left):
+            time.sleep(0.05)
+    still = [p for p in pids if _alive(p, starts[p])]
+    return {"pid": pid, "stopped": not still, "how": how, "processes": len(pids),
+            "signal": "KILL" if killed else "TERM", **({"still_running": still} if still else {})}
+
+
+def _read_state(name: str) -> dict | None:
+    try:
+        with open(os.path.join(_state_dir(), f"{_check_name(name)}.json")) as f:
+            got = json.load(f)
+        return got if isinstance(got, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def program_status(name: str = "main") -> dict:
+    """The named program as the last start recorded it, and whether it still runs."""
+    st = _read_state(name)
+    if st is None:
+        return {"name": name, "running": False, "note": "no program was started under this name"}
+    return {**st, "running": _alive(int(st.get("pid") or 0), st.get("start"))}
+
+
+def program_stop(name: str = "main", pid: int | None = None, grace_s: float = 5.0) -> dict:
+    """Stop the named program (or the process `pid`, e.g. one started by hand): TERM to its process group, KILL after
+    grace_s. Never signals the caller or its parents."""
+    if pid is not None:
+        return _stop_pid(int(pid), None, grace_s)
+    st = _read_state(name)
+    if st is None or not st.get("pid"):
+        return {"name": name, "stopped": True, "how": "none started"}
+    return {"name": name, **_stop_pid(int(st["pid"]), st.get("start"), grace_s)}
+
+
+def program_start(cmd, name: str = "main", log: str | None = None, cwd: str | None = None,
+                  check_s: float = 1.0) -> dict:
+    """Start `cmd` (a shell command line, or an argv list) detached: a session of its own (setsid), stdin from
+    /dev/null, stdout and stderr appended to `log` (default <program dir>/program.log for "main", else <name>.log).
+    Refused if a program of that name still runs (program_restart replaces it). Returns the launch row, with
+    `exited` and the log's tail if the program ended within check_s seconds."""
+    _check_name(name)
+    cur = program_status(name)
+    if cur.get("running"):
+        raise RuntimeError(f"program {name!r} is still running (pid {cur.get('pid')}): use restart, or stop it first")
+    row = _launch(cmd, name, log, cwd)
+    _append_launch(row)
+    if check_s > 0:
+        row.update(_early_exit(row, check_s))
+    return row
+
+
+def _launch(cmd, name, log, cwd) -> dict:
+    import subprocess  # noqa: PLC0415
+    d = _state_dir()
+    os.makedirs(d, exist_ok=True)
+    pdir = settings()["program_dir"]
+    log = log or os.path.join(pdir, "program.log" if name == "main" else f"{name}.log")
+    cwd = cwd or os.getcwd()
+    n = 1
+    try:
+        with open(os.path.join(d, "launches.jsonl")) as f:
+            n = 1 + sum(1 for _ in f)
+    except OSError:
+        pass
+    env = _taskspec.process_environ()
+    env["RO_PROGRAM_NAME"], env["RO_PROGRAM_LAUNCH"] = name, str(n)
+    shell = isinstance(cmd, str)
+    text = cmd if shell else " ".join(str(a) for a in cmd)
+    with open(log, "ab") as out:
+        out.write(f"\n=== program {name} launch {n} at {time.strftime('%Y-%m-%dT%H:%M:%S')}: {text}\n".encode())
+        out.flush()
+        child = subprocess.Popen(cmd, shell=shell, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                 stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+    _CHILDREN.append(child)             # reaped by _early_exit / at exit (never a zombie of a long-lived caller)
+    st = _stat(child.pid)
+    try:
+        sha, files = program_sha(root=pdir)
+    except Exception:  # noqa: BLE001  (a record only)
+        sha, files = None, None
+    row = {"n": n, "name": name, "t": round(time.time(), 3), "cmd": text[:2000], "cwd": cwd, "log": log,
+           "pid": child.pid, "pgid": st[2] if st else child.pid, "start": st[4] if st else None,
+           "program_sha": sha, "program_files": files}
+    tmp = os.path.join(d, f"{name}.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump(row, f)
+    os.replace(tmp, os.path.join(d, f"{name}.json"))
+    return row
+
+
+_CHILDREN: list = []
+
+
+def program_restart(cmd, name: str = "main", log: str | None = None, cwd: str | None = None, grace_s: float = 5.0,
+                    pid: int | None = None, check_s: float = 1.0) -> dict:
+    """Replace the named program: stop it (and the process `pid` too, when given: a program started by hand), then
+    start `cmd` as program_start does. The launch row's `replaced` says what was stopped."""
+    replaced = [program_stop(name, grace_s=grace_s)]
+    if pid is not None:
+        replaced.append(program_stop(name, pid=pid, grace_s=grace_s))
+    bad = [r for r in replaced if not r.get("stopped")]
+    if bad:
+        raise RuntimeError(f"could not stop the previous program: {bad}")
+    row = _launch(cmd, _check_name(name), log, cwd)
+    row["replaced"] = [r for r in replaced if r.get("how") not in ("none started", "not running")]
+    _append_launch(row)
+    if check_s > 0:
+        row.update(_early_exit(row, check_s))
+    return row
+
+
+def _append_launch(row: dict):
+    with open(os.path.join(_state_dir(), "launches.jsonl"), "a") as f:
+        f.write(json.dumps({k: v for k, v in row.items() if k not in ("exited", "log_tail")}) + "\n")
+
+
+def _early_exit(row: dict, check_s: float) -> dict:
+    end = time.monotonic() + check_s
+    while time.monotonic() < end:
+        for c in _CHILDREN:
+            c.poll()                    # our own child: reap it so that an ended program reads as ended
+        if not _alive(row["pid"], row.get("start")):
+            break
+        time.sleep(0.05)
+    if _alive(row["pid"], row.get("start")):
+        return {}
+    code = next((c.returncode for c in _CHILDREN if c.pid == row["pid"]), None)
+    out = {"exited": code if code is not None else True}
+    try:
+        with open(row["log"], "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 1500))
+            out["log_tail"] = f.read().decode(errors="replace")
+    except OSError:
+        pass
+    return out
+# ---------------------------------------------------------------- end programs
 
 
 def new_request_id() -> str:
@@ -253,17 +531,48 @@ class Seat:
     twice: it returns {"error", "http_status": -1}, and the loop goes on as after a refused call."""
     MIN_GAP_S = 0.06
     NOT_REPEATED = ("say",)
+    MAX_SENDERS = 64                     # wait=False: at most this many sender threads per Seat
 
     def __init__(self, base: str, seat: str, timeout: float = 600, ident: "Ident | None" = None):
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
         self.ident = ident or Ident("client")    # D3: the act's program (headers; core/deploys.py)
+        self._pace = threading.Lock()            # MIN_GAP_S between this Seat's calls, from any thread
+        self._pool = None                        # wait=False: the sender threads (made at the first such act)
 
-    def act(self, action, request_id: str | None = None) -> dict:
-        """One act (a dict) or a batch (a list of acts, each naming its entity); the reply as call() returns it."""
+    def act(self, action, request_id: str | None = None, wait: bool = True):
+        """One act (a dict) or a batch (a list of acts, each naming its entity). wait=True: the reply as call()
+        returns it, once the act took effect. wait=False (core 0.4.5): a concurrent.futures.Future of that reply,
+        returned at once (.request_id: the act's id); see the module text, Act timing."""
         body = {"acts": list(action)} if isinstance(action, list) else dict(action)
-        if request_id is not None:
-            body["request_id"] = request_id
-        return self.call("act", body)
+        body["request_id"] = request_id if request_id is not None else new_request_id()
+        if wait:
+            return self.call("act", body)
+        fut = self.senders().submit(self.call, "act", body)
+        fut.request_id = body["request_id"]
+        return fut
+
+    def senders(self):
+        """The sender threads of wait=False acts (made once): as many as the seat may have open requests (/spec
+        request_limits.open_requests, less one for the caller's own calls), and MIN_GAP_S lowered to the seat's
+        request rate (1 / request_limits.rate_per_s) when that is faster."""
+        if self._pool is None:
+            from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+            lim = {}
+            try:
+                lim = self.call("spec").get("request_limits") or {}
+            except (OSError, ValueError):
+                pass
+            n = max(1, min(self.MAX_SENDERS, int(lim.get("open_requests") or 5) - 1))
+            if lim.get("rate_per_s"):
+                self.MIN_GAP_S = min(self.MIN_GAP_S, 1.0 / float(lim["rate_per_s"]))
+            self._pool = ThreadPoolExecutor(n, thread_name_prefix=f"ro-act-{self.seat}")
+        return self._pool
+
+    def close(self):
+        """Wait for the wait=False acts still under way and stop the sender threads."""
+        if self._pool is not None:
+            self._pool.shutdown(wait=True)
+            self._pool = None
 
     def session(self, deadline_s: float | None = None) -> dict:
         """POST /session until the match has opened (the start barrier t0, core/phases.py): the reply with "t0".
@@ -279,8 +588,10 @@ class Seat:
         if ep == "act" and isinstance(body, dict) and "request_id" not in body:
             body = {**body, "request_id": new_request_id()}      # resent with the same id after a dropped reply
         for i in range(tries):
-            time.sleep(max(0.0, self.last + self.MIN_GAP_S - time.monotonic()))
-            self.last = time.monotonic()
+            with self._pace:                 # each call takes the next free slot, MIN_GAP_S after the previous one
+                slot = max(time.monotonic(), self.last + self.MIN_GAP_S)
+                self.last = slot
+            time.sleep(max(0.0, slot - time.monotonic()))
             req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}",
                                          data=None if body is None else json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json",
@@ -433,7 +744,12 @@ def main(argv):
     player = factory(spec, seat, cf["player_seed"])
     c = Seat(base, seat)
     proto = spec.get("protocol", "")
-    end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)
+    if callable(getattr(player, "play", None)) and not proto.startswith("eai-standard-turn"):
+        open_session(c)                     # a player with its own realtime loop (e.g. a joint-level controller that
+        c.call("start", {})                 # reads `status` every control step and observes the cameras apart)
+        end = player.play(c)
+    else:
+        end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)
     print(json.dumps({"final_state": {k: end.get(k) for k in ("reason", "won", "winner", "scores") if k in end},
                       "replies_with_images": REPLY_IMAGES[0]}))
 
