@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c76a8193211b432561f1f62f2d627949b87d5618a948a5d90b50acf3b4c445e1",
+   "digest": "sha256:cfc6cbb1c3fbe69e6ee403f01341dba4e91e20639691b64cb0f1b838630b2849",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.3"
+   "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:8ca21e485c0bd85fdddc49f0bd103449d245686276c02a73188501d36aa934aa",
+   "digest": "sha256:bd8d2737ebd3c8b770fdf94564af6c89e9a5ab9bd5d89049259c60dd0440968f",
    "ref": "basketball3x3-judge@basketball3x3-low-10+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.3"
+   "ref": "renderers@0.4.9"
   },
   "robot_assets": {
    "digest": "sha256:fe42eebd3663a00d80dc4f286c0849d5ba0d32973cd4cc63355d1ff938b1fc17",
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a5bbfd4bdc4ad699f3943bd80a7058c301cc5f309b0ace220402e3e0523d4475",
+   "digest": "sha256:0fbb11dd2b9b5cbdce0c6e0a8a24eb7eb22bc8caf6741fffe53aac359e2038f1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:23f2cc6dc96fd8aab5507adea00050884f296f8b1379af4cbc7eedd363eabf50",
+   "digest": "sha256:d5cfdd9854c2d6003352917c2c29aba06770f2def7119890a6555e27b7c4da03",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:82bfa7600fe2accae4a90d1437388ba83e5ee7a5d21b7c96a15a67b8b5811757",
+   "digest": "sha256:df93a929f9d834b8f44389047b59d38d63cc3db99fffe789657ec47a5f1054f9",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-10+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:cb0008ef01816a6a5d73985bc99092310f2aa8c1618b7baeb9f46141327283b4",
+  "digest": "sha256:5cc42399acce947b0bae89006779650d5569cdfc9547f2505735eed98bbfdb89",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.3",
+  "core": "0.4.9",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:99f8a95781cffc95e152146aa5105c31b8e58409b4d148fdabdb9832ff8bf84a",
+   "source": "sha256:955151f105995b1748fe08bb07c8fcdb64753de8080f960b93f50e2e73ac8972",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -119,7 +119,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:dc3e9da08922dcc3958680bd729a6b04a932afa1d9c687029beb466a077d955b",
+  "digest": "sha256:8323c30dff6d4203ce0ff6b51da094f6b2b8dce4f17a0d70064b95d8e388f28a",
   "path": "taskspec.json"
  }
 }
