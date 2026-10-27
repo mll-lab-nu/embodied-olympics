@@ -91,7 +91,11 @@ DA_KEEPOUT = 0.2 + ROBOT_R  # §8.4.1.1
 configure_field("A")
 
 # ------------------------------------------------------------------------------------------------ the robot (body.toml)
-V_MAX, A_MAX = 3.0, 3.0
+V_MAX, A_MAX = 3.0, 4.7
+# the crash guard's and the Engineer base controller's planned braking (m/s^2), below the robot's 4.7 / 5.9: with the
+# faster robots of ssl-3 the built-in teams crashed several times as often as the 2025 teams; a guard planning at 2.0
+# from 2.5 m out (Division A) brings it near (review-notes/screening/ssl_teamtactics_1026_zh.md 9)
+A_GUARD = 2.0
 YAW_RATE_MAX, YAW_ACCEL_MAX = 20.0, 50.0   # [limits.base] yaw_rate_rad_s, yaw_accel_rad_s2 (the low level's BaseDriver)
 STOP_SPEED = 1.5            # §5.1.1 (agent's own duty, interfaces §0)
 KICK_MAX_LEGAL = 6.5        # §8.4.2.2; the kicker's speed error is 3 % (sigma), so aim below
@@ -740,7 +744,7 @@ class TeamBase:
             # keep the closing speed under ~1.1 m/s, whatever the other robot does. Division A (11 v 11, crowded):
             # from further away, with the braking distance (the robot slows at ~2.4 m/s^2 before the contact)
             ux, uy = unit(p[0] - r.p[0], p[1] - r.p[1])
-            reach = 1.6 if DIVISION == "A" else 0.6
+            reach = 2.5 if DIVISION == "A" else 0.6
             for k, o in list(self.v.own.items()) + [(-1 - k, o) for k, o in self.v.opp.items()]:
                 if k == n or not o.on:
                     continue
@@ -750,7 +754,7 @@ class TeamBase:
                     towards = max(0.0, -(o.v[0] * rx + o.v[1] * ry) / dd)
                     ok_v = max(0.3, 1.1 - towards)
                     if DIVISION == "A":
-                        ok_v = math.sqrt(ok_v * ok_v + 2 * 0.8 * A_MAX * max(0.0, dd - 0.25))
+                        ok_v = math.sqrt(ok_v * ok_v + 2 * 0.8 * A_GUARD * max(0.0, dd - 0.25))
                     elif dd >= 0.6:
                         continue
                     vmax = min(vmax if vmax is not None else self.vmax, ok_v)
@@ -2598,7 +2602,7 @@ class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
     called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
-    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the 3 m/s^2 so that the robot's own
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the robot's acceleration limit so that the robot's own
     jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
     min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
     the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
@@ -2614,7 +2618,7 @@ class BaseDriver:
 
     def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
         self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
-        self.a_brake = float(a_brake) * A_MAX
+        self.a_brake = float(a_brake) * A_GUARD
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
 

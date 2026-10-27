@@ -71,7 +71,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
   eta); the game controller's information; the unit's events. No ball or opponent coordinates.
 - **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S19): no `move`. `vel` sets a robot's
   body velocity in its own frame (vx forward, vy left, omega), `wheels` its four wheel speeds; the base follows at the
-  real limits (3 m/s, 3 m/s^2 also braking, jerk 150 m/s^3; 20 rad/s, 50 rad/s^2) and a command holds for `hold_s`
+  real limits (3 m/s, 4.7 m/s^2, braking 5.9 m/s^2, jerk 235 m/s^3; 20 rad/s, 50 rad/s^2) and a command holds for `hold_s`
   (default 0.1 s, the firmware's command timeout): not renewed, the robot brakes to rest (`base_timeout`). `kick`,
   `dribble`, `substitute` as above; `batch` carries up to one command per robot and channel (base, kick, dribble,
   substitute). The scripted levels still play through the skills inside the world. The oracle is the reference with

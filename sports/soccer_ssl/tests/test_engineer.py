@@ -201,7 +201,7 @@ def test_exploit_low_level_silence_stops_the_robot():
     o = m.observe("A")
     assert not [e for e in o["events"] if e.get("kind") == "base_timeout"], o["events"][-3:]
     assert abs(o["robots"]["2"]["vel_body"][0] - 2.0) < 0.05 and o["robots"]["2"]["base_cmd"]["lapsed"] is False
-    # silence: the command lapses 0.1 s after the last one; braking at 3 m/s^2 from 2 m/s takes about 0.7 s
+    # silence: the command lapses 0.1 s after the last one; braking at 5.9 m/s^2 from 2 m/s takes about 0.35 s
     for k in range(10):
         m.step()
     o = m.observe("A")
@@ -217,7 +217,7 @@ def test_exploit_low_level_silence_stops_the_robot():
     assert vs[-1] < 1e-3 and all(b <= a + 1e-3 for a, b in zip(vs, vs[1:])), vs[-5:]   # monotone braking to rest
     p1 = m.w.robot_pose(rid)[0]
     d = p1[0] - p0[0]
-    assert 0.55 < d < 0.8, d                     # v^2 / (2 x 3 m/s^2) = 0.67 m (+ the jerk ramp)
+    assert 0.25 < d < 0.5, d                     # v^2 / (2 x 5.9 m/s^2) = 0.34 m (+ the jerk ramp)
     assert "base_cmd" not in m.observe("A")["robots"]["2"]  # at rest: the velocity mode ends, the robot holds its pose
     for k in range(100):
         m.step()

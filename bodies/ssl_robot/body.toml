@@ -9,7 +9,7 @@
 [body]
 name = "ssl_robot"
 title = "RoboCup SSL robot (after TIGERs Mannheim v2020)"
-revision = "ssl-2"                     # bump on any change that alters play
+revision = "ssl-3"                     # bump on any change that alters play (ssl-3, 10-26: acceleration 4.7, braking 5.9 m/s^2, S19)
 kind = "planar"                        # a planar base (x, y, yaw: bodies/servo.py PlanarBase), a kicker, a dribbler
 model = "model.xml"                    # tools/make_model.py (one robot alone; mount() builds the same into a scene)
 license = "MIT (the repository's LICENSE; bodies/ssl_robot/LICENSE): model and code are our own, written from the published dimensions (S1-S7); no team's CAD"
@@ -29,15 +29,17 @@ S8 = "KIKS, Extended Team Description for RoboCup 2023: dribbler shaft about 36 
 S9 = "ZJUNlict, Extended Team Description for RoboCup 2019, 2.3: ball reception up to 8.5 m/s with the three-point dribbler; TIGERs' two-DoF damped dribbler about 5 m/s; an ordinary dribbler about 3 m/s"
 S10 = "ER-Force framework simulator (github.com/robotics-erlangen/framework, simball.cpp / simulator.cpp source comments, as read for the proposal soccer_ssl_proposal_zh.md appendix A): ball-robot restitution about 0.60, floor restitution 0.56"
 S12 = "RoboCup SSL rules 2026-09-19 (ssl-rules 2ff4be0c) 3.2.3 Color of Robots: 'distinctive coloring covering at least 20% of the robot's surrounding area (bottom and top surfaces do not count)', 'partially visible from all sides', 'interchangeable colors: one bright and one dark', 'Robot sides must avoid colors similar to those used in the vision pattern and ball', not reflective"
+S19 = "RoboCup SSL simulation setup (github.com/RoboCup-SSL/ssl-simulation-setup, robot-specs.yaml, the TIGERs entry used by the league's simulators): velMax 3.7 m/s, accMax 4.7 m/s^2, brkMax 5.9 m/s^2 [spec]; corroborated by the RoboCup 2025 Division A official logs (TIGERs autoref tracker, 17 matches): keepers accelerate at a median 3.1-4.7 m/s^2 per team in the second after a shot (review-notes/screening/ssl_teamtactics_1026_zh.md 7.3)"
 S11 = "Moons' Industries ECU22048H18-S101 dribbling motor (S1 Table 1, 2.3): 55 W, rated speed 17000 rpm, direct 1:1 gear to the bar"
 
 [limits.base]                          # the chassis in the robot's own frame (bodies/servo.py PlanarBase, on the norm)
 kind = "base"
 mode = "norm"
 speed_m_s = 3.0
-accel_m_s2 = 3.0                       # also the braking deceleration (PlanarBase has one acceleration limit: the real
-                                       # robot brakes at up to 6 m/s^2, S4; symmetric 3 is stricter, declared)
-jerk_m_s3 = 150.0
+accel_m_s2 = 4.7
+brake_m_s2 = 5.9                       # the braking deceleration (PlanarBase brake: the part of the acceleration against
+                                       # the motion), above accel_m_s2
+jerk_m_s3 = 235.0
 yaw_rate_rad_s = 20.0
 yaw_accel_rad_s2 = 50.0
 yaw_jerk_rad_s3 = 2500.0
@@ -45,7 +47,8 @@ drive_force_n = 15.7                   # each world axis's drive force cap (the 
 drive_torque_nm = 1.26                 # the yaw drive's torque cap
 [limits.base.source]
 speed_m_s = "S4 (3.2: velocity limit 3 m/s seen in the RoboCup 2025 vision records); S5 velMax 3.0 [config]"
-accel_m_s2 = "S4 (3.2: acceleration limit 3 m/s^2); braking at the same 3 m/s^2 is stricter than the occasional 6 m/s^2 of S4 (declared deviation)"
+accel_m_s2 = "S19 (the league simulators' TIGERs spec: accMax 4.7 m/s^2; the 2025 logs: keepers at a median 3.1-4.7 m/s^2). Up to ssl-2 the value was S4's 3 m/s^2 (TIGERs' own vision records), with which our keepers reached far fewer shots than the 2025 keepers. "
+brake_m_s2 = "S19 (brkMax 5.9); S4: 'occasional breaking with 6 m/s^2'. With braking at 4.7 the built-in teams crashed about 31 times a match, with 5.9 about 20 (RoboCup 2025 Division A logs: 15.5 crash fouls a match; screening ssl_teamtactics_1026_zh.md 9)"
 jerk_m_s3 = "ESTIMATE: 50 x the acceleration (TIGERs plan bang-bang trajectories without a jerk limit, S1; the library's rule for unpublished jerk)"
 yaw_rate_rad_s = "S5 velMaxW 20 [config; no measurement published]"
 yaw_accel_rad_s2 = "S5 accMaxW 50 [config; no measurement published]"
