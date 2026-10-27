@@ -171,69 +171,94 @@ library's own code (the rig, OpenArbiter, FALCON): with one robot it reproduces 
 precision (`tests` E9: the same release and pelvis, also with the legs on the player's joints). `Practice.sync(state)`
 sets it to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause.
 
-## The optional diagnostic: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
+## The optional diagnostic: `throw(speed, elevation_deg, azimuth_deg, release_point)` (`skill_api.py`)
 
 Optional and never scored (open control): if the player's final `/app/output/skill/` holds `throw.py`, it is evaluated
-after the match and reported separately. A shot and a pass are both throws. Measured: the ball's velocity at the release (speed within 0.10 m/s + 2 %,
-elevation and azimuth within 2°) and where it leaves the hand (within 0.05 m of the release point the reference
-strategy aims from: 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading, 0.64 +
-0.0032 x elevation m above the floor; `skill_api.RELEASE_POINT` = `builtin_players.RELEASE`), released within 2.5 s, no
-fall, no slip, standing. `lowlevel/evaluator.py`: the API test (hidden requests from our reference players' matches,
-kept if our implementation delivers them), the competition test (our reference team with the evaluated throw, one
-process per robot, step() every 0.1 s, the team-program tick, where the API test calls it every 20 ms: a skill times
-itself from `state["t"]`, never by counting calls; against our reference team), `make-cases`.
+after the match and reported separately. A shot and a pass are both throws. A request is a whole release state (low-10):
+the ball's velocity (speed 2-12 m/s, elevation 10-89°, azimuth relative to the pelvis' heading at the call) and its
+point (`release_point`: ahead and left of the pelvis where it was at the call, in its heading's frame, and the height).
+Measured: the velocity at the release (speed within 0.10 m/s + 2 %, elevation and azimuth within 2°) and the ball's
+centre then (within 0.05 m of the requested point), released within 2.5 s, no fall (watched 1.5 s), no slip, standing
+(the pelvis within 0.5 m). `lowlevel/evaluator.py`: the API test (the robot placed with the ball in the carry pose and
+standing 1 s on the walker before the call, as the reference's table throws start; step() every 20 ms until 1 s after
+the release), the competition test (our reference team with the evaluated throw, one process per robot, step() every
+0.1 s, the team-program tick: a skill times itself from `state["t"]`), `make-cases` (low-10: requests drawn from the
+reference's own table throws at the spots they serve, each kept if our implementation delivers it: 76 of 76; 49 hidden,
+27 public).
 
-* **Reference** (`lowlevel/reference/`, also the platform's implementation): an underhand swing of the right arm. Aim
-  with a plan of the waist (low-9; FALCON's waist command in low-8) while FALCON stands on the legs; a wind-up plan
-  that holds the legs (FALCON is out of the loop from here) and turns the waist by the last aim correction; the swing
-  at shoulder speed w with the hand opening at the requested elevation; the legs back to FALCON 0.1 s after the
-  release (at once: open control has no blend); the reference player turns the waist back to straight afterwards.
-  Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9 waist angles x 30 shoulder speeds, twice:
-  0.2 s after the robot is placed, and after it stood 3 s; recalibrated for low-9 on the open-control path with the
-  warm-started walker: no fall in the swings, 64-68 slips, where low-8's fresh table had 53 falls), then refined per
-  request by rehearsals in the practice simulator synced to the robot's state (at most five). Hidden API requests
-  (low-9, 12): the table alone 7/12 within the tolerances, the rehearsed throw 5/6; the misses are mostly the release
-  point (0.051-0.060 m from the contract's point, measured on low-8's throw; 0.05 m allowed). low-8's table on the
-  low-9 path: 1/6 (azimuth +1.5 to +6.9°).
+* **Reference** (`lowlevel/reference/throw.py`, also the platform's implementation): the reference player's whole-body
+  throw (`builtin_players.ThrowSkill`, below); a request picks the table throw nearest to its release state, the
+  azimuth's residual turns the waist. `calibrate.py` (low-9's arm-swing tables) is gone.
 * **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
   hand opened when it gets there: no swing.
 * **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`, low-10): study C's upper-bound whole-body throws for
   the official court's 16 spots (`tests/b9_throws.json`, per ring height), replayed through the world's joint interface
-  (29 targets, the gain caps, the legs' gravity support fed forward, the hand's open event) at the spots' real headings:
-  at least 15 of 16 made (16 measured, at 3.05 m and at 2.60 m), the robot standing 1 s after the swing. Our reference throw is not one of them: it releases at
-  5.3-5.9 m/s with the Dex3-1's mass, too slow for a 3.05 m ring from anywhere (below).
+  from study C's placement (the start pose placed at rest, 0.25 s) at the spots' real headings: at least 15 of 16 made.
+* **B10** (`tests`, `test_b10_reference_throws_from_the_check_ball`): the reference's own throw from check-ball spots
+  (the holder placed facing the ring +- 0.35 rad, its turn program, the throw through the low level's checks).
 
 ## The reference player (`builtin_players.Reference`)
 
-Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call, no
-messages between the seats (a team plan every robot knows, and the referee's events). The holder: not cleared and
-inside the arc, it dribbles out (walks, round a blocker) to 0.2 m beyond the arc; then stands still 0.8 s facing the
-ring (a check ball's placement counts as a settled stance; it starts the throw when the ball is live within 1 s, the
-hand opens after) and shoots through our
-throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60° down, whose flight comes down into
-the ring at 30° or more; the two calibration tables are embedded: `GRID_B64` for a throw started within 0.5 s of a
-check ball's placement, `GRID_SETTLED_B64` for any other). After the other
-team scores, robot 1 goes under the ring with its hands where the ball falls out of the net, its mates beyond the arc.
-On defence it presses: every robot steps to the other team's held ball it sees at 0.5 m/s, arms forward and hands
-closed (the ball not seen: spots between the ring and the arc). A loose ball within 2.5 m: walk to it with both hands
-forward and closed. No passes. Its commands are the same joint-level actions any program can send (`walk`, `plan`
-with hand events, `grip`; low-9: the throw's aim by a plan of the waist, at least 0.21 m/s while short of a spot, the
-waist turned back to straight after a throw); it uses FALCON for walking and standing (recorded in `walker_usage`).
+Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray; a low ball where the ray
+meets the floor ball's plane), one command per call, no messages between the seats (a team plan every robot knows,
+and the referee's events). Its commands are the joint-level actions any program can send (`joints` rows, `walk`,
+`plan`, `grip`); it uses FALCON for walking and standing (recorded in `walker_usage`).
+
+**The throw** (low-10, agent T, 2026-10-27). Study C's whole-body underhand family (legs from a crouch, the waist
+pitch, the right shoulder from far behind the hip, elbow, wrist roll and pitch; min-jerk segments) plus a wind-up from
+the game's standing state (FALCON, the ball in the carry pose) into the throw's start pose, a settle, the swing, a
+recovery to FALCON's standing pose and a waist-yaw gene: one `joints` command per throw (29 targets, the gain caps,
+the legs' gravity support fed forward per row from a numpy model of the toolkit's robot: `Gravity`, equal to the
+arbiter's support to 1e-4 N m; the player's container has no simulator), the hand's open event in it; 0.1 s after the
+recovery the legs go back to FALCON. The throws were searched (MAP-Elites, 30,000 rollouts) **in the world itself from
+the check ball's state** (placed, standing 1 s): study C's own throws, searched from a start placed at rest, fall,
+slip or miss from a standing robot (their start poses balance only from rest). The throws are open loop and very
+sensitive to the start: 1 s more on FALCON (its posture settles about 2 cm), a turn or a walk moves a 4.5 m throw by
+0.1-1.2 m and 1-10°. So the table's throws are reproducible from the check ball's state, and from **turn programs**
+(from that state: walk [0, 0, wz] for t, walk 0, 1 s standing; FALCON's response with the ball is erratic in the angle
+but deterministic: the same yaw change from any placement to 1e-5 rad). `THROW_TABLE_B64` (per ring height, 3.05 m
+and 2.60 m): 2D cells (reach 5 cm x bearing 2°) of verified throws: every cell's throw rolled out again from its
+program's start, the ball released at each ms of the 2 ms jitter (k = -5..5) and flown in the world with its hoop,
+and a stand check with the real release. At a check ball the holder picks the program and the throw whose bearing
+matches its facing (`check_plan`); elsewhere (after a walk) the same table is used best effort (at most two FALCON
+turns, then the throw whose bearing is nearest, the waist up to 0.06 rad).
+
+**The pick-up** (D22 dropped in low-10): study C's squat (d22 seed 0) with the right arm re-solved onto the ball by the
+numpy kinematics, the hand closed on the way down, one `joints` command (0.9 s down, 0.3 s, 0.9 s up), then the legs to
+FALCON; a ball seen lying still on the floor within 4 m is walked to (the robot keeps its heading when it is near).
+
+**The plan**. The holder: the ball into the right hand and the carry pose; not cleared and inside the arc it dribbles
+out (walking turns as it goes, backwards or sideways if it must) to 0.2 m beyond the arc; at a check ball the planned
+turn program and throw (after 1 s standing; the hand opens once the ball is live); otherwise the table's throw for
+its distance and facing (a shot clock under 4.8 s: at once). After the other team scores, every robot within 4.5 m
+chases the bouncing ball (a slow bounce is caught) or picks it up where it comes to rest; robot 1 also goes to 1.5 m
+in front of the ring. On defence robot 1 guards the held ball 1.2 m in front of it towards the ring, arms down, hands
+closed (low-10: the low-9 press walked into the shooter; with the whole-body throw's 1-2 s wind-up it blocked every
+shot and knocked held balls loose), its mates guard only within 2.5 m, else stay home 1.7 m from the ring; a ball high
+in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: chased. No passes.
 
 ## Known issues
 
-* **The reference team and the scripted levels cannot score on the official court** (low-10): their throw (our
-  reference skill, an arm-only underhand swing calibrated on the rubber hand) releases at most about 6 m/s (5.3-5.9 m/s
-  with the Dex3-1's mass, study C), and the throw contract's requests stop at 7 m/s, while the 3.05 m ring needs 6.7
-  m/s from under the ring and 9.6-10.6 m/s from mid-range and the arc: `shot_request` finds no shot, so the holder
-  stands until the 12 s shot clock. They pick nothing off the floor (no pick-up skill) and their taker waits where
-  low-9's net dropped the ball (it now falls out of the 0.45 m net at about 6 m/s, above the 4 m/s catch limit). Games
-  between them end 0:0 (overtime, then the coin toss): the four goldens (reference coach vs L1, reference duel, six
-  reference seats, random players) all 0:0 at k 18776-18900 (about 376 s of world time), 31-33 stoppages each, almost
-  all 12 s shot-clock violations; the only releases are held balls knocked loose by the pressing defence. A later agent builds the whole-body throw (study C's family U:
-  the speeds and release heights in `tests/b9_throws.json`) and the pick-up, and recalibrates L1-L3.
-* **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`) is unchanged: its requests (2-7 m/s) and hidden cases
-  come from low-9's scaled court, and our implementation's tables were swung with the rubber hand; it is not scored.
+* **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27). Its throws are open loop and
+  reproducible only from the check ball's state and its turn programs (above): from there they score 85-93 % (60
+  seeded check balls in the solo world with the 2 ms jitter: 55 planned, 51 made; from the canonical state per
+  distance 0.6-7.2 m: 9-12 of 12, mostly 12); after walking, the same throws are best effort (a slip or a miss is common).
+  Six truth-perception team games (reference vs reference, seeds 3-8): field goals 51/57 (89 %), 17.0 points a game,
+  0.33 falls a game, 2.8 shot-clock violations and 11.7 stoppages a game, every game to the 11-point limit in 94-220 s
+  of world time; check-ball shots 56 of 76 check balls, 51 made (low-8: 56 %, 17 points, 1.0-1.32 falls; low-9: 38 %).
+* **"Make it, take it" at FALCON's speed**: after a made basket the ball bounces about 6 s under the ring (nobody hands
+  it over, TAKE_S off); the defenders at home catch a slow bounce or pick it up, but clearing it to beyond the arc
+  (about 6.3 m) takes about 10 s at the walker's 0.8 m/s with the ball, so most such possessions end in a shot-clock
+  violation or a held ball (D11's 10 s count from the shot), and the scorers get the next check ball (study C 5
+  expected it: FALCON's speed leaves too little of 12 s on the official floor).
+* **The scripted levels** (coach.py: placeholders, not calibrated) use the reference's throw and pick-up (L1 shoots at
+  once, L2 also picks floor balls up and chases the ball, L3 is the camera reference). Against the truth reference
+  coach (seeds 3-4, L2 3-6): L1 1-1 (12:6, 8:12), L2 4-0 for L2 (0:12, 0:12, 0:12, 0:6: its chasers run into the
+  check-ball shooter during the 1-2 s wind-up: 5-7 pushing fouls, 6-14 falls, 7-20 slips a game), L3 0-2 (12:6,
+  12:6). So L2 is the hardest today, not L3: to be calibrated.
+* **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`): rebuilt on the new throw (a request carries its
+  release point; cases from the table); `lowlevel/reference_results.json` (the platform / reference / boundary rows of
+  `tools/skill_eval.py`) is low-9's and not re-run (reported only).
 * **The head camera** keeps its 0.3 rad tilt (58° vertical field): standing, the ring at 3.05 m is in view only from
   about 8.8 m away (from the arc a robot leans back or relies on its exact pose and the ring's known place); a ball
   closer than about 1.2 m on the floor is out of view.
@@ -242,10 +267,6 @@ waist turned back to straight after a throw); it uses FALCON for walking and sta
   their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency; the entrant's frames are
   delivered 2 steps after they are taken, `[observation] latency_steps`) and act D + 3 steps after it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
   `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
-* **The reference's throw on low-9 is less accurate in matches** than on low-8 (reference vs reference, seeds 3-8:
-  field goals 57/150 = 38 % against 51/91 = 56 %; undefended check-ball shots 7/12 against 9/12; the throw starts at
-  the placement, and the library walker's heading hold is weaker). Not tuned: the court changes in a later revision,
-  which rebuilds the throw.
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
   interface (open control, the library's walker), low-10 the court and the rules; neither has been screened again.
