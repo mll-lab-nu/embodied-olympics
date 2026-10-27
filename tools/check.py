@@ -13,7 +13,9 @@
                [[asymmetry]] (core/parity.py: the platform opponent's declared exceptions to parity)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
-               budget of the task renderer, core 0.4.7: platform parity) and the sport's exploit tests
+               budget of the task renderer, core 0.4.7: platform parity) and the sport's exploit tests; next to the
+               parity rows, the opponent's statelessness (tools/stateless_check.py: the same seed alone and after
+               another match in one process, step-identical; gated like parity)
   3 golden     the sport's golden matches replay identically in a fresh process (tools/golden.py); for a migrated
                sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
   4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
@@ -414,6 +416,15 @@ def stage_testkit(sport, R: Report, cmd: str, stage: str, extra=()):
         return R.add(stage, f"core.testkit {cmd} ran", False, (r.stderr or r.stdout)[-800:])
     for x in r.rows:
         R.add(stage, x["name"], x["ok"], x["detail"], warn=x.get("warn", False))
+    return R.ok()
+
+
+def stage_stateless(sport, R: Report):
+    """Stage 2, next to the parity rows: the platform opponent carries nothing from one match to the next
+    (tools/stateless_check.py: the same seed alone and after another match, step-identical)."""
+    import stateless_check  # noqa: PLC0415
+    for x in stateless_check.one(sport)["rows"]:
+        R.add("2 tests", x["name"], x["ok"], x["detail"], warn=x.get("warn", False))
     return R.ok()
 
 
@@ -869,6 +880,7 @@ def main(argv):
             contract(a.sport, R)
         elif st == 2:
             stage_testkit(a.sport, R, "tests", "2 tests")
+            stage_stateless(a.sport, R)
         elif st == 3:
             stage_golden(a.sport, R, a.external)
         elif st == 4:
