@@ -88,7 +88,7 @@ def mir(v):
 
 def own(side, v):
     """World <-> side's own frame (B's frame is the world turned by 180 degrees about z; the map is its own inverse)."""
-    return mir(v) if side == "B" else np.asarray(v, float)
+    return mir(v) if side == "B" else np.array(v, float)          # a copy (never a view of the live state)
 
 
 def quat_mul(a, b):
