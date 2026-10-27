@@ -110,7 +110,7 @@ class Weak(TruthRef):
     def throw(self, st, t, req):
         if self.cap == "a3":
             sd = (0.01, 0.025)[self.lvl - 1]
-            req = (round(req[0] * (1.0 + self.exec_rng.normal(0.0, sd)), 3), req[1], req[2])
+            req = (round(req[0] * (1.0 + self.exec_rng.normal(0.0, sd)), 3), req[1], req[2], *req[3:])
         return super().throw(st, t, req)
 
     def _call_skill(self, name, *args, **kw):

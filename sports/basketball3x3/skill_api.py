@@ -15,7 +15,7 @@ the release is what is measured (speed, elevation above the horizontal, azimuth 
 throw() was called, counter-clockwise) and where the ball is then: within RELEASE_TOL_M of the requested release
 point (release_point: ahead, left of the pelvis where it was at the call, in the frame of its heading then, and the
 height above the floor). Low-10: the request carries its release point (the reference's whole-body throws release
-from 0.17-0.43 m ahead, 0.10-0.23 m to the right and 0.78-1.29 m high depending on the throw, not from one point any
+from 0.11-0.45 m ahead, up to 0.36 m to the right and 0.72-1.35 m high depending on the throw, not from one point any
 more); our reference strategy asks for the release state of one of its table throws (builtin_players THROW_TABLE).
 The calls' cadence differs between the tests (API_STEP_S, COMPETITION_STEP_S): a skill times itself from state["t"],
 the world's clock, never by counting calls.
@@ -122,7 +122,7 @@ THROW = SkillContract(
         "release_point": "the ball's centre when it leaves the hand, as requested: release_point [ahead, left] of "
         "the pelvis where it was at the throw() call (in the frame of its heading then) and its height above the "
         "floor; our reference strategy asks for the release state (velocity and point) of one of its own table "
-        "throws (low-10: 0.17-0.43 m ahead, 0.10-0.23 m to the right, 0.78-1.29 m high, by throw), chosen so that "
+        "throws (low-10: 0.11-0.45 m ahead, up to 0.36 m to the right, 0.72-1.35 m high, by throw), chosen so that "
         "the ball comes down through the ring, so a release 0.2 m away moves the ball's path by about as much, more "
         "than the ring's inner radius (0.169 m); our throw leaves it within 0.05 m",
         "competition": "the competition test: our reference strategy (camera-only) on all six robots of a 3 v 3 "

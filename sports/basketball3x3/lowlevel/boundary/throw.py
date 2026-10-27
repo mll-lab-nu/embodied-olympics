@@ -14,7 +14,7 @@ import numpy as np
 _S = {}
 
 
-def throw(speed, elevation_deg, azimuth_deg, *, state, spec):
+def throw(speed, elevation_deg, azimuth_deg, release_point=None, *, state, spec):
     if not state.get("has_ball") or state.get("ball_hand") != "right":
         _S.clear()
         return None
