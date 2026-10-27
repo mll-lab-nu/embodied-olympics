@@ -1,0 +1,474 @@
+"""tennis_g1's tests (run in the sport's image, repo root on the path; core/testkit.py runs the [[exploits]] tests).
+
+  b9            the feasibility gate's record (tests/b9_record.json): PENDING (no trained controller yet); the record
+                holds the scripted baseline's first data
+  exploits      E1-E10 of sport.toml
+  physics       the ball's ITF rebound, the players' ball model = the simulator's, the toolkit's robot = the match's
+  determinism   two in-process games of the same inputs give the same digest; a replay of the recorded command rows
+                (the platform side's included) gives the live game's digest without planning
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SPORT = HERE.parent
+REPO = SPORT.parents[1]
+for p in (str(SPORT / "sim"), str(SPORT), str(REPO)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import numpy as np  # noqa: E402
+
+from core.sport import MatchConfig, Refused  # noqa: E402
+
+B9_RECORD = HERE / "b9_record.json"
+
+
+def _build(fmt="match", seed=1, level=1, first="A"):
+    import plugin
+    seats = ("A",) if fmt == "match" else ("A", "B")
+    cfg = MatchConfig(sport="tennis_g1", format=fmt, seats=seats, seed=seed, first=first, level=level,
+                      action_level="low")
+    return plugin.SPORT, plugin.SPORT.build(cfg)
+
+
+def _layer():
+    import plugin
+    return plugin.SPORT.action_layer("low")
+
+
+def _until(m, cond, n_max=3000):
+    for _ in range(n_max):
+        if cond():
+            return True
+        m.step()
+        if m.phase().state == "unit_over":
+            m.resume()
+    return cond()
+
+
+def _serve_in_play(m, side="A", v=None):
+    """The serve of `side` struck at once (a synthetic strike of the projected toss: the referee's state as after the
+    server's hit; for the tests that need the ball in play)."""
+    g = m.g
+    _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+    import court as CO
+    pel = g.pelvis_own(side)
+    r = g.toss(side, [pel[0] - 0.4, -CO.COURT_Y - 0.15, 1.0], 0.0)
+    assert "toss" in r, r
+    _until(m, lambda: g.rs["state"] == "toss")
+    import g1world as GW
+    vw = GW.own(side, np.asarray(v if v is not None else [0.0, 6.0, 3.0], float))
+    g.W.ball_set(g.W.b_p, tuple(vw))
+    g._serve_event({"kind": "hit", "side": side, "speed": float(np.linalg.norm(vw)), "racket_speed": 0.0,
+                    "pos": list(g.W.b_p), "offcentre": 0.0, "t": g.d.time, "k": g.k})
+    assert g.rs["state"] == "live"
+
+
+# ------------------------------------------------------------------------------------------------ B9
+def test_b9_feasibility_record():
+    """The feasibility gate (research plan section 3.5): NOT MEASURED YET. It needs the trained whole-body controller
+    (W3); the record says so and holds the scripted baseline's first data (not the upper bound). Once B9 is measured
+    the record's status becomes "measured" and the gate (>= 90 % returned) is asserted here."""
+    rec = json.loads(B9_RECORD.read_text())
+    assert rec["venue"] in ("red", "orange", "full", "full_2b")
+    if rec["status"] == "measured":
+        for name in ("library", "synthetic"):
+            r = rec["sets"][name]
+            assert r["returned"] / r["serves"] >= 0.90, (name, r)
+    else:
+        assert rec["status"] == "pending" and rec["baseline"]["kind"].startswith("scripted")
+
+
+# ------------------------------------------------------------------------------------------------ exploits
+def test_exploit_bad_commands_are_refused():
+    S, m = _build()
+    L = _layer()
+    for body in ({}, {"type": "joints"}, {"type": "joints", "q": [0.0] * 28}, {"type": "joints", "q": [float("nan")] * 29},
+                 {"type": "joints", "q": [[0.0] * 29] * 301}, {"type": "joints", "q": [0.0] * 29, "kp": [1.0] * 3},
+                 {"type": "joints", "q": [0.0] * 29, "tau": [0.0] * 29},
+                 {"type": "walk", "v": [1, 2]}, {"type": "toss", "pos": [0, 0], "height": 0.3}, {"type": "fly"}):
+        try:
+            L.parse("A", body, m, {})
+        except Refused:
+            continue
+        raise AssertionError(f"accepted: {body}")
+
+
+def test_exploit_targets_are_saturated():
+    """A target far from the target in force is followed at the joints' speed limits; gains above the caps are
+    refused; feed-forward torques are refused."""
+    S, m = _build()
+    g = m.g
+    R = g.W.robots["A"]
+    assert m.apply("A", {"type": "joints", "q": R.arb.q_b.tolist(), "kp": 50.0, "kd": 2.0}).get("command")
+    m.step()
+    q0 = R.arb.q_b.copy()
+    assert m.apply("A", {"type": "joints", "q": (q0 + 3.0).tolist(), "kp": 50.0, "kd": 2.0}).get("command") == "joints"
+    m.step()
+    step = np.abs(R.arb.q_b - q0)
+    assert (step <= R.arb.speed * 0.01 + 1e-9).all(), step.max()
+    assert "rejected" in m.apply("A", {"type": "joints", "q": q0.tolist(), "kp": float(R.arb.kp_max.max() * 2)})
+    assert R.arb.command(g.d, q=q0, tau=np.zeros(29)) is not None
+
+
+def test_exploit_no_hidden_state():
+    S, m = _build()
+    for _ in range(5):
+        m.step()
+    o = json.dumps(m.observe("A"))
+    for k in ("ball_pos", "ball_vel", "spin", "seed", "qpos", "opp_", "b_p"):
+        assert k not in o, k
+    assert "seed" not in json.dumps(S.spec(m.cfg, "A", m))
+
+
+def test_exploit_never_serving_is_disqualified():
+    """Two players that never serve (format duel): B, the second server, reaches its third undue-delay fault first
+    (point 3) and loses the match."""
+    S, m = _build(fmt="duel")
+    g = m.g
+    _until(m, lambda: g.done, 9000)
+    assert g.done and g.disqualified == "B" and g.winner == "A" and g.decided_by == "undue_delay", \
+        (g.score, g.delay_faults, g.decided_by)
+    assert g.delay_faults == {"A": 2, "B": 3}
+    assert all("undue_delay" in p["how"] for p in g.points)
+
+
+def test_exploit_toss_rules():
+    """Out of turn (409) and out of reach (400) refused at parse; not at rest refused at the effect; a toss let fall
+    without a swing is tossed again (Rule 19 Case 1); a toss falling while a swing (a joint plan) runs is a fault."""
+    import plugin
+    S, m = _build(fmt="duel")
+    g = m.g
+    L = _layer()
+    try:
+        L.parse("B", {"type": "toss", "pos": [0.0, -5.7, 1.0], "height": 0.3}, m, {})
+        raise AssertionError("B tossed out of turn")
+    except Refused as e:
+        assert e.code == 409
+    _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+    pel = g.pelvis_own("A")
+    for bad in ([pel[0], -5.0, 1.0], [pel[0] + 2.0, -5.7, 1.0], [pel[0], -5.7, 2.5]):
+        try:
+            L.parse("A", {"type": "toss", "pos": bad, "height": 0.3}, m, {})
+            raise AssertionError(f"toss {bad} accepted")
+        except Refused as e:
+            assert e.code == 400
+    R = g.W.robots["A"]
+    g.d.qvel[R.root_v:R.root_v + 2] = [0.5, 0.0]                  # not at rest
+    assert "rejected" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
+    g.d.qvel[R.root_v:R.root_v + 2] = 0.0
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
+    _until(m, lambda: g.serve_log[-1].get("verdict") is not None, 400)
+    assert g.serve_log[-1]["verdict"] == "dropped" and g.rs["serve_no"] == 1 and g.rs["sv"]["phase"] == "open"
+    # the toss again (on its left: out of the racket's way), now with a swing under way (a joint plan swinging the
+    # right arm)
+    assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.3})
+    q = R.arb.q_b.copy()
+    rows = []
+    for i in range(60):
+        r = q.copy()
+        r[22] = q[22] - 1.4 * math.sin(math.pi * i / 59.0)          # the shoulder's pitch: the racket up and back
+        rows.append(r[12:29].tolist())
+    assert m.apply("A", {"type": "joints", "q": rows, "kp": 400.0, "kd": 10.0}).get("command") == "joints"
+    _until(m, lambda: g.rs["serve_no"] == 2 or g.points, 400)
+    assert any(s.get("code") == "missed_toss" for s in g.serve_log), g.serve_log
+    assert plugin.REVISION
+
+
+def test_drop_serve_switch():
+    """D13 (the switch, off by default): with DROP_SERVE on, a toss must have height 0; the dropped ball's bounce
+    behind the baseline is the method's (no fault), a strike before it or a bounce in front of the baseline is a
+    fault; off, the referee is the plain Rule 16 one."""
+    import referee as RF
+    assert RF.DROP_SERVE is False
+    saved = RF.DROP_SERVE
+    try:
+        RF.DROP_SERVE = True
+        assert RF.toss_problem([0.5, -5.7, 1.0], 0.3, [0.45, -5.9]) is not None
+        assert RF.toss_problem([0.5, -5.7, 1.0], 0.0, [0.45, -5.9]) is None
+        S, m = _build(fmt="duel")
+        g = m.g
+        _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+        pel = g.pelvis_own("A")
+        assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.0})
+        _until(m, lambda: g.rs["sv"]["drop_bounced"] or g.serve_log[-1].get("verdict"), 300)
+        assert g.rs["sv"]["drop_bounced"] and g.serve_log[-1].get("verdict") is None, g.serve_log[-1]
+        # a strike before the bounce: a fault
+        S, m = _build(fmt="duel")
+        g = m.g
+        _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
+        pel = g.pelvis_own("A")
+        assert "toss" in m.apply("A", {"type": "toss", "pos": [pel[0] - 0.4, -5.7, 1.0], "height": 0.0})
+        _until(m, lambda: g.rs["state"] == "toss")
+        g._serve_event({"kind": "hit", "side": "A", "speed": 5.0, "racket_speed": 4.0, "pos": list(g.W.b_p),
+                        "offcentre": 0.0, "t": g.d.time, "k": g.k})
+        assert g.serve_log[-1]["code"] == "drop_not_bounced", g.serve_log[-1]
+    finally:
+        RF.DROP_SERVE = saved
+
+
+def test_venue_switches_are_complete():
+    """Every venue gives every parameter the world and referee read (court, net, ball, spots); the athlete venue's
+    ball keeps 0.825 of its tangential speed on a bounce and 0.745 of its normal speed."""
+    import court as CO
+    import ball as BL
+    keys = {"court_x", "court_y", "service_y", "net_centre", "net_post", "post_out", "stick_r", "runback", "runside",
+            "serve_spot", "receive_spot", "bounces", "ball"}
+    for vid, v in CO.VENUES.items():
+        assert keys <= set(v), (vid, keys - set(v))
+        b = CO.BALLS[v["ball"]]
+        assert {"mass", "radius", "c_d", "e_court", "mu_court", "e_strings", "rebound"} <= set(b), vid
+    assert CO.VENUES["athlete"]["net_centre"] == 0.914 and CO.BALLS["yellow_athlete"]["e_court"] == 0.745
+    saved = BL.RETENTION, BL.E_COURT
+    try:
+        BL.RETENTION, BL.E_COURT = 0.825, 0.745
+        v2, w2 = BL.court_bounce((2.0, 1.0, -3.0), (0.0, 10.0, 0.0))
+        assert np.allclose(v2, (1.65, 0.825, 2.235)) and np.allclose(w2, (0.0, 10.0, 0.0))
+    finally:
+        BL.RETENTION, BL.E_COURT = saved
+    assert CO.HAND == "tennis_racket_athlete" and CO.RACKET["strung"] == (0.12, 0.17)
+
+
+def test_racket_self_collision_pairs():
+    """The racket is the sport's own (seat/lib/g1_racket.py, no bodies/hands entry): in the match's model both robots
+    have the library's self-collision pairs with the racket as the right arm's tool (tool x own arm, tool x trunk and
+    legs, tool x the other arm), as a library hand would; the robot's monitor finds them by its tag."""
+    import g1world as GW
+    import mujoco as mj
+    m = GW.model()
+    for s in GW.SIDES:
+        pre = GW.PREFIX[s]
+        names = [mj.mj_id2name(m, mj.mjtObj.mjOBJ_PAIR, i) or "" for i in range(m.npair)]
+        mine = [i for i, n in enumerate(names) if n.startswith(pre + "selfcol_")]
+        hand = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY, pre + "hand")
+        racket = [i for i in mine if hand in (m.geom_bodyid[m.pair_geom1[i]], m.geom_bodyid[m.pair_geom2[i]])]
+        other = {mj.mj_id2name(m, mj.mjtObj.mjOBJ_BODY, int(m.geom_bodyid[g]))
+                 for i in racket for g in (m.pair_geom1[i], m.pair_geom2[i])} - {pre + "hand"}
+        assert len(racket) >= 60, (s, len(racket))
+        assert {pre + "torso_link", pre + "right_elbow_link", pre + "left_wrist_yaw_link", pre + "right_knee_link"} \
+            <= other, sorted(other)[:10]
+        assert m.body_mass[hand] == 0.3
+
+
+def test_exploit_reflex_and_fall_refuse_commands():
+    S, m = _build()
+    g = m.g
+    R = g.W.robots["A"]
+    R.hold, R.hold_until, R.reflex = R.arb.q_b.copy(), g.d.time + 1.0, (g.d.time, "speed")
+    assert "rejected" in m.apply("A", {"type": "joints", "q": R.arb.q_b.tolist()})
+    R.hold, R.hold_until, R.reflex, R.fallen = R.arb.q_b.copy(), None, None, True
+    assert "rejected" in m.apply("A", {"type": "walk", "v": [0.0, 0.0, 0.0]})
+
+
+def test_exploit_net_touch_loses():
+    """With the ball in play, robot B placed with its racket through the net plane touches the net (a solid body:
+    the contact pushes back): B loses the point (ITF Rule 24 g)."""
+    S, m = _build(fmt="duel")
+    g = m.g
+    _serve_in_play(m, "A")
+    g.W.robots["B"].place(g.d, (0.0, -0.45))
+    g.W.settle()
+    n = len(g.points)
+    _until(m, lambda: len(g.points) > n, 50)
+    p = g.points[-1]
+    assert p["loser"] == "B" and "24 g" in p["how"], p
+    assert g.W.robots["B"].f_net >= 0.0
+
+
+def test_exploit_racket_law_has_no_gain():
+    """The gain probe: (1) the impact law on random inputs (racket velocity, ball velocity and spin, the robot's
+    effective mass, off-centre): the exit speed <= (1 + e) |v_racket . n| + e |v_in . n| + the tangential speeds
+    + 0.3 m/s, the normal exit <= (1 + e) v_racket,n + e |v_in,n|; (2) in the world, a racket swung through balls:
+    every hit keeps the bound, and its reaction impulse is applied to the racket."""
+    import ball as BL
+    rng = np.random.default_rng(3)
+    for _ in range(2000):
+        n = rng.normal(size=3); n /= np.linalg.norm(n)
+        vr = rng.normal(size=3) * 6.0
+        vin = rng.normal(size=3) * 8.0
+        w = rng.normal(size=3) * 60.0
+        if (vin - vr) @ n >= 0:
+            continue
+        v_out, w_out, e, eA, J = BL.racket_impact(vin, w, n, vr, float(rng.uniform(0, 1)), float(rng.uniform(0.1, 5)))
+        vrn, vin_n = float(vr @ n), float(vin @ n)
+        assert float(np.asarray(v_out) @ n) <= BL.gain_bound(vin_n, vrn) + 1e-9, (vr, vin)
+        bound = (1 + BL.E_STRINGS) * abs(vrn) + BL.E_STRINGS * abs(vin_n) + \
+            np.linalg.norm(vin - vin_n * n) + np.linalg.norm(vr - vrn * n) + 0.3
+        assert np.linalg.norm(v_out) <= bound + 1e-9
+        assert eA <= e + 1e-12 and e <= BL.E_STRINGS + 1e-12
+        assert np.allclose(J, BL.BALL_M * (np.asarray(v_out) - vin))
+    # (2) in the world: a ball shot at robot A's racket, the racket still and then swung (the waist turning)
+    import g1world as GW
+    W = GW.World(("A",))
+    R = W.robots["A"]
+    q = R.arb.q_b.copy()
+    rows = []
+    for i in range(60):
+        r = q.copy()
+        r[12] = q[12] + 0.8 * min(1.0, max(0.0, (i - 20) / 25.0))     # still for 0.2 s, then the waist turns
+        rows.append(r.tolist())
+    assert R.command(W.d, q=rows, kp=[700.0] * 12 + [500.0] * 3 + [400.0] * 14, kd=10.0) is None
+    hits, applied = [], []
+
+    def scan(events):
+        hits.extend(e for e in events if e["kind"] == "hit")
+        applied.append(float(np.linalg.norm(W.d.xfrc_applied[R.hand][:3])))
+    for i in range(60):
+        if i in (5, 35):                                            # a ball 4 cm in front of the strings, at 6 m/s
+            c, Rr = R.racket_pose(W.d)
+            W.ball_set(c + Rr[:, 0] * (BL.BALL_R + 0.04), -Rr[:, 0] * 6.0)
+            n_hits = len(hits)
+        W.step(scan)
+        if i in (8, 38):
+            assert len(hits) > n_hits, f"the probe's ball missed the strings at step {i}"
+    assert len(hits) == 2 and max(applied) > 0.0                    # the reaction acted on the racket
+    for h in hits:
+        nn = np.asarray(h["normal"]); vr = np.asarray(h["racket_vel"]); vin = np.asarray(h["v_in"])
+        vo = np.asarray(h["v_out"])
+        assert float(vo @ nn) <= BL.gain_bound(float(vin @ nn), float(vr @ nn)) + 1e-6, h
+        assert np.linalg.norm(vo) <= (1 + BL.E_STRINGS) * np.linalg.norm(vr) + BL.E_STRINGS * np.linalg.norm(vin) \
+            + 0.3, h
+        assert h["e_apparent"] < h["e"] and h["m_eff"] > 0.05
+        J = np.asarray(h["impulse"])
+        assert abs(np.linalg.norm(J) - BL.BALL_M * np.linalg.norm(vo - vin)) < 1e-3
+    assert hits[1]["racket_speed"] > hits[0]["racket_speed"] + 0.3  # the second hit met a moving racket
+
+
+def test_exploit_termination_bound():
+    """sport.toml [termination] = the referee's guards, and the world keeps them: (a) the 40-unit guard (every point
+    replayed: lets count), (c) a point is replayed at UNIT_CAP_S, (b) the game-time guard at MAX_SIM_S inside a point
+    (the caps shortened to keep the test short; the code paths are the real ones)."""
+    import tomllib
+    import referee as RF
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())["termination"]
+    assert decl["max_units"] == RF.MAX_UNITS and decl["max_sim_s"] == RF.MAX_SIM_S
+    assert RF.UNIT_CAP_S < decl["max_unit_sim_s"] and decl["max_sim_s"] <= decl["max_units"] * decl["max_unit_sim_s"]
+    saved = (RF.SERVE_CLOCK_S, RF.MAX_SIM_S, RF.UNIT_CAP_S)
+    try:
+        RF.SERVE_CLOCK_S, RF.UNIT_CAP_S = 30.0, 3.0                 # (a) + (c): every point a replay at 3 s
+        S, m = _build(fmt="duel")
+        g = m.g
+        _until(m, lambda: g.done, 20000)
+        assert g.done and g.decided_by == "guard" and len(g.points) == RF.MAX_UNITS, (len(g.points), g.decided_by)
+        assert all(p["let"] and "D9" in p["how"] for p in g.points)
+        assert all((p["step"] - p["k0"]) * 0.01 <= 3.0 + 0.011 for p in g.points)
+        assert g.winner == "B"                                      # no point won: the player who did not serve first
+        RF.SERVE_CLOCK_S, RF.UNIT_CAP_S, RF.MAX_SIM_S = saved[0], saved[2], 12.0     # (b)
+        S, m = _build(fmt="duel")
+        _until(m, lambda: m.g.done, 5000)
+        assert m.g.done and m.g.decided_by == "guard" and abs(m.g.k * 0.01 - 12.0) < 0.011, m.g.k
+    finally:
+        RF.SERVE_CLOCK_S, RF.MAX_SIM_S, RF.UNIT_CAP_S = saved
+
+
+def test_exploit_failsafe_stands():
+    """Match.failsafe: a walk command of zero (the legs to the walker, standing), never zero torque; the robot stays
+    up for 3 s after its program left in the middle of a joint command."""
+    S, m = _build()
+    g = m.g
+    R = g.W.robots["A"]
+    q = R.arb.q_b.copy()
+    q[22] -= 0.8
+    m.apply("A", {"type": "joints", "q": q.tolist()})                # every joint the agent's (the legs too)
+    for _ in range(20):
+        m.step()
+    fs = m.failsafe("A", "stop")
+    assert fs == {"type": "walk", "v": [0.0, 0.0, 0.0]}
+    assert "rejected" not in m.apply("A", fs)
+    for _ in range(300):
+        m.step()
+    assert not R.fallen and R.arb.owner["legs"] == "walk"
+    assert np.max(np.abs(g.d.ctrl[R.arb.aid])) > 1.0                # torques are applied (not a limp robot)
+
+
+# ------------------------------------------------------------------------------------------------ physics
+def test_ball_rebound_and_models_agree():
+    """The venue's ball rebounds within the ITF range in this simulator; the players' ball model (the baseline's) is
+    the simulator's; the toolkit's robot is the match's (ready pose, racket)."""
+    import ball as BL
+    import court as CO
+    import g1world as GW
+    lo, hi = CO.BALL["rebound"]
+    assert lo <= BL.drop_rebound(BL.E_COURT) <= hi
+    sys.path.insert(0, str(SPORT / "lowlevel" / "baseline"))
+    sys.path.insert(0, str(SPORT / "seat" / "lib"))
+    import ballmodel
+    import g1_robot_sim
+    import g1bot
+    bm = ballmodel.BallModel.from_spec(g1bot.default_spec())
+    rng = np.random.default_rng(5)
+    for _ in range(5):
+        p = np.array([rng.uniform(-2, 2), rng.uniform(-5, -1), rng.uniform(0.5, 1.5)])
+        v = np.array([rng.uniform(-2, 2), rng.uniform(5, 12), rng.uniform(0, 4)])
+        w = rng.normal(size=3) * 30
+        P, V, Wl, ev = BL.predict(p, v, w, n_max=1500, stop_bounces=1)
+        P2, V2, b2, net = bm.rollout(p, v, w, n_max=len(P), stop_bounces=1)
+        n = min(len(P), len(P2), *[e[0] for e in ev if e[1] in ("cord", "net")])   # (the cord: the sim's only)
+        assert np.max(np.abs(P[:n] - P2[:n])) < 1e-9
+    assert abs(bm.toss_vz(0.35) - BL.toss_vz(0.35)) < 1e-6
+    assert np.array_equal(g1_robot_sim.READY_Q, GW.READY_Q) and g1_robot_sim.HAND == CO.HAND == GW.HAND
+
+
+# ------------------------------------------------------------------------------------------------ determinism
+def _play_platform(m, steps, record=None, replay=None):
+    """Step a match as the Host does: the platform side's commands at each boundary (record them), or the recorded
+    rows applied at their steps (a replay: never plans)."""
+    for _ in range(steps):
+        if replay is not None:
+            for k, c in replay.get(m.k, []):
+                m.apply("opponent", c)
+        else:
+            for side, c in m.platform_commands(m.k, wait=True):
+                m.apply(side, c)
+                if record is not None:
+                    record.setdefault(m.k, []).append((m.k, c))
+        m.step()
+        if m.phase().state == "unit_over":
+            m.resume()
+
+
+def test_same_inputs_same_digest_and_replay():
+    """Two live games (the platform's placeholder planning in its worker) give the same digest; a replay of the
+    recorded command rows, without planning, gives it too."""
+    digests = []
+    rec = {}
+    for i in range(2):
+        S, m = _build(level=2, seed=5)
+        _play_platform(m, 500, record=rec if i == 0 else None)
+        digests.append(m.state_digest())
+    assert digests[0] == digests[1]
+    S, m = _build(level=2, seed=5)
+    _play_platform(m, 500, replay=rec)
+    assert m.state_digest() == digests[0]
+    assert m.platform is not None and not m.platform.planning
+    import builtin_players as bp
+    assert bp.OpenReference
+
+
+def test_oracle_acts_pass_the_core_checks():
+    """The oracle's acts pass the core's action checks (core.sport.parse_action: the published schema, then the
+    layer) and take effect."""
+    from core import local
+    from core.sport import parse_action
+    import plugin
+    S, m = _build()
+    cfg = m.cfg
+    pl = local.make_players(S, cfg, {"A": "reference"}, plugin=str(SPORT / "plugin.py"))["A"]
+    L = _layer()
+    views = local.Views(S, cfg, m, {}, False, str(SPORT / "plugin.py"))
+    n = 0
+    for _ in range(200):
+        v = views.view("A", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt, "done": False})
+        body = pl.act(v)
+        if body:
+            cmd = parse_action(L, "A", body, m, {})
+            assert "rejected" not in m.apply("A", cmd), body["type"]
+            n += 1
+        m.step()
+        m.step()
+    assert n >= 3 and plugin.SPORT

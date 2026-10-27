@@ -1,0 +1,265 @@
+"""tennis_g1's built-in players (core/client.py plays them over HTTP, core/local.py in-process; the same action
+interface as a model's program): camera images, the replies and /spec only; no simulator import, no ball state.
+
+  OpenReference  the Engineer track's oracle (sport.toml [modes.low] oracle_class): our reference program, the scripted
+                 baseline of the reference library (lowlevel/baseline/g1bot.py, private: the task's solution/skill)
+                 on the camera images: it detects the ball in both cameras' frames, triangulates it, fits its flight
+                 (gravity; the last frames since the ball was played) and hands the baseline the estimate; the
+                 baseline plans its serves (no ball needed: the toss is its own) and returns through the toolkit's
+                 robot-only model and simulator. A PLACEHOLDER reference: it plays weakly (WORKLOG).
+  Stand          stands: hands its legs to the walker once, never serves (three undue-delay faults lose it the match)
+  Idle           never acts
+numpy + Pillow (+ the toolkit's MuJoCo libraries and the reference library); this file is also the task's oracle."""
+from __future__ import annotations
+
+import base64
+import importlib.util
+import io
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+
+
+def _libdir() -> str:
+    """Our reference library: a task's solution/skill/, or lowlevel/baseline/ in the sport (the simulator, the repo)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "baseline")):
+        if os.path.isfile(os.path.join(d, "g1bot.py")):
+            return d
+    raise FileNotFoundError("g1bot.py: neither solution/skill nor lowlevel/baseline")
+
+
+def _load(name):
+    lib = _libdir()
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    spec = importlib.util.spec_from_file_location(f"tennis_g1_ref_{name}", os.path.join(lib, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+DT = 0.01
+G = 9.81
+
+
+# ------------------------------------------------------------------------------------------------ cameras
+class Cam:
+    def __init__(self, c: dict):
+        self.pos = np.array(c["position"], float)
+        self.fw = np.array(c["forward"], float); self.fw /= np.linalg.norm(self.fw)
+        self.up = np.array(c["up"], float); self.up /= np.linalg.norm(self.up)
+        self.rt = np.cross(self.fw, self.up)
+        self.f = float(c.get("focal_px", 579.4))
+        pp = c.get("principal_point_px", [320, 240])
+        self.cx, self.cy = float(pp[0]), float(pp[1])
+        self.w, self.h = (int(x) for x in c.get("tile_px", [640, 480]))
+
+    def ray(self, u, v):
+        d = self.fw + ((u - self.cx) / self.f) * self.rt - ((v - self.cy) / self.f) * self.up
+        return self.pos, d / np.linalg.norm(d)
+
+
+def triangulate(rays):
+    A = np.zeros((3, 3)); b = np.zeros(3)
+    for o, d in rays:
+        P = np.eye(3) - np.outer(d, d)
+        A += P; b += P @ o
+    X = np.linalg.solve(A, b)
+    res = [np.linalg.norm((np.eye(3) - np.outer(d, d)) @ (X - o)) for o, d in rays]
+    return X, float(np.sqrt(np.mean(np.square(res))))
+
+
+def decode(png: bytes) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+
+
+def ball_mask(t: np.ndarray) -> np.ndarray:
+    """The red ball: strongly red pixels (the court is blue, the surround green, the robots grey and black)."""
+    r = t[..., 0].astype(np.int16); g = t[..., 1].astype(np.int16); b = t[..., 2].astype(np.int16)
+    return (r > 110) & (r > 2 * g + 20) & (r > 2 * b + 20)
+
+
+def detect_tile(t: np.ndarray):
+    m = ball_mask(t)
+    m[:16, :90] = False                      # the time stamp
+    ys, xs = np.nonzero(m)
+    if len(xs) == 0 or len(xs) > 600:
+        return None
+    mx, my = np.median(xs), np.median(ys)
+    sel = (np.abs(xs - mx) <= 10) & (np.abs(ys - my) <= 10)
+    if sel.sum() == 0:
+        return None
+    return float(np.mean(xs[sel])) + 0.5, float(np.mean(ys[sel])) + 0.5
+
+
+def detect_views(img: np.ndarray, cams: list, steps: list, max_res: float = 0.05):
+    """[(control step, ball centre)] of the frames where both cameras see the ball."""
+    out = []
+    for j, k in enumerate(steps):
+        rays = []
+        for i, c in enumerate(cams):
+            tile = img[i * c.h:(i + 1) * c.h, j * c.w:(j + 1) * c.w]
+            uv = detect_tile(tile)
+            if uv is not None:
+                rays.append(c.ray(*uv))
+        if len(rays) == 2:
+            X, res = triangulate(rays)
+            if res < max_res and -0.2 < X[2] < 4.0:
+                out.append((int(k), X))
+    return out
+
+
+class Tracker:
+    """The current ball's samples (since it was last played) and its fitted state."""
+
+    def __init__(self):
+        self.key = None
+        self.samples: dict = {}
+
+    def update(self, key, found):
+        if key != self.key:
+            self.key, self.samples = key, {}
+        for k, X in found:
+            self.samples[k] = X
+
+    def fit(self, bm, k_now):
+        """(p, v) at step k_now from the last samples (gravity only over the fit window, then the ball model), or
+        None."""
+        ks = sorted(self.samples)[-8:]
+        if len(ks) < 3:
+            return None
+        t = np.array([(k - ks[-1]) * DT for k in ks])
+        X = np.array([self.samples[k] for k in ks])
+        A = np.c_[np.ones_like(t), t]
+        p = np.zeros(3); v = np.zeros(3)
+        for ax in range(3):
+            y = X[:, ax] - (0.5 * -G * t ** 2 if ax == 2 else 0.0)
+            sol, *_ = np.linalg.lstsq(A, y, rcond=None)
+            p[ax], v[ax] = sol
+        n = int(k_now - ks[-1]) * 10
+        if n > 0:
+            P, V, _, _ = bm.rollout(p, v, (0.0, 0.0, 0.0), n_max=n, stop_bounces=3)
+            if len(P):
+                p, v = P[-1], V[-1]
+        return p, v
+
+
+def _snap(st: dict, ball, spec) -> dict:
+    """The baseline's view (lowlevel/baseline/g1bot.py) from an observation and the ball's estimate (own frame)."""
+    sv = st.get("serve") or {}
+    k = int(st["step"])
+    ph = sv.get("phase")
+    if ph in ("waiting", "open"):
+        state = "ready"
+    elif ph == "tossed":
+        state = "toss"
+    elif st.get("ball_in_play"):
+        state = "live"
+    else:
+        state = "over"
+    toss = sv.get("toss")
+    rob = st.get("robot") or {}
+    imu, pel = st["imu"], st["pelvis"]
+    played_k = k - int(round(float(st.get("t_since_played") or 0.0) / DT))
+    return {"k": k, "point": st.get("point"), "role": "server" if st.get("you_serve") else "receiver",
+            "half": sv.get("half", "right"), "spot": sv.get("spot"),
+            "serve_phase": st.get("ball") == "serve", "state": state,
+            "serve": {"phase": {"waiting": "waiting", "open": "open"}.get(ph, "rest" if ph == "tossed" else "done"),
+                      "open_k": k + int(round(float(sv.get("opens_in_s") or 0.0) / DT)),
+                      "deadline_k": k + int(round(float(sv.get("deadline_in_s") or 0.0) / DT)),
+                      "serve_no": int(sv.get("serve_no") or 1), "struck": False,
+                      "toss": None if not toss else {"pos": toss["pos"], "height": toss["height"],
+                                                     "projected_k": toss.get("projected_at_step")}},
+            "expect": "you" if st.get("ball_state") == "coming to you" else "opponent",
+            "last_hitter": None, "ball_id": played_k, "played_k": played_k,
+            "ball": ({"p": list(ball[0]), "v": list(ball[1]), "w": [0.0, 0.0, 0.0], "mode": "live", "k": k}
+                     if ball is not None else {"p": [0, 0, -5], "v": [0, 0, 0], "w": [0, 0, 0], "mode": "none", "k": k}),
+            "robot": {"q": st["q"], "qd": st["qd"], "target": st["q_target"], "pelvis": pel["pos"],
+                      "pelvis_vel": pel["vel"], "yaw": pel["yaw"], "quat": imu["quat"], "gyro": imu["gyro"],
+                      "racket_pos": st.get("racket_pos"), "fallen": bool(rob.get("fallen")),
+                      "blocked": bool(rob.get("fallen") or rob.get("reflex")),
+                      "legs": (st.get("owners") or {}).get("legs")}}
+
+
+class OpenReference:
+    """The oracle (module docstring)."""
+    every_s = 0.02
+
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        self.spec, self.seat = spec, seat
+        GB = _load("g1bot")
+        BMm = _load("ballmodel")
+        self.bot = GB.Bot(level=0, seed=seed, privileged=False, spec=self._bot_spec(spec))
+        self.bm = BMm.BallModel.from_spec(self._bot_spec(spec))
+        self.cams = [Cam(c) for c in spec.get("cameras", [])]
+        self.track = Tracker()
+        self.queue: list = []
+        self.sent = {"joints": 0, "walk": 0, "toss": 0}
+
+    @staticmethod
+    def _bot_spec(spec):
+        return {"court": spec["court"], "ball": spec["ball"], "ready_pose": spec["ready_pose"],
+                "racket": {"e_strings": spec["racket"]["e_strings"],
+                           "strung_half_axes_m": spec["racket"]["strung_half_axes_m"]}}
+
+    def act(self, view):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
+            return None
+        ob = view.get("observation") or {}
+        ball = None
+        incoming = st.get("ball_state") == "coming to you" and bool(st.get("ball_in_play"))
+        if incoming and ob.get("image_png_b64") and self.cams:
+            img = decode(base64.b64decode(ob["image_png_b64"]))
+            key = (st.get("point"), int(st["step"]) - int(round(float(st.get("t_since_played") or 0) / DT)))
+            found = detect_views(img, self.cams, ob.get("view_steps") or [])
+            self.track.update(key, found)
+            ball = self.track.fit(self.bm, int(st["step"]))
+        snap = _snap(st, ball, self.spec)
+        if snap["state"] == "live" and snap["expect"] == "you" and ball is None:
+            snap["ball"]["mode"] = "none"
+        try:
+            cmds = self.bot.decide(snap)
+        except Exception:  # noqa: BLE001  (a planning failure: stand)
+            cmds = []
+        if cmds:
+            self.queue = list(cmds)
+        if self.queue:
+            c = self.queue.pop(0)
+            self.sent[c["type"]] = self.sent.get(c["type"], 0) + 1
+            return c
+        return None
+
+    def review(self, reply):
+        return "reference player: the scripted baseline", "reference player: same program"
+
+
+class Stand:
+    """Stands: the legs to the walker once (then nothing), never serves."""
+
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        self.done = False
+
+    def act(self, view):
+        if self.done:
+            return None
+        self.done = True
+        return {"type": "walk", "v": [0.0, 0.0, 0.0]}
+
+    def review(self, reply):
+        return "stand: never strikes", "stand"
+
+
+class Idle:
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        pass
+
+    def act(self, view):
+        return None
+
+    def review(self, reply):
+        return "idle: never acts", "idle"

@@ -1,0 +1,9 @@
+{
+ "status": "pending",
+ "venue": "red",
+ "why": "B9 (the research plan, eo/tennis/REPORT.md section 3.5: an upper-bound receiver under the real limits returns >= 90 % of legal serves) needs the trained whole-body controller (W3, GPU); not built in this run",
+ "baseline": {
+  "kind": "scripted baseline (lowlevel/baseline/g1bot.py), true state: the first feasibility data, NOT the upper bound",
+  "measured": "2026-10-21, this world (red court, junior racket), bot against bot; see the build WORKLOG"
+ }
+}
