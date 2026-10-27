@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 os.environ.update(READY_TIMEOUT_S="1.5", START_TIMEOUT_S="5", BARRIER_LEAD_S="0.05")
 
-from core.episode import load_plugin  # noqa: E402
+from core.episode import load_plugin, read_rows  # noqa: E402
 from core.grading import grade, line_ok  # noqa: E402
 from core.outcome import decide  # noqa: E402
 from core.realtime import RealtimeService  # noqa: E402
@@ -145,7 +145,7 @@ def test_seats_sides_entities_and_team_channel():
     fin = finish(svc)
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert fin["match_winner"] == "home" and fin["sides"]["A2"] == "home" and fin["team_messages"] == 1
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "team" and r["text"] == "press high" for r in rows)
     cmds = [r for r in rows if r["ev"] == "cmd"]
     assert cmds and cmds[0]["cmd"]["entity"] == "e1"
@@ -172,7 +172,7 @@ def test_n_sides_ranking_and_retirement():
     assert fin["ranking"] == ["A", "B", "C"] and fin["match_winner"] == "A"
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert [(x["side"], x["kind"]) for x in fin["exits"]] == [("C", "resigned")], fin["exits"]
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "retire" and r["side"] == "C" and r["why"] == "resigned" for r in rows)
     r = {"cfg": fin["cfg"], **fin}
     out = grade(r, json.loads((svc.data / "replay_check.json").read_text()), {}, lambda d: {})
@@ -195,7 +195,7 @@ def test_delayed_effect_is_logged_at_its_step():
     assert code == 200, out
     eff = out["took_effect"]
     assert eff["effect_step"] == eff["step"] + 3
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     cmd = next(r for r in rows if r["ev"] == "cmd" and r["seat"] == "A")
     assert cmd["k"] == eff["effect_step"]
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
@@ -251,7 +251,7 @@ def test_reaction_delay_rule():
     fin = run_all(svc, post, ["A", "B"], A={"act": act})
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
     assert len(got) >= 4, got
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     ks = [r["k"] for r in rows if r["ev"] == "cmd" and r["seat"] == "A"]
     for kind, seen, eff in got:
         assert eff["seen_step"] == seen and eff["reaction_delay_steps"] == D, (kind, seen, eff)
@@ -339,7 +339,7 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
         return act
     fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
     assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "phase", "finalized", "deterministic", "errors")}
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     return fin, json.loads((svc.data / "replay_check.json").read_text()), rows, got
 
 
@@ -510,7 +510,7 @@ def check_no_show(svc, fin, absent="B", winner="A"):
     assert fin["match_winner"] == winner and fin["winner"] == winner and fin["decided_by"] == "forfeit:no_show"
     assert fin["valid_trial"] and fin["deterministic"] and not fin["technical_failure"], fin["errors"]
     assert fin["joined"][absent] is False and fin["steps"] == 0
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "forfeit" and r["seat"] == absent and r["why"] == "no_show" for r in rows)
     out = graded(svc, fin)
     assert out["valid_trial"] == 1 and out["success"] == 1 and out["no_show"] == 1, out
@@ -611,8 +611,7 @@ def test_no_show_single_player_valid_loss():
 
 # ---------------------------------------------- a session that ends before its side started (core 0.2.7, core rule 5)
 def collect_rows(svc):
-    return [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()
-            if json.loads(x)["ev"] == "collect_before_start"]
+    return [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "collect_before_start"]
 
 
 def test_prestart_single_collect_is_an_event_then_no_show():
@@ -842,7 +841,7 @@ def _calls(pattern, gap=5.0, dur=4.0, wait_after_fail=0.5):
 
 
 def test_api_errors_recovered_only_is_valid():
-    """core 0.2.33: recovered transient errors are only recorded; 6 drops (STUNTCAR Big Air L3, 10-17) and 50 are
+    """core 0.2.33: recovered transient errors are only recorded; 6 drops (the stunt-car Big Air L3, 10-17) and 50 are
     valid."""
     from core.metering.api_errors import MAX_TRANSIENT_API_ERRORS, classify_calls
     six = classify_calls(_calls("o" * 57 + "xoxoxoo" + "xoxoxo"))
@@ -1174,7 +1173,7 @@ def test_hidden_seed_is_never_written():
     assert "episode.jsonl" in texts and "replay_check.json" in texts and "final.json" in texts
     for name, text in texts.items():
         assert str(e["seed"]) not in text and e["salt"] not in text, name
-    head = json.loads((svc.data / "episode.jsonl").read_text().splitlines()[0])
+    head = read_rows(svc.data / "episode.jsonl")[0]
     assert head["cfg"]["seed"] == -1 and head["seed_hidden"]["commitment"] == fin["seed_proof"]["commitment"]
     from core.episode import header_cfg
     try:
@@ -1190,6 +1189,45 @@ def test_hidden_seed_is_never_written():
         pass
     finally:
         os.environ.pop("RO_SEED", None), os.environ.pop("RO_SEED_SALT", None)
+
+
+def test_hidden_seed_world_is_keyed():
+    """A hidden-seed match's world plays the keyed world seed (core 0.4.4, seeds.world_seed): never the six-digit seed
+    (the world's public code would invert it from what a seat sees early), unknown without the salt, never written; the
+    fresh-process replay rebuilds it from the seed and salt; without a salt the world plays the seed itself."""
+    from core import seeds
+    from core.episode import header_cfg
+    assert seeds.world_seed("x", 123456) == 123456 and seeds.world_seed("x", 2, "") == 2
+    w = seeds.world_seed("x", 123456, "ab" * 16)
+    assert 2 ** 62 <= w < 2 ** 63 and w == seeds.world_seed("x", 123456, "ab" * 16)
+    assert len({w, seeds.world_seed("x", 123457, "ab" * 16), seeds.world_seed("x", 123456, "cd" * 16),
+                seeds.world_seed("y", 123456, "ab" * 16)}) == 4
+    priv = seeds.new("fixture_turn", {"duel": 1})
+    e = priv["cells"]["duel"][0]
+    world = seeds.world_seed("fixture_turn", e["seed"], e["salt"])
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert svc.cfg.seed == world and svc.m.cfg.seed == world                  # the world's own config
+    assert fin["sport_fields"]["draws"] == [-1, 1]                             # the world seed scrubbed too
+    assert fin["seed_proof"]["commitment"] == seeds.commitment("fixture_turn", e["seed"], e["salt"])
+    texts = [f.read_text() for f in svc.data.iterdir() if f.is_file() and f.suffix in (".json", ".jsonl")]
+    os.environ.update(RO_SEED_SALT=e["salt"])
+    try:
+        texts += [json.dumps(svc.public(svc.spec("A")[1])),
+                  json.dumps(svc.public(svc.routes(True)["observe"]("A", {})[1]))]
+    finally:
+        os.environ.pop("RO_SEED_SALT", None)
+    assert all(str(world) not in t and str(e["seed"]) not in t for t in texts)
+    head = read_rows(svc.data / "episode.jsonl")[0]
+    assert head["seed_hidden"]["world"] == seeds.WORLD
+    os.environ.update(RO_SEED=str(e["seed"]), RO_SEED_SALT=e["salt"])
+    try:
+        assert header_cfg(head).seed == world
+        assert header_cfg({**head, "seed_hidden": {"commitment": head["seed_hidden"]["commitment"]}}).seed == e["seed"]
+    finally:
+        os.environ.pop("RO_SEED", None), os.environ.pop("RO_SEED_SALT", None)
+    svc, fin = hidden_turn_duel(5, None)                                       # a development seed: unchanged
+    assert svc.cfg.seed == 5 and fin["sport_fields"]["draws"] == [5, 1]
 
 
 def test_continuous_score_in_final_reward_and_replay():
@@ -1571,7 +1609,7 @@ def test_turn_malformed_actions_are_refusals_over_http():
         t.start()
     fin = finish(svc)
     assert fin["reason"] == "match_over" and fin["valid_trial"] and fin["deterministic"], fin
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    rows = read_rows(svc.data / "episode.jsonl")
     assert any(r["ev"] == "refused_invalid" for r in rows)
 
 
@@ -2306,6 +2344,69 @@ def test_client_retries_a_connection_dropped_before_the_reply():
             raise AssertionError("a drop on the last try is raised")
     finally:
         srv.close()
+
+
+def test_one_failed_meter_read_is_no_lost_meter():
+    """core 0.4.6: a meter file that cannot be read for a moment (a shared file system failing one read of the file the
+    proxy is replacing; 2026-10-24 void) is read again; it counts only if it stays unreadable or invalid."""
+    from core.metering import think_clock as tc
+    d = Path(tempfile.mkdtemp(prefix="core-meter-"))
+    usage = d / "think_usage_A.json"
+    good = {"epoch": "e1", "requests": 3, "model_calls_completed": 2, "act_calls_completed": 0, "in_flight": 1}
+    usage.write_text(json.dumps(good))
+    clock = tc.ThinkClock(usage_file=str(usage), mode="model", act_rule="program", read_retry_s=1.0)
+    assert clock.decided_by_model() and clock.last_call()["program"]
+    for broken in (None, '{"epoch": "e1", "requ'):                  # gone for a moment, then half written
+        if broken is None:
+            usage.unlink()
+        else:
+            usage.write_text(broken)
+        threading.Timer(0.15, lambda: usage.write_text(json.dumps(good))).start()
+        t0 = time.monotonic()
+        assert clock.decided_by_model()
+        assert 0.1 < time.monotonic() - t0 < 0.9
+    usage.write_text("{")                                             # stays unparsable: still a lost meter
+    t0 = time.monotonic()
+    try:
+        clock.check_ready()
+    except tc.MeterError as e:
+        assert "unparsable" in str(e) and time.monotonic() - t0 >= 0.95, e
+    else:
+        raise AssertionError("a meter that stays unreadable is a lost meter")
+    usage.unlink()
+    quick = tc.ThinkClock(usage_file=str(usage), mode="model", act_rule="program", read_retry_s=0.0)
+    try:
+        quick.check_ready()
+    except tc.MeterError as e:
+        assert "FileNotFoundError" in str(e), e
+    else:
+        raise AssertionError("a missing meter is a lost meter")
+    usage.write_text(json.dumps(dict(good, requests=0, model_calls_completed=0)))
+    try:
+        quick.check_ready()
+    except tc.MeterError as e:
+        assert "no model request yet" in str(e), e
+    else:
+        raise AssertionError("a meter without a model request is not ready")
+    usage.write_text(json.dumps(dict(good, epoch="e2")))              # restarts are never retried away
+    try:
+        clock.check_ready()
+    except tc.MeterError as e:
+        assert "restarted" in str(e), e
+    else:
+        raise AssertionError("a restarted meter is an error")
+    usage.unlink()
+    threading.Timer(0.15, lambda: usage.write_text(json.dumps(good))).start()
+    assert tc.read_usage(str(usage), retry_s=1.0) == good and tc.read_usage(str(d / "none.json")) == {}
+    # the final record's read (no retry: the lock may be held) falls back to the last valid reading of the match
+    from types import SimpleNamespace
+    from core.seats import validity_fields
+    usage.unlink()
+    seats = {"A": SimpleNamespace(meter=clock, mode="model"),
+             "B": SimpleNamespace(meter=tc.ThinkClock(usage_file=str(d / "never.json"), mode="model"), mode="model")}
+    v = validity_fields(seats, lambda st: True)
+    assert clock.last_good["requests"] == 3 and v["meter_error"] == {"A": False, "B": True}, v
+    shutil.rmtree(d, ignore_errors=True)
 
 if __name__ == "__main__":
     sys.exit(main())

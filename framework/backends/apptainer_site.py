@@ -32,11 +32,33 @@ except ImportError:  # python 3.10
 
 DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
                  "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": []}
-SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30"]
+SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
+            "-o", "ServerAliveCountMax=3"]
 
+
+
+RSYNC_TRIES = 6
+RSYNC_WAIT_S = 10.0
+RSYNC_LINK_CODES = (12, 30, 35, 255)    # protocol stream broken, timeouts, the ssh transport gone
+
+
+def rsync_link_dropped(code: int, stderr: str) -> bool:
+    """An rsync that failed because the link went away, before or in the middle of the transfer (retried: a carry-out
+    or snapshot store lost to one dropped connection loses a Persistent line's state). Exit 255 counts only with an
+    ssh connection error or a closed connection; a missing file or a full disk is never retried."""
+    if code not in RSYNC_LINK_CODES:
+        return False
+    if code == 255:
+        return _ssh_connect_error(stderr) or "connection unexpectedly closed" in stderr or "Broken pipe" in stderr
+    return True
 
 class SiteError(RuntimeError):
     pass
+
+
+class LinkError(SiteError):
+    """The submit side could not be reached (ssh could not connect, or a command over ssh timed out): a fault of the
+    connection, which says nothing about the command or about the match on the node."""
 
 
 @dataclass
@@ -57,9 +79,11 @@ class Site:
     #                                            whose sshd refuses many quick connections; leave it off when your
     #                                            ssh config already multiplexes the host (an existing master is reused)
     local_apptainer: str = ""                  # build = local: this machine's apptainer (default: `apptainer`)
+    local_cache: str = ""                      # build = local: where built SIFs are kept here, by docker image ID
     slurm: dict = field(default_factory=dict)
     local: dict = field(default_factory=dict)
     egress: dict = field(default_factory=dict)
+    gpu: dict = field(default_factory=dict)    # [gpu]: per_node, model, gres, min_driver
     path: str | None = None
 
     # ---------------------------------------------------------------- reading
@@ -85,8 +109,10 @@ class Site:
                    build_tmp=str(s.get("build_tmp") or ""), images=str(s.get("images") or ""),
                    build=str(s.get("build") or "remote"), ssh_multiplex=bool(s.get("ssh_multiplex")),
                    local_apptainer=str(s.get("local_apptainer") or os.environ.get("EO_LOCAL_APPTAINER") or ""),
+                   local_cache=str(s.get("local_cache") or ""),
                    slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
-                   egress=dict(raw.get("egress") or {}), path=str(path) if path else None)
+                   egress=dict(raw.get("egress") or {}), gpu=dict(raw.get("gpu") or {}),
+                   path=str(path) if path else None)
         if site.scheduler not in ("slurm", "local"):
             raise SiteError(f"scheduler {site.scheduler!r}: slurm or local")
         if site.scheduler == "slurm" and not site.workdir:
@@ -109,6 +135,19 @@ class Site:
         if self.scheduler == "slurm":
             return bool(self.slurm.get("cgroup", True))
         return self.local_limits() == "systemd"
+
+    def gres(self, n: int) -> str:
+        """The scheduler's request for n GPUs ([gpu] gres, "{n}" replaced; default "gpu:{n}", e.g. a typed
+        "gpu:a100:{n}" on a cluster with several GPU models in one partition)."""
+        return str(self.gpu.get("gres") or "gpu:{n}").replace("{n}", str(int(n)))
+
+    def gpus_per_node(self) -> int:
+        return int(self.gpu.get("per_node") or 0)
+
+    def min_driver(self) -> int:
+        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 525: the
+        CUDA 12 runtimes)."""
+        return int(self.gpu.get("min_driver") or 525)
 
     def slurm_memory(self) -> bool:
         """Whether jobs and steps ask Slurm for memory (--mem): false on a cluster whose nodes declare none."""
@@ -147,6 +186,10 @@ class Transport:
     def __init__(self, site: Site, log=None):
         self.site = site
         self.log = log or (lambda *a: None)
+        if self.remote and control_tag() and not site.ssh_multiplex:
+            self.log(f"$EO_SSH_CONTROL_TAG is set but site {site.name!r} has ssh_multiplex = false: ignored, this run "
+                     f"uses the connection of your ssh config (a site you open yourself, e.g. password + 2FA, keeps "
+                     f"that one shared connection)")
 
     @property
     def remote(self) -> bool:
@@ -155,8 +198,20 @@ class Transport:
     def ssh_opts(self) -> list[str]:
         opts = list(SSH_OPTS)
         if self.site.ssh_multiplex:
-            opts += ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/eo-cm-%C", "-o", "ControlPersist=15m"]
+            tag = control_tag()
+            opts += ["-o", "ControlMaster=auto", "-o", f"ControlPath=~/.ssh/eo-cm-{tag + '-' if tag else ''}%C",
+                     "-o", "ControlPersist=15m"]
         return opts
+
+    def drop_master(self) -> None:
+        """Close our own ssh master connection (ssh_multiplex) after a reset or a hung request: the next command opens
+        a fresh one. A master of the operator's own ssh config is never touched (it may need a person to reopen)."""
+        if not (self.remote and self.site.ssh_multiplex):
+            return
+        try:
+            subprocess.run(["ssh", *self.ssh_opts(), "-O", "exit", self.site.ssh], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     def argv(self, cmd: str, login: bool = False) -> list[str]:
         shell = ["bash", "-lc" if login else "-c", cmd]
@@ -167,28 +222,54 @@ class Transport:
     def run(self, cmd: str, input: bytes | None = None, timeout: float = 120, login: bool = False,
             check: bool = False, retries: int = 4) -> subprocess.CompletedProcess:
         """One command on the submit side; an ssh connection failure (exit 255 before the command ran: a reset, a
-        refused or throttled connection) is retried with a back-off, never the command's own failure."""
+        refused or throttled connection) is retried with a back-off (our own master connection dropped first, so the
+        retry opens a fresh one), never the command's own failure. A remote command that times out raises LinkError
+        (not retried: it may have run)."""
         for attempt in range(retries + 1):
             try:
                 r = subprocess.run(self.argv(cmd, login), input=input, capture_output=True, timeout=timeout)
             except subprocess.TimeoutExpired as e:
-                raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after "
-                                f"{timeout:g} s: {cmd[:120]}") from e
-            err = (r.stderr or b"").decode(errors="replace")
-            if not (self.remote and r.returncode == 255 and _ssh_connect_error(err)) or attempt == retries:
+                self.drop_master()                 # a hung master would hang the next command too
+                raise (LinkError if self.remote else SiteError)(
+                    f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after {timeout:g} s: "
+                    f"{cmd[:120]}") from e
+            if not self.link_failed(r) or attempt == retries:
                 break
+            self.drop_master()
             time.sleep(5 * (attempt + 1))
         if check and r.returncode != 0:
             raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'} (rc {r.returncode}): "
                             f"{cmd[:160]}: {(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
         return r
 
+    def link_failed(self, r: subprocess.CompletedProcess) -> bool:
+        """ssh could not connect (exit 255 before the command ran)."""
+        return self.remote and r.returncode == 255 and _ssh_connect_error((r.stderr or b"").decode(errors="replace"))
+
+    def await_link(self, bound_s: float, every_s: float = 5.0, log=None) -> bool:
+        """Until a trivial command gets through (the link is back) or `bound_s` seconds passed; True when it did. The
+        wait between tries doubles up to a minute. Always True on this machine."""
+        if not self.remote:
+            return True
+        t0, wait = time.time(), every_s
+        while True:
+            try:
+                if self.run("true", timeout=60, retries=0).returncode == 0:
+                    return True
+            except SiteError:
+                pass
+            if time.time() - t0 >= bound_s:
+                return False
+            (log or self.log)(f"ssh {self.site.ssh}: unreachable for {time.time() - t0:.0f} s, retrying")
+            time.sleep(min(wait, max(0.0, bound_s - (time.time() - t0))))
+            wait = min(60.0, wait * 2)
+
     def text(self, cmd: str, **kw) -> str:
         return (self.run(cmd, **kw).stdout or b"").decode(errors="replace")
 
-    def read(self, path: str, offset: int = 0) -> bytes | None:
+    def read(self, path: str, offset: int = 0, retries: int = 4) -> bytes | None:
         q = shlex.quote(path)
-        r = self.run(f"[ -f {q} ] && tail -c +{int(offset) + 1} {q}", timeout=120)
+        r = self.run(f"[ -f {q} ] && tail -c +{int(offset) + 1} {q}", timeout=120, retries=retries)
         return r.stdout if r.returncode == 0 else None
 
     def read_json(self, path: str):
@@ -211,15 +292,15 @@ class Transport:
     def mkdir(self, *paths: str) -> None:
         self.run("mkdir -p " + " ".join(shlex.quote(p) for p in paths), check=True)
 
-    def _rsync(self, src: str, dst: str, timeout: float, extra=()) -> None:
-        argv = ["rsync", "-a", "--delete", *extra]
+    def _rsync(self, src: str, dst: str, timeout: float, extra=(), delete: bool = True) -> None:
+        argv = ["rsync", "-a", *(["--delete"] if delete else []), *extra]
         if self.remote:
             argv += ["-e", "ssh " + " ".join(self.ssh_opts())]
-        for attempt in range(5):
+        for attempt in range(RSYNC_TRIES):
             r = subprocess.run(argv + [src, dst], capture_output=True, timeout=timeout)
-            if r.returncode != 255 or not _ssh_connect_error(r.stderr.decode(errors="replace")):
+            if not rsync_link_dropped(r.returncode, r.stderr.decode(errors="replace")):
                 break
-            time.sleep(5 * (attempt + 1))
+            time.sleep(RSYNC_WAIT_S * (attempt + 1))
         if r.returncode not in (0, 24):                # 24: files vanished while copying (a live run dir)
             raise SiteError(f"rsync {src} -> {dst}: {r.stderr.decode(errors='replace')[-400:]}")
 
@@ -228,10 +309,11 @@ class Transport:
         src = str(local) + ("/" if Path(local).is_dir() else "")
         self._rsync(src, (f"{self.site.ssh}:" if self.remote else "") + remote, timeout, extra)
 
-    def get(self, remote: str, local: str | Path, timeout: float = 3600, extra=()) -> None:
+    def get(self, remote: str, local: str | Path, timeout: float = 3600, extra=(), delete: bool = True) -> None:
+        """A directory of the submit side into a local one (delete=False: merged, nothing local removed)."""
         Path(local).mkdir(parents=True, exist_ok=True)
         self._rsync((f"{self.site.ssh}:" if self.remote else "") + remote.rstrip("/") + "/", str(local), timeout,
-                    extra)
+                    extra, delete=delete)
 
     def pipe_in(self, producer: list[str], remote_cmd: str, timeout: float = 3600, login: bool = False) -> None:
         """`producer | <remote_cmd>`: bytes from a local command (docker save, a credential extraction) straight
@@ -248,6 +330,14 @@ class Transport:
         if p1.returncode != 0 or r.returncode != 0:
             raise SiteError(f"{producer[0]} | {remote_cmd[:80]}: rc {p1.returncode}/{r.returncode} "
                             f"{(err1 + (r.stderr or b'').decode(errors='replace'))[-400:]}")
+
+
+def control_tag() -> str:
+    """$EO_SSH_CONTROL_TAG (opt-in, sites with ssh_multiplex = true only): a run with it opens its own multiplexed
+    connection (~/.ssh/eo-cm-<tag>-%C) instead of the one every run on the site shares. sshd caps the sessions on one
+    connection (MaxSessions); a few dozen runs on one shared connection get "Session open refused by peer". Only for a
+    key-authenticated site, where a new connection opens unattended; letters, digits, _ and - (24 at most)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("EO_SSH_CONTROL_TAG", ""))[:24]
 
 
 def _ssh_connect_error(err: str) -> bool:
@@ -297,12 +387,14 @@ class Scheduler:
         self.site, self.tr = site, tr
         self.kind = site.scheduler
 
-    def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+    def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         sl = self.site.slurm
         head = ["#!/bin/bash", f"#SBATCH -J {name}", "#SBATCH -N 1", "#SBATCH -n 1", f"#SBATCH -c {cpus}",
                 f"#SBATCH -t {fmt_time(time_s)}", f"#SBATCH -o {rdir}/status/job.out", f"#SBATCH -D {rdir}"]
         if self.site.slurm_memory():
             head.append(f"#SBATCH --mem={mem_mb}M")
+        if gpus:
+            head.append(f"#SBATCH --gres={self.site.gres(gpus)}")
         for k, flag in (("account", "-A"), ("partition", "-p"), ("qos", "-q")):
             if sl.get(k):
                 head.append(f"#SBATCH {flag} {sl[k]}")
@@ -310,14 +402,15 @@ class Scheduler:
         return "\n".join(head + ["set -u", self.site.prelude(),
                                  f"exec {self.site.python} {rdir}/ctl/jobctl.py {rdir}", ""])
 
-    def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+    def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         if self.kind == "slurm":
-            script = self.batch_script(rdir, name, cpus, mem_mb, time_s)
+            script = self.batch_script(rdir, name, cpus, mem_mb, time_s, gpus)
             self.tr.write(f"{rdir}/job.sbatch", script, mode="700")
-            out = self.tr.text(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180).strip()
+            r = self.tr.run(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180)
+            out = (r.stdout or b"").decode(errors="replace").strip()
             jid = out.splitlines()[-1].split(";")[0].strip() if out else ""
             if not jid.isdigit():
-                raise SiteError(f"sbatch: no job id ({out[-300:]})")
+                raise SiteError(f"sbatch: no job id ({(out + ' ' + (r.stderr or b'').decode(errors='replace'))[-400:]})")
             return jid
         cmd = (f"cd {shlex.quote(rdir)}\n{self.site.prelude()}\nsetsid nohup {self.site.python} ctl/jobctl.py "
                f"{shlex.quote(rdir)} > status/job.out 2>&1 < /dev/null &\necho $!")
@@ -328,7 +421,13 @@ class Scheduler:
         return pid
 
     def state(self, jid: str) -> str:
-        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN."""
+        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN (also: the submit side unreachable)."""
+        try:
+            return self._state(jid)
+        except LinkError:
+            return "UNKNOWN"
+
+    def _state(self, jid: str) -> str:
         if self.kind == "slurm":
             r = self.tr.run(f"squeue -h -j {int(jid)} -o %T", timeout=60)
             if r.returncode != 0:
@@ -339,6 +438,8 @@ class Scheduler:
             return "RUNNING" if st in ("RUNNING", "COMPLETING") else ("PENDING" if st in ("PENDING", "CONFIGURING")
                                                                     else st)
         r = self.tr.run(f"kill -0 {int(jid)} 2>/dev/null", timeout=30)
+        if self.tr.link_failed(r):
+            return "UNKNOWN"                       # the submit side unreachable: nothing known about the job
         return "RUNNING" if r.returncode == 0 else "DONE"
 
     def start_estimate(self, jid: str) -> str | None:

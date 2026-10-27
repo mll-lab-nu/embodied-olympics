@@ -60,8 +60,13 @@ separately, never scored.
 * **The scripted team** (`coach.py`, private; format `match`, the side `opponent`, team B): each of its robots is
   played by its own player on what a team-format seat of that robot gets and that robot's head camera, through the
   entrant's action layer. It plans off the world thread (`Match.platform_commands`: snapshots handed to its own
-  process, `python3 coach.py peer`), every 5 world steps; its commands take effect D + 3 steps after their snapshot
-  and are recorded, so a replay applies them without planning (E23). The levels are **placeholders** of 2026-10-22:
+  process, `python3 coach.py peer`), every 5 world steps, and is recorded, so a replay applies its commands without
+  planning (E23). Platform parity (core 0.4.7, `core/parity.py`): each player reads the state of its snapshot's step
+  and the head-camera frame a seat's camera delivers then (2 steps older, `[observation] latency_steps`, through
+  `core.parity.PlatformLink`); its decision step is the snapshot + 3 (`coach.LEAD_STEPS`, its planning budget: a
+  reaction delay of 60 ms) and its commands take effect the seat's D + L = 0 steps after it (`decided_step`,
+  `info_steps`): handicaps only, nothing declared in `[[asymmetry]]`; `[parity] checked = true`. The levels are
+  **placeholders** of 2026-10-22:
   L1 `shootnow` (the holder shoots at once, the others stand), L2 `reflex` (L1, the others chase a ball they see), L3
   the camera reference team; default level 2 when `RO_LEVEL` is empty.
 * **The reference on a coach seat**: `builtin_players.Reference` given a coach seat's /spec is a `CoachReference` (a
@@ -266,8 +271,9 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   closer than about 1.2 m on the floor is out of view.
 
 * **The scripted team's levels are placeholders** (coach.py, 2026-10-22), not calibrated against the entrant's oracle;
-  their asymmetries: they decide every 5 world steps from a fresh frame (no camera latency; the entrant's frames are
-  delivered 2 steps after they are taken, `[observation] latency_steps`) and act D + 3 steps after it; in real time they do not decide before their process has started. No hidden-seed cells are registered for
+  under platform parity they have only handicaps against the entrant (a decision every 5 world steps, a 3-step
+  reaction delay, each robot on its own state and camera; in real time no decision before their process has
+  started). No hidden-seed cells are registered for
   `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the

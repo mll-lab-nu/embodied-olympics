@@ -67,10 +67,34 @@ def _turn(rows: list, subs: dict, due_n: dict, missing: list) -> None:
         missing.append({"seat": pending[0], "unit": pending[1]})
 
 
+NO_REVIEW_RESUME_S = 2.0      # a unit the world resumed from this fast, with no review sent or missed, held none
+
+
+def _held(rows: list) -> dict:
+    """{unit: whether the world held a review after it}. A unit whose rules hold no review (a shoot-out kick: the
+    next kick is set up at once) is followed by the world's `resume` within moments, with no `ready` for it and no
+    `review_missing` row; a missed review is resumed only at the window's deadline and leaves a `review_missing` row.
+    Units this cannot tell (no resume row) count as held."""
+    out, opened = {}, {}
+    sent = {r.get("unit") for r in rows if r.get("ev") == "ready"}
+    lost = {r.get("after_unit") for r in rows if r.get("ev") == "review_missing"}
+    for r in rows:
+        ev = r.get("ev")
+        if ev == "unit_over":
+            opened = {"unit": r.get("unit"), "ts": r.get("ts")}
+        elif ev == "resume" and opened:
+            u, ts = opened["unit"], opened.get("ts")
+            quick = ts is not None and r.get("ts") is not None and r["ts"] - ts < NO_REVIEW_RESUME_S
+            out[u] = not (quick and u not in sent and u not in lost)
+            opened = {}
+    return out
+
+
 def _realtime(rows: list, seats: list, side_of: dict, subs: dict, due_n: dict, missing: list) -> None:
     # a unit that ended the match by its rules has no review (an `end` row at the same step with reason match_over /
     # completed); a Host that ended the match on a late review leaves that review due
     ends = {r.get("k") for r in rows if r.get("ev") == "end" and r.get("reason") in ("match_over", "completed")}
+    held = _held(rows)
     retired: set = set()
     due = []
     for r in rows:
@@ -78,7 +102,7 @@ def _realtime(rows: list, seats: list, side_of: dict, subs: dict, due_n: dict, m
         if ev == "retire":
             side = r.get("side", side_of.get(r.get("seat")))
             retired |= {s for s in seats if side_of.get(s, s) == side} | {r.get("seat")}
-        elif ev == "unit_over" and r.get("k") not in ends:
+        elif ev == "unit_over" and r.get("k") not in ends and held.get(r.get("unit"), True):
             named = r.get("review")
             who = list(named) if isinstance(named, list) else [s for s in seats if s not in retired]
             due += [(s, r.get("unit")) for s in who if s in subs]

@@ -67,7 +67,7 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-1"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
+REVISION = "soccer-rc-5"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
                                             # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
 JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
@@ -80,6 +80,15 @@ HALF_S = float(os.environ.get("SOCCER_HALF_S", "600"))   # HSL Law 7.2: two halv
 MERCY_DIFF = 10                             # HSL Law 7 mercy rule
 KICKOFF_FREE_S = 10.0                       # HSL Law 8.1: the ball is in play after 10 s at the latest
 BALL_STOP_EXT_S = 3.0                       # HSL Law 7 ball stop rule: a period runs on at most 3 s while the ball moves
+# HSL Law 7.6 Allowance for time lost ("wasting time", "any other cause"; the head referee's, "always expressed in whole
+# minutes", added "immediately after an incident" in exceptional circumstances): ours is automatic for global game stuck
+# (world soccer-rc-5, D4): each call adds the time nobody played the ball (GLOBAL_STUCK_S) and the dropped ball's ready
+# and set (READY_S + SET_S; the clock runs, Law 7.5) to the period's time lost (either kind: nobody within
+# GLOBAL_STUCK_NEAR_M, or the ball still for STILL_STUCK_S whoever is near); the period lasts HALF_S plus that total
+# rounded up to whole minutes, from the call on, at most ALLOWANCE_MAX_S a period (the match stays finite: sport.toml
+# [termination]). Without it a leading team gained the clock by keeping every robot off a still ball
+# (ADHOC-20261023T202822-eeb89a: 3 calls, about 3 x 77 s of the second half, E31)
+ALLOWANCE_ROUND_S, ALLOWANCE_MAX_S = 60.0, 300.0
 FALL_Z = 0.40                               # imu height below which a robot has fallen
 GETUP_S = 3.0                               # a fallen robot is stood up where it lies after 3 s
 PENALTY_S, PENALTY_INC_S = 45.0, 10.0       # HSL Law 12.2 standard removal penalty: 45 s + 10 s per counted team offense
@@ -91,10 +100,43 @@ REENTRY_GRACE_S = 20.0                      # a robot back from a removal penalt
 PK_TIME_S = 60.0                            # HSL Law 14.1 penalty kick time limit
 HOLD_R, HOLD_S = 0.16, 5.0                  # ball holding: ball centre within 0.16 m of a standing robot's trunk, 5 s
 HOLD_KEEPER_S = 10.0                        # HSL Law 12: the goalkeeper in its own penalty area may hold 10 s
+FOOT_TOL_M = 0.15                           # a robot's feet reach about 0.15 m beyond its trunk (D5: the referee's allowance;
+                                            # the goalkeeper's 10 s apply with a foot in its penalty area, world soccer-rc-4)
 PUSH_WINDOW_S, PUSH_MIN_V, PUSH_LONG_S = 0.5, 0.15, 5.0
 PUSH_GAP_S, PUSH_DISPLACE_M = 0.5, 0.6     # one contact survives gaps <= 0.5 s; pushing an opponent 0.6 m back is pushing
-LOCAL_STUCK_S, LOCAL_STUCK_M, GLOBAL_STUCK_S, STUCK_NEAR_M = 10.0, 0.3, 30.0, 1.0   # HSL Law 8.3 (soccer-rc-1; 15 s
-                                            # in soccer-2v2-4..11 for the 5 s swing kick; the in-walk kick takes 0.8 s)
+# HSL Law 8.3 game stuck with the GameController autoreferee's numbers (world soccer-rc-3; game_controller_autoreferee
+# check_game_stuck): local = the ball moved at most 0.1 m in 10 s while a robot is within 0.5 m of it, measured from
+# the robot's edge (its trunk centre within ROBOT_R + 0.5 m): the nearest is removed (not counted); global = no robot
+# within 1 m of the ball (from its edge) for 30 s: dropped ball. Up to soccer-rc-2: 0.3 m, 1.0 m from the trunk centre
+# (15 s in soccer-2v2-4..11 for the 5 s swing kick)
+LOCAL_STUCK_S, LOCAL_STUCK_M, GLOBAL_STUCK_S = 10.0, 0.1, 30.0
+LOCAL_STUCK_NEAR_M, GLOBAL_STUCK_NEAR_M = 0.5, 1.0          # from the robot's edge (the autoreferee's distances)
+# world soccer-rc-4 (D5, E32): local game stuck's 10 s are 10 s of a still ball WITH a robot in proximity (Law 8.3.1:
+# "the ball has not moved significantly for 10 s while robots are in proximity to the ball"); with nobody within
+# LOCAL_STUCK_NEAR_M for more than LOCAL_STUCK_GAP_S the count starts again. The autoreferee times the ball's stillness
+# alone: a ball left still for 10 s removed any robot the moment it came within 0.5 m, and the next one 10 s later
+# (ADHOC-20261024T024609-b75bfe: all three of a team at once, an empty-net goal; a Persistent run: 12 removals of both
+# teams in turn at one ball over 290 s)
+LOCAL_STUCK_GAP_S = 1.0
+# ... and a ball that has not moved LOCAL_STUCK_M in STILL_STUCK_S of play is a global game stuck (dropped ball) whoever is
+# near it (our reading of Law 8.3 "play has stalled and intervention is required"; HL 2025 Law 8, virtual competition:
+# a dropped ball when "the ball has moved less than 5 centimeters in the last 2 minutes of play"): without it robots
+# waiting 0.5-1 m from a ball that nobody plays stop both the local and the global count (a stall of 357 s in the
+# screening) and the carousel at one ball is at most two removals long
+STILL_STUCK_S = GLOBAL_STUCK_S
+ROBOT_R = 0.20                              # the autoreferee's PlayerPose radius: a robot's approximate radius at ground
+                                            # level standing upright (ESTIMATE for the T1: the circle round its standing
+                                            # footprint, feet 0.22 m long, outer edges about 0.32 m apart)
+# Clear Ball (HSL Law 12.5 ball holding: a ball stuck between a robot's legs is not ball holding, the referee calls
+# "Clear Ball"; the autoreferee's clear_ball): the ball touching a robot (contacts within 0.2 s) with its centre within
+# ROBOT_R of the robot's trunk for 1 s is placed 0.1 m in front of the robot's edge (ROBOT_R + BALL_R + 0.1 m ahead of
+# the trunk along its heading, kept on the field), no penalty
+CLEAR_BALL_S, CLEAR_BALL_M, TOUCH_DEBOUNCE_S = 1.0, 0.1, 0.2
+# Untangling (HSL Law 12.8): two opponents locked together (in contact with each other, or both touching the ball wedged
+# between them) for 3 s with neither trunk nor the ball moving more than 0.1 m are separated: each moved straight away
+# from the ball to at least 0.5 m from it (from its edge; and 2 ROBOT_R + 0.2 m from each other), heading unchanged, no
+# penalty (Law 12.8 leaves "entangled" to the referee; this is our reading, D5)
+UNTANGLE_S, UNTANGLE_MOVE_M, UNTANGLE_BALL_M = 3.0, 0.1, 0.5
 PEN_AREA_X, PEN_AREA_Y = HALF_L - PEN_AREA[0], PEN_AREA[1] / 2   # the penalty area (team frame: x < -PEN_AREA_X,
                                             # |y| < PEN_AREA_Y; the goal included)
 GOAL_AREA_X, GOAL_AREA_Y = HALF_L - GOAL_AREA[0], GOAL_AREA[1] / 2
@@ -561,8 +603,13 @@ class World:
         self.ball_contact = {r: -10 ** 9 for r in ROBOTS}
         self.last_touch = None
         self.stuck_anchor = None
-        self.stuck_k = 0
+        self.stuck_k = 0                                 # steps the ball has been still with a robot in proximity
+        self.stuck_away_k = 0                            # steps of it with nobody in proximity (LOCAL_STUCK_GAP_S)
+        self.still_anchor, self.still_k = None, 0        # the ball still in play, whoever is near (STILL_STUCK_S)
         self.global_k = 0
+        self.lost_s, self.added_s = 0.0, 0.0             # the period's time lost to global game stuck, the added time
+        self.clear_k = {r: None for r in ROBOTS}         # step since the ball is stuck between a robot's legs
+        self.tangle = {}                                 # (A robot, B robot) -> locked together since (Law 12.8)
         self.extension_k = 0
         self.stats = {r: dict(goals=0, own_goals=0, shootout_goals=0, touches=0, passes_completed=0, kicks=0, kick_falls=0, kicks_cancelled=0, kicks_timed=0, kicks_retimed=0, kicks_late=0, falls=0, pushed_over=0,
                               penalties=0, offenses=[], distance_m=0.0) for r in ROBOTS}
@@ -636,6 +683,8 @@ class World:
         mark): the delayed reset. A dropped ball and a period's start: the ball on the centre mark now."""
         self.kickoff_index += 1
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
+        self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         for r in ROBOTS:
             if self.penalty[r] and not self.penalty[r].get("pso"):
                 continue                                       # a removal penalty is served off the pitch
@@ -809,6 +858,8 @@ class World:
         kind = rd["kind"]
         self.event("playing", kind=kind)
         self.stuck_anchor, self.stuck_k, self.global_k = None, 0, 0
+        self.still_anchor = None
+        self.clear_k, self.tangle = {r: None for r in ROBOTS}, {}
         if kind == "kickoff":
             self.state = "kickoff"
             self.ko = dict(team=self.kickoff_team, k0=k, in_play=False, touched_outside=False, touchers=[],
@@ -1267,7 +1318,17 @@ class World:
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
-            for name, cmd in c.decide(self).items():
+            got = c.decide(self)
+            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + D + L)
+            if link is None:
+                pairs = got.items()
+            else:
+                cmds = [(name, cmd) for name, cmd in got.items() if cmd is not None]
+                if cmds:
+                    f = getattr(c, "info_steps", None)
+                    link.submit(self.k, cmds, f(self.k) if f is not None else {"truth": self.k})
+                pairs = link.due(self.k)
+            for name, cmd in pairs:
                 if cmd is not None:
                     self._set_prog(name, cmd)
         for r in ROBOTS:                        # in-place penalties: the robot stands (HSL Law 12.1)
@@ -1476,8 +1537,8 @@ class World:
                 continue
             if np.hypot(*(bxy - self.rob[r].xy(d))) < 0.35 and self._covers_ball(r, bxy):
                 self.hold[r] += 1
-                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER
-                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)))) else HOLD_S
+                lim = HOLD_KEEPER_S if (GOALKEEPER and int(r[1:]) == GOALKEEPER       # Law 12.5.7: "at least one
+                                        and in_own_area(to_team(r[0], self.rob[r].xy(d)), FOOT_TOL_M)) else HOLD_S
                 if self.hold[r] * CONTROL_DT > lim:
                     self._penalize(r, "ball holding")
                     self.hold[r] = 0
@@ -1518,29 +1579,142 @@ class World:
         elif abs(bp[1]) > HALF_W + BALL_R or abs(bp[0]) > HALF_L + BALL_R:
             self._ball_out(bp)
             bxy = self.ball_xy()
-        # game stuck
-        near = [r for r in ROBOTS if not self.on_bench(r) and np.hypot(*(self.rob[r].xy(d) - bxy)) < STUCK_NEAR_M]
+        bxy = self._clear_ball(bxy)
+        bxy = self._untangle(bxy)
+        # game stuck (HSL Law 8.3; distances from the robots' edges, the autoreferee's check_game_stuck)
+        edge = {r: float(np.hypot(*(self.rob[r].xy(d) - bxy))) - ROBOT_R for r in ROBOTS if not self.on_bench(r)}
+        near = [r for r, e in edge.items() if e <= LOCAL_STUCK_NEAR_M]
         if self.stuck_anchor is None or np.hypot(*(bxy - self.stuck_anchor)) > LOCAL_STUCK_M or \
                 (self.fk is not None and not self.fk["in_play"]):         # no game stuck before a free kick is taken
-            self.stuck_anchor, self.stuck_k = bxy, 0
-        else:
-            self.stuck_k += 1
+            self.stuck_anchor, self.stuck_k, self.stuck_away_k = bxy, 0, 0
+        else:                                             # 10 s of a still ball while robots are in proximity
+            self.stuck_away_k = 0 if near else self.stuck_away_k + 1
+            if self.stuck_away_k * CONTROL_DT > LOCAL_STUCK_GAP_S:
+                self.stuck_k = 0                          # nobody near it: the 10 s start again
+            elif near:
+                self.stuck_k += 1
         if BOARDS and self.state == "play" and self.stuck_k * CONTROL_DT > BOARD_STUCK_S and self._at_board(bxy):
             self._replace_ball(bxy)                       # instead of kick-ins, goal kicks and corners
             bxy = self.ball_xy()
             self.stuck_anchor, self.stuck_k = bxy, 0
         if self.stuck_k * CONTROL_DT > LOCAL_STUCK_S and near and self.state == "play":
-            nearest = min(near, key=lambda r: (np.hypot(*(self.rob[r].xy(d) - bxy)), r))
+            nearest = min(near, key=lambda r: (edge[r], r))
             self._penalize(nearest, "local game stuck", counts=False)
             self.stuck_anchor, self.stuck_k = bxy, 0
-        self.global_k = 0 if near else self.global_k + 1
+        self.global_k = 0 if any(e <= GLOBAL_STUCK_NEAR_M for e in edge.values()) else self.global_k + 1
         if self.global_k * CONTROL_DT > GLOBAL_STUCK_S:
+            self._allow_time(self.global_k * CONTROL_DT + READY_S + SET_S)
             return self._stop("global_game_stuck", "dropped")
+        if self.still_anchor is None or np.hypot(*(bxy - self.still_anchor)) > LOCAL_STUCK_M or \
+                self.state != "play" or (self.fk is not None and not self.fk["in_play"]):
+            self.still_anchor, self.still_k = bxy, 0
+        else:
+            self.still_k += 1
+        if self.still_k * CONTROL_DT > STILL_STUCK_S:  # nobody plays a still ball (STILL_STUCK_S): dropped ball
+            self._allow_time(self.still_k * CONTROL_DT + READY_S + SET_S)     # Law 7.6 as for any global game stuck
+            return self._stop("global_game_stuck", "dropped", why="ball still")
         self._period_end()
 
+    def _clear_ball(self, bxy):
+        """Clear Ball (HSL Law 12.5; the autoreferee's clear_ball): a ball stuck between a robot's legs (touching it,
+        its centre within ROBOT_R of the trunk) for CLEAR_BALL_S is placed CLEAR_BALL_M in front of the robot's edge
+        along its heading (on the field); no penalty. At most one robot's per step (by name). Returns the ball's xy."""
+        d, k = self.d, self.k
+        deb = int(round(TOUCH_DEBOUNCE_S / CONTROL_DT))
+        play = self.state in ("play", "kickoff")
+        for r in ROBOTS:
+            xy = self.rob[r].xy(d)
+            if not play or self.on_bench(r) or k - self.ball_contact[r] > deb or np.hypot(*(bxy - xy)) >= ROBOT_R:
+                self.clear_k[r] = None
+                continue
+            if self.clear_k[r] is None:
+                self.clear_k[r] = k
+            if (k - self.clear_k[r]) * CONTROL_DT >= CLEAR_BALL_S - 1e-9:
+                self.clear_k[r] = None
+                yaw = self.rob[r].yaw(d)
+                dist = ROBOT_R + BALL_R + CLEAR_BALL_M
+                x = float(np.clip(xy[0] + dist * math.cos(yaw), -(HALF_L - BALL_R), HALF_L - BALL_R))
+                y = float(np.clip(xy[1] + dist * math.sin(yaw), -(HALF_W - BALL_R), HALF_W - BALL_R))
+                self.place_ball(x, y)
+                mujoco.mj_forward(self.m, d)
+                self.event("clear_ball", robot=r)
+                return self.ball_xy()
+        return bxy
+
+    def _untangle(self, bxy):
+        """Untangling (HSL Law 12.8): two opponents locked together (in contact with each other within PUSH_GAP_S, or
+        both touching the ball within TOUCH_DEBOUNCE_S) for UNTANGLE_S while neither trunk nor the ball moves more
+        than UNTANGLE_MOVE_M are separated without a penalty: each straight away from the ball until its edge is
+        UNTANGLE_BALL_M from it (the two at least 2 ROBOT_R + 0.2 m apart; clear of the other robots), heading kept.
+        Returns the ball's xy."""
+        d, k = self.d, self.k
+        deb, gap = int(round(TOUCH_DEBOUNCE_S / CONTROL_DT)), int(round(PUSH_GAP_S / CONTROL_DT))
+        if self.state not in ("play", "kickoff"):
+            self.tangle = {}
+            return bxy
+        for a in TEAM_ROBOTS["A"]:
+            for b in TEAM_ROBOTS["B"]:
+                key = (a, b)
+                if any(self.on_bench(r) or self.fallen[r] is not None for r in key):
+                    self.tangle.pop(key, None)
+                    continue
+                c = self.contact_opp.get(key)
+                touching = c is not None and k - c["k"] <= gap
+                wedged = k - self.ball_contact[a] <= deb and k - self.ball_contact[b] <= deb
+                if not (touching or wedged):
+                    self.tangle.pop(key, None)
+                    continue
+                xa, xb = self.rob[a].xy(d), self.rob[b].xy(d)
+                t = self.tangle.get(key)
+                if t is None or max(np.hypot(*(xa - t["pa"])), np.hypot(*(xb - t["pb"])),
+                                    np.hypot(*(bxy - t["ball"]))) > UNTANGLE_MOVE_M:
+                    self.tangle[key] = dict(k0=k, pa=xa, pb=xb, ball=bxy.copy())
+                    continue
+                if (k - t["k0"]) * CONTROL_DT < UNTANGLE_S - 1e-9:
+                    continue
+                self._separate(a, b, bxy)
+                return self.ball_xy()
+        return bxy
+
+    def _separate(self, a, b, bxy):
+        d = self.d
+        far = ROBOT_R + UNTANGLE_BALL_M
+        pos = {}
+        for r, o in ((a, b), (b, a)):
+            xy = self.rob[r].xy(d)
+            u = xy - bxy
+            n = float(np.hypot(*u))
+            if n < 1e-3:                                 # on the ball: away from the other robot
+                u = xy - self.rob[o].xy(d)
+                n = max(float(np.hypot(*u)), 1e-6)
+            pos[r] = bxy + max(n, far) * u / n
+        sep = 2 * ROBOT_R + 0.2
+        v = pos[b] - pos[a]
+        n = float(np.hypot(*v))
+        if n < sep:                                      # both on one side of the ball: apart, symmetrically
+            v = v / n if n > 1e-6 else np.array([-(pos[a] - bxy)[1], (pos[a] - bxy)[0]]) / far
+            pos[a], pos[b] = pos[a] - 0.5 * (sep - n) * v, pos[b] + 0.5 * (sep - n) * v
+        for r in (a, b):
+            p = self.free_spot(r, pos[r][0], pos[r][1], ignore=(a, b), r_ball=far)
+            self.place(r, float(p[0]), float(p[1]), self.rob[r].yaw(d))
+        self.contact_opp.pop((a, b), None)
+        self.tangle.pop((a, b), None)
+        mujoco.mj_forward(self.m, d)
+        self.event("untangled", robots=[a, b])
+
+    def _allow_time(self, lost_s):
+        """HSL Law 7.6 Allowance for time lost (ALLOWANCE_ROUND_S): the period runs on by its time lost rounded up to
+        whole minutes, at most ALLOWANCE_MAX_S; told at once (event time_added, referee added_s)."""
+        self.lost_s += float(lost_s)
+        added = min(ALLOWANCE_MAX_S, ALLOWANCE_ROUND_S * math.ceil(round(self.lost_s / ALLOWANCE_ROUND_S, 6)))
+        if added != self.added_s:
+            self.added_s = added
+            self.event("time_added", added_s=added, lost_s=round(self.lost_s, 2), why="global game stuck")
+
     def _period_end(self):
-        """The period's end (ball stop rule: up to BALL_STOP_EXT_S while the ball rolls in play)."""
-        if self.clock() < HALF_S:
+        """The period's end: HALF_S plus the added time (Law 7.6, _allow_time); ball stop rule: up to BALL_STOP_EXT_S
+        while the ball rolls in play."""
+        if self.clock() < HALF_S + self.added_s:
             return
         if self.state not in ("ready", "set") and float(np.hypot(*self.ball_v())) > 0.2 and \
                 self.extension_k * CONTROL_DT < BALL_STOP_EXT_S:
@@ -1551,6 +1725,7 @@ class World:
             self.penalty[r] = None                          # removal and in-place penalties end with the half
             self.inplace[r] = None                          # (HSL Law 12.1, 12.2)
         self.pk = self.fk = self.ko = None
+        self.lost_s, self.added_s = 0.0, 0.0                # the allowance is per period (Law 7.6)
         if self.period == 1:
             self.kickoff_team = OTHER[self.first_kickoff]
             self._stop("half_time", "half")
@@ -1602,11 +1777,12 @@ class World:
 
     def _fk_violator(self, r, team, kind, spot, margin):
         """An opponent of the free kick's team inside its avoidance region (the centre circle radius around the ball;
-        at a goal kick also the kicking team's penalty area); its goalkeeper on its own goal line between the posts is
-        exempt."""
+        at a goal kick also the kicking team's penalty area); a robot on its own goal line between the posts is exempt,
+        any of them (HSL Law 13.3.2 "unless they are on their own goal line between the goalposts"; world soccer-rc-4:
+        up to soccer-rc-3 only the goalkeeper)."""
         xy = self.rob[r].xy(self.d)
         p = to_team(r[0], xy)
-        if GOALKEEPER and int(r[1:]) == GOALKEEPER and p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
+        if p[0] < -(HALF_L - 0.5) and abs(p[1]) < GOAL_W / 2:
             return False
         if np.hypot(*(xy - np.asarray(spot))) < CENTER_R - margin:
             return True
@@ -1621,6 +1797,7 @@ class World:
         self.last_touch = None
         self.pk = None
         self.stuck_anchor, self.stuck_k, self.global_k = np.asarray(spot, float), 0, 0
+        self.still_anchor = None
         self.fk = dict(team=team, kind=kind, k0=self.k, spot=np.asarray(spot, float), in_play=False, kicker=None,
                        other=False, indirect=kind == "kick_in")
         self.restarts[team][kind] += 1
@@ -1953,7 +2130,7 @@ class World:
         """What the game controller tells a team (its own frame)."""
         o = OTHER[team]
         out = dict(score=dict(us=self.score[team], them=self.score[o]), period=self.period,
-                   clock_s=round(self.clock(), 2), half_s=HALF_S, state=self.state,
+                   clock_s=round(self.clock(), 2), half_s=HALF_S, added_s=self.added_s, state=self.state,
                    kickoff=None if not self.ko else dict(ours=self.ko["team"] == team, ball_in_play=self.ko["in_play"]),
                    free_kick=None if not self.fk else dict(ours=self.fk["team"] == team, kind=self.fk["kind"],
                                                            ball_in_play=self.fk["in_play"]),

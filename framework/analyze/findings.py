@@ -92,8 +92,11 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
     elif p is not None and lim and p / lim >= 0.9:
         add(50, "long_prep", f"准备用了 {_s(p)} s，占上限的 {round(100 * p / lim)}%")
     # program switches in the match
-    if dep["switches_in_match"] >= 4 and not any(c["kind"] == "comeback" for c in out):
+    cfg_only = ((dep.get("controllers") or {}).get("in_match") or {}).get("config_only") or 0
+    if dep["switches_in_match"] + cfg_only >= 4 and not any(c["kind"] == "comeback" for c in out):
         t = f"比赛中换了 {dep['switches_in_match']} 次程序（共 {dep['count']} 次部署，{dep['versions']} 个版本）"
+        if cfg_only:
+            t += f"，另有 {cfg_only} 次只改了程序读取的配置/数据文件"
         if dep["switches_in_first_quarter"]:
             t += f"，{dep['switches_in_first_quarter']} 次在比赛的前 1/4" + ("（按模拟时间）" if dep.get("quarter_clock") == "sim" else "")
         if dep["after_last_switch"]:
@@ -122,6 +125,11 @@ def _seat_candidates(a: dict, seat: str, x: dict, multi: bool) -> list:
     ex = (a["platform"]["harness_exits"] or {}).get(seat)
     if ex and ex["vs_match_end_s"] is not None and ex["vs_match_end_s"] < -30:
         add(76, "early_exit", f"agent 进程在比赛结束前 {_s(-ex['vs_match_end_s'])} s 退出，之后由程序打完")
+    cr = [c for c in a["platform"].get("crash_artifacts") or [] if c.get("seat") == seat]
+    if cr:
+        gb = sum(c.get("bytes") or 0 for c in cr) / 1e9
+        add(72, "core_dump", f"座位上的程序崩溃留下 {len(cr)} 个 core dump（共 {gb:.1f} GB，未收集）："
+            + "、".join(str(c.get("path", "?")).rsplit("/", 1)[-1] for c in cr[:3]) + ("等" if len(cr) > 3 else ""))
     return out
 
 
@@ -139,6 +147,11 @@ def findings(a: dict) -> list:
         cands.append({"salience": 66, "kind": "integrity", "seat": None,
                       "text": "完整性读数超出容忍度：" + "，".join(f"{r['reading']} {_s(r['value'])} > {_s(r['tolerance'])}"
                                                     for r in over)})
+    world_cr = [c for c in pf.get("crash_artifacts") or [] if not c.get("seat")]
+    if world_cr:
+        cands.append({"salience": 72, "kind": "core_dump", "seat": None,
+                      "text": f"世界或平台的进程崩溃留下 {len(world_cr)} 个 core dump（未收集）：" +
+                      "、".join(str(c.get("path", "?")) for c in world_cr[:3])})
     multi = len(a["seats"]) > 1
     if len(a["seats"]) > 2 and a.get("ranking"):
         who = {s: x["entry"] for s, x in a["seats"].items()}

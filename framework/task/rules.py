@@ -56,10 +56,10 @@ def _texts(x):
             yield from _texts(v)
 
 
-def _spec_rule_texts(d: dict) -> list[tuple[str, str]]:
+def _spec_rule_texts(d: dict, keys=RULE_KEYS) -> list[tuple[str, str]]:
     sp = d.get("spec") or {}
     out = []
-    for k in RULE_KEYS:
+    for k in keys:
         v = sp.get(k)
         if isinstance(v, str) and v.strip():
             out.append((k, v))
@@ -72,7 +72,8 @@ def _spec_rule_texts(d: dict) -> list[tuple[str, str]]:
 
 def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
     """Up to MAX_BULLETS short rule statements: the format's own line (game_format / tiebreaks / success), the
-    sentences of the sport's [spec] rule texts, then the deviations that change the result, shortest first."""
+    sentences of the sport's [spec] rule texts (RULE_KEYS, or the format's own list `[formats.<f>] rule_keys` when its
+    rules differ from the sport's other formats), then the deviations that change the result, shortest first."""
     out: list[str] = []
     seen: set = {cap(ts["termination"]["rule"]["text"]).lower()[:60]}     # the Goal states it already
 
@@ -90,7 +91,8 @@ def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
 
     f = d["formats"][t["format"]]
     solo = len(f["seats"]) == 1 and not f.get("opponent")
-    for k, text in _spec_rule_texts(d):
+    keys = f.get("rule_keys") or RULE_KEYS     # a format may name its own [spec] rule texts (its rules differ)
+    for k, text in _spec_rule_texts(d, tuple(keys)):
         for s in sentences(text)[:4]:
             if len(out) >= MAX_BULLETS:
                 break
@@ -164,6 +166,28 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
                          f"{'yes' if dv.get('affects_result', True) else 'no'} |")
     else:
         lines.append("None declared.")
+    if (d.get("parity") or {}).get("checked") and (f.get("opponent") or any(
+            sd.get("kind") == "platform" for sd in (ts.get("slots") or {}).get("sides") or [])):
+        # core 0.4.7 (core/parity.py; Chi 10-24): the platform opponent plays under the player's timing and
+        # information; the sport's declared exceptions (sport.toml [[asymmetry]]) for this format and track
+        lines += ["", "## The platform opponent's timing and information", "",
+                  "The opponent the platform runs plays under your timing and your information. Its action timing "
+                  "always equals yours: its commands take effect as many control steps after the world state they "
+                  "answer as your actions do after they arrive, at every level and with no exception (slower is "
+                  "allowed: a level's reaction delay). It sees the world only through what your seat gets, with the "
+                  "same latency; the exceptions, which concern information only, are declared here:", ""]
+        rows = [a for a in d.get("asymmetry") or [] if isinstance(a, dict)
+                and (not a.get("formats") or t["format"] in a["formats"])
+                and (not a.get("tracks") or ts.get("track") in a["tracks"])]
+        if rows:
+            lines += ["| id | levels | what | exception |", "|---|---|---|---|"]
+            for a in rows:
+                lv = ", ".join(f"L{str(x).lstrip('Ll')}" for x in a["levels"]) if a.get("levels") else "every level"
+                what = a.get("what", "-") + (f" ({a['channel']})" if a.get("channel") else "")
+                lines.append(f"| {a.get('id', '-')} | {lv} | {what} | "
+                             f"{str(a.get('text', '')).replace('|', '/').replace(chr(10), ' ')} |")
+        else:
+            lines.append("None declared.")
     return "\n".join(lines) + "\n"
 
 

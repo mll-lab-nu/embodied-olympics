@@ -1,4 +1,5 @@
-# eo-run/1：一个场次的一次实际执行（Runner 写，状态推进到 judged 后不再改）。
+# eo-run/1：一个场次的一次实际执行（Runner 写，状态推进到 judged 后不再改；唯一的例外是 eo collect 补收回来的带出快照：
+# carry 的 out_candidate / collected_late 和 remote_kept，证据和判定不动）。
 # 记的是实际交付：执行指纹（后端、镜像摘要、硬件、数值库、模型路由）、每座位实际分到的资源、时序和完整性、
 # 带入 / 带出快照的哈希、重赛关系。计划值只在 Fixture 和 TaskSpec 里，这里不照抄。
 # 带出快照只是候选：Judge 判有效之后，由 persistent 赛事在台账里提交（competition-ledger.schema.yaml）。
@@ -224,6 +225,29 @@ properties:
         taken_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "拍带出快照的时刻（座位全部进程停止之后）。"}
         disk_bytes: {type: integer, minimum: 0, description: "赛后持久盘的用量（字节）。"}
         carried: {type: boolean, description: "软上限：用量不超过上限才带出；超了这一场不带出。"}
+        out_failed: {type: string, description: "带出快照没收回来（节点没打包，或拷贝重试后仍失败）的原因；后端保留了远端 run 目录。有这一项时作品线不往下走，先用 eo collect 补收。"}
+        collected_late: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "带出快照由 eo collect 事后补收的时刻（这场的证据和判定不变）。"}
+  remote_kept:
+    type: object
+    additionalProperties: false
+    required: [dir, at, retry, failures]
+    description: "收尾时有拷贝或带出失败：后端没有删远端 run 目录，留给 eo collect 补收；补收全部成功后才删。"
+    properties:
+      dir: {type: string, description: "保留的远端 run 目录。"}
+      at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "决定保留的时刻。"}
+      retry: {type: string, description: "补收的命令。"}
+      failures:
+        type: array
+        description: "还没收回来的项目和原因。"
+        items:
+          type: object
+          additionalProperties: false
+          required: [what, error]
+          properties:
+            what: {type: string}
+            error: {type: [string, "null"]}
+      collected_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "全部补收完成的时刻。"}
+      removed: {type: boolean, description: "补收完成后远端目录是否已删（站点或 --keep 要求保留时为 false）。"}
   safeguards:
     type: object
     additionalProperties: false

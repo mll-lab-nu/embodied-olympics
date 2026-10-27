@@ -97,6 +97,44 @@ class Advance(unittest.TestCase):
         self.assertEqual(self.d.state.lines[line_of["A"]].snapshot, "empty")   # its last commit
         self.assertEqual(self.d.state.lines[line_of["B"]].snapshot, out["B"])
 
+    def test_a_carry_out_not_collected_holds_the_line(self):
+        """A valid Run whose carry-out of a seat was not collected (carry.<seat>.out_failed; the backend kept the
+        remote run directory): nothing of it is recorded, the line's next fixture is not made (never from an older
+        state or empty); advance() reports it blocked; once `eo collect` filled the carry-out in, it is recorded and
+        the line goes on from that snapshot."""
+        f1 = self.d.fixture("DRRP-F01")
+        out = {"A": S + "a3" * 32, "B": S + "b3" * 32}
+        att = H.attempt(f1, self.task, 1, winner="A", out=out)
+        att.carry["A"].update(out_candidate=None, out_failed="SiteError: rsync: connection unexpectedly closed")
+        with self.assertRaises(persistent.CarryIncomplete) as cm:
+            self.d.record(H.report("DRRP-F01", att))
+        self.assertIn("eo collect DRRP-F01/run-1", str(cm.exception))
+        self.assertEqual(self.d.state.rows["DRRP-F01"].run_ids, [])          # nothing recorded
+        self.assertEqual(self.d.state.lines, {})
+        with self.assertRaises(persistent.CarryIncomplete):                  # never "continue from the last commit"
+            persistent.commits_for(self.d.comp, self.d.state, self.d.state.rows["DRRP-F01"], f1, att)
+
+        class Runner:
+            def __init__(self, rep):
+                self.rep = rep
+
+            def collect(self, fid):
+                return self.rep if fid == "DRRP-F01" else None
+        got = self.d.advance(Runner(H.report("DRRP-F01", att)))
+        self.assertIn("DRRP-F01", got["blocked"])
+        self.assertEqual(self.made(), ["DRRP-F01"])                          # the next match waits
+        att.carry["A"].pop("out_failed")                                     # eo collect took it
+        att.carry["A"]["out_candidate"] = out["A"]
+        got = self.d.advance(Runner(H.report("DRRP-F01", att)))
+        self.assertNotIn("blocked", got)
+        line_of = {s: c["line"] for s, c in f1["carry_in"].items()}
+        self.assertEqual(self.d.state.lines[line_of["A"]].snapshot, out["A"])
+        f2 = self.d.fixture("DRRP-F02")
+        self.assertIsNotNone(f2)
+        for c in f2["carry_in"].values():
+            if c["line"] in line_of.values():
+                self.assertEqual(c["snapshot"], out["A"] if c["line"] == line_of["A"] else out["B"])
+
     def test_carry_in_mismatch_is_refused(self):
         f1 = self.d.fixture("DRRP-F01")
         att = H.attempt(f1, self.task, 1, winner="A")

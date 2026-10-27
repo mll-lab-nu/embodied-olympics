@@ -120,6 +120,25 @@ def networks_of(svc: dict) -> dict:
     return {k: list((v or {}).get("aliases") or []) for k, v in n.items()}
 
 
+def gpus_of(svc: dict) -> tuple[int, str]:
+    """(GPUs, the device expression) a compose service reserves: deploy.resources.reservations.devices entries with
+    capability gpu (device_ids: one each; count: that many; "all": 1), or the short `gpus:` key."""
+    n, keys = 0, []
+    devs = (((svc.get("deploy") or {}).get("resources") or {}).get("reservations") or {}).get("devices") or []
+    for d in devs:
+        caps = [c for group in (d.get("capabilities") or []) for c in (group if isinstance(group, list) else [group])]
+        if "gpu" not in caps:
+            continue
+        ids = d.get("device_ids") or []
+        cnt = d.get("count")
+        n += len(ids) if ids else (1 if cnt in (None, "all") else int(cnt))
+        keys += [str(x) for x in ids]
+    if not n and svc.get("gpus"):
+        g = svc["gpus"]
+        n = 1 if g == "all" else int(g)
+    return n, ",".join(keys)
+
+
 def env_file_text(env: dict) -> str:
     """An apptainer --env-file (shell syntax): one KEY='value' a line."""
     return "".join(f"{k}='" + str(v).replace("'", "'\\''") + "'\n" for k, v in sorted(env.items()))
@@ -142,6 +161,8 @@ class Container:
     pids: int
     ports: list = field(default_factory=list)
     pool: bool = False              # in its seat's step
+    gpus: int = 0                   # GPUs the compose file gives it (deploy.resources devices with capability gpu)
+    gpu_key: str = ""               # which of the seat's GPUs (its device_ids expression): one step = one set
     src: str = ""                   # its caller address (127.0.0.x) in every server it dials
     home: tuple | None = None       # (source, the seat user's home): `--home`
 
@@ -216,6 +237,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
                       workdir=str(s.get("working_dir") or ("/app" if role == "seat" else "/")),
                       volumes=vols, networks=networks_of(s), cpus=float(s.get("cpus") or 1),
                       mem_mb=_mb(s.get("mem_limit"), 4096), pids=int(s.get("pids_limit") or 0))
+        if role != "world":                               # the official world never gets a GPU
+            c.gpus, c.gpu_key = gpus_of(s)
         cpuset = str(s.get("cpuset") or "")
         c.pool = role == "sidecar" and seat is not None and f"RCB_POOL_CPUS_{seat}" in cpuset
         if role == "world":
@@ -299,6 +322,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     vol_dirs = set()
     for c in cont.values():
         for kind, src, dst, ro in c.volumes:
+            if c.role == "seat" and any(dst == p or dst.startswith(p + "/") for p in SEAT_WRITABLE):
+                continue                                  # the backend's own writable path (e.g. /app/output)
             if kind == "bind":
                 rel = str(Path(src)).lstrip("./") or "."
                 local = (comp_path.parent / src).resolve()
@@ -369,9 +394,18 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
 
     def step(name, kind, seat, members, cpus, mem_mb, pids, cpuset, script):
         files[f"steps/{name}.sh"] = script
+        # the step's GPUs: the distinct GPUs its members reserve (a seat and its practice share the seat's one)
+        sets = {}
+        for m in members:
+            c = cont.get(m)
+            if c is not None and c.gpus:
+                sets[c.gpu_key or c.name] = max(sets.get(c.gpu_key or c.name, 0), c.gpus)
+        ngpu = sum(sets.values())
         steps.append({"name": name, "kind": kind, "seat": seat, "members": members, "cpus": int(cpus),
                       "mem_mb": int(mem_mb), "pids": int(pids or 0), "cpuset": cpuset or "",
-                      "script": f"steps/{name}.sh", "needs": needs_of(members)})
+                      "script": f"steps/{name}.sh", "needs": needs_of(members), "gpus": ngpu,
+                      "gres": site.gres(ngpu) if ngpu else "",
+                      "gpu_devices": res.get(f"RCB_POOL_GPU_{seat}", "") if ngpu and seat else ""})
 
     step("world", "world", None, ["sim"], max(1, round(world.cpus)), world.mem_mb, world.pids,
          res.get("RCB_SIM_CPUS", ""), _script(site, "world", [world], cont, binds, sifs, clients, entry_kinds))
@@ -431,7 +465,13 @@ def _apptainer(site, c: Container, binds: list, sif: str, extra=()) -> list[str]
         a += ["-B", "$R/mgmt:/eo/mgmt", "-B", "$R/world_data:/data"]    # the world's /data: its report, read live
     if c.role == "seat":
         a += ["--writable-tmpfs"]
+    if c.gpus:
+        a += ["--nv"]                                     # the host's driver and nvidia-smi; the step's GPU only
     return a + list(extra) + [sif]
+
+
+GPU_ENV = ('[ -n "${CUDA_VISIBLE_DEVICES:-}" ] && export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" '
+           'SINGULARITYENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"; true')
 
 
 def _q(x: str) -> str:
@@ -450,6 +490,8 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
     lines = ["#!/bin/bash", f"# step {name}: {', '.join(m.name for m in members)} (generated by ApptainerBackend)",
              "set -u", 'R=$EO_R; NT=$EO_NT',
              f'{site.python} "$R/ctl/stepinfo.py" > "$R/status/res_{name}.json" 2>/dev/null']
+    if any(m.gpus for m in members):                      # the step's GPU (Slurm / the controller set it) into the
+        lines.append(GPU_ENV)                             # containers, which start with a clean environment
     names = {m.name for m in members}
     for i, m in enumerate(members):
         for (srv, cli), ports in clients.items():
@@ -459,7 +501,7 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
                                  f'sleep 0.2; done')
         sif = sifs[m.image]
         if m.role == "seat":
-            argv = ["bash", "/eo/ctl/seat_entry.sh", m.name, entry_kinds[m.seat]]
+            argv = ["bash", "/eo/ctl/seat_entry.sh", m.name, entry_kinds[m.seat]] + (["gpu"] if m.gpus else [])
         else:
             argv = ["bash", "/eo/ctl/entry.sh", m.name] + (["--mgmt"] if m.role == "world" else []) + ["--"] + \
                 (m.command or ["sleep", "infinity"])

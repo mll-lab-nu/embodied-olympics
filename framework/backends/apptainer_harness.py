@@ -28,7 +28,6 @@ from . import docker as dk
 from . import model_seats as ms
 from .base import BackendError
 
-DRIVER_BASE = "python:3.13-slim"          # the Harbor fork's interpreter is 3.13
 INSTALL_LIMITS = ["--pids-limit", "1024", "--memory", "8g"]
 
 
@@ -41,20 +40,24 @@ def why_not(entry) -> str | None:
     return None
 
 
-def _harbor_site_packages() -> Path:
+def _adapter_env() -> dict:
+    """The seat adapters' interpreter as a driver image needs it: its Python version, its site-packages and the
+    Harbor package's own directory (an editable install keeps it outside site-packages)."""
     py = ms.adapter_python()
     if not py:
         raise BackendError("no interpreter of the pinned Harbor fork (HARBOR / EO_ADAPTER_PYTHON)")
-    out = subprocess.run([py, "-c", "import harbor, pathlib; print(pathlib.Path(harbor.__file__).parents[1])"],
-                         capture_output=True, text=True, timeout=120)
+    code = ("import harbor, json, pathlib, sys, sysconfig; print(json.dumps({'version': '%d.%d' % sys.version_info[:2], "
+            "'purelib': sysconfig.get_paths()['purelib'], 'harbor': str(pathlib.Path(harbor.__file__).parent)}))")
+    out = subprocess.run([py, "-c", code], capture_output=True, text=True, timeout=120)
     if out.returncode != 0:
         raise BackendError(f"the Harbor fork's interpreter cannot import harbor: {out.stderr[-300:]}")
-    return Path(out.stdout.strip())
+    return json.loads(out.stdout.strip().splitlines()[-1])
 
 
 def install_key(entry, base_id: str) -> str:
     h = entry.record.get("harness") or {}
-    key = {"base": base_id, "adapter": ms.import_path(entry), "adapter_digest": (h.get("adapter") or {}).get("digest"),
+    key = {"format": 2,                                  # 2: the agent's home readable by any user (apptainer)
+           "base": base_id, "adapter": ms.import_path(entry), "adapter_digest": (h.get("adapter") or {}).get("digest"),
            "harness": h.get("name"), "version": h.get("version"), "model": entry.player.get("model"),
            "agent_kwargs": entry.player.get("agent_kwargs") or {}}
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
@@ -95,6 +98,11 @@ def installed_image(task, entry, seat: str, base_tag: str, run_dir: Path, log=pr
             st = ms.await_setup({seat: drv}, spec["setup_timeout_s"] + 120)[seat]
         finally:
             ms.stop(drv)
+        # the agent user's home (the harness lives there) readable by every user: on the node the seat runs as the
+        # job's user, not as the image's (a setuid runtime shows the image's owners as they are)
+        home = f"/home/{user}" if user and user != "root" else "/root"
+        dk.sh(["docker", "exec", "-u", "root", cid, "sh", "-c", f"chmod -R a+rX {home} /installed-agent 2>/dev/null; "
+               "true"], timeout=600)
         agent = st.get("agent") or {}
         from .harbor import pin  # noqa: PLC0415
         rec = {"base": base["id"], "base_ref": base_tag, "adapter": ms.import_path(entry),
@@ -111,18 +119,27 @@ def installed_image(task, entry, seat: str, base_tag: str, run_dir: Path, log=pr
 
 
 def driver_image(log=print) -> str:
-    """python:3.13-slim with the pinned Harbor fork's packages (the interpreter the seat adapters run under)."""
+    """python:<the adapters' version>-slim with the adapters' interpreter's packages (the pinned Harbor fork and its
+    dependencies; an editable Harbor is copied in as a package)."""
     from .harbor import pin  # noqa: PLC0415
-    sp = _harbor_site_packages()
-    tag = f"eo-seat-driver:{(pin() or 'unpinned')[:12]}-{dk.tree_hash(sp / 'harbor')[:8]}"
+    env = _adapter_env()
+    sp, hb = Path(env["purelib"]), Path(env["harbor"])
+    tag = f"eo-seat-driver:{(pin() or 'unpinned')[:12]}-py{env['version']}-{dk.tree_hash(hb)[:8]}"
     if dk.image_present(tag):
         return tag
-    log(f"building the seat driver image {tag}")
+    base = f"python:{env['version']}-slim"
+    dk.ensure_image(base, log=log)
+    log(f"building the seat driver image {tag} ({base}, {sp})")
     with tempfile.TemporaryDirectory(prefix="eo-driver-") as tmp:
-        shutil.copytree(sp, Path(tmp) / "site-packages", symlinks=True,
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        dst = Path(tmp) / "site-packages"
+        shutil.copytree(sp, dst, symlinks=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if not (dst / "harbor").is_dir():                # an editable install: the package itself
+            shutil.copytree(hb, dst / "harbor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for pth in dst.glob("*.pth"):                    # paths of this host mean nothing in the image
+            if "harbor" in pth.name:
+                pth.unlink()
         (Path(tmp) / "Dockerfile").write_text(
-            f"FROM {DRIVER_BASE}\nCOPY site-packages /usr/local/lib/python3.13/site-packages\n"
+            f"FROM {base}\nCOPY site-packages /usr/local/lib/python{env['version']}/site-packages\n"
             "RUN python3 -c 'import harbor'\n")
         dk.sh(["docker", "build", "-q", "-t", tag, tmp], timeout=3600, check=True)
     return tag
@@ -132,6 +149,11 @@ def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
     """The seat driver's spec on the node: the seat by its exec channel, its files in the driver step's mounts."""
     seats = ms.task_seats(task.path)
     more = dict((plan.options.get("seat_kwargs") or {}).get(seat) or {})
+    if ms.import_path(entry) == ms.STUB_SEAT:         # the re-wake test seat: the reference program the backend
+        more.setdefault("solution_dir", "/eo/logs/solution")   # staged into the driver's logs mount (apptainer.py)
+    if plan.carry_out:                                # persistent: the Entry's resume policy (none | last), as on the
+        from framework.run import entries as entmod   # noqa: PLC0415  docker backends
+        more.setdefault("resume", entmod.resume_policy(entry))
     spec = {"seat": seat, "container": "unix:/eo/x/exec.sock", "service": task.services[seat], "user": None,
             "import_path": ms.import_path(entry), "model_name": entry.player.get("model") or None,
             "kwargs": ms.adapter_kwargs(entry, seats.get(seat) or {}, task.path, more),
