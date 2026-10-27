@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:22cd09b44c201505501ab1195a838e0b86f00e186e75989f1451f4db091962aa",
+   "digest": "sha256:c9c0073b6f918be9986f305751c0a1fffcdfc1dbb7ed7438a2cd99a47fd7f8de",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-9+core-0.2"
   },
@@ -34,26 +34,26 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:64b98d267d32460cb91d60a194bd762b39d6c21733477fea3d32ade790146efd",
+   "digest": "sha256:a29cdc8a4cdfdb0ae725e0c1d63c8ecd47bddf5af21e11681421bd2853dae96c",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:262cd788dcb2fa75bb1c4edbf91ed9848e802fd7fe5f1c2f904fffc8ed07740c",
+   "digest": "sha256:35b3b6e5ed5bdd302aa7049b45cc11f41b3ff792133a59f6919ac5af9d5368ee",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:3fe7fb66d82f323daed9470053fb94e077b433a120f077d06148cae8c7328814",
+   "digest": "sha256:7c0c9833f84d715ec013792a244623e1a134b75616ee1b1ae7b23ae34a6ee755",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:7ef0e269a6bbb7ab7710e0745964288f2d62a7064fac5d3db9f1671ed53c9188",
+   "digest": "sha256:ce8b5b828901b21ae12d7d9a130a7148b018588d5fd883c01afe07b3fe60e99b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:87a0db1b0fa8e009fba01fb3baf5b0f926d2dbdb95dae7b1de8bb8e8e3a14674",
+   "digest": "sha256:a97eabc9b0d803b5335f2474d25755db785f96500387a071136f19fa59c3862a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b6bb73cb48404248bbef827e6d4b642fef56a339d53ec62eb634dfc5dc96682a",
+  "digest": "sha256:b87e62149e6fba48a5e117d4861a103b08fc301bb93b185cee4662ca6d6801da",
   "path": "instruction.md"
  },
  "private": {
