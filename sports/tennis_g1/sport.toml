@@ -282,12 +282,22 @@ camera_seeds = 8
 episodes = "golden"
 
 [devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
-opponents = ["none", "self"]          # none: the other robot stands (the walker holds it at its spot); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
-opponents_by_format = { match = ["none"], duel = ["none", "self"] }
+opponents = ["none", "npc", "self"]   # none: the other robot stands (the walker holds it at its spot); npc: the practice partner ([devworld.npc]); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none", "npc"], duel = ["none", "npc", "self"] }
 max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
 formats = ["match", "duel"]
 levels = ["low"]
-note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never serves (its serves run into undue delay: it loses the game after three); the game follows the duel's rules (/new first: you | opponent); self (format duel): both robots yours."
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never serves (its serves run into undue delay: it loses the game after three); opponent npc: the practice partner, a player program of its own (not the official opponent at any of its levels, not the reference player), plays the other robot from its own observation (its state and the two cameras' images) through the same joint interface and act timing: a game to 5 under the duel's rules (both robots serve; /new first: you | opponent); self (format duel): both robots yours."
+
+[devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
+name = "npc"                          # its practice opponent name (/new {opponent: npc})
+official = false                      # none of the official opponent's levels and not the reference player; framework/task/practice.py refuses an NPC that is official, holds an official file or imports one
+dir = "npc"                           # sports/tennis_g1/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
+level = "low"                         # its action level: the joint layer (joints / walk / toss), as every tennis_g1 seat
+every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect D steps later ([timing] reaction_delay_steps)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
+strength = "TODO"
 
 [options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py)
 practice_package = "open"             # package 1, the fully open practice (as tabletennis / soccer_ssl): the import boundary holds ([package] below)
