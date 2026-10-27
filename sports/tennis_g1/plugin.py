@@ -49,7 +49,8 @@ FOVY = 45.0
 FOCAL = round(TILE[1] / 2 / math.tan(math.radians(FOVY / 2)), 1)
 # the seat's cameras (its own frame): (lookat, distance, azimuth, elevation) of mujoco's free camera
 CAMS = (([0.0, -0.5, 0.4], CO.COURT_Y + 5.5, 90.0, -22.0),     # behind and above your baseline, down the court
-        ([0.0, -1.0, 0.6], 2 * CO.COURT_X + 6.0, 0.0, -12.0))   # beside the court (x < 0), looking along +x
+        ([0.0, 0.0, 0.6], 2 * CO.COURT_X + 8.0, 0.0, -12.0))    # beside the court (x < 0), looking along +x at the
+                                                                # net: both baselines and 1.5 m behind them in view
 IMAGE_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your baseline looking down the court; row 2: camera beside "
                 "the court (on your left, looking along +x). Columns: four camera frames 40 ms apart, oldest left, "
                 "latest right; each tile is stamped with its control step k and its time t since the current ball "
