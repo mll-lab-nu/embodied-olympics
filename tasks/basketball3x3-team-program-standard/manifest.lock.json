@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5e81acb408ee294fdec40a6b526b148216b60827e152afd196a797e24a5dc375",
+   "digest": "sha256:82bfa7600fe2accae4a90d1437388ba83e5ee7a5d21b7c96a15a67b8b5811757",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-10+core-0.2"
   }
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:14622b7a00694a07be07dc6363698f9d27c3a2c5ce8eb4692f57a046748e4ba9",
+   "source": "sha256:99f8a95781cffc95e152146aa5105c31b8e58409b4d148fdabdb9832ff8bf84a",
    "stale": null
   },
   "resolver": "framework.task.lock",
