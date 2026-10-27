@@ -79,8 +79,8 @@ def local_every(decl) -> int:
     """The cadence (control steps) at which the built-in players observe and act in the in-process plays of the test
     kit (determinism, no_draw, mirror, parity, world_seed, fairness) and of tools/golden.py: sport.toml [fairness]
     every, opt-in (2026-10-27), default LOCAL_EVERY. A sport whose reference runs a learned controller at a fixed rate
-    (tabletennis_g1: a 50 Hz striker, every 2 steps) declares it; at 5 its services all fault and the duel is
-    degenerate. A realtime sport only: the turn protocol ignores it."""
+    declares it (e.g. a 50 Hz controller: every 2 steps; at 5 such a reference may not complete a stroke, and the
+    matches the kit plays are degenerate). A realtime sport only: the turn protocol ignores it."""
     v = (decl.get("fairness") or {}).get("every", LOCAL_EVERY)
     if isinstance(v, bool) or not isinstance(v, int) or v < 1:
         raise ValueError(f"[fairness] every must be an integer >= 1 (control steps), not {v!r}")
