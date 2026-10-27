@@ -43,7 +43,7 @@
    "ref": "tabletennis_g1-toolkit@g1tt-3+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:864977b7fb8e3c83eda324ce47526ac0189b0bab4f24b82fafa09ce56faebf2c",
+   "digest": "sha256:99a49db7295aea2adbc453ca26e6d9eee67840ba3ffd927ad4a60479255de2ca",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-3+core-0.4"
   },
@@ -107,8 +107,8 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:68129ab4d09203436d6ea8de78556a653f2f702f0dd99f2b829056f0ac7e90f3",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:d355026b13144b521f2fa4ee0cf4ae08c41d5947d2f5bb9b84d11d81e8ec7630",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-3+core-0.4"
