@@ -104,7 +104,25 @@ in the gate); aims inside the lines (x 0.55, y 0.38-0.75 of the half); after eac
 walks back to 0.25 m left of the middle, 0.35 of the half length from the net.
 Its decisions take effect at the seat's D + L (22 steps; at the joint layer, where L = 0, it keeps 22: a handicap).
 
-QUALIFICATION
+**Qualification (not passed yet).** In process (`screen/qualify.py`: both sides platform brains at the seat's timing
+and camera model, x 0.4, 6 seeds x both first servers = 12 matches a row; challenger's wins of 12):
+
+| Challenger vs the reference | Challenger wins | Challenger's point share | Serves unreturned | Hits a point (mean / max) |
+|---|---|---|---|---|
+| safe: high serves, high central shots | 10 | 0.58 | 41 % | 1.7 / 4 |
+| corner: high serves, always the other's backhand deep corner | 9 | 0.57 | 37 % | 1.9 / 6 |
+| deep: high serves, deep corners | 6 | 0.51 | 41 % | 1.9 / 7 |
+| shigh: the reference's aims, high serves only | 6 of 11 | 0.49 | 36 % | 2.0 / 5 |
+| sshort: the reference's aims, short serves only | 5 | 0.46 | 34 % | 1.9 / 6 |
+| short: short serves, net shots | 0 | 0.39 | 38 % | 1.8 / 6 |
+| the reference itself (mirror) | 8 | 0.51 | 38 % | 1.9 / 5 |
+| the reference reading the true state (diagnostic) | 12 | 0.73 | 30 % | 2.0 / 7 |
+
+The reference beats only the net-shot player; placement costs it errors (15-23 points given away in 12 matches,
+against 1-2 by the safe player) and gains little, since what the other robot cannot reach a central ball misses too.
+Reading the true state wins every match: perception is the largest single factor. Failed defences (reference
+mirror): 40 % "the stroke rehearsed in but missed the real shuttle" (the camera fit), 36 % no stance or pose reachable
+in time, 16 % no stroke the planner could lower. Next round: a reference built on the safe style.
 
 ## The practice partner (npc)
 
