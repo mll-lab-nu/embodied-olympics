@@ -1,0 +1,682 @@
+"""badminton_g1: robot singles badminton with Unitree G1 humanoids (the main badminton configuration since 2026-10-21;
+sports/badminton, the Franka Panda on a gantry, stays as a test bed). The four groups of contract ② (core/sport.py):
+
+  world + referee  match.G1Match: two G1s with rackets (world.py, one MuJoCo model each, in lockstep; FALCON on the
+                   legs), the shuttle and its impact with the strings (rally.py, contact.py: no gain), the BWF referee
+                   with this sport's deviations (sport.toml). Formats match-l1 / -l2 / -l3: your seat (A) against the
+                   scripted opponent at that level, a peer G1 with the same skill layer (opponent.py; a platform side
+                   that plans off the world thread: Match.platform_commands). Format duel: two seats. A point's end
+                   freezes the world for the reviews; the next point starts on resume.
+  actions          skill layer (Athlete, `high`): act / move / toss / none (act.py: an act is planned in the seat's plan
+                   worker on a copy of its robot at the act's effect step and lowered to ONE `stroke` command); joint
+                   layer (Engineer, `low`): the robot's own commands: plan (waist and arm joint rows with optional
+                   velocities, torques and gains, checked by the robot library's arbiter against Unitree's limits),
+                   walk (the walking policy's velocity command), walk_to (the walking service's navigation to a
+                   point), release, toss, none. The episode holds low-level commands only.
+  observation      observe(): the score, the serve, what was heard, your robot (pelvis, joints, racket), the command in
+                   force; camera_job(): your robot's two head cameras x 4 frames 60 ms apart (scene.py).
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from core import spec as spec_mod  # noqa: E402
+from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused  # noqa: E402
+
+import act as ACT  # noqa: E402
+import contact as CT  # noqa: E402
+import court as C  # noqa: E402
+import match as M  # noqa: E402
+import plan as PL  # noqa: E402
+import rally as RL  # noqa: E402
+import robot as RB  # noqa: E402
+import skill_api as SA  # noqa: E402
+import world as W  # noqa: E402
+
+DECL = spec_mod.load(str(HERE))
+REVISION = DECL["sport"]["revision"]
+DT = W.DT
+OPPONENT = "opponent"
+VIEW_BACK = (0, 3, 6, 9)                # hist entries (20 ms apart) back from the newest: 0, 60, 120, 180 ms
+IMAGE_LAYOUT = ("2 rows x 4 columns of 480 x 360 tiles. Row 1: your robot's left head camera (head_left), row 2 its "
+                "right head camera (5 cm to the right): the G1's head stereo pair, fixed to the torso, tilted up 23 "
+                "degrees. Columns: four frames 60 ms apart, oldest left (view_steps, view_sim_times; each frame's two "
+                "camera poses in your frame: view_cameras). The shuttle is drawn enlarged: an orange cork (12 cm ball, "
+                "evenly lit, centred on the shuttle's position) with a thin white skirt behind it. The other robot is "
+                "the red-accented G1 across the net.")
+
+
+def _clean(x):
+    return json.loads(json.dumps(x, default=lambda o: o.tolist() if hasattr(o, "tolist") else float(o)))
+
+
+def act_lead(slowdown, level: str = "high") -> int:
+    """The act's lead (core 0.4.1): D + L of sport.toml [timing] (the Host sets the layer's lead_steps to it)."""
+    return spec_mod.reaction_delay(DECL) + (spec_mod.layer_delay(DECL, level) or 0)
+
+
+def court_of(cfg) -> C.Court:
+    return C.COURT
+
+
+# ---------------------------------------------------------------------------------------------- the match
+class BadmintonG1(MatchBase):
+    def __init__(self, cfg):
+        practice = (cfg.params or {}).get("practice") or {}
+        if practice.get("opponent") == "none" and len(cfg.seats) > 1:
+            import dataclasses
+            cfg = dataclasses.replace(cfg, seats=(cfg.seats[0],), level=None)
+        self.cfg = cfg
+        self.dt = DT
+        self.duel = len(cfg.seats) > 1
+        self.court = court_of(cfg)
+        self.practice = (cfg.params or {}).get("practice") or {}
+        if self.duel:
+            self.side_of = {cfg.seats[0]: 0, cfg.seats[1]: 1}
+            first = 0 if cfg.first in (None, cfg.seats[0]) else 1
+        else:
+            self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
+            first = 0
+        self.names = {v: k for k, v in self.side_of.items()}
+        self.g = M.G1Match(first=first, court=self.court)
+        self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
+        self.opp = None
+        self.machine = None
+        if not self.duel and self.level_ is not None:
+            import opponent                    # the official opponent (private: never in a practice sandbox)
+            self.OPP = opponent
+            self.opp = opponent.Opponent(int(self.level_), int(cfg.seed), side=1, court=self.court)
+        elif not self.duel:
+            self.machine = Machine(int(cfg.seed), self.court)
+            self.machine.setup(self.g)
+        self.rng = {s: np.random.default_rng([int(cfg.seed), 31, s]) for s in (0, 1)}   # each side's scatter stream
+        self.n_acts = {0: 0, 1: 0}
+        self.reviewed = 0
+        self.rejected = {s: 0 for s in cfg.seats}
+        self.last_act = {0: None, 1: None}
+        self.heard = {0: [], 1: []}
+
+    @property
+    def k(self):
+        return self.g.k
+
+    def sides(self):
+        return [self.names[0], self.names[1]]
+
+    # ------------------------------------------------------------------ world + referee
+    def step(self):
+        g = self.g
+        n0, h0 = len(g.points), len(g.shots)
+        ev = g.step()
+        for sh in g.shots[h0:]:
+            for s in (0, 1):
+                self.heard[s].append({"k": int(sh["k"]), "who": "you" if sh["side"] == s else "opponent",
+                                      "what": "serve" if sh["serve"] else "hit"})
+        if self.opp is not None and not g.done:
+            self.opp.tick(g)
+        if self.machine is not None and not g.done:
+            self.machine.tick(g)
+        out = [e for e in ev if e.get("kind") != "point"]
+        if len(g.points) > n0:
+            p = g.points[-1]
+            out.append({"kind": "unit_over", "unit": len(g.points), "why": p["how"],
+                        "extra": _clean({k: p[k] for k in ("winner", "how", "score", "let")})})
+            if g.done:
+                out.append({"kind": "match_over", "why": p["how"]})
+        return out
+
+    def platform_commands(self, k, wait=True):
+        if self.opp is None:
+            return []
+        return [(OPPONENT, c) for c in self.opp.due(k, wait)]
+
+    def state_digest(self):
+        h = hashlib.sha256()
+        for a in self.g.digest_parts():
+            h.update(np.ascontiguousarray(a).tobytes())
+        h.update(json.dumps({"sh": [self.g.sh.p, self.g.sh.v], "score": self.g.score,
+                             "points": [(p["winner"], p["how"]) for p in self.g.points]},
+                            sort_keys=True, default=float).encode())
+        return h.hexdigest()
+
+    def phase(self):
+        g = self.g
+        if g.done:
+            return Phase(FINISHED, reason="match_limit" if g.points and g.points[-1].get("cap") else "match_over")
+        if len(g.points) > self.reviewed:
+            return Phase(UNIT_OVER, review=tuple(self.cfg.seats), reason=g.points[-1]["how"])
+        return Phase(PLAYING)
+
+    def resume(self):
+        self.reviewed = len(self.g.points)
+        self.g.next_point()
+        if self.machine is not None:
+            self.machine.setup(self.g)
+        for s in (0, 1):
+            self.heard[s] = []
+            self.last_act[s] = None
+
+    def unit(self):
+        return len(self.g.points)
+
+    def scores(self):
+        return {self.names[0]: int(self.g.score[0]), self.names[1]: int(self.g.score[1])}
+
+    def tiebreaks(self):
+        def score(m):
+            a, b = m.g.score
+            return None if a == b else m.names[0 if a > b else 1]
+
+        def last_point(m):
+            won = [p["winner"] for p in m.g.points if p["winner"] is not None]
+            return m.names[won[-1]] if won else None
+        return [("score", score), ("last_point", last_point), ("first_receiver", lambda m: m.names[1 - m.g.first])]
+
+    def failsafe(self, seat, mode="hold"):
+        return {"type": "none"}
+
+    # ------------------------------------------------------------------ actions
+    def schema(self, seat):
+        return LOW_SCHEMA if self.cfg.action_level == "low" else HIGH_SCHEMA
+
+    def apply(self, seat, cmd):
+        g = self.g
+        if seat == OPPONENT:
+            return self.OPP.install(g, 1, cmd)
+        s = self.side_of[seat]
+        typ = cmd.get("type")
+        if typ == "stroke":
+            out = {"took_effect_step": int(g.k)}
+            for c in ACT.stroke_commands(cmd, g.k):
+                why = g.command(s, c)
+                if why:
+                    self.rejected[seat] += 1
+                    return {"rejected": f"the robot refused the stroke's commands: {why}"}
+            self.last_act[s] = dict(cmd.get("info") or {}, k_eff=int(g.k))
+            return out
+        if typ == "toss":
+            bad = g.toss_problem(s, cmd["pos"], cmd.get("height", 0.0))
+            if bad:
+                return {"rejected": f"toss: {bad[0]}"}
+            g.toss(s, cmd["pos"], cmd.get("height", 0.0))
+            return {"tossed_step": int(g.k)}
+        if typ in ("move", "walk_to"):
+            why = g.command(s, ACT.move_command(cmd.get("base") or cmd.get("goal")))
+            return {"rejected": why} if why else {"command": f"walking to {cmd.get('base') or cmd.get('goal')}"}
+        if typ == "none":
+            if self.cfg.action_level == "low":
+                return {}
+            why = g.command(s, ACT.none_command(g.worlds[s]))
+            self.last_act[s] = None
+            return {"rejected": why} if why else {"command": "the arms return to the ready posture"}
+        if typ == "walk":
+            why = g.command(s, {"type": "walk", "v": [float(x) for x in cmd["v"]]})
+            return {"rejected": why} if why else {}
+        if typ == "plan":
+            c = {"type": "plan", "groups": list(cmd["groups"]), "q": cmd["q"], "k0": int(g.k)}
+            for key in ("qd", "tau", "kp", "kd"):
+                if cmd.get(key) is not None:
+                    c[key] = cmd[key]
+            why = g.command(s, c)
+            return {"rejected": why} if why else {"rows": len(cmd["q"])}
+        if typ == "release":
+            why = g.command(s, {"type": "release", "group": cmd["group"]})
+            return {"rejected": why} if why else {}
+        return {"rejected": f"unknown command {typ!r}"}
+
+    # ------------------------------------------------------------------ observation
+    def observe(self, seat, query=None):
+        g = self.g
+        s = self.side_of[seat]
+        w = g.worlds[s]
+        st = w.robot_state(0)
+        c, n, v = w.racket()
+        r = lambda x, d=3: [round(float(y), d) for y in x]
+        leg = g.leg
+        state = leg.get("state")
+        mine = leg.get("turn") == s and state in ("served", "rally", "tossed")
+        o = {"score": {"you": int(g.score[s]), "opponent": int(g.score[1 - s])}, "point": len(g.points) + 1,
+             "serve": g.serve_view(s), "you_serve": leg.get("server") == s,
+             "ball_in_play": bool(g.sh.live), "ball_state": (
+                 "not yet served" if state == "held" else "tossed" if state == "tossed" else
+                 ("coming to you" if mine else "going to the opponent") if state in ("served", "rally") else "dead"),
+             "t_since_played": None if leg.get("last_k") is None else round((g.k - leg["last_k"]) * DT, 3),
+             "heard": [{"what": h["what"], "who": h["who"], "t_ago_s": round((g.k - h["k"]) * DT, 3)}
+                       for h in self.heard[s][-4:]],
+             "robot": {"x": round(st["x"], 4), "y": round(st["y"], 4), "yaw": round(st["yaw"], 4),
+                       "z": round(st["z"], 4), "roll": round(st["roll"], 4), "pitch": round(st["pitch"], 4),
+                       "vx": round(st["vx"], 3), "vy": round(st["vy"], 3), "wz": round(st["wz"], 3),
+                       "joints": r(st["joints"], 4), "joint_speeds": r(st["joint_speeds"], 3),
+                       "arm_targets": r(st["arm_targets"], 4), "walk": r(st["walk"], 3), "fallen": st["fallen"]},
+             "racket_pos": r(c), "racket_normal": r(n), "racket_vel": r(v),
+             "last_points": [{"winner": None if p["winner"] is None else ("you" if p["winner"] == s else "opponent"),
+                              "how": p["how"], "score": [p["score"][s], p["score"][1 - s]]} for p in g.points[-3:]]}
+        la = self.last_act[s]
+        if la and la.get("contact_in_steps") is not None:
+            kc = la["k_eff"] + la["contact_in_steps"]
+            o["command"] = {"contact_in_s": round((kc - g.k) * DT, 3) if kc >= g.k else "passed",
+                            **{k: la.get(k) for k in ("pos", "normal", "vel", "stance", "pos_err_m", "normal_err_deg",
+                                                      "vel_err_mps")}}
+        else:
+            o["command"] = "none"
+        if not self.duel:
+            o["opponent_level"] = self.level_
+        return o
+
+    def _snaps(self):
+        g = self.g
+        reviewing = len(g.points) > self.reviewed and not g.done
+        hist = list(g.review_hist if reviewing and g.review_hist else g.hist) or [g.snapshot_view()]
+        return [hist[max(0, len(hist) - 1 - b)] for b in reversed(VIEW_BACK)]
+
+    def camera_job(self, seat):
+        import scene as SC
+        s = self.side_of[seat]
+        snaps = self._snaps()
+        frames = [{"k": int(x["k"]), "qpos": [np.asarray(q, float).copy() for q in x["qpos"]],
+                   "sh": tuple(float(v) for v in x["sh"]), "shv": tuple(float(v) for v in x["shv"]),
+                   "live": bool(x["live"])} for x in snaps]
+        meta = {"view_steps": [f["k"] for f in frames], "view_sim_times": [round(f["k"] * DT, 4) for f in frames],
+                "view_cameras": [SC.camera_poses(f["qpos"][s]) for f in frames], "image_layout": IMAGE_LAYOUT,
+                "wall_mono": time.monotonic()}
+        return {"side": s, "snaps": frames, "scale": self.court.scale}, meta
+
+    def render_state(self):
+        return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
+
+    def final_fields(self):
+        g = self.g
+        sc = {self.names[s]: _clean(g.worlds[s].rig.self_collisions()) for s in (0, 1)}
+        return {"level": self.level_, "score": {self.names[0]: g.score[0], self.names[1]: g.score[1]},
+                "won": bool(g.done and g.winner == 0), "winner": None if g.winner is None else self.names[g.winner],
+                "match_limit": bool(g.points and g.points[-1].get("cap")), "hits": int(g.hits),
+                "points": _clean(g.points), "shots": _clean(g.shots), "falls": {self.names[s]: g.falls[s] for s in (0, 1)},
+                "feet_moved_m": _clean(g.feet_moved), "rejected_acts": dict(self.rejected),
+                "self_collision": sc, "court": self.court.describe(),
+                **({"opponent_decisions": _clean(self.opp.log)} if self.opp is not None else {}),
+                **({"toss_refused": _clean(g.toss_refused)} if g.toss_refused else {})}
+
+
+# ---------------------------------------------------------------------------------------------- practice machine
+class Machine:
+    """Practice opponent `none` (public): robot B stands at its spot and a shuttle machine above B's half feeds one
+    shuttle per point to your half (its launch drawn from a public distribution, seeded by the practice seed and the
+    point); your return is judged as in the match (in: your point, else the machine's). You never serve."""
+
+    def __init__(self, seed, court):
+        self.rng = np.random.default_rng([int(seed), 99])
+        self.court = court
+        self.params = {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 9.0), "angle": (25.0, 55.0)}
+
+    def setup(self, g):
+        g.leg.update(server=1, receiver=0, machine=True)
+
+    def tick(self, g):
+        leg = g.leg
+        if leg.get("state") == "held" and g.k >= leg["ready"] + 30:
+            c = self.court
+            for _ in range(20):
+                p0 = np.array([self.rng.uniform(-0.5, 0.5) * c.X, -(0.6 + 0.3 * self.rng.uniform()) * c.Y, 1.6])
+                tgt = np.array([self.rng.uniform(*self.params["x"]) * c.X, self.rng.uniform(*self.params["depth"]) * c.Y])
+                sols = C.solve_launch(p0, tgt, [self.rng.uniform(*self.params["angle"])], vmax=self.params["speed"][1],
+                                      net_top=c.NET_TOP)
+                if sols:
+                    v = sols[0][2]
+                    g.sh.launch(RL.to_side(1, p0), RL.to_side(1, v), hitter=0)
+                    leg.update(state="rally", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
+                    g.feet0 = None
+                    return
+
+
+# ---------------------------------------------------------------------------------------------- action layers
+NONE = {"none": {}}
+HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE}
+LOW_SCHEMA = SA.LOW_SCHEMA
+
+
+def _vec(body, key, n):
+    v = body.get(key)
+    if not isinstance(v, (list, tuple)) or len(v) != n:
+        raise Refused(f"{key} must be a list of {n} numbers")
+    out = []
+    for x in v:
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+            raise Refused(f"{key} must hold {n} finite numbers")
+        out.append(float(x))
+    return out
+
+
+def _num(body, key, lo=None, hi=None, default=None):
+    x = body.get(key, default)
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+        raise Refused(f"{key} must be a finite number")
+    if (lo is not None and x < lo) or (hi is not None and x > hi):
+        raise Refused(f"{key} must be in [{lo}, {hi}]")
+    return float(x)
+
+
+def parse_toss(seat, body, match, lead):
+    pos = _vec(body, "pos", 3)
+    h = _num(body, "height", 0.0, C.TOSS_H_MAX, 0.0)
+    bad = match.g.toss_problem(match.side_of[seat], pos, h, match.k + lead)
+    if bad:
+        raise Refused(f"toss refused: {bad[0]}", bad[1])
+    return {"type": "toss", "pos": pos, "height": h}
+
+
+def parse_base(body, key="base"):
+    b = _vec(body, key, 2)
+    if not (abs(b[0]) <= SA.MOVE_X and SA.MOVE_Y[0] <= b[1] <= SA.MOVE_Y[1]):
+        raise Refused(f"{key} out of range: |x| <= {SA.MOVE_X:g}, {SA.MOVE_Y[0]:g} <= y <= {SA.MOVE_Y[1]:g}")
+    return b
+
+
+class SkillLayer:
+    """The skill layer (Athlete): act / move / toss / none take effect lead_steps (D + L) control steps after the
+    request's step; an act is planned in the seat's plan worker from a snapshot of its robot at that step."""
+    level = "high"
+    worker = "plan"
+    lead_steps = 0                             # D + L: set by the Host's queue (core/acts.py, core 0.4.1)
+
+    def __init__(self, lead):
+        self.lead = lead
+        self.ctx = None
+
+    def effective_lead(self) -> int:
+        return max(int(self.lead), int(self.lead_steps or 0))
+
+    def schema(self, match, seat):
+        return HIGH_SCHEMA
+
+    def parse(self, seat, body, match, ctx):
+        if not isinstance(body, dict):
+            raise Refused("the action must be a JSON object")
+        typ = body.get("type")
+        if typ not in HIGH_SCHEMA:
+            raise Refused(f"unknown action type {typ!r}; one of {sorted(HIGH_SCHEMA)}")
+        extra = sorted(set(body) - set(HIGH_SCHEMA[typ]) - {"type"})
+        if extra:
+            raise Refused(f"unknown field(s) {extra} for {typ}")
+        if typ == "none":
+            return {"type": "none"}
+        if typ == "move":
+            return {"type": "move", "base": parse_base(body)}
+        if typ == "toss":
+            return parse_toss(seat, body, match, self.effective_lead())
+        T = _num(body, "t", 0.0, SA.T_MAX_S)
+        if T <= 0.0:
+            raise Refused(f"t must be in (0, {SA.T_MAX_S:g}] s from when the act takes effect")
+        pos, nrm, vel = _vec(body, "pos", 3), _vec(body, "normal", 3), _vec(body, "vel", 3)
+        if np.linalg.norm(nrm) < 1e-6:
+            raise Refused("normal must be a non-zero vector")
+        if not (abs(pos[0]) <= SA.ACT_X and SA.ACT_Y[0] <= pos[1] <= SA.ACT_Y[1] and SA.ACT_Z[0] <= pos[2] <= SA.ACT_Z[1]):
+            raise Refused(f"pos out of range: |x| <= {SA.ACT_X:g}, {SA.ACT_Y[0]:g} <= y <= {SA.ACT_Y[1]:g}, "
+                          f"{SA.ACT_Z[0]:g} <= z <= {SA.ACT_Z[1]:g}")
+        if np.linalg.norm(vel) > SA.VEL_MAX:
+            raise Refused(f"vel too large: |vel| <= {SA.VEL_MAX:g} m/s")
+        out = {"type": "act", "t": T, "pos": pos, "normal": nrm, "vel": vel}
+        if body.get("base") is not None:
+            out["base"] = parse_base(body)
+        return out
+
+    def snapshot(self, seat, cmd, match, ordinal):
+        job = {"k_req": int(match.k), "lead": self.effective_lead()}
+        if cmd["type"] != "act":
+            return dict(job, none=True)
+        s = match.side_of[seat]
+        match.n_acts[s] += 1
+        return dict(job, snap=match.g.worlds[s].snapshot(), act=cmd, seed=[int(match.cfg.seed), 31, s,
+                                                                             match.n_acts[s]])
+
+    def prepare(self, job):
+        if job.get("none"):
+            return {"k_effect": int(job["k_req"]) + int(job["lead"]), "status": "ok"}
+        if self.ctx is None:
+            self.ctx = PlanCtx()
+        return self.ctx.plan(job)
+
+    def lower(self, seat, cmd, prepared, match):
+        k0 = max(int(prepared["k_effect"]), int(match.k))
+        info = {"effect_step": k0}
+        if cmd["type"] in ("none", "toss", "move"):
+            return dict(cmd), info
+        if prepared.get("status") != "ok":
+            return {"type": "none"}, dict(info, notes=prepared.get("why", "not executed"), executed=False)
+        if int(prepared["k_effect"]) < int(match.k):
+            return {"type": "none"}, dict(info, executed=False, notes="planned too late for its effect step: not executed")
+        low = _clean(dict(prepared["stroke"], info=prepared["info"]))
+        return low, dict(info, stroke=_clean(prepared["info"]), executed=True)
+
+    def reply(self, seat, cmd, info, match):
+        return info
+
+
+class PlanCtx:
+    """The seat's plan worker: its own World (restored from each act's snapshot) and the planner's kinematics."""
+
+    def __init__(self):
+        self.w = W.World(M.robot_spec())
+        self.body = PL.Body(M.robot_spec())
+
+    def plan(self, job):
+        t0 = time.monotonic()
+        k0 = int(job["k_req"]) + int(job["lead"])
+        w = self.w
+        w.restore(job["snap"])
+        for _ in range(int(job["lead"])):
+            w.step()
+        got = ACT.lower(w, self.body, job["act"], np.random.default_rng(job["seed"]))
+        got["k_effect"] = k0
+        if got.get("info") is not None:
+            got["info"]["plan_s"] = round(time.monotonic() - t0, 2)
+        return got
+
+
+class JointLayer:
+    """The joint layer (Engineer): the robot's own commands, at the next control step (no planning on the platform's
+    side; your program's computing time counts)."""
+    level = "low"
+    worker = None
+    delay_steps = 0
+
+    def schema(self, match, seat):
+        return LOW_SCHEMA
+
+    def snapshot(self, seat, cmd, match, ordinal):
+        return None
+
+    def prepare(self, job):
+        return None
+
+    def parse(self, seat, body, match, ctx):
+        if not isinstance(body, dict):
+            raise Refused("the action must be a JSON object")
+        typ = body.get("type")
+        if typ not in LOW_SCHEMA:
+            raise Refused(f"unknown action type {typ!r}; one of {sorted(LOW_SCHEMA)}")
+        if typ == "none":
+            return {"type": "none"}
+        if typ == "toss":
+            return parse_toss(seat, body, match, 1)
+        if typ == "walk":
+            v = _vec(body, "v", 3)
+            lim = SA.WALK_MAX
+            if any(abs(a) > b + 1e-9 for a, b in zip(v, lim)):
+                raise Refused(f"v out of range: |vx| <= {lim[0]}, |vy| <= {lim[1]}, |wz| <= {lim[2]}")
+            return {"type": "walk", "v": v}
+        if typ == "walk_to":
+            return {"type": "walk_to", "goal": parse_base(body, "goal")}
+        if typ == "release":
+            g = body.get("group")
+            if g not in ("waist", "arms"):
+                raise Refused("group must be waist or arms")
+            return {"type": "release", "group": g}
+        groups = body.get("groups")
+        if not isinstance(groups, list) or not groups or any(g not in ("waist", "arms") for g in groups) or \
+                len(set(groups)) != len(groups):
+            raise Refused("groups must be a list of distinct names among waist, arms")
+        width = sum({"waist": 3, "arms": 14}[g] for g in groups)
+        out = {"type": "plan", "groups": groups}
+        for key in ("q", "qd", "tau"):
+            rows = body.get(key)
+            if rows is None:
+                if key == "q":
+                    raise Refused("q (rows of joint targets) is required")
+                continue
+            if not isinstance(rows, list) or not rows or len(rows) > SA.MAX_ROWS or \
+                    any(not isinstance(r, list) or len(r) != width for r in rows):
+                raise Refused(f"{key} must be 1-{SA.MAX_ROWS} rows of {width} numbers ({' + '.join(groups)})")
+            arr = np.asarray(rows, float)
+            if not np.all(np.isfinite(arr)):
+                raise Refused(f"{key} must hold finite numbers")
+            out[key] = arr.round(6).tolist()
+        for key in ("kp", "kd"):
+            if body.get(key) is not None:
+                out[key] = _num(body, key, 0.0, 1000.0)
+        return out
+
+    def lower(self, seat, cmd, prepared, match):
+        return cmd, {}
+
+    def reply(self, seat, cmd, info, match):
+        return info
+
+
+# ---------------------------------------------------------------------------------------------- images
+class Views:
+    def __init__(self, court=None):
+        import scene as SC
+        self.SC = SC
+        self.eyes = {}
+
+    def draw(self, job):
+        sc = job.get("scale", C.COURT.scale)
+        if sc not in self.eyes:
+            self.eyes[sc] = self.SC.Eyes(C.Court(sc))
+        e = self.eyes[sc]
+        cols = [e.frame({"qpos": f["qpos"], "sh": f["sh"], "shv": f["shv"], "live": f["live"]}, job["side"])[0]
+                for f in job["snaps"]]
+        rows = [np.hstack([c[i] for c in cols]) for i in (0, 1)]
+        return png(np.vstack(rows))
+
+
+def png(img: np.ndarray) -> bytes:
+    from PIL import Image
+    b = io.BytesIO()
+    Image.fromarray(img).save(b, format="PNG", compress_level=1)
+    return b.getvalue()
+
+
+_LOCAL = {}
+
+
+class BadmintonG1Sport:
+    name = "badminton_g1"
+    protocol = "realtime"
+    revision = REVISION
+    source_dirs = [str(HERE)]
+    workers = ("plan", "render")
+
+    def build(self, cfg):
+        return BadmintonG1(cfg)
+
+    def action_layer(self, level):
+        level = {"skill": "high", "joint": "low"}.get(level, level)
+        return SkillLayer(act_lead(None)) if level == "high" else JointLayer()
+
+    def worker_init(self, kind, seat, cfg):
+        return PlanCtx() if kind == "plan" else Views()
+
+    def worker_call(self, obj, kind, job):
+        if kind == "plan":
+            if job.get("none"):
+                return {"k_effect": int(job["k_req"]) + int(job["lead"]), "status": "ok"}
+            return (obj or _LOCAL.setdefault("plan", PlanCtx())).plan(job)
+        if obj is None:
+            obj = _LOCAL.setdefault("views", Views())
+        return {"png": obj.draw(job)}
+
+    def scene(self, cfg):
+        from renderers.base import Scene
+        import scene as SC
+        return Scene(xml=SC.scene_xml(court_of(cfg)))
+
+    def players(self):
+        import builtin_players as bp
+        return {"reference": bp.Reference, "idle": bp.Idle}
+
+    # the practice world (core/practice.py): opponents none (the shuttle machine) and self (format duel)
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        import dataclasses
+        if opponent == "none":
+            return dataclasses.replace(cfg, level=None, seats=(seat,), first=None,
+                                       params=dict(cfg.params or {}, practice={"opponent": "none"}))
+        if opponent == "self" and len(cfg.seats) > 1:
+            return cfg
+        raise Refused(f"practice opponents here: none (the shuttle machine){' and self' if len(cfg.seats) > 1 else ''}")
+
+    def practice_seats(self, cfg_p, seat):
+        return tuple(cfg_p.seats)
+
+    def practice_truth(self, m, seat):
+        g = m.g
+        return {"t_sim": round(g.k * DT, 4), "shuttle": {"pos": list(g.sh.p), "vel": list(g.sh.v), "live": g.sh.live},
+                "qpos": [w.data.qpos.tolist() for w in g.worlds], "score": list(g.score),
+                "leg": {k: g.leg.get(k) for k in ("point", "state", "server", "turn")}}
+
+    def spec(self, cfg, seat, m):
+        rs = M.robot_spec()
+        lead = act_lead(cfg.slowdown, cfg.action_level)
+        f = 0.5 * 360 / math.tan(math.radians(58.0) / 2)
+        c = court_of(cfg)
+        out = {
+            "robot": DECL["spec"]["robot"], "walking": rs["walking"],
+            "joints": [{k: j[k] for k in ("name", "range", "speed_rad_s")} for j in rs["joints"]],
+            "ready_arms": [float(x) for x in W.World.ready_arms()],
+            "court": c.describe(),
+            "frame": "your own: x to your right, y towards the opponent, z up; your half y < 0; the robot faces +y",
+            "shuttle": {"model": "point mass, gravity 9.81 + quadratic drag: dv/dt = g - K |v| v",
+                        "K_per_m": round(C.K_DRAG, 4), "terminal_speed_mps": C.V_TERM, "mass_kg": CT.M_SHUTTLE,
+                        "bounce": "none: the rally ends when it reaches the floor"},
+            "racket_contact": {"law": DECL["spec"]["racket_contact"], "restitution_centre": CT.E_CENTRE,
+                               "restitution_edge_loss": CT.E_EDGE_LOSS, "friction": CT.MU, "radius_m": CT.R_HEAD,
+                               "nominal_effective_mass_kg": CT.M_NOMINAL},
+            "match": {"win_points": M.WIN_POINTS, "cap_points": M.CAP_POINTS, "max_hits": M.MAX_HITS,
+                      "max_points_played": M.MAX_POINTS, "opponent_level": m.level_ if not m.duel else None,
+                      "first_server": m.names[m.g.first]},
+            "serve": {"spot_right_court_xy": c.spot(True).tolist(), "spot_left_court_xy": c.spot(False).tolist(),
+                      "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "lift": M.FOOT_LIFT},
+                      "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),
+                      "toss_z_m": list(C.TOSS_Z), "toss_reach_m": C.TOSS_REACH, "toss_height_m": [0.0, C.TOSS_H_MAX],
+                      "max_contact_z_m": C.SERVE_MAX_Z},
+            "cameras": [{"name": name, "width": 480, "height": 360, "tile_px": [480, 360], "fovy_deg": 58.0,
+                         "focal_px": round(f, 2), "principal_point_px": [240, 180], "baseline_m": 0.05,
+                         "tilt_up_deg": round(-math.degrees(RB.HEAD_PITCH), 1), "image_right": "forward x up",
+                         "mount": "the G1's head (fixed to the torso)",
+                         "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)"}
+                        for name in ("head_left", "head_right")],
+            "image": "2 rows (head_left, head_right) x 4 columns (frames 60 ms apart, oldest left); tile 480 x 360",
+        }
+        if cfg.action_level == "low":
+            out["joint_layer"] = SA.low_describe()
+        else:
+            out["act"] = {"lead_steps": lead, "lead_game_s": round(lead * DT, 4), "T_max_s": SA.T_MAX_S,
+                          "rule": f"an act (and move, toss, none) takes effect {lead} control steps after the step at "
+                                  "which it arrives (the stroke is planned meanwhile); t counts from the effect step"}
+            out["skill_contract"] = {"act": SA.ACT.describe(), "toss": SA.TOSS.describe(), "move": SA.MOVE.describe()}
+        return out
+
+
+SPORT = BadmintonG1Sport()

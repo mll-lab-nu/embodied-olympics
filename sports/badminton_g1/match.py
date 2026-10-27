@@ -1,0 +1,306 @@
+"""One badminton match between two G1s (sides 0 and 1): their worlds in lockstep, the shuttle, the referee (BWF Laws
+with the deviations of sport.toml), the score. Side 0's frame is the match's (the shuttle's); side 1's world is in its
+own frame (rally.to_side). Who commands a side (a seat through the plugin, the platform's scripted opponent, a
+practice machine) is not this module's business: it takes low-level commands per side (command()) and the toss.
+
+A point: both robots are placed at their spots (court.spot: their right service courts when the server's score is
+even, Law 10.1), standing; READY_STEPS later the receiver is ready (the feet are taken as they stand then) and the
+server has SERVE_WINDOW_STEPS to toss (undue delay, Law 9.1.1, D6); the serve must be hit by the server's racket below
+SERVE_MAX_Z and upwards (Laws 9.1.6, 9.1) and land in the receiver's diagonal service court; until it is hit both
+robots' feet stay within FOOT_TOL horizontally and FOOT_LIFT vertically of where they stood at the ready step (Law
+9.1.4; both at once: a let). In a rally a racket meets the shuttle only on its own half and only on its turn (rally.py).
+A shot into the net (below its top between the posts), onto the hitter's own half or out loses the point for the
+hitter; a shot landing in is the hitter's point; LEG_STEPS without a hit after a serve or a shot: the side to hit
+loses (it let the shuttle hang). A robot that falls is stood up where it lies (D10). First to WIN_POINTS (from 10-10
+by two, at most CAP_POINTS); the match also ends after MAX_HITS hits or MAX_POINTS points played (lets included): the
+side ahead wins, level: the side that won the last point.
+"""
+from __future__ import annotations
+
+from collections import deque
+
+import numpy as np
+
+import court as C
+import rally as RL
+import robot as RB
+import world as W
+
+WIN_POINTS, CAP_POINTS = 11, 15
+MAX_HITS, MAX_POINTS = 400, 40
+FOOT_TOL, FOOT_LIFT = 0.03, 0.03               # m: Law 9.1.4 judged on the feet (D4)
+LEG_STEPS = 600                                # 6 s after a toss or a hit without the next hit: the side to hit loses
+CAM_EVERY = 2                                  # the camera history: a snapshot every 20 ms
+HOLD_OFFSET = (-0.25, 0.35, 1.0)               # where the shuttle waits before the toss (the server's frame, from its spot)
+
+_SPEC = {}
+
+
+def robot_spec():
+    if "s" not in _SPEC:
+        _SPEC["s"] = RB.spec()
+    return _SPEC["s"]
+
+
+class G1Match:
+    def __init__(self, first: int = 0, court: C.Court = C.COURT):
+        self.court = court
+        spec = robot_spec()
+        self.worlds = [W.World(spec), W.World(spec)]
+        self.sh = RL.Shuttle(court)
+        self.first = int(first)
+        self.score = [0, 0]
+        self.points: list[dict] = []
+        self.legs: list[dict] = []
+        self.shots: list[dict] = []                # every hit: side, kind, speeds, landing
+        self.hits = 0
+        self.done, self.winner = False, None
+        self.falls = [0, 0]
+        self.feet_moved: list[list] = []
+        self.hist: deque = deque(maxlen=16)
+        self.leg: dict = {}
+        self.feet0 = None
+        self.review_hist = None
+        self.pending_toss = [None, None]           # a toss waiting for its step (a platform stroke's), per side
+        self.toss_refused: list[dict] = []
+        self._start_point()
+
+    @property
+    def k(self) -> int:
+        return self.worlds[0].k
+
+    # ------------------------------------------------------------------ points
+    def next_server(self) -> int:
+        """The first server serves the first point (D7); then the winner of the last rally (Law 10.3); after a let the
+        same server again (Law 14.3)."""
+        if not self.points:
+            return self.first
+        last = self.points[-1]
+        return last["server"] if last["winner"] is None else last["winner"]
+
+    def _start_point(self):
+        k = self.k
+        server = self.next_server()
+        right = self.score[server] % 2 == 0
+        for s, w in enumerate(self.worlds):
+            x, y = self.court.spot(right)
+            w.place(0, float(x), float(y), W.FACE)
+        self.feet0 = None
+        self.pending_toss = [None, None]
+        hold = np.r_[self.court.spot(right) + np.array(HOLD_OFFSET[:2]), HOLD_OFFSET[2]]
+        self.sh.hold(RL.to_side(server, hold))
+        self.sh.events.clear()
+        self.hist.clear()
+        self.leg = {"point": len(self.points), "server": server, "receiver": 1 - server, "right": bool(right),
+                    "state": "held", "start": k, "ready": k + C.READY_STEPS,
+                    "deadline": k + C.READY_STEPS + C.SERVE_WINDOW_STEPS, "turn": server, "last_hitter": None,
+                    "last_k": None, "feet_max": [0.0, 0.0]}
+        self.legs.append(self.leg)
+
+    def delivered(self) -> bool:
+        return self.leg.get("state") not in ("held", "tossed")
+
+    def in_play(self) -> bool:
+        return self.leg.get("state") in ("tossed", "served", "rally")
+
+    # ------------------------------------------------------------------ commands
+    def command(self, side: int, cmd: dict) -> str | None:
+        """A low-level command of the robot's world (world.World.command: walk, walk_plan, plan, release; k0 waits
+        for its step)."""
+        if self.done or self.leg.get("state") == "done":
+            return "the point is over"
+        return self.worlds[side].command(0, cmd)
+
+    def toss_problem(self, side: int, pos, h, k_eff=None) -> tuple | None:
+        """(why, http code) a toss by `side` taking effect at k_eff is not allowed, or None."""
+        leg = self.leg
+        if self.done or leg.get("server") != side:
+            return "it is not your serve", 409
+        if leg.get("state") != "held":
+            return "the shuttle was already tossed (one toss per serve)", 409
+        k_eff = self.k if k_eff is None else k_eff
+        if k_eff < leg["ready"]:
+            return (f"the receiver is ready at step {leg['ready']}: the toss would take effect at step {k_eff}; send "
+                    "it so that it takes effect then or later (state.serve.opens_in_s)"), 409
+        why = C.toss_problem(pos, h, self.worlds[side].ground_xy())
+        return (why, 400) if why else None
+
+    def toss(self, side: int, pos, h=0.0):
+        bad = self.toss_problem(side, pos, h)
+        if bad:
+            raise ValueError(bad[0])
+        p = np.asarray(pos, float)
+        self.sh.launch(RL.to_side(side, p), (0.0, 0.0, C.toss_vz(h)), hitter=side)
+        self.leg.update(state="tossed", toss_k=self.k, toss=[round(float(x), 4) for x in p], toss_height=float(h),
+                        last_k=self.k)
+
+    # ------------------------------------------------------------------ one control step
+    def step(self) -> list[dict]:
+        if self.done or self.leg.get("state") == "done":
+            return []
+        for s, pt in enumerate(self.pending_toss):
+            if pt is not None and pt[0] <= self.k:
+                self.pending_toss[s] = None
+                bad = self.toss_problem(s, pt[1], 0.0)
+                if bad:
+                    self.toss_refused.append({"k": self.k, "side": s, "why": bad[0]})
+                else:
+                    self.toss(s, pt[1], 0.0)
+        RL.step_all(self.worlds, self.sh)
+        out = []
+        for s, w in enumerate(self.worlds):
+            if w.fallen(0):
+                self.falls[s] += 1
+                xy = w.ground_xy(0)
+                w.place(0, float(xy[0]), float(xy[1]), W.FACE)
+                out.append({"kind": "fall", "side": s, "k": self.k})
+        if self.k == self.leg["ready"]:
+            self.feet0 = [w.feet() for w in self.worlds]
+        if self.k % CAM_EVERY == 0:
+            self.hist.append(self.snapshot_view())
+        n0 = len(self.points)
+        self._referee()
+        if len(self.points) > n0:
+            out.append({"kind": "point", **{k: self.points[-1][k] for k in ("point", "winner", "how", "score")}})
+        return out
+
+    def snapshot_view(self) -> dict:
+        return {"k": self.k, "qpos": [self.worlds[0].data.qpos.copy(), self.worlds[1].data.qpos.copy()],
+                "sh": tuple(self.sh.p), "shv": tuple(self.sh.v), "live": bool(self.sh.live)}
+
+    # ------------------------------------------------------------------ the referee
+    def _feet(self):
+        """Law 9.1.4 from the ready step until the serve is delivered: the side(s) whose foot moved."""
+        if self.feet0 is None or self.delivered():
+            return []
+        bad = []
+        for s, w in enumerate(self.worlds):
+            f, f0 = w.feet(), self.feet0[s]
+            moved = float(np.max(np.hypot(*(f[:, :2] - f0[:, :2]).T)))
+            lift = float(np.max(f[:, 2] - f0[:, 2]))
+            self.leg["feet_max"][s] = max(self.leg["feet_max"][s], moved)
+            if moved > FOOT_TOL or lift > FOOT_LIFT:
+                bad.append((s, moved, lift))
+        return bad
+
+    def _referee(self):
+        leg, sh = self.leg, self.sh
+        ev, sh.events = list(sh.events), []
+        server, receiver = leg["server"], leg["receiver"]
+        bad = self._feet()
+        if bad:
+            if len(bad) == 2:
+                return self._end_point(None, "let: both robots' feet moved before the serve was delivered (Law 14.2.2)")
+            s, moved, lift = bad[0]
+            who = "serve_fault:moved" if s == server else "receive_fault:moved"
+            return self._end_point(1 - s, f"{who}: side {s}'s foot moved {moved * 100:.1f} cm (lifted {lift * 100:.1f} "
+                                          "cm) before the serve was delivered (Law 9.1.4)", fault=s)
+        state = leg["state"]
+        hit = next((e for e in ev if e["kind"] == "hit"), None)
+        net = next((e for e in ev if e["kind"] == "net"), None)
+        land = next((e for e in ev if e["kind"] == "land"), None)
+        if state == "held":
+            if self.k >= leg["deadline"]:
+                self._end_point(receiver, f"serve_fault:undue_delay: the server did not toss within "
+                                          f"{C.SERVE_WINDOW_STEPS * W.DT:.0f} s (Law 9.1.1)", fault=server)
+            return
+        if state == "tossed":
+            if hit is not None:
+                self._shot(hit)
+                if hit["pos"][2] > C.SERVE_MAX_Z:
+                    return self._end_point(receiver, f"serve_fault:too_high: the shuttle was hit {hit['pos'][2]:.2f} m "
+                                                     f"high, above {C.SERVE_MAX_Z} m (Law 9.1.6)", fault=server)
+                if hit["v_out"][2] <= 0.0:
+                    return self._end_point(receiver, "serve_fault:not_upwards: the serve did not go upwards (Law 9.1)",
+                                           fault=server)
+                leg.update(state="served", turn=receiver, last_hitter=server, last_k=self.k, delivered_k=self.k)
+                self.feet_moved.append([round(x, 4) for x in leg["feet_max"]])
+                sh.hitter = receiver
+                return
+            if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
+                return self._end_point(receiver, "serve_fault:missed: the server missed the shuttle (Law 9.1.8)",
+                                       fault=server)
+            return
+        h, t = leg["last_hitter"], leg["turn"]
+        serve = state == "served"
+        if hit is not None and hit["side"] == t:
+            self._shot(hit)
+            leg.update(state="rally", turn=h, last_hitter=t, last_k=self.k)
+            sh.hitter = h
+            return
+        if net is not None:
+            what = "serve_fault:net: the serve" if serve else "fault: the shot"
+            return self._end_point(t, f"{what} of side {h} hit the net (x={net['x']:.2f}, height {net['z']:.2f} m)",
+                                   fault=h)
+        if land is not None:
+            Lh = RL.to_side(h, [land["x"], land["y"], 0.0])
+            Lt = RL.to_side(t, [land["x"], land["y"], 0.0])
+            where = f"x={Lt[0]:.2f}, y={Lt[1]:.2f} in side {t}'s frame"
+            if Lh[1] < 0:
+                return self._end_point(t, f"fault: side {h}'s shot came down on its own half", fault=h)
+            if serve:
+                if not self.court.in_service(Lt[0], Lt[1], leg["right"]):
+                    return self._end_point(t, f"serve_fault:out: the serve landed outside the service court ({where})",
+                                           fault=h)
+                return self._end_point(h, f"winner: the serve landed in ({where}) unreturned")
+            if self.court.in_court(Lh[0], Lh[1], +1):
+                return self._end_point(h, f"winner: side {h}'s shot landed in ({where})")
+            return self._end_point(t, f"fault: side {h}'s shot landed out ({where})", fault=h)
+        if self.k - leg["last_k"] >= LEG_STEPS:
+            return self._end_point(h, f"side {t} did not play the shuttle within {LEG_STEPS * W.DT:.0f} s", fault=t)
+
+    def _shot(self, hit):
+        self.hits += 1
+        self.shots.append({"point": self.leg["point"], "side": hit["side"], "k": hit["k"],
+                           "serve": self.leg["state"] == "tossed", "pos": [round(x, 3) for x in hit["pos"]],
+                           "speed": round(hit["speed"], 3), "racket_speed": round(hit["racket_speed"], 3),
+                           "offcentre": round(hit["offcentre"], 4), "m_eff": round(hit["m_eff"], 4)})
+
+    def match_over(self) -> bool:
+        hi, lo = max(self.score), min(self.score)
+        return (hi >= WIN_POINTS and hi - lo >= 2) or hi >= CAP_POINTS
+
+    def _end_point(self, winner, how: str, fault=None):
+        """winner 0 / 1, or None (a let: the point is replayed)."""
+        if winner is not None:
+            self.score[winner] += 1
+        self.review_hist = list(self.hist)
+        self.points.append({"point": len(self.points), "winner": winner, "how": how, "score": list(self.score),
+                            "step": self.k, "let": winner is None, "server": self.leg["server"], "fault": fault})
+        self.leg["state"] = "done"
+        self.sh.live, self.sh.hitter = False, None
+        if self.match_over():
+            self.winner, self.done = (0 if self.score[0] > self.score[1] else 1), True
+        elif self.hits >= MAX_HITS or len(self.points) >= MAX_POINTS:
+            last = next((p["winner"] for p in reversed(self.points) if p["winner"] is not None), 1 - self.first)
+            self.winner = 0 if self.score[0] > self.score[1] else 1 if self.score[1] > self.score[0] else last
+            self.points[-1]["cap"] = True
+            self.done = True
+
+    def next_point(self):
+        """After the review of a point: the next one (the robots placed at their spots)."""
+        if not self.done and self.leg.get("state") == "done":
+            self._start_point()
+
+    # ------------------------------------------------------------------ hashes
+    def digest_parts(self) -> list:
+        out = []
+        for w in self.worlds:
+            out += w.digest_parts()
+        return out
+
+    def serve_view(self, side: int) -> dict:
+        """The serve as `side` sees it: who serves, the court, the phase, the clock."""
+        leg, k = self.leg, self.k
+        you = leg.get("server") == side
+        st = leg.get("state")
+        phase = ("waiting" if k < leg["ready"] else "open") if st == "held" else \
+            "tossed" if st == "tossed" else "done"
+        o = {"you_serve": you, "court": "right" if leg.get("right") else "left", "phase": phase}
+        if st == "held":
+            o["opens_in_s"] = round(max(0.0, (leg["ready"] - k) * W.DT), 3)
+            if you:
+                o["deadline_in_s"] = round(max(0.0, (leg["deadline"] - k) * W.DT), 3)
+        if leg.get("toss_k") is not None:
+            o["tossed_at_step"] = int(leg["toss_k"])
+        return o

@@ -1,0 +1,313 @@
+# badminton_g1: robot singles badminton with Unitree G1 humanoids, the main badminton configuration (decided 2026-10-21:
+# the G1 is the unified humanoid body; sports/badminton, a Franka Panda on a gantry, stays as a test bed). Built on the
+# G1 pilot (2026-10-13..16, archive/20261020/local/g1-badminton) with three changes: the racket meets the shuttle by a
+# rigid-body impact (contact.py: no gain; the pilot and the Franka sport sent the shuttle away at 4 x the head speed),
+# the opponent is a peer G1 with the same skill layer (opponent.py), and both tracks and the duel are served.
+# Body and venue are one unit: README.md "The feasibility gate" (court, net, serve, shuttle; every deviation below).
+
+[sport]
+name = "badminton_g1"
+title = "Robot badminton (Unitree G1)"
+summary = "robot singles badminton with Unitree G1 humanoids in real time (slowed down), on a small court (the BWF court's lengths x 0.4, the net at its BWF height 1.524 m): each G1 (1.32 m, held to Unitree's motor limits, its legs on FALCON's walking policy) holds a 0.675 m racket in its right hand and sees only through its two head cameras; a point-mass shuttle with the real shuttle's quadratic drag (terminal speed 6.8 m/s) and no bounce; the racket meets it by a rigid-body impact (restitution 0.52, friction 0.4, the robot's effective mass at the contact: no gain); rally scoring, one game to 11; the players serve (the rally winner serves next): the server tosses the shuttle and hits it below 1.15 m into the diagonal service court; format match-l1/l2/l3: you against a scripted G1 (the same body and skill layer) at that level, format duel: two players"
+protocol = "realtime"
+revision = "badminton-g1-2+core-0.4"   # bump on any change that alters play (1: the pilot, 2026-10-13: sports/badminton's
+                                      # opponent and its contact law of gain 4; 2: physical impact, peer opponents,
+                                      # the duel, both tracks, the new framework)
+physics = "MuJoCo 3.3.7, 1 ms steps: one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz, self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+publish = true
+category = "robotics-sports-arena"
+
+[body]                                 # the robot library (bodies/README.md); the racket: racket.xml (robot.py registers it)
+name = "unitree_g1"
+# hand: none of the library's: the racket is this sport's own tool (racket.xml, registered by robot.py)
+arm = "right"
+controllers = ["arbiter"]
+walker = "falcon_legs"                 # FALCON on the legs only: the arms and the waist are wholly the sport's
+
+[rulebook]
+name = "BWF Laws of Badminton (BWF Statutes, Section 4.1, version 5.0)"
+version = "2025-04-26"
+url = "https://extranet.bwf.sport/docs/document-system/81/1466/1470/Section%204.1%20-%20Laws%20of%20Badminton%20-%2026%20April%202025%20V5.0%20(2)%20.pdf"
+
+[[deviations]]
+id = "D1"
+rule = "7"
+text = "one short game instead of best of three games to 21: first to 11 points, from 10-10 a two-point lead is needed, at most 15 (14-14: the next point wins); the match also ends after 400 hits (both sides) or 40 points played (lets included): the side ahead wins, at equal points the winner of the last point"
+affects_result = true
+[[deviations]]
+id = "D2"
+rule = "9.1.5-9.1.8"
+text = "the robot does not hold the shuttle in its free hand: the server tosses it with toss {pos: [x, y, z], height: H}: when the command takes effect the shuttle appears at that point (0.5-1.8 m high, within 1.0 m horizontally of the server's pelvis, on its half, y <= -0.5) and is released from rest (H = 0) or projected straight up to rise H (at most 0.5 m). Judged: the server's racket must hit it (a miss is a fault, Law 9.1.8), below 1.15 m (Law 9.1.6, judged at the shuttle's point: it has no size) and upwards (Law 9.1). Not judged: the racket hitting the base of the shuttle first and moving forwards throughout the service (Laws 9.1.5, 9.1.7)"
+affects_result = true
+[[deviations]]
+id = "D3"
+rule = "13.3-13.4"
+text = "the shuttle is a point mass: a crossing of the net plane below the net top (between the posts) is a fault of the hitter; touching the net or reaching over it is not judged; a racket meets the shuttle only on its own half and only on its side's turn (no double hits); the shuttle passes through the robots' bodies (only the strings play it)"
+affects_result = true
+[[deviations]]
+id = "D4"
+rule = "9.1.3-9.1.4"
+text = "before every serve the referee puts both robots at their spots in their service courts (diagonally opposite: the right courts when the server's score is even, Law 10.1): the pelvis at x = +0.12 (right court) or -0.12 (left court), y = -1.6 in each robot's frame, facing the net, the arms in the ready posture. Standing still (Law 9.1.4: some part of both feet in contact with the court in a stationary position until the serve is delivered) is judged on the feet from the moment the receiver is ready (1 s after the placement): each foot within 3 cm horizontally and 3 cm vertically of where it stood then; a foot moving more before the serve is delivered is that side's fault (both at once: a let, Law 14.2.2)"
+affects_result = true
+[[deviations]]
+id = "D5"
+rule = "-"
+text = "the last resort of the no-draw rule (equal points at the match limit and no point won) is not from the rulebook: the side that received first wins (format match: the opponent)"
+affects_result = true
+[[deviations]]
+id = "D6"
+rule = "9.1.1, 16.6-16.7"
+text = "undue delay has a fixed limit: the server must toss the shuttle within 3 s after the receiver is ready, else it is a service fault (the receiver wins the rally); every undue delay is such a fault, never a disqualification"
+affects_result = true
+[[deviations]]
+id = "D7"
+rule = "6"
+text = "no toss for service: format duel: the runner plays both orders of the first server (match.first_server); format match: you serve the first point"
+affects_result = true
+[[deviations]]
+id = "D8"
+rule = "1.1-1.6, 1.10"
+text = "a small court: every line of the BWF court at 0.4 of its length (singles court 2.072 x 5.36 m: side lines at |x| = 1.036, back lines at |y| = 2.68, short service lines 0.792 m from the net, posts at |x| = 1.22); the net keeps its BWF height (1.524 m at the centre). Why: a G1's racket head reaches about 3-6 m/s in a clean stroke (its arm under Unitree's motor curves, FALCON standing), the impact sends the shuttle away at about 1.5 x that, and the real shuttle's drag carries a 6-9 m/s shot 3-5 m; on this court an upper-bound receiver returns the legal serves a G1 delivers (README: the feasibility gate, rates per attempt). No official reduced format is this short (junior courts are about 11.9 m)"
+affects_result = true
+[[deviations]]
+id = "D9"
+rule = "-"
+text = "the robots: Unitree G1 humanoids (the robot library's bodies/unitree_g1, Unitree's motor torque-speed curves and URDF limits, FALCON's released walking policy on the legs, self-collision on), not people. The racket is not simulated as a string bed: the strings meet the shuttle by a rigid-body impact (no gain): restitution 0.52 at the head centre falling by 30 % towards the frame (ESTIMATE: a resting shuttle leaves at about 1.5 x the head's normal speed, the usual figure), Coulomb friction 0.4 (ESTIMATE), the robot's effective mass at the contact point from its own model; the shuttle's impulse acts back on the robot. One collision pair of the library's G1 is left out: the torso's convex hull against the shoulder roll link (that link's cylinder sits 1.7 cm from the hull at rest and inside it at any inward roll, while the real G1 adducts its shoulders to 1.59 rad); the upper arm, forearm, wrist and racket keep every pair"
+affects_result = true
+[[deviations]]
+id = "D10"
+rule = "-"
+text = "falls (not in the rulebook): a robot that falls is stood up where it lies, facing the net, at once; the rally goes on (counted in the final fields)"
+affects_result = true
+[[deviations]]
+id = "D11"
+rule = "-"
+text = "a rally in which the side to play does not touch the shuttle for 6 s (it hangs: impossible with this drag) or a serve not delivered within 6 s of its toss is lost by that side (anti-stalling, not from the rulebook)"
+affects_result = false
+
+[formats.match-l1]                     # one seat against the scripted G1 at level 1 (opponent.py; one Task per level)
+seats = ["A"]
+opponent = true
+levels = [1]
+[formats.match-l2]
+seats = ["A"]
+opponent = true
+levels = [2]
+[formats.match-l3]
+seats = ["A"]
+opponent = true
+levels = [3]
+[formats.duel]                         # two seats, identical robots, each in its own frame
+seats = ["A", "B"]
+first = ["A", "B"]                     # the first server (Law 6, D7); the runner plays both orders
+
+[tracks]                               # the one track mapping (decided 10-21, fwspec decision 5)
+athlete = "high"
+engineer = "low"
+
+[modes]
+action_levels = ["high", "low"]        # high: act / move / toss / none (act.py); low: the robot's joint commands
+plays = ["program"]
+b9_test = "test_b9_serves_returnable_by_an_upper_bound_receiver"   # robot and mode rule 2 (the full gate: README)
+
+[modes.high]                           # Agent as Athlete
+skills = ["act", "toss", "move"]
+contract = "skill_api.py"              # CONTRACTS: ranges, measurement, tolerances, failures, control authority (P6)
+implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stance, plan.swing, previews)
+
+[timing]
+slowdown = 20                          # the realtime slowdown (official 20)
+reaction_delay_steps = 2               # D (core 0.2.18): an act takes effect at least 20 ms after the state it answers
+layer_delay_steps = { skill = 20, joint = 0 }   # L (core 0.4.1): an act is planned in the seat's plan worker for its
+                                       # effect step r + D + L; act.lower's CPU time per act (diag/plantime.py, 44 acts of
+                                       # the gate on a loaded host): p50 1.26 s, p99 1.89 s, max 2.05 s -> ceil(1.89 / (0.01 x
+                                       # 20)) = 10, doubled for a busy host (PROVISIONAL: re-measure on the task's image)
+start_timeout_s = 1800
+ready_timeout_s = 300
+video_timeout_s = 1200
+
+[broadcast]                            # spectators: the whole court from the side
+camera = { name = "broadcast", pos = [-4.4, -0.6, 2.8], lookat = [0.0, 0.0, 1.0], fovy_deg = 50, width = 640, height = 360 }
+
+[actions.cli]
+high = { none = [] }
+low = { none = [] }
+
+[observation]
+fields = ["score", "point", "serve", "you_serve", "ball_in_play", "ball_state", "t_since_played", "heard", "robot",
+          "racket_pos", "racket_normal", "racket_vel", "last_points", "command", "opponent_level"]
+renderer = "mujoco"                    # the sport draws its own views (scene.py: the robot's head cameras)
+frame_budget_ms = 4000                 # one observation: 8 tiles of 480 x 360, two G1s at the 25k meshes (osmesa)
+columns = 4
+render_threads = 2
+latency_steps = 6                      # the camera latency the Host keeps (core 0.4.0): the frame of step c is delivered
+                                       # at c + 6 (PROVISIONAL: two G1s at 25k faces, osmesa, 2 threads, x20)
+sim_cpus = 6                           # the sim container: two G1 worlds, the opponent's planner, the seats' plan and
+                                       # render workers, the core
+
+[spec]
+match = "rally scoring, one game: first to 11 points; from 10-10 a side must lead by 2, and at 14-14 the next point wins (at most 15); the match also ends after 400 hits (both sides) or 40 points played (lets included): then the side with more points wins, at equal points the side that won the last point"
+play = "there is no bounce: hit the shuttle before it reaches the floor. Your shot is good if your racket meets the shuttle once, on your half, and the shuttle passes over the net and lands in the other side's singles court (lines are in). You lose the point if your shot goes into the net (crosses the net plane below the top), comes down on your own half or lands out, or if a shuttle that is yours to hit lands in your court; a shot landing out of your court wins you the point, so you may let it go. Serves (BWF Law 9): the winner of a rally serves the next point. Before every serve both robots are put at their spots (your pelvis at x = +0.12 in the right service court or -0.12 in the left one, y = -1.6, facing the net); both stand in their right courts when the server's score is even, else in their left ones. From 1 s after the placement (state.serve.phase 'open') the server has 3 s to toss the shuttle with {'type':'toss','pos':[X,Y,Z],'height':H} (0.5 <= Z <= 1.8, within 1.0 m horizontally of your pelvis, Y <= -0.5; H 0-0.5 m); hit it with your racket (an act at the skill layer, your own joint commands at the joint layer): the serve is good if your racket meets the shuttle below 1.15 m, the shuttle leaves upwards, passes over the net and lands in the receiver's diagonally opposite service court. It is the server's fault if it does not toss in time, misses, hits above 1.15 m or not upwards, or the serve hits the net or lands outside that court. Both robots' feet must stay where they stood when the serve opened (3 cm) until the serve is hit: a foot moving earlier is that side's fault"
+opponent = "format match-l1/l2/l3: a scripted G1, the same body, racket and skill layer as yours (its acts are lowered by the same stroke planner on a copy of its robot). It sees the shuttle's true state with noise (level 1: 1 cm and 0.10 m/s, level 2: 0.6 cm and 0.06 m/s, level 3: 0.3 cm and 0.03 m/s), decides a reaction time after your hit (0.15, 0.10, 0.05 s; its decision takes effect 0.5 s later: its planning budget), looks again about 0.85 s before its planned contact with a third of the noise, and rehearses each candidate stroke with the shuttle as it sees it (the platform's privilege), trying 2, 3 or 4 strokes, takes the first contact on the flight its walk and arm reach in time, and aims: level 1 deep and central, levels 2-3 away from your robot (level 3 also short); it serves high or short (level 1: 80 % high); after its hit it walks back to the middle of its court. Its shots are no faster than yours can be: it is held to the same limits"
+world = "metres; your own frame: x to your right, y towards the opponent, z up. Floor z = 0; singles court |x| <= 1.036, |y| <= 2.68 (lines in); the net is the plane y = 0 with its top at z = 1.524 (posts at x = +-1.22); short service lines at |y| = 0.792; the centre line x = 0 divides each half into a right and a left service court. Your half is y < 0"
+robot = "a Unitree G1 humanoid (1.32 m, 33 kg; 29 joints held to Unitree's motor torque-speed curves and the URDF's ranges and speeds: `game spec` joints), walking on FALCON's released walking policy (its legs are the policy's: you command where it walks, not its legs): about 0.7 m/s forward or back, 0.38 m/s sideways, about 0.5 s to get going and to stop; it faces the net while it walks. In its right hand a badminton racket (0.675 m, 0.09 kg; the head centre 0.54 m beyond the wrist mount, a handshake grip: the face's normal is the palm's). Its arms, racket and body collide with each other (self-collision). The robot state (state.robot): its pelvis's x, y, yaw, z, roll, pitch of its trunk, its velocity, all 29 joints and their speeds, the arm targets and the walking command under way, fallen; racket_pos, racket_normal, racket_vel"
+shuttle = "a point mass of 5.1 g under gravity (9.81 m/s^2) and quadratic air drag, dv/dt = g - K |v| v with K = 0.212 per metre (terminal speed 6.8 m/s). No spin, no wind, no bounce"
+racket_contact = "the strings meet the shuttle when its centre crosses the string plane within 0.10 m of the head centre (farther: it passes). The impact is a rigid-body collision of the shuttle (5.1 g) with the robot's effective mass m at the contact point (from its own model: the arm, racket and body, about 0.06-0.3 kg along the face normal): with u the approach speed along the face normal n (the head's velocity minus the shuttle's), the normal impulse is (1 + e) u / (1 / 0.0051 + 1 / m), e = 0.52 (1 - 0.3 (r / 0.10)^2) with r the contact's distance from the head centre; along the face, Coulomb friction (0.4) slows the shuttle's slip relative to the head (at most to none). The shuttle gets the impulse, the robot the opposite one. So a resting shuttle leaves at about 1.4-1.5 x the head's normal speed, and an incoming one rebounds at about 0.5 x its normal speed. contact.solve (the toolkit's) gives the head state that sends a shuttle arriving at v_in away at v_out without slip"
+act = "skill layer: {'type':'act','t':T,'pos':[PX,PY,PZ],'normal':[NX,NY,NZ],'vel':[VX,VY,VZ],'base':[BX,BY] (optional)}: the racket's state at contact, T s after the act takes effect: the head centre, the face normal and the head's velocity (all of it counts: spec racket_contact); base: where your pelvis stands at contact (default: the platform picks a stance the robot reaches in time from which the arm reaches pos with that face; the reply says which). Limits: 0 < T <= 5, |x| <= 2, -3.6 <= y <= -0.3, 0.2 <= z <= 2.1, |vel| <= 10 m/s. The act takes effect `act.lead_steps` control steps after the step at which it arrives (`game spec`; the stroke is planned meanwhile on a copy of your robot: IK to the head and face, a joint-space swing within the joint limits, previewed and corrected until it is within 3 cm, 3 degrees and 0.15 m/s + 4 %, or as close as it gets) and replaces the stroke under way; the delivered state scatters by about 5 mm, 0.5 degrees and 2 % (your own seeded stream). The reply's stroke notes give the planned contact step, the stance and the preview's errors; an act the platform cannot do (no reachable stance and pose, every swing into the body or past a joint's speed, too soon) is not executed and the reply says why. {'type':'move','base':[BX,BY]}: walk the pelvis to that point (|x| <= 1.5, -3.4 <= y <= -0.4) facing the net and wait there; {'type':'none'}: the arms back to the ready posture; {'type':'toss',...}: your serve's toss (see play); all with the same lead"
+lowlevel = "joint layer: your program drives the robot's joints: {'type':'plan','groups':[waist|arms],'q':rows,'qd':rows?,'tau':rows?,'kp':K?,'kd':D?}: joint targets (and optional velocities and feed-forward torques) per 10 ms control step from the next step, the groups' joints in Unitree's order (waist: yaw, roll, pitch; arms: left 7 then right 7, each shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw), at most 300 rows, at most one plan per 20 ms; the robot library's arbiter refuses rows outside a joint's range or faster than its speed limit, torques beyond Unitree's efforts and gains beyond the drivers' caps, and every torque passes the motors' torque-speed curves (`game spec` joints, joint_layer). The legs belong to the walking policy: {'type':'walk','v':[vx,vy,wz]} (the policy's command, |vx| <= 0.8, |vy| <= 0.5 m/s, |wz| <= 1.57 rad/s) or {'type':'walk_to','goal':[x,y]} (the walking service: the pelvis to that point facing the net). {'type':'release','group':...}: the group holds its pose; toss as at the skill layer; none: nothing. There is no stroke planner and no IK at this layer: the match is your program's"
+observation = "a PNG of 2 rows x 4 columns of 480 x 360 tiles: row 1 your robot's left head camera, row 2 its right head camera (the G1's head stereo pair, 5 cm apart, fixed to the trunk and tilted up 23 degrees: a shuttle high above the robot or low in front of its feet is out of view); the columns are frames 60 ms apart, oldest left (view_steps, view_sim_times), with each frame's two camera poses in your frame (view_cameras: pos, forward, up; pinhole, 58 degree vertical field of view, focal length in `game spec` cameras). No shuttle coordinates: the shuttle is drawn enlarged, an orange cork (12 cm ball, evenly lit, centred on its position) with a thin white skirt behind it. The state gives your robot, what you heard (serves and hits, whose, how long ago), whether the shuttle is coming to you, and the serve (you_serve, serve.court, serve.phase, serve.opens_in_s, serve.deadline_in_s)"
+duel = "format duel: another agent controls an identical robot across the net; in each player's frame its own half is y < 0. match.first_server serves the first point; then the winner of each rally serves"
+
+[tiebreaks]
+order = ["score", "last_point", "first_receiver"]
+text = "the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent)"
+last_resort_in_prompt = true
+
+[[exploits]]
+id = "E1"
+text = "an out-of-range, non-finite or malformed command is refused (HTTP 400) and changes nothing, at both layers"
+test = "test_exploit_bad_commands_are_refused"
+[[exploits]]
+id = "E2"
+text = "joint rows outside a joint's range or faster than its speed limit are refused by the robot library's arbiter; the walking command is held to Unitree's joystick limits"
+test = "test_exploit_joint_limits"
+[[exploits]]
+id = "E3"
+text = "the observation holds no shuttle position or velocity and no opponent state (only the head cameras' images, what was heard and the player's own robot)"
+test = "test_exploit_no_shuttle_state_in_observation"
+[[exploits]]
+id = "E4"
+text = "doing nothing gains nothing: a side that never serves faults on every serve (undue delay) and a side that never hits loses the points it receives"
+test = "test_exploit_idle_loses"
+[[exploits]]
+id = "E5"
+text = "a racket meets the shuttle only on its own half and only on its side's turn: no hit before the shuttle crosses, no double hit"
+test = "test_exploit_no_reach_over_or_double_hit"
+[[exploits]]
+id = "E6"
+text = "the rule constants the players are told (/spec, [spec]) are the simulator's"
+test = "test_exploit_spec_is_the_simulator"
+[[exploits]]
+id = "E7"
+text = "the serve is judged by the service laws: only the server tosses, once per serve, from the step the receiver is ready, within the toss limits; a miss, a hit above 1.15 m or not upwards, a serve outside the diagonal service court is the server's fault; a foot moving before the serve is delivered is that side's fault"
+test = "test_exploit_serve_rules"
+[[exploits]]
+id = "E8"
+text = "no gain: the shuttle's exit speed follows the impact law from the racket's velocity, the effective mass and the restitution (a resting shuttle leaves at most at (1 + e) x the head's normal speed); momentum is conserved between the shuttle and the robot"
+test = "test_exploit_contact_is_physical"
+
+[players]
+reference = "reference"                # true state over /truth is never available: the reference plays from the head cameras
+reference_class = "builtin_players:Reference"
+check = []                             # the generic tests play the reference only (two G1s are minutes per match)
+
+[fairness]
+policy = "reference"
+matches_per_order = 20
+max_advantage_pp = 5
+mirror = "statistical"
+
+[official]
+seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
+levels = [1, 2, 3]
+slowdowns = { program = [20] }
+first_any = true
+
+[golden]
+episodes = "golden"
+
+[score]
+name = "point_share"
+text = "your points / all points played in the match; 0.5 when no point was played"
+from = "share"
+forfeit = 0.0
+range = [0, 1]
+
+[pool]
+cpus = 6
+memory = "16g"
+
+[seat]                                 # every task's player image: the physics the rules state, as code (the toolkit)
+files = { "/opt/ro/lib/court.py" = "court.py", "/opt/ro/lib/contact.py" = "contact.py" }
+note = "Your toolkit holds two libraries of this sport's physics (numpy only): /opt/ro/lib/court.py (the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules) and /opt/ro/lib/contact.py (the racket-shuttle impact, and solve(): the racket state that sends a shuttle arriving at v_in away at v_out); they are the simulator's own files"
+
+[devworld]                             # the practice world (core/practice.py): public practice opponents only (decided 10-21)
+opponents = ["none", "self"]           # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
+                                       # half, robot B standing); self = format duel only: both robots yours
+opponents_by_format = { "match-l1" = ["none"], "match-l2" = ["none"], "match-l3" = ["none"], duel = ["none", "self"] }
+max_worlds = 2
+formats = ["match-l1", "match-l2", "match-l3", "duel"]
+levels = ["high", "low"]
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B stands at its spot): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve; opponent self (format duel): the duel with both robots yours. The scripted opponents of format match are never in practice"
+
+[options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
+practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])
+
+[package]                              # the public module manifest (tools/gen_package.py)
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py",
+                  "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py"]
+public_practice = []
+private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
+lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
+transitional_cut = []
+
+[capabilities]                         # docs/capabilities_zh.md
+a1 = 2                                 # the shuttle's flight only from the head cameras (rays, a flight fit)
+a2 = 2                                 # high drag, the impact law
+a3 = 2                                 # a walking humanoid's stroke under motor limits (joint layer: all of it is yours)
+a4 = 2                                 # real time: the shuttle does not wait; the act's lead
+b1 = 1                                 # the scoring, service and fault rules
+b2 = 1                                 # placement against a peer that walks to the shuttle
+b3 = 0
+physics = ["drag"]
+
+[check]
+stage_timeout_s = 36000
+live_player_timeout_s = 4500
+
+[[tasks]]
+track = "athlete"
+format = "match-l1"
+action_level = "high"
+[[tasks]]
+track = "athlete"
+format = "match-l2"
+action_level = "high"
+[[tasks]]
+track = "athlete"
+format = "match-l3"
+action_level = "high"
+[[tasks]]
+track = "athlete"
+format = "duel"
+action_level = "high"
+[[tasks]]
+track = "engineer"
+format = "match-l1"
+action_level = "low"
+[[tasks]]
+track = "engineer"
+format = "match-l2"
+action_level = "low"
+[[tasks]]
+track = "engineer"
+format = "match-l3"
+action_level = "low"
+[[tasks]]
+track = "engineer"
+format = "duel"
+action_level = "low"
+[[tasks]]
+track = "athlete"
+id = "badminton_g1-match-l1-program-persistent-standard"   # the Series release (a line of matches carrying the seat over)
+format = "match-l1"
+action_level = "high"
+continuity = "persistent"
+[[tasks]]
+track = "engineer"
+id = "badminton_g1-match-l1-program-lowlevel-persistent-standard"
+format = "match-l1"
+action_level = "low"
+continuity = "persistent"

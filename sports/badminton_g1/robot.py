@@ -1,0 +1,120 @@
+"""The robot of G1 badminton: the robot library's Unitree G1 (bodies/unitree_g1, g1-4) holding a badminton racket
+(bodies/hands/badminton.xml: 0.675 m, 0.09 kg) in its right hand, FALCON walking the legs, every joint through the
+library's arbiter (bodies/control/arbiter.py) and servo (Unitree's motor torque-speed curves, URDF limits),
+self-collision on (the library's pairs; the racket is the right arm's tool: tool x body, tool x own arm).
+From beach volleyball's robot.py: one robot per model, the racket instead of palms.
+
+spec(): what plan.Body needs (the arms' chains from torso_link to the tool: the racket's head centre and face normal
+on the right arm, the palm on the left), the joints' speeds, the walking table, keep-out boxes.
+"""
+from __future__ import annotations
+
+import math
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from bodies import load_body
+from bodies.control.arbiter import layout
+from bodies.unitree_g1.body import STAND_Z  # noqa: F401
+
+B = load_body("unitree_g1")
+HAND = "badminton"
+# the racket is this sport's tool, registered with the robot at import (the library's bodies/hands stays as it is: its
+# directory is hashed into other sports' toolkits): an absolute file path (body.py joins it onto bodies/hands)
+B.hands.setdefault(HAND, {"file": str(Path(__file__).resolve().parent / "racket.xml"), "status": "ready",
+                          "sports": ["badminton_g1"], "contact": [], "site": "center",
+                          "note": "a badminton racket in a handshake grip (BWF Law 3: 0.675 m, 0.09 kg, head 0.23 x "
+                                  "0.20 m, head centre 0.54 m beyond the mount); face normal = the site's x"})
+SITE = "hand_center"                               # the racket head's centre (the tool site); its x = the face normal
+FALL_Z = 0.45
+HEAD_PITCH = -0.4                                  # rad: the head cameras tilted up 23 deg (beach volleyball: 7 deg): lifted
+                                                   # shuttles stay in view (the G1 pilot's camera study)
+JOINTS = layout(B)[0]                              # legs (left, right), waist, left arm, right arm
+READY = (0.2, -0.2, 0.0, -0.9, 0.0, 0.0, 0.0)     # the right arm's ready posture: the racket up in front-right
+                                                   # cameras' view (the pilot's READY=overhead)
+ARM_REST = list(B.decl["rest"]["other_arm"]) + list(READY)
+PALM_LEFT = (0.106, -0.010, 0.008)                 # beach volleyball's left palm centre (wrist_yaw_link frame)
+# FALCON's walking table (beach volleyball sport.toml [walking.falcon], measured there on the same body)
+WALKING = dict(vx_max_m_s=0.8, vy_max_m_s=0.5, wz_max_rad_s=1.0, accel_m_s2=2.0, stand_trunk_m=0.78, vy_gain=0.76,
+               min_speed_m_s=0.2, min_turn_rad_s=0.2, heading_gain_1_s=3.0)
+
+
+def mount(root: ET.Element, pre: str = "r0_", accent=None) -> dict:
+    """The G1 with its racket into a scene (at the origin facing +x: the world places it)."""
+    return B.mount(root, pre, (0.0, 0.0, 0.0), 0.0, hand=HAND, arm="right", accent=accent, head_pitch=HEAD_PITCH)
+
+
+def robot_only_xml() -> str:
+    root = ET.fromstring(B.robot_only_xml(hand=HAND, fixed_base=False, self_collision=True))
+    ET.SubElement(root.find("worldbody"), "geom", name="floor", type="plane", size="10 10 0.1", contype="1",
+                  conaffinity="5")
+    return ET.tostring(root, encoding="unicode")
+
+
+def tool_chain(m, d, pre: str = "") -> dict:
+    """Each arm's kinematic chain from torso_link at zero angles (as beach volleyball's arm_chain) and its tool frame
+    in the wrist_yaw_link's frame: the right arm's racket centre (rotation: its x = the face normal), the left palm."""
+    out = {}
+    for side in ("left", "right"):
+        links = []
+        for j in (JOINTS[15:22] if side == "left" else JOINTS[22:]):
+            jid = m.joint(pre + j).id
+            b = m.jnt_bodyid[jid]
+            links.append({"joint": j, "pos": [float(x) for x in m.body_pos[b]],
+                          "quat": [float(x) for x in m.body_quat[b]],
+                          "axis": [float(x) for x in m.jnt_axis[jid]],
+                          "range": [float(x) for x in m.jnt_range[jid]]})
+        wl = m.body(pre + f"{side}_wrist_yaw_link").id
+        if side == "right":
+            s = m.site(pre + SITE).id
+            Rw = d.xmat[wl].reshape(3, 3)
+            pos = Rw.T @ (d.site_xpos[s] - d.xpos[wl])
+            rot = Rw.T @ d.site_xmat[s].reshape(3, 3)
+        else:
+            pos, rot = np.array(PALM_LEFT), np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.0]])   # x = the palm's y
+        out[side] = {"links": links, "tool_pos": [float(x) for x in pos], "tool_rot": rot.tolist()}
+    return out
+
+
+KEEP_OUT = {"torso": ("torso_link",), "pelvis": ("pelvis",),
+            "left_thigh": ("left_hip_pitch_link", "left_hip_roll_link", "left_hip_yaw_link"),
+            "right_thigh": ("right_hip_pitch_link", "right_hip_roll_link", "right_hip_yaw_link")}
+
+
+def stand() -> list:
+    return list(B.decl["walk"]["falcon"]["default_angles"][:15]) + ARM_REST
+
+
+def keep_out(m, standing) -> dict:
+    d = mujoco.MjData(m)
+    d.qpos[[m.jnt_qposadr[m.joint(j).id] for j in JOINTS]] = standing
+    mujoco.mj_kinematics(m, d)
+    t = m.body("torso_link").id
+    out = {}
+    for part, links in KEEP_OUT.items():
+        pts = []
+        for g in range(m.ngeom):
+            if m.geom_group[g] == 3 and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH and \
+                    m.body(m.geom_bodyid[g]).name in links:
+                a, n = m.mesh_vertadr[m.geom_dataid[g]], m.mesh_vertnum[m.geom_dataid[g]]
+                w = d.geom_xpos[g] + m.mesh_vert[a:a + n] @ d.geom_xmat[g].reshape(3, 3).T
+                pts.append((w - d.xpos[t]) @ d.xmat[t].reshape(3, 3))
+        p = np.vstack(pts)
+        out[part] = [[float(lo), float(hi)] for lo, hi in zip(p.min(0), p.max(0))]
+    return out
+
+
+def spec() -> dict:
+    m = mujoco.MjModel.from_xml_string(robot_only_xml())
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    L, standing = B.decl["limits"], stand()
+    speed = [L["leg"]["speed_rad_s"][k % 6] for k in range(12)] + L["waist"]["speed_rad_s"] + \
+        L["arm"]["speed_rad_s"] * 2
+    joints = [{"name": j, "range": [float(x) for x in m.jnt_range[m.joint(j).id]], "speed_rad_s": s}
+              for j, s in zip(JOINTS, speed)]
+    return {"joints": joints, "stand": standing, "arm_chain": tool_chain(m, d), "keep_out": keep_out(m, standing),
+            "walking": dict(WALKING)}
