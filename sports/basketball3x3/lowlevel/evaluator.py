@@ -5,11 +5,12 @@ skill_spec()                  what every call of the skill receives as `spec`: t
 platform()                    our implementation of throw, in process (lowlevel/reference/throw.py: the low level's
                               reference solution, built from the toolkit alone; the high level is not published)
 api_case(case, skill)         one hidden request: the robot alone on the court (the solo world) at the case's spot and
-                              heading with the ball in its closed right hand, still for 0.2 s; throw() then step()
+                              heading with the ball in its closed right hand, standing on the walker for 1 s (PLACE_S:
+                              a check ball's placement, as the reference's table throws start); throw() then step()
                               every 20 ms (each command through the low level's checks and the world's arbiter) until
                               the hand opens or 2.5 s; measured: the ball's velocity at the release against the
-                              request, the ball's centre then against the contract's release point (skill_api
-                              release_point: the point the reference strategy aims from), the release's time and
+                              request, the ball's centre then against the requested release point (skill_api
+                              release_point), the release's time and
                               height; counted: refused commands, a fall (until 1 s after the release), a slip, no
                               release, the pelvis more than 0.5 m from its spot
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference, camera-only) on all six robots of
@@ -18,7 +19,8 @@ competition_match(skill, s)   our fixed reference strategy (builtin_players.Refe
                               throw and what to request, the wiring (_Robot, _TickLayer) calls step() every 0.1 s (the
                               team-program tick) within the contract's window; success = team A wins
 
-  python3 sports/basketball3x3/lowlevel/evaluator.py make-cases   (repository root) rebuild lowlevel/cases/
+  python3 sports/basketball3x3/lowlevel/evaluator.py make-cases   (repository root) rebuild lowlevel/cases/ (low-10:
+                              from the reference's throw table, each request verified by the API test)
 """
 
 from __future__ import annotations
@@ -56,8 +58,9 @@ from skilleval.sandbox import InProcessSkill, SkillError, SkillProcess  # noqa: 
 PLUGIN = str(SPORT_DIR / "plugin.py")
 DECL = load(PLUGIN)
 COMPETITION_SEEDS = [1, 2]
-CASE_SEEDS = range(1001, 1007)  # the reference players' matches the API-test requests come from
+CASE_SEEDS = range(1001, 1007)  # (low-9) the reference players' matches the API-test requests came from
 TRAVEL_M = 0.5
+PLACE_S = 1.0  # the API test's robot stands this long on the walker after its placement before the call
 STEP_EVERY = int(round(COMPETITION_STEP_S / W.CONTROL_DT))  # the competition test's tick: core local.play's `every`
 FMT = DECL["formats"]["team"]
 
@@ -129,12 +132,12 @@ def api_case(case: dict, skill) -> dict:
     w = W.World(seed=int(case.get("seed", 1)), mode="solo")
     w.place("A1", float(s0.get("x", 2.9)), float(s0.get("y", 0.0)), float(s0.get("yaw", math.pi)))
     w.hand_ball("A1")
-    for _ in range(10):
+    for _ in range(int(round(PLACE_S / W.CONTROL_DT))):
         w.advance()
     layer, m = P.RobotLayer(), _Solo(w)
     st = _state(w, "A1")
     yaw0, xy0, t0 = st["pose"]["yaw"], np.array([st["pose"]["x"], st["pose"]["y"]]), w.t()
-    refused = _send(w, layer, m, "A1", skill.call("throw", r["speed"], r["elevation_deg"], r["azimuth_deg"], state=st))
+    refused = _send(w, layer, m, "A1", skill.call("throw", *THROW.args_of(r), state=st))
     has_step = skill.has("step")
     travelled = 0
     while w.last_throw is None and w.t() - t0 < RELEASE_MAX_S and not w.fallen["A1"] and w.holder == "A1":
@@ -173,9 +176,9 @@ def api_case(case: dict, skill) -> dict:
 
 
 def release_point_err(ball, pose: dict, request: dict) -> float:
-    """The ball's centre at the release against the contract's release point for the request, with the pelvis at
-    `pose` when throw() was called (m)."""
-    return round(math.dist(ball, release_point(pose, request["azimuth_deg"], request["elevation_deg"])), 4)
+    """The ball's centre at the release against the request's release point, with the pelvis at `pose` when throw()
+    was called (m)."""
+    return round(math.dist(ball, release_point(pose, request)), 4)
 
 
 class _Robot:
@@ -351,7 +354,7 @@ class _Recorder:
     def __init__(self, mod, seen):
         self.mod, self.seen = mod, seen
 
-    def throw(self, speed, elevation_deg, azimuth_deg, *, state, spec):
+    def throw(self, speed, elevation_deg, azimuth_deg, release_point, *, state, spec):
         p = state["pose"]
         self.seen.append(
             {
@@ -359,41 +362,55 @@ class _Recorder:
                     "speed": round(float(speed), 4),
                     "elevation_deg": round(float(elevation_deg), 4),
                     "azimuth_deg": round(float(azimuth_deg), 4),
+                    "release_point": [round(float(v), 4) for v in release_point],
                 },
                 "state": {"x": round(p["x"], 3), "y": round(p["y"], 3), "yaw": round(p["yaw"], 4)},
             }
         )
-        return self.mod.throw(speed, elevation_deg, azimuth_deg, state=state, spec=spec)
+        return self.mod.throw(speed, elevation_deg, azimuth_deg, release_point, state=state, spec=spec)
 
     def step(self, *, state, spec):
         return self.mod.step(state=state, spec=spec)
 
 
-def make_cases(share: float = 0.3) -> tuple[int, int]:
-    """Requests from our reference players' own matches (CASE_SEEDS): every throw they asked for, with the robot's spot
-    and heading. Kept if feasible under the real limits: our implementation delivers it within the tolerances."""
+def make_cases(share: float = 0.3, n: int = 76, seed: int = 1001) -> tuple[int, int]:
+    """Requests from our reference strategy's own shots (low-10): every one is a table throw of the reference
+    (builtin_players THROW_TABLE, thrown from the standing state: program 0) at a spot it serves, a seeded draw over
+    the table's reach (the robot at the throw's reach D from the ring at a seeded polar angle, facing so that the ring
+    is at the throw's bearing B), its request the throw's release state (builtin_players.request_of). Kept if feasible
+    under the real limits: our implementation delivers it within the tolerances (the API test)."""
     import builtin_players as bp
     from skilleval.sandbox import InProcessSkill
 
+    rng = np.random.default_rng(seed)
+    tb = [e for e in bp.throw_table(P.C.RIM_Z) if int(e.get("prog") or 0) == 0 and e["rate"] >= bp.ENTRY_MIN_RATE]
+    pick = [tb[int(i)] for i in rng.choice(len(tb), size=min(len(tb), int(n * 1.3)), replace=False)]
     rows = []
-    for seed in CASE_SEEDS:
-        seen = []
-        c = cfg(seed, first="A" if seed % 2 else "B")
-        players = {s: bp.Reference(skill_spec_for(c, s), s, seed, skill=_Recorder(platform(), seen)) for s in c.seats}
-        local.play(P.SPORT, c, players, plugin=PLUGIN)
-        for i, x in enumerate(seen):
-            if THROW.valid_request(x["request"]):
-                continue
-            case = {"id": f"s{seed}-t{i + 1}", "seed": seed, **x}
-            mm = api_case(case, InProcessSkill(platform(), context={"spec": skill_spec()}))
-            if THROW.judge(mm)["success"]:
-                case["reference"] = {k: mm[k] for k in ("speed_err_mps", "elevation_err_deg", "azimuth_err_deg")}
-                rows.append(case)
-        print(f"seed {seed}: {len(seen)} throws, {len(rows)} cases so far", flush=True)
+    for i, e in enumerate(pick):
+        a = float(rng.uniform(-1.2, 1.2))
+        x, y = e["D"] * math.cos(a), e["D"] * math.sin(a)
+        yaw = math.atan2(-y, -x) - math.radians(e["B"])
+        req = bp.request_of(e, 0.0)
+        case = {"id": f"t{seed}-{i + 1}", "seed": seed,
+                "request": dict(zip(THROW.args, [req[0], req[1], req[2], list(req[3])])),
+                "state": {"x": round(x, 3), "y": round(y, 3), "yaw": round(wrap(yaw), 4)}}
+        if THROW.valid_request(case["request"]):
+            continue
+        mm = api_case(case, InProcessSkill(platform(), context={"spec": skill_spec()}))
+        if THROW.judge(mm)["success"]:
+            case["reference"] = {k: mm[k] for k in ("speed_err_mps", "elevation_err_deg", "azimuth_err_deg")}
+            rows.append(case)
+        if len(rows) >= n:
+            break
+    print(f"{len(rows)} cases from {i + 1} table throws", flush=True)
     public, hidden = C.split(rows, share)
     C.write(HERE / "cases" / "hidden.jsonl", hidden)
     C.write(HERE / "cases" / "public.jsonl", [C.practice_view(r) for r in public])
     return len(hidden), len(public)
+
+
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
 
 
 if __name__ == "__main__":

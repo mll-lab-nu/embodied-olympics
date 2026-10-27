@@ -1,17 +1,22 @@
 """The skill API of basketball3x3 (framework/skilleval/contract.py): one skill, throw, the core motor skill of basketball for a
 humanoid robot (a shot and a pass are both throws; where to throw is the player's decision, how to throw is the skill).
-The low level's players implement it (/app/output/skill/throw.py) from the toolkit; it is evaluated after the match
-(API test on hidden requests, competition test: our fixed reference strategy with the player's throw).
+The low level's players may implement it (/app/output/skill/throw.py) from the toolkit; it is an optional diagnostic,
+evaluated after the match (API test on hidden requests, competition test: our fixed reference strategy with the
+player's throw), never scored.
 
-    throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> a low-level command or None
-    step(*, state, spec) -> a low-level command or None        (optional: after throw(), until 0.5 s after the
-                                                                 release, or 2.5 s without one; every 20 ms in the API
-                                                                 test, every 0.1 s in the competition test)
+    throw(speed, elevation_deg, azimuth_deg, release_point, *, state, spec) -> a low-level command or None
+    step(*, state, spec) -> a low-level command or None        (optional: after throw(), until STEP_AFTER_S after
+                                                                 the release, or RELEASE_MAX_S without one; every
+                                                                 20 ms in the API test, every 0.1 s in the competition
+                                                                 test)
 
-Called when the robot holds the ball (its state: has_ball, ball_hand) and stands; the skill turns, winds up, swings,
-and opens the hand: the ball's velocity at the release is what is measured (speed, elevation above the horizontal,
-azimuth relative to the robot's heading when throw() was called, counter-clockwise), and where the ball is then: within
-RELEASE_TOL_M of RELEASE_POINT, the point our reference strategy aims every request from (builtin_players.RELEASE).
+Called when the robot holds the ball and stands; the skill winds up, throws and opens the hand: the ball's velocity at
+the release is what is measured (speed, elevation above the horizontal, azimuth relative to the pelvis' heading when
+throw() was called, counter-clockwise) and where the ball is then: within RELEASE_TOL_M of the requested release
+point (release_point: ahead, left of the pelvis where it was at the call, in the frame of its heading then, and the
+height above the floor). Low-10: the request carries its release point (the reference's whole-body throws release
+from 0.17-0.43 m ahead, 0.10-0.23 m to the right and 0.78-1.29 m high depending on the throw, not from one point any
+more); our reference strategy asks for the release state of one of its table throws (builtin_players THROW_TABLE).
 The calls' cadence differs between the tests (API_STEP_S, COMPETITION_STEP_S): a skill times itself from state["t"],
 the world's clock, never by counting calls.
 """
@@ -23,62 +28,66 @@ import math
 from skilleval.contract import SkillContract, Tolerance
 
 RELEASE_MAX_S = 2.5  # the release within this of the call
-AFTER_S = 1.0  # the robot must stay up this long after the release
-STEP_AFTER_S = 0.5  # step() is called until this long after the release
+AFTER_S = 1.5  # the robot must stay up this long after the release (low-10: 1.0; the whole-body throw's recovery)
+STEP_AFTER_S = 1.0  # step() is called until this long after the release (low-10: 0.5; the legs back to the walker)
 API_STEP_S = 0.02  # the API test calls step() at every world step
 COMPETITION_STEP_S = 0.1  # the competition test at every team-program tick (core local.play's 5 world steps)
-# the release point: from the pelvis at the throw() call, in the frame of the requested heading (the pelvis' yaw at the
-# call + azimuth_deg; x ahead, y left), and the height above the floor by the requested elevation; our reference
-# strategy aims from it (builtin_players.RELEASE, the same numbers: tests), our throw releases within 0.05 m of it
-RELEASE_POINT = dict(ahead=0.16, left=-0.235, h0=0.64, h_per_deg=0.0032)
 RELEASE_TOL_M = 0.05
 
 
-def release_point(pose: dict, azimuth_deg: float, elevation_deg: float) -> tuple[float, float, float]:
-    """The release point in the court's frame for a call with the pelvis at pose {x, y, yaw}: builtin_players.
-    shot_request's convention (the heading = yaw + azimuth; ahead along it, left across it)."""
-    h = float(pose["yaw"]) + math.radians(float(azimuth_deg))
-    c, s, R = math.cos(h), math.sin(h), RELEASE_POINT
-    return (
-        float(pose["x"]) + c * R["ahead"] - s * R["left"],
-        float(pose["y"]) + s * R["ahead"] + c * R["left"],
-        R["h0"] + R["h_per_deg"] * float(elevation_deg),
-    )
+def release_point(pose: dict, request: dict) -> tuple[float, float, float]:
+    """The requested release point in the court's frame for a call with the pelvis at pose {x, y, yaw}: ahead along
+    the pelvis' heading at the call, left across it, the height above the floor."""
+    h = float(pose["yaw"])
+    a, lft, z = (float(v) for v in request["release_point"])
+    c, s = math.cos(h), math.sin(h)
+    return float(pose["x"]) + c * a - s * lft, float(pose["y"]) + s * a + c * lft, z
 
 
 THROW = SkillContract(
     name="throw",
-    call="throw(speed, elevation_deg, azimuth_deg)",
+    call="throw(speed, elevation_deg, azimuth_deg, release_point)",
     args={
         "speed": {
             "type": "number",
             "min": 2.0,
-            "max": 7.0,
+            "max": 12.0,
             "unit": "m/s",
             "doc": "the ball's speed when it leaves the hand",
         },
         "elevation_deg": {
             "type": "number",
-            "min": 15.0,
-            "max": 60.0,
+            "min": 10.0,
+            "max": 89.0,
             "unit": "deg",
             "doc": "the ball's velocity above the horizontal at the release",
         },
         "azimuth_deg": {
             "type": "number",
-            "min": -30.0,
-            "max": 30.0,
+            "min": -180.0,
+            "max": 180.0,
             "unit": "deg",
             "doc": "the ball's horizontal direction relative to the robot's heading (its pelvis' +x) "
             "when throw() is called, counter-clockwise",
+        },
+        "release_point": {
+            "type": "vector",
+            "len": 3,
+            "min": -0.6,
+            "max": 1.6,
+            "box": [[-0.3, 0.8], [-0.6, 0.6], [0.3, 1.6]],
+            "unit": "m",
+            "doc": "where the ball's centre is when it leaves the hand: [ahead, left] of the pelvis where it was at "
+            "the call, in the frame of its heading then, and the height above the floor",
         },
     },
     returns="one low-level command (walk, plan, release, grip: the game's act body) or None; then step() returns the "
     "next command or None, until 0.5 s after the hand opens (optional function), called every 20 ms in the API test "
     "and every 0.1 s in the competition test: time the throw from state['t'] (notes: timing), never by counting calls",
     measured="the ball's velocity at the 1 ms physics step its hand opens, and the ball's centre then: its distance "
-    "from the release point (notes: release_point) (the robot alone on the court, standing at a reference match's "
-    "shooting spot with the ball in its closed right hand, placed 0.2 s before the call); throw() then step() every "
+    "from the requested release point (notes: release_point) (the robot alone on the court, standing at a reference "
+    "match's shooting spot with the ball in its closed right hand in the carry pose, placed 1 s before the call, "
+    "standing on the walker); throw() then step() every "
     f"20 ms; the release within {RELEASE_MAX_S} s of the call; the robot watched {AFTER_S} s after it",
     tolerances=(
         Tolerance(
@@ -99,10 +108,10 @@ THROW = SkillContract(
     ),
     must_be_zero=("refused", "fell", "slipped", "no_release", "travelled"),
     metrics=("release_s", "release_height_m"),
-    feasible="every hidden request was taken from our reference players' matches and kept only if our implementation "
-    "(lowlevel/reference/throw.py, from the toolkit alone) delivered it within the tolerances in the "
-    "simulator (skilleval cases); the G1's real limits (bodies/unitree_g1: joint speeds, Unitree's motor "
-    "curves, the URDF effort) bound every command",
+    feasible="every hidden request is a shot of our reference strategy (one of its table throws' release states, at "
+    "a spot the throw serves) and was kept only if our implementation (lowlevel/reference/throw.py) delivered it "
+    "within the tolerances in the simulator (skilleval cases); the G1's real limits (bodies/unitree_g1: joint speeds, "
+    "Unitree's motor curves, the URDF effort) bound every command",
     replaces="a new throw() call replaces a throw under way (the deliverable keeps its own state between calls)",
     notes={
         "hand": "the ball leaves the hand when the hand opens: hand.open_latency_s (0.05 s) after its open event (a "
@@ -110,18 +119,18 @@ THROW = SkillContract(
         "with the seeded jitter of D18); a ball pulled out by more than the hand's grip force slips (counted)",
         "travelled": "the pelvis more than 0.5 m from where it was at the call before the release (a throw is "
         "made standing)",
-        "release_point": f"the ball's centre when it leaves the hand: {RELEASE_POINT['ahead']} m ahead of the pelvis "
-        f"and {-RELEASE_POINT['left']} m to its right in the frame of the requested heading (the pelvis' yaw when "
-        f"throw() is called + azimuth_deg), from where the pelvis was at the call, and {RELEASE_POINT['h0']} + "
-        f"{RELEASE_POINT['h_per_deg']} x elevation_deg m above the floor (0.80 m at 50 degrees, 0.83 m at 60); our "
-        "reference strategy aims every request of the competition test from this point (the ballistics with drag "
-        "from it to the ring), so a release 0.2 m away from it moves the ball's path by about as much, more than the "
-        "ring's inner radius (0.169 m); our throw leaves it within 0.05 m",
+        "release_point": "the ball's centre when it leaves the hand, as requested: release_point [ahead, left] of "
+        "the pelvis where it was at the throw() call (in the frame of its heading then) and its height above the "
+        "floor; our reference strategy asks for the release state (velocity and point) of one of its own table "
+        "throws (low-10: 0.17-0.43 m ahead, 0.10-0.23 m to the right, 0.78-1.29 m high, by throw), chosen so that "
+        "the ball comes down through the ring, so a release 0.2 m away moves the ball's path by about as much, more "
+        "than the ring's inner radius (0.169 m); our throw leaves it within 0.05 m",
         "competition": "the competition test: our reference strategy (camera-only) on all six robots of a 3 v 3 "
         "match, team A's throws by your implementation, each of its three robots with its own process of it "
-        "(module-level memory per robot and match); throw() when the robot holds the ball standing "
-        "and facing the ring, at a check ball as early as 0.1-0.2 s after the referee placed the robot, while it is "
-        f"still settling (the API test calls 0.2 s after the placement); then step() every {COMPETITION_STEP_S} s "
+        "(module-level memory per robot and match); throw() when the robot holds the ball in its right hand in the "
+        "carry pose, standing still on the walker (at least 0.8 s, and 1 s after a placement) with the ring at the "
+        "requested throw's bearing; then step() every "
+        f"{COMPETITION_STEP_S} s "
         "(each team-program tick, 5 world steps), not every world step as in the API test, until "
         f"{STEP_AFTER_S} s after the ball leaves the hand, or {RELEASE_MAX_S} s without that, each command through "
         "the low level's checks",
