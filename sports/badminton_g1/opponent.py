@@ -27,7 +27,7 @@ Brain(style): what a side does from what it sees (its own frame):
            kept, up to `plans` of them
   recover  RECOVER steps after its own hit: walk back to its base
 STYLES: the reference ("ref", the official opponent) and the single-tactic players the qualification plays it against
-(diag/qualify.py: the same machinery, one fixed tactic each).
+(screen/qualify.py: the same machinery, one fixed tactic each).
 """
 from __future__ import annotations
 
@@ -62,19 +62,21 @@ FOVY = 58.0
 TILE = PC.TILE
 F_PIX = 0.5 * TILE[1] / math.tan(math.radians(FOVY) / 2)
 WALK_V = (0.38, 0.7, 0.5)           # m/s sideways, m/s forward / back, s to get going: the walk the aims are timed by
+BASE = (-0.25, -0.45)               # (m left of the centre line, share of the half length): where a side waits in a
+                                    # rally (a right-handed robot a step left of the middle: its forehand covers more)
 STYLES = {
     # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
-    "ref": dict(aims="margin", serve_high=0.5, plans=3, base=(0.0, -0.45)),
+    "ref": dict(aims="margin", serve_high=0.5, plans=3, base=BASE),
     # single tactics (qualification baselines)
-    "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=(0.0, -0.45)),
+    "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=BASE),
     "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
-                  base=(0.0, -0.45)),
+                  base=BASE),
     "deep": dict(aims=((-0.75, 0.85), (0.75, 0.85), (0.0, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
-                 base=(0.0, -0.45)),
+                 base=BASE),
     "corner": dict(aims=((0.75, 0.85), (0.75, 0.65), (0.4, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
-                   base=(0.0, -0.45)),
-    "sshort": dict(aims="margin", serve_high=0.0, plans=3, base=(0.0, -0.45)),
-    "shigh": dict(aims="margin", serve_high=1.0, plans=3, base=(0.0, -0.45)),
+                   base=BASE),
+    "sshort": dict(aims="margin", serve_high=0.0, plans=3, base=BASE),
+    "shigh": dict(aims="margin", serve_high=1.0, plans=3, base=BASE),
 }
 LEVELS = {1: "ref"}                 # format match's level -> style (one official opponent: the reference, 10-27)
 MARGIN_AIMS = tuple((x, y) for y in (0.85, 0.6, 0.35) for x in (-0.75, 0.0, 0.75))
@@ -274,7 +276,8 @@ def plan_serve(w, body, brain, right, rng_seed):
     rng = np.random.default_rng(rng_seed)
     base = w.ground_xy(0)
     scale = round(brain.court.scale, 3)
-    rep = [r for r in repertoire() if bool(r["right"]) == bool(right) and round(r.get("scale", 0.4), 3) == scale]
+    rep = [r for r in repertoire() if bool(r["right"]) == bool(right) and round(r.get("scale", 0.4), 3) == scale
+           and r.get("spots", "central") == brain.court.spots]
     high = brain.serve_high(rng)
     if rep:
         pick = [r for r in rep if r["high"] == high] or rep
@@ -391,6 +394,7 @@ class Opponent:
         self.seen: set = set()
         self.looks: dict = {}                           # shot key -> [decision steps]
         self.planned: dict = {}                         # shot key -> the latest plan's contact step
+        self.retry: dict = {}                           # shot key -> the step a first look that saw too little retries
         self.obs: list = []                             # (k, origin, direction) since the shot
         self.shot_k = None
         self.view = None                                # the newest delivered camera snapshot
@@ -418,7 +422,9 @@ class Opponent:
             looks = self.looks.setdefault(key, [])
             frames = len({o[0] for o in self.obs})
             due = False
-            if len(looks) < LOOKS and (frames >= MIN_FRAMES or self.sense_mode == "truth"):
+            if len(looks) < LOOKS and (frames >= MIN_FRAMES or self.sense_mode == "truth") and \
+                    k >= self.retry.get(key, 0) and not any(jj.get("key") == list(key) and jj["result"] is None
+                                                            and not jj.get("relook") for jj in self.jobs):
                 if not looks:
                     due = True
                 elif len(looks) == 1 and k >= looks[-1] + RELOOK:
@@ -438,8 +444,7 @@ class Opponent:
             bx, by = self.brain.lv["base"]
             self.jobs.append({"id": self._id(), "k": k, "k_eff": k + self.lead, "kind": "move", "fut": None,
                               "info_steps": {"state": k},
-                              "result": {"kind": "move", "cmd": ACT.move_command((bx * self.court.X,
-                                                                                   by * self.court.Y))}})
+                              "result": {"kind": "move", "cmd": ACT.move_command((bx, by * self.court.Y))}})
 
     def unit_over(self):
         """The point is over: the queued decisions never take effect (as a seat's acts)."""
@@ -502,6 +507,11 @@ class Opponent:
                              "ok": bool(r.get("stroke") or r.get("cmd")), "plan_s": r.get("plan_s"),
                              "info": _short(r.get("info"))})
             if r["kind"] == "return" and not r.get("stroke"):
+                if (r.get("info") or {}).get("why") == "no fit" and j.get("key"):
+                    looks = self.looks.get(tuple(j["key"]))   # not a look: it saw too little; again at the next frame
+                    if looks and looks[-1] == j["k"]:
+                        looks.pop()
+                        self.retry[tuple(j["key"])] = int(j["k"]) + 4
                 continue                                # nothing to do: the last plan stays in force
             cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
                    "decided_step": int(j["k"]), "info_steps": dict(j["info_steps"])}

@@ -3,7 +3,7 @@ commands held until decided + D + L (as core/acts.ActionQueue does for a platfor
 (or the truth, SENSE=truth, a diagnostic upper bound). The reference opponent's qualification plays it against the
 single-tactic styles (opponent.STYLES) and against itself.
 
-    python diag/qualify.py STYLE_A STYLE_B SEED FIRST OUT.json [SCALE] [SENSE_A] [SENSE_B]
+    python screen/qualify.py STYLE_A STYLE_B SEED FIRST OUT.json [SCALE] [SENSE_A] [SENSE_B]
 FIRST: the side that serves first (0: A). Writes the score, the points (with how each ended) and the shots.
 """
 import json

@@ -209,6 +209,11 @@ reference = "reference"                # true state over /truth is never availab
 reference_class = "builtin_players:Reference"
 check = []                             # the generic tests play the reference only (two G1s are minutes per match)
 
+[reference]                            # tools/check stage 5 (docs/screening/README.md): screen/reference.py, the platform's
+match = "screen.reference:match"       # reference player (opponent.py style ref; truth or the camera model) against the
+seeds = 6                              # official opponent, in process (screen/qualify.py); the qualification batch: README.md
+camera_seeds = 6
+
 [fairness]
 policy = "reference"
 matches_per_order = 20
@@ -220,6 +225,10 @@ seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
 levels = [1]
 slowdowns = { program = [20] }
 first_any = true
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "3924b33cba12e4f8537fa88d68ad2f35a59f35763ed00bbdcb83e80491befcdd"
+counts = { "duel" = 20, "match/L1" = 20 }
 
 [golden]
 episodes = "golden"
@@ -258,7 +267,7 @@ player = "partner:Partner"
 level = "high"                         # it acts at the skill layer (act / move / toss)
 every = 4                              # an act call every 4 control steps (40 ms)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "measured in process (diag/qualify.py npc rows): see README.md, the practice partner"
+strength = "measured in process (diag/npcplay.py: core.local.play with rendering): see README.md, the practice partner"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])

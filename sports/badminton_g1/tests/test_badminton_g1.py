@@ -246,3 +246,82 @@ def test_joint_layer_through_the_host_hooks():
     job = lo.snapshot("A", cmd, m, 1)
     low, info = lo.lower("A", cmd, lo.prepare(job), m)
     assert "rejected" not in m.apply("A", low)
+
+
+def run_match(m, n, pred=None):
+    """Step a match n steps (the platform's commands applied as they come; points resumed); stop early on pred."""
+    out = []
+    for _ in range(n):
+        for side, c in m.platform_commands(m.k, True):
+            out.append((m.k, c))
+            m.apply(side, c)
+        m.step()
+        if m.phase().state == UNIT_OVER:
+            m.resume()
+        if pred is not None and pred(out):
+            break
+    return out
+
+
+def test_opponent_parity_timing_and_channels():
+    """The reference opponent at platform parity (core 0.4.7): each of its commands names its decision step and the
+    channels' steps it used; it plans for an effect at least the seat's D + L later; its camera view is at least the
+    camera latency old; it has no truth channel."""
+    from core import parity
+    import opponent as OPP
+    c = parity.with_timing(cfg("match"), DECL, None, "realtime")
+    m = SPORT.build(c)
+    lead = parity.seat_timing(c, DECL).lead()
+    cam = parity.seat_timing(c, DECL).camera
+    got = run_match(m, 1400, lambda out: any(cc.get("kind") == "return" for _, cc in out))
+    assert got, "the opponent decided nothing"
+    for k, cmd in got:
+        assert isinstance(cmd.get("decided_step"), int) and isinstance(cmd.get("info_steps"), dict), cmd.keys()
+        assert cmd["k_eff"] - cmd["decided_step"] >= lead
+        if "camera" in cmd["info_steps"]:
+            assert cmd["decided_step"] - cmd["info_steps"]["camera"] >= (cam or 0)
+        assert "truth" not in cmd["info_steps"]
+    assert m.opp.sense_mode == "camera" and isinstance(m.opp.brain, OPP.Brain)
+    rep = m.platform_report()
+    assert rep["opponent"]["seat_timing"]["camera_latency_steps"] == cam
+
+
+def test_opponent_camera_model():
+    """The opponent's camera model: a cork in view gives the seat's rays (fit back to the true flight within 10 cm and 0.4 m/s from 2-3 m
+    by perceive.Tracker); one behind the robot or outside the field of view gives none."""
+    import opponent as OPP
+    import scene as SC
+    m = SPORT.build(cfg("match"))
+    w = m.g.worlds[1]
+    cams = SC.camera_poses(w.data.qpos, m.court)
+    eyes = OPP.Eyes(1, 1)
+    me = w.ground_xy(0)
+    assert eyes.rays({"k": 0, "cams": cams, "p": [me[0], me[1] - 1.0, 1.0], "other": [0, 0]}) == []   # behind it
+    p0, v0 = np.array([0.3, 1.5, 1.6]), np.array([0.0, -5.0, 3.0])      # a shot coming over the net to it
+    obs = []
+    for k in range(0, 40, 2):
+        p, _ = CT_FLY(p0, v0, k * 0.01)
+        obs += [(k, o.tolist(), d.tolist()) for o, d in eyes.rays({"k": k, "cams": cams, "p": p.tolist(), "other": [0, 0]})]
+    assert len({o[0] for o in obs}) >= 10
+    est = OPP.fit(obs, 40)
+    p40, v40 = CT_FLY(p0, v0, 0.40)
+    assert est is not None and np.linalg.norm(est[0] - p40) < 0.10 and np.linalg.norm(est[1] - v40) < 0.4   # depth from 2-3 m
+
+
+def CT_FLY(p, v, t):
+    import perceive as PC
+    return PC.rollout(np.asarray(p, float), np.asarray(v, float), t)
+
+
+def test_practice_partner_world():
+    """Practice opponent npc: the duel's world with your seat and the partner's robot, no official opponent, the
+    practice seed offset; the official opponent and L1 are never practice opponents."""
+    c = SPORT.practice_config(cfg("match"), "A", "npc", 3, None)
+    assert c.seats == ("A", "B") and c.level is None and c.seed == 1_000_003
+    assert SPORT.practice_seats(c, "A") == ("A",)
+    m = SPORT.build(c)
+    assert m.opp is None and m.duel
+    n = SPORT.practice_config(cfg("match"), "A", "none", 3, None)
+    assert n.seats == ("A",) and n.level is None
+    assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
+    assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))

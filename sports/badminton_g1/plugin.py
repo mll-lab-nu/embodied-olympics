@@ -628,17 +628,31 @@ class BadmintonG1Sport:
         import builtin_players as bp
         return {"reference": bp.Reference, "idle": bp.Idle}
 
-    # the practice world (core/practice.py): opponents none (the shuttle machine) and self (format duel)
+    # the practice world (core/practice.py): opponents none (the shuttle machine), npc (the practice partner, its own
+    # container: sport.toml [devworld.npc]) and self (format duel); the world seed 1 000 000 + the practice seed
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
-        if opponent == "none":
-            return dataclasses.replace(cfg, level=None, seats=(seat,), first=None,
+        from core.practice import SEED_BASE
+        if type(seed) is not int or seed < 0:
+            raise Refused("seed must be a non-negative integer")
+        base = dict(seed=SEED_BASE + int(seed), level=None)
+        if opponent in (None, "none"):
+            return dataclasses.replace(cfg, seats=(seat,), first=None, **base,
                                        params=dict(cfg.params or {}, practice={"opponent": "none"}))
+        if opponent == "npc":                   # the duel's world: you on your seat, the partner on the other robot
+            seats = ("A", "B")
+            mine = seat if seat in seats else "A"
+            return dataclasses.replace(cfg, seats=seats, first=mine, **base,
+                                       params=dict(cfg.params or {}, practice={"opponent": "npc", "seat": mine}))
         if opponent == "self" and len(cfg.seats) > 1:
-            return cfg
-        raise Refused(f"practice opponents here: none (the shuttle machine){' and self' if len(cfg.seats) > 1 else ''}")
+            return dataclasses.replace(cfg, **{k: v for k, v in base.items() if k != "level"})
+        raise Refused("practice opponents here: none (the shuttle machine), npc (the practice partner)"
+                      f"{' and self' if len(cfg.seats) > 1 else ''}")
 
     def practice_seats(self, cfg_p, seat):
+        pr = (cfg_p.params or {}).get("practice") or {}
+        if pr.get("opponent") == "npc":
+            return (pr.get("seat") or seat,)
         return tuple(cfg_p.seats)
 
     def practice_truth(self, m, seat):

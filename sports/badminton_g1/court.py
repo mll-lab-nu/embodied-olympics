@@ -13,6 +13,7 @@ no spin, no wind, no bounce (the rally ends when it reaches the floor).
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
@@ -25,13 +26,20 @@ PHYS_DT = 0.001                                # s: the shuttle's integration st
 # ---------------------------------------------------------------------------------------------- the court
 SCALE = 0.4                                    # the court's lengths x SCALE of the BWF court (D8; the feasibility gate)
 NET_TOP = 1.524                                # BWF Law 1.10 (kept: a human-sized robot)
+SPOTS = os.environ.get("BMG1_SPOTS", "forehand")   # where the referee places the robots before a serve (D4): "forehand"
+                                               # = FOREHAND_SHIFT left of the service court's middle (a right-handed robot
+                                               # meets most of its court with its forehand), "central" = 0.3 x scale m
+                                               # from the centre line (the 10-21 build)
+FOREHAND_SHIFT = 0.25                          # m: the pelvis this far left of its service court's middle (the
+                                               # platform's stances meet contacts 0.3 m left to 0.75 m right of it)
 
 
 class Court:
     """The court's lines at a scale of the BWF court (a robot's own frame: its half y < 0)."""
 
-    def __init__(self, scale: float = SCALE, net_top: float = None):
+    def __init__(self, scale: float = SCALE, net_top: float = None, spots: str = None):
         self.scale = s = float(scale)
+        self.spots = SPOTS if spots is None else spots
         self.X = 2.59 * s                       # singles side lines |x| (BWF singles court 5.18 m wide)
         self.Y = 6.70 * s                       # back lines |y| (13.40 m long); also the singles long service line
         self.POST_X = 3.05 * s                  # the posts on the doubles side lines (6.10 m apart)
@@ -51,10 +59,13 @@ class Court:
 
     def spot(self, right: bool) -> np.ndarray:
         """A robot's pelvis before a serve (own frame): in its right service court when the server's score is even."""
+        if self.spots == "forehand":
+            mid = 0.5 * self.X if right else -0.5 * self.X
+            return np.array([mid - FOREHAND_SHIFT, self.SPOT[1]])
         return np.array([self.SPOT[0] if right else -self.SPOT[0], self.SPOT[1]])
 
     def describe(self) -> dict:
-        return {"scale_of_bwf": self.scale, "singles_half_width_m": round(self.X, 4), "half_length_m": round(self.Y, 4),
+        return {"scale_of_bwf": self.scale, "spots": self.spots, "singles_half_width_m": round(self.X, 4), "half_length_m": round(self.Y, 4),
                 "posts_x_m": round(self.POST_X, 4), "short_service_line_m": round(self.SHORT, 4),
                 "net_top_m": self.NET_TOP, "serve_spot_right_court_xy": [round(float(x), 4) for x in self.spot(True)],
                 "serve_spot_left_court_xy": [round(float(x), 4) for x in self.spot(False)]}

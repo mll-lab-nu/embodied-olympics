@@ -46,7 +46,9 @@ MAXTRIES = int(os.environ.get("MAXTRIES", "40"))
 REACT = int(os.environ.get("REACT", "0"))               # control steps from the serve's hit to the decision
 SCATTER = os.environ.get("SCATTER", "1") == "1"         # the act's execution scatter (as in a match)
 FAMILIES = {"low": (25, 30, 35, 20, 40), "mid": (45, 40, 50, 55), "high": (60, 55, 65, 70)}
-HOME = (0.0, -0.5)                                       # (x, y) shares of (half width, half length): a rally's base
+HOME = (float(os.environ.get("HOME_X", "-0.25")), -0.5)  # a rally's base: x in m (a step left of the middle: the
+                                                         # right-handed robot's forehand covers more), y a share of
+                                                         # the half length (the 10-27 first run: x = 0)
 NEUTRAL_THETAS = (45, 55, 40, 60, 35, 65)                # a clear / lift: launched high
 NEUTRAL_AIMS = ((-0.7, 0.85), (0.7, 0.85), (0.0, 0.85), (-0.7, 0.65), (0.7, 0.65), (0.0, 0.7))
 N_FEEDS = int(os.environ.get("N_FEEDS", "60"))
@@ -119,7 +121,7 @@ def serve_one(court, spec, body, pl):
         rec.update(p=p_r.tolist(), v=v_r.tolist(), land=[float(land[0]), float(land[1])], how=how, legal=bool(legal),
                    head=round(hs, 2), racket_speed=round(hit["racket_speed"], 2), out_speed=round(hit["speed"], 2),
                    theta=th, off=list(off), m_eff=round(hit["m_eff"], 3), z_hit=round(hit["pos"][2], 3),
-                   right=RIGHT, act={"t": T, "pos": [round(float(x - y), 4) for x, y in zip(pc, [*base, 0.0])],
+                   right=RIGHT, spots=court.spots, act={"t": T, "pos": [round(float(x - y), 4) for x, y in zip(pc, [*base, 0.0])],
                                      "normal": [round(float(x), 5) for x in n], "vel": [round(float(x), 4) for x in vh],
                                      "toss_rel": [0.0, 0.0, round(float(ptoss[2] - pc[2]), 3)],
                                      "toss_after_s": round(T - t_fall, 3)},
@@ -136,7 +138,8 @@ def b9_one(court, spec, body, s):
     if not s.get("legal"):
         return rec
     start = court.spot(s.get("right", True)) if s.get("kind") != "neutral" else \
-        np.array([HOME[0] * court.X, HOME[1] * court.Y])
+        np.array([HOME[0], HOME[1] * court.Y])
+    rec["home"] = [round(float(x), 3) for x in start]
     w = settled(spec, start)
     sh0 = (np.array(s["p"]), np.array(s["v"]))
     if REACT:                                        # the receiver decides REACT steps after the serve's hit
@@ -189,7 +192,7 @@ def neutral_one(court, spec, body, i):
     f = feed(court, i)
     if f is None:
         return [{"plan": {"i": i}, "legal": False, "why": "no feed"}]
-    w = settled(spec, np.array([HOME[0] * court.X, HOME[1] * court.Y]))
+    w = settled(spec, np.array([0.0, HOME[1] * court.Y]))
     p0, v0 = f
     aims = [(x * court.X, y * court.Y) for x, y in NEUTRAL_AIMS]
     cands, info = SK.candidates(w, court, body, (p0, v0), aims=aims, maxtries=MAXTRIES)
