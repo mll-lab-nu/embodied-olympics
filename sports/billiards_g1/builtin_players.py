@@ -116,6 +116,9 @@ def robot_shot(dec: dict, cue, balls: dict) -> dict:
     """A decision the robot can play: its bridge, and the speed within that bridge's cap. A direction no bridge reaches
     is turned to the nearest one that is reachable (a worse shot, but a stroke); a degenerate aim (not a number: the
     planner's geometry at a coincidence) becomes the direction of the nearest ball, else up the table."""
+    if dec.get("plan") == "break" and ROBOT.get("break"):     # the break: its bridge at its cap
+        return dict(dec, speed=min(float(dec["speed"]), float(ROBOT["break"]["speed_cap_m_s"])),
+                    bridge=ROBOT["break"]["bridge"])
     phi = float(dec["aim_deg"])
     if not math.isfinite(phi):
         near = min(balls.values(), key=lambda q: math.dist(q, cue), default=None) if cue is not None else None
@@ -270,7 +273,7 @@ def targets_for(table: dict, group: str) -> list:
     return [b for b, k in kind.items() if k in ("solid", "stripe")]
 
 
-BREAK_SPOT = (W / 2, 0.25)        # billiards_g1: the break from the head rail with the hand bridge (the fastest stroke)
+BREAK_SPOT = (W / 2, 0.30)        # billiards_g1: the break with its bridge at its cap (/spec robot.bridges.break)
 
 
 def decide(table: dict, state: dict) -> dict:

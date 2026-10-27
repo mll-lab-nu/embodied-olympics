@@ -67,15 +67,17 @@ Levenberg-Marquardt (~10 ms); plan_reach tries one template per bridge length, s
 feasible() on the empty table on a 5 cm x 5 deg grid (build_reach_table -> reach_table.npz) with a box rule for the
 balls.
 
-Round A (stance a, 10-26: a player's stance): the closed bridge on the cloth ("cloth": the hand's V block on a
-taller base) is played as a player stands (PLAYER): the left foot ahead of the right (stage.CARRY_LEGS), the trunk
-leaning at most TILT_MAX, the knees bent, the head over the cue line, the grip point hanging plumb below the elbow with
-the elbow's axis across the cue's vertical plane (fit_address's player tasks), and a pendulum stroke: the right elbow
-alone swings, the loose grip lets the cue slide through the closed bridge (_pendulum: the grip point's path through the
-groove sets the dome's), the feed-forward's change along the swing from a point-mass cue at the grip (kin_point), the
-look-and-correct once and no corrections in the stroke. The robot's head stays ~0.2-0.3 m over the cue (the G1's
-head, the grip under the elbow and the bridge on the line do not all fit lower). The way from CARRY is the hand's (a
-joint blend to the pre-address, the descent).
+Round A (stance a, 10-26: a player's stance): the closed bridges, on the cloth ("cloth": the hand's V block on a
+taller base) and on the rail top ("hand": the cue ball nearer the cushion, a shorter backswing allowed, SWING_MIN),
+are played as a player stands (PLAYER): the left foot ahead of the right (stage.CARRY_LEGS; the rest keeps the
+walking stance and round Y's stroke: on these feet it lands too few, stage.py), the trunk leaning at most TILT_MAX,
+the knees bent, the head over the cue line, the grip point hanging plumb below the elbow with the elbow's axis across
+the cue's vertical plane (fit_address's player tasks), and a
+pendulum stroke: the right elbow alone swings, the loose grip lets the cue slide through the closed bridge (_pendulum:
+the grip point's path through the groove sets the dome's), the feed-forward's change along the swing from a point-mass
+cue at the grip (kin_point), the look-and-correct once and no corrections in the stroke. The robot's head stays
+~0.2-0.3 m over the cue (the G1's head, the grip under the elbow and the bridge on the line do not all fit lower). The
+way from CARRY is the hand's (a joint blend to the pre-address, the descent).
 
 Deterministic: no randomness; the same shot gives the same rows.
 """
@@ -128,7 +130,7 @@ TEMPLATES = {
                                      "left_elbow_joint": 0.3}},
 }
 BRIDGES = ST.BRIDGES                              # (round 1's fixed TEMPLATES: the hand and the rest only)
-PLAYER = ("cloth",)                               # the bridges played from a player's stance with a pendulum stroke
+PLAYER = ("cloth", "hand")                        # the bridges played from a player's stance with a pendulum stroke
 WAIST_RANGE = {12: (-1.2, 1.2), 13: (-0.05, 0.05), 14: (-0.05, 0.52)}   # yaw, roll (kept level), pitch
 # the plan's gains: legs, waist and the left arm stiff (they hold still); the right arm stiff until the forward
 # stroke (the cue's 0.9-1.2 m lever turns a wrist's 0.01 rad into 1 cm), soft for it (a 10 ms zero-order-hold target at
@@ -698,6 +700,10 @@ KNEES = 0.25                                       # rad: a player's knees, bent
 PLAYER_W = {"line": 10.0, "head": 2.0, "grip": 3.0, "axis": 2.0, "elbow": 1.0}   # the player tasks' weights (the
                                                    # dome and the groove on the line first; the head, the grip under
                                                    # the elbow and the elbow's axis trade against each other)
+PLAYER_SCALE = {"hand": 0.5}                       # a bridge's player tasks' weights scaled: the hand's V on the rail
+                                                   # (at 1 the dome and the groove stay 5 mm off the line; at 0.5 they
+                                                   # and the feet 1-2 mm; the line's weight doubled instead left the
+                                                   # feet 5 mm off CARRY's, which the refit refuses)
 
 
 def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_nom: float = 0.003, iters: int = 150,
@@ -726,7 +732,7 @@ def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_n
              ("cue_dome", c - xi_a * u, Ru, (0,), wl), ("groove", c - xi_g * u, Ru, (0, 2), wl)]
     if bridge in PLAYER:
         n = np.array([-u[1], u[0], 0.0]) / math.hypot(u[0], u[1])
-        w = PLAYER_W
+        w = {k: v * PLAYER_SCALE.get(bridge, 1.0) for k, v in PLAYER_W.items()}
         knees = {JOINTS.index("left_knee_joint"): KNEES, JOINTS.index("right_knee_joint"): KNEES}
         tasks += [("head_line", (c, u, c[2] + HEAD_H), None, (), w["head"]), ("grip_plumb", None, None, (), w["grip"]),
                   ("elbow_axis", n, None, (), w["axis"]),
@@ -1057,7 +1063,7 @@ def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: f
 RAISE = {"cloth": 0.06}                            # m: the pre-address holds the cue and the bridge this far above
                                                    # (0.03 m; a closed bridge on the cloth: its base sits low, and the
                                                    # blends sweep it into the balls near its place)
-HOVER = {"cloth": 0.03}                            # m: and the cue this far above the groove (0: in it), so that it
+HOVER = {"cloth": 0.03, "hand": 0.03}              # m: and the cue this far above the groove (0: in it), so that it
                                                    # drops in from above (a blend's last sideways sweep pushed it
                                                    # over the closed bridge's wall, onto its base)
 
@@ -1255,7 +1261,9 @@ def _stroke_or_shorter(K, q_addr, c, u, xi, V_cmd):
 # ---------------------------------------------------------------- the pendulum stroke (a player's stance)
 SWING = (0.20, -0.09)                              # m behind the contact: the pendulum's backswing (at most; 6 cm short
                                                    # of the groove, the tip stays in the closed bridge) and its end
-SWING_MIN = (0.12, -0.05)                          # m: the shortest backswing and follow-through (the elbow's range)
+SWING_MIN = {"cloth": (0.12, -0.05), "hand": (0.06, -0.05)}   # m: the shortest backswing and follow-through (the
+                                                   # elbow's range; the hand on the rail: a ball near the cushion
+                                                   # leaves a short backswing, as a player's, and run_cap a slow stroke)
 
 
 def _grip_offset(K: Kin) -> np.ndarray:
@@ -1307,9 +1315,10 @@ def swing(K: Kin, q_addr, c, u, xi):
     Infeasible below SWING_MIN."""
     ths, xs = xi_map(K, q_addr, c, u)
     xi_b, xi_f = min(xi[2], xs[-1] - 0.003), max(xi[3], xs[0] + 0.003)
-    if xi_b < SWING_MIN[0] or xi_f > SWING_MIN[1]:
+    b_min, f_min = SWING_MIN[K.bridge]
+    if xi_b < b_min or xi_f > f_min:
         raise Infeasible(f"the elbow swings the dome {xs[0]:.3f}..{xs[-1]:.3f} m behind the contact: less than "
-                         f"{SWING_MIN[1]}..{SWING_MIN[0]}")
+                         f"{f_min}..{b_min}")
     return (ths, xs), xi_b, xi_f
 
 
@@ -1572,16 +1581,29 @@ V_MAX = {k: v["v_max"] for k, v in calibration().items() if v.get("v_max")}   # 
                                                                                # stroke that lands (measured)
 
 
-def template_cap(bridge: str, t: dict) -> float:
-    """The fastest stroke a template plays: its posture's V_MAX (its stroke path's bound without one), and run_cap of
-    its backswing."""
-    return min(V_MAX.get(posture(bridge, t), t["v_bound"]), run_cap(t["xi_b"]))
+BREAK_V = 1.75   # m/s: the break (is_break) with the closed bridge on the cloth, above its cap: 24 of 40 racks break
+                 # legally from (W/2, 0.30) (17/40 at its 1.5); the hardest stroke, the one whose aim matters least
+RACK_R = 0.18    # m: a full rack's balls all lie this close to their centroid (the triangle's corners: 0.165 m)
+
+
+def is_break(pos: dict) -> bool:
+    """The table is the break's: 15 object balls, all still racked (within RACK_R of their centroid)."""
+    obj = np.array([p for k, p in pos.items() if k != "cue"], float).reshape(-1, 2)
+    return len(obj) == 15 and bool((np.linalg.norm(obj - obj.mean(0), axis=1) < RACK_R).all())
+
+
+def template_cap(bridge: str, t: dict, brk: bool = False) -> float:
+    """The fastest stroke a template plays: its posture's V_MAX (its stroke path's bound without one; BREAK_V for the
+    cloth on the break), and run_cap of its backswing."""
+    vm = BREAK_V if brk and bridge == "cloth" else V_MAX.get(posture(bridge, t), t["v_bound"])
+    return min(vm, run_cap(t["xi_b"]))
 
 
 def max_speed(pos: dict, phi: float, bridge: str) -> float:
     """The fastest speed plan() takes for this shot (the best template_cap of the templates that reach it; 0 if
     none). At most speed_cap(bridge)'s posture caps; lower when the cue ball is near a cushion (a short backswing)."""
-    return max((template_cap(bridge, t) for t in candidates(pos, phi, bridge)), default=0.0)
+    brk = is_break(pos)
+    return max((template_cap(bridge, t, brk) for t in candidates(pos, phi, bridge)), default=0.0)
 
 
 def speed_cap(bridge: str) -> float:
@@ -1618,10 +1640,10 @@ def plan(pos: dict, phi: float, V: float, a: float, b: float, bridge: str) -> di
         raise Infeasible(f"no bridge {bridge!r}")
     if "cue" not in pos:
         raise Infeasible("no cue ball")
-    cands = candidates(pos, phi, bridge)
-    fast = [t for t in cands if V <= template_cap(bridge, t)]
+    cands, brk = candidates(pos, phi, bridge), is_break(pos)
+    fast = [t for t in cands if V <= template_cap(bridge, t, brk)]
     if cands and not fast:
-        cap = max(template_cap(bridge, t) for t in cands)
+        cap = max(template_cap(bridge, t, brk) for t in cands)
         raise Infeasible(f"speed {V:.2f} m/s above what this shot's {bridge} postures stroke ({cap:.2f} m/s)")
     return plan_reach(pos, phi, V, a, b, bridge, cands=fast)
 
@@ -1832,8 +1854,10 @@ REACH = {   # families: (extender m, grip m, support, groove distances in fittin
             + [(0.0, 1.42, "cloth", XIS, (1.05, a)) for a in (-30, 0, 30)],
     # (no cue extender: its long cue held in the air loads the 5 N m wrists with 3-5 N m; the cue sags 2-7 cm off the
     # line and the stroke does not land, step 0 round Y)
-    "hand": [(0.0, g, "rail", (0.3, 0.25, 0.2, 0.16, 0.13, 0.1, 0.08), ("rail", a)) for g in (0.6, 0.75)
-             for a in (0, 25, 50)],
+    # (a player's closed bridge on the rail top: the cue ball near the cushion, nearer than the cloth's; the shorter
+    # the groove's distance, the shorter the backswing: SWING_MIN)
+    "hand": [(0.0, g, "rail", (0.26, 0.3, 0.22, 0.18, 0.15, 0.12), ("rail", a)) for g in (0.75, 0.9)
+             for a in (-25, 0, 25, 50)],
     # (a player's closed bridge on the cloth: the cue ball 0.35-0.55 m from the cushion; nearer, the bridge is on the
     # cushion; further, the trunk leans past TILT_MAX; shots turned to the right (a < 0) put the robot's right side
     # over the table)
@@ -1847,11 +1871,11 @@ STANCE_LEAN = (0.25, 0.3)                          # (rad, weight): the address 
                                                    # over the cue line, puts the torso in the stroking arm's way
 REF_BALL = (3.0, 3.0)
 XI_A, XI_F = 0.04, -0.15
-FIT_ERROR = {"cloth": 0.004}                       # m: the address's dome and groove this near their places (else
+FIT_ERROR = {"cloth": 0.004, "hand": 0.004}         # m: the address's dome and groove this near their places (else
                                                    # 2 mm; a player's head, forearm and elbow trade against them, and
                                                    # the look puts them back)
-FIT_CLEAR_WORLD = {"cloth": 0.0025}                # m: the cue this clear of the rail it crosses (else 4 mm, 3 mm at a
-                                                   # refit; a 3 deg cue crosses the head rail low)
+FIT_CLEAR_WORLD = {"cloth": 0.0025, "hand": 0.0025}   # m: the cue this clear of the rail it crosses (else 4 mm, 3
+                                                   # mm at a refit; a 3 deg cue crosses the head rail low)
 SUPPORT_Z = {"cloth": ST.CLOTH_Z, "rail": ST.RAIL_TOP}
 ROBOT, CUE, BRIDGE, FEET, CARRY = range(5)        # cloud point kinds
 
@@ -1983,10 +2007,9 @@ def _template_at(bridge, grip_m, xi_g, support, seeds, ext_m, design, lean):
 
 SEED = {"rest": (0.0, 0.0, 0.256, 2.128, 0.59, 0.094, -0.481, 1.717, -0.114, 0.196,   # waist, both arms of a good
                  1.152, -0.501, 0.239, -0.597, 1.767, -0.395, -0.777),                # address (the IK's seed)
-        "hand": (-0.218, -0.03, 0.094, -0.582, -0.051, -0.275, 0.915, -0.231, -0.382, -0.491, 0.929, -0.549,
-                 -0.439, -0.428, 1.196, 0.555, -0.535),                                # (rail bridge)
         "cloth": (-1.008, -0.03, 0.395, -1.095, 1.281, 2.128, 2.074, 1.43, -0.554, -0.997, 0.206, -0.982, 0.836,
                   -0.032, 1.019, -1.093, -0.602)}                                      # (a player's, 0.35 m out)
+SEED["hand"] = SEED["cloth"]                       # (a player's: the same V block on the rail top, 4 cm higher)
 PLAYER_STANCE = (0.82, 0.21, 0.11)                 # (back, left, yaw) of that address's stance from the contact point
 
 
@@ -2031,25 +2054,30 @@ def _seeds(bridge, K, c, g, shot=None):
     return out
 
 
+def build_family(bridge: str, i: int, log=print) -> list:
+    """The templates of the family REACH[bridge][i] (a seed search at its first groove distance and on the rail,
+    continuation after)."""
+    ext, g, support, xis, design = REACH[bridge][i]
+    K = kin(bridge, g, ext)
+    out, last = [], None
+    for xg in xis:
+        th = elevation(xg, SUPPORT_Z[support], bridge=bridge)
+        c, _, _, _ = shot_frame(REF_BALL, 0.0, th)
+        seeds = _seeds(bridge, K, c, g, design_shot(xg, th, design))
+        cont = [] if last is None else [last["q"] + np.r_[c, np.zeros(K.m.nq - 3)]]
+        t = _template(bridge, g, xg, support, cont + (seeds if last is None or support == "rail" else seeds[:3]),
+                      ext, design)
+        log(f"  {bridge} ext {ext} grip {g} xi_g {xg} {support} design {design}: " +
+            (f"theta {t['theta']:.1f} v_bound {t['v_bound']:.2f}" if isinstance(t, dict) else str(t)))
+        if isinstance(t, dict):
+            out.append(t)
+            last = t
+    return out
+
+
 def build_reach(bridge: str, log=print) -> list:
-    """Fit every template of REACH[bridge] (a seed search at each family's first groove distance and on a support
-    change, continuation after) and store them in REACH_FILE (the cached reach model)."""
-    out = []
-    for ext, g, support, xis, design in REACH[bridge]:
-        K = kin(bridge, g, ext)
-        last = None
-        for xg in xis:
-            th = elevation(xg, SUPPORT_Z[support], bridge=bridge)
-            c, _, _, _ = shot_frame(REF_BALL, 0.0, th)
-            seeds = _seeds(bridge, K, c, g, design_shot(xg, th, design))
-            cont = [] if last is None else [last["q"] + np.r_[c, np.zeros(K.m.nq - 3)]]
-            t = _template(bridge, g, xg, support, cont + (seeds if last is None or support == "rail" else seeds[:3]),
-                          ext, design)
-            log(f"  {bridge} ext {ext} grip {g} xi_g {xg} {support} design {design}: " +
-                (f"theta {t['theta']:.1f} v_bound {t['v_bound']:.2f}" if isinstance(t, dict) else str(t)))
-            if isinstance(t, dict):
-                out.append(t)
-                last = t
+    """Fit every template of REACH[bridge] (build_family) and store them in REACH_FILE (the cached reach model)."""
+    out = [t for i in range(len(REACH[bridge])) for t in build_family(bridge, i, log)]
     save_reach(bridge, out)
     return out
 

@@ -4,7 +4,7 @@ billiards (`sports/billiards`, revision billiards-3) with the cue in the hands o
 released as an Engineer task: the player controls the robot's joints. The WPA 8-ball rules and deviations D1-D10, the
 formats (`eightball` against the scripted opponent of levels 1-4, `duel`), the 60-shot limit, the scores, the clocks
 and the fairness configuration are billiards'; the players see the table only through the robot's head camera.
-Revision `billiards_g1-5` (-5: a third bridge, cloth: the left hand's closed bridge on the cloth, played from a player's stance with a pendulum stroke; -4: the right hand holds the cue loosely, a pivot, once the cue lies in the bridge, so the bridge aims it; -3: the head camera). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
+Revision `billiards_g1-6` (-6: the hand bridge too in a player's stance, the rest keeps the walking stance; the break at 1.75 m/s with the cloth bridge; -5: a third bridge, cloth: the left hand's closed bridge on the cloth, played from a player's stance with a pendulum stroke; -4: the right hand holds the cue loosely, a pivot, once the cue lies in the bridge, so the bridge aims it; -3: the head camera). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
 `ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).
 
 **The stroke (two physics).** Each shot the robot is teleported to a legal stance on the floor outside the table (no
@@ -44,11 +44,11 @@ with the true positions wins 80 % against level 1, 57 % level 2, 28 % level 3 (s
 |---|---|
 | robot | the library's G1 (29 DOF, no fingers), driven only through its joint arbiter (`bodies/control/arbiter.py`) |
 | cue | pooltool's (1.47 m, 0.567 kg), in the right hand: welded (`sports/_kit/grip.py`'s way) while carried, a pivot at the grip point (MuJoCo connect, `stage.PIVOT`) once it lies in the bridge's V; the bridge aims it |
-| bridges (the player's choice) | `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth); `hand`: a V-guide on the rail that closes over the cue like the finger of a closed bridge; both held by a cradle on the left wrist (no hands, D19) |
-| reach | either bridge plays 72 % of (cue-ball position, direction) pairs on an empty table (61 % with 15 balls); the rest 62 %, the hand only near the cushion behind (0.08-0.33 m, 12 %); `/spec robot.bridges.reach` is the table |
-| speed | 0.3-1.75 m/s: rest up to 1.3, hand up to 1.75 (the stance leans 0.25 rad), lower with a short backswing (D17); billiards: 0.3-7 |
-| break | the hand from (W/2, 0.25) at 1.75 m/s: 26/40 racks break legally, 1/40 pots a ball (billiards at 6 m/s: 40/40, 26/40) |
-| accuracy | 166/180 strokes land within 0.5 deg, 5 % speed, 0.15 tip offset (the platform's stroke; `docs/screening/billiards_g1/feasibility/lean.json`) |
+| bridges (the player's choice) | `cloth`: a closed bridge on the cloth (a V-guide on a taller block); `hand`: the same V-guide on the rail top; both close over the cue like the finger of a closed bridge and are played in a player's stance (the left foot 22 cm ahead of the right, both 5 cm further out, knees bent, the trunk leaning at most 55 deg from vertical, the grip point under the elbow) with a pendulum stroke (the right elbow alone swings); `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth) in the walking policy's stance with its arm-push stroke; all held by a cradle on the left wrist (no hands, D19) |
+| reach | share of (cue-ball position, direction) pairs (5 cm cells x 5 deg) a bridge plays on the empty table: the cloth 15.6 %, the hand 12.5 % (near the cushion behind), the rest 54.1 %; `/spec robot.bridges.reach` is the table |
+| speed | 0.3-1.75 m/s. A bridge's cap is its fastest stroke with >= 90 % of planned strokes landing: cloth 1.5, hand 1.5 (1.3: 23/23, 1.5: 16/16, 1.75: 16/18), rest 1.3 (20/23 at 1.3 and 1.5: one short of 90 %); lower with a short backswing; only the break is faster (D17); billiards: 0.3-7 |
+| break | on a full rack the cloth may stroke up to 1.75 m/s (the hardest stroke, the one whose aim matters least); the opponents and built-in players break from (W/2, 0.30) with the cloth at 1.75: 24/40 racks break legally, 0/40 pot a ball (at 1.5: 17/40 legal); from (W/2, 0.25) only the hand reaches (1.5 m/s, 7/40 legal) (billiards at 6 m/s: 40/40, 26/40) |
+| accuracy | 138/180 random shots (3 seeds x 60) land within 0.5 deg, 5 % speed, 0.15 tip offset (the platform's stroke): 138 of 156 planned (88 %; cloth 31/35, hand 32/35, rest 75/86), 24 refused (mostly no way to the pre-address) |
 | feasibility | 95.2 % of 7135 turns in play have a playable legal first hit (CI 94.7-95.7 %; `screen/b9.py`, `tests/b9_record.json`) |
 
 | File | What |
@@ -67,8 +67,9 @@ Run: `PYTHON=python3.12 tools/check billiards_g1` (stages 1-6; a match takes min
 cluster; stage 6 needs local Docker). Measurements: `python3 sports/billiards_g1/screen/measure_stroke.py --caps`. The
 spectator scene: `docs/screening/billiards_g1/presentation/`.
 
-Known limits: the robot rarely pots on the break and plays slower than a human (1.75 m/s); about a quarter of the table's
-(position, direction) pairs cannot be played by either bridge, so players must choose other shots; each stroke costs
+Known limits: the robot rarely pots on the break (0/40) and plays slower than a human (1.5 m/s, the break 1.75); the rest
+lands 20/23 at its 1.3 m/s cap, one short of 90 %; many of the table's (position, direction) pairs cannot be played by
+any bridge (the rest, the widest, plays 54.1 % on the empty table), so players must choose other shots; each stroke costs
 about 1.5 s of computation (not on the players' clocks); MuJoCo's default friction 1.0 made the rest's head stick and
 jump (fixed with real values; a note for other implements); from the head camera a tight rack hides about half its
 balls (`docs/screening/billiards_g1/headcam/results.json`).

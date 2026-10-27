@@ -63,7 +63,7 @@ CONTRACTS = skill_api.CONTRACTS
 CASE_SEED = 11                        # the draws of the API-test requests
 N_CASES, MAX_TRIED = 60, 100          # requests kept (hidden + public), drawn at most
 SPIN_DRAW = 0.4                       # spins drawn uniform in [-0.4, 0.4] (within the miscue limit)
-REFERENCE_FILES = ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json")
+REFERENCE_FILES = ("skill.py", "reach_cloth.npz", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json")
 
 
 # ------------------------------------------------------------------ the hooks
@@ -285,7 +285,7 @@ def facts() -> dict:
     the bridges, each one's speed cap and where each reaches on the empty table (/spec robot.bridges); the plugin and
     skill_api.py read them from robot_facts.json."""
     return {"bridges": list(SK.BRIDGES), "speed_cap_m_s": {b: SK.speed_cap(b) for b in SK.BRIDGES},
-            "reach": SK.reach_table()}
+            "break": {"bridge": "cloth", "speed_cap_m_s": SK.BREAK_V}, "reach": SK.reach_table()}
 
 
 def make_facts() -> Path:

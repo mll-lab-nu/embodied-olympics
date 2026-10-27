@@ -10,9 +10,10 @@ pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
 it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the cue once
 the cue lies in it: LOOP_GAP above it; on the rail top), "cloth" (the same block on a taller base, standing on the
-cloth: a player's closed bridge; the robot stands as a player does, CARRY_LEGS) or "rest" (a mechanical bridge held at
-its butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
-hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's choice per stroke: the weld's pose is
+cloth: a player's closed bridge; with either hand bridge the robot stands as a player does, CARRY_LEGS) or "rest" (a
+mechanical bridge held at its butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the
+notch); grip_m: where the right hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's
+choice per stroke: the weld's pose is
 set before the run, CARRY is settled once per grip); rows: full-body joint targets (29 joints, the arbiter's order:
 legs, waist, arms), one per 10 ms control step from the first step (the first continues CARRY's target); kp, kd:
 per joint or per row (a new plan is sent where they change: stiff to hold still, soft for a fast stroke); qd, tau:
@@ -479,22 +480,27 @@ def clamp_xml(bridge: str) -> str:
 
 
 # ---------------------------------------------------------------- the robot standing ready (CARRY)
-# CARRY: the walking policy's stance legs, the waist straight; the right forearm pointing back and out with the cue
-# upright across the palm behind the right hip; the left arm at the body's rest pose with the V block (hand), or the
-# rest upright behind the left hip, held at its butt end; nothing in front of or beside the robot, so it may stand at
-# the rail in a turned stance; the wrists set (by IK) so that both stand plumb.
+# CARRY: the walking policy's stance legs (a player's feet with the hand bridges: CARRY_LEGS), the waist straight; the
+# right forearm pointing back and out with the cue upright across the palm behind the right hip; the left arm at the
+# body's rest pose with the V block (hand), or the rest upright behind the left hip, held at its butt end; nothing in
+# front of or beside the robot, so it may stand at the rail in a turned stance; the wrists set (by IK) so that both
+# stand plumb.
 _LEGS = tuple(BODY.decl["walk"]["default_angles"])
 _RIGHT = (0.0, -0.2, -2.3, 0.0, 1.438, 0.0099, -0.1488)
 CARRY_ARMS = {"hand": ((-1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0), _RIGHT),   # the hand's V held up in front (above the rail
                                                                      # top: the way to the rail never cuts the table)
               "rest": ((0.0, 0.2, 2.3002, 0.0706, 1.6894, 0.0004, -0.0621), _RIGHT)}
 CARRY_ARMS["cloth"] = CARRY_ARMS["hand"]
-# A player's feet (the closed bridge on the cloth): the left foot 22 cm ahead of the right and both 5 cm further out,
-# soles flat, the pelvis upright over their midpoint, the knees bent (0.37 and 0.54 rad: a straight knee is at its
+# A player's feet (the hand bridges): the left foot 22 cm ahead of the right and both 5 cm further out, soles flat,
+# the pelvis upright over their midpoint, the knees bent (0.37 and 0.54 rad: a straight knee is at its
 # range's end, where the legs' IK along the way to the address jumps; IK from CARRY's legs; settled, it stands), so the
-# teleport puts the robot down in the stance it strokes from (the feet do not step).
+# teleport puts the robot down in the stance it strokes from (the feet do not step). The rest keeps the walking
+# stance: on these feet (its arms' centre of mass over their midpoint) its strokes landed 35-65 % at 0.8-1.5 m/s (the
+# left wrist gives, the rest turns about the left hand and its head slides 10-16 mm on the cloth; bent knees or the
+# arbiter's highest arm gains did not help), on the walking stance 20/23 at 1.3 m/s.
 CARRY_LEGS = {"cloth": (-0.4178, 0.0548, -0.0357, 0.3724, 0.046, -0.065, -0.1412, -0.0943, 0.0321, 0.5422, -0.4012,
                         0.0998)}
+CARRY_LEGS["hand"] = CARRY_LEGS["cloth"]
 SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
 
 

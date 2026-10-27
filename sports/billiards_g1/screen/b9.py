@@ -21,7 +21,7 @@ A turn is feasible when one stroke passes all of:
             cut angles, kicks and safeties at its speeds), at its speed within the cap;
   in hand   with ball in hand, some legal placement (eightball.placement_error) gives such a stroke: the default spot,
             then spots around each target ball (anywhere) or across the area above the head string (the kitchen);
-  break     the break turn: the hand bridge at (W/2, BREAK_CUE_Y) towards the apex ball, reached at a speed >= V_MIN.
+  break     the break turn: the cloth bridge at (W/2, BREAK_CUE_Y) towards the apex ball, reached at a speed >= V_MIN.
 The share is over the turns after the break (the play); the break turns are counted apart (an illegal break
 re-racks the same seed: a rack still unbroken after MAX_BREAKS breaks is left, and "racks" counts the racks played).
 Each feasible turn's stroke is also planned with skill.plan (the whole-body IK on the real table): the record gives
@@ -213,8 +213,8 @@ def verdict(g: E8.Game, dec: dict | None = None) -> dict:
         apex = min(balls.values(), key=lambda v: v[1])
         pos = dict(balls, cue=(W / 2, E8.BREAK_CUE_Y))
         phi = _dir(pos["cue"], apex)
-        ok = SK.feasible(pos, phi, "hand") and SK.max_speed(pos, phi, "hand") >= V_MIN
-        return {"feasible": bool(ok), "how": "break", "stroke": {"phi": round(phi, 3), "bridge": "hand"}}
+        ok = SK.feasible(pos, phi, "cloth") and SK.max_speed(pos, phi, "cloth") >= V_MIN
+        return {"feasible": bool(ok), "how": "break", "stroke": {"phi": round(phi, 3), "bridge": "cloth"}}
     targets = g.targets(p)
     kitchen = g.ball_in_hand == "kitchen"
     dec = dec or planned(g)

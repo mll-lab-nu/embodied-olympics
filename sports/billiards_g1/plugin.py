@@ -83,7 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-5"             # -5: stance a: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-6"             # -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -950,16 +950,23 @@ def robot_spec() -> dict:
                  "until it lies in the bridge's V, then held by a pivot at the grip point (a ball joint: the hand "
                  "pushes and carries it but does not turn it, the bridge aims it; without the bridge it falls)",
         "bridges": {"rest": "a mechanical bridge (WPA 1.4(c): 1.2 m, 0.25 kg) held by the left wrist's cradle, its "
-                            "head on the cloth behind the cue ball",
+                            "head on the cloth behind the cue ball; the robot keeps the walking policy's stance and "
+                            "strokes by pushing with its arm",
                     "hand": "a V-guide on the rail top held by the left wrist's cradle, a bar closed over the cue like "
-                            "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot",
+                            "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot; the "
+                            "robot stands and strokes as with the cloth",
                     "cloth": "the same V-guide on a taller block on the cloth (a player's closed bridge, the cue ~5 cm "
                              "up): for a cue ball 0.35-0.55 m from the cushion behind the shot; the robot stands as a "
-                             "player does (the left foot 22 cm ahead of the right, the trunk leaning, the grip under "
-                             "the elbow) and strokes by its right elbow alone",
+                             "player does (the left foot 22 cm ahead of the right, both 5 cm further out, the knees "
+                             "bent, the trunk leaning at most 55 deg from vertical, the grip under the elbow) and "
+                             "strokes by its right elbow alone (a pendulum)",
                     "speed_note": "a stroke's speed is at most its bridge's cap and lower when the cue ball is near the "
                                   "cushion behind the shot (a short backswing); a faster request is refused",
                     "speed_cap_m_s": dict(FACTS["speed_cap_m_s"]),
+                    "break": {**FACTS["break"], "note": "the break (a full rack: all 15 object balls racked) may be "
+                                                         "played faster with this bridge (the only exception to "
+                                                         "the caps): its hardest stroke, the one whose aim matters "
+                                                         "least"},
                     "reach": FACTS["reach"]},
         "stance": "on the floor outside the table's body, both feet down; teleported there in the carry posture "
                   "before the stroke (high level: the platform's skill chooses it)",

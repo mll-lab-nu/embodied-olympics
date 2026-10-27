@@ -53,8 +53,8 @@ for _k in POCKETS:
 
 EXEC_SIGMA = {"phi_deg": 0.06, "speed_rel": 0.02, "spin": 0.01}     # every shot, both players
 V_RANGE = (0.3, 7.0)                 # billiards_g1: plugin.py lowers the top to the robot's fastest stroke (skill.speed_cap)
-BREAK_CUE_Y = 0.25                   # billiards_g1: the scripted opponent breaks from (W/2, 0.25) with the hand bridge on
-                                     # the head rail: the longest backswing, the robot's fastest stroke (1.75 m/s; caps run)
+BREAK_CUE_Y = 0.30                   # billiards_g1: the scripted opponent breaks from (W/2, 0.30) with the closed bridge
+                                     # on the cloth at its break cap (1.75 m/s, skill.BREAK_V; nearer the rail only the hand)
 SPIN_MAX = 0.5
 MAX_SHOTS = 60                       # per player; then the game is decided on the balls left (see _check_cap)
 RACK_JITTER = 0.002                  # rack: each ball displaced by N(0, RACK_JITTER R), gaps of 1e-3 R

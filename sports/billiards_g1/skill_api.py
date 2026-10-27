@@ -11,8 +11,8 @@
 
 This file is the contract's single source: the shot's fields (the high level's act schema is FIELDS: plugin.SCHEMA),
 what is measured, the tolerances and what counts as success (framework/skilleval/contract.py). The ranges come from the sport's
-own modules and the platform skill's public facts (robot_facts.json: the bridges and their speed caps; skill.py is
-private, lowlevel/evaluator.py make-facts writes them)."""
+own modules and the platform skill's public facts (robot_facts.json: the bridges, their speed caps and the break's
+cap: the cloth up to 1.75 m/s on a full rack; skill.py is private, lowlevel/evaluator.py make-facts writes them)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ BRIDGES = tuple(FACTS["bridges"])
 
 NUM = {"type": "number"}
 CALLS = sorted(f"{b}:{p}" for b in E8.OBJ_IDS for p in E8.POCKET_IDS) + ["safety"]
-V_RANGE = (E8.V_RANGE[0], max(FACTS["speed_cap_m_s"][b] for b in BRIDGES))   # plugin.py sets E8.V_RANGE to it
+V_RANGE = (E8.V_RANGE[0], max([FACTS["speed_cap_m_s"][b] for b in BRIDGES] + [FACTS.get("break", {}).get("speed_cap_m_s", 0.0)]))   # plugin.py sets E8.V_RANGE to it
 STEP_EVERY = 3                                   # control steps (30 ms) between step() calls in the stroke
 FIELDS = {                                       # the high level's act schema (plugin.SCHEMA["shoot"]), in its order
     "aim_deg": {**NUM, "min": -360.0, "max": 360.0, "unit": "deg",
