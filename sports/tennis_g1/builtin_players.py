@@ -345,7 +345,7 @@ class TrainedReference:
         th.start()
         try:
             while True:
-                now = c.call("status", {})
+                now = c.call("status")                   # GET: the state now, no image
                 if now.get("done"):
                     return now
                 if now.get("world") == "frozen" and now.get("phase") == "review" and not now.get("ready", {}).get(c.seat):
