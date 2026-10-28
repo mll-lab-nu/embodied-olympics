@@ -161,7 +161,7 @@ official = "open"
 oracle_class = "builtin_players:OpenReference"   # our reference program: camera-only decisions, our learned striker
                                       # (lowlevel/reference: solution/skill) driving all 29 joints at 50 Hz
 reference = "lowlevel/reference"      # the reference library the oracle uses (the striker, the planning); private
-open_note = "Timing: a command takes effect at the first 10 ms control step at least one step after the state it answers (reaction delay 1) and the world does not wait while your program computes; a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the table and ball; the practice service gives you the match's world (ball machine; in format duel both robots yours)."
+open_note = "Timing: a command takes effect at the first 10 ms control step at least one step after the state it answers (reaction delay 1) and the world does not wait while your program computes; a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the table and ball; the practice service gives you the match's world (the ball machine; the practice partner, a non-official program of its own on the other G1; in format duel both robots yours)."
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/ro/toolkit.toml"
 tools = ["joint_interface", "robot_model", "robot_sim", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_license", "g1_model", "g1_meshes", "g1_license"]
@@ -182,14 +182,24 @@ video_timeout_s = 1200
 cpus = 6
 memory = "16g"
 
-[devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents only
-opponents = ["none", "self"]          # none = the ball machine (robot B stands); self = format duel: both robots yours
+[devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents and the declared non-official practice partner only
+opponents = ["none", "npc", "self"]   # none = the ball machine (robot B stands); npc = the practice partner (the black-box practice NPC, [devworld.npc]); self = format duel: both robots yours. The official opponent (format match's robot B, any level) is never offered
 set = "loads the ball machine (opponent none): {balls: 1-50, preset: easy | medium | hard (default medium), optional x0 / y0 / z0 (the machine behind the far end line), land_x / depth (the landing on your half), speed (m/s off the machine), spin (rad/s), each a number or [lo, hi], spin_kind (top | back | side | top_side | back_side or a list), gap_s (0.8-5 s)}; the balls queue, one per unit; reply {ok, queued}, no ball state"
-opponents_by_format = { match = ["none"], "duel.low" = ["none", "self"] }
+opponents_by_format = { match = ["none", "npc"], "duel.low" = ["none", "npc", "self"] }
 max_worlds = 4
 formats = ["match", "duel"]
 levels = ["low"]
-note = "The practice world is the match's world (the same two G1s, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); robot B stands at its home; you never serve; endless. Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice runs as fast as your resources allow and never counts."
+note = "The practice world is the match's world (the same two G1s, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); robot B stands at its home; you never serve; endless. Opponent npc: the practice partner, a player program of its own (not the official opponent, at none of its levels; weaker than the reference player, about as strong as level 1): the duel's world with you on your robot (format match: robot A) and the partner on the other G1 through the same joint layer, a game to 5 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies; synchronous worlds only (no realtime rehearsal against it). Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice runs as fast as your resources allow and never counts."
+
+[devworld.npc]                        # the black-box practice NPC (decided 10-21, core/npc.py): a player program of its own in its own container, declared non-official
+name = "npc"                          # its practice opponent name (/new {opponent: npc})
+official = false                      # none of the official opponent's levels (sim/opponent.py) and not the reference player (builtin_players.py, lowlevel/reference); framework/task/practice.py refuses an NPC that is official or holds an official file
+dir = "npc"                           # sports/tabletennis_g1/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
+level = "low"                         # its action level: the joint layer (joint targets through the robot's open-control arbiter), as every player of this sport
+every = 2                             # it observes every 2 control steps (its controller's 50 Hz) when it has no act in flight; its acts take effect with the match's timing (D + L = 1 + 0 steps)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
+strength = "screen/npc_hooks.py"      # how its strength is measured (in-process games, core/local.py with D = 1, every player observing every 2 control steps; seeds 1-10, all games finished): vs L1 (format match, the partner on A) won 7/10 games (points 43:33); vs the camera reference (duel, the reference on A, the partner on B, first server alternating) 0/10 (6:50); its serves legal 70/70. For scale: the reference vs L1 10/10 (50:2). Weaker or stronger: AIM_Y / VP_CAP in npc/partner.py
 
 [devworld.numeric]
 seed = 3
@@ -283,7 +293,7 @@ text = "the robot cannot act while a reflex holds it or after it has fallen (ref
 test = "test_exploit_reflex_and_fall_refuse_commands"
 [[exploits]]
 id = "E7"
-text = "the official opponent is never reachable in practice: the practice world offers the ball machine and self-play only"
+text = "the official opponent is never reachable in practice: the practice world offers the ball machine, the practice partner (a non-official program of its own, [devworld.npc]) and self-play only"
 test = "test_exploit_practice_public_only"
 
 [players]

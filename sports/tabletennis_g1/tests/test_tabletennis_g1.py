@@ -168,7 +168,9 @@ def test_exploit_practice_public_only():
     import plugin
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
-    assert set(decl["devworld"]["opponents"]) <= {"none", "self"}
+    npc = decl["devworld"]["npc"]
+    assert set(decl["devworld"]["opponents"]) <= {"none", "self", npc["name"]}
+    assert npc["official"] is False and npc["name"] not in ("L1", "L2", "L3", "opponent")
     cfg = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=1, level=1, action_level="low")
     for opp in ("L1", "L2", "L3", "opponent"):
         try:
@@ -179,6 +181,41 @@ def test_exploit_practice_public_only():
     cp = plugin.SPORT.practice_config(cfg, "A", "none", 3, None)
     m = plugin.SPORT.build(cp)
     assert m.machine is not None and m.g.opp is None
+    cp = plugin.SPORT.practice_config(cfg, "A", npc["name"], 3, None)     # the partner's world: no platform robot
+    m = plugin.SPORT.build(cp)
+    assert m.duel and m.g.opp is None and m.machine is None and cp.level is None and not cp.platform
+    assert plugin.SPORT.practice_seats(cp, "A") == ("A",)
+
+
+def test_practice_partner_plays():
+    """The practice partner (sport.toml [devworld.npc], npc/partner.py) in a practice world with opponent npc
+    (core/practice.py, the NPC in-process): it drives the other G1 every 2 control steps through the joint layer, no
+    act refused or failed; it imports nothing of the official opponent or the reference (framework/task/practice.py
+    checks the release: digests, imports, non-official declaration)."""
+    import ast
+    import os
+    from core import practice, taskspec
+    for f in (SPORT / "npc").glob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text())):
+            mods = ([a.name for a in node.names] if isinstance(node, ast.Import) else
+                    [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+            assert not {m.split(".")[0] for m in mods} & {"builtin_players", "opponent", "striker", "ttplan",
+                                                          "control_loop", "g1world", "g1duel"}, (f, mods)
+    sys.path.insert(0, str(SPORT / "npc"))
+    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    taskspec.reset()
+    try:
+        cfg = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=1, level=1, action_level="low")
+        w = practice.PracticeWorld(str(SPORT / "plugin.py"), cfg, "A", "npc", 4, scene={"first": "opponent"})
+        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        for _ in range(3):
+            r = w.step({"n": 40})
+        assert r["npc"]["acts"] >= 50 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+        assert w.m.g.commands["B"] is not None and w.m.g.commands["A"] is None, w.m.g.commands
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        taskspec.reset()
 
 
 # ------------------------------------------------------------------------------------------------ determinism

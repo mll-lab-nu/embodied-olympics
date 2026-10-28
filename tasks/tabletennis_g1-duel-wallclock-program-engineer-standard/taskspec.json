@@ -49,10 +49,11 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
+   "exposes": "public_and_npc",
    "max_worlds": 4,
    "opponents": [
     "none",
+    "npc",
     "self"
    ],
    "realtime_rehearsal": true
