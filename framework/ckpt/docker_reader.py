@@ -64,7 +64,7 @@ class DockerReader:
             p = p.rstrip("/")
             prune += [f"-path {_q(p)}"]
         for m in rules.markers:              # the whole pattern quoted: find matches it, the seat's shell never globs it
-            if rules.home:                   # (an unquoted `*` expanded to the harness's two /tmp/codex-* entries, find
+            if rules.home:                   # (an unquoted `*` expanded to a harness's two /tmp/<marker>-* entries, find
                 prune.append(f"-path {_q(rules.home + '/.' + m + '*')}")   # failed and every listing came back empty)
             prune += [f"-path {_q('/tmp/' + m + '*')}", f"-path {_q('/tmp/.' + m + '*')}"]
         roots = " ".join(_q(r) for r in rules.roots)
