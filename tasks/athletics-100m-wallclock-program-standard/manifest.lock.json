@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:62c0c3bcf9093a9f696c309ee9dcd8316b86de1a2aef5456b2e04255bbe019cf",
+   "digest": "sha256:293bb37d9ef42ea12bd77ab53b87d149a62b2bee16b24d9f96e0ec7203cbb010",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:e6d35e6775e89175d7fe02590d0e8b6efda42d0ac6db8f789cdb175dbc9fd891",
-   "ref": "athletics-judge@athletics-7.1"
+   "digest": "sha256:3e4502d4c10d42df2dc93a0ac90c29443155131f0bb0a1905be5faa8386624df",
+   "ref": "athletics-judge@athletics-8"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:aefc59affc7046df4c3c09a7c570a4e325fad6f1a8fe2a205da0d4f2d83a7547",
+   "digest": "sha256:17ecdd3f9b20d65dffde9952d8f60dd753eaca2c33ebf14c89e2b03ff433c6fb",
    "in": "seat_runtime",
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7343ebf004d7452c7417719d9f847e4eef515fa17a663705fe31dd00267f132c",
+   "digest": "sha256:9b5a4241635ae49b64c8fca65ad1132cc5d892b81fcd4d109b9ecb24daa063ad",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:d9b51c54a152aeccc252f3959700a63f4e9f2e0a801b6317b6703a1eb2db981c",
+   "digest": "sha256:163469fe2f5bc0c52a8dced8b091d406507bfb4214204232336a5b7db2cf8f2b",
    "in": "official_runtime",
-   "ref": "athletics-world-decl@athletics-7.1"
+   "ref": "athletics-world-decl@athletics-8"
   },
   "world_plugin": {
-   "digest": "sha256:308c480d1c4c215074889c1dad23cb5577e2db297a7be296a8984e12c8722650",
+   "digest": "sha256:7e35f21473f1aa6bc8cafdb4b4b22522a5429dee34dc09b519a06b58d96b9ba8",
    "in": "official_runtime",
-   "ref": "athletics-world@athletics-7.1"
+   "ref": "athletics-world@athletics-8"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b16a19114e5cca37d1a4014098d6736e72e0661b35fa2b1259a7fd75a4b9f97a",
+  "digest": "sha256:f7062f87f879ab7b9faeab616143284199aa1ce42f7cc9568555cc0f37c3166d",
   "path": "instruction.md"
  },
  "private": {
@@ -87,10 +87,6 @@
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "scoring.continuous",
@@ -133,12 +129,12 @@
    "stale": "no facts (python3 -m framework.task.facts probe athletics)"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "athletics-7.1"
+  "sport_revision": "athletics-8"
  },
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-practice-athlete",
  "taskspec": {
-  "digest": "sha256:0b535d222aab2f0110be95e20f4ed2a181a2c7f65c76d35fb7af84e7f117e32b",
+  "digest": "sha256:a750118025bbfec69535b091d74974eb610e06a6f4c35b685b86703bc5c233df",
   "path": "taskspec.json"
  }
 }

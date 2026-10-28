@@ -10,7 +10,8 @@
                toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
                core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
                official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json; core 0.4.7:
-               [[asymmetry]] (core/parity.py: the platform opponent's declared exceptions to parity)
+               [[asymmetry]] (core/parity.py: the platform opponent's declared exceptions to parity); every generated
+               task's time limits against an idle seat's worst case (tools/wallcap.py: FAIL below it, WARN unbounded)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
                budget of the task renderer, core 0.4.7: platform parity) and the sport's exploit tests; next to the
@@ -70,6 +71,7 @@ import live  # noqa: E402
 import seeds as seedtool  # noqa: E402  (tools/seeds.py: hidden official seeds; puts the repository on sys.path)
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
+import wallcap  # noqa: E402  (tools/wallcap.py: the idle seat's worst case, static)
 from legacy import stage6_skill  # noqa: E402  (the skill evaluation of stage 6: tools/legacy/stage6_skill.py)
 from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
@@ -282,6 +284,16 @@ def contract(sport: str, R: Report):
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
         [generate.task_id(d, t) for t in tk])
+    for tid in [generate.task_id(d, t) for t in tk]:       # the idle seat's worst case against the Task's time limits
+        tdir = generate.out_root(sport) / tid              # (tools/wallcap.py; 2026-10-28: an athletics meeting run
+        if not (tdir / "taskspec.json").exists():          # to its time limits was voided at the cap)
+            R.add(S, f"wall cap {tid}", True, "not generated (WARN): run tools/generate.py", warn=True)
+            continue
+        w = wallcap.check_task(tdir)
+        R.add(S, f"wall cap {tid}: an idle seat's match ends inside wall_cap_s and the agent limit", w["status"] != "FAIL",
+              f"worst {w['worst_s']} s, wall_cap_s {w['wall_cap_s']}, agent {w['agent_timeout_s']}"
+              + "".join(f"; {x}" for x in w["problems"] + w["warnings"]) + (" (WARN)" if w["status"] == "WARN" else ""),
+              warn=w["status"] == "WARN")
     return R.ok()
 
 

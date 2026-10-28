@@ -2,7 +2,7 @@
 Reference on the platform's running policy, its truth twin, simple baselines and the capability-sensitivity variants.
 hooks_110mh.py reuses these classes for the 110 m hurdles at the low level (Agent as Robotics Engineer).
 
-Variants (one robot alone in lane 4; a meeting of six races, the Reference withdraws once it has a valid time):
+Variants (one robot alone in lane 4; a meeting of four races, the Reference withdraws once it has a valid time):
   reference        builtin_players.Reference unchanged: lane keeping from the head camera and the IMUs, run at 4 m/s
   reference_truth  the same program with its perception replaced by the true state: the lane offset is the pelvis's
                    true distance from the lane's centre line (no images); for the hurdles also the true distance to the

@@ -230,7 +230,7 @@ def test_exploit_not_running_does_not_finish():
     m.resume()                                    # race 3: withdrawing
     run_to(m, m.w.gun_k + 10)
     assert act(m, "A", {"type": "withdraw"}) == {"withdrawn": True}
-    m.step()                                      # (race 3 of six alone: the meeting goes on to race 4)
+    m.step()                                      # (race 3 of four alone: the meeting goes on to race 4)
     assert m.phase().state == "unit_over" and m.w.results[-1]["A"]["reason"] == "withdrew"
     assert m.w.results[-1]["A"]["status"] != "finished" and m.scores() == {"A": 9999.0}
 
@@ -542,3 +542,34 @@ def test_reference_meetings_end_without_running_to_the_time_limit():
                   {**st, "races": 3, "results": [{**done, "places": ["you", "opponent"]}]}):   # a duel
         assert not BP.banked(other)
 
+
+
+def test_termination_bounds_cover_a_meeting_run_to_the_time_limits():
+    """sport.toml [termination] (the worst case behind every task's safety cap and agent time limit, tools/wallcap.py):
+    a format's meeting holds max_units races; a race lasts at most the gun's latest call (SET_AT_S + the longest hold)
+    + its time limit (+ the step that ends it), so max_unit_sim_s covers it and max_sim_s covers every race at that
+    length. Played: a meeting nobody moves in (the idle seat: every race to its limit), its limits cut to 1 s so that it
+    is short, holds that many races of at most that length."""
+    term = P.DECL["termination"]
+    for fmt, f in P.DECL["formats"].items():
+        b = {**{k: v for k, v in term.items() if not isinstance(v, dict)}, **term[fmt]}
+        rounds = len(P.rounds_of(f["seats"]))
+        unit = T.SET_AT_S + T.GUN_HOLD_S[1] + T.EVENTS[P.event_of(fmt)]["limit_s"]
+        assert b["max_units"] == rounds, (fmt, b, rounds)
+        assert b["max_unit_sim_s"] >= unit + T.CONTROL_DT - 1e-9, (fmt, b, unit)
+        assert b["max_sim_s"] >= rounds * b["max_unit_sim_s"] - 1e-9, (fmt, b)
+    for fmt in ("100m", "100m-duel"):
+        m = SPORT.build(cfg(fmt))
+        m.w.ev = {**m.w.ev, "limit_s": 1.0}
+        races, k0 = [], m.k
+        while m.phase().state != "finished":
+            if m.phase().state == "unit_over":
+                races.append(m.k - k0)
+                m.resume()
+                k0 = m.k
+            else:
+                m.step()
+        races.append(m.k - k0)
+        assert len(races) == len(P.rounds_of(cfg(fmt).seats)), races
+        assert max(races) * T.CONTROL_DT <= T.SET_AT_S + T.GUN_HOLD_S[1] + 1.0 + T.CONTROL_DT + 1e-9, races
+        assert all(r["A"]["status"] == "dnf" for r in m.w.results), m.w.results

@@ -20,10 +20,10 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 | task | format | level |
 |---|---|---|
-| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 120 s (best of six races) |
+| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 120 s (best of four races) |
 | `athletics-100m-duel-wallclock-program-standard` | `100m-duel` | high: A and B in lanes 4 and 5; the first to win two races |
 | `athletics-100m-wallclock-program-lowlevel-standard` | `100m` | low |
-| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; success = a valid finish within 150 s (best of six races) |
+| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; success = a valid finish within 150 s (best of four races) |
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
@@ -139,14 +139,19 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
 - **Reviews of 300 s** ([timing] ready_timeout_s, was 1800), as in the other real-time sports.
 - **Race time limits 120 s (100 m) and 150 s (110 m hurdles)** (were 240 / 300 s): at slowdown 20 a race at the limit
   takes 40-50 minutes of wall time; the running policy runs the 100 m in about 27 s.
-- **Six races alone** (race 1 to race 6, the best valid time counts; was three): each race is followed by a review in
-  which the player may change, test and restart its program. **The duel keeps three races** (heat, semi-final, final;
-  the first to win two): a six-race duel would double a long match, and the duel is decided by race wins, not by one
-  best attempt.
-- **Agent budgets** ([[tasks]] agent_timeout_s): races x (limit + 4.2 s start sequence) x 20 + a 300 s review per
-  race + the 1800 s start limit fits the duels (10200 s, 12000 s); alone it would be 18504 s (100 m) and 22104 s
-  (110 m hurdles), over the tasks' 4 h cap, so the single formats get 14400 s: a player that would spend every race at
-  the time limit has to finish sooner or withdraw the remaining races within its time.
+- **Four races alone** (race 1 to race 4, the best valid time counts; athletics-8, 2026-10-28; six from athletics-5,
+  three before): each race is followed by a review in which the player may change, test and restart its program.
+  **The duel keeps three races** (heat, semi-final, final; the first to win two): the duel is decided by race wins,
+  not by one best attempt.
+- **Time bounds** (sport.toml [termination], athletics-8): a race lasts at most 124.2 s (100 m) or 154.2 s (110 m
+  hurdles) of world time (the gun at most 4.2 s after "on your marks", then the time limit), so the slowest legal
+  session (an idle seat: every race to its limit, every 300 s review window in full, the 1800 s start limit, x20) is
+  12944 s (100 m), 15344 s (110 m hurdles), 10158 s (100 m duel) and 11958 s (110 m hurdles duel). The Runner's safety
+  cap is ceil(1.05 x that) and each task's agent time limit at least 1.15 x that (15000, 17700, 11700, 13800 s;
+  tools/wallcap.py checks both). With six races alone that worst case was 18516 s / 22116 s, above the 14400 s cap and
+  the 5 h agent limit: a model that joined and never moved (GPT-6 Luna, cluster A 2026-10-28) had its meeting voided at
+  the cap after five races. Four races keep the time limits (and so every finish a model has made: SOL's 110.6 s
+  in race 3) and fit the cap with margin.
 - **The low level's evaluation keeps real-time timing** (`lowlevel/evaluator.py`): a call every 20 ms, each given the
   observation of the control step before its plan takes effect (the server's next-step effect). A skill must therefore
   continue its plan from the last plan it sent, not from the observed `q_target` (the platform's run does so). The
@@ -228,7 +233,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
   the 100 m (owner's decision 2026-10-08/09; docs PR #57).
 - **Review time**: 300 s since athletics-5 (owner 2026-10-10; it was 1800 s in athletics-4 after two low-level model
-  players forfeited at 600 s while developing a gait). Six races give a low-level player six reviews to revise its gait.
+  players forfeited at 600 s while developing a gait). Four races give a low-level player four reviews to revise its gait (six until athletics-8).
 - **The event as a format**: no task parameters reach the match, so the event is the format name (`100m`, `110mh`,
   `*-duel`; hyphen, not underscore: tools/live.py finds the sport as `family.rsplit("_", 1)[0]`).
 

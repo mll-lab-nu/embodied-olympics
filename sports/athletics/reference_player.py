@@ -21,7 +21,7 @@
              each act sends 5 rows from 3 calls of the skill on that one observation: too stale for this gait,
              which leaves its lane within a few metres (README). High level, 110 m hurdles: PLACEHOLDER (the high
              level has no hurdle skill): it stands and withdraws 1 s after the gun (did not finish).
-             Alone (six races, the best valid time counts), once it has a valid time it withdraws from the remaining
+             Alone (four races, the best valid time counts), once it has a valid time it withdraws from the remaining
              races as they are called (banked): the same result in one race.
              The task's oracle is reference_player.py: this file with the skill packed in (`pack`), because
              tools/generate.py copies only that one file into solution/.
@@ -303,7 +303,7 @@ def _image(view):
 def banked(state) -> bool:
     """A meeting alone (several races, the best valid time counts) in which the robot already has a valid time (a
     finished race in the observation's `results`). The Reference then withdraws from the remaining races at once: its
-    result is the same, and its meetings (the oracle's, the generic tests' in-process ones) take one race, not six."""
+    result is the same, and its meetings (the oracle's, the generic tests' in-process ones) take one race, not four."""
     res = state.get("results") or []
     return (int(state.get("races") or 1) > 1 and bool(res) and all(r.get("places") == ["you"] for r in res)
             and any((r.get("you") or {}).get("status") == "finished" for r in res))

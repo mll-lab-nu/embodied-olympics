@@ -1,6 +1,6 @@
 """athletics: the straight sprints for humanoid robots (docs/framework_zh.md §4.2, §6.3, §8). Two events on one world
 (track.World), chosen by the format: `100m` / `110mh` (one seat alone against the success line) and `100m-duel` /
-`110mh-duel` (two seats in lanes 4 and 5). A single meeting is six races, a duel meeting three; each race is one unit, reviewed by every seat.
+`110mh-duel` (two seats in lanes 4 and 5). A single meeting is four races, a duel meeting three; each race is one unit, reviewed by every seat.
 
 Robot: the robot library's Unitree G1 (bodies/unitree_g1, 29 joints, real limits) through the library's joint-group
 arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes]):
@@ -45,8 +45,9 @@ from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command  # noqa: E402
 from skill_api import RUN as RUN_CONTRACT  # noqa: E402
 
-ROUNDS_SINGLE = tuple(f"race {i}" for i in range(1, 7))   # alone: six attempts, the best valid time counts (owner
-                                                            # 2026-10-10: more reviews to revise the program)
+ROUNDS_SINGLE = tuple(f"race {i}" for i in range(1, 5))   # alone: four attempts, the best valid time counts (athletics-8,
+                                                            # 2026-10-28: was six; four at their time limits fit the
+                                                            # session cap, sport.toml [termination])
 ROUNDS_DUEL = ("heat", "semi-final", "final")              # the duel: the first to win two races
 
 

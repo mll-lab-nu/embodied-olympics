@@ -156,14 +156,14 @@
  "sport": "athletics",
  "task_key": "athletics-100m-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 497.2,
+  "max_unit_sim_s": 124.3,
+  "max_units": 4,
   "rule": {
-   "ref": "athletics/100m@athletics-7.1",
+   "ref": "athletics/100m@athletics-8",
    "text": "You play alone; success is a valid, complete match with a score of at most 120.0."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 12944.2
  },
  "timing": {
   "clock_s": null,
@@ -179,7 +179,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 14400.0
+  "wall_cap_s": 13592.0
  },
  "title": "Athletics: 100 m and 110 m hurdles (humanoid robots) · Solo · Engineer",
  "tools": {

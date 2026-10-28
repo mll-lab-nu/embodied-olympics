@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:27538bf6bfad426dab055e145d399c57d189712248591d204b62f1fc849f70e5",
+   "digest": "sha256:396965b16233b12bae54d6657649333bc0a4efcb503c73b960fb43da226ef11c",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:ec8ef561c88c9e3c4e6dd225cb019c8bb2f1faacd2ab47a8f0a130c441fca679",
-   "ref": "athletics-judge@athletics-7.1"
+   "digest": "sha256:03787ff58966242ceea690d329c52ce0e119089bb3a4fa36fa927ba00824c6fa",
+   "ref": "athletics-judge@athletics-8"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,28 +29,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:abf47e674784a598bcd1587c5a72ab040e1e50fc12f322548ac2281184fded38",
+   "digest": "sha256:6fb586832046b0338b026054546ebd4e3fe7cd70e11243168a71776a5989f227",
    "in": "seat_runtime",
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81dd81129c38fc294ff7ea42a78557f6abf33da7acab9ff6a45ff8c1910e8d32",
+   "digest": "sha256:414961dde512efc76f8d1ecd37b67d96553d03db8f3fa6d5439dbf86c4f8b0a3",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:47209902dec6a480f0a7e616d3ccb770134f0e461b27a97139b33f526eb8ae6f",
    "in": "seat_runtime",
-   "ref": "athletics-toolkit@athletics-7.1"
+   "ref": "athletics-toolkit@athletics-8"
   },
   "world_decl": {
-   "digest": "sha256:d9b51c54a152aeccc252f3959700a63f4e9f2e0a801b6317b6703a1eb2db981c",
+   "digest": "sha256:163469fe2f5bc0c52a8dced8b091d406507bfb4214204232336a5b7db2cf8f2b",
    "in": "official_runtime",
-   "ref": "athletics-world-decl@athletics-7.1"
+   "ref": "athletics-world-decl@athletics-8"
   },
   "world_plugin": {
-   "digest": "sha256:308c480d1c4c215074889c1dad23cb5577e2db297a7be296a8984e12c8722650",
+   "digest": "sha256:7e35f21473f1aa6bc8cafdb4b4b22522a5429dee34dc09b519a06b58d96b9ba8",
    "in": "official_runtime",
-   "ref": "athletics-world@athletics-7.1"
+   "ref": "athletics-world@athletics-8"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1cb320ab19b57a097dbf3edb9f9ddebf692be8c2faa56c34008a3f519d37befa",
+  "digest": "sha256:87c6fd7a92f8c9e2e094306b126cdd7842321dd2dbb7fcf8fee4a731a6152c59",
   "path": "instruction.md"
  },
  "private": {
@@ -88,10 +88,6 @@
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "scoring.continuous",
@@ -134,12 +130,12 @@
    "stale": "no facts (python3 -m framework.task.facts probe athletics)"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "athletics-7.1"
+  "sport_revision": "athletics-8"
  },
  "schema": "eo-task-lock/1",
  "task_key": "athletics-110mh-engineer",
  "taskspec": {
-  "digest": "sha256:6c6212cd2bfc644d53db8180b96a735f3426ea71fea193988bce1dd9daeea32f",
+  "digest": "sha256:0b7d416f815e75f13109f3e110315169661b45543b6185fc90bca8e1487c9323",
   "path": "taskspec.json"
  }
 }
