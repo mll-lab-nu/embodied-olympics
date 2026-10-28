@@ -51,7 +51,10 @@ import world as W
 
 SERVE_DELAY = 50                    # control steps after the serve opens
 RECOVER = 35                        # control steps after its hit before it walks back
-SCREEN = 30                         # candidates screened (strokes.screen) for the ones worth lowering
+SCREEN = 8                          # candidates screened (strokes.screen) for the ones worth lowering
+PAIRS, EVERY, PLANS = 3, 8, 1       # contact x stance pairs kept, contacts every EVERY steps, strokes lowered and
+                                    # rehearsed: the platform's search for every style (10-28: p50 1.5 s, p90 4.1 s CPU
+                                    # a decision, inside D + L = 4.4 s of wall time at x20)
 MIN_FRAMES = 5                      # camera frames (20 ms apart) since the shot before the first fit is used
 RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
 LOOKS = 3                           # decisions per shot at most once a stroke is planned
@@ -78,26 +81,28 @@ SAFE_AIMS = ((0.0, 0.72), (-0.3, 0.72), (0.3, 0.72), (0.0, 0.58))   # centre-saf
 PRESS_AIMS = tuple((x, y) for y in (0.75, 0.4) for x in (-0.55, 0.55))
 PRESS_MARGIN = 0.35                 # s: press a corner only when the other robot needs this much longer than the flight
 STYLES = {
-    # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
     # the reference (10-28 rebuild): centre-safe, high deep serves, a corner only when the other is clearly out of
-    # position; a lighter search (fewer candidates, 2 plans) to fit the real-time budget
-    "ref": dict(aims="safe_press", serve_high=1.0, serve_aim="margin", plans=1, base=BASE, screen=8, pairs=3,
-                every=8),
-    # the previous reference (10-27): aims and serves by the other's time margin
-    "ref1027": dict(aims="margin", serve_high=None, serve_aim="margin", plans=3, base=BASE),
+    # position; the platform's light search (PLANS, SCREEN, PAIRS, EVERY) like every style
+    "ref": dict(aims="safe_press", serve_high=1.0, serve_aim="margin", base=BASE),
+    # the previous reference (10-27): aims and serves by the other's time margin, the heavy search (over the
+    # real-time budget: p90 17 s of CPU a decision)
+    "ref1027": dict(aims="margin", serve_high=None, serve_aim="margin", base=BASE, plans=3, screen=30, pairs=8,
+                    every=4),
     # single tactics (qualification baselines)
-    "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=BASE),
-    "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
+    "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, base=BASE),
+    "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0,
                   base=BASE),
-    "deep": dict(aims=((-0.75, 0.85), (0.75, 0.85), (0.0, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
+    "deep": dict(aims=((-0.75, 0.85), (0.75, 0.85), (0.0, 0.85), (0.0, 0.7)), serve_high=1.0,
                  base=BASE),
-    "corner": dict(aims=((0.75, 0.85), (0.75, 0.65), (0.4, 0.85), (0.0, 0.7)), serve_high=1.0, plans=3,
+    "corner": dict(aims=((0.75, 0.85), (0.75, 0.65), (0.4, 0.85), (0.0, 0.7)), serve_high=1.0,
                    base=BASE),
-    "sshort": dict(aims="margin", serve_high=0.0, plans=3, base=BASE),
-    "shigh": dict(aims="margin", serve_high=1.0, plans=3, base=BASE),
+    "sshort": dict(aims="margin", serve_high=0.0, base=BASE),
+    "shigh": dict(aims="margin", serve_high=1.0, base=BASE),
 }
 SERVE_NET_CLEAR, SERVE_LINE_MARGIN = 0.12, 0.10    # m: the reference serves only serves this clear of the net / lines
-LEVELS = {1: "ref"}                 # format match's level -> style (one official opponent: the reference, 10-27)
+LEVELS = {1: "safe"}                # format match's level -> style: the plain centre-safe style (10-28: the rebuilt "ref"
+                                    # lost to it 0-10 in the 84-match qualification with the same search; until a
+                                    # reference qualifies, the official opponent is "safe")
 MARGIN_AIMS = tuple((x, y) for y in (0.75, 0.55, 0.38) for x in (-0.55, 0.0, 0.55))   # inside the lines: room for the
                                     # stroke's scatter (the 10-27 qualification: corner aims lost points to errors)
 
@@ -291,11 +296,11 @@ def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
     P, _ = SK.flight(sh[0], sh[1])
     contact = next((p for p in P if p[1] < -0.3 and p[2] < 1.6), None)
     cands, info = SK.candidates(w, brain.court, body, sh, aims=brain.aims(other_xy, contact, rng), aim_major=True,
-                                maxpairs=brain.lv.get("pairs", 8), maxtries=brain.lv.get("screen", SCREEN),
-                                first_step=lo, last_step=hi, every=brain.lv.get("every", 4), quick=True)
+                                maxpairs=brain.lv.get("pairs", PAIRS), maxtries=brain.lv.get("screen", SCREEN),
+                                first_step=lo, last_step=hi, every=brain.lv.get("every", EVERY), quick=True)
     tried, best, n = [], None, 0
     for cand in cands:
-        if n >= brain.lv["plans"]:
+        if n >= brain.lv.get("plans", PLANS):
             break
         why = SK.screen(w, body, cand)
         if why:
