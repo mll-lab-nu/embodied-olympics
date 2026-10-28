@@ -42,11 +42,13 @@ BOUNDS = {"x0": (-0.70, 0.70),          # the machine's x behind the far end lin
           "depth": (0.20, 1.30),        # ... and its distance from the net (m)
           "speed": (2.0, 7.0),          # the ball's speed as it leaves the machine (m/s)
           "spin": (0.0, 60.0)}          # spin magnitude (rad/s)
-PRESETS = {"easy": {"x0": (-0.2, 0.2), "land_x": (-0.3, 0.3), "depth": (0.6, 0.9), "speed": (3.0, 3.6),
+# preset speeds: a ball from 1.4-1.6 m behind the net, 0.15-0.6 m above the table, reaches your half only from about
+# 4.5 m/s (the old easy 3.0-3.6 and medium 3.5-4.8 never landed one: every set was refused, 2026-10-27)
+PRESETS = {"easy": {"x0": (-0.2, 0.2), "land_x": (-0.3, 0.3), "depth": (0.6, 0.9), "speed": (5.0, 5.6),
                     "spin": (0.0, 5.0)},
-           "medium": {"x0": (-0.5, 0.5), "land_x": (-0.5, 0.5), "depth": (0.4, 1.1), "speed": (3.5, 4.8),
+           "medium": {"x0": (-0.5, 0.5), "land_x": (-0.5, 0.5), "depth": (0.4, 1.1), "speed": (5.0, 6.2),
                       "spin": (0.0, 20.0)},
-           "hard": {"x0": (-0.6, 0.6), "land_x": (-0.65, 0.65), "depth": (0.3, 1.25), "speed": (4.5, 6.5),
+           "hard": {"x0": (-0.6, 0.6), "land_x": (-0.65, 0.65), "depth": (0.3, 1.25), "speed": (5.5, 7.0),
                     "spin": (5.0, 40.0)}}
 DEFAULTS = {"y0": (1.45, 1.55), "z0": (0.25, 0.40)}
 SPIN_KINDS = ("top", "back", "side", "top_side", "back_side")
