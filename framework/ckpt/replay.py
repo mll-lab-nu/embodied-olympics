@@ -35,7 +35,15 @@ the weights stay. `state` restore puts every stored file back as before (the pla
 controller as it stood restart). Both record it: launch.json `state` and `state_dropped` / `state_restored` ({path:
 why}), the entry's args, metrics.json and playable.json.
 
-    controller_entry(run_dir, seat, snapshot=None, deploy=None, state="fresh", drop=()) -> EntryView
+The model gateway (framework_v1 principle A23, task T16): `gateway` cut (the default) locks the replayed seat's
+metering proxy to a model name no model has (GATEWAY_CUT, the seat's THINK_MODEL_<seat>), so every model request of
+the frozen controller is refused (403, logged as blocked) and a re-test never spends tokens; allow leaves the proxy as
+the backend gives a built-in seat (no model lock; the replay adds no credentials). launch.json records `gateway` and
+`gateway_contacted` (did this version contact the gateway in its match: framework/ckpt/link.py gateway_use(), the
+requests of the deploy row the replay starts, else of the snapshot) with `depends_on_online_model`; metrics.json and
+playable.json repeat them with each replay match's own `gateway_requests` (its gateway log).
+
+    controller_entry(run_dir, seat, snapshot=None, deploy=None, state="fresh", drop=(), gateway="cut") -> EntryView
     solution_dir(entry, task) -> Path          (the backends call it for a `controller` entry)
     run_matches(...) / playable(...)           framework/ckpt/cli.py: eo replay-controller
 A declaration may also come from outside the snapshots (`declare`): the post-match step's controller.toml, which
@@ -60,6 +68,8 @@ from . import link, snap
 
 KIND = "controller"
 STATES = ("fresh", "restore")                       # the program's own runtime state left out / restored (A23)
+GATEWAYS = ("cut", "allow")
+GATEWAY_CUT = "eo-replay-gateway-cut"                # the cut seat's model lock: no model has this name
 RESTARTS = 3
 READY_TRIES = 5                                     # a review's ready, sent again while the status says it is owed
 PLAYABLE_ACTS = 20                                  # the playable check: applied acts that make a controller playable
@@ -342,14 +352,33 @@ def state_files(seat_dir: Path, n: int, man: dict, drop=()) -> dict:
     return out
 
 
+def gateway_contacted(run_dir: Path, seat: str, n: int, deploy: dict | None) -> dict:
+    """Did the replayed version contact the model gateway in its match (controllers/summary.json seats.<s>.gateway,
+    link.gateway_use)? {basis, requests (None: unknown), of: deploy N | snapshot N}."""
+    gw = (((canon.read_json(Path(run_dir) / "controllers" / "summary.json", {}) or {}).get("seats") or {})
+          .get(seat) or {}).get("gateway")
+    if not isinstance(gw, dict):
+        return {"basis": "not_recorded", "requests": None}
+    if gw.get("basis") == "none":
+        return {"basis": "none", "requests": 0}
+    if deploy and deploy.get("deploy_n") is not None:
+        return {"basis": gw.get("basis"), "requests": int((gw.get("by_deploy") or {}).get(str(deploy["deploy_n"]), 0)),
+                "of": f"deploy {deploy['deploy_n']}"}
+    return {"basis": gw.get("basis"), "requests": int((gw.get("by_snapshot") or {}).get(str(n), 0)),
+            "of": f"snapshot {n}"}
+
+
 def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None,
-                     store_dir: Path | None = None, declare=None, state: str = "fresh", drop=()):
+                     store_dir: Path | None = None, declare=None, state: str = "fresh", drop=(),
+                     gateway: str = "cut"):
     """A built-in Entry that replays one controller snapshot (the record pins the snapshot's digest and what it
     starts). The directory it names holds the manifest and launch.json; solution_dir() builds the rest. state: fresh
     leaves the program's own runtime state (state_files()) out of the restored files, restore keeps it."""
     from framework.run import entries  # noqa: PLC0415
     if state not in STATES:
         raise ValueError(f"state {state!r}: one of {STATES}")
+    if gateway not in GATEWAYS:
+        raise ValueError(f"gateway {gateway!r}: one of {GATEWAYS}")
     run_dir = Path(run_dir).resolve()
     tgt = target(run_dir, seat, snapshot, deploy, declare)
     n = tgt["n"]
@@ -377,6 +406,10 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
         launch["programs_ran"] = sorted(tgt["programs"])
     if tgt.get("deploy"):
         launch.setdefault("deploy_n", tgt["deploy"].get("deploy_n"))
+    launch["gateway"] = gateway                     # cut: every model request of the replayed seat refused (T16)
+    launch["gateway_contacted"] = gateway_contacted(run_dir, seat, n, tgt.get("deploy"))
+    launch["depends_on_online_model"] = (None if launch["gateway_contacted"]["requests"] is None
+                                         else launch["gateway_contacted"]["requests"] > 0)
     rid = (canon.read_json(run_dir / "run.json", {}) or {}).get("run_id") or run_dir.name
     key = canon.digest({"manifest": man["digest"], "files": man["files"], "links": man.get("links"),
                         "launch": launch})
@@ -396,6 +429,8 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
                                                "files": launch["files"], "deploy": launch.get("deploy_n"),
                                                "state": state, "state_files": sorted(sf),
                                                "argv": [p["argv"] for p in launch["procs"]]}})
+    rec["harness"]["args"]["controller"].update(gateway=gateway,
+                                                 depends_on_online_model=launch["depends_on_online_model"])
     src = Path(os.environ.get("EO_RUNS_DIR") or run_dir.parents[1]) / "_entry_src" / f"{name}.json"
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_text(json.dumps(rec, indent=1, sort_keys=True))
@@ -559,14 +594,14 @@ def _backend(kind: str, site=None, scheduler=None):
     return make(kind)
 
 
-def opponent(spec: str, state: str = "fresh"):
+def opponent(spec: str, state: str = "fresh", gateway: str = "cut"):
     """--vs for the other entrant seats: a players.toml id (oracle, nop, ...), an entry file, or RUN_DIR:SEAT[#N]
     (another controller snapshot, with the same `state` rule as the replayed one)."""
     from framework.run import entries  # noqa: PLC0415
     if ":" in spec and Path(spec.rsplit(":", 1)[0]).is_dir():
         rd, _, rest = spec.rpartition(":")
         seat, _, n = rest.partition("#")
-        return controller_entry(Path(rd), seat, int(n) if n else None, state=state)
+        return controller_entry(Path(rd), seat, int(n) if n else None, state=state, gateway=gateway)
     return entries.resolve(spec)
 
 
@@ -580,9 +615,11 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
     import time  # noqa: PLC0415
     from framework.run import entries, fixture as fxm, runner  # noqa: PLC0415
     tv, _ = _task_of(run_dir)
-    ents = {s: (entry if s == seat else opponent(vs, state)) for s in tv.seats}
+    mode = ((entry.record.get("harness") or {}).get("args") or {}).get("controller", {}).get("gateway", "cut")
+    ents = {s: (entry if s == seat else opponent(vs, state, mode)) for s in tv.seats}
     for ev in ents.values():
         entries.keep(ev, runner.runs_root() / "_entries")
+    cut = gateway_seat_env(ents)
     over = {}
     if level is not None:
         over["RCB_LEVEL"] = str(level)
@@ -592,7 +629,7 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
     fixture = fxm.make(tv, ents, seed=dev, created_by="replay-controller", overrides=over or None,
                        rerun={"max_runs": 1, "on_faults": list(fxm.DEFAULT_RERUN["on_faults"])})
     b = _backend(backend, site, scheduler)
-    r = runner.Runner(b, options={"grace_s": grace_s})
+    r = runner.Runner(b, options={"grace_s": grace_s, **({"seat_env": cut} if cut else {})})
     hooks = {}
     ended = {}
     if stop:
@@ -630,11 +667,40 @@ def one_match(run_dir, seat, entry, seed, *, vs="oracle", level=None, backend="c
            "won": v.get("winner") == side if v.get("winner") is not None else None, "score_share": share,
            "joined": (fin.get("joined") or {}).get(seat), "observations": st.get("observations"),
            "applied": st.get("applied"), "refused": st.get("refused"), "refused_invalid": st.get("refused_invalid"),
-           "ended_early": ended or None, "exits": _exits(rd / "seats" / seat / "agent" / "launch.jsonl")}
+           "ended_early": ended or None, "exits": _exits(rd / "seats" / seat / "agent" / "launch.jsonl"),
+           "gateway": "cut" if seat in cut else "allow", "gateway_requests": replay_gateway(rd, seat)}
     if log:
         log(f"seed {seed}: {out['state']} valid={out['valid']} winner={out['winner']} scores={scores} "
             f"applied={out['applied']} observations={out['observations']}")
     return out
+
+
+def gateway_seat_env(ents: dict) -> dict:
+    """{seat: {THINK_MODEL_<seat>: GATEWAY_CUT}} for every controller seat whose replay cuts the gateway: the seat's
+    metering proxy then refuses every model request (no model has that name)."""
+    out = {}
+    for s, ev in ents.items():
+        c = ((ev.record.get("harness") or {}).get("args") or {}).get("controller") if is_controller(ev) else None
+        if c is not None and c.get("gateway", "cut") == "cut":
+            out[s] = {f"THINK_MODEL_{s}": GATEWAY_CUT}
+    return out
+
+
+def replay_gateway(rd: Path, seat: str) -> dict | None:
+    """The replay match's own gateway log of the seat: {requests, model_calls, refused} (None: no log)."""
+    f = Path(rd) / "world" / f"think_calls_{seat}.jsonl"
+    if not f.is_file():
+        return None
+    n = m = refused = 0
+    for line in f.read_text(errors="replace").splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        n += 1
+        m += bool(rec.get("model_call"))
+        refused += bool(rec.get("blocked")) or int(rec.get("status") or 0) >= 400
+    return {"requests": n, "model_calls": m, "refused": refused}
 
 
 def stop_reached(st: dict, stop: dict) -> bool:
@@ -691,13 +757,14 @@ def pooled(rows: list) -> dict:
 
 
 def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel=1, out=None, log=None,
-                state="fresh", drop=(), **kw) -> dict:
+                state="fresh", drop=(), gateway="cut", **kw) -> dict:
     """eo replay-controller: snapshot k of a seat on each seed (in parallel), metrics.json in `out`. state: fresh (the
-    default, A23) or restore (the program's own runtime state, state_files())."""
+    default, A23) or restore (the program's own runtime state, state_files()); gateway: cut (the default) or allow
+    (the module text)."""
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
     import time  # noqa: PLC0415
     run_dir = Path(run_dir).resolve()
-    ev = controller_entry(run_dir, seat, snapshot, deploy, state=state, drop=drop)
+    ev = controller_entry(run_dir, seat, snapshot, deploy, state=state, drop=drop, gateway=gateway)
     kw["state"] = state
     n = ev.record["harness"]["args"]["controller"]["snapshot"]
     out = Path(out or run_dir / "controllers" / "replays" / f"{seat}-{n}-{time.strftime('%Y%m%dT%H%M%S')}")
@@ -715,6 +782,7 @@ def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel
            "files": ev.record["harness"]["args"]["controller"].get("files"),
            "deploy": ev.record["harness"]["args"]["controller"].get("deploy"),
            "state": state, "state_files": _state_record(ev),
+           **_gateway_record(ev),
            "settings": {k: v for k, v in kw.items() if k in ("vs", "level", "backend")}, "matches": rows,
            "pooled": pooled([r for r in rows if "error" not in r])}
     canon.write_json(out / "metrics.json", res)
@@ -728,8 +796,15 @@ def _state_record(ev) -> dict:
     return la.get("state_dropped") or la.get("state_restored") or {}
 
 
+def _gateway_record(ev) -> dict:
+    """The replay's gateway setting and what the replayed version did in its match (launch.json)."""
+    d = (((ev.record.get("harness") or {}).get("args") or {}).get("controller") or {}).get("dir")
+    la = (canon.read_json(Path(d) / "launch.json", {}) or {}) if d else {}
+    return {k: la.get(k) for k in ("gateway", "gateway_contacted", "depends_on_online_model")}
+
+
 def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYABLE_ACTS, match_s=300, log=None,
-             declare=None, state="restore", drop=(), **kw) -> dict:
+             declare=None, state="restore", drop=(), gateway="cut", **kw) -> dict:
     """The playable check: the snapshot restarted in a clean seat for a short match on a fixed seed (the task's first
     public dev seed), ended once it has `acts` applied acts or after `match_s` s of match time. playable = it joined
     and at least `acts` of its acts were accepted and took effect (playable_verdict; observations are recorded, not
@@ -738,7 +813,8 @@ def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYA
     controller.toml, or its fallback). state: restore by default (can the controller as it stood restart; the frozen
     re-test, run_matches, defaults to fresh); recorded in the row."""
     run_dir = Path(run_dir).resolve()
-    ev = controller_entry(run_dir, seat, snapshot, deploy, declare=declare, state=state, drop=drop)
+    ev = controller_entry(run_dir, seat, snapshot, deploy, declare=declare, state=state, drop=drop,
+                          gateway=gateway)
     kw["state"] = state
     c = ev.record["harness"]["args"]["controller"]
     tv, changed = _task_of(run_dir)
@@ -752,7 +828,7 @@ def playable(run_dir, seat, *, snapshot=None, deploy=None, seed=None, acts=PLAYA
            "files": c.get("files"), "deploy": c.get("deploy"), "argv": c.get("argv"), "seed": seed,
            "state": state, "state_files": _state_record(ev),
            "playable": "yes" if ok else "no", "reason": reason, "acts_needed": acts, "task_release_changed": changed,
-           "match": m, "why_not": why}
+           "match": m, "why_not": why, **_gateway_record(ev)}
     ctl = run_dir / "controllers"
     rows = (canon.read_json(ctl / "playable.json", {}) or {}).get("checks") or []
     rows.append(row)
