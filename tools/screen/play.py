@@ -1,35 +1,39 @@
 """One in-process match for the model-free screening checks (docs/construction_zh.md step 4): a player VARIANT that
 the sport's screening hooks build (sports/<sport>/screen/hooks.py), against the sport's scripted opponent (format
-match) or another variant (format duel), with an effect delay.
+match) or another variant (format duel), optionally with a simulated program latency.
 
 Runs inside the sport's image with the assembled simulator directory (tools/sportlib.assemble_sim) at /srv and the
 hooks at /screen (tools/screen/batch.py starts it):
 
-    python3 /tools/play.py --hooks /screen/hooks.py --variant V [--opp-variant W] --level L --seed S [--delay D] \
-        --out DIR
+    python3 /tools/play.py --hooks /screen/hooks.py --variant V [--opp-variant W] --level L --seed S \
+        [--program-latency P | --program-latency-dist FILE] --out DIR
 
-The loop is core/local.py's real-time loop with one change, the latency model: an action takes effect D control steps
-after the observation it answers, and it is lowered by the action layer at the step where it takes effect (as the live
-service lowers an action at the control-step boundary where it takes effect); one action per seat in flight, a seat
-observes every D steps while it has nothing in flight (the validity pilot's loop). D = 0 is core/local.py's loop (an
-action takes effect at once, observed every `--every` steps). As in core/local.py and core/realtime.py, an action
-layer's per-step `tick` (a high level's controller, the skill in the loop) runs before every control step; a format's
-seats come from sport.toml [formats.<format>] seats (default: one seat for `match`, two otherwise).
+The loop is core/local.py's real-time loop. In the live match an act takes effect at e = r + L (core 0.5.0: r the
+control step at which the service admits it, L the action layer's planning budget); a program's own compute and
+transport time is the program's business, so the world does not wait for it. In-process play has no such time: by
+default (program latency off, P = 0) a seat observes every `--every` steps and its act takes effect at once, as in
+core/local.py. A SIMULATED PROGRAM LATENCY (a tool option, not a match rule) stands for that time: with P > 0 a seat
+observes when it has nothing in flight and its program is free; the act answering the observation at step k takes
+effect at k + P, where the action layer lowers it (as the live service lowers an act at the boundary where it takes
+effect), and the seat's next observation is at k + P whether or not it acted. P is fixed (`--program-latency P`) or
+sampled per decision from a measured distribution (`--program-latency-dist FILE`: a JSON list of step counts, sampled
+uniformly, or {"steps": [...], "weights": [...]} / {"values": [...]}; the sampler is seeded from --seed, so a run is
+reproducible). Without either option the hooks' own `DELAY` (the sport's screening choice, default 0) is the program
+latency, or `--sport-delay` (the shared [reference] hook's `delay=`, reference_hook.py) in its place; `--delay` is a
+deprecated alias of `--program-latency`. No sport.toml declaration is read (the declared reaction delay D, sport.toml
+[timing] reaction_delay_steps, was removed in core 0.5.0). As in core/local.py and core/realtime.py, an action layer's
+per-step `tick` (a high level's controller, the skill in the loop) runs before every control step; a platform side's
+commands take effect at their decision step + L (core 0.4.7 parity); a format's seats come from sport.toml
+[formats.<format>] seats (default: one seat for `match`, two otherwise).
 
-D is the sport's declared reaction delay, sport.toml [timing] reaction_delay_steps (core 0.2.18), the rule the live
-service plays by (core/realtime.py: an act takes effect at max(the next control-step boundary, the step of the seat's
-latest world state + D)), so screening and the official matches agree. A sport that declares it may not set a
-different hooks `DELAY` (the run stops). A sport that declares none keeps the hooks' `DELAY` (default 0) until it
-adopts the declaration. `--sport-delay` is the sport's own screening delay given by its caller (the shared [reference]
-hook, reference_hook.py `delay=`): it stands for the hooks' `DELAY` under the same rule. `--delay` overrides all of
-them for an experiment (e.g. a latency sensitivity); result.json records `delay` and `delay_source`.
-
-Writes DIR/result.json: the configuration, scores, winner, the sport's final fields, the hooks' summary(), wall time.
+Writes DIR/result.json: the configuration, the program latency ("program_latency": mode off | fixed | dist, steps,
+dist summary, source; "delay" / "delay_source" keep the fixed value or the distribution's median for older readers),
+scores, winner, the sport's final fields, the hooks' summary(), wall time.
 --episode also writes DIR/episode.jsonl (core 0.2.25): the replay rows (cmd, resume, end) and the diagnostic rows
 (observe, act_received, effect, act_dropped, event; core/diaglog.py) of the live service, for the post-match diagnosis
-(python -m core.diagnose PLUGIN DIR). The header records the screening variant ("screen"); a variant that changes the
-world (hooks prepare / patch_match: "world_patched": true) replays exactly only with the same change
-(core.diagnose.load(..., build=...)).
+(python -m core.diagnose PLUGIN DIR). The header records the screening variant ("screen", with its program latency);
+a variant that changes the world (hooks prepare / patch_match: "world_patched": true) replays exactly only with the
+same change (core.diagnose.load(..., build=...)).
 """
 from __future__ import annotations
 
@@ -65,21 +69,74 @@ def _jd(o):
     return str(o)
 
 
-def screen_delay(decl: dict, hooks_delay, override) -> tuple[int, str]:
-    """The effect delay D of a screening match and where it came from: --delay (an experiment), else the sport's
-    declared reaction delay (sport.toml [timing] reaction_delay_steps; a different hooks DELAY is an error), else the
-    hooks' DELAY (a sport that declares none, default 0)."""
-    from core import spec as spec_mod
-    declared = "reaction_delay_steps" in (decl.get("timing") or {})
-    d = spec_mod.reaction_delay(decl)
-    if declared and hooks_delay is not None and int(hooks_delay) != d:
-        raise SystemExit(f"hooks DELAY = {hooks_delay} differs from the declared reaction delay D = {d} "
-                         "(sport.toml [timing] reaction_delay_steps): remove DELAY from the hooks")
-    if override is not None:
-        return int(override), "--delay"
-    if declared:
-        return d, "sport.toml [timing] reaction_delay_steps"
-    return int(hooks_delay or 0), "hooks DELAY (no declared reaction delay)"
+def load_dist(path) -> tuple[list[int], list[float] | None]:
+    """A measured program-latency distribution (JSON): a list of step counts (sampled uniformly), or {"steps": [...],
+    "weights": [...]} / {"values": [...]} (weights optional). Steps are integers >= 0."""
+    raw = json.loads(Path(path).read_text())
+    if isinstance(raw, dict):
+        steps = raw.get("steps", raw.get("values"))
+        weights = raw.get("weights")
+    else:
+        steps, weights = raw, None
+    if not isinstance(steps, list) or not steps:
+        raise SystemExit(f"--program-latency-dist {path}: a non-empty list of step counts (or {{\"steps\": [...]}})")
+    out = []
+    for v in steps:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or int(v) != v:
+            raise SystemExit(f"--program-latency-dist {path}: step counts are integers >= 0, not {v!r}")
+        out.append(int(v))
+    if weights is not None:
+        if (not isinstance(weights, list) or len(weights) != len(out)
+                or any(isinstance(w, bool) or not isinstance(w, (int, float)) or w < 0 for w in weights)
+                or not sum(weights) > 0):
+            raise SystemExit(f"--program-latency-dist {path}: weights are numbers >= 0, one per step, not all 0")
+        weights = [float(w) for w in weights]
+    return out, weights
+
+
+def program_latency(fixed, dist, hooks_delay, sport_delay) -> dict:
+    """The simulated program latency of a screening match (a tool option, off by default) and where it came from:
+    --program-latency (or the deprecated --delay) / --program-latency-dist (an experiment), else --sport-delay (the
+    [reference] hook's delay=), else the hooks' DELAY, else off. {"mode": off | fixed | dist, "steps" (fixed),
+    "dist": {"file", "n", "median", "p90", "max"} and "_steps" / "_weights" (dist), "source"}."""
+    if fixed is not None and dist is not None:
+        raise SystemExit("give --program-latency or --program-latency-dist, not both")
+    if dist is not None:
+        steps, weights = load_dist(dist)
+        x = sorted(steps)
+        return {"mode": "dist", "source": "--program-latency-dist", "_steps": steps, "_weights": weights,
+                "dist": {"file": Path(dist).name, "n": len(x), "median": float(np.median(x)),
+                         "p90": x[int(np.ceil(0.9 * len(x))) - 1], "max": x[-1], "weighted": weights is not None}}
+    for v, src in ((fixed, "--program-latency"), (sport_delay, "--sport-delay"), (hooks_delay, "hooks DELAY")):
+        if v is not None:
+            v = int(v)
+            if v < 0:
+                raise SystemExit(f"{src}: a program latency is >= 0 control steps, not {v}")
+            return {"mode": "fixed" if v else "off", "steps": v, "source": src}
+    return {"mode": "off", "steps": 0, "source": "default"}
+
+
+def latency_sampler(pl: dict, seed: int):
+    """() -> the program latency of the next decision in control steps (a distribution: sampled with a Generator
+    seeded from the match seed, so a run is reproducible)."""
+    if pl["mode"] != "dist":
+        steps = int(pl.get("steps") or 0)
+        return lambda: steps
+    rng = np.random.default_rng([int(seed), 0x5C1EE7])
+    steps = np.asarray(pl["_steps"], dtype=int)
+    w = pl.get("_weights")
+    p = None if w is None else np.asarray(w, dtype=float) / float(np.sum(w))
+    return lambda: int(rng.choice(steps, p=p))
+
+
+def nominal_steps(pl: dict) -> int:
+    """The single number a hooks' make_player gets as `delay`: the fixed P, or the distribution's median rounded."""
+    return int(round(pl["dist"]["median"])) if pl["mode"] == "dist" else int(pl.get("steps") or 0)
+
+
+def public(pl: dict) -> dict:
+    """The record of the program latency (result.json, the episode header): without the sampler's internals."""
+    return {k: v for k, v in pl.items() if not k.startswith("_")}
 
 
 def main(argv=None):
@@ -91,10 +148,16 @@ def main(argv=None):
     ap.add_argument("--level", type=int, default=None)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--first", default=None, help="format duel: the first mover / server")
-    ap.add_argument("--delay", type=int, default=None, help="an experiment's effect delay (default: the declared D)")
+    ap.add_argument("--program-latency", type=int, default=None,
+                    help="simulated program latency in control steps (a tool option; default: the hooks' DELAY, else "
+                         "off): an act takes effect this many steps after the observation it answers")
+    ap.add_argument("--program-latency-dist", default=None,
+                    help="a JSON file of measured program latencies (steps) to sample per decision (seeded by --seed)")
+    ap.add_argument("--delay", type=int, default=None, help="deprecated alias of --program-latency")
     ap.add_argument("--sport-delay", type=int, default=None,
-                    help="the sport's screening delay from its caller (the [reference] hook): as the hooks' DELAY")
-    ap.add_argument("--every", type=int, default=5, help="observation period (steps) of a seat with nothing in flight")
+                    help="the hooks' default program latency from its caller (the [reference] hook's delay=)")
+    ap.add_argument("--every", type=int, default=5,
+                    help="observation period (steps) without a program latency (core/local.py's loop)")
     ap.add_argument("--action-level", default=None)
     ap.add_argument("--max-steps", type=int, default=200000)
     ap.add_argument("--opt", action="append", default=[], help="KEY=VALUE options for the hooks (repeatable)")
@@ -120,8 +183,12 @@ def main(argv=None):
     fmt = a.format or getattr(H, "FORMAT", "match")
     level = a.level
     decl = spec_mod.load(plugin)
-    delay, delay_source = screen_delay(decl, getattr(H, "DELAY", None) if a.sport_delay is None else a.sport_delay,
-                                       a.delay)
+    if a.delay is not None and a.program_latency is not None and a.delay != a.program_latency:
+        raise SystemExit("--delay is an alias of --program-latency: give one of them")
+    pl = program_latency(a.program_latency if a.program_latency is not None else a.delay, a.program_latency_dist,
+                         getattr(H, "DELAY", None), a.sport_delay)
+    sample = latency_sampler(pl, a.seed)
+    delay = nominal_steps(pl)                     # what the hooks' make_player gets (and result.json's legacy "delay")
     alevel = a.action_level or getattr(H, "ACTION_LEVEL", "high")
     fdecl = (decl.get("formats") or {}).get(fmt) or {}
     seats = tuple(fdecl["seats"]) if fdecl.get("seats") else (("A",) if fmt == "match" else ("A", "B"))
@@ -150,9 +217,10 @@ def main(argv=None):
         ep = Episode(out / "episode.jsonl")
         ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=sport.protocol,
                  source_sha=None, versions={"core": VERSION, "sport": sport.revision}, local=True,
-                 timing={"reaction_delay_steps": delay, "effect_delay_steps": 0},
-                 screen={"variant": a.variant, "opp_variant": a.opp_variant, "opts": opts, "delay": delay,
-                         "every": a.every, "world_patched": hasattr(H, "prepare") or hasattr(H, "patch_match")})
+                 timing={"effect_delay_steps": 0},
+                 screen={"variant": a.variant, "opp_variant": a.opp_variant, "opts": opts,
+                         "program_latency": public(pl), "every": a.every,
+                         "world_patched": hasattr(H, "prepare") or hasattr(H, "patch_match")})
         log = ep.write
         views.log = safe(ep.write)
     dlog = safe(log)
@@ -161,6 +229,7 @@ def main(argv=None):
                for s, v in variants.items()}
     plan = {s: sport.worker_init("plan", s, cfg) for s in seats} if getattr(layer, "worker", None) else {}
     pending: dict = {}                            # seat -> (k_eff, cmd, act_id)
+    free_at = {s: 0 for s in seats}               # P > 0: the step at which the seat's program is free to observe
     refused = {s: 0 for s in seats}
     rejected = {s: 0 for s in seats}
     n_act = {s: 0 for s in seats}
@@ -200,7 +269,7 @@ def main(argv=None):
                         rejected[seat] += 1
         plat = getattr(m, "platform_commands", None)   # core 0.4.1: the platform side's commands due now (an in-world
         for side, low in (plat(m.k, wait=True) or ()) if plat is not None else ():   # opponent's planned strokes),
-            low, decided, _info = parity_mod.split(low)   # held until decided + D + L (core 0.4.7), as the Host does
+            low, decided, _info = parity_mod.split(low)   # held until decided + L (core 0.4.7, 0.5.0), as the Host does
             plat_n[0] += 1
             plat_hold.append((m.k if decided is None else max(m.k, decided + plat_lead), plat_n[0], side, low))
         due = sorted((x for x in plat_hold if x[0] <= m.k), key=lambda x: (x[0], x[1]))
@@ -213,8 +282,15 @@ def main(argv=None):
                 _, cmd, act_id = pending.pop(seat)
                 effect(seat, cmd, act_id)
         for seat in seats:
-            if seat in pending or m.k % (delay or a.every) != 0:
+            if seat in pending:
                 continue
+            if pl["mode"] == "off":
+                if m.k % a.every != 0:            # core/local.py's loop
+                    continue
+            elif m.k < free_at[seat]:             # its program is still busy with the last observation
+                continue
+            lat = sample() if pl["mode"] != "off" else 0
+            free_at[seat] = m.k + lat
             wants = getattr(H, "wants_images", None)
             views.render = True if wants is None else bool(wants(players[seat], m, seat))
             v = views.view(seat, {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt,
@@ -233,8 +309,8 @@ def main(argv=None):
             act_id = views.acts.new(seat)
             dlog("act_received", seat=seat, k=m.k, act_id=act_id, obs_id_last=views.acts.last_obs.get(seat),
                  seen=m.k, entity=(cmd.get("entity") if isinstance(cmd, dict) else None), decision=cmd)
-            if delay:
-                pending[seat] = (m.k + delay, cmd, act_id)
+            if lat:
+                pending[seat] = (m.k + lat, cmd, act_id)
             else:
                 effect(seat, cmd, act_id)
         events = m.step()
@@ -248,8 +324,8 @@ def main(argv=None):
     oc = decide(m, None, None, cfg.side_list(), cfg.side_of)
     ff = m.final_fields()
     res = {"sport": sport.name, "revision": sport.revision, "variant": a.variant, "opp_variant": variants.get("B"),
-           "format": fmt, "level": level, "seed": a.seed, "first": a.first, "delay": delay,
-           "delay_source": delay_source, "action_level": alevel,
+           "format": fmt, "level": level, "seed": a.seed, "first": a.first,
+           "program_latency": public(pl), "delay": delay, "delay_source": pl["source"], "action_level": alevel,
            "opts": opts, "finished": finished, "k": int(m.k), "wall_s": round(time.time() - t0, 1),
            "scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "refused": refused,
            "rejected": rejected, "acts": n_act, "final_fields": ff}

@@ -119,10 +119,10 @@ class Drone(MatchBase):
         self.level = level_of(cfg)
         npc = None
         self.opponent_level = None
-        # core 0.4.7 (core/parity.py): the peer pilot plays under the seat's timing: its decisions take effect D + L
-        # steps after the state they answer and its camera image is the seat's, camera_latency_steps late
+        # core 0.4.7 (core/parity.py): the peer pilot plays under the seat's timing: its decisions take effect L
+        # steps after the state they answer (core 0.5.0: no reaction delay D) and its camera image is the seat's, camera_latency_steps late
         timing = parity.seat_timing(cfg, _decl())
-        self.D = timing.lead()
+        self.D = timing.lead()                     # the seat's act lead L (the name D predates core 0.5.0)
         self.cam_latency = timing.latency("camera")
         if self.kind == "match":
             import npc as NPCMOD
@@ -588,18 +588,18 @@ def sides_of(cfg):
 
 OPPONENT_TEXT = {
     1: "L1 (seat 'opponent', yellow LEDs) on the level-1 circuit: the platform's camera reference program with your "
-       "observation (its own telemetry and FPV image), your action level and your reaction delay, no course or drone "
+       "observation (its own telemetry and FPV image), your action level and your act timing, no course or drone "
        "position; it maps the circuit on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most "
        "5 m/s, leaving the start line 10 s late; it keeps clear of the drones it sees ahead (sport.toml D11)",
     2: "L2 (seat 'opponent', yellow LEDs) on the level-3 circuit: the platform's camera reference program with your "
-       "observation, action level and reaction delay at the reference's own pace (at most 25 m/s, 0.5 s late); one "
+       "observation, action level and act timing at the reference's own pace (at most 25 m/s, 0.5 s late); one "
        "declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping "
        "it; it sees your drone only through its camera and keeps clear of the drones it sees ahead (sport.toml D11)",
     3: "L3 (seat 'opponent', yellow LEDs) on the level-3 circuit: a racing policy trained with reinforcement learning "
        "in this simulator (PPO on progress toward the next gate, as the Swift drone-racing agent). It flies the "
        "engineer interface at either action level: acro commands (throttle and body rates within the flight "
-       "controller's limits, 0.05 s each), one decision every 3 control steps taking effect 3 steps after the state "
-       "it answers, from a process of its own. Declared asymmetries (sport.toml D11): it reads the true world state "
+       "controller's limits, 0.05 s each), one decision every 3 control steps taking effect as your acts do after the "
+       "state it answers, from a process of its own. Declared asymmetries (sport.toml D11): it reads the true world state "
        "instead of a camera: its own drone's state, the true course (gates, panels, each heat's shutter timing) and "
        "your drone's true position and velocity (it passes and keeps clear of you); it leaves the start line at once",
 }

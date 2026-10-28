@@ -57,7 +57,7 @@ matrix (JSON) the site uses.
    - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
      engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
-     `[modes]` (`low` is required), `[timing]` (a real-time sport: `reaction_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
+     `[modes]` (`low` is required), `[timing]` (a real-time sport: `layer_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
      (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
      `[score]`, the continuous score (below, "Freeze a sport").
@@ -116,23 +116,19 @@ matrix (JSON) the site uses.
    a build product (`.gitignore`): after a checkout `python3 tools/generate.py` writes every package, and
    `python3 tools/generate.py ensure <task>` writes and checks one before a match.
 
-### Declare the reaction delay (real-time sports, core 0.2.18)
+### Act timing (real-time sports, core 0.5.0)
 
-`sport.toml [timing] reaction_delay_steps = D` (an integer >= 0, in control steps, the same for every seat) is the
-sport's declared reaction delay. In a match an act takes effect, and is lowered by the action layer, at step
-**max(the next control-step boundary, s + D)**, where s is the step of the latest world state the service sent to the
-seat before the act arrived (the `now` of any reply: observe, act, wait, status, ready). A program that answers within
-D steps therefore always gets exactly D, whatever the machine's load; a slower one gets its own latency, as before.
-`/spec` shows `timing.reaction_delay_steps`, the act's reply `took_effect.seen_step` (s), and the generated prompt
-states the rule. A layer's `delay_steps` and the sport's own leads (e.g. a planned stroke's start) count from the effect
-step. The screening harness (`tools/screen/play.py`) plays with the same D (a hooks `DELAY` that differs is an error),
-and `core/local.py` too, so step ④ and the official matches agree by construction. Not declared: D = 0, an act takes
-effect at the next control-step boundary (the rule before 0.2.18; `tools/check` stage 1 warns).
-
-How to choose D: the median observe-to-effect latency a normally written program reaches at the sport's official
-slowdown (measure the reference program through the service), not the tail; D changes the game, so set it together
-with the calibration (step ④) and re-run step ④ when it changes (wheeled 5v5 at x10: D = 2, review LATENCY 2026-10-13;
-at D = 3 passing stopped paying). Remove `DELAY` from the screening hooks in the same PR.
+An act received at control step r (the step the world is at when the service admits it) takes effect, and is lowered
+by the action layer, at **e = r + L**: L is the action layer's planning budget (`sport.toml [timing]
+layer_delay_steps`, by layer: the skill layer's from the planning time's p99 at the official slowdown; the joint layer's
+is 0). The program's own compute and transport time is the program's business: the world does not wait for it. There
+is no declared reaction delay: `[timing] reaction_delay_steps` (D, core 0.2.18 to 0.4.9) was removed in core 0.5.0 and
+`tools/check` stage 1 refuses it. `/spec` shows `action.layer_delay_steps` and `action.in_flight_per_robot` (K = L + 1
+by default), the act's reply `received_step` and `effect_step`. A layer's `delay_steps` and the sport's own leads
+(e.g. a planned stroke's start) count from the effect step. In-process play (`core/local.py`, the golden recordings,
+`tools/screen/play.py`) has no compute time: an act takes effect at once. To screen with a realistic program,
+`tools/screen/play.py --program-latency P` (or `--program-latency-dist measured.json`) simulates the program's latency
+(a tool option, off by default, recorded in `result.json`; the hooks' `DELAY` is the sport's own default).
 
 ### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
 

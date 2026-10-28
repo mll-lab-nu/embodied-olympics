@@ -4,8 +4,9 @@ equal within 3e-11 m over 60 s in float64; docs/screening/drone.md section 13). 
 private_official): the weights `rl/rl_pilot_v1.npz` are an official opponent resource the task lock commits to.
 
 It flies through the player's interface and timing: the low level's acro command (throttle 0-1, body rates within the
-flight controller's max rates, 0.05 s), one decision every D = 3 control steps, taking effect D steps after the state
-it answers (npc.PeerPilot: its own process, recorded commands, the replay never runs it). Declared asymmetry
+flight controller's max rates, 0.05 s), one decision every 3 control steps (npc.PEER_EVERY), taking effect the
+player's act lead (core 0.5.0: L = 0 at the low level; trained with 3 steps, the former D) after the state it answers
+(npc.PeerPilot: its own process, recorded commands, the replay never runs it). Declared asymmetry
 (sport.toml D11): it reads the true state of the world instead of a camera: its own drone's state (the telemetry every
 player has), the true course (gates, panels, this heat's shutter periods and phases) and the other drone's true
 position and velocity. Inference is numpy float64, deterministic (the same inputs give the same command).

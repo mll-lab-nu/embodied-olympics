@@ -225,7 +225,7 @@ def contract(sport: str, R: Report):
         R.add(S, "[score] continuous score declared (core 0.2.14)", not hs,
               "missing: required once hidden official seeds are registered (frozen)" if hs else
               "not declared: the leaderboards get no continuous score for this sport", warn=not hs)
-    for name, ok, det, warn in reaction_delay_checks(d, src):
+    for name, ok, det, warn in removed_key_checks(d):   # core 0.5.0: [timing] reaction_delay_steps is refused
         R.add(S, name, ok, det, warn=warn)
     tb = d.get("tiebreaks", {})
     if multi:
@@ -334,27 +334,17 @@ def body_registry(init_py: Path, names=("BODIES", "PLANAR")) -> tuple:
     return reg
 
 
-def reaction_delay_checks(d: dict, src: Path) -> list[tuple]:
-    """[timing] reaction_delay_steps (core 0.2.18, core/spec.reaction_delay): an integer >= 0, real-time sports only;
-    the screening hooks (screen/hooks.py) set no different DELAY (tools/screen/play.py plays the declared D). A
-    real-time sport that declares none gets a warning: its acts take effect at the next control-step boundary, so
-    screening (hooks DELAY) and the official matches may disagree (review LATENCY, 2026-10-13)."""
-    tm = d.get("timing") or {}
-    realtime = (d.get("sport") or {}).get("protocol") == "realtime"
-    name = "[timing] reaction_delay_steps (declared reaction delay, core 0.2.18)"
-    if "reaction_delay_steps" not in tm:
-        return [(name, True, "not declared: an act takes effect at the next control-step boundary; screening uses "
-                 "the hooks' DELAY", realtime)] if realtime else []
-    v = tm["reaction_delay_steps"]
-    ok = realtime and not isinstance(v, bool) and isinstance(v, int) and v >= 0
-    out = [(name, ok, f"D = {v!r}" + ("" if realtime else " (a turn-based sport declares none)"), False)]
-    hooks = src / "screen" / "hooks.py"
-    m = re.search(r"^DELAY\s*=\s*(\d+)\s*(#.*)?$", hooks.read_text(), re.M) if hooks.exists() else None
-    if m:
-        out.append(("screen/hooks.py DELAY = the declared reaction delay", ok and int(m.group(1)) == v,
-                    f"hooks DELAY = {m.group(1)}, declared D = {v!r} (remove DELAY: tools/screen/play.py reads D)",
-                    False))
-    return out
+def removed_key_checks(d: dict) -> list[tuple]:
+    """Keys a sport.toml may no longer declare (core/spec.py REMOVED, e.g. [timing] reaction_delay_steps, removed in
+    core 0.5.0: an act takes effect at e = r + L): one failing row per removed key that is present, else one passing
+    row."""
+    from core import spec as spec_mod  # noqa: PLC0415  (core/spec.py: standard library only)
+    out = []
+    for (table, key), why in spec_mod.REMOVED.items():
+        if key in (d.get(table) or {}):
+            out.append((f"[{table}] {key} not declared (removed key)", False, f"sport.toml [{table}] {key} {why}",
+                        False))
+    return out or [("no removed sport.toml keys (core/spec.py REMOVED)", True, "", False)]
 
 
 def body_problems(bd: dict, d: dict) -> tuple[bool, str]:

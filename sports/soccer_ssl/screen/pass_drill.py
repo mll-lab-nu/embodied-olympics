@@ -4,7 +4,7 @@ kicker. The passer holds the ball (dribbler on) facing `turn` degrees off the re
 success = the receiver's dribbler holds the ball (break beam) within the flight time + 1.5 s. Reports the success
 rate, the kicked ball's speed against the command and its direction error, the miss at the receiver.
 
-The team is the reference in an agent's seat (worldrun.AgentSide: the declared reaction delay and the service's
+The team is the reference in an agent's seat (worldrun.AgentSide: a simulated act delay and the service's
 observe / act timing) or a scripted level (opponents.Scripted on the truth with its own delay, every 2nd step).
 
     python3 sports/soccer_ssl/screen/pass_drill.py --team reference --n 40 [--division A]

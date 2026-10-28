@@ -316,7 +316,7 @@ class SSLMatch(MatchBase):
             self.opp_vision.capture(self.w)
         self.opp_refused = 0
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
-        # on the state of step k, they take effect at k + D + L (D = 1: 10 ms, as the player's acts), never at once;
+        # on the state of step k, they take effect at k + L (core 0.5.0: no reaction delay D; L = 0), as the player's acts;
         # it observes through the seat's channel (state: what Match.observe gives a seat now; SSL-Vision's packets 40 ms
         # after capture in the main formats), and in the preview formats it reads the truth (declared, sport.toml
         # [[asymmetry]] S-P1)
@@ -368,7 +368,7 @@ class SSLMatch(MatchBase):
                 except Refused:
                     self.opp_refused += 1
             if cmds:
-                self.link.submit(w.k, cmds)      # in effect at k + D + L (core/parity.py), as a seat's act
+                self.link.submit(w.k, cmds)      # in effect at k + L (core/parity.py), as a seat's act
         if self.link is not None:
             for cmd in self.link.due(w.k):
                 self.execute("yellow", cmd)
@@ -1064,7 +1064,7 @@ class SSLSport:
                 "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
                 "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
             ) + str(list(robots_of(seat))),
-            # the act timing a program plans with (core/parity.py seat_timing: the task's D + L, else the sport's):
+            # the act timing a program plans with (core/parity.py seat_timing: the task's L, else the sport's):
             # an act takes effect command_delay_steps control steps after the step it arrives at
             "latency": {"command_delay_steps": parity.seat_timing(cfg, DECL).lead(), "control_dt_s": W.CONTROL_DT,
                         "vision_delay_s": round(VIS.DELAY_STEPS * W.CONTROL_DT, 3)},

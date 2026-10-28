@@ -96,7 +96,7 @@ def parity_sentence(ts, ctx) -> str:
     sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
     act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
     if ts["protocol"] == "realtime":
-        lead = int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0)
+        lead = int(act.get("layer_delay_steps") or 0)       # core 0.5.0: e = r + L (no reaction delay)
         dt = tm.get("control_dt_s")
         when = ((f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
                  + " after the world state they answer, as yours do") if lead else
@@ -170,8 +170,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             + (" If you have not started when preparation ends, you lose (no-show)." if solo else
                " If you have not started when preparation ends, your side loses (no-show)."))
     if realtime:
-        dt, S, D = tm["control_dt_s"], tm["slowdown"], act["reaction_delay_steps"]
-        delay = act["reaction_delay_steps"] + act["layer_delay_steps"]
+        dt, S = tm["control_dt_s"], tm["slowdown"]
+        delay = act["layer_delay_steps"]                    # core 0.5.0: e = r + L
         if dt:
             when = (f"at the next {ms(dt)} control step after it arrives" if delay == 0 else
                     f"a fixed {plural(delay, 'control step')} ({ms(delay * dt)}) after the step at which it arrives")
@@ -244,7 +244,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         if n_robots > 1:
             control += "; send your robots' actions as one batch to have them take effect at the same step"
         control += ". Exact command formats: `game spec`."
-        lead = act["reaction_delay_steps"] + act["layer_delay_steps"]
+        lead = act["layer_delay_steps"]
         if tm["control_dt_s"] and tm["slowdown"]:          # core 0.4.5: an act's reply waits for its effect
             wall = round((lead + 1) * tm["control_dt_s"] * tm["slowdown"], 3)
             control += (f" An act's reply comes once it has taken effect, up to {plural(lead + 1, 'control step')} "
