@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4cc552c6e772a1b0dfe5ac769bd966df5ef8f1fa36debf48b2dd5deee9b29b1b",
+   "digest": "sha256:0a8147ee3d97dcb9b2d92f1dfc60d4596d8a0aa6a27722b01fc5b90e3df1003f",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-6+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2d50e98002b0eb20671fbfff8a5b9e8ee3162fd7ad4f03db798145076016e514",
+   "digest": "sha256:f0281c9c0fa1828e7de91fd13c9d44a3cf69af4e8870faae58d2ffe9515c73f3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
