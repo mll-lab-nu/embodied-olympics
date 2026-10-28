@@ -201,7 +201,7 @@ def test_exploit_hand_rules():
         import mujoco
 
         mujoco.mj_forward(w.m, d)
-        w._set_ball_contacts(None)
+        w._set_ball_contacts()
         got = False
         for _ in range(3):
             w.advance()
