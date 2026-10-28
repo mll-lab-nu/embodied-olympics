@@ -375,5 +375,5 @@ digest = "sha256:62b755e281c19495802095faac36ac05733423e17fc2a8ceabf31de3ca0cb0e
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-lowlevel-gpu-standard"
-digest = "sha256:27ea9b611dbd6dd9de9fe9bb40a7da2ef6eda1ac8cd4ce293aca1342ccfff26a"
+digest = "sha256:4cf79e6ab1332207578f50907867fc0456e56b8a70f875665328ad7af15cb36d"
 

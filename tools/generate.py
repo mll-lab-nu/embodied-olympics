@@ -797,6 +797,9 @@ def task_key_of(d, t) -> str:
     if t.get("_variant_id") and t.get("_variant_of"):
         parts = t["_variant_id"][len(t["_variant_of"]):].split(VARIANT_SEP)
         arm = "-".join(x for x in parts if x and not x.startswith("continuity-"))
+    gpus = int({**(d.get("pool") or {}), **(t.get("pool") or {})}.get("gpus") or 0)
+    if gpus and "gpu" not in arm.split("-"):       # a GPU-tier task (pool gpus >= 1) next to its CPU twin: its own key,
+        arm = "-".join(x for x in (arm, "gpu") if x)   # or both resolve to one key and one release
     return task_spec.task_key(d["sport"]["name"], t["format"], track(d, t), continuity(t), arm)
 
 
