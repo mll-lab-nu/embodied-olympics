@@ -183,7 +183,10 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
      `python3 tools/seeds.py check <sport>` checks the three agree.
    - **Collaborators develop with the public seeds** (`[official] seeds`): they never need the private set. Official
      matches are run on host-1 with `--seed hidden:I` (the run scripts resolve it in the match's cell:
-     `tools/seeds.py resolve`); `tools/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
+     `tools/seeds.py resolve`); `tools/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell. A hidden seed
+     is always played under an existing official competition that lists the task: `--competition NAME` (or
+     `$EO_COMPETITION`; `tools/olympiad/run_round.py --competition NAME`), the state directory `eo comp plan` made
+     (`$EO_COMPETITIONS_DIR/NAME`); without one the Runner's legacy entry refuses `hidden:I`.
    - **Nothing shows a hidden seed**: the sim gets it through its environment only; the episode, `final.json`,
      `replay_check.json`, the broadcast log, `reward.json` (`seed = -1`) and the players' replies carry the commitment
      and the index (`hidden_seed_index`), never the seed or its salt. An offline replay of such an episode works only
@@ -191,6 +194,26 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
 3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
    `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash tools/ci/check-hidden-seeds.sh`. From now on only the
    hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
+
+**Calibration seeds (the reference check's own hidden set).** `tools/check` stage 5 (the opponent calibration and
+the camera evidence, docs/screening/README.md "Reference check") must not be passed on seeds the sport was tuned on.
+Each sport therefore registers a second hidden set, the calibration pool, used by stage 5 only and never by an
+official match:
+
+- **Register** (on the official run host, next to the official set, in the same restricted directory):
+  `RO_SEEDS_DIR=<that directory> python3 tools/seeds.py new <sport> --pool calibration --count 20`
+  (at least `[reference] seeds` per cell, default 20). The same cells, range and salts as the official set; its seeds
+  avoid the public `[official] seeds` and, when the official private set is on this host, every official seed.
+  It writes the private part to `$RO_SEEDS_DIR/<sport>.calibration_seeds.json` (0600; never committed,
+  `.gitignore`) and the registration to `sports/<sport>/calibration_commitments.json` (sha256, counts, commitments;
+  commit it). sport.toml is not touched, so registering moves no task release.
+- **Check**: `python3 tools/seeds.py check <sport> --pool calibration` (registration = commitments; with the private
+  part here, private = registration); `tools/ci/check-hidden-seeds.sh` verifies every registration in CI.
+- **Use**: stage 5 plays, per official level, the first `[reference] seeds` entries of that level's cell (the camera
+  reference the first `camera_seeds` of the lowest level's), as their world seeds (`core.seeds.world_seed`), the
+  worlds a hidden-seed match of those seeds would build. The seeds never leave `tools/seeds.py`; the report names the
+  matches `<cell>#<i>`. Without a registered set, or without its private part on the host, stage 5 falls back to the
+  public seeds `1..N` with a loud WARN.
 
 **Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
 `[official.hidden_seeds]` and `sports/<sport>/seed_commitments.json` verifies against it (core/seeds.py: the

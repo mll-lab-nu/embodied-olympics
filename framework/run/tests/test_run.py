@@ -881,8 +881,22 @@ def tv_seed(task, i):
     return tasks.view(task).dev_seeds[i]
 
 
+def official_competition(root, task=TT, cid="test-official", official=True) -> str:
+    """A competition state directory with its frozen definition (as `eo comp plan` leaves it): what --seed hidden:I
+    needs (framework/run/legacy.py competition_of)."""
+    d = Path(root) / cid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "competition.json").write_text(json.dumps({"schema": "eo-competition/1", "competition_id": cid,
+                                                    "official": official,
+                                                    "tasks": [{"ref": {"key": tasks.view(task).key}}]}))
+    return str(d)
+
+
 class LegacyRunner(unittest.TestCase):
     """framework/run/legacy.py: the old scripts' command lines as Fixtures."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="eo-legacy-test-"))
 
     def args(self, *extra):
         from framework.run import legacy  # noqa: PLC0415
@@ -905,13 +919,31 @@ class LegacyRunner(unittest.TestCase):
         self.assertEqual(f["seats"]["B"]["entry"], "nop@v1")
 
     def test_hidden_seed_is_official_and_bound_by_reference(self):
-        legacy, a = self.args("--seed", "hidden:3")
+        legacy, a = self.args("--seed", "hidden:3", "--competition", official_competition(self.tmp))
         f, _ = legacy.build_fixture(a, tasks.view(TT))
         self.assertEqual(f["kind"], "official")
         self.assertEqual(f["seed"]["kind"], "hidden")
         self.assertTrue(f["seed"]["ref"].startswith("hidden-pool/") and f["seed"]["ref"].endswith("/3"), f["seed"])
         self.assertNotIn("value", f["seed"])
-        self.assertEqual(f["competition"], "legacy-duel")
+        self.assertEqual(f["competition"], "test-official")
+
+    def test_hidden_seed_needs_an_existing_official_competition(self):
+        """No official fixture under a made-up competition: no name, an unknown one, an unofficial one or one that
+        does not list the task is refused; $EO_COMPETITIONS_DIR/<name> and $EO_COMPETITION are found."""
+        tv = tasks.view(TT)
+        with mock.patch.dict(os.environ, {"EO_COMPETITION": "", "EO_COMPETITIONS_DIR": str(self.tmp)}):
+            for extra in ((), ("--competition", "legacy-duel"),
+                          ("--competition", official_competition(self.tmp, cid="friendly", official=False)),
+                          ("--competition", official_competition(self.tmp, task=SINGLE, cid="other-task"))):
+                legacy, a = self.args("--seed", "hidden:3", *extra)
+                with self.assertRaises(SystemExit, msg=str(extra)):
+                    legacy.build_fixture(a, tv)
+            official_competition(self.tmp, cid="season-x")
+            legacy, a = self.args("--seed", "hidden:0", "--competition", "season-x")
+            self.assertEqual(legacy.build_fixture(a, tv)[0]["competition"], "season-x")
+        with mock.patch.dict(os.environ, {"EO_COMPETITION": "season-x", "EO_COMPETITIONS_DIR": str(self.tmp)}):
+            legacy, a = self.args("--seed", "hidden:1")
+            self.assertEqual(legacy.build_fixture(a, tv)[0]["competition"], "season-x")
 
     def test_other_numbers_and_unknown_entrants_are_refused(self):
         legacy, a = self.args("--seed", "48213")
@@ -938,7 +970,7 @@ class OfficialSeedGuard(Base):
     def official(self):
         from framework.run import legacy  # noqa: PLC0415
         a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
-                          "hidden:3"])
+                          "hidden:3", "--competition", official_competition(self.tmp)])
         return legacy.build_fixture(a, tasks.view(TT))[0]
 
     def test_official_fixture_refuses_seed_overrides(self):
@@ -990,7 +1022,7 @@ class SealedFixture(Base):
         from framework import cli  # noqa: PLC0415
         from framework.run import legacy  # noqa: PLC0415
         a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
-                          "hidden:3"])
+                          "hidden:3", "--competition", official_competition(self.tmp)])
         f, ents = legacy.build_fixture(a, tasks.view(TT))
         for ev in ents.values():
             entries.keep(ev, self.tmp / "runs" / "_entries")

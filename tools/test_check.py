@@ -3,6 +3,7 @@
 python3.11+ tools/test_check.py"""
 from __future__ import annotations
 
+import io
 import sys
 import tempfile
 import unittest
@@ -155,22 +156,99 @@ class CameraEvidence(unittest.TestCase):
 
 
 class StageReference(unittest.TestCase):
-    def run_stage(self, decl, results):
+    def run_stage(self, decl, results, seen=None):
+        """The stage's verdict rows (the calibration-seeds row apart: self.seed_row) and the hook calls."""
         R = Rep()
         calls = []
 
         def fake(sport, hook, fmt, level, seeds, perception):
             calls.append((perception, level, len(seeds)))
+            if seen is not None:
+                seen.append(list(seeds))
             return results[(perception, level)]
         with mock.patch.object(check.sportlib, "decl", return_value=decl), \
                 mock.patch.object(check, "run_hook", side_effect=fake), \
-                mock.patch.object(check, "registered_wins", return_value=(["Opus won L1 14:12"], [])):
+                mock.patch.object(check, "registered_wins", return_value=(["Opus won L1 14:12"], [])), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             with tempfile.TemporaryDirectory() as t:
                 (Path(t) / "x").mkdir()
                 (Path(t) / "x" / "builtin_players.py").write_text("")
                 with mock.patch.object(check.sportlib, "SPORTS", Path(t)):
                     check.stage_reference("x", R, "match")
-        return R.rows, calls
+        self.stderr = err.getvalue()
+        seed_rows = [r for r in R.rows if "calibration seeds" in r[0]]
+        self.assertEqual(len(seed_rows), 1, R.rows)
+        self.seed_row = seed_rows[0]
+        return [r for r in R.rows if r not in seed_rows], calls
+
+    def test_run_hook_passes_calibration_worlds_in_a_file(self):
+        """Calibration worlds reach the container in /out/seeds.json (never its command line); a match not played
+        comes back under its label, with the world seed blanked out of the error text."""
+        import json  # noqa: PLC0415
+        import types  # noqa: PLC0415
+        got = {}
+
+        def fake(sport, args, script=None, files=(), screen=False):
+            got["args"] = args
+            got["pairs"] = json.loads(Path([f for f in files if Path(f).name == "seeds.json"][0]).read_text())
+            return types.SimpleNamespace(rows=[{"seed": "match/L1#0", "won": True, "scores": [1, 0]}], returncode=1,
+                                         stderr=f"boom at world {2 ** 62 + 7}", stdout="")
+        with mock.patch.object(check, "in_image", side_effect=fake):
+            rows_ = check.run_hook("x", "m:f", "match", 1, [("match/L1#0", 2 ** 62 + 5), ("match/L1#1", 2 ** 62 + 7)],
+                                   "truth")
+        self.assertEqual(got["args"][-1], "@seeds.json")
+        self.assertNotIn(str(2 ** 62 + 5), " ".join(got["args"]))
+        self.assertEqual(got["pairs"], [["match/L1#0", 2 ** 62 + 5], ["match/L1#1", 2 ** 62 + 7]])
+        self.assertEqual([r["seed"] for r in rows_], ["match/L1#0", "match/L1#1"])
+        self.assertIn("<world>", rows_[1]["error"])
+        self.assertNotIn(str(2 ** 62 + 7), rows_[1]["error"])
+
+    def test_public_seeds_fallback_warns_loudly(self):
+        """No calibration set registered: the public seeds 1..20, with a WARN row and a banner on stderr."""
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("camera", 1): rows(4, 5)}
+        seen = []
+        out, _ = self.run_stage(decl, res, seen)
+        self.assertEqual(seen[0], list(range(1, 21)))
+        name, ok, det = self.seed_row
+        self.assertTrue(ok)
+        self.assertIn("WARN public seeds", name)
+        self.assertIn("PUBLIC seeds 1..20", det)
+        self.assertIn("no calibration seed set registered", det)
+        self.assertIn("WARNING [stage 5 calibration seeds]", self.stderr)
+
+    def test_calibration_set_is_used_when_registered(self):
+        """A registered calibration set on this host: every level plays its cell's world seeds (labels only in the
+        results), the camera matches the lowest cell's first ones; no seed is printed."""
+        import os  # noqa: PLC0415
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match", "camera_seeds": 4}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("camera", 1): rows(3, 4)}
+        toml = ('[sport]\nname = "x"\n\n[official]\nseeds = [1, 2, 3]\nlevels = [1, 2]\n\n[formats.match]\n'
+                'seats = ["A"]\nopponent = true\nlevels = [3, 1, 2]\n')
+        ts = check.seedtool
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            (repo / "sports" / "x").mkdir(parents=True)
+            (repo / "sports" / "x" / "sport.toml").write_text(toml)
+            with mock.patch.object(ts, "REPO", repo), \
+                    mock.patch.dict(os.environ, {"RO_SEEDS_DIR": str(Path(d) / "seeds")}), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as printed:
+                self.assertEqual(ts.main(["new", "x", "--pool", "calibration", "--count", "25"]), 0)
+                priv = ts.load_private("x", pool="calibration")
+                seen = []
+                out, calls = self.run_stage(decl, res, seen)
+        self.assertEqual(sorted(calls), [("camera", 1, 4), ("truth", 1, 20), ("truth", 2, 20)])
+        self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
+        name, ok, det = self.seed_row
+        self.assertTrue(ok and "registered calibration set" in name, self.seed_row)
+        by_label = {lab: w for batch in seen for lab, w in batch}
+        self.assertEqual(sorted(lab for lab, _ in seen[0])[:2], ["match/L1#0", "match/L1#1"])
+        self.assertEqual({lab.split("#")[0] for lab in by_label}, {"match/L1", "match/L2"})
+        e = priv["cells"]["match/L2"][3]
+        self.assertEqual(by_label["match/L2#3"], check.seedtool.seeds.world_seed("x", e["seed"], e["salt"]))
+        hidden = {str(e["seed"]) for v in priv["cells"].values() for e in v}
+        self.assertFalse([x for x in hidden if x in printed.getvalue() + self.stderr], "a seed was printed")
+        self.assertNotIn("WARNING", self.stderr)
 
     def missing(self, decl, fmt="match"):
         R = check.Report()
