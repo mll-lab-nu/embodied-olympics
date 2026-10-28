@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:7e1619c25210731610c9223df07b913661138f752e630b0d30d38f0ed56030be",
+   "digest": "sha256:e6d35e6775e89175d7fe02590d0e8b6efda42d0ac6db8f789cdb175dbc9fd891",
    "ref": "athletics-judge@athletics-7.1"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:96fda8a54749960e3d12ff349e6871b6d958af2a842c1e38348ca5f7d2d1163d",
+   "digest": "sha256:d9b51c54a152aeccc252f3959700a63f4e9f2e0a801b6317b6703a1eb2db981c",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-7.1"
   },
   "world_plugin": {
-   "digest": "sha256:c6f5974a68c640b824f2ef0198de1174061b3621262ac1a1e2d127cba61b56b5",
+   "digest": "sha256:308c480d1c4c215074889c1dad23cb5577e2db297a7be296a8984e12c8722650",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-7.1"
   }
@@ -57,7 +57,18 @@
   "digest": "sha256:b16a19114e5cca37d1a4014098d6736e72e0661b35fa2b1259a7fd75a4b9f97a",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "100m-practice",
+    "count": 1,
+    "published": "sha256:bf03f7230f09c3fd97697ff804aa0b0a435534f7106fb5eb877926b41b5a4b04",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26",
+   "ref": "private://athletics/hidden-seeds"
+  }
+ },
  "provenance": {
   "core": "0.4.9",
   "gaps": [
@@ -104,10 +115,6 @@
    {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",

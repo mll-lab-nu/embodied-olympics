@@ -280,6 +280,10 @@ mirror = "statistical"                # the robot model is left-right symmetric 
 seeds = [1, 2, 3]
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26"
+counts = { "100m" = 20, "100m-duel" = 20, "110mh" = 20, "110mh-duel" = 20 }
+
 [check]
 stage_timeout_s = 43200
 live_player_timeout_s = 7200

@@ -38,7 +38,13 @@
    "from": "sport"
   }
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "cell": "100m-practice",
+   "kind": "seed_pool",
+   "ref": "private://athletics/hidden-seeds"
+  }
+ },
  "public_closure": {
   "allow": [
    "bodies/unitree_g1/meshes",
