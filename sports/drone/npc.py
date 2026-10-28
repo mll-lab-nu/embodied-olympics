@@ -128,9 +128,9 @@ def _skill_spec():
 # through the player's interface (the task's action level: at the low level acro commands lowered in its own process
 # by our reference velocity skill, at the high level fly commands flown by the platform's fly controller in the world,
 # as a high-level player's are) with the player's timing (a decision at most every PEER_EVERY = 3 control steps while
-# none is in flight, taking effect the player's act lead L after the state it answers, at the next boundary at the
-# earliest; core 0.5.0: no reaction delay D), and plans in a process of its own (core 0.4.1
-# Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
+# none is in flight, taking effect the player's act lead L after the state it answers, or after its own planning
+# budget PEER_LEAD = 3 steps if that is longer: a handicap; core 0.5.0: no reaction delay D), and plans in a process
+# of its own (core 0.4.1 Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
 # only its pace and start: PEER[level].
 
 # Revision 10 (the sport owner's decision of 2026-10-22, the re-ladder): L1 = the revision-9 L1; L2 = the revision-9
@@ -144,6 +144,11 @@ PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's c
 RETIRED_PEERS = {"rev9_L2": dict(pace=0.9, vmax=15.0, give_s=0.0)}   # the revision-9 L2 (0.9 x, 15 m/s, at once):
                                                        # retired from the ladder, kept for screening only
 PEER_EVERY = 3                                         # control steps between its decision points (its own period)
+PEER_LEAD = 3                                          # control steps from its decision to its command's effect, at
+                                                       # least: its planning budget (its own process plans and draws its
+                                                       # camera image; at L = 0 one step was late a third of the time at
+                                                       # x10 on a loaded host); a slower side is an allowed handicap
+                                                       # (core/parity.py; the reaction delay D = 3 before core 0.5.0)
 PEER_PROCESS = True                                    # its own process (False: a thread; the same results)
 
 
@@ -442,8 +447,8 @@ class PeerPilot:
     # ---------------------------------------------------------------- its planning (live only; never in a replay)
     def due(self, match, k, wait):
         """Its commands due at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight:
-        the snapshot of step k (its observation now and its camera's render job) planned for k + max(L, 1) (L: the
-        seat's act lead, match.D; core 0.5.0: no reaction delay; 1: the earliest an off-boundary plan can come back).
+        the snapshot of step k (its observation now and its camera's render job) planned for k + max(L, PEER_LEAD) (L:
+        the seat's act lead, match.D; core 0.5.0: no reaction delay; PEER_LEAD: its own planning budget).
         wait=True (no wall clock) waits for the plan due at k; wait=False returns only finished ones (a late one names
         its late_steps)."""
         import time
@@ -470,7 +475,8 @@ class PeerPilot:
                 self.timing["late"] += 1
                 self.timing["late_steps_max"] = max(self.timing["late_steps_max"], late)
             out.append((R.NPC, {**body, **({"late_steps": late} if late > 0 else {}),
-                                "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.7
+                                "decided_step": job["decided"], "info_steps": job["info"],      # core 0.4.7
+                                "due_step": job["k_eff"]}))     # core 0.5.0: its own planning budget (PEER_LEAD)
         # core 0.4.7 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
         # camera_latency_steps before the decision (the seat's frame of step c arrives at c + L_cam); before, it drew
         # the image of the decision step itself, 20 ms fresher than a player's
@@ -501,9 +507,8 @@ class PeerPilot:
                     info["truth"] = int(k)               # the true course (declared, sport.toml [[asymmetry]])
             self.n_jobs += 1
             self.timing["jobs"] += 1
-            # core 0.5.0: in effect at k + L, the seat's act lead; a plan made off the boundary of step k comes
-            # back at k + 1 at the earliest (core/acts.py PLATFORM_FLOOR), so at L = 0 it is due at k + 1
-            self.jobs.append({"id": self.n_jobs, "k_eff": int(k) + max(int(match.D), 1), "heat": heat.number,
+            # core 0.5.0: in effect at k + L, the seat's act lead, or after its own planning budget PEER_LEAD
+            self.jobs.append({"id": self.n_jobs, "k_eff": int(k) + max(int(match.D), PEER_LEAD), "heat": heat.number,
                               "fut": self.brain.submit(job), "decided": int(k), "info": info})
         return out
 
