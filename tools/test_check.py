@@ -554,6 +554,55 @@ class FairnessLevels(unittest.TestCase):
         self.assertIs(testkit.spec_mod.load.__name__, orig_load.__name__)            # restored
 
 
+class FairnessEvery(unittest.TestCase):
+    """sport.toml [fairness] every (opt-in): the built-in players' cadence in stage 4 and in tools/golden.py record,
+    chosen on the host (tools/sportlib.py local_every); core/testkit.py and core/local.py are unchanged."""
+
+    def test_local_every(self):
+        le = check.sportlib.local_every
+        self.assertEqual(le({}), 5)
+        self.assertEqual(le({"fairness": {"policy": "reference"}}), 5)
+        self.assertIsNone(le({}, default=None))
+        self.assertEqual(le({"fairness": {"every": 2}}), 2)
+        for bad in (0, -1, 2.5, "2", True):
+            with self.assertRaises(ValueError):
+                le({"fairness": {"every": bad}})
+
+    def test_declared_every_plays_through_the_script(self):
+        d = {"modes": {"action_levels": ["low"]}, "formats": {"duel": {"seats": ["A", "B"]}},
+             "fairness": {"every": 2}}
+        r = mock.Mock(rows=[{"name": "fairness:duel", "ok": True, "detail": "{}"}], stderr="", stdout="")
+        with mock.patch.object(check.sportlib, "decl", return_value=d), \
+                mock.patch.object(check, "stage_testkit") as tk, mock.patch.object(check, "in_image", return_value=r) as img:
+            R = check.Report()
+            check.stage_fairness("x", R, quick=False)
+        tk.assert_not_called()
+        script = img.call_args.kwargs["script"]
+        self.assertTrue(script.startswith(check.PLAY_EVERY.replace("{every}", "2")))
+        self.assertTrue(script.endswith(check.FAIRNESS_AT_LEVEL))
+        self.assertEqual(img.call_args.args[1][3], '{"duel": "low"}')
+
+    def test_script_hands_local_play_the_cadence(self):
+        """PLAY_EVERY + FAIRNESS_AT_LEVEL run in this process on the turn fixture: every local.play gets every = 2."""
+        from core import local  # noqa: PLC0415
+        plugin = str(check.sportlib.REPO / "core" / "tests" / "fixture_turn" / "plugin.py")
+        seen = []
+
+        def play(sport, cfg, players, **kw):
+            seen.append(kw.get("every"))
+            return {"winner": cfg.side_of(cfg.first)}
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(local, "play", play), mock.patch.object(local, "make_players", lambda *a, **k: {}), \
+                mock.patch.object(sys, "argv", ["run.py", str(check.sportlib.REPO), plugin, f"{tmp}/res.json",
+                                                '{"team": "high"}', "1"]):
+            exec(compile(check.PLAY_EVERY.replace("{every}", "2") + check.FAIRNESS_AT_LEVEL, "run.py", "exec"),
+                 {"__name__": "__main__"})
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {2})
+        self.assertNotEqual(getattr(local.play, "__name__", ""), "_play_every")       # restored by the patch
+
+
 # tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
 

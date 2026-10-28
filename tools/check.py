@@ -19,7 +19,8 @@
   4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
                with their 95% confidence intervals; FAIL if an interval lies entirely beyond +-5 pp, WARN if it is
                wider than +-5 pp (too few matches); N is reported. Each format plays at the sport's first action
-               level unless none of its [[tasks]] plays there: then at the level its tasks play (fairness_levels)
+               level unless none of its [[tasks]] plays there: then at the level its tasks play (fairness_levels); the
+               built-in players act every [fairness] every control steps when declared (opt-in, default 5)
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
                nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
                match is playable) and a solo format (the success line), and plays a valid match to its end against a
@@ -463,20 +464,42 @@ with open(out, "w") as f:
 """
 
 
+# [fairness] every (opt-in, 2026-10-27; tools/sportlib.py local_every): the in-image script plays core.testkit.fairness
+# with every local.play at that cadence (core/testkit.py and core/local.py unchanged: core/ is in the tasks' practice
+# sandboxes, whose releases would change). Prepended to FAIRNESS_AT_LEVEL.
+PLAY_EVERY = r"""import sys
+sys.path.insert(0, "/srv")
+from core import local as _local
+_play = _local.play
+
+
+def _play_every(*a, **kw):
+    kw.setdefault("every", {every})
+    return _play(*a, **kw)
+
+
+_local.play = _play_every
+"""
+
+
 def stage_fairness(sport, R: Report, quick: bool):
     """Stage 4: core.testkit fairness as before when every format plays at action_levels[0] (every sport whose duel
-    tasks include that level); the formats whose tasks play only another level are checked there instead."""
+    tasks include that level) and the sport declares no [fairness] every; the formats whose tasks play only another
+    level are checked there instead, and a declared cadence is played through the in-image script."""
     d = sportlib.decl(sport)
     first = list((d.get("modes") or {}).get("action_levels", ["high"]))[0]
     levels = fairness_levels(d)
-    if all(lv == first for lv in levels.values()):
+    every = sportlib.local_every(d, default=None)
+    if every is None and all(lv == first for lv in levels.values()):
         return stage_testkit(sport, R, "fairness", "4 fairness", ["--matches", "20"] if quick else [])
+    script = (PLAY_EVERY.replace("{every}", str(every)) if every is not None else "") + FAIRNESS_AT_LEVEL
     r = in_image(sport, ["/srv", "/srv/sport/plugin.py", "/out/res.json", json.dumps(levels),
-                         *(["20"] if quick else [])], script=FAIRNESS_AT_LEVEL)
+                         *(["20"] if quick else [])], script=script)
     if not r.rows:
         return R.add("4 fairness", "core.testkit fairness ran", False, (r.stderr or r.stdout)[-800:])
     for x in r.rows:
-        R.add("4 fairness", x["name"], x["ok"], x["detail"], warn=x.get("warn", False))
+        detail = x["detail"] + (f" (every {every} control steps: [fairness] every)" if every is not None else "")
+        R.add("4 fairness", x["name"], x["ok"], detail, warn=x.get("warn", False))
     return R.ok()
 
 
