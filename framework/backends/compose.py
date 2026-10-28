@@ -454,7 +454,9 @@ class ComposeBackend(Backend):
             from framework.ckpt.docker_reader import start_watcher  # noqa: PLC0415
             h.ckpt = start_watcher(h.plan, {s: h.p.cid(h.seat_svc[s]) for s in h.plan.entries}, h.homes,
                                    {s: _image_ident(h.images.get(h.seat_svc[s])) for s in h.plan.entries},
-                                   world_cid=h.p.cid("sim"), log=self.log)
+                                   world_cid=h.p.cid("sim"), log=self.log,
+                                   gpu_cids={s: [c for c in (h.p.cid(g) for g in _seat_group(h.plan.task, s)) if c]
+                                             for s in h.plan.entries})
         except Exception as e:  # noqa: BLE001  (a diagnostic: the match goes on without it)
             self.log(f"controller snapshots off: {type(e).__name__}: {e}")
 
