@@ -66,6 +66,8 @@ class Partner:
         self.e = float(spec["racket"]["e_strings"])
         self.mb = float(spec["ball"]["mass_kg"])
         self.ready = np.asarray(spec.get("ready_pose") or np.zeros(29), float)
+        act = spec.get("action") or spec.get("timing") or {}     # the act's effect delay D (+ L) of the seat's /spec
+        self.D = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0) or 0)
         self.cx, self.cy = self.F.cx, self.F.cy
         self.rng = np.random.default_rng(int(seed) + 7919)
         self.point = None
@@ -280,14 +282,14 @@ class Partner:
             self.fail = {"k": k, "rel": np.round(c - pel, 3).tolist(), "n": np.round(n, 2).tolist(),
                          "err": round(err, 3), "ang": round(ang, 1), "v_in": np.round(v_in, 2).tolist()}
             return None
-        n_c = int(k_c - (k + 1))                       # rows start at the act's effect step (D = 1)
+        n_c = int(k_c - (k + self.D))                  # rows start at the act's effect step (D + L)
         cmd, info = BD.stroke(self.B, pel_p, quat_p, q, tgt, c, n, v_r, n_c, t_swing=sp["t_swing"],
                               t_follow=sp["t_follow"], vlim=self.vlim, q_contact=q_c, lead=int(sp.get("lead", 0)))
         if cmd is None:
             return None
         cmd["walk"] = [0.0, 0.0, 0.0]                  # the walker stands through the stroke
         self.walk_cmd = [0.0, 0.0, 0.0]
-        self.busy_until = k + 1 + len(cmd["q"])
+        self.busy_until = k + self.D + len(cmd["q"])
         self.stats["strokes"] += 1
         self.last = {"k": k, "k_c": int(k_c), "p_b": np.round(p_b, 4).tolist(), "v_want": np.round(v_want, 3).tolist(),
                      "c_want": np.round(np.asarray(p_b, float) - n * self.r, 4).tolist(), "n_c": n_c,

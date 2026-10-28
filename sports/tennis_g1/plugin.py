@@ -2,7 +2,7 @@
 track only (the joint layer: open robot control of the G1's 29 joints). Structure of tabletennis_g1 (PR #293).
 
   world + referee  sim/referee.Game: two G1s with rackets at the two ends of the court (sim/g1world.World, the venue of
-                   sim/court.py: default the ITF red court with the stage 3 ball), the ITF referee, one game to 5.
+                   sim/court.py: default the ITF red court with the stage 3 ball), the ITF referee, one tie-break game to 7.
                    format match: seat A against the platform's side (side "opponent" = robot B, driven through the same
                    joint interface by sim/platform_side.py: its commands are planned off the world thread and handed over
                    through Match.platform_commands); format duel: seats A and B. A point end freezes the world.
@@ -40,7 +40,7 @@ import g1world as GW  # noqa: E402
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "tennis_g1-3+core-0.4"                         # = sport.toml revision
+REVISION = "tennis_g1-4+core-0.4"                         # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300

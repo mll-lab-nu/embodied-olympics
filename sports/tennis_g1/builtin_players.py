@@ -277,7 +277,10 @@ class TrainedReference:
         if lib not in sys.path:
             sys.path.insert(0, lib)
         gp = importlib.import_module("g1player")
-        self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()))
+        act = spec.get("action") or spec.get("timing") or {}     # /spec: the act's effect delay D + L
+        lead = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0) or 0)
+        self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()),
+                                ball_lead_steps=lead)
         self.cams = self.player.tracker.cams
         self.queue: list = []
         self.sent = {"joints": 0, "toss": 0}

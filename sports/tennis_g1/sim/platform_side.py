@@ -60,7 +60,8 @@ class Brain:
         import g1player as GPL
         self.side, self.ball = init["side"], init["ball"]
         self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
-                                 kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())))
+                                 kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
+                                 ball_lead_steps=int(init["lead"]))     # the ball flown to the effect step (D + L)
         self.view = None
         if self.ball == "camera":
             import plugin
@@ -202,7 +203,7 @@ class PlatformSide:
         spec = plugin.SPORT.spec(cfg, "B" if self.side == "B" else "A", self.m)
         spec = {k: spec[k] for k in ("court", "ball", "interface", "cameras")}
         return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
-                    seed=self.seed * 7 + self.level, spec=json.loads(json.dumps(spec, default=float)))
+                    seed=self.seed * 7 + self.level, lead=self.lead, spec=json.loads(json.dumps(spec, default=float)))
 
     def _start(self):
         if self.ex is None:

@@ -1,11 +1,11 @@
-"""The game of tennis_g1: two Unitree G1s (g1world.World), the ITF referee, one game to 5 points (deviation D1).
+"""The game of tennis_g1: two Unitree G1s (g1world.World), the ITF referee, one tie-break game to 7 points (deviation D1).
 
 Robot A (y < 0, facing +y) and robot B (y > 0, facing -y) at the two ends of the court (court.py). Format duel: both
 are players' robots; format match: B is the platform's (plugin: its commands come through Match.platform_commands).
 The rules are the ITF Rules of Tennis 2026 (sport.toml [rulebook]) with the deviations of sport.toml, judged as a
 deterministic function of the world's events inside every 1 ms physics step (g1world.World.step's scan):
 
-  the game (D1)        first to 5 points, from 4:4 a lead of 2, at 6:6 the next point wins (7 at most); the tie-break
+  the game (D1)        first to 7 points with a lead of 2, at 10:10 the next point wins (11 at most); the tie-break
                        order of service (Rule 5 b: the first server serves point 1, then two each) from alternate
                        halves (Rule 17, the first from the right); guards: MAX_UNITS points played (point replays
                        included) and MAX_SIM_S of game time: the player ahead wins
@@ -52,11 +52,11 @@ import g1world as GW
 from g1world import CONTROL_DT, OTHER, SIDES, own
 
 REVISION = "tennis_g1-1"        # bump on any change that alters play (the world, the rules, the observation)
-WIN_POINTS = 5                  # D1: first to 5 ...
-WIN_BY = 2                      # ... from 4:4 a lead of 2 ...
-CAP_POINTS = 7                  # ... at 6:6 the next point wins (7 at most)
-MAX_UNITS = 40                  # D8: points played, point replays (lets) included: then the player ahead wins
-MAX_SIM_S = 900.0               # D8: game time: then the player ahead wins
+WIN_POINTS = 7                  # D1: the standard tie-break game (ITF Rule 5 b): first to 7 ...
+WIN_BY = 2                      # ... with a lead of 2 ...
+CAP_POINTS = 11                 # ... at 10:10 the next point wins (11 at most; 21 decided points at most)
+MAX_UNITS = 60                  # D8: points played, point replays (lets) included: then the player ahead wins
+MAX_SIM_S = 1500.0              # D8: game time: then the player ahead wins (sport.toml [termination]: the derivation)
 UNIT_CAP_S = 88.0               # D9: a point lasting this long (game time from its placement) is replayed (a let)
 READY_STEPS = 100               # the serve opens 1.0 s after the placement (G3; Rule 21)
 SERVE_CLOCK_S = 8.0             # D10: a serve's toss within this of its window opening (undue delay: a fault)

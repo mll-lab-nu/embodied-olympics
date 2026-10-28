@@ -6,7 +6,7 @@ EGL here), or (truth) the true ball; its commands take effect one control step l
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_c3 --B cam:rally_c1 \
         --points 20 --seed 21 --out OUT.json        (then: python3 sports/tennis_g1/screen/levels.py record OUT.json ...)
-      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default 1)
+      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default D)
 The output has the B9 driver's shape (tests/b9.py game_numbers reads it) plus per-point winners by robot.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ D = int(P.DECL["timing"]["reaction_delay_steps"])
 def parse_player(s):
     parts = s.split(":")
     mode, rally = parts[0], parts[1]
-    serve, lead = "serve_s1c2", 1
+    serve, lead = "serve_s1c2", D                   # the ball flown on to the effect step (D; L = 0)
     for x in parts[2:]:
         if x.startswith("lead="):
             lead = int(x[5:])
