@@ -4,7 +4,18 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+# step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
+# reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
+# e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own
+# compute and transport time is the program's business, the world does not wait. K = L + 1 in flight per robot by
+# default; an act whose layer plans nothing is queued under the admission's lock, so at L = 0 it takes effect at the
+# next boundary, never late; a platform side's commands take effect at decided + L (core/parity.py; an episode header
+# recorded with D keeps D + L for its replay); /spec timing and action carry no reaction_delay_steps; act replies no
+# seen_step; final.json `reaction`: on_time (was within_d) and program_latency_steps (effect - seen, was delay_steps),
+# a diagnostic; acts.ActionQueue(layer, *, delay, ..., plan) is keyword-only (no react); in-process screening can
+# simulate a program's latency (tools/screen/play.py --program-latency / --program-latency-dist, off by default)
+# 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
 # new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
 # (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
 # nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command
