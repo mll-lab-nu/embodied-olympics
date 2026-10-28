@@ -10,6 +10,7 @@ on the right arm, the palm on the left), the joints' speeds, the walking table, 
 from __future__ import annotations
 
 import math
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -30,8 +31,16 @@ B.hands.setdefault(HAND, {"file": str(Path(__file__).resolve().parent / "racket.
                                   "0.20 m, head centre 0.54 m beyond the mount); face normal = the site's x"})
 SITE = "hand_center"                               # the racket head's centre (the tool site); its x = the face normal
 FALL_Z = 0.45
-HEAD_PITCH = -0.4                                  # rad: the head cameras tilted up 23 deg (beach volleyball: 7 deg): lifted
-                                                   # shuttles stay in view (the G1 pilot's camera study)
+D435_PITCH = 0.8307767239493009                    # rad: the real G1's head camera (Intel RealSense D435i) is pitched DOWN
+                                                   # 47.6 deg (Unitree g1_29dof.urdf d435_joint rpy "0 0.8308 0", on the
+                                                   # torso at (0.058, 0.018, 0.420)); 10-21..10-27 this sport tilted it UP
+                                                   # 23 deg (-0.4), which no real G1 has
+REMOUNT_PITCH = -0.4                               # rad: this sport's camera remount, tilted UP 23 deg (sport.toml D12):
+                                                   # with the factory mount a G1 sees a shuttle in flight in 2 % of the
+                                                   # frames (diag/eyediag.py); pending Chi's decision (10-28)
+HEAD_PITCH = float(os.environ.get("BMG1_HEAD_PITCH", REMOUNT_PITCH))   # diagnostics may override (never official)
+CAM_FOVY = float(os.environ.get("BMG1_FOVY", "58"))                  # deg: the D435i depth stream's vertical field of
+                                                   # view (87 x 58 deg); diagnostics may override (never official)
 JOINTS = layout(B)[0]                              # legs (left, right), waist, left arm, right arm
 READY = (0.2, -0.2, 0.0, -0.9, 0.0, 0.0, 0.0)     # the right arm's ready posture: the racket up in front-right
                                                    # cameras' view (the pilot's READY=overhead)

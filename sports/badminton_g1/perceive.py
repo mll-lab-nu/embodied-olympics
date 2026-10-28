@@ -1,7 +1,7 @@
 """Seeing the shuttle (numpy only: the platform's camera players carry it; the players' toolkit ships it): the orange
 cork found in a head camera's image (detect), its rays fit by the shuttle's flight (Tracker), the flight model itself
 (court.py: gravity and quadratic drag, 1 ms steps). From the G1 badminton pilot's perceive.py (head cameras: the G1's
-head stereo pair, 5 cm apart, 58 degree vertical field of view, tilted up 23 degrees; drawn by scene.py).
+head stereo pair, 5 cm apart, 58 degree vertical field of view, remounted tilted up 23 degrees, sport.toml D12; drawn by scene.py).
 """
 from __future__ import annotations
 

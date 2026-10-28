@@ -51,8 +51,8 @@ DT = W.DT
 OPPONENT = "opponent"
 VIEW_BACK = (0, 3, 6, 9)                # hist entries (20 ms apart) back from the newest: 0, 60, 120, 180 ms
 IMAGE_LAYOUT = ("2 rows x 4 columns of 480 x 360 tiles. Row 1: your robot's left head camera (head_left), row 2 its "
-                "right head camera (5 cm to the right): the G1's head stereo pair, fixed to the torso, tilted up 23 "
-                "degrees. Columns: four frames 60 ms apart, oldest left (view_steps, view_sim_times; each frame's two "
+                "right head camera (5 cm to the right): the G1's head stereo pair, fixed to the torso, remounted "
+                "tilted up 23 degrees (the factory mount looks 47.6 degrees down). Columns: four frames 60 ms apart, oldest left (view_steps, view_sim_times; each frame's two "
                 "camera poses in your frame: view_cameras). The shuttle is drawn enlarged: an orange cork (12 cm ball, "
                 "evenly lit, centred on the shuttle's position) with a thin white skirt behind it. The other robot is "
                 "the red-accented G1 across the net.")
@@ -664,7 +664,7 @@ class BadmintonG1Sport:
     def spec(self, cfg, seat, m):
         rs = M.robot_spec()
         lead = act_lead(cfg.slowdown, cfg.action_level)
-        f = 0.5 * 360 / math.tan(math.radians(58.0) / 2)
+        f = 0.5 * 360 / math.tan(math.radians(RB.CAM_FOVY) / 2)
         c = court_of(cfg)
         out = {
             "robot": DECL["spec"]["robot"], "walking": rs["walking"],
@@ -686,7 +686,7 @@ class BadmintonG1Sport:
                       "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),
                       "toss_z_m": list(C.TOSS_Z), "toss_reach_m": C.TOSS_REACH, "toss_height_m": [0.0, C.TOSS_H_MAX],
                       "max_contact_z_m": C.SERVE_MAX_Z},
-            "cameras": [{"name": name, "width": 480, "height": 360, "tile_px": [480, 360], "fovy_deg": 58.0,
+            "cameras": [{"name": name, "width": 480, "height": 360, "tile_px": [480, 360], "fovy_deg": RB.CAM_FOVY,
                          "focal_px": round(f, 2), "principal_point_px": [240, 180], "baseline_m": 0.05,
                          "tilt_up_deg": round(-math.degrees(RB.HEAD_PITCH), 1), "image_right": "forward x up",
                          "mount": "the G1's head (fixed to the torso)",

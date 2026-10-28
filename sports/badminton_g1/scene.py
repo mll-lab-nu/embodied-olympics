@@ -72,6 +72,10 @@ def scene_xml(court: C.Court = C.COURT, robots: int = 2) -> str:
     ET.SubElement(wb, "camera", name="broadcast", pos=f"{-(P + 3.2):.3f} {-0.6:.3f} 2.8", mode="targetbody",
                   target="court_target", fovy="50")
     ET.SubElement(wb, "body", name="court_target", pos="0 0 1.0")
+    if RB.CAM_FOVY != 58.0:                            # a diagnostic field of view (robot.CAM_FOVY)
+        for cam in root.iter("camera"):
+            if cam.get("name", "").endswith(CAMS):
+                cam.set("fovy", f"{RB.CAM_FOVY:g}")
     return ET.tostring(root, encoding="unicode")
 
 

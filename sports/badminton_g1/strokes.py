@@ -31,6 +31,7 @@ STANCE_OFFSETS = tuple((f, r) for f in (-0.35, -0.15, 0.05, 0.25, 0.45, 0.65) fo
                                 # (forward, right) of the contact from the pelvis
 THETAS = (45, 35, 55, 25, 60, 15, 5, -5, -15, 65)   # launch angles tried (deg above the horizontal)
 IK_STARTS, IK_OPTS = 4, 5       # the reach screen: IK starts, strokes per contact x stance pair
+QUICK_IK_STARTS, QUICK_IK_OPTS, QUICK_PAIRS = 1, 2, 40   # quick: fewer starts and strokes, at most 40 pairs screened
 AIMS = ((-0.85, 0.88), (0.85, 0.88), (0.0, 0.67), (-0.85, 0.34), (0.85, 0.34), (0.0, 0.36), (0.0, 0.93))
                                 # targets as shares of (half width, half length) on the opponent's half
 NET_MARGIN = 0.15
@@ -123,13 +124,16 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
         return -c[5] - (0.1 if 0.7 <= c[1][2] <= 1.6 else 0.0) + (pref(c) if pref else 0.0)
     pairs.sort(key=score, reverse=True)
     kept, n_strokes = [], 0
-    for c in pairs:
+    n_opts, n_starts = (QUICK_IK_OPTS, QUICK_IK_STARTS) if quick else (IK_OPTS, IK_STARTS)
+    for ci, c in enumerate(pairs):
+        if quick and ci >= QUICK_PAIRS:
+            break
         j, q, qv, stance, off, err, opts, (st, root) = c
         tp, tR = PL.torso_frame(st, root)
         if not 0.15 <= float(np.hypot(*(q[:2] - tp[:2]))) <= 1.15 or not body.reach_ok(tp, tR, "right", q):
             continue
-        fit = [o for o in opts[:IK_OPTS] if any(body.clear("right", qq) for qq in
-                                                 body.iks(tp, tR, "right", q, o[4], seed, starts=IK_STARTS))]
+        fit = [o for o in opts[:n_opts] if any(body.clear("right", qq) for qq in
+                                                body.iks(tp, tR, "right", q, o[4], seed, starts=n_starts))]
         if fit:
             seen, first, rest = set(), [], []
             for o in fit:

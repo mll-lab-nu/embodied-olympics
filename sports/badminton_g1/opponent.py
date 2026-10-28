@@ -40,6 +40,7 @@ from pathlib import Path
 import numpy as np
 
 import act as ACT
+import robot as RB
 import contact as CT
 import court as C
 import perceive as PC
@@ -53,7 +54,8 @@ RECOVER = 35                        # control steps after its hit before it walk
 SCREEN = 30                         # candidates screened (strokes.screen) for the ones worth lowering
 MIN_FRAMES = 5                      # camera frames (20 ms apart) since the shot before the first fit is used
 RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
-LOOKS = 3                           # decisions per shot at most
+LOOKS = 3                           # decisions per shot at most once a stroke is planned
+LOOKS_MOVING = 8                    # ... and while it still moves first (no stroke reachable yet)
 LAST_LOOK = 45                      # steps before the planned contact: the final look's decision (>= D + L + margin)
 # the seat's detector on the seat's images (diag/eyecal.py, 2026-10-27: 739 corks in view of side 1's head cameras
 # over both halves, 0.7-4.5 m away): its pixel error against the projection of the true position, as 21 quantiles per
@@ -66,15 +68,23 @@ EYE_QV = (-4.551, -0.784, -0.291, -0.232, -0.201, -0.179, -0.161, -0.145, -0.129
 EYE_MISS = 0.022
 EYE_OTHER = 0.05                    # m: the other robot's pelvis as the camera sees it
 CORK_R = 0.06                       # m: the drawn cork's radius (scene.py): its image must not touch the edge
-FOVY = 58.0
+FOVY = RB.CAM_FOVY                  # the seat's head cameras' vertical field of view (robot.py)
 TILE = PC.TILE
 F_PIX = 0.5 * TILE[1] / math.tan(math.radians(FOVY) / 2)
 WALK_V = (0.38, 0.7, 0.5)           # m/s sideways, m/s forward / back, s to get going: the walk the aims are timed by
 BASE = (-0.25, -float(os.environ.get("BMG1_BASE_Y", "0.35")))              # (m left of the centre line, share of the half length): where a side waits in a
                                     # rally (a right-handed robot a step left of the middle: its forehand covers more)
+SAFE_AIMS = ((0.0, 0.72), (-0.3, 0.72), (0.3, 0.72), (0.0, 0.58))   # centre-safe: middle-deep
+PRESS_AIMS = tuple((x, y) for y in (0.75, 0.4) for x in (-0.55, 0.55))
+PRESS_MARGIN = 0.35                 # s: press a corner only when the other robot needs this much longer than the flight
 STYLES = {
     # the reference: aims by the other robot's time margin, a mix of serves, 3 plans, base mid-court
-    "ref": dict(aims="margin", serve_high=None, serve_aim="margin", plans=3, base=BASE),
+    # the reference (10-28 rebuild): centre-safe, high deep serves, a corner only when the other is clearly out of
+    # position; a lighter search (fewer candidates, 2 plans) to fit the real-time budget
+    "ref": dict(aims="safe_press", serve_high=1.0, serve_aim="margin", plans=1, base=BASE, screen=8, pairs=3,
+                every=8),
+    # the previous reference (10-27): aims and serves by the other's time margin
+    "ref1027": dict(aims="margin", serve_high=None, serve_aim="margin", plans=3, base=BASE),
     # single tactics (qualification baselines)
     "safe": dict(aims=((0.0, 0.7), (0.0, 0.55), (-0.4, 0.7), (0.4, 0.7)), serve_high=1.0, plans=3, base=BASE),
     "short": dict(aims=((-0.7, 0.35), (0.7, 0.35), (0.0, 0.35), (0.0, 0.5)), serve_high=0.0, plans=3,
@@ -213,6 +223,21 @@ class Brain:
     def aims(self, other_xy, contact, rng):
         """The aims in this side's frame (the far half), best first."""
         c = self.court
+        if self.lv["aims"] == "safe_press":             # centre-safe; a corner only when the other is clearly out of it
+            safe = [(x * c.X, y * c.Y) for x, y in SAFE_AIMS]
+            if other_xy is None:
+                return safe
+            o = np.asarray(other_xy, float)
+            q = np.asarray(contact if contact is not None else (0.0, -0.5 * c.Y, 1.0), float)
+            best = None
+            for x, y in PRESS_AIMS:
+                a = (x * c.X, y * c.Y)
+                dist = math.hypot(a[0] - q[0], a[1] - q[1])
+                flight = 0.25 + 0.18 * dist if a[1] < 0.5 * c.Y else 0.45 + 0.17 * dist
+                m = reach_time(o, a) - flight
+                if m > PRESS_MARGIN and (best is None or m > best[0]):
+                    best = (m, a)
+            return ([best[1]] if best else []) + safe
         if self.lv["aims"] != "margin":
             return [(x * c.X, y * c.Y) for x, y in self.lv["aims"]]
         aims = [(x * c.X, y * c.Y) for x, y in MARGIN_AIMS]
@@ -266,7 +291,8 @@ def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
     P, _ = SK.flight(sh[0], sh[1])
     contact = next((p for p in P if p[1] < -0.3 and p[2] < 1.6), None)
     cands, info = SK.candidates(w, brain.court, body, sh, aims=brain.aims(other_xy, contact, rng), aim_major=True,
-                                maxpairs=8, maxtries=SCREEN, first_step=lo, last_step=hi, every=4, quick=True)
+                                maxpairs=brain.lv.get("pairs", 8), maxtries=brain.lv.get("screen", SCREEN),
+                                first_step=lo, last_step=hi, every=brain.lv.get("every", 4), quick=True)
     tried, best, n = [], None, 0
     for cand in cands:
         if n >= brain.lv["plans"]:
@@ -287,6 +313,9 @@ def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
             continue
         n += 1
         reh = rehearse(w, got["stroke"], sh, brain.court)
+        if got["info"].get("moving_toward") is not None:   # (the act's own move-first: a candidate it cannot swing)
+            tried.append("no swing")
+            continue
         tried.append({"miss": round(got["info"]["preview_miss"], 2), **reh})
         out = (got, dict(info, act=a, tried=tried, aim=list(aim), landed=bool(reh["lands_in"])))
         if reh["lands_in"]:
@@ -333,7 +362,7 @@ def plan_serve(w, body, brain, right, rng_seed):
         for i in order[:12]:
             r = pick[int(i)]
             a = {"t": r["act"]["t"], "pos": (np.r_[base, 0.0] + np.array(r["act"]["pos"])).tolist(),
-                 "normal": r["act"]["normal"], "vel": r["act"]["vel"], "base": None}
+                 "normal": r["act"]["normal"], "vel": r["act"]["vel"], "base": base.tolist()}
             w2 = w.copy()
             w2.command(0, {"type": "walk", "v": [0.0, 0.0, 0.0]})
             got = ACT.lower(w2, body, a, np.random.default_rng([*rng_seed, len(tried)]))
@@ -355,7 +384,7 @@ def plan_serve(w, body, brain, right, rng_seed):
     tried = []
     for off, pc, ptoss, t_fall, n, vh, hs, th in SK.serve_options(base, target, court=c):
         T = 0.9
-        a = {"t": T, "pos": pc.tolist(), "normal": n.tolist(), "vel": vh.tolist(), "base": None}
+        a = {"t": T, "pos": pc.tolist(), "normal": n.tolist(), "vel": vh.tolist(), "base": base.tolist()}
         w2 = w.copy()
         w2.command(0, {"type": "walk", "v": [0.0, 0.0, 0.0]})
         got = ACT.lower(w2, body, a, np.random.default_rng([*rng_seed, len(tried)]))
@@ -415,6 +444,13 @@ def run_job(job) -> dict:
                 got = None                              # a later look keeps the last plan unless it found a better one
             out.update(stroke=got and got.get("stroke"), info=info,
                        est=[np.round(sh[0], 4).tolist(), np.round(sh[1], 4).tolist()])
+            if got is None and not job.get("relook"):  # move first: no stroke yet, walk towards where it comes down
+                P, _ = SK.flight(sh[0], sh[1])
+                own = [q for q in P if q[1] < -0.3]
+                q = next((q for q in own if q[2] <= 1.3), own[-1] if own else None)
+                if q is not None:
+                    out["cmd"] = ACT.move_command(ACT.approach(q))
+                    out["info"] = dict(info, moving=[round(float(x), 3) for x in q[:2]])
     out["plan_s"] = round(time.monotonic() - t0, 3)
     return out
 
@@ -443,6 +479,7 @@ class Opponent:
         self.looks: dict = {}                           # shot key -> [decision steps]
         self.planned: dict = {}                         # shot key -> the latest plan's contact step
         self.retry: dict = {}                           # shot key -> the step a first look that saw too little retries
+        self.stroked: set = set()                       # shot keys with a stroke planned (until then it moves first)
         self.obs: list = []                             # (k, origin, direction) since the shot
         self.shot_k = None
         self.view = None                                # the newest delivered camera snapshot
@@ -470,11 +507,15 @@ class Opponent:
             looks = self.looks.setdefault(key, [])
             frames = len({o[0] for o in self.obs})
             due = False
-            if len(looks) < LOOKS and (frames >= MIN_FRAMES or self.sense_mode == "truth") and \
+            if len(looks) < LOOKS_MOVING and (frames >= MIN_FRAMES or self.sense_mode == "truth") and \
                     k >= self.retry.get(key, 0) and not any(jj.get("key") == list(key) and jj["result"] is None
                                                             and not jj.get("relook") for jj in self.jobs):
                 if not looks:
                     due = True
+                elif key not in self.stroked and k >= looks[-1] + RELOOK:
+                    due = True                          # moving first: plan again as it closes in
+                elif len(looks) >= LOOKS:
+                    due = False
                 elif len(looks) == 1 and k >= looks[-1] + RELOOK:
                     due = True
                 elif self.planned.get(key) is not None and k >= self.planned[key] - LAST_LOOK and \
@@ -554,7 +595,9 @@ class Opponent:
             self.log.append({"k": int(j["k"]), "k_eff": int(j["k_eff"]), "kind": r["kind"],
                              "ok": bool(r.get("stroke") or r.get("cmd")), "plan_s": r.get("plan_s"),
                              "info": _short(r.get("info"))})
-            if r["kind"] == "return" and not r.get("stroke"):
+            if r["kind"] == "return" and r.get("stroke") and j.get("key"):
+                self.stroked.add(tuple(j["key"]))
+            if r["kind"] == "return" and not r.get("stroke") and not r.get("cmd"):
                 if (r.get("info") or {}).get("why") == "no fit" and j.get("key"):
                     looks = self.looks.get(tuple(j["key"]))   # not a look: it saw too little; again at the next frame
                     if looks and looks[-1] == j["k"]:

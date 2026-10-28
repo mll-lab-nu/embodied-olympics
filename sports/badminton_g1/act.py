@@ -12,8 +12,11 @@ arrived at and steps it to the effect step with the commands in force; the shutt
   * the delivered state's scatter (seeded, the side's own stream): the request is scattered before it is planned
     (SCATTER: 5 mm, 0.5 degrees, 2 % of the velocity; tennis_h1's and the Franka sports' order of magnitude).
 The result: one `stroke` command, the walk to the stance (walk_plan goal from the effect step) and the arms' plan rows
-(from plan.LEAD steps after it), with the stroke's notes (the planned contact, the stance, the preview's errors); or
-the reason it cannot be done (not executed: the robot keeps what it was doing).
+(from plan.LEAD steps after it), with the stroke's notes (the planned contact, the stance, the preview's errors). Move
+first (10-28): when the platform finds no stance in time and no swing from where the robot stands (and the act names
+no base), the stroke is a walk towards the contact (approach(): APPROACH from it) with no swing, and the notes say so:
+the program sends the act again as the robot closes in. Otherwise the reason it cannot be done (not executed: the
+robot keeps what it was doing).
 """
 from __future__ import annotations
 
@@ -104,6 +107,12 @@ def lower(w, body, act, rng=None) -> dict:
         rows = w.walk_ahead(0)
     got = PL.swing(body, w, 0, {"in_s": T, "arm": "right", "p": p, "n": n, "vel": vel}, rows)
     if got["cmd"] is None:
+        if s is None and act.get("base") is None:      # move first: walk towards the contact, ask again closer in
+            a = approach(p)
+            return {"status": "ok", "stroke": {"type": "stroke", "cmds": [dict(move_command(a), rel=0)]},
+                    "info": {"contact_in_steps": None, "moving_toward": [round(float(x), 3) for x in a],
+                             "why": f"no stroke yet ({got['why']}): the robot walks towards the contact; send the act "
+                                    "again as it closes in"}}
         return {"status": "refused", "why": f"not executed: {got['why']}"}
     q = np.asarray(got["cmd"]["q"], float)
     q = np.vstack([q, ready_rows(q[-1])])
@@ -120,6 +129,15 @@ def lower(w, body, act, rng=None) -> dict:
             "normal_err_deg": round(math.degrees(2 * math.asin(min(1.0, float(np.linalg.norm(e[1])) / 2))), 2),
             "vel_err_mps": round(float(np.linalg.norm(e[2])), 3), "preview_miss": round(float(got["miss"]), 3)}
     return {"status": "ok", "stroke": {"type": "stroke", "cmds": cmds}, "info": info}
+
+
+APPROACH = (0.5, 0.25)              # m: (right, forward) of the contact from the pelvis that move-first walks to
+
+
+def approach(p):
+    """Where move-first walks (no stroke reachable yet): the pelvis APPROACH left of and behind the contact, inside
+    the area a move may name."""
+    return np.array([min(1.5, max(-1.5, float(p[0]) - APPROACH[0])), min(-0.4, max(-3.4, float(p[1]) - APPROACH[1]))])
 
 
 def stroke_commands(stroke, k_eff):
