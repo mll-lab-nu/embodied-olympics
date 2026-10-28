@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:28ac7383ffe57e2031bb1179bc0be88bf50cd46c8c194e9128688eaebf1d1520",
+   "digest": "sha256:771ade2fadc855cd0f692db9d33799f881f24fca3cefb621f458829a79f15d0c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7275a1c4d1a144d47ce43d3ce3273890c2b6c411a2e2024f2615a7088cc42de3",
+   "digest": "sha256:500f9aae666820a6829db9218ca1b5aa87025becb06cd3f4e22d051b1cbd5e6f",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:1f2ae055bbf41efbc7b66da71b29d4e66425f7801085a540e00aec522ceb340b",
+   "digest": "sha256:7e45b580eb81338dcd2ae2d693d61d8c798a6fed8b0aee57981135d87cdf09a0",
    "in": "seat_runtime",
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:35b4691a73ac30b43dcacee63df12c609cde1461eb78f9264c13e46f6d8139c9",
+   "digest": "sha256:0d2bba26b36e8eb1391ee4a1ddfe4faf608bc24954304a243c141a3392a819c2",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:569858728bc4a436700537a6220019d5c01c67344c4e7fd947649e1ee5722471",
+   "digest": "sha256:c483501011b7fdaecb38e3c51deb73533974ed8d0e8dd3e62356ab89acc2f115",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:0b75889e2713bd52f27993913fed39c1caaaccd9f0b2ac5797184803b5deb100",
+   "digest": "sha256:89e3cd791bf45d2fb10ca54c93533867b1acfdb785fd8d2eaef6e0edf7d1c08f",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:643723a866eaf48d991e4458b2910875de6463d6d0df055fcf31c38212ad7603",
+   "digest": "sha256:447b83961ac9b8ed18861447d1575e894445260e13c3c38a04ec591aaee11d57",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
