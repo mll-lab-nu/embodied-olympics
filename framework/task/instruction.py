@@ -25,7 +25,12 @@ TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robo
              "practice_cases": "practice cases", "robot_sim": "a one-robot simulator with the match's execution chain",
              "motor_model": "the motor model", "walking_policy": "a released walking policy (optional)",
              "walking_policy_weights": None, "motor_model_limits": None, "motor_model_sources": None,
-             "robot_limits": "the robot's limits"}
+             "robot_limits": "the robot's limits",
+             # the GPU training kit (docs/gpu_training_kit.md): one phrase for the kit, the rest are its parts
+             "gpu_training_env": "the GPU training kit (`/opt/train`)", "gpu_twin": "the official GPU twin of your robot",
+             "robot_sim_gpu": "the one-robot simulator's batched GPU twin", "gpu_twin_chain": None, "gpu_rl": None,
+             "gpu_mjlab": None, "gpu_parity": None, "execution_chain": None, "execution_chain_t1": None,
+             "execution_chain_t2": None, "twin_model": None}
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 # A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
@@ -376,7 +381,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     if ctx.get("toolkit_path"):
         ref.append(f"your toolkit: `{ctx['toolkit_path']}`")
 
-    out = [title, "", "## Goal", *goal, "", "## How the match runs", prep, play, review, end, stay, "",
+    first = ctx.get("read_first") or []                    # the GPU training kit's (tools/generate.py kit_read_first)
+    first = (["", "## Read first: your resources", *[f"- {x}" for x in first]] if first else [])
+    out = [title, "", "## Goal", *goal, *first, "", "## How the match runs", prep, play, review, end, stay, "",
            "## Your robot and interface", robot, track, control, see, "",
            "## Practice and resources", *prac, "", "## What you may do", *may, "", "## Rules", *rules, "",
            "## Not allowed", *notallowed, *series, "", "## Reference", " · ".join(ref)]
