@@ -35,9 +35,9 @@ D435_PITCH = 0.8307767239493009                    # rad: the real G1's head cam
                                                    # 47.6 deg (Unitree g1_29dof.urdf d435_joint rpy "0 0.8308 0", on the
                                                    # torso at (0.058, 0.018, 0.420)); 10-21..10-27 this sport tilted it UP
                                                    # 23 deg (-0.4), which no real G1 has
-REMOUNT_PITCH = -0.4                               # rad: this sport's camera remount, tilted UP 23 deg (sport.toml D12):
-                                                   # with the factory mount a G1 sees a shuttle in flight in 2 % of the
-                                                   # frames (diag/eyediag.py); pending Chi's decision (10-28)
+REMOUNT_PITCH = -0.4                               # rad: this sport's camera re-mount, tilted UP 23 deg (sport.toml D12,
+                                                   # decided 10-28): with the factory mount a G1 has a shuttle in flight
+                                                   # in view in 2 % of the frames, re-mounted 53 % (diag/eyediag.py)
 HEAD_PITCH = float(os.environ.get("BMG1_HEAD_PITCH", REMOUNT_PITCH))   # diagnostics may override (never official)
 CAM_FOVY = float(os.environ.get("BMG1_FOVY", "58"))                  # deg: the D435i depth stream's vertical field of
                                                    # view (87 x 58 deg); diagnostics may override (never official)

@@ -20,7 +20,9 @@ import qualify  # noqa: E402
 def match(format, level, seed, perception):
     if format != "match":
         raise ValueError("the reference hook plays format match only")
-    r = qualify.play("ref", "ref", int(seed), first=0 if int(seed) % 2 else 1,
+    import opponent
+    style = opponent.LEVELS[1]                          # the official opponent's style, on both sides
+    r = qualify.play(style, style, int(seed), first=0 if int(seed) % 2 else 1,
                      senses=("truth" if perception == "truth" else "camera", "camera"))
     hits = r["hits_per_point"]
     return {"won": r["winner"] == 0, "scores": [int(r["score"][0]), int(r["score"][1])],

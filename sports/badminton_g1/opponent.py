@@ -587,7 +587,24 @@ class Opponent:
                 else:
                     continue
             r = j["result"]
+            if not j.get("seen_result"):                # once: its notes, the plan's contact, the shot's state
+                j["seen_result"] = True
+                self._noted(j, r)
+            if k < int(j["k_eff"]):                     # held until decided + D + L (parity: never sooner, and the
+                continue                                # core's measured delay is then the seat's)
             self.jobs.remove(j)
+            if r["kind"] == "return" and not r.get("stroke") and not r.get("cmd"):
+                continue                                # nothing to do: the last plan stays in force
+            cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
+                   "decided_step": int(j["k"]), "info_steps": dict(j["info_steps"])}
+            for key in ("stroke", "toss", "cmd"):
+                if r.get(key):
+                    cmd[key] = r[key]
+            out.append(cmd)
+        return out
+
+    def _noted(self, j, r):
+        if True:
             if r["kind"] == "return" and r.get("stroke") and j.get("key"):
                 a = (r.get("info") or {}).get("act") or {}
                 if a.get("t") is not None:
@@ -603,14 +620,6 @@ class Opponent:
                     if looks and looks[-1] == j["k"]:
                         looks.pop()
                         self.retry[tuple(j["key"])] = int(j["k"]) + 4
-                continue                                # nothing to do: the last plan stays in force
-            cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
-                   "decided_step": int(j["k"]), "info_steps": dict(j["info_steps"])}
-            for key in ("stroke", "toss", "cmd"):
-                if r.get(key):
-                    cmd[key] = r[key]
-            out.append(cmd)
-        return out
 
     def report(self) -> dict:
         return self.link.report()
