@@ -247,26 +247,38 @@ INTERIM_DOC = ("INTERIM (soccer-rc-9: the learned kick of the full-body robots i
 DRIBBLE_V = (0.3, 1.2)
 # The learned stand kick (a kick.npz with kick_stand = 1: trained from a standstill, the ball still 0.15-0.35 m ahead of
 # one foot, at most 0.08 m to its side, the heading within 0.6 rad of the aim). A kick command first brings the robot
-# there with the walking skill (APPROACH): the kicking foot (the command's foot, else the one nearer the aim line
-# through the ball) to pre_m behind the ball along the aim, facing the aim (a bounded P-controller: at most v_max, slower
-# within slow_m, turning at most wz_max); once the ball is in the zone of a foot (or the robot is at its spot) the robot
-# stops and waits until its trunk moves slower than still_v for still_s; then, with the ball in the zone, the kick
-# starts (else the approach goes on). Called off (kick_cancelled) after max_s, when the ball moves more than ball_m
-# from where it was at the command, or when the robot falls. A rolling ball is not kicked on the move (the stand
-# kick's limit): the approach waits for it to be still (or the kick is called off).
-STAND_KICK = dict(ahead=(0.15, 0.35), side=0.08, aim_tol=0.6, ball_still=0.3, pre_m=0.25, v_max=0.6, slow_m=0.5,
-                  wz_max=1.0, at_m=0.05, at_yaw=0.15, still_v=0.1, still_s=0.3, max_s=4.0, ball_m=0.5)
-STAND_KICK_DOC = ("the learned stand kick: the kick first walks your robot (the walking skill, at most %g m/s, turning "
-                  "at most %g rad/s) until the ball lies %g-%g m ahead of a foot and at most %g m to its side, with the "
-                  "heading within %g rad of the kick's direction (your heading turned by aim; the foot: `foot`, else "
-                  "the one nearer the aim line), stops, waits until the robot is still (its trunk moving less than %g "
-                  "m/s over %g s), then kicks at the target ball speed; called off (kick_cancelled) after %g s, when the "
-                  "ball moves more than %g m, or when the robot falls. LIMITATION of this kick: it is trained from a "
-                  "standstill on a still ball: a rolling ball (faster than %g m/s) is not kicked on the move (the "
-                  "approach waits for it to be still); no one-touch kick yet" % (
-                      STAND_KICK["v_max"], STAND_KICK["wz_max"], STAND_KICK["ahead"][0], STAND_KICK["ahead"][1],
-                      STAND_KICK["side"], STAND_KICK["aim_tol"], STAND_KICK["still_v"], STAND_KICK["still_s"],
-                      STAND_KICK["max_s"], STAND_KICK["ball_m"], STAND_KICK["ball_still"]))
+# there with the walking skill (the approach, soccer-rc-9 RLSKILL 10-28): the trunk's spot puts the kicking foot (the
+# command's foot, else the one nearer the aim line) pre_m behind the ball on the aim line; the trunk's place is low-passed
+# (filt_s: it sways +-0.1 m with every step), the command never drops below v_min (the walking skill sways in place for
+# a command of a few cm/s), slows to v_near within near_m, faces the spot when far and the aim when near, and goes
+# around the ball (around_m) when the straight way passes it within clear_m. It stops at the spot (stop_*) or as soon as
+# the ball is in the zone of a foot (ahead, side), and kicks settle_min_s later with the ball in the zone (standing on
+# makes the learned kick worse: kicking 0.2 s after walking 15 / 16, after 1 s 5 / 16); if the ball is not in the zone
+# by settle_s it walks on. Called off (kick_cancelled) after max_s plus 1 s per v_eff m of the starting distance (at
+# most max_s_cap), when the ball moves more than ball_m from where it was at the command (a nudge by its own feet, the
+# ball near and still and no other robot within nudge_m, re-aims instead, at most `nudges` times), or when the robot
+# falls. A rolling ball is not kicked on the move (the stand kick's limit): the approach waits for it to be still (or
+# the kick is called off). Up to 10-27 the approach steered the rest-pose foot to the spot at a P-command that fell to
+# a few cm/s near it and waited for a still trunk (0.1 m/s over 0.3 s): with the frozen kick weights 2 / 60 (T1) and
+# 3 / 60 (T2) stand kicks from 0.5-2 m succeeded (review doc rlskill 4.4), now 14 / 60 and 13 / 60 (eval/standkick_drill.py).
+STAND_KICK = dict(ahead=(0.15, 0.35), side=0.10, aim_tol=0.6, ball_still=0.3, pre_m=0.27, v_max=0.5, v_near=0.3,
+                  v_min=0.2, near_m=0.4, face_m=0.6, wz_max=1.0, filt_s=0.4, stop_back=0.08, stop_fwd=0.03,
+                  stop_lat=0.07, stop_yaw=0.3, settle_min_s=0.2, settle_s=1.5, max_s=4.0, v_eff=0.35, max_s_cap=10.0,
+                  ball_m=0.5, around_m=0.55, clear_m=0.45, nudges=3, nudge_m=1.0)
+STAND_KICK_DOC = ("the learned stand kick: the kick first walks your robot (the walking skill, at most %g m/s, "
+                  "turning at most %g rad/s, around the ball if it stands beside or ahead of it) until the kicking foot "
+                  "is %g m behind the ball on the kick's line (or the ball lies %g-%g m ahead of a foot and at most %g m "
+                  "to its side, the heading within %g rad of the kick's direction: your heading turned by aim; the foot: "
+                  "`foot`, else the one nearer the aim line), stops and kicks %g s later at the target ball speed (the "
+                  "launch speed); called off (kick_cancelled) after %g s plus 1 s per %g m of the robot's distance to the "
+                  "ball (at most %g s), when the ball moves more than %g m (a nudge by your own robot's feet with nobody "
+                  "else within %g m re-aims the kick, at most %d times), or when the robot falls. LIMITATION of this "
+                  "kick: it is trained from a standstill on a still ball: a rolling ball (faster than %g m/s) is not "
+                  "kicked on the move (the approach waits for it to be still); no one-touch kick yet" % (
+                      STAND_KICK["v_max"], STAND_KICK["wz_max"], STAND_KICK["pre_m"], STAND_KICK["ahead"][0],
+                      STAND_KICK["ahead"][1], STAND_KICK["side"], STAND_KICK["aim_tol"], STAND_KICK["settle_min_s"],
+                      STAND_KICK["max_s"], STAND_KICK["v_eff"], STAND_KICK["max_s_cap"], STAND_KICK["ball_m"],
+                      STAND_KICK["nudge_m"], STAND_KICK["nudges"], STAND_KICK["ball_still"]))
 BALL_SKILL_CMDS = ("receive", "dribble")
 KICK_SKILL = os.environ.get("SOCCER_KICK_SKILL", "auto")    # auto: the learned Kick when skills.KINDS has "kick" and
                                             # rl/skills/<body>/kick.npz exists; off: always the interim kick
@@ -1236,9 +1248,11 @@ class World:
         off = [abs(float((d.site_xpos[sid][:2] - b) @ n)) for sid in r.feet]
         return 0 if off[0] <= off[1] else 1
 
-    def _stand_zone(self, name, aim_w, foot=None):
-        """the foot (0 left, 1 right) with the ball in the stand kick's zone, or None (STAND_KICK)"""
+    def _stand_zone(self, name, aim_w, foot=None, ahead=None):
+        """the foot (0 left, 1 right) with the ball in the stand kick's zone (or `ahead`, a (min, max) of its own), or
+        None (STAND_KICK)"""
         r, d, P = self.rob[name], self.d, STAND_KICK
+        ahead_r = ahead
         yaw = r.yaw(d)
         if abs(float(_wrap(yaw - aim_w))) > P["aim_tol"] or float(np.hypot(*self.ball_v())) >= P["ball_still"]:
             return None
@@ -1249,16 +1263,30 @@ class World:
                 continue
             rel = b - d.site_xpos[sid][:2]
             ahead, side = float(rel @ h), float(rel[1] * h[0] - rel[0] * h[1])
-            if P["ahead"][0] <= ahead <= P["ahead"][1] and abs(side) < P["side"]:
+            lo, hi = P["ahead"] if ahead_r is None else ahead_r
+            if lo <= ahead <= hi and abs(side) < P["side"]:
                 return i
         return None
 
     def _stand_approach(self, name, p):
         """one control step of the stand kick's approach: the walking skill's command (m/s, m/s, rad/s); it starts
-        the kick (phase "kick") or calls it off (kick_cancelled)"""
+        the kick (phase "kick") or calls it off (kick_cancelled). soccer-rc-9 (RLSKILL 10-28): the kicking foot's own
+        place (its sole site, not the rest pose's offset) is steered to pre_m behind the ball on the aim line; the
+        command never drops below v_min while the foot is off its spot (the walking skill does not step for commands
+        of a few cm/s, it sways); the robot stands settle_s at a zero command (the kick was trained after 0.5-1.2 s of
+        standing), then kicks if the ball is in the zone, else walks on; the time allowed grows with the distance."""
         r, d, P = self.rob[name], self.d, STAND_KICK
         el = (self.k - p["k0"]) * CONTROL_DT
-        why = ("no kick position within %g s" % P["max_s"] if el > P["max_s"] else
+        b0 = self.ball_xy()
+        if float(np.hypot(*(b0 - p["ball0"]))) > P["ball_m"] and p.get("nudges", 0) < P["nudges"] and \
+                float(np.hypot(*(b0 - r.xy(d)))) < P["nudge_m"] and float(np.hypot(*self.ball_v())) < P["ball_still"] and \
+                not any(o != name and self.fallen[o] is None and self.penalty[o] is None and
+                        float(np.hypot(*(b0 - self.rob[o].xy(d)))) < P["nudge_m"] for o in self.rob):
+            p["ball0"], p["nudges"] = b0, p.get("nudges", 0) + 1   # its own feet nudged the ball on the way (nobody
+                                                                   # else near, the ball near and still): aim anew
+        if "max_s" not in p:
+            p["max_s"] = min(P["max_s_cap"], P["max_s"] + float(np.hypot(*(self.ball_xy() - r.xy(d)))) / P["v_eff"])
+        why = ("no kick position within %g s" % round(p["max_s"], 1) if el > p["max_s"] else
                "the ball moved more than %g m" % P["ball_m"] if float(np.hypot(*(self.ball_xy() - p["ball0"]))) > P["ball_m"]
                else None)
         if why:
@@ -1268,45 +1296,65 @@ class World:
             return np.zeros(3)
         aim, yaw = p["aim_w"], r.yaw(d)
         u = np.array([math.cos(aim), math.sin(aim)])
-        fo = self.foot_off[p["foot"]]                   # the foot's place in the trunk frame at the rest pose
-        R = np.array([[u[0], -u[1]], [u[1], u[0]]])
-        tgt = self.ball_xy() - P["pre_m"] * u - R @ fo  # the trunk's spot: the kicking foot pre_m behind the ball
-        e = tgt - r.xy(d)
-        ey = float(_wrap(aim - yaw))
-        zone = self._stand_zone(name, aim, p["foot"] if p["pref"] != 2 else None)
-        at = float(np.hypot(*e)) < P["at_m"] and abs(ey) < P["at_yaw"]
-        if p["phase"] == "approach" and (zone is not None or at):
+        foot = p["foot"]
+        zone = self._stand_zone(name, aim, foot if p["pref"] != 2 else None)
+        if p["phase"] == "approach" and zone is not None:
             p["phase"], p["still_k"] = "settle", 0
-        if p["phase"] == "settle":                     # still: the trunk's mean speed over still_s below still_v
-            n = int(round(P["still_s"] / CONTROL_DT))   # (it sways at about 0.1 m/s standing: an instant's speed
-            hist = p.setdefault("hist", [])             # is noise)
-            hist.append(r.xy(d))
-            del hist[:-(n + 1)]
-            slow = len(hist) > n and float(np.hypot(*(hist[-1] - hist[0]))) < P["still_v"] * P["still_s"]
-            p["still_k"] = n if slow else 0
-            if slow:
+        if p["phase"] == "settle":                     # stop: kick once settle_min_s is over with the ball in the
+            p["still_k"] += 1                           # zone; walk on after settle_s (standing longer makes the
+            if zone is not None and p["still_k"] >= int(round(P["settle_min_s"] / CONTROL_DT)):   # kick worse)
+                p.update(phase="kick", k_set=self.k)
+                self.stats[name]["kick_t_approach"].append(round(el, 2))
+                p["kicker"].command(aim, p["speed"], p["pref"])
+                return np.zeros(3)
+            if p["still_k"] >= int(round(P["settle_s"] / CONTROL_DT)):
                 if zone is not None:                    # set: the kick from here
                     p.update(phase="kick", k_set=self.k)
                     self.stats[name]["kick_t_approach"].append(round(el, 2))
                     p["kicker"].command(aim, p["speed"], p["pref"])
                     return np.zeros(3)
-                if not at:
-                    p["phase"] = "approach"             # stopped beside the spot: on with the approach
-                    p.pop("hist", None)
-            if p["phase"] == "settle":
+                p["phase"] = "approach"                 # the ball left the zone while standing: walk on
+                if p["pref"] == 2:
+                    p["foot"] = foot = self._kick_foot(name, aim, 2)
+            else:
                 return np.zeros(3)
-        if float((r.xy(d) - self.ball_xy()) @ u) > -(P["pre_m"] + 0.15):   # not yet behind the ball: to a spot
-            e = e - 0.3 * u                             # further back first (never through the ball)
+        b = self.ball_xy()
+        xy = r.xy(d)
+        f = p.setdefault("filt", [float(xy[0]), float(xy[1])])   # the trunk's place low-passed over the steps (the
+        al = CONTROL_DT / P["filt_s"]                            # trunk sways +-0.1 m sideways with every step)
+        f[0] += al * (float(xy[0]) - f[0]); f[1] += al * (float(xy[1]) - f[1])
+        xf = np.array(f)
+        fo = self.foot_off[foot]                        # the foot's place in the trunk frame at the rest pose
+        R = np.array([[u[0], -u[1]], [u[1], u[0]]])
+        spot = b - P["pre_m"] * u - R @ fo              # the trunk's spot: the kicking foot pre_m behind the ball
+        n_ = np.array([-u[1], u[0]])
+        along, lat = float((xf - spot) @ u), float((xf - spot) @ n_)
+        ey = float(_wrap(aim - yaw))
+        if p["phase"] == "approach" and -P["stop_back"] < along < P["stop_fwd"] and abs(lat) < P["stop_lat"] \
+                and abs(ey) < P["stop_yaw"]:
+            p["phase"], p["still_k"] = "settle", 0      # at the spot (low-passed): stand, then kick or walk on
+            return np.zeros(3)
+        rel = xf - b
+        e = spot - xf
+        seg = spot - xf                                 # the straight way to the spot passes the ball within clear_m:
+        tq = float(np.clip(((b - xf) @ seg) / max(float(seg @ seg), 1e-9), 0.0, 1.0))
+        if float(rel @ u) > -(P["pre_m"] + 0.1) and float(np.hypot(*(xf + tq * seg - b))) < P["clear_m"]:
+            side = 1.0 if float(rel @ n_) >= 0 else -1.0                 # around it on its own side, never through it
+            e = (b - P["around_m"] * u + side * P["around_m"] * n_) - xf
         c, s_ = math.cos(yaw), math.sin(yaw)
         eb = np.array([c * e[0] + s_ * e[1], -s_ * e[0] + c * e[1]])
         dist = float(np.hypot(*eb))
-        if dist > 2 * P["at_m"] + 0.3:                  # far: walk facing the spot (the gait walks forward best);
+        if dist > P["face_m"]:                          # far: walk facing the point (the gait walks forward best);
             ey = float(_wrap(math.atan2(e[1], e[0]) - yaw))   # near: face the aim
-        cap = P["v_max"] * min(1.0, max(dist / P["slow_m"], 0.5)) * max(0.3, 1.0 - abs(ey) / P["aim_tol"])
-        v = 2.0 * eb
+        cap = P["v_max"] * max(0.4, 1.0 - abs(ey) / (2 * P["aim_tol"]))
+        if dist < P["near_m"]:
+            cap = min(cap, P["v_near"])
+        v = 1.5 * eb
         n = float(np.hypot(*v))
         if n > cap:
             v *= cap / n
+        elif n < P["v_min"]:                            # a real step, never a creep
+            v *= P["v_min"] / max(n, 1e-9)
         return np.array([v[0], v[1], float(np.clip(2.0 * ey, -P["wz_max"], P["wz_max"]))])
 
     def _cmd_now(self, name):
