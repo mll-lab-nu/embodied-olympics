@@ -72,21 +72,6 @@ ROOT = Path(__file__).resolve().parent
 REPLAY_TIMEOUT_S = 1800     # the fresh-process replay of a test match, unless the sport declares a longer one
 
 
-LOCAL_EVERY = 5              # core/local.play's default: the built-in players observe and act every 5 control steps
-
-
-def local_every(decl) -> int:
-    """The cadence (control steps) at which the built-in players observe and act in the in-process plays of the test
-    kit (determinism, no_draw, mirror, parity, world_seed, fairness) and of tools/golden.py: sport.toml [fairness]
-    every, opt-in (2026-10-27), default LOCAL_EVERY. A sport whose reference runs a learned controller at a fixed rate
-    declares it (e.g. a 50 Hz controller: every 2 steps; at 5 such a reference may not complete a stroke, and the
-    matches the kit plays are degenerate). A realtime sport only: the turn protocol ignores it."""
-    v = (decl.get("fairness") or {}).get("every", LOCAL_EVERY)
-    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-        raise ValueError(f"[fairness] every must be an integer >= 1 (control steps), not {v!r}")
-    return v
-
-
 def replay_timeout(decl) -> float:
     """The limit of the tests' fresh-process replays (determinism, solo_quit), core 0.2.17: sport.toml [timing]
     replay_timeout_s when it is longer than REPLAY_TIMEOUT_S (a long match, e.g. 600 s of play, replays in more than
@@ -139,10 +124,8 @@ def t_determinism(sport, plugin, decl):
     cfg = next(configs(decl, sport, seeds=(7,)))
     names = {s: "reference" for s in cfg.seats}
     with tempfile.TemporaryDirectory() as tmp:
-        ev = local_every(decl)
-        a = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), data=tmp, plugin=plugin,
-                       every=ev)
-        b = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin, every=ev)
+        a = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), data=tmp, plugin=plugin)
+        b = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin)
         out.append(row("determinism:in_process", a["digest"] == b["digest"] and a["scores"] == b["scores"],
                        {"a": a["digest"][:16], "b": b["digest"][:16]}))
         rc, err = fresh_replay(plugin, tmp, decl)
@@ -159,8 +142,7 @@ def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
     for cfg in configs(decl, sport, seeds=tuple(range(1, n + 1))):
         for pol in checks + ["reference"]:
             names = {s: (pol if i % 2 == 0 else "reference") for i, s in enumerate(cfg.seats)}
-            r = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin,
-                           every=local_every(decl))
+            r = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin)
             played += 1
             leaks |= set(r["observation_leaks"])
             if r.get("continuous"):
@@ -212,7 +194,7 @@ def t_mirror(sport, plugin, decl, seeds=(1, 2, 3, 4)):
                     pol = ["reference", "random"][::-1] if swap else ["reference", "random"]
                     ps = {s: Recorder(local.make_players(sport, cfg, {s: n}, plugin=plugin, seed=seed)[s])
                           for s, n in zip(seats, pol)}
-                    r = local.play(sport, cfg, ps, plugin=plugin, every=local_every(decl))
+                    r = local.play(sport, cfg, ps, plugin=plugin)
                     res.append((r, ps))
                 (r1, p1), (r2, p2) = res
                 a, b = seats
@@ -638,8 +620,7 @@ def t_parity(sport, plugin, decl, seed=3):
                 try:
                     r = local.play(sport, cfg, local.make_players(sport, cfg, {s: "reference" for s in cfg.seats},
                                                                   plugin=plugin),
-                                   render=sport.protocol == "turn", plugin=plugin, max_steps=steps, max_actions=40,
-                                   every=local_every(decl))
+                                   render=sport.protocol == "turn", plugin=plugin, max_steps=steps, max_actions=40)
                 except Exception:  # noqa: BLE001
                     out.append(gated(name, True, traceback.format_exc()[-600:]))
                     continue
@@ -685,8 +666,7 @@ def t_world_seed(sport, plugin, decl, steps=40):
                         players = local.make_players(sport, cfg, names, plugin=plugin)
                     except KeyError:                   # no reference player: the world alone
                         players = {s: Idle() for s in cfg.seats}
-                    return local.play(sport, cfg, players, plugin=plugin, max_actions=20, max_steps=steps,
-                                      every=local_every(decl))
+                    return local.play(sport, cfg, players, plugin=plugin, max_actions=20, max_steps=steps)
                 r, r2 = run(), run()
                 same = r["digest"] == r2["digest"] and r["k"] == r2["k"]
                 out.append(row(name, same, {"k": r["k"], "same_world": same}))
@@ -733,7 +713,6 @@ def fairness(plugin, matches=None):
     fc = decl.get("fairness") or {}
     pol, lim = fc.get("policy", "reference"), fc.get("max_advantage_pp", 5)
     n = int(matches or fc.get("matches_per_order", 100))
-    every = local_every(decl)                         # [fairness] every (opt-in): the built-in players' cadence
     out = []
     for fmt, f in decl.get("formats", {}).items():
         seats = f["seats"]
@@ -747,7 +726,7 @@ def fairness(plugin, matches=None):
                 cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(seats), seed=seed, first=first,
                                   action_level=level, sides=f.get("sides"))
                 r = local.play(sport, cfg, local.make_players(sport, cfg, {s: pol for s in seats}, plugin=plugin),
-                               plugin=plugin, every=every)
+                               plugin=plugin)
                 games += 1
                 first_wins += r["winner"] == cfg.side_of(first)
                 seat_wins += r["winner"] == cfg.side_of(seats[0])
