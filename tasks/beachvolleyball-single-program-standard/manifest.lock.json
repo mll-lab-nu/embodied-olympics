@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:56a9b926b405dafd100ce5e28cbac519bdaae2ede8311039aeef584ce925bc18",
+   "digest": "sha256:d71d14793191299caf78f7840115f9c1f4623e70180906c900b20216da605020",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.4.9"
   },
   "robot_assets": {
-   "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
+   "digest": "sha256:01093cd1227e96e10516bae3f0c5f7ef6963fca3deb32090bbcbbf5ef05efabd",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:53b853807b274f974ef3748f7716c4e55d45983fdab68b14debe735c94e276fe",
+   "digest": "sha256:68d11f5bdb8b5b521baf37eded66d97003731d01b44ba5287b552f2db286960e",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-6"
   },
@@ -29,7 +29,7 @@
    "ref": "renderers@0.4.9"
   },
   "robot_assets": {
-   "digest": "sha256:9967c7cf92a6588c571288cc258962a6d0e4d4dccf4a150a79fb4886bf1d4103",
+   "digest": "sha256:ff2073c9a5f4b5fbdc57b60d799fc5208ed713329d67fbe9f766ea3af0857ac6",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1fe396166dfa4327dc11e631ef4f3781a674b87877752f8ae40c3977ac1cd515",
+   "digest": "sha256:5bf8f3e4138e4b65da25604cda977e65e378670688ba8605fea5e5683f39d0b8",
    "ref": "build:environment"
   },
   "world_decl": {
