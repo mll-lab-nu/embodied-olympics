@@ -161,7 +161,8 @@ reaction_delay_steps = 2              # D (revision 4, the owner 2026-10-27: 20 
 layer_delay_steps = { joint = 0 }     # the joint layer plans nothing
 start_timeout_s = 1800
 ready_timeout_s = 300
-prepare_timeout_s = 1800
+prepare_timeout_s = 7200              # the preparation, 2 h (the owner 2026-10-27: the task's 7 h cap = 2 h preparation +
+                                      # a worst-case game at x10 + margin; the match window = agent_timeout_s - this)
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
 video_timeout_s = 1200
 
@@ -172,8 +173,10 @@ video_timeout_s = 1200
                                       # measured decided point averages 31 s (C3 vs C3 on the true ball; camera levels
                                       # 16-28 s) and a replay (D9) lasts 88 s + placement. 21 x 31 s + 9-10 replays x 89 s
                                       # = about 1500 s; 60 units = 21 decided points + 39 replays (a let rate up to 65 %:
-                                      # measured 3-54 %). Wall bound at slowdown 10 (framework/task/spec.py wall_bound):
-                                      # prepare 1800 s + 60 units x review 300 s + 1500 s x 10 = 34 800 s
+                                      # measured 3-54 %). Wall: the task cap is 7 h (agent_timeout_s 25 200 = prepare
+                                      # 7200 s + 1500 s x 10 + 3000 s for the reviews); the framework's wall bound
+                                      # (framework/task/spec.py wall_bound: every review window of 300 s used in full)
+                                      # = 7200 + 60 x 300 + 15 000 = 40 200 s
 max_units = 60                        # points played, replays included (D8)
 max_unit_sim_s = 90                   # a point is replayed at 88 s of game time (D9)
 max_sim_s = 1500                      # the game ends at 1500 s of game time (D8)
@@ -424,12 +427,16 @@ id = "tennis_g1-match-wallclock-program-engineer-standard"
 format = "match"
 action_level = "low"
 play = "program"
+agent_timeout_s = 25200               # the 7 h task cap (the owner 2026-10-27): 7200 s preparation + 15 000 s of the
+                                      # D8 game at x10 (1500 s) + 3000 s margin (the reviews between points)
 [[tasks]]
 track = "engineer"
 id = "tennis_g1-duel-wallclock-program-engineer-standard"
 format = "duel"
 action_level = "low"
 play = "program"
+agent_timeout_s = 25200               # the 7 h task cap (the owner 2026-10-27): 7200 s preparation + 15 000 s of the
+                                      # D8 game at x10 (1500 s) + 3000 s margin (the reviews between points)
 
 [broadcast]
 camera = { name = "broadcast", pos = [9.0, 0.0, 4.0], lookat = [0.0, 0.0, 0.4], fovy_deg = 50, width = 640, height = 360 }
