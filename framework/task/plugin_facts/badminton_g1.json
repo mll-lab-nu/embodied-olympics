@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f3a3487efbe14c241359cbaedef44f6d3f78806dcb7050e41448dc6f4aef0737",
+ "source": "sha256:8f8c20092d296be2a77804a333ca7e7149bed02bd63e27b6af0f595d54562ef1",
  "sport": "badminton_g1",
  "tasks": {
   "badminton_g1-duel-program-lowlevel-standard": {
@@ -299,6 +299,97 @@
       "shuttle",
       "side",
       "skill_contract",
+      "tiebreaks",
+      "walking",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     1920,
+     720
+    ],
+    "view_steps": [
+     42,
+     48,
+     54,
+     60
+    ]
+   }
+  },
+  "badminton_g1-match-program-lowlevel-gpu-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "badminton-g1-3+core-0.4",
+   "seats": {
+    "A": {
+     "actions": [
+      "none",
+      "plan",
+      "release",
+      "toss",
+      "walk",
+      "walk_to"
+     ],
+     "cameras": [
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_left",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      },
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_right",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "image",
+      "joint_layer",
+      "joints",
+      "lowlevel",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket_contact",
+      "ready_arms",
+      "revision",
+      "robot",
+      "seat",
+      "serve",
+      "shuttle",
+      "side",
       "tiebreaks",
       "walking",
       "world"
