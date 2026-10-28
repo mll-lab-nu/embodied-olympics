@@ -14,8 +14,8 @@ summary = "robot tennis by two Unitree G1 humanoids (29 joints within Unitree's 
 protocol = "realtime"
 revision = "tennis_g1-4+core-0.4"     # tennis_g1-4 (2026-10-27, the owner after the maintainer's realism rule): the
                                       # standard tie-break game (D1: to 7, lead 2, 11 at most; D8 60 points / 1500 s), the
-                                      # reaction delay D = 2 steps (20 ms; the players' fly-forward lead = D), (G2 and the
-                                      # C-layer table: the next commits).
+                                      # reaction delay D = 2 steps (20 ms; the players' fly-forward lead = D), G2's reflexes
+                                      # kept (the library does not clamp joint speed), the C-layer table ([realism]).
                                       # tennis_g1-3 (2026-10-27): the official opponents are the trained players
                                       # (sim/platform_side.py: L1-L3 on the cameras at the seat's parity, BOSS on the
                                       # true ball; the reference program the same player on the seat's side) and the
@@ -117,7 +117,7 @@ affects_result = true
 [[deviations]]
 id = "G2"
 rule = "- (the racket sports' real-limit rules on the G1)"
-text = "joint-velocity reflex: a joint faster than 1.05 x its URDF speed stops the robot (its joints hold the pose of the trigger for 1 s, commands refused, then it holds that pose until its next command); collision reflex: the robot pressing on the net or a post with more than 20 N does the same; a fall (pelvis below 0.45 m above the court or tilted more than 60 degrees) leaves the robot lying until the point ends."
+text = "joint-velocity reflex: a joint faster than 1.05 x its URDF speed stops the robot (its joints hold the pose of the trigger for 1 s, commands refused, then it holds that pose until its next command); collision reflex: the robot pressing on the net or a post with more than 20 N does the same; a fall (pelvis below 0.45 m above the court or tilted more than 60 degrees) leaves the robot lying until the point ends. Kept in revision 4 (the owner's default: drop both reflexes only if the robot library hard-enforces the vendor's joint speed limits): it does not. bodies/control/opencontrol.py saturates the commanded targets at the speed limits from the previous step's target and bodies/servo.py Actuators cut the motor torque along the motion from X1 to 0 at X2 (Unitree's curves), but X2 lies above the URDF limits (shoulder / elbow / wrist roll N5020-16 40.1 vs 37 rad/s, wrist pitch / yaw W4010 24.8 vs 22, hip pitch 35.5 vs 32, knee 22.7 vs 20) and contacts and external forces are not limited (servo.py: recorded, not prevented); the robot-realism PR #403 adds the vendor armature, not a speed clamp. The reflex is the only place the URDF speed is held at the joint; with the trained players it never triggered (0 in 80 B9 points)"
 affects_result = true
 [[deviations]]
 id = "G3"
@@ -237,6 +237,72 @@ range = [0, 1]
 order = ["game"]
 text = "a player's third undue-delay fault loses it the match; else the first player to 7 points with a lead of 2, or the first to 11, wins the game (the match); a replayed point scores nothing; if 60 points (replays included) or 1500 s of game time are played, the player ahead wins, at a level score the player who won the last point, with no point won the player who did not serve first (last resort, not from the rulebook)"
 last_resort_in_prompt = true
+
+# Physical realism, layer C (the robot library's rule A + B + C, bodies/README.md 3.1 on PR #403: "C sport side: the
+# ball / object physics calibrated to real measurements, declared by the sport"; no schema for it exists yet on main or
+# in #403, so this table is the sport's declaration in the form of body.toml [realism]). Each value: its source, or
+# "ESTIMATE" with a range; check = how the simulator is held to it.
+[realism]
+layer = "C"
+execution_scatter = "none: every stroke is a physical racket contact (the trained players and your program move the joints; nothing samples a result)"
+
+[[realism.calibration]]
+item = "ball mass"
+value = "0.0577 kg"
+source = "ITF Rules of Tennis 2026, Appendix I, type 2 ball: 56.0-59.4 g (the middle)"
+where = "sim/court.py BALLS['yellow'] mass"
+[[realism.calibration]]
+item = "ball size"
+value = "radius 0.0335 m"
+source = "ITF Appendix I, type 2: diameter 6.54-6.86 cm (the middle)"
+where = "sim/court.py BALLS['yellow'] radius"
+[[realism.calibration]]
+item = "ball rebound on the court (normal restitution)"
+value = "e_court 0.76"
+source = "ITF Appendix I: a drop from 254 cm rebounds 135-147 cm; e 0.759-0.793 reproduces that range with this ball's drag (sim/ball.py e_for_rebound)"
+check = "tests/test_tennis_g1.py test_ball_rebound_and_models_agree: the simulated rebound 1.354 m lies in 1.35-1.47 m (at the low end)"
+where = "sim/court.py BALLS['yellow'] e_court"
+[[realism.calibration]]
+item = "air drag"
+value = "C_D 0.55, air density 1.21 kg/m^3 (20 C)"
+source = "Goodwill, Chin & Haake 2004 (wind tunnel, tennis balls), as the Franka sport (sports/tennis sim/tn.py); ESTIMATE range 0.50-0.65 (worn / new balls, speed)"
+where = "sim/ball.py C_D, RHO"
+[[realism.calibration]]
+item = "Magnus lift"
+value = "C_L = 1 / (2 + 1/S), S = r |w| / |v|; spin constant in flight"
+source = "the empirical fit of Watts & Ferrer / Goodwill (sim/ball.py docstring); spin decay in flight not modelled: ESTIMATE"
+where = "sim/ball.py _accel"
+[[realism.calibration]]
+item = "court bounce (tangential)"
+value = "Cross's impulse model, court friction mu 0.6, ball inertia I = 0.55 m r^2"
+source = "Cross's bounce model (the Franka sport, tennis_h1); mu ESTIMATE 0.5-0.8; I ESTIMATE (a thick-walled hollow sphere: 0.4 solid - 0.667 thin shell). Not calibrated against a measured court pace (the ITF court pace rating needs a measured surface): an owner item"
+where = "sim/ball.py court_bounce, ALPHA; sim/court.py mu_court"
+[[realism.calibration]]
+item = "strings"
+value = "restitution 0.83 at the head centre (falling by up to 25 % towards the frame), ball-strings friction 0.4, dwell 4 ms"
+source = "0.83 with a free racket's effective mass at the head centre gives the apparent restitution e_A 0.40 that Cross / Brody measured for a hand-held racket at the sweet spot (sim/ball.py E_STRINGS); off-centre loss and friction: the Franka sport / tennis_h1 (ESTIMATE); dwell 4-5 ms: Brody"
+check = "tests/test_tennis_g1.py test_exploit_racket_law_has_no_gain: no gain (the exit speed <= (1 + e) v_racket,n + e v_in,n)"
+where = "sim/ball.py E_STRINGS, OFFCENTRE_LOSS, MU_RACKET, DWELL_S"
+[[realism.calibration]]
+item = "racket"
+value = "0.30 kg at the head centre, 0.404 m from the wrist mount, 42 degrees off the forearm; inertia 0.006, 0.012, 0.008 kg m^2; strung ellipse 0.24 x 0.34 m"
+source = "ATHLETE's published G1 tennis robot (arXiv 2610.13572; g1_with_racket_collision.xml, tennis_court_spec.py): seat/lib/rackets/tennis_racket_athlete.xml reproduces its mass, centre of mass and inertia"
+where = "seat/lib/rackets/tennis_racket_athlete.xml, sim/court.py RACKETS"
+[[realism.calibration]]
+item = "net"
+value = "0.80 m high, flat (centre and posts); the cord: restitution 0.3, friction 0.3; posts 0.914 m outside the singles lines; solid for the robots"
+source = "height: ITF Appendix VIII red range 0.800-0.838 m at the centre (deviation G0: not raised at the posts); cord restitution / friction: the Franka sport, ESTIMATE 0.2-0.4; posts: Rule 1"
+where = "sim/court.py VENUES['red_g1'], sim/ball.py E_NET / MU_NET, sim/g1world.py"
+[[realism.calibration]]
+item = "foot-floor friction"
+value = "0.6 (sliding), the foot spheres' value over the floor's 1.0 (priority 1)"
+source = "the G1 MJCF of the robot library (bodies/unitree_g1/model.xml: MuJoCo Menagerie's G1, foot spheres friction 0.6, priority 1); real rubber soles on a hard court ESTIMATE 0.6-1.0"
+where = "bodies/unitree_g1/model.xml, sim/g1world.py floor"
+[[realism.calibration]]
+item = "joint armature and friction loss"
+value = "armature 0.01, frictionloss 0.3 (every joint)"
+source = "the robot library's G1 model defaults (bodies/unitree_g1/model.xml); PR #403 replaces the armature with Unitree's per motor (0.0036-0.025): re-validate after it merges"
+where = "bodies/unitree_g1/model.xml"
 
 [[exploits]]
 id = "E1"
