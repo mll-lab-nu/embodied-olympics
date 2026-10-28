@@ -31,7 +31,7 @@ Differences from the match (documented, small): the robot's links touch only the
 pairs, as in the match: an arm is stopped by the torso, the hip or the other arm); with the floor and the ball only the
 feet and the hands' boxes touch (in the match the links also touch the ball, other robots and, in a fall, the floor: a
 fall here is only the pelvis below fall_pelvis_z_m, and the robot is not made limp); the ball's flight here has the
-match's drag, Magnus and rolling forces but no hoop.
+match's drag, Magnus and rolling forces and its floor and robot contacts (g1_spec.json ball), but no hoop.
 """
 
 from __future__ import annotations
@@ -115,6 +115,7 @@ class Practice:
             conaffinity="2",
             condim=str(b["condim"]),
             friction=" ".join(map(str, b["geom_friction"])),
+            solref=b.get("geom_solref", "0.02 1"),  # the ball against the robot (the match's; MuJoCo's default before)
             mass="0",
         )
         con = root.find("contact")
@@ -128,6 +129,7 @@ class Practice:
             solref=b["floor_solref"],
             friction=" ".join(map(str, b["floor_friction"])),
             condim=str(b["condim"]),
+            **({"solreffriction": b["floor_solreffriction"]} if "floor_solreffriction" in b else {}),
         )
         eq = ET.SubElement(root, "equality")
         for side in ("left", "right"):

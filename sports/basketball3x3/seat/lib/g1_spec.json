@@ -1180,10 +1180,11 @@
   "radius_m": 0.0705,
   "mass_kg": 0.134,
   "air_density": 1.2,
-  "drag_coefficient": 0.47,
+  "drag_coefficient": 0.54,
   "magnus_k": 1.0,
   "rolling_deceleration_mps2": 0.25,
-  "floor_solref": "-20000 -16",
+  "floor_solref": "-60000 -36",
+  "floor_solreffriction": "0.02 1",
   "floor_friction": [
    0.7,
    0.7,
@@ -1196,6 +1197,7 @@
    0.01,
    0.002
   ],
+  "geom_solref": "-20000 -28",
   "condim": 6
  },
  "fall_pelvis_z_m": 0.45,

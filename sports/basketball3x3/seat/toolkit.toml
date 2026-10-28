@@ -10,12 +10,13 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "2.1.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "2.2.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
                                              # 2.0.0 (low-9): open robot control: the joints action (every joint, legs included, OpenArbiter), FALCON the robot library's (legs only, optional; its code and weights from bodies/), the robot library's code in the seat, the practice simulator rebuilt on it, g1_spec.json with open_control; the sport's own FALCON port removed
                                              # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again; the elliptic friction cone of the match (world.FRICTION_CONE)
+                                             # 2.2.0 (low-11, layer C): the ball's contacts of the match in g1_spec.json ball and the practice simulator (the floor's restitution to FIBA's 2024 drop test, solref -60000 -36; the friction rows' solreffriction 0.02 1; the ball against the robot -20000 -28, was MuJoCo's default; Cd 0.54)
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max, else the platform's) and feed-forward torques allowed; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service; the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -67,7 +68,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "1cf00444d05a5b913d6883e2f43f50047ee999ad5207721e7c33d5688311eae2"
+sha256 = "17020a99e6b57530dbf68d285a1ebec63aac3a8535972479e714fb1343f83dbf"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, open_control (OpenArbiter.spec(): the PD law, the platform's gains, the caps, the walker; gains mode, feed-forward, walker), the walker's gains and command limits, the handover's stand gains, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -86,8 +87,8 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "b32888a59d93cd98419ccf973b30cc748dbaa89e61e1a595e1cccefe36a2ffc7"
-version = "2.0.0"
+sha256 = "128f9de9134a9e86961ce1361651022c3b5bee288e4dbbacf30766b71d0544cb"
+version = "2.1.0"                            # 2.1.0 (low-11): the ball's solref against the robot and the floor's solreffriction from g1_spec.json
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand, placed as the match's referee places it (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (joints, walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "sync(state): set to an observed state", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()", "arb, rig, m, d: the arbiter (OpenArbiter), the rig, the MuJoCo model and data"]
 notes = "built only from this toolkit's files (the robot model, the robot library under /opt/ro/bodies, robot_spec) and numpy + mujoco: the match's own arbiter, walker and servo code with this sport's hands and ball; it reproduces the match's robot alone (tests: the same release and the same pelvis from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"
