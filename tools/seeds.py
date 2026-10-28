@@ -140,6 +140,22 @@ def from_file(sport: str, data, want: list[str]) -> dict:
     return out
 
 
+def given_problem(given: dict, public=()) -> str | None:
+    """Why given seeds ({cell: [int]}) cannot become a hidden set, None when they can: every hidden seed is in
+    core.seeds.SEED_RANGE and none is a public seed of the sport, so a public dev seed (1, 2, 3, ...), a held-out
+    diagnostic seed (e.g. 9101) or a practice world (1 000 000 + S) never enters the hidden pool. The seeds are never
+    echoed (only counted)."""
+    lo, hi = seeds.SEED_RANGE
+    flat = [int(x) for v in given.values() for x in v]
+    out = sum(not lo <= x <= hi for x in flat)
+    if out:
+        return f"hidden seeds are in {lo}..{hi}; {out} given seed(s) are not (dev, diagnostic or practice seeds)"
+    pub = len(set(flat) & {int(x) for x in public})
+    if pub:
+        return f"{pub} given seed(s) are public seeds of the sport ([official] seeds)"
+    return None
+
+
 def cmd_new(a) -> int:
     sport = a.sport
     if not toml_path(sport).is_file():
@@ -151,7 +167,11 @@ def cmd_new(a) -> int:
     want = cells(d)
     created = datetime.date.today().isoformat()
     if a.from_file:
-        priv = seeds.from_seeds(sport, from_file(sport, json.loads(Path(a.from_file).read_text()), want), created)
+        given = from_file(sport, json.loads(Path(a.from_file).read_text()), want)
+        problem = given_problem(given, (d.get("official") or {}).get("seeds", []))
+        if problem:
+            sys.exit(f"--from: {problem}")
+        priv = seeds.from_seeds(sport, given, created)
     else:
         if not a.count and not a.counts:
             sys.exit("--count N (per cell), --counts CELL=N,... or --from FILE")

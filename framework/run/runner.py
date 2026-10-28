@@ -39,6 +39,26 @@ def runs_root() -> Path:
     return Path(os.environ.get("EO_RUNS_DIR") or REPO / "runs")
 
 
+# core.seeds.SEED_RANGE: every registered hidden seed is six digits, so a public dev seed (1, 2, 3, ...), a held-out
+# diagnostic seed (e.g. 9101) or a practice world (1 000 000 + S) is never one (the framework does not import core).
+HIDDEN_SEED_RANGE = (100000, 999999)
+
+
+def official_seed_problem(value, salt) -> str | None:
+    """Why a resolved (seed, salt) cannot be an official match's seed, None when it can: the seed in the hidden range
+    and a 32-hex salt (the world is keyed from it)."""
+    try:
+        v = int(str(value))
+    except ValueError:
+        return f"seed {value!r} is not an integer"
+    lo, hi = HIDDEN_SEED_RANGE
+    if not lo <= v <= hi:
+        return f"seed {v} is outside the hidden range {lo}..{hi} (a public dev, diagnostic or practice seed)"
+    if not (len(str(salt)) == 32 and all(c in "0123456789abcdef" for c in str(salt))):
+        return "no 32-hex salt (the world would not be keyed)"
+    return None
+
+
 class RunnerError(RuntimeError):
     pass
 
@@ -165,6 +185,9 @@ class Runner:
         if r.returncode != 0:
             raise RunnerError(f"hidden seed {seed['ref']}: not resolved on this host ({r.stderr.strip()[-200:]})")
         value, _, salt = r.stdout.strip().partition(" ")
+        problem = official_seed_problem(value, salt)
+        if problem:
+            raise RunnerError(f"hidden seed {seed['ref']}: {problem}; an official run plays registered hidden seeds only")
         return {"DUEL_SEED": value, "RCB_SEED": value, "RCB_SEED_SALT": salt, "RCB_SEED_INDEX": str(idx),
                 **({"RCB_LEVEL": str(level)} if level is not None else {})}
 
