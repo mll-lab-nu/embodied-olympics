@@ -34,11 +34,11 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:efefa9537a8043bd9b76dc295a71c701aa51626814ada1479c9db9143ea5201c",
+   "digest": "sha256:267a79fc0136b2998595b62ee0d4f6725756b54ad36191b53198220901436dae",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:41aa5c7fb52222ce03dd5ec337176fb88cd3b11679b4e7a5f0abfa1e5ad0c9e7",
+   "digest": "sha256:7cc4351329bb1b6effa8b82736d059539f88577567c61107315b2aab976a585d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },

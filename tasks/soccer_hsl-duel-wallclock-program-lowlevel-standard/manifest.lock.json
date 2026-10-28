@@ -39,11 +39,11 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8376abdc6d357f7f64c9df967a6511bf75b949f1fa1147241b1ecf9b2727674b",
+   "digest": "sha256:c5ba65fad9736e5bdd7317f645465b70380f9550702fffc079bde51c341434c5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:41aa5c7fb52222ce03dd5ec337176fb88cd3b11679b4e7a5f0abfa1e5ad0c9e7",
+   "digest": "sha256:7cc4351329bb1b6effa8b82736d059539f88577567c61107315b2aab976a585d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },

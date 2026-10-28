@@ -39,11 +39,11 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5951b0e3487ac9eceaee50ee29d446f8a1e11979b0eb5fc8a4475d719e50c001",
+   "digest": "sha256:c46d2a5d6383d99dd348d39e97ec7b2dc927c89cf1e0db094c033c2c1cd06bff",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:c68c0caa30bb5f147aca98acccc2016dac10d2dc9bbeef6c4023767df71eb60f",
+   "digest": "sha256:93c73afbeac242e6b9078a809780aba5870b1b4dd22af038caac2c3c70a9603e",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },
