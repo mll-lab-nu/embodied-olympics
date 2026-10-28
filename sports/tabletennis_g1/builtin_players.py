@@ -300,11 +300,12 @@ class Player:
                           "vy": self._chosen[0], "side": self._chosen[1]})
         return act
 
-    def decide_cap(self, k_now_fn, planner, replan_s=0.04):
+    def decide_cap(self, k_now_fn, planner, replan_s=0.04, pick=None):
         """The capability-aware decision (lowlevel/reference/rallyplan.py): the arc after the bounce on our half
         from the camera frames (a service: the frames after its bounce on the server's half), corrected by the frames
         after our bounce once it is heard; the option this striker executes best among contacts every 40 ms x the
-        aims x outgoing speeds, the aim preferring the side away from the opponent. Re-plans at most every
+        aims x outgoing speeds, the aim preferring the side away from the opponent (pick: rallyplan's mixed choice (u, tol),
+        None the best). Re-plans at most every
         replan_s s and not within 0.10 s of the contact; within LOCK_S of it a re-plan keeps the contact time. Returns an act dict (T from the step after k_now) or None."""
         L = self.leg
         if L is None or L["done"]:
@@ -332,7 +333,7 @@ class Player:
         ox = self.opp_x()
         p_mid = cands[len(cands) // 2][1]
         side = -1.0 if ox > 0.05 else (1.0 if ox < -0.05 else (-1.0 if p_mid[0] > 0 else 1.0))
-        ch = planner.choose(cands, L.get("t_first", t_cmd), aim_pref=(side * self.aim_x, self.aim_y))
+        ch = planner.choose(cands, L.get("t_first", t_cmd), aim_pref=(side * self.aim_x, self.aim_y), pick=pick)
         if ch is None:
             return None
         L.setdefault("t_first", t_cmd)
@@ -373,6 +374,11 @@ REST_LEAD = 0.5                    # the ready command's strike time stays 0.5 s
 POLICY_EVERY = 2                   # the striker at 50 Hz (control steps)
 STRIKER = os.path.join(LIB, "g1tt_striker.npz")
 CAPNET = os.path.join(LIB, "g1tt_capnet.npz")    # the striker's capability (network form of its table)
+MIX = 0.03                         # g1tt-6: a seeded mixed choice among the options scoring within 0.03 of the best,
+                                   # and each serve drawn from the seed (as the platform opponent's levels: mix,
+                                   # serve_mix). Without them the reference was a deterministic function of the world,
+                                   # the duel ignored the seed and the fairness check's 40 duels were 2 matches
+SEED_TAG = 41                      # the reference's stream: default_rng([seed, SEED_TAG, seat]) (one per seat)
 AIM = (0.40, 0.80)                 # the reference's preferred aim: 0.40 m off the centre line away from the opponent,
                                    # 0.80 m from the net (the capability decides contact and speed)
 
@@ -392,6 +398,7 @@ class OpenReference:
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         self.spec, self.seat = spec, seat
         self.period = (spec.get("timing") or {}).get("period_s")      # None in-process (core/local.py)
+        self.rng = np.random.default_rng([abs(int(seed)), SEED_TAG, sum(map(ord, str(seat)))])   # serves, mixed choice
         self.P = Player([Cam(c) for c in spec["cameras"]], aim_y=AIM[1], aim_x=AIM[0], vp_max=VP_MAX,
                         tangential=False)
         self.S = SK.Striker(STRIKER)
@@ -453,7 +460,7 @@ class OpenReference:
         sv = st.get("serve") or {}
         pt = st.get("point")
         if self.srv is None or self.srv["point"] != pt:
-            name = TP.SERVE_ORDER[self.n_serves % len(TP.SERVE_ORDER)]
+            name = TP.SERVE_ORDER[int(self.rng.integers(len(TP.SERVE_ORDER)))]   # the seed's draw (g1tt-6)
             self.srv = {"point": pt, "name": name, "plan": TP.serve_plan(TP.G1_SERVES[name]), "tossed": False,
                         "acted": False}
         S = self.srv
@@ -501,7 +508,7 @@ class OpenReference:
         obs = dict(st, view_steps=ob.get("view_steps"), view_times=ob.get("view_times"))
         self.P.update(obs, img, int(st["step"]))
         if incoming:
-            a = self.P.decide_cap(k_now, self.planner)
+            a = self.P.decide_cap(k_now, self.planner, pick=(float(self.rng.random()), MIX))
             if a:
                 self._strike(a, k_now())
         return None
