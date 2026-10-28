@@ -131,9 +131,7 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None, p
     code = ("import json, sys\nsys.path.insert(0, '/srv')\nfrom core.episode import load_plugin\n"
             "from core.sport import MatchConfig\nfrom core import local\nP = '/srv/sport/plugin.py'\n"
             f"S = load_plugin(P)\ncfg = MatchConfig.from_json({cfg!r})\n"
-            "from core import spec, testkit\n"            # [fairness] every: the in-process cadence (core/testkit.py)
-            f"r = local.play(S, cfg, local.make_players(S, cfg, {names!r}, plugin=P), data='/ep', plugin=P,\n"
-            "               every=testkit.local_every(spec.load(P)))\n"
+            f"r = local.play(S, cfg, local.make_players(S, cfg, {names!r}, plugin=P), data='/ep', plugin=P)\n"
             "print(json.dumps({k: r[k] for k in ('scores', 'winner', 'k', 'digest')}))\n")
     with tempfile.TemporaryDirectory(prefix=f"golden-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim")

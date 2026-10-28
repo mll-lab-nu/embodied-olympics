@@ -16,8 +16,7 @@
                budget of the task renderer, core 0.4.7: platform parity) and the sport's exploit tests
   3 golden     the sport's golden matches replay identically in a fresh process (tools/golden.py); for a migrated
                sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
-  4 fairness   built-in players on every seat, both first orders, N seeds (every [fairness] every control steps, default
-               5): the first-mover and the seat advantage
+  4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
                with their 95% confidence intervals; FAIL if an interval lies entirely beyond +-5 pp, WARN if it is
                wider than +-5 pp (too few matches); N is reported
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
