@@ -230,7 +230,8 @@
  },
  "title": "Robot badminton (Unitree G1) · Duel · Engineer",
  "tools": {
-  "tier": "baseline"
+  "list_ref": "toolkit",
+  "tier": "toolkit"
  },
  "track": "engineer",
  "validity": {

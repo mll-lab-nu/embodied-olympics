@@ -116,6 +116,13 @@ skills = ["act", "toss", "move"]
 contract = "skill_api.py"              # CONTRACTS: ranges, measurement, tolerances, failures, control authority (P6)
 implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stance, plan.swing, previews)
 
+[modes.low]                            # Agent as Engineer: the joint layer; its toolkit manifest (framework/skilleval/toolkit.py)
+official = "open"                      # open robot control (2026-10-18): no skill contract in the match
+toolkit = "seat/toolkit.toml"
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "court_library", "contact_library", "twin_model", "execution_chain", "gpu_twin", "gpu_twin_chain",
+         "gpu_rl", "gpu_mjlab", "gpu_parity", "gpu_training_env"]
+
 [timing]
 slowdown = 20                          # the realtime slowdown (official 20)
 physics_dt_s = 0.002                   # the robots' MuJoCo step in both tracks (the robot library's default, 1 ms, stays as it
@@ -263,10 +270,15 @@ files = { "/opt/ro/lib/court.py" = "court.py", "/opt/ro/lib/contact.py" = "conta
 note = "Your toolkit holds two libraries of this sport's physics (numpy only): /opt/ro/lib/court.py (the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules) and /opt/ro/lib/contact.py (the racket-shuttle impact, and solve(): the racket state that sends a shuttle arriving at v_in away at v_out); they are the simulator's own files"
 
 [seat.low]                             # the Engineer track's toolkit (10-28, Chi): the same image for the CPU and GPU tiers
-pip = ["mujoco==3.3.7", "torch==2.9.0", "warp-lang==1.10.0", "mujoco-warp==0.0.2"]   # torch's CUDA 12 wheel (falls back
-                                       # to the CPU without a GPU); NVIDIA Warp and MuJoCo Warp (mujoco_warp 0.0.2: the
-                                       # release for MuJoCo 3.3.7, the simulator's version) for batched GPU simulation
-note = "The Engineer image also holds PyTorch 2.9 (CUDA 12; it runs on the CPU when your task has no GPU), NVIDIA Warp 1.10 and MuJoCo Warp 0.0.2 (batched MuJoCo on a GPU, for MuJoCo 3.3.7 models such as the practice sandbox's); whether your task has a GPU: torch.cuda.is_available()"
+pip = ["mujoco==3.3.7"]                # the simulator's MuJoCo for the system python3 (the twin model, your own CPU tools)
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_badminton_robot_only.xml" = "seat/g1_badminton_robot_only.xml", "/opt/robot/g1_badminton_chain.json" = "seat/g1_badminton_chain.json" }
+note = "The Engineer image also holds the GPU training kit (/opt/train: PyTorch, NVIDIA Warp, MuJoCo Warp, mjlab, rsl_rl; on the CPU when your task has no GPU) and the official GPU twin of your robot (/opt/robot/g1_badminton_robot_only.xml, /opt/robot/g1_badminton_chain.json; bodies.gpu in /opt/robot/lib); whether your task has a GPU: /opt/train/bin/python -c 'import torch; print(torch.cuda.is_available())'"
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit), both tiers
+twins = [{ name = "your G1 with its racket", model = "/opt/robot/g1_badminton_robot_only.xml", chain = "/opt/robot/g1_badminton_chain.json" }]
+read_first = ["The twin's rows command the waist and the arms (17 joints, Unitree's order) through the robot library's arbiter as the match does: one row per 10 ms, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd within the drivers' caps and feed-forward torques if you send them, Unitree's torque-speed curves, and your action delay D = 20 ms. The legs belong to the walking policy (FALCON) in the match; the twin holds them at its stance on its gains and does not run FALCON: hold the pelvis (`reset(..., hold_root_s=...)`) to train strokes, and check footwork in the practice world.",
+              "The shuttle is not in the twin (in the match it is this sport's own Python physics: /opt/ro/lib/court.py for the flight, /opt/ro/lib/contact.py for the racket impact); add them to your training on the GPU yourself if you need them.",
+              "Parity with the match's MuJoCo 3.3.7 (sports/badminton_g1/tests/test_gpu_kit.py): open loop the joints within 4e-4 rad and the pelvis within 0.2 mm over the first second, 0.014 rad and 2 mm by 2 s (held legs: the robot falls; its first self-contact at 1.3 s); pelvis held, closed loop the joints within 7e-4 rad up to the first arm-to-body contact (0.55 s); after contacts single trajectories drift apart, statistics agree."]
 
 [devworld]                             # the practice world (core/practice.py): public practice opponents only (decided 10-21)
 opponents = ["none", "npc", "self"]    # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
@@ -295,7 +307,7 @@ practice_package = "open"              # package 1, the fully open practice (the
 [package]                              # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py", "navigate.py", "waiting.py",
                   "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py", "glsel.py"]
-public_practice = []
+public_practice = ["seat"]               # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain)
 private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
