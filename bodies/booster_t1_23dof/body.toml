@@ -8,7 +8,9 @@
 [body]
 name = "booster_t1_23dof"
 title = "Booster T1 (23 DoF)"
-revision = "t1f-1"                     # bump on any change that alters behaviour (model.xml, limits, motors, PD)
+revision = "t1f-2"                     # bump on any change that alters behaviour (model.xml, limits, motors, PD)
+                                       # t1f-2: [lowlevel] the real low-level command (gains + torque) with sourced gain
+                                       # caps, [sensing] the joint sensing model (bodies/sensing.py; issue #416)
 kind = "model"                         # a full vendor model entry (bodies/vendor_body.py): no rig, no walking policy yet
 status = "training"                    # not used by a sport yet
 model = "model.xml"                    # tools/make_model.py from S1 (bodies/vendor_body.py make_model: what changed)
@@ -103,6 +105,37 @@ damping_ratio = "S2"
 physics_dt_s = "S3 (sim.dt 0.005)"
 policy_dt_s = "S3 (decimation 4)"
 
+[lowlevel]                             # the real low-level command (issue #416; bodies/vendor_body.py JointPD gains /
+                                       # feedforward, which a sport enables): Booster's LowCmd takes q, dq, tau, kp, kd
+interface = "gains+torque"             # per motor in custom mode (S5); SERIAL commands address the joints (the caps)
+# The caps: the highest gains Booster's own code sends to the real T1 (joint space, SERIAL), per [limits.<group>]
+# with joint-key overrides. Most are the prepare (stand-up / hold) state's; walking uses at most 200 / 5 (S6, S7).
+kp_max = { head = 40.0, arm = 50.0, waist = 350.0, leg = 350.0, hip_yaw = 180.0, ankle_pitch = 450.0, ankle_roll = 450.0 }
+kd_max = { head = 1.0, arm = 2.13, waist = 5.0, leg = 7.5 }
+[lowlevel.source]
+interface = "S5 (MotorCmd q, dq, tau, kp, kd, weight; rt/joint_ctrl supports T1; S7 deploy.py L182-190 sends the ankles as tau with kp 0 on the real T1)"
+kp_max = "S6 (booster_deploy robots/t1.py L135-150, prepare state: head 40, shoulders 40 / 50, waist 350, hips 350 / 350 / 180, knee 350; tasks/locomotion/robots/t1/__init__.py L23-37, the walking policy: arms 50), S7 (booster_gym deploy/configs/T1.yaml L57-73, prepare: ankles 450)"
+kd_max = "S6 (prepare: hips 7.5, knee 5.5, waist 5; robots/t1.py L45-61, the motion-tracking PD (4 Hz, 1.5): arms 2.13; locomotion __init__.py L32: head 1.0)"
+
+[sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416). Booster
+                                       # publishes no encoder resolution or velocity noise: proxies ([sensing.source])
+encoder_bits = 14                      # PROXY: a 14-bit rotor encoder (the Damiao DM-J4310 head motor's; the ENCOS
+                                       # 8116 class knee motor is sold as double-encoder, bits unpublished)
+encoder_ratio = 18.0                  # the knee motor class (ENCOS 8116, gear 18; the others unpublished)
+q_noise_std_rad = 1.89e-4              # PROXY, measured on a Unitree Go1 motor (bench): std 1.89e-4 + 5.47e-5 |qd| rad;
+q_noise_per_speed_s = 5.47e-5          # about 10 x the quantum
+qd_noise_std_rad_s = 0.05              # DERIVED (no published value; booster_gym trains with Gaussian 0.1, an upper
+                                       # bound for robustness)
+[sensing.joint]
+aahead_yaw = { encoder_ratio = 10.0 }   # DM4310, gear 10
+aahead_pitch = { encoder_ratio = 10.0 }
+[sensing.source]
+encoder_bits = "S8 (PROXY: no Booster figure; Damiao DM-J4310-2EC 14-bit (V1.1) single-turn encoders, gear 10)"
+encoder_ratio = "S8 (PROXY: the ENCOS 8116 class knee motor, gear 18, applied to every joint (Booster publishes no gear ratios); the head DM4310, gear 10. The quantum (2.1e-5 rad) is about 10 x below the position noise, so the ratio barely matters)"
+q_noise_std_rad = "S9 (PROXY, measured: the Go1 motor's bench-identified position noise)"
+q_noise_per_speed_s = "S9"
+qd_noise_std_rad_s = "S10 (DERIVED: no published value; two estimates near 0.05 rad/s, plausible range 0.02-0.15)"
+
 [realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
 profile = "A+B"
 armature = "S2 (booster_train actuator.py per motor; = S1 T1_23dof.xml joint armature)"
@@ -134,3 +167,9 @@ S1 = "Booster Robotics booster_assets (BSD-3-Clause), commit 12a97516f5746907870
 S2 = "Booster Robotics booster_train (Apache-2.0), commit 8bb5b53824e0fbcfe69a5cb78a81f4bddb3e2a6e: source/booster_train/booster_train/assets/robots/actuator.py (BoosterJointDM4310, E4310, E6408, E8112, T1E8116, E4315: effort_limit, velocity_limit, knee_point_velocity, armature; BoosterDelayedPDActuator's T-N curve; BoosterT1AnkleParaWrapperCfg) and booster_t1.py (the joint-to-motor assignment, the ankle ratios, natural_freq 4 Hz, damping_ratio 1.5, delay 2-8 physics steps, init_state, enabled_self_collisions), https://github.com/BoosterRobotics/booster_train"
 S3 = "Booster Robotics booster_train, commit 8bb5b53: source/booster_train/booster_train/tasks/manager_based/beyond_mimic/robots/t1/motion_tracking/tracking_env_cfg.py (decimation 4, sim.dt 0.005)"
 S4 = "Booster Robotics booster_gym (commit da396a0), resources/T1/T1_serial.urdf <limit effort> (hip pitch 45, hip roll / yaw 30, knee 60 N m), https://github.com/BoosterRobotics/booster_gym; Booster Lab paper (T1 measured T-n curves), https://arxiv.org/abs/2606.27813"
+S5 = "Booster Robotics booster_robotics_sdk, commit 87a9a26d06a94ddd50968e7576f1170f6fa5a80f: include/booster/idl/b1/MotorCmd.h L261-267 (MotorCmd: mode, q, dq, tau, kp, kd, weight), include/booster/idl/b1/LowCmd.h L94, L191-192 (cmd_type PARALLEL / SERIAL, motor_cmd), include/booster/robot/b1/b1_api_const.hpp L26-27 (rt/joint_ctrl, supported models K1, T1, T2), example/low_level/b1_low_sdk_example.cpp L12-14 (custom mode), L82-96 (the example's gains), https://github.com/BoosterRobotics/booster_robotics_sdk"
+S6 = "Booster Robotics booster_deploy, commit 7bb1462e2ac742eba5c01659b815e2e99fbe617f: booster_deploy/robots/t1.py L45-61 (motion-tracking PD), L135-150 (PrepareStateCfg stiffness / damping), tasks/locomotion/robots/t1/__init__.py L23-37 (the walking policy's gains: head 4 / 1, arms 50 / 1, waist and legs 200 / 5, ankles 50 / 2), https://github.com/BoosterRobotics/booster_deploy"
+S7 = "Booster Robotics booster_gym, commit da396a06d6eed99e2de72d7749c48ee8748950f9: deploy/configs/T1.yaml L3-18 (walking: hips and knee 200 / 5, ankles 50 / 3), L57-73 (prepare: ankles 450 / 0.5), deploy/deploy.py L182-190 (the ankles as torque, kp 0), deploy/utils/command.py L15-16, https://github.com/BoosterRobotics/booster_gym"
+S8 = "Encoder proxies: Damiao DM-J4310-2EC (dual 14-bit / 16-bit single-turn magnetic encoders, gear 10), https://eckstein-shop.de/dm-j4310-2ec-v1-2-24v-dual-encoder-servo-motor_1 and https://aifitlab.com/products/damiao-dm-j4310-2ec-v1-1-servo-motor; ENCOS EC-A8116-P1-18 (130 N m, 14.66 rad/s, gear 18, double encoder: the T1 knee motor's match, our inference), https://aifitlab.com/products/encos-ec-a8116-p1-18-motor"
+S9 = "Position-noise measurement: R. Grandia et al., Design and Control of a Bipedal Robotic Character (Disney Research), arXiv:2501.05204, Appendix B Eq. 19-20 and Table VI: bench system identification of Unitree A1 / Go1 and Dynamixel XH540 actuators, joint position noise std sigma_q0 + sigma_q1 |qd| with Go1 sigma_q0 = 1.89e-4 rad, sigma_q1 = 5.47e-5 s (A1 1.80e-4 / 3.61e-5), https://arxiv.org/abs/2501.05204"
+S10 = "Velocity-estimate noise, DERIVED (no vendor publishes it; the SDKs report dq with no documented filter: unitree_sdk2 commit d1abf00 include/unitree/idl/hg/MotorState_.hpp L24-33, booster_robotics_sdk commit 87a9a26 include/booster/idl/b1/MotorState.h L285-292; the deploy code uses dq as it is: unitree_rl_gym 276801e deploy/deploy_real/deploy_real.py L158, booster_gym da396a0 deploy/deploy.py L94): two estimates land near 0.05 rad/s: the measured position noise (Grandia et al.) differenced over a 5 ms effective window, sqrt(2) x 1.89e-4 / 0.005 = 0.053; the quantisation of a 15-bit rotor encoder differenced at 10 kHz, (2 pi / 2^15) / sqrt(6) x 1e4 / 14.3 = 0.055; plausible range 0.02-0.15 rad/s. For comparison, training-time noise (robustness bounds, not measurements): legged_gym / unitree_rl_gym uniform +-1.5 rad/s (std 0.87), BeyondMimic / booster_train tracking uniform +-0.5 (std 0.29), booster_gym envs/T1.yaml L160-167 Gaussian std 0.1"

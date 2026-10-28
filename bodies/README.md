@@ -28,7 +28,8 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
 | `realism.py` | **机体真实度规则 A + B + C**（§3.1）：每个机体在 `body.toml [realism]` 声明自己的部分和来源，`problems()` 检查（CI L6），`set_armature()` 把厂商 armature 写进模型 |
-| `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台固定 PD（带默认动作延迟）；`mount`、`robot_only_xml`、`pd` |
+| `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台 PD（带默认动作延迟；运动可开有上限的增益和前馈、关节测量噪声）；`mount`、`robot_only_xml`、`pd` |
+| `sensing.py` | **关节测量模型**（真实度 B 层，#416）：编码器量化、位置噪声、速度估计噪声，数值和出处在 `body.toml [sensing]`；按种子确定，两边一样 |
 | `booster_t1_23dof/`、`booster_t2/` | **Booster T1（23 自由度，含手臂和头）**、**Booster T2（31 自由度）**：Booster 官方 booster_assets MJCF（BSD-3-Clause），booster_train 的电机模型（峰值力矩、拐点、空载转速、armature、并联踝 / 腰换算）、PD 增益和控制节奏；登记在 `MODELS`，还没有行走策略，用来训练（下一步） |
 | `booster_t1/` | **Booster T1** 只有限位的腿式条目（`body.toml`，登记在 `LEGS`）：足球场景自带模型（sai-mujoco 下半身）和行走策略；运动在 `sport.toml` 写 `[legs] body = "booster_t1"`，腿经 `servo.Actuators`（`[motors]` 电机曲线 + 力矩上限）和 `servo.WalkCommand` 执行 |
 
@@ -84,8 +85,8 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 
 | 层 | 内容 | 在哪 |
 |---|---|---|
-| A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下的固定 PD；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
-| B 执行（常见，影响比赛结果） | 动作延迟：人形默认约 20 ms（`[realism] action_latency_ms`，机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速 | `[realism]`、`[motors]` |
+| A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下平台定的 PD 公式和默认增益；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
+| B 执行（常见，影响比赛结果） | 动作延迟：人形默认约 20 ms（`[realism] action_latency_ms`，机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可在有出处的真机上限内调 kp / kd 并发前馈力矩（`[lowlevel] kp_max / kd_max` + `[lowlevel.source]`），所有力矩都过厂商曲线和力矩上限；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
 | C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
 | 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
 | 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
@@ -238,7 +239,7 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
 5. 低层：`B.robot_only_xml(hand=...)` 是单独的机器人模型（低层座位用）；腿式机器人的关节组仲裁和"关节目标计划"
    接口在 `bodies/control/arbiter.py`（G1、H1-2 都能用；踢球技能只有 G1），IK 库是 `bodies/control/kinematics.py`。
    仲裁器的参数（2026-10-08 决定 D3 / D4，`body.toml [lowlevel]`）：每 20 ms 最多一个计划，每行保持 10 ms（零阶保持），
-   最多 300 行，腿的增益上限为估计值；踢球技能结束后不经过渐变直接交还行走策略，计划结束后经过 0.3 s 渐变交还；
+   最多 300 行，增益上限是真机上有记录的最高值（`[lowlevel.source]`，#416）；踢球技能结束后不经过渐变直接交还行走策略，计划结束后经过 0.3 s 渐变交还；
    2 s 内没有确认稳定就放行玩家的行走指令（记录，不拒绝）。组可以任意组合，例如 G1 乒乓：腿交给行走策略
    （`walk`），玩家规划腰和手臂（`plan(d, ["waist", "arms"], Q)`）。所有腿式机器人共用这套代码、摇杆上限和电机曲线；
    它是运动的动作层可选用的共享代码，不是机器人必须实现的生命周期。
@@ -298,8 +299,11 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
      被拒绝，什么都不变。所有力矩照旧经过 `servo.Actuators`（电机曲线、力矩上限）。
    - **PD 由平台固定**（默认 `gains="fixed"`）：腿用本体的部署增益（`body.toml [walk] kp / kd`，Unitree 的 sim-to-real
      行走 PD），腰和手臂用伺服增益（`[controller]`）；智能体管的关节没有重力补偿。运动可选 `gains="capped"`（智能体在
-     `[lowlevel] kp_max / kd_max` 内自己给增益）和 `feedforward=True`（允许前馈力矩，例如 `kinematics.py bias()`
-     算的重力补偿）。默认不是力矩控制。
+     `[lowlevel] kp_max / kd_max` 内自己给增益；上限是真机上有记录的最高增益，每个值在 `[lowlevel.source]` 写出处）
+     和 `feedforward=True`（允许前馈力矩，例如 `kinematics.py bias()` 算的重力补偿）。默认不是力矩控制。
+   - **关节测量**（`sensing.py`，`[sensing]`）：PD、行走策略和 `observe()` 读的是编码器读数（量化 + 位置噪声 +
+     速度噪声），不是仿真的精确状态；开了 capped 增益或前馈时默认打开（`sensing="auto"`，种子 0；运动应传比赛种子，
+     两边同一个种子、同一个流号），其余情况运动传种子才打开。
    - **观测** `arb.observe(d)`：关节位置、速度、电机力矩、当前目标、各组归属、行走服务（是否在管腿、指令、最新腿
      目标）、骨盆 IMU（四元数、角速度、机体系重力）、本步饱和；`base`（骨盆世界位置和速度）不是真机传感器，由运动
      决定给不给。`arb.spec()`：给 `/spec` 用的数字（关节、组、范围、速度、力矩、平台增益、电机曲线、行走服务）。
