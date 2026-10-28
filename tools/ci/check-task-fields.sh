@@ -18,6 +18,6 @@ elif m["mode"] != suffix: fail(f"[metadata].mode = {m['mode']!r} but the directo
 if "tier" in m: fail("[metadata].tier was removed in protocol v1.0 (use mode)")
 if "/app/output/" not in d.get("artifacts", []): fail('top-level artifacts must include "/app/output/"')
 if not d.get("agent", {}).get("timeout_sec"): fail("[agent].timeout_sec required")
-elif d["agent"]["timeout_sec"] > 18000: fail("[agent].timeout_sec > 5h cap")   # 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h)
+elif d["agent"]["timeout_sec"] > 25200: fail("[agent].timeout_sec > 7h cap")   # 7 h since 2026-10-27 (tennis_g1, the owner: 2 h preparation + a 1500 s game at x10 + margin); 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h)
 sys.exit(rc)
 PY
