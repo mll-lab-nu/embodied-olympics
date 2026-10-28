@@ -1,0 +1,188 @@
+"""bodies/gpu/chain.py (CPU, MuJoCo C, numpy; no GPU): the chain read out of the robot library's controllers is the
+match's, exactly. Run: python3 bodies/gpu/tests/test_chain.py (or pytest).
+
+  * CpuChain executes a legged rig's arbiter rows bit for bit like bodies/control/arbiter.py (G1 with the racket of
+    the library's hands, every group planned, the pelvis held; and the H1-2);
+  * CpuChain executes a vendor entry bit for bit like bodies/vendor_body.py JointPD (where the library has it);
+  * the chain's JSON round trip; the seat's copy is checked against the library with Chain.same_as;
+  * the torch port of servo.Actuators (twin.motor_output) agrees with the library (when torch is installed);
+  * tools/generate.py's train_kit declaration.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+
+import mujoco  # noqa: E402
+
+from bodies.gpu import chain as CH  # noqa: E402
+
+
+def _arbiter(body="unitree_g1", walker="unitree"):
+    from bodies import load_body
+    from bodies.control.arbiter import Arbiter
+    B = load_body(body)
+    m = mujoco.MjModel.from_xml_string(B.robot_only_xml(hand=None, fixed_base=False, self_collision=True)
+                                       if body == "unitree_g1" else B.robot_only_xml(fixed_base=False))
+    d = mujoco.MjData(m)
+    kw = {"walker": walker} if body == "unitree_g1" else {}
+    rig = B.rig(m, "", hand=None, **kw)
+    arb = Arbiter(rig)
+    rig.place(d, rig.rest)
+    arb.reset(d)
+    return m, d, rig, arb
+
+
+def _arbiter_vs_chain(body):
+    m, d, rig, arb = _arbiter(body)
+    c = CH.from_arbiter(arb, groups=("legs", "waist", "arms"))
+    rq, rv = rig.fqadr, rig.fvadr
+    pose = d.qpos[rq:rq + 7].copy()
+    q0 = d.qpos[arb.qadr].copy()
+    cc = CH.CpuChain(m, c)
+    cc.reset(q=q0, root_pose=pose, hold_root_s=100.0)
+    cc.d.qpos[:] = d.qpos
+    cc.d.qvel[:] = d.qvel
+    mujoco.mj_forward(m, cc.d)
+    cc.row = q0.copy()
+    K = 100
+    i = np.arange(c.n)
+    rows = np.array([q0 + 0.05 * np.sin(2 * np.pi * 0.7 * (k + 1) * c.control_dt + i) for k in range(K)])
+    assert arb.plan(d, ["legs", "waist", "arms"], rows) is None
+    worst = 0.0
+    for k in range(K):
+        arb.begin_step(d)
+        for j in range(1, arb.substeps + 1):
+            arb.apply(d, j)
+            mujoco.mj_step(m, d)
+            d.qpos[rq:rq + 7] = pose
+            d.qvel[rv:rv + 6] = 0.0
+        cc.step(rows[k])
+        worst = max(worst, float(np.abs(d.qpos[arb.qadr] - cc.d.qpos[cc.qadr]).max()))
+    return c, worst
+
+
+def test_arbiter_chain_is_the_arbiters_g1():
+    c, worst = _arbiter_vs_chain("unitree_g1")
+    assert worst == 0.0, worst
+    assert c.rate_limit_rad_s is not None and c.envelope is not None and c.substeps == 10
+
+
+def test_arbiter_chain_is_the_arbiters_h1():
+    c, worst = _arbiter_vs_chain("unitree_h1")
+    assert worst == 0.0, worst
+
+
+def test_vendor_chain_is_joint_pd():
+    try:
+        from bodies import vendor_body as VB
+    except ImportError:
+        print("  (no bodies/vendor_body.py on this branch: skipped)")
+        return
+    for name in ("booster_t1_23dof", "booster_t2"):
+        here = ROOT / "bodies" / name
+        if not here.is_dir():
+            continue
+        B = VB.load(here)
+        m = mujoco.MjModel.from_xml_string(B.robot_only_xml())
+        pd = B.pd(m, "", B.physics_dt)
+        c = CH.from_joint_pd(pd, m, B.joint_names, body=B)
+        d = mujoco.MjData(m)
+        root = next(j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE)
+        rq = int(m.jnt_qposadr[root])
+        jq = np.array([m.jnt_qposadr[m.joint(j).id] for j in B.joint_names])
+        d.qpos[rq + 2] = c.base_z
+        d.qpos[jq] = c.rest_q
+        pd.reset(c.rest_q)
+        cc = CH.CpuChain(m, c)
+        cc.reset()
+        worst = 0.0
+        for k in range(100):
+            row = np.clip(c.rest_q + 0.1 * np.sin(0.1 * k + np.arange(c.n)), c.lo, c.hi)
+            for _ in range(c.substeps):
+                pd.write(d, row)
+                mujoco.mj_step(m, d)
+            cc.step(row)
+            worst = max(worst, float(np.abs(d.qpos - cc.d.qpos).max()))
+        assert worst == 0.0, (name, worst)
+
+
+def test_json_round_trip():
+    m, d, rig, arb = _arbiter("unitree_g1")
+    c = CH.from_arbiter(arb, groups=("waist", "arms"), delay_control_steps=2)
+    c2 = CH.Chain.from_json(c.to_json())
+    assert c2.same_as(c) == []
+    assert c2.latency_physics_steps == 20 and sum(c2.agent) == 17 and sum(c2.gravity_comp) == 0
+    c3 = CH.Chain.from_json(c.to_json())
+    c3.kp = c3.kp * 1.01
+    assert "kp" in c3.same_as(c)
+
+
+def test_rate_limit_saturates():
+    m, d, rig, arb = _arbiter("unitree_g1")
+    c = CH.from_arbiter(arb, groups=("waist", "arms"))
+    cc = CH.CpuChain(m, c)
+    cc.reset(hold_root_s=10.0)
+    far = c.rest_q + np.where(c.agent, 3.0, 0.0)
+    st = cc.step(far)
+    step = c.rate_limit_rad_s * c.control_dt
+    ag = np.asarray(c.agent)
+    assert np.all(np.abs(st["row"] - c.rest_q)[ag] <= step[ag] + 1e-12) and cc.saturations == 1
+
+
+def test_motor_output_matches_servo():
+    try:
+        import torch
+    except ImportError:
+        print("  (no torch: skipped)")
+        return
+    from bodies import servo as SV
+    from bodies.gpu.twin import motor_output
+    m, d, rig, arb = _arbiter("unitree_g1")
+    act = arb.act
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        qd = rng.normal(0, 25, act.aid.shape[0])
+        tau = rng.normal(0, 80, act.aid.shape[0])
+        d.qvel[act.vadr] = qd
+        act.write(d, tau)
+        want = d.ctrl[act.aid].copy()
+        env = tuple(torch.tensor(e, dtype=torch.float64) for e in act.env)
+        got = motor_output(torch.tensor(tau), torch.tensor(qd), torch.tensor(act.tau_max), env).numpy()
+        assert np.allclose(want, got, atol=1e-9), np.abs(want - got).max()
+    del SV
+
+
+def test_generate_train_kit_declaration():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import generate as G
+    d = {"seat": {"low": {"train_kit": {"twins": [{"name": "the robot", "model": "/opt/robot/x.xml",
+                                                     "chain": "/opt/robot/x_chain.json"}], "read_first": ["extra"]}}}}
+    k = G.train_kit(d, {"action_level": "low"})
+    assert k["twins"][0]["chain"].endswith("_chain.json") and k["read_first"] == ["extra"]
+    assert G.train_kit(d, {"action_level": "high"}) is None
+    assert G.train_kit({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}) == {"twins": [],
+                                                                                          "read_first": []}
+    rf = G.kit_read_first(d, {"action_level": "low"}, k, 0)
+    assert any("torch._dynamo" in x for x in rf) and any("no GPU" in x for x in rf) and rf[-1] == "extra"
+    assert G.kit_image().startswith("ghcr.io/mll-lab-nu/eai-train-kit:")
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("MUJOCO_GL", "disable")
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"ok   {name}")
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print(f"FAIL {name}: {type(e).__name__}: {e}")
+    sys.exit(1 if fails else 0)
