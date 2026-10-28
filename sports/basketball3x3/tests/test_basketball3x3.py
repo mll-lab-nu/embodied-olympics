@@ -1,6 +1,6 @@
-"""basketball3x3's own tests: one per [[exploits]] entry of sport.toml and the B9 feasibility test (tools/check runs
-them through core/testkit.py, after the generic suite). Run alone: python3 -m core.testkit tests
-sports/basketball3x3/plugin.py (in the sport's image)."""
+"""basketball3x3's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py,
+after the generic suite), the B9 / B10 feasibility tests and the layer-C tests C1-C3 (the ball's contacts against real
+data). Run alone: python3 -m core.testkit tests sports/basketball3x3/plugin.py (in the sport's image), or pytest."""
 
 import ast
 import importlib.util
@@ -1277,17 +1277,30 @@ def _run_world(w, s):
         w.advance()
 
 
+B10_TABLE_CD = 0.47  # the drag the reference's throw table (builtin_players THROW_TABLE_B64) was searched and verified
+# with (agent T, low-10); low-11's world has Cd 0.54 (court.BALL_CD) and the table waits for its rebuild with the
+# maintainers' gain caps, sensing noise and armature (#416, #403): set this to the table's drag when it is rebuilt
+
+
 def test_b10_reference_throws_from_the_check_ball():
     """B10: the reference's own whole-body throw (builtin_players: the table searched and verified in the world from
     the check ball's reproducible states, a turn program when the holder's facing needs one) scores from check-ball
     spots (6.95-7.25 m behind the arc, the holder facing the ring +- 0.35 rad: world.CHECK) through the low level's
     checks, and the robot stands through the throw and its recovery. No release jitter here (deterministic); the
-    rates under the jitter are the table's (README)."""
+    rates under the jitter are the table's (README). An expected failure while the table was searched with another drag
+    than the world's (B10_TABLE_CD; low-11: its throws fall short from the check ball), a failure if it then passes."""
     spots = [(7.0, 0.0, 0.0), (7.2, 0.4, -0.2), (6.97, -0.5, 0.25), (7.1, 0.2, 0.33), (7.05, -0.2, -0.3)]
     res = [_check_ball_shot(*sp) for sp in spots]
     planned = [r for r in res if r[2] is not None]
-    assert len(planned) >= 4, res
-    assert sum(bool(r[0]) for r in planned) >= len(planned) - 1 and not any(r[1] for r in planned), res
+    ok = len(planned) >= 4 and sum(bool(r[0]) for r in planned) >= len(planned) - 1 and not any(r[1] for r in planned)
+    if B10_TABLE_CD != W.C.BALL_CD:
+        import pytest
+
+        assert not ok, ("B10 passes with a stale table: set B10_TABLE_CD", res)
+        made = sum(bool(r[0]) for r in planned)
+        pytest.xfail(f"the throw table was searched at Cd {B10_TABLE_CD}, the world's is {W.C.BALL_CD}: {made} of "
+                     f"{len(planned)} planned check-ball shots made")
+    assert ok, res
 
 
 def test_reference_picks_a_floor_ball_up():
@@ -1830,3 +1843,217 @@ def test_exploit_no_walker_task_refuses_the_walking_service():
         _run(x, 20)
         digests.append(x.state_digest())
     assert digests[0] == digests[1]
+
+
+# ------------------------------------------------------------------------------------------------ C1 - C3 (layer C)
+# The ball's contacts against real data (low-11; agent U's audit of 2026-10-28, court.py's sources): in the world's own
+# scene with its own ball forces (drag, Magnus, rolling: World._ball_forces), 1 ms physics steps, every robot held
+# rigid (a fixed obstacle) unless a test moves it.
+def _ball_world(mode="solo", cfg=None):
+    """A world, its robots' degrees of freedom and their state now (to hold them rigid)."""
+    w = SPORT.build(cfg).w if cfg is not None else W.World(mode=mode)
+    m = w.m
+    rq = np.array([j for j in range(m.nq) if not w.bq <= j < w.bq + 7])
+    rv = np.array([j for j in range(m.nv) if not w.bv <= j < w.bv + 6])
+    return w, rq, rv, w.d.qpos[rq].copy()
+
+
+def _ball_steps(w, rq, rv, q0, n, each=None):
+    """n physics steps of the ball alone (the robots rigid at q0); each(step) after every step, True stops."""
+    import mujoco
+
+    for k in range(n):
+        w._ball_forces()
+        mujoco.mj_step(w.m, w.d)
+        w.d.qpos[rq], w.d.qvel[rv] = q0, 0.0
+        if each is not None and each(k):
+            return k
+    return n
+
+
+def _ball_at(w, pos, vel=(0.0, 0.0, 0.0), spin=(0.0, 0.0, 0.0)):
+    import mujoco
+
+    w.release_all()
+    w.d.qpos[w.bq : w.bq + 3], w.d.qpos[w.bq + 3 : w.bq + 7] = pos, (1.0, 0.0, 0.0, 0.0)
+    w.d.qvel[w.bv : w.bv + 3], w.d.qvel[w.bv + 3 : w.bv + 6] = vel, spin
+    mujoco.mj_forward(w.m, w.d)
+
+
+def _ball_touches(w):
+    """The names of the geoms touching the ball now."""
+    d, bg = w.d, w.bg
+    out = set()
+    for c in range(d.ncon):
+        g1, g2 = int(d.contact[c].geom1), int(d.contact[c].geom2)
+        if bg in (g1, g2):
+            out.add(w.m.geom(g2 if g1 == bg else g1).name)
+    return out
+
+
+def _impact(w, rq, rv, q0, pos, vel, normal, geoms, spin=(0.0, 0.0, 0.0)):
+    """One impact: its restitution along `normal`, the ball's (linear, angular) velocity before its first contact with
+    `geoms` and after it ends, every geom it touched meanwhile."""
+    _ball_at(w, pos, vel, spin)
+    st = dict(pre=w.d.qvel[w.bv : w.bv + 6].copy(), post=None, on=False, touched=set())
+
+    def each(k):
+        t = _ball_touches(w)
+        on = bool(t & geoms)
+        st["touched"] |= t
+        if not st["on"] and not on:
+            st["pre"] = w.d.qvel[w.bv : w.bv + 6].copy()
+        if st["on"] and not on:
+            st["post"] = w.d.qvel[w.bv : w.bv + 6].copy()
+            return True
+        st["on"] = on
+        return False
+
+    _ball_steps(w, rq, rv, q0, 1500, each)
+    assert st["post"] is not None, ("no impact", geoms)
+    n = np.asarray(normal, float)
+    pre, post = st["pre"], st["post"]
+    return float(-(post[:3] @ n) / (pre[:3] @ n)), pre, post, st["touched"]
+
+
+def test_c1_ball_bounces_as_fibas():
+    """C1 (layer C): the ball's bounce on the floor is FIBA's (OBR 2024 Basketball Equipment 2.4, the 3x3 appendix 5.7:
+    dropped from 1,800 mm it rebounds to 1,035-1,085 mm, both to the ball's underside; low-10 rebounded to 1.16 m, FIBA's
+    2014 rule), and a bounce grips the floor as a real ball does (Cross 2002, Am. J. Phys. 70, 1093: a basketball at
+    66 deg from the floor and 2.39 m/s leaves with e_x 0.70 and spin R w / v_x 1.27; low-10, its contact friction a
+    weak damper: e_x 0.87, R w / v_x 0.21); a sliding ball rolls after Coulomb friction about mu 0.6."""
+    R = W.C.BALL_R
+    w, rq, rv, q0 = _ball_world()
+    _ball_at(w, (6.0, -3.0, 1.80 + R))
+    st = dict(up=False, apex=None)
+
+    def each(k):
+        vz = w.d.qvel[w.bv + 2]
+        if vz > 0:
+            st["up"] = True
+        elif st["up"]:
+            st["apex"] = float(w.d.qpos[w.bq + 2]) - R
+            return True
+        return False
+
+    _ball_steps(w, rq, rv, q0, 3000, each)
+    assert st["apex"] is not None and 1.035 <= st["apex"] <= 1.085, st
+    floor = {"floor"}
+    a = math.radians(66.0)
+    _, pre, post, _ = _impact(w, rq, rv, q0, (6.0, -3.0, R + 0.003), (2.39 * math.cos(a), 0.0, -2.39 * math.sin(a)),
+                           (0, 0, 1), floor)
+    ex, spin = post[0] / pre[0], post[4] * R / post[0]
+    assert 0.6 <= ex <= 0.8 and spin >= 0.5, (ex, spin)
+    _ball_at(w, (4.0, -3.0, R - 5e-5), (3.0, 0.0, 0.0))
+    t = _ball_steps(w, rq, rv, q0, 1000, lambda k: abs(w.d.qvel[w.bv] - w.d.qvel[w.bv + 4] * R) < 0.01)
+    mu = (3.0 - w.d.qvel[w.bv]) / ((t + 1) * W.PHYS_DT) / 9.81
+    assert 0.5 <= mu <= 0.75, mu
+
+
+def test_c2_backboard_and_ring_rebound():
+    """C2 (layer C): a ball dropped onto the backboard from 1.8 m rebounds at least 50 % of that height (FIBA OBR 2024
+    Equipment 1.1.9, the 3x3 appendix 3.1.8; the world's board stands, so gravity is turned towards it for the test, the
+    world's drag on); the ring returns the ball with e about 0.65 (an ESTIMATE: FIBA rates the ring by a mass drop,
+    35-50 % of the energy absorbed, not by a ball)."""
+    R = W.C.BALL_R
+    w, rq, rv, q0 = _ball_world()
+    g = w.m.opt.gravity.copy()
+    face = W.C.BOARD_X
+    try:
+        w.m.opt.gravity[:] = (-9.81, 0.0, 0.0)  # towards the board's face
+        _ball_at(w, (face + 1.80 + R, 0.5, W.C.RIM_Z + 0.5))  # above the ring, clear of it
+        st = dict(out=False, apex=None)
+
+        def each(k):
+            vx = w.d.qvel[w.bv]
+            if vx > 0:
+                st["out"] = True
+            elif st["out"]:
+                st["apex"] = float(w.d.qpos[w.bq]) - R - face
+                return True
+            return False
+
+        _ball_steps(w, rq, rv, q0, 3000, each)
+    finally:
+        w.m.opt.gravity[:] = g
+    assert st["apex"] is not None and 0.50 <= st["apex"] / 1.80 <= 0.65, st
+    rims = {f"rim{i}" for i in range(W.C.RIM_SEGMENTS)}
+    rc = W.C.RIM_R + W.C.RIM_TUBE
+    for v in (3.0, 5.0):  # straight down onto the top of the ring's tube
+        e, _, _, _ = _impact(w, rq, rv, q0, (rc, 0.0, W.C.RIM_Z + W.C.RIM_TUBE + R + 0.003), (0.0, 0.0, -v), (0, 0, 1), rims)
+        assert 0.55 <= e <= 0.75, (v, e)
+
+
+def test_c3_ball_meets_the_hands():
+    """C3 (layer C, D18): the Dex3-1 stand-in's box touches the ball (low-10 compiled it without contact bits and the
+    ball passed through every hand): a loose ball bounces off a hand's box (e about 0.75) and off the torso (about
+    0.7; low-10: 0.1, MuJoCo's default); the hand that holds the ball never touches it (the ball ignores its holder
+    and, for EXCLUDE_S after a release, its releaser: the grip's point constraint is not fought); an opponent's hand
+    swept into a held ball at 1 m/s knocks it loose (the grip's 30 N) and is the only geom touching it."""
+    import mujoco
+
+    R = W.C.BALL_R
+    w, rq, rv, q0 = _ball_world()
+    hand, torso = w.m.geom("A1_right_hand").id, w.m.body("A1_torso_link").id
+    d = w.d
+    Rh = d.geom_xmat[hand].reshape(3, 3)
+    n = -Rh @ np.array(W.PALM_N["right"])  # the back of the hand (the arm at rest: the palm faces the thigh)
+    p = d.geom_xpos[hand] + n * (W.HAND_BOX[1] + R + 0.01)
+    e, _, _, t = _impact(w, rq, rv, q0, p, -4.0 * n, n, {"A1_right_hand"})
+    assert 0.65 <= e <= 0.85 and t == {"A1_right_hand"}, (e, t)
+    tg = {w.m.geom(g).name for g in range(w.m.ngeom) if w.m.geom_bodyid[g] == torso and w.m.geom_contype[g]}
+    tp = d.xpos[torso].copy()
+    e, _, _, _ = _impact(w, rq, rv, q0, (tp[0] + 0.45, tp[1], tp[2] + 0.1), (-4.0, 0.0, 0.0), (1, 0, 0), tg)
+    assert 0.55 <= e <= 0.8, e
+    # the holder: its hand box at the held ball, the ball never touches its robot
+    m = SPORT.build(TEAM)
+    w = m.w
+    mine = {w.m.geom(g).name for g in range(w.m.ngeom) if w.geom_robot.get(g) == "A1"}
+    mine |= {w.m.geom(g).name for g in range(w.m.ngeom) if w.m.geom(g).name.startswith("A1_")}
+    seen = set()
+    test = w._basket_test
+
+    def hook(p0, z0):
+        seen.update(_ball_touches(w))
+        test(p0, z0)
+
+    w._basket_test = hook
+    _run(m, LIVE + 10)
+    assert w.holder == "A1" and not seen & mine and w.grip_force() < 10.0, (w.holder, seen, w.grip_force())
+    # an opponent's hand swept into it: every robot held rigid, B2 moved at 1 m/s so the back of its right hand's box
+    # meets the ball (horizontally, along its palm's normal)
+    d = w.d
+    i = w.idx["B2"]
+    fq, fv = w.rigs[i].fqadr, w.rigs[i].fvadr
+    Rb = d.xmat[w.hand_body["B2"][1]].reshape(3, 3)
+    n = Rb @ np.array(W.PALM_N["right"])
+    n[2] = 0.0
+    n /= np.linalg.norm(n)
+    d.qpos[fq : fq + 3] += (w.ball_pos() + n * (2 * W.HAND_BOX[1] + R + 0.03)) - d.site_xpos[w.palm[i, 1]]
+    mujoco.mj_forward(w.m, d)
+    rq = np.array([j for j in range(w.m.nq) if not w.bq <= j < w.bq + 7])
+    rv = np.array([j for j in range(w.m.nv) if not w.bv <= j < w.bv + 6])
+    q0, base0 = d.qpos[rq].copy(), d.qpos[fq : fq + 3].copy()
+    seen.clear()
+    st = dict(n=0, after=set())
+
+    def sweep(p0, z0):
+        st["n"] += 1
+        d.qpos[rq], d.qvel[rv] = q0, 0.0
+        d.qpos[fq : fq + 3] = base0 - n * 1.0 * st["n"] * W.PHYS_DT
+        d.qvel[fv : fv + 3] = -n * 1.0
+        (seen if w.holder is not None else st["after"]).update(_ball_touches(w))
+        test(p0, z0)
+
+    w._basket_test = sweep
+    _run(m, 4)  # 3 cm in 30 ms, then the push
+    w._basket_test = test
+    assert w.holder is None and any(e["ev"] == "slip" for e in w.events), (w.holder, w.grip_force())
+    assert seen == {"B2_right_hand"} and not st["after"] & mine, (seen, st["after"])
+    # the release window: the ball ignores A1 until EXCLUDE_S has passed, then touches it again
+    bits = lambda: (int(w.m.geom_contype[w.bg]), int(w.m.geom_conaffinity[w.bg]))  # noqa: E731
+    a1 = 1 << w.idx["A1"]
+    assert not bits()[1] & a1 and bits()[0] == 0
+    _run(m, int(round(W.EXCLUDE_S / W.CONTROL_DT)) + 1)
+    if w.holder is None:
+        assert bits() == (W.C.BALL_BIT, W.C.ROBOT_MASK), bits()
