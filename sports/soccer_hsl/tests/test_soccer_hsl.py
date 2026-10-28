@@ -1392,10 +1392,14 @@ def test_kick_speed_and_scatter():
     w = _alone(x=-3.0)
     w.place_ball(-2.4, -0.16)
     mujoco.mj_forward(w.m, w.d)
+    yaw0 = w.rob["A1"].yaw(w.d)
     w.command("A1", dict(type="kick", style="step", speed=1.0))
     assert w.prog["A1"]["speed"] == 1.0
     e0 = float(np.random.default_rng([w.seed, S.ROBOTS.index("A1"), 0]).normal(0.0, S.KICK_AIM_SD))
-    assert abs(w.prog["A1"]["dir"] - e0) < 1e-12
+    if w.prog["A1"].get("learned"):        # the kick slot's learned kick: the scatter is in its world aim
+        assert abs(w.prog["A1"]["aim_w"] - (yaw0 + e0)) < 1e-12
+    else:                                  # the interim kick
+        assert abs(w.prog["A1"]["dir"] - e0) < 1e-12
 
 
 def test_rl_team_plan_is_deterministic_and_maskable():
@@ -1459,6 +1463,9 @@ def ghost_ball(w):
     """the ball without contacts (a test places it every control step: the referee's geometry alone)"""
     w.m.geom_contype[w._bg] = 0
     w.m.geom_conaffinity[w._bg] = 0
+    for i in range(w.m.npair):                    # the foot-ball pairs (soccer_scene.add_foot_ball_pairs) ignore
+        if w._bg in (w.m.pair_geom1[i], w.m.pair_geom2[i]):   # contype: a margin no contact reaches
+            w.m.pair_margin[i] = -1e3
 
 
 def test_exploit_interim_kick_reads_the_ball_once():
@@ -1467,6 +1474,7 @@ def test_exploit_interim_kick_reads_the_ball_once():
     command arrives; a ball not ahead within 3 m, or more than 0.35 m off the line, is not chased (kick_cancelled, own
     robots); the run stops when a foot is past the ball (or after 4 s), then the robot stands; no other kick motion."""
     w = _alone(x=-3.0)
+    w.skl["A1"].pop("kick", None)                              # the interim kick (a body without kick weights)
     w.place_ball(-3.0, 1.0)                                    # beside the robot: not ahead
     mujoco.mj_forward(w.m, w.d)
     w.command("A1", dict(type="kick", power=1.0))
@@ -1476,6 +1484,7 @@ def test_exploit_interim_kick_reads_the_ball_once():
     assert w.stats["A1"]["kicks_cancelled"] == 1 and w.prog["A1"]["type"] == "stand"
     assert [e for e in w.events if e["ev"] == "kick_cancelled"][-1]["robot"] == "A1"
     w = _alone(x=-3.0)
+    w.skl["A1"].pop("kick", None)
     w.place_ball(-2.4, 0.0)                                    # 0.6 m ahead on the line
     mujoco.mj_forward(w.m, w.d)
     w.command("A1", dict(type="kick", speed=2.0, aim=0.2))
@@ -1654,7 +1663,7 @@ def test_observe_during_kick():
             v = views.view(seat, {})
             cmd = v["state"]["robots"]["1"]["command"]
             if cmd["type"] == "kick":
-                assert cmd["style"] == "step" and cmd["interim"], cmd
+                assert cmd["style"] == "step" and cmd["interim"] == (m.w.skl["A1"].get("kick") is None), cmd
                 phases.add(cmd["phase"])
         assert phases, fmt
         assert not views.leaks, views.leaks
