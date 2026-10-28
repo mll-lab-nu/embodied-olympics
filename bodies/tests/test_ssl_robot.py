@@ -256,7 +256,7 @@ def test_sport_may_only_tighten():
     r = SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"speed_m_s": 1.5}})
     assert r.base_lim.speed == 1.5
     try:
-        SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"accel_m_s2": 4.0}})
+        SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"accel_m_s2": 5.0}})
     except ValueError:
         pass
     else:

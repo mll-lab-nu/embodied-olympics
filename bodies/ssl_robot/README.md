@@ -64,7 +64,7 @@ rig.take_events()                    # [{"event": "kicked" | "kick_expired" | "k
 |---|---|---|
 | Size, mass | 178 x 148 mm, 2.62 kg | TIGERs 2020 ETDP Table 1 |
 | Front | flat chord 71.5 mm from the centre | Sumatra `center2DribblerDist` [config] |
-| Base | 3 m/s, 4.7 m/s^2, braking 5.9 m/s^2, jerk 235 m/s^3 (est.), 20 rad/s, 50 rad/s^2 | speed: TIGERs 2026 ETDP 3.2; acceleration: ssl-simulation-setup TIGERs spec (ssl-3; the 2025 logs: keepers 3.1-4.7) |
+| Base | 3 m/s, 4.7 m/s^2, braking 5.9 m/s^2 (the whole acceleration while braking, ssl-4), jerk 235 m/s^3 (est.), 20 rad/s, 50 rad/s^2 | speed: TIGERs 2026 ETDP 3.2; acceleration: ssl-simulation-setup TIGERs spec (ssl-3; the 2025 logs: keepers 3.1-4.7) |
 | Drive force cap | 15.7 N per axis (2.62 kg x 6 m/s^2), yaw 1.26 N m | derived |
 | Flat kick | max 8.5 m/s, sigma 3 % of the speed, direction 1 deg (est.); a plunger pushes the ball | TIGERs 2020; ZJUNlict 2024 |
 | Chip kick | max 5.5 m/s at 45 deg (apex 0.79 m, first landing 3.2 m measured); a 45 deg shovel pushes the ball | Sumatra [config] |

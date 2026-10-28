@@ -100,6 +100,9 @@ YAW_RATE_MAX, YAW_ACCEL_MAX = 20.0, 50.0   # [limits.base] yaw_rate_rad_s, yaw_a
 STOP_SPEED = 1.5            # §5.1.1 (agent's own duty, interfaces §0)
 KICK_MAX_LEGAL = 6.5        # §8.4.2.2; the kicker's speed error is 3 % (sigma), so aim below
 KICK_SAFE = 6.0
+# never sit on the ball (§8.1 no progress after 5 s; S21): a carrier that has had the ball this long without a pass or
+# shot plays it (a pass, back if need be, else a push into space ahead); this long, it kicks along its heading now
+HOLD_RELEASE_S, HOLD_KICK_S = 2.5, 3.5
 RECEIVE_MAX = 4.0           # the dribbler holds a ball arriving up to ~4.5 m/s (A's lab: 10/10 at 4 m/s)
 
 # ------------------------------------------------------------------------------------------------ the ball (measured)
@@ -1897,6 +1900,10 @@ class Reference(TeamBase):
                 self.locked_until[n] = v.t + 0.3
             self.plan = None
             return
+        h = self.hold_start.get(n)
+        held = v.t - h[2] if h is not None else 0.0
+        if held > HOLD_RELEASE_S and (r.beam or r.engaged) and self.release(n, held):
+            return
         if pl["kind"] == "shield":
             err = wrap(pl["yaw"] - r.yaw)
             self.move(n, r.p, r.yaw + max(-0.9, min(0.9, err)), avoid=False, da=False)
@@ -1938,6 +1945,57 @@ class Reference(TeamBase):
                 if pl.get("redirect"):
                     self.stats["redirects"] = self.stats.get("redirects", 0) + 1
             self.plan = None
+
+    def release(self, n, held):
+        """the carrier has had the ball for `held` > HOLD_RELEASE_S without playing it (no lane for a pass or a shot,
+        pressed, or a kick that never fired): play it now so the game does not stop for no progress (§8.1; the same
+        team holding the ball at two no-progress stops in a row gives the other team a free kick, S21). The best pass
+        with a margin above -0.3 s (also backwards), else the push into space ahead; after HOLD_KICK_S a kick along
+        the heading at once unless that points at the own goal (then the robot turns towards the push first).
+        Returns True when it commanded the robot."""
+        v = self.v
+        r = v.own[n]
+        pl = self.plan
+        if pl is None or pl.get("why") != "release":
+            pl = None
+            if self.passing:
+                cands = [(k, q) for k in self.receivers(n) for q in self.pass_points(k)]
+                for (k, q), o in zip(cands, self._pass_options(n, cands)):
+                    if o is not None and o["margin"] > -0.3 and (pl is None or o["margin"] > pl["margin"]):
+                        pl = dict(num=n, kind="pass", target=o["target"], speed=o["speed"], mode=o["mode"], recv=k,
+                                  T=o["T"], t=v.t, margin=o["margin"], redirect=o.get("redirect"), why="release")
+            if pl is None:
+                tgt, sp = self.push_target(v.ball)
+                pl = dict(num=n, kind="push", target=tgt, speed=sp, mode="flat", t=v.t, why="release")
+            self.plan = pl
+            self.stats["releases"] = self.stats.get("releases", 0) + 1
+        hx, hy = math.cos(r.yaw), math.sin(r.yaw)
+        ga = math.atan2(OWN_GOAL[1] - r.p[1], OWN_GOAL[0] - r.p[0])
+        at_own_goal = abs(wrap(r.yaw - ga)) < 0.6
+        if held > HOLD_KICK_S and not at_own_goal and self.kick_ready(n, 2.5) and \
+                v.t - self.last_kick.get(n, -9.0) > 0.3:
+            fwd = r.v[0] * hx + r.v[1] * hy
+            self.kick(n, min(3.0, KICK_SAFE - max(0.0, fwd)), "flat")
+            self.kick_cool[n] = v.t + 0.4
+            self.locked_until[n] = v.t + 0.25
+            self.hold_start.pop(n, None)
+            self.plan = None
+            self.stats["release_kicks"] = self.stats.get("release_kicks", 0) + 1
+            self.log.append((round(v.t, 2), "release_kick", n))
+            return True
+        tol = 0.3 if pl["kind"] == "push" else max(0.06, min(0.15, math.atan2(0.3, max(dist(r.p, pl["target"]), 0.5))))
+        if self.turn_and_kick(n, pl["target"], pl["speed"], pl["mode"], tol=tol):
+            self.kick_cool[n] = v.t + 0.4
+            self.locked_until[n] = v.t + 0.25
+            if pl["kind"] == "pass":
+                self.pass_ = dict(recv=pl["recv"], q=pl["target"], t=v.t, deadline=v.t + pl["T"] + 1.2,
+                                  redirect=pl.get("redirect"), **{"from": n})
+                self.stats["passes"] = self.stats.get("passes", 0) + 1
+            else:
+                self.stats["clears"] = self.stats.get("clears", 0) + 1
+            self.log.append((round(v.t, 2), "release_" + pl["kind"], n))
+            self.plan = None
+        return True
 
     def decide(self, n, dd):
         """the carrier's choice: shot, pass, carry, or push / clear."""

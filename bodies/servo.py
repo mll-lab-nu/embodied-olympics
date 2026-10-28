@@ -390,8 +390,10 @@ class PlanarBase:
             if sp0 > 1e-6:                        # braking (the part against the motion) up to `brake`
                 u = v / sp0
                 ap = float(a_raw @ u)
-                if ap < 0.0:
-                    a_cmd = max(ap, -B) * u + _clipn(a_raw - ap * u, A, norm)
+                if ap < 0.0:                       # one grip: the whole vector within `brake`, the side part
+                    ab = max(ap, -B)                   # within `accel` as well (before soccer_ssl-9 the two parts
+                    side = min(A, math.sqrt(max(0.0, B * B - ab * ab)))   # added up to 7.5 m/s^2)
+                    a_cmd = ab * u + _clipn(a_raw - ap * u, side, norm)
         if norm:                                   # the velocity guard along the motion
             sp = float(np.linalg.norm(v))
             if sp > 0.0:

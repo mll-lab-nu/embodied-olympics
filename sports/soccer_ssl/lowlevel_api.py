@@ -43,6 +43,7 @@ import skill_api as K
 # yaw rate are skill_api's (the same robot)
 VEL_MAX, ACCEL_MAX, YAW_RATE_MAX = K.BASE_SPEED, K.BASE_ACCEL, K.YAW_RATE
 JERK_MAX, YAW_ACCEL_MAX, YAW_JERK_MAX = 235.0, 50.0, 2500.0
+BRAKE_MAX = 5.9              # body.toml [limits.base] brake_m_s2 (ssl-3): the braking deceleration, the whole grip
 # bodies/ssl_robot/body.toml [drive]: the firmware's command timeout and the omni wheels' geometry (ESTIMATES)
 HOLD_DEFAULT, HOLD_MIN, HOLD_MAX = 0.1, 0.01, 1.0
 WHEEL_ORDER = ("front_right", "front_left", "back_left", "back_right")
@@ -194,7 +195,7 @@ def describe() -> dict:
         "limits": {
             "speed_m_s": VEL_MAX,
             "accel_m_s2": ACCEL_MAX,
-            "braking_m_s2": ACCEL_MAX,
+            "braking_m_s2": BRAKE_MAX,
             "jerk_m_s3": JERK_MAX,
             "yaw_rate_rad_s": YAW_RATE_MAX,
             "yaw_accel_rad_s2": YAW_ACCEL_MAX,

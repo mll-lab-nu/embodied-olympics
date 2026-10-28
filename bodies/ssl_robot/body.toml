@@ -9,7 +9,7 @@
 [body]
 name = "ssl_robot"
 title = "RoboCup SSL robot (after TIGERs Mannheim v2020)"
-revision = "ssl-3"                     # bump on any change that alters play (ssl-3, 10-26: acceleration 4.7, braking 5.9 m/s^2, S19)
+revision = "ssl-4"                     # bump on any change that alters play (ssl-4, 10-28: braking and a sideways part together within 5.9 m/s^2, one grip; ssl-3, 10-26: acceleration 4.7, braking 5.9 m/s^2, S19)
 kind = "planar"                        # a planar base (x, y, yaw: bodies/servo.py PlanarBase), a kicker, a dribbler
 model = "model.xml"                    # tools/make_model.py (one robot alone; mount() builds the same into a scene)
 license = "MIT (the repository's LICENSE; bodies/ssl_robot/LICENSE): model and code are our own, written from the published dimensions (S1-S7); no team's CAD"
@@ -38,7 +38,8 @@ mode = "norm"
 speed_m_s = 3.0
 accel_m_s2 = 4.7
 brake_m_s2 = 5.9                       # the braking deceleration (PlanarBase brake: the part of the acceleration against
-                                       # the motion), above accel_m_s2
+                                       # the motion), above accel_m_s2; while braking the whole acceleration vector
+                                       # stays within it (one grip; ssl-3 let a 4.7 side part add to it: 7.5 m/s^2)
 jerk_m_s3 = 235.0
 yaw_rate_rad_s = 20.0
 yaw_accel_rad_s2 = 50.0
