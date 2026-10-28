@@ -908,7 +908,7 @@ def test_exploit_no_ground_truth_at_the_joint_level():
     mujoco.mj_forward(w.m, w.d)  # the poses of this instant (after mj_step they lag the integrated state)
     before = json.dumps(m.observe(seat)["robot"], sort_keys=True)
     st = m.observe(seat)["robot"]
-    assert set(st["walker"]) == {"name", "active", "targets"} and set(st["walk"]) == {"command", "requested"}
+    assert set(st["walker"]) == {"name", "active", "targets", "offered"} and set(st["walk"]) == {"command", "requested"}
     assert all(isinstance(j, str) and j in w.arbs[i].JOINTS for j in st["saturated"])
     w.release_all()
     w.d.qpos[w.bq : w.bq + 3] = (1.0, 1.0, 1.0)
@@ -1700,6 +1700,7 @@ def test_exploit_floor_ball_is_live():
     assert w.holder == "A1" and w.ball_pos()[2] > 0.4 and w.stats["A1"]["slips"] == 0, (w.holder, w.ball_pos())
     assert W.FALL_Z < low < W.FALL_Z + 0.05, low  # study C: 0.467 m, the fall line 0.45 m
 
+
 def test_duel_legs_mirror_when_the_seats_swap():
     """The two legs of a pair (the Persistent Championship and the Open Arena, the maintainer's page of 10-28): the
     framework swaps the seats and keeps the fixture's first side (framework/competition/schedule.py round_robin@1 and
@@ -1735,3 +1736,97 @@ def test_duel_legs_mirror_when_the_seats_swap():
             assert np.allclose(wa.xy(ia), wb.xy(ib)) and abs(wa.yaw(ia) - wb.yaw(ib)) < 1e-12, (a, b)
         assert wa.hand_rng["A"].standard_normal() == wb.hand_rng["B"].standard_normal()
 
+
+def test_exploit_no_walker_task_refuses_the_walking_service():
+    """E32: a task without the walking service ([[tasks]] walker = "none"; the owner's test matrix of 2026-10-28):
+    the task is found by the TaskSpec's id (or variant_of; MatchConfig.params walker in process); the entrant's walk, a
+    joints command's walk and release legs are refused (400) and counted per robot, everything else is accepted (29
+    targets take the legs, plans, the arms' release); its robots' observation shows no walker leg targets and /spec
+    says it; the platform keeps FALCON (a placement stands the robot on it, the safe action and park stand a seat's
+    robots on it, the scripted team walks); the world is the walker task's (the same commands, the same digest)."""
+    import dataclasses
+    import json as _json
+
+    from core import taskspec
+    from core.sport import parse_action
+
+    G = type(SPORT).build.__globals__
+    none_ids = sorted(t["id"] for t in DECL["tasks"] if t.get("walker") == "none")
+    assert none_ids == ["basketball3x3-match-program-walker-none-standard",
+                        "basketball3x3-match-program-walker-none-tier-gpu-standard"]
+    assert all(t["format"] == "match" for t in DECL["tasks"] if t.get("walker") is not None)
+    assert G["TASK_WALKER"] == {i: "none" for i in none_ids} and G["WALKERS"] == (W.WALKER, "none")
+    old = os.environ.get("RO_TASKSPEC")
+    try:  # the running task by its TaskSpec (the sim's taskspec.json: id, variant_of)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (tid, var, want) in enumerate(((none_ids[0], None, "none"), (none_ids[1] + "__access-preparation",
+                                                                                  none_ids[1], "none"),
+                                                  ("basketball3x3-match-program-standard", None, W.WALKER))):
+                f = Path(tmp) / f"ts{i}.json"
+                f.write_text(_json.dumps({"schema": "ro-taskspec/1", "id": tid, "variant_of": var}))
+                os.environ["RO_TASKSPEC"] = str(f)
+                taskspec.reset()
+                m = SPORT.build(MATCH)
+                assert m.walker == want and m.walker_from == (f"task {var or tid}" if want == "none" else "sport")
+    finally:
+        if old is None:
+            os.environ.pop("RO_TASKSPEC", None)
+        else:
+            os.environ["RO_TASKSPEC"] = old
+        taskspec.reset()
+    assert SPORT.build(MATCH).walker == W.WALKER  # no TaskSpec: the sport's
+    try:
+        SPORT.build(dataclasses.replace(MATCH, params={"walker": "unitree"}))
+        raise AssertionError("a walker outside WALKERS")
+    except ValueError:
+        pass
+    layer = SPORT.action_layer("low")
+    cfg = dataclasses.replace(MATCH, params={"walker": "none"})
+    m = SPORT.build(cfg)
+    w = m.w
+    assert m.walker == "none" and m.walker_from == "params" and not m.walker_offered("A") and m.walker_offered("opponent")
+    _run(m, 3)
+    a2, a3 = w.arbs[w.idx["A2"]], w.arbs[w.idx["A3"]]
+    for body in ({"type": "walk", "v": [0.3, 0.0, 0.0], "entity": "1"}, {"type": "walk", "v": [0.0, 0.0, 0.0],
+                                                                          "entity": "1"},
+                 {"type": "joints", "walk": [0.0, 0.0, 0.0], "entity": "2"},
+                 {"type": "joints", "q": a2.q_b.tolist(), "walk": [0.2, 0.0, 0.0], "entity": "2"},
+                 {"type": "release", "group": "legs", "entity": "3"}):
+        try:
+            parse_action(layer, "A", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused as e:
+            assert e.code == 400 and str(e) == G["NO_WALKER"] and len(str(e)) <= 200
+    assert m.walker_refused == {"A1": 2, "A2": 2, "A3": 1}
+    st = m.observe("A")["robots"]["2"]
+    assert st["walker"] == {"name": W.WALKER, "active": True, "targets": None, "offered": False}  # FALCON stands it
+    sp = SPORT.spec(cfg, "A", m)
+    assert sp["open_control"]["walker_offered"] is False and "no walking service" in sp["simulator"]
+    assert "refused" in sp["act"] and SPORT.spec(cfg, "B1", m)["open_control"]["walker_offered"] is True
+    q2 = a2.q_b.copy()  # accepted: 29 targets (the legs the player's), a legs plan, the arms' release
+    m.apply("A", parse_action(layer, "A", {"type": "joints", "q": q2.tolist(), "kp": 300.0, "kd": 6.0, "entity": "2"}, m,
+                              {}))
+    rows = [[float(x) for x in w.d.qpos[a3.qadr][a3.GROUPS["legs"]]]] * 5
+    m.apply("A", parse_action(layer, "A", {"type": "plan", "groups": ["legs"], "q": rows, "entity": "3"}, m, {}))
+    m.apply("A", parse_action(layer, "A", {"type": "release", "group": "arms", "entity": "1"}, m, {}))
+    _run(m, 2)
+    assert a2.owner["legs"] == "plan" and a3.owner["legs"] == "plan"
+    assert m.observe("A")["robots"]["2"]["walker"]["active"] is False
+    snap = m.platform_snapshot()["robots"][1]["robot"]["walker"]  # the scripted team keeps its walker
+    assert snap["offered"] is True and len(snap["targets"]) == 12
+    opp = m.platform_parse(1, {"type": "walk", "v": [0.3, 0.0, 0.0]})
+    assert opp is not None and opp["type"] == "walk"
+    w.place("A2", 3.0, 2.0, 0.0)  # the platform's placement: FALCON holds the robot standing again
+    assert a2.owner["legs"] == "walk"
+    assert m.apply("A", m.failsafe("A", "park")) == {"parked": [1, 2, 3]} and a3.owner["legs"] == "walk"
+    ff = m.final_fields()
+    assert ff["walker"] == {"entrants": "none", "from": "params"} and ff["walker_refused"] == {"A1": 2, "A2": 2, "A3": 1}
+    # the world is the walker task's: the same accepted commands, the same digest (the refusal is never replayed)
+    digests = []
+    for c in (MATCH, cfg):
+        x = SPORT.build(c)
+        q = x.w.arbs[x.w.idx["A1"]].q_b.tolist()
+        x.apply("A", parse_action(layer, "A", {"type": "joints", "q": q, "kp": 300.0, "kd": 6.0, "entity": "1"}, x, {}))
+        _run(x, 20)
+        digests.append(x.state_digest())
+    assert digests[0] == digests[1]

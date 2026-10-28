@@ -72,7 +72,7 @@ affects_result = false
 [[deviations]]
 id = "D17"
 rule = "Art. 2.2 (players), the robot and its control"
-text = "the Engineer track, open robot control: no skill is given; each robot is the robot library's Unitree G1 (29 DOF) driven by its player's commands only, every joint the player's, legs included: joint targets for all 29 joints (or the 17 of the waist and the arms) at 100 Hz with optional velocity targets, feed-forward torques and gains within the body's caps (the library's open-control arbiter: targets saturated at the joint ranges and at the speed limits from the previous step's target, counted), plans of joint targets for any joint group (refused beyond those limits, one plan per 20 ms), releases of a group, and the hands; FALCON's released walking and balance policy is an optional walking service for the legs (a walk command gives it the legs at once; 29 targets take them back; it runs in the shadow while the player has them), whose use is recorded per robot (walker_usage) and not scored; every motor torque goes through the library's output stage (Unitree's motor torque-speed curves, the URDF effort); every robot knows its own exact pose (perfect self-localisation)"
+text = "the Engineer track, open robot control: no skill is given; each robot is the robot library's Unitree G1 (29 DOF) driven by its player's commands only, every joint the player's, legs included: joint targets for all 29 joints (or the 17 of the waist and the arms) at 100 Hz with optional velocity targets, feed-forward torques and gains within the body's caps (the library's open-control arbiter: targets saturated at the joint ranges and at the speed limits from the previous step's target, counted), plans of joint targets for any joint group (refused beyond those limits, one plan per 20 ms), releases of a group, and the hands; FALCON's released walking and balance policy is an optional walking service for the legs (a walk command gives it the legs at once; 29 targets take them back; it runs in the shadow while the player has them), whose use is recorded per robot (walker_usage) and not scored (a task may offer none ([[tasks]] walker = \"none\", the owner's test matrix of 2026-10-28; /spec open_control walker_offered): then the player's walk, a joints command's walk and release legs are refused (counted, walker_refused) and FALCON only holds the robots standing at the referee's placements, in the safe action and on exit); every motor torque goes through the library's output stage (Unitree's motor torque-speed curves, the URDF effort); every robot knows its own exact pose (perfect self-localisation)"
 affects_result = true
 [[deviations]]
 id = "D18"
@@ -148,7 +148,7 @@ walker_warm_start = true              # at every referee placement (check ball, 
                                       # the library's zero history after a reset turns a standing robot ~0.1 rad in 1 s
 oracle_class = "builtin_players:Reference"   # the oracle: the camera-only reference program, its throw our toolkit-only
                                       # reference skill's procedure (the same joint-level commands any program can send)
-open_note = "Timing: a command takes effect at the next 20 ms world step and the world does not wait while your program computes; a joints command's rows start then (one per 10 ms control step; the last row stays the target). Gains: without kp / kd the PD gains are the platform's (game spec open_control pd: the legs at Unitree's walking gains, the waist and arms at the body's servo gains); you may send your own within the body's caps, and feed-forward torques (tau); there is no gravity compensation on the joints you command. The walker (FALCON, legs only) is optional: walk, or joints with walk, give it the legs at once and 29 joint targets take them back; observation robot.walker.targets are its latest leg targets even while you have the legs (to copy or blend); whether you used it is recorded per robot, not scored. Every check ball and every get-up starts with FALCON holding your robot standing and the body holding its waist and arms. Practice: /opt/ro/lib/g1_practice.py is your robot alone with the ball and its hands, executed by the match's own robot library code (/opt/ro/bodies)."
+open_note = "Timing: a command takes effect at the next 20 ms world step and the world does not wait while your program computes; a joints command's rows start then (one per 10 ms control step; the last row stays the target). Gains: without kp / kd the PD gains are the platform's (game spec open_control pd: the legs at Unitree's walking gains, the waist and arms at the body's servo gains); you may send your own within the body's caps, and feed-forward torques (tau); there is no gravity compensation on the joints you command. The walker (FALCON, legs only) is optional: walk, or joints with walk, give it the legs at once and 29 joint targets take them back; observation robot.walker.targets are its latest leg targets even while you have the legs (to copy or blend); whether you used it is recorded per robot, not scored. In a task without the walking service ([[tasks]] walker = \"none\"; game spec open_control walker_offered false) walk, a joints command's walk and release legs are refused (400) and robot.walker.targets is null: your legs are yours once you command them, until the next placement. Every check ball and every get-up starts with FALCON holding your robot standing and the body holding its waist and arms. Practice: /opt/ro/lib/g1_practice.py is your robot alone with the ball and its hands, executed by the match's own robot library code (/opt/ro/bodies)."
 implements = ["throw"]                # the optional diagnostic's skill (no skill is given or required)
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
@@ -201,7 +201,7 @@ on_silence = "finish_then_ready"      # after 2 s of world time without a comman
                                       # waist (a plan's or a joints command's) run out, then the walking policy stands the
                                       # robot (walk 0: the legs to FALCON); waist and arms hold their targets, hands kept
 on_exit = "park"                      # a side that left: every robot of it stands on the walking policy at once (walk 0)
-text = "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the rows of its legs and waist (a plan's or a joints command's), then stands on the walking policy (FALCON on the legs, walking command [0, 0, 0]); its waist and arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match."
+text = "If your program sends no command for 2 s of world time (100 world steps, 20 s of real time at the official slowdown; the world frozen for a review does not count), each of your robots finishes the rows of its legs and waist (a plan's or a joints command's), then stands on the walking policy (FALCON on the legs, walking command [0, 0, 0]); its waist and arms hold their last targets and its hands stay open or closed as they are; your next command takes over at once. If your side leaves a match that goes on, every robot of it stands on the walking policy at once (never zero torque) for the rest of the match. A task without the walking service stands them the same way (the standing is the platform's)."
 
 [observation]
 fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
@@ -221,8 +221,8 @@ frame = "metres, seconds; the court's frame, the same for both teams (one basket
 court = "FIBA's 3x3 half court, 15 x 11 m: baseline x = -1.575, far line x = 9.425, sidelines |y| = 7.5; the 2-point arc 6.75 m from the origin with straight parts at |y| = 6.6 for x < 1.415; free-throw line x = 4.225; lane 4.9 m wide; the no-charge semicircle 1.25 m"
 hoop = "ring 3.05 m above the floor centred on the origin (FIBA's), inner radius 0.169 m (1.25 x the ring proportioned to the ball, D1); backboard 1.80 x 1.05 m, its front at x = -0.320 (0.151 m behind the ring), lower edge 2.90 m; the net 0.45 m"
 ball = "radius 0.0705 m, 0.134 kg, orange (FIBA's 3x3 ball x 0.6, sized by the hand: D1); quadratic drag (air 1.2 kg/m^3, Cd 0.47) and Magnus force; floor restitution 0.85, ring about 0.65, board about 0.75"
-robots = "Unitree G1 of the robot library (1.32 m, 34.4 kg with the Dex3-1's 0.71 kg in each hand, 29 DOF), shirts: team A blue, team B red; the real limits of bodies/unitree_g1 (/spec robot, /spec open_control: joint ranges, speed limits, Unitree's motor torque-speed curves, the URDF effort, the gain caps); every joint yours, legs included; FALCON's released walking and balance policy an optional walking service for the legs (it holds the robot standing at every placement until you command the legs, its observation history filled with the placed robot's state, as if it had stood there); the hands are the Dex3-1 stand-in (D18); robots collide; a robot falls (D20) and is stood up 3 s later"
-actions = "for each robot you command (a coach seat: every act names its robot, entity 1, 2 or 3; one act in flight per robot, a batch sends several) (open robot control, the library's OpenArbiter): joints q (walk qd tau kp kd grip): joint targets for all 29 joints (the legs become yours) or the 17 of the waist and the arms (the legs keep their owner), one row or rows for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), saturated at the joint ranges and at the speed limits from the previous step's target (counted; not refused), kp / kd within the body's caps (else the platform's gains), tau feed-forward at most the URDF effort, walk = the walking service's command (the legs to FALCON); walk v = [vx, vy, wz] (FALCON's velocity command in the robot's frame, held, clipped to the real joystick range, rate-limited; the legs to FALCON at once; optional); plan groups q (qd tau kp kd grip): rows of joint targets for some of legs / waist / arms, refused unless within the joint ranges, the speed limits (row to row and from the group's current target) and the gain caps; release group (the legs to FALCON, the waist / the arms held by the body); grip left / right open | close; a joints command's or a plan's grip events open or close a hand at 1 ms resolution. A command takes effect at the next 20 ms world step; a refused command is answered with refused and changes nothing; a fallen robot's commands are refused (HTTP 409); whether you used FALCON is recorded per robot (walker_usage), not scored"
+robots = "Unitree G1 of the robot library (1.32 m, 34.4 kg with the Dex3-1's 0.71 kg in each hand, 29 DOF), shirts: team A blue, team B red; the real limits of bodies/unitree_g1 (/spec robot, /spec open_control: joint ranges, speed limits, Unitree's motor torque-speed curves, the URDF effort, the gain caps); every joint yours, legs included; FALCON's released walking and balance policy an optional walking service for the legs (it holds the robot standing at every placement until you command the legs, its observation history filled with the placed robot's state, as if it had stood there; a task may offer none ([[tasks]] walker = \"none\", the owner's test matrix of 2026-10-28; /spec open_control walker_offered): then the player's walk, a joints command's walk and release legs are refused (counted, walker_refused) and FALCON only holds the robots standing at the referee's placements, in the safe action and on exit); the hands are the Dex3-1 stand-in (D18); robots collide; a robot falls (D20) and is stood up 3 s later"
+actions = "for each robot you command (a coach seat: every act names its robot, entity 1, 2 or 3; one act in flight per robot, a batch sends several) (open robot control, the library's OpenArbiter): joints q (walk qd tau kp kd grip): joint targets for all 29 joints (the legs become yours) or the 17 of the waist and the arms (the legs keep their owner), one row or rows for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), saturated at the joint ranges and at the speed limits from the previous step's target (counted; not refused), kp / kd within the body's caps (else the platform's gains), tau feed-forward at most the URDF effort, walk = the walking service's command (the legs to FALCON); walk v = [vx, vy, wz] (FALCON's velocity command in the robot's frame, held, clipped to the real joystick range, rate-limited; the legs to FALCON at once; optional); plan groups q (qd tau kp kd grip): rows of joint targets for some of legs / waist / arms, refused unless within the joint ranges, the speed limits (row to row and from the group's current target) and the gain caps; release group (the legs to FALCON, the waist / the arms held by the body); grip left / right open | close; a joints command's or a plan's grip events open or close a hand at 1 ms resolution. A command takes effect at the next 20 ms world step; a refused command is answered with refused and changes nothing; a fallen robot's commands are refused (HTTP 409); whether you used FALCON is recorded per robot (walker_usage), not scored; in a task without the walking service (walker none) walk, a joints command's walk and release legs are refused (HTTP 400, counted per robot: walker_refused)"
 observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage; a coach seat: one tile per robot, head1, head2, head3); its own state (a coach seat: robots, one per robot; exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the walker (whether it has the legs, its latest leg targets, computed in the shadow while you have them), the joints saturated in the last world step, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
 scoring = "a basket = the ball's centre passes down through the ring (a ball that rose up through the ring never counts: FIBA's interference, a violation); 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
 team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession (a preview format)"
@@ -370,6 +370,11 @@ id = "E28"
 text = "a ball on the floor is live (D22 dropped in low-10): it never becomes a dead ball (only the 10 s of D11), and a closed hand within reach takes it off the floor by the hand rule of D18: a robot squatting to it on its own 29 joint targets (capped gains, the legs' gravity support fed forward; study C's squat) picks it up and stands up with it, its pelvis above the fall line (D20) throughout"
 test = "test_exploit_floor_ball_is_live"
 
+[[exploits]]                          # E32 (E29-E31 are the practice branch's)
+id = "E32"
+text = "a task without the walking service ([[tasks]] walker = \"none\", found by the TaskSpec's id) gives the entrant no FALCON: its walk, a joints command's walk and release legs are refused (400) and counted per robot (final_fields walker_refused), its robots' observation has no walker leg targets (FALCON's shadow output) and /spec says so; FALCON stays the platform's only: a placement stands the robot on it until the player commands the legs, the safe action and park stand a seat's robots on it, and the scripted team keeps it; the refusal is in the action layer, so the world and its replay are the same as with the walker offered"
+test = "test_exploit_no_walker_task_refuses_the_walking_service"
+
 [players]
 reference = "reference"
 reference_class = "builtin_players:Reference"
@@ -434,6 +439,46 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 14400
 pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+[[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
+track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
+id = "basketball3x3-duel-program-persistent-standard"   # first side fixed (A): the first check ball goes to the other model
+format = "duel"                   # in leg 2 (test_duel_legs_mirror_when_the_seats_swap)
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+# The owner's test matrix (2026-10-28, W7: match against L1 on one seed, {FALCON offered, nothing} x {CPU, GPU}): the
+# coach match at the GPU tier, and both tiers without the walking service. The GPU tier: one GPU (defaults.toml
+# seat.gpu_class) for the player's container (tools/generate.py pool_lines: RCB_POOL_GPU_<SEAT>, default device 0), the
+# rest as the CPU tier. walker = "none" (plugin.py task_walker; a task-level override of [modes.low] walker, by the
+# task's TaskSpec id): the entrant gets no walking service (walk, joints walk and release legs refused, no walker leg
+# targets in the observation); the platform still stands its robots on FALCON at every placement and get-up, in the
+# safe action and on exit; the scripted team is unchanged. The ids sort after basketball3x3-match-program-standard:
+# all four share its task key (basketball3x3-match-engineer: the key has no tier or task-option part yet) and a lookup
+# by key takes the first directory in name order (framework/run/tasks.py locate), so it stays the CPU task.
+[[tasks]]
+track = "engineer"
+id = "basketball3x3-match-program-tier-gpu-standard"
+format = "match"
+action_level = "low"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", gpus = 1, pids = { player = 4096 } }
+[[tasks]]
+track = "engineer"
+id = "basketball3x3-match-program-walker-none-standard"
+format = "match"
+action_level = "low"
+walker = "none"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+[[tasks]]
+track = "engineer"
+id = "basketball3x3-match-program-walker-none-tier-gpu-standard"
+format = "match"
+action_level = "low"
+walker = "none"
+agent_timeout_s = 14400
+pool = { cpus = 6, memory = "16g", gpus = 1, pids = { player = 4096 } }
 
 [broadcast]
 every = 5

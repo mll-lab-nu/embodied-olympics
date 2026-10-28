@@ -69,6 +69,28 @@ separately, never scored.
   are timed from the unit's placement (every 5 steps, so that a command takes effect a multiple of 5 steps after the
   referee placed the robots). The levels (calibrated 2026-10-27, "The scripted levels" below): L1 `narrow`, L2
   `shooter`, L3 `reference`; default level 2 when `RO_LEVEL` is empty.
+* **The tasks** (`[[tasks]]`, 2026-10-28 W2): the coach match (`basketball3x3-match-program-standard`; its Series
+  release `basketball3x3-match-program-persistent-standard`), the coach duel (`basketball3x3-duel-program-standard`;
+  the Persistent Championship's `basketball3x3-duel-program-persistent-standard`, one seat per side as persistent v1
+  requires), the team preview, and the owner's test matrix of the match against L1 ({FALCON offered, nothing} x {CPU,
+  GPU}): `basketball3x3-match-program-tier-gpu-standard` (the seat's pool with one GPU, `gpus = 1`: the player's
+  container gets `RCB_POOL_GPU_A`, default device 0), `basketball3x3-match-program-walker-none-standard` and
+  `basketball3x3-match-program-walker-none-tier-gpu-standard` (`walker = "none"`, below). The four match tasks share
+  the task key `basketball3x3-match-engineer` (the key has no tier or task-option part yet: a framework question);
+  the new ids sort after the CPU task's, so a lookup by key still finds the CPU task.
+* **A task without the walking service** (`[[tasks]] walker = "none"`, `plugin.task_walker`: the task found by its
+  TaskSpec's id or `variant_of` in the sim's `taskspec.json`; `MatchConfig.params["walker"]` in process): the
+  entrant's `walk`, a `joints` command's `walk` and `release` of the legs are refused (HTTP 400, `NO_WALKER`, counted
+  per robot in `final_fields` `walker_refused`; `final_fields` `walker` names the setting and its source), its
+  robots' observation has `walker.offered = false` and no leg targets (FALCON's shadow output withheld), and `game
+  spec` says so (`open_control.walker_offered`, `walker_rule`, `simulator`, `act`). FALCON stays the platform's: every
+  placement (check ball, get-up) starts with it holding the robot standing until the player commands the legs (29
+  targets or a legs plan; then the legs are the player's until the next placement), the safe action stands a silent
+  seat's robots on it, `park` stands a side that left, and the scripted team keeps it. The refusal is in the action
+  layer (never replayed): the world, its replay and its digest are the walker task's. Not per task (the generator
+  builds one seat image per action level): the toolkit still holds FALCON's policy files (`falcon_policy`,
+  `falcon_weights`) and the practice simulator its walker; the post-match throw diagnostic keeps the sport's walker.
+  Tests E32.
 * **The two legs of a pair** (seat swap; `test_duel_legs_mirror_when_the_seats_swap`): the framework swaps the seats
   and keeps the fixture's first side (`params.first`, else the task's first choice A: round_robin@1,
   round_robin_serial@1, PR #396 arena_serial@1), and FIRST_PLAYER's side gets the first check ball, so leg 2 gives it
@@ -119,7 +141,8 @@ separately, never scored.
   residual; `[modes.low] walker`). It holds every robot standing after the referee's placement; a `walk` (or `joints`
   with `walk`) gives it the legs at once, 29 joint targets take them back, and while the player has them it runs in
   the shadow (its leg targets in the observation). Its use is recorded per robot over the match (`final_fields`
-  `walker_usage`, E25), not scored. low-8 ran the sport's own FALCON port (`falcon.py`, `seat/lib/falcon_policy.py`,
+  `walker_usage`, E25), not scored. A task may offer none (`walker = "none"`, above): then it only stands the robots
+  for the platform. low-8 ran the sport's own FALCON port (`falcon.py`, `seat/lib/falcon_policy.py`,
   removed) on the legs and the waist, with a heading hold at gain 3 and the history filled with the first frame. The
   library's starts from a zero observation history at every reset, which turned a robot placed in the carry pose
   about 0.11 rad in its first second (0.19 rad in 4 s) and spoilt the check-ball throw (undefended check-ball shots,

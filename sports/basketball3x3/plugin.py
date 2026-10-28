@@ -25,7 +25,8 @@ The four groups of contract ②:
   observation  observe(): the own robot's state (a coach seat: its three robots', "robots"), the referee's information,
                the team's events of the current unit; no ball or other robot coordinates; cameras(): each own robot's
                head camera (the G1's D435i colour stand-in; a coach seat: three tiles head1, head2, head3)
-The match record (final_fields): per robot the walking service's use (walker_usage) and the saturated targets.
+The match record (final_fields): per robot the walking service's use (walker_usage) and the saturated targets; the
+task's walking service for the entrants (walker: a task may offer none, task_walker) and its refusals.
 """
 
 from __future__ import annotations
@@ -165,6 +166,46 @@ SILENCE_S = 2.0
 STAND = {"type": "walk", "v": [0.0, 0.0, 0.0]}
 PARK = {"type": "park"}
 
+# The walking service of a task (the owner's test matrix, 2026-10-28: FALCON offered or not x the CPU or the GPU tier).
+# [modes.low] walker is the sport's; a [[tasks]] entry's walker = "none" offers the entrant no walking service: its
+# walk, a joints command's walk and release legs are refused (400, NO_WALKER, counted per robot in final_fields
+# walker_refused) and its robots' observation shows no walker targets. The platform's own actions keep FALCON: every
+# placement (check ball, get-up) starts with it holding the robot standing until the player commands the legs, the
+# safe action stands a silent seat's robots on it and a side that left is parked on it (never zero torque), and the
+# scripted team of the match format plays as it does everywhere. The refusal is in the action layer (RobotLayer.parse,
+# never replayed), so the world, its replay and its digest are the same as with the walker offered.
+WALKERS = (W.WALKER, "none")
+NO_WALKER = ("no walking service in this task (walker none): walk, joints with walk and release legs are refused; "
+             "drive the legs with 29 joint targets or a legs plan")
+TASK_WALKER = {str(t["id"]): t["walker"] for t in DECL.get("tasks", []) if t.get("id") and t.get("walker") is not None}
+
+
+def _task_ids() -> tuple[str, ...]:
+    """The running task's ids: its TaskSpec's id and variant_of (the sim service's taskspec.json, core/taskspec.py;
+    the generator writes the task directory's id there); none without a TaskSpec (in-process tools, the tests)."""
+    try:
+        from core import taskspec
+
+        ts = taskspec.load()
+    except (ImportError, OSError, ValueError):  # no readable TaskSpec: the sport's default (the Service read it already)
+        return ()
+    return tuple(str(x) for x in (ts.id, (ts.data or {}).get("variant_of")) if x)
+
+
+def task_walker(cfg) -> tuple[str, str]:
+    """(the walking service the entrant's commands get, where it comes from): MatchConfig.params["walker"] (in-process
+    tools and tests; RO_PARAMS in a service, an override the record keeps), else the running task's [[tasks]] walker
+    (TASK_WALKER by its TaskSpec id), else [modes.low] walker. ValueError for any other value than WALKERS."""
+    p = (cfg.params or {}).get("walker")
+    if p is not None:
+        val, src = p, "params"
+    else:
+        tid = next((x for x in _task_ids() if x in TASK_WALKER), None)
+        val, src = (TASK_WALKER[tid], f"task {tid}") if tid else (W.WALKER, "sport")
+    if val not in WALKERS:
+        raise ValueError(f"walker must be one of {list(WALKERS)}, not {val!r} ({src})")
+    return val, src
+
 
 def robots_of(seat: str) -> tuple[str, ...]:
     """The robots a seat commands: a coach seat (A, B: formats match, duel) its team's three, a robot seat (A1 ... B3:
@@ -206,6 +247,9 @@ class BasketballMatch(MatchBase):
         self.platform_team = next((t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
         self.level = self._level(cfg) if self.platform_team else None
         self.scripted = None
+        # the task's walking service for the entrant's commands (task_walker: FALCON offered, or none) and its refusals
+        self.walker, self.walker_from = task_walker(cfg)
+        self.walker_refused: dict = {}
         # core 0.4.7 (core/parity.py): the seat's timing the scripted team plays under (MatchConfig.timing, the Host's;
         # else sport.toml: D + L, the camera latency)
         self.seat_timing = parity.seat_timing(cfg, DECL)
@@ -236,6 +280,22 @@ class BasketballMatch(MatchBase):
     def entities(self, seat):
         """What a seat commands (core: one act in flight per entity): its robots' numbers in their team."""
         return tuple(r[1] for r in self.robots_of(seat))
+
+    def walker_offered(self, seat) -> bool:
+        """Whether `seat`'s commands may use the walking service: the platform side always (the scripted team of the
+        format match), an entrant seat unless the task's walker is "none" (task_walker)."""
+        return seat == OPP or self.walker != "none"
+
+    def own_state(self, seat, robot) -> dict:
+        """`robot`'s own state as `seat` observes it (World.self_state); the walker field says whether the walking
+        service is offered, and without it the walker's leg targets (FALCON's, computed in the shadow) are withheld:
+        only whether it holds the robot standing (active) remains."""
+        st = self.w.self_state(robot)
+        if self.walker_offered(seat):
+            st["walker"]["offered"] = True
+        else:
+            st["walker"] = {**st["walker"], "offered": False, "targets": None}
+        return st
 
     def robot(self, seat, entity=None) -> str:
         rs = self.robots_of(seat)
@@ -365,7 +425,7 @@ class BasketballMatch(MatchBase):
         frame: no image (render None; the cameras of now only name them)."""
         w, team = self.w, self.platform_team
         extra = {"phase": "running", "world": "running", "step": w.k, "t_sim": w.k * self.dt, "done": False}
-        robots = {int(r[1]): {"seat": r, **extra, **self.robot_view(team, r)} for r in W.TEAM_ROBOTS[team]}
+        robots = {int(r[1]): {"seat": r, **extra, **self.robot_view(team, r, OPP)} for r in W.TEAM_ROBOTS[team]}
         with self._kin_lock:
             d = self._kin_data(frame)
             cams = {int(r[1]): [head_camera(w.m, d, r)] for r in W.TEAM_ROBOTS[team]}
@@ -471,8 +531,9 @@ class BasketballMatch(MatchBase):
             out.append(e2)
         return out[-30:]
 
-    def robot_view(self, team, robot) -> dict:
-        """A team-format seat's observation of `robot` (its own state, the referee's information, the team's events)."""
+    def robot_view(self, team, robot, seat=None) -> dict:
+        """A team-format seat's observation of `robot` (its own state, the referee's information, the team's events);
+        `seat`: whose (default the robot's own seat; OPP: the scripted team's player of that robot)."""
         w = self.w
         return {
             "team": team,
@@ -481,7 +542,7 @@ class BasketballMatch(MatchBase):
             "step": w.k,
             "stoppages": len(w.stops),
             "referee": w.referee(team),
-            "robot": w.self_state(robot),
+            "robot": self.own_state(robot if seat is None else seat, robot),
             "events": self.events_for(team),
         }
 
@@ -495,7 +556,7 @@ class BasketballMatch(MatchBase):
                 "step": w.k,
                 "stoppages": len(w.stops),
                 "referee": w.referee(team),
-                "robots": {r[1]: w.self_state(r) for r in robots_of(seat)},
+                "robots": {r[1]: self.own_state(seat, r) for r in robots_of(seat)},
                 "events": self.events_for(team),
             }
         else:
@@ -570,6 +631,10 @@ class BasketballMatch(MatchBase):
             "level": self.level,
             "refused_commands": dict(w.refusals),
             "walker_usage": {r: w.walker_usage(i) for i, r in enumerate(w.robots)},  # recorded, not scored
+            # the task's walking service for the entrants (task_walker) and their refused walker commands per robot
+            # (without it, walker_usage counts only the platform's standing: placements, the safe action, on exit)
+            "walker": {"entrants": self.walker, "from": self.walker_from},
+            "walker_refused": dict(sorted(self.walker_refused.items())),
             "saturation": {r: w.saturation(i) for i, r in enumerate(w.robots)},
             "forfeit": None
             if not self.forfeited
@@ -727,6 +792,14 @@ class RobotLayer(SchemaLayer):
         robot = match.robot(seat) if ent is None else match.robot(seat, str(ent))  # (the evaluator's solo world has
         if ent is not None or len(getattr(match, "entities", lambda s: ())(seat)) > 1:  # robot(seat) only)
             cmd["entity"] = robot[1]  # a coach seat's act names its robot (the core's admission key)
+        offered = getattr(match, "walker_offered", None)  # (the evaluator's solo world: the sport's walker)
+        if offered is not None and not offered(seat) and (
+            t == "walk" or "walk" in cmd or (t == "release" and cmd["group"] == "legs")
+        ):
+            refused = getattr(match, "walker_refused", None)
+            if refused is not None:
+                refused[robot] = refused.get(robot, 0) + 1
+            raise Refused(NO_WALKER)
         why = match.w.why_not(robot, cmd)
         if why:
             raise Refused(why, 409)
@@ -788,6 +861,18 @@ class Basketball3x3:
             )
         else:
             opp = "another player's team (one seat commanding its three robots)" if coach else "another team of players"
+        # the task's walking service (task_walker); the scripted team's robots (platform_init) always have it
+        getw = getattr(m, "walker_offered", None)
+        offered = getw is None or getw(OPP if m.platform_team and team == m.platform_team else seat)
+        walker = (
+            "the optional walking service: FALCON's released policy on the legs (" + W.WALKER + "), its use recorded "
+            "(walker_usage, not scored)"
+            if offered
+            else "no walking service for your commands in this task (walker none): FALCON's released policy ("
+            + W.WALKER + ") only holds your robots standing at the platform's placements (check ball, get-up) until "
+            "you command their legs, in the safe action and on exit; your walk, a joints command's walk and release "
+            "legs are refused"
+        )
         return {
             "team": team,
             **who,
@@ -804,14 +889,14 @@ class Basketball3x3:
                 '{"type": "plan", "groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., '
                 '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
                 '{"type": "grip", "left": open|close, "right": open|close}'
+                + ("" if offered else "; in this task walk, a joints command's walk and release legs are refused")
             ),
             "simulator": "mujoco 3.3.7; the robot library's Unitree G1 (bodies/unitree_g1 " + W.B.revision + ", 29 "
             "DOF), every motor torque through the library's output stage (Unitree's motor curves, the "
             "URDF effort); every joint through the library's open-control arbiter (bodies/control/opencontrol.py: "
             "joint targets saturated at the real joint ranges and speed limits, plans refused beyond them, gains "
-            "within the body's caps); the optional walking service: FALCON's released policy on the legs (" + W.WALKER
-            + "), its use recorded (walker_usage, not scored)",
-            "open_control": open_control_spec(m),
+            "within the body's caps); " + walker,
+            "open_control": {**open_control_spec(m), "walker_offered": offered, "walker_rule": walker},
             "match": {
                 "players_per_team": 3,
                 "game_s": w.game_s,
