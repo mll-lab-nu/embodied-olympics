@@ -69,6 +69,14 @@ separately, never scored.
   are timed from the unit's placement (every 5 steps, so that a command takes effect a multiple of 5 steps after the
   referee placed the robots). The levels (calibrated 2026-10-27, "The scripted levels" below): L1 `narrow`, L2
   `shooter`, L3 `reference`; default level 2 when `RO_LEVEL` is empty.
+* **The two legs of a pair** (seat swap; `test_duel_legs_mirror_when_the_seats_swap`): the framework swaps the seats
+  and keeps the fixture's first side (`params.first`, else the task's first choice A: round_robin@1,
+  round_robin_serial@1, PR #396 arena_serial@1), and FIRST_PLAYER's side gets the first check ball, so leg 2 gives it
+  to the other model; every start condition is the side's (the check-ball spots from the seed's stream `check<n>`,
+  the hand-jitter streams by first and other side, the coin toss by side letter), so on one seed each program gets
+  exactly the other's start in its second leg. round_robin_serial@1 and arena_serial@1 give each leg its own hidden
+  seed (no seed twice in a line, decision 10), so a Persistent pair alternates the first possession but its two legs
+  start from different placements.
 * **The reference on a coach seat**: `builtin_players.Reference` given a coach seat's /spec is a `CoachReference` (a
   Reference per robot on its part of the observation and its tile; one act per call: the holder first, then the robot
   that has waited longest), so every entry naming `builtin_players:Reference` plays every format.

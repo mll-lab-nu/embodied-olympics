@@ -1699,3 +1699,39 @@ def test_exploit_floor_ball_is_live():
     assert caught is not None and caught["from"] == "floor", w.events
     assert w.holder == "A1" and w.ball_pos()[2] > 0.4 and w.stats["A1"]["slips"] == 0, (w.holder, w.ball_pos())
     assert W.FALL_Z < low < W.FALL_Z + 0.05, low  # study C: 0.467 m, the fall line 0.45 m
+
+def test_duel_legs_mirror_when_the_seats_swap():
+    """The two legs of a pair (the Persistent Championship and the Open Arena, the maintainer's page of 10-28): the
+    framework swaps the seats and keeps the fixture's first side (framework/competition/schedule.py round_robin@1 and
+    round_robin_serial@1, PR #396 arena_serial@1: params.first, else the task's first choice A, in every fixture), and
+    the Runner gives it to the world as FIRST_PLAYER. The first check ball goes to FIRST_PLAYER's side and every start
+    condition follows the side, never the program on it: one seed and first A build the same placements, holder,
+    possession, hand-jitter streams and coin toss in both legs, so the program on side A in leg 2 (the other model)
+    gets exactly what the first one had in leg 1. A first of B mirrors the roles (B's robot 1 holds on A's spot, the
+    defence stands on the defence's spots, B draws the first hand stream), the same for a schedule that would swap
+    the first side instead of the seats."""
+    import dataclasses
+
+    fd = DECL["formats"]["duel"]
+    assert fd["seats"] == ["A", "B"] and fd["first"][0] == "A"  # the task's first choice: the fixtures' first side
+    for seed in (1, 5):
+        cfg = dataclasses.replace(DUEL, seed=seed)
+        leg1, leg2 = SPORT.build(cfg), SPORT.build(cfg)  # leg 2: the entrants swapped, the fixture the same
+        for m in (leg1, leg2):
+            w = m.w
+            assert w.first == "A" and w.holder == "A1" and w.possession == "A"
+            assert [e["team"] for e in w.events if e["ev"] == "tipoff"] == ["A"]
+            assert SPORT.spec(cfg, "A", m)["match"]["first_possession"] == "us"
+            assert SPORT.spec(cfg, "B", m)["match"]["first_possession"] == "them"
+        assert np.array_equal(leg1.w.d.qpos, leg2.w.d.qpos) and leg1.state_digest() == leg2.state_digest()
+        for t in ("A", "B"):
+            assert leg1.w.hand_rng[t].standard_normal() == leg2.w.hand_rng[t].standard_normal()
+        assert leg1.w.stream("coin_toss").uniform() == leg2.w.stream("coin_toss").uniform()
+        mb = SPORT.build(dataclasses.replace(cfg, first="B"))  # the roles mirrored: B has the ball
+        wa, wb = SPORT.build(cfg).w, mb.w  # (fresh streams: leg1's were drawn above)
+        assert wb.holder == "B1" and wb.possession == "B"
+        for a, b in zip(W.TEAM_ROBOTS["A"] + W.TEAM_ROBOTS["B"], W.TEAM_ROBOTS["B"] + W.TEAM_ROBOTS["A"]):
+            ia, ib = wa.idx[a], wb.idx[b]
+            assert np.allclose(wa.xy(ia), wb.xy(ib)) and abs(wa.yaw(ia) - wb.yaw(ib)) < 1e-12, (a, b)
+        assert wa.hand_rng["A"].standard_normal() == wb.hand_rng["B"].standard_normal()
+
