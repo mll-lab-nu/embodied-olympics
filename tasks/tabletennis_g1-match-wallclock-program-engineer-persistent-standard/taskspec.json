@@ -209,7 +209,7 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "tabletennis_g1/match@g1tt-6+core-0.4",
+   "ref": "tabletennis_g1/match@g1tt-7+core-0.4",
    "text": "First to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most)."
   },
   "wall_bound_s": null

@@ -7,7 +7,8 @@ delay); it decides with the planning of our reference player: the flight fit and
 lowlevel/reference/ttplan.py and the capability-aware stroke choice of lowlevel/reference/rallyplan.py (contacts on
 the predicted arc x aims x outgoing speeds, ranked by the striker's own measured capability, g1tt_capnet.npz, with a
 preference for the level's aim). After each stroke it walks back to its ready stance (x within 0.6 m of the centre
-line, at home depth) until the next ball.
+line, at home depth) until the next ball. To receive a service it stands deeper (RECEIVE: 0.43 m behind the end line,
+0.15 m further to its backhand side than home), as a player waits for a long service (g1tt-7).
 
 What it perceives (levels 1-2): the ball's position at 50 Hz, the seat camera's latency old (CAM_LAT = 6 control
 steps), with a Gaussian error of NOISE[level] metres per axis (a camera-only player's triangulation is about 1-2 cm),
@@ -16,10 +17,10 @@ perceives and how it decides, never its robot or controller:
 
   level   perception                          first plan   plans   aim (depth, off the centre)    choice
   1       camera, 2.0 cm error                0.34 s       2       0.95 m, 0.05 m; 6 central aims  best
-  2       camera, 0.6 cm error                0.26 s       8       0.75 m, 0.40 m away; 15 aims    mixed (3 %)
-  3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %)
+  2       camera, 0.6 cm error                0.26 s       8       0.75 m, 0.40 m away; 15 aims    mixed (3 %, one draw a ball)
+  3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           (6 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
-  4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %)
+  4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           spin, no error (declared asymmetry TP2)
   (levels 2-4 re-plan every 0.05-0.06 s while the contact is more than 0.12 s away and correct the arc after its
   bounce; the truth levels roll the state out in the venue's own ball model sim/ballmodel.py; every level's commands
@@ -66,6 +67,9 @@ DELAY = 1                           # seat timing of the match (parity.seat_timi
                                     # it read to its command, the camera channel's latency
 POLICY_EVERY = 2                    # the striker at 50 Hz
 SETTLE_S = 1.8                      # serve: s at the serve stance before the toss
+RECEIVE = (-0.15, -1.80)            # the receiver's stance (own frame): x offset from home, pelvis y (g1tt-7: from home,
+                                    # 0.15 m behind the end line, a low long service ran into the robot before it could
+                                    # step back; GPT-6 Sol's service hit B's body at every level, docs/screening §7)
 STRIKER = REF / "g1tt_striker.npz"
 CAPNET = REF / "g1tt_capnet.npz"   # the striker's capability (network form of its table: rallyplan.Planner)
 _PLANNERS: dict = {}                # per process (the world's, the planner's): the capability planner, the ball model
@@ -359,8 +363,12 @@ class Opponent:
         self.S.reset()
         self.link.clear()                  # the commands still queued never take effect (as a seat's acts)
         self.jobs = []
-        self.cmd = self.S.rest_command(self.home, k * DT)
         self.rest_base = self.home.copy()
+        rs = getattr(self.g, "rs", None)                # the point's state (None while the Game is being built)
+        if rs is not None and rs.get("server") not in (None, self.side):
+            dx, y = self.lv.get("receive", RECEIVE)     # receiving: stand deeper (and towards its backhand side)
+            self.rest_base = np.array([self.home[0] + float(dx), float(y)])
+        self.cmd = self.S.rest_command(self.rest_base, k * DT)
         self.samples: list = []            # (t, X) of the current ball, own frame (noisy)
         self.ball_key = None
         self.plans = 0
@@ -524,7 +532,7 @@ class Opponent:
                "samples": [(float(ts), np.asarray(X, float).tolist()) for ts, X in self.samples],
                "played_k": int(self.played_k), "bounce_t": self.bounce_t, "start_t": start_t,
                "first_cmd_t": self.first_cmd_t, "truth": truth,
-               "u": float(self.rng.random()) if lv.get("mix") else None,      # the mixed choice's draw (the seed's)
+               "u": self._ball_u() if lv.get("mix") else None,                # the mixed choice's draw (the seed's)
                "pelvis": self.R.state(g.d)["pelvis"][:2].tolist(),
                "lv": {x: lv[x] for x in LV_JOB if x in lv}}
         self.n_jobs += 1
@@ -538,6 +546,14 @@ class Opponent:
             return
         job["fut"] = _submit(job) if self.planning else None
         self.jobs.append(job)
+
+    def _ball_u(self):
+        """The mixed choice's draw, one per ball (g1tt-7): every re-plan of a ball picks at the same place among the
+        options within `mix` of the best. A fresh draw per re-plan made the planned contact jump between distant
+        points of the arc (e.g. 0.13 m deeper and 4 steps later), and the striker chased a moving target."""
+        if getattr(self, "_u_key", None) != self.ball_key:
+            self._u_key, self._u = self.ball_key, float(self.rng.random())
+        return self._u
 
     # ------------------------------------------------------------------ platform mode (the Host)
     def due(self, k: int, wait: bool) -> list:
