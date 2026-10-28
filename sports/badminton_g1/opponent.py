@@ -637,6 +637,9 @@ class Opponent:
                     j["result"] = run_job(_payload(j))
                 elif j["fut"] is not None and (j["fut"].done() or (wait and k >= j["k_eff"])):
                     j["result"] = j["fut"].result()
+                elif not wait and self.wall_step and k >= int(j["k_eff"]):
+                    self._overdue(j, k)                 # real time: never a late command
+                    continue
                 else:
                     continue
             r = j["result"]
@@ -658,6 +661,18 @@ class Opponent:
                     cmd[key] = r[key]
             out.append(cmd)
         return out
+
+    def _overdue(self, j, k):
+        """Real time: a plan not back by its effect step never takes effect late. A serve is put off (its decision
+        step moves with it: older information, a handicap; the server has 300 steps to toss); any other plan is
+        dropped, as a seat's act that missed its step would be (the robot keeps its last commands)."""
+        if j["kind"] == "serve":
+            j["k_eff"] = int(k) + 1 + int(self.timing.lead())
+            j["postponed"] = int(j.get("postponed", 0)) + 1
+            return
+        self.jobs.remove(j)
+        self.log.append({"k": int(j["k"]), "k_eff": int(j["k_eff"]), "kind": j["kind"], "ok": False, "plan_s": None,
+                         "info": {"why": "overdue: dropped at the effect step"}})
 
     def _noted(self, j, r):
         if True:
