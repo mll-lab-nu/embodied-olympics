@@ -82,6 +82,23 @@ def test_queue_holds_platform_commands_until_their_effect_step():
     assert q.parity_report()["P"]["dropped"] == 1
 
 
+def test_platform_late_count_floor_and_own_budget():
+    """core 0.5.0: at L = 0 a platform command decided at d and applied at d + 1 (its planner's answer at the next
+    boundary) is on time; one that names its own planning budget (due_step) is late only after that step; the core's
+    timing fields never reach Match.apply."""
+    applied, plat = [], []
+    m = _M({1: [("P", {"type": "a", "decided_step": 0})],
+            5: [("P", {"type": "b", "decided_step": 2, "due_step": 5})],
+            9: [("P", {"type": "c", "decided_step": 4, "due_step": 7})]})
+    q = ActionQueue(_Layer(), apply=lambda s, low, item, when: applied.append((m.k, low)) or {}, seats=lambda: [],
+                    platform_wait=False, on_platform=lambda side, low, info: plat.append(int(low.get("late_steps") or 0)))
+    for k in range(10):
+        m.k = k
+        q.apply_due(m)
+    assert applied == [(1, {"type": "a"}), (5, {"type": "b"}), (9, {"type": "c"})], applied
+    assert plat == [0, 0, 2], plat
+
+
 def test_compare_needs_a_declaration_for_an_advantage():
     t = parity.SeatTiming(plan=2, camera=10)
     fast = {"commands": 5, "decisions": 5, "untimed": 0, "action_delay_steps": {"min": 0, "p50": 0, "max": 0},

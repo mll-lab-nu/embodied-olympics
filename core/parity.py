@@ -58,7 +58,9 @@ NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take ef
 # before that day, failures from it), "warn" (always warnings) or "fail" (failures now). An action-timing advantage of
 # a measured platform side fails in every mode.
 GATE = "warn_until 2026-11-01"
-TIMING_KEYS = ("decided_step", "info_steps")     # the fields a platform command carries for the core (stripped)
+TIMING_KEYS = ("decided_step", "info_steps", "due_step")   # the fields a platform command carries for the core
+                                                             # (stripped; due_step, core 0.5.0: the step it planned
+                                                             # for, when its own planning budget is longer than L)
 
 RULE = ("A platform opponent plays under your timing and your information: its commands always take effect "
         "{lead} after the world state they answer, as your actions do (no exception), and it sees the world only "

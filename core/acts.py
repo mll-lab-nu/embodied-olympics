@@ -162,7 +162,7 @@ class ActionQueue:
         self.platform_wait, self.on_platform = bool(platform_wait), on_platform
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
-        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided] held platform commands
+        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided, due]: held
         self.platform_seq = 0
         self.platform_parity: dict = {}          # side -> parity.ParityStats (core 0.4.7)
         if hasattr(layer, "lead_steps"):         # core 0.4.1: a layer that plans for the effect step
@@ -204,6 +204,7 @@ class ActionQueue:
         if plat is not None:                         # core 0.4.1: the platform side's commands due at k
             from .parity import ParityStats, split
             for side, low in plat(k, wait=self.platform_wait) or ():
+                planned = low.get("due_step") if isinstance(low, dict) else None   # core 0.5.0: its own budget
                 low, decided, info_steps = split(low)
                 st = self.platform_parity.setdefault(str(side), ParityStats())
                 if decided is not None:
@@ -211,18 +212,22 @@ class ActionQueue:
                     if decided + self.lead() > k:    # core 0.4.7: held until its effect step, as a seat's act
                         self.platform_seq += 1
                         st.held += 1
-                        self.platform_pending.append([decided + self.lead(), self.platform_seq, side, low, decided])
+                        self.platform_pending.append([decided + self.lead(), self.platform_seq, side, low, decided,
+                                                      planned])
                         continue
-                self.platform_pending.append([k, 0, side, low, decided])
+                self.platform_pending.append([k, 0, side, low, decided, planned])
             due = sorted((x for x in self.platform_pending if x[0] <= k), key=lambda x: (x[0], x[1]))
             self.platform_pending = [x for x in self.platform_pending if x[0] > k]
-            for e, _seq, side, low, decided in due:
+            for e, _seq, side, low, decided, planned in due:
                 self.platform_parity[str(side)].effect(decided, k)
                 info = self.apply(side, low, None, "platform") or {}
                 if self.on_platform is not None:     # (a late one: its late_steps for the plan-miss count)
                     # core 0.5.0: a command decided on the state of step d comes back from its planner at the
-                    # boundary d + 1 at the earliest, so at L = 0 it is late only after d + 1 (PLATFORM_FLOOR)
-                    late = k - decided - max(self.lead(), PLATFORM_FLOOR) if decided is not None else 0
+                    # boundary d + 1 at the earliest, so at L = 0 it is late only after d + 1 (PLATFORM_FLOOR); a
+                    # side with a planning budget of its own names the step it planned for (due_step >= d + L, a
+                    # slower side: an allowed handicap) and is late only after that
+                    late = (k - max(decided + max(self.lead(), PLATFORM_FLOOR), int(planned or 0))
+                            if decided is not None else 0)
                     if late > 0 and isinstance(low, dict) and int(low.get("late_steps") or 0) < late:
                         low = {**low, "late_steps": late}
                     self.on_platform(side, low, info)
