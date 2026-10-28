@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "tennis_g1-g1-low"
-version = "1.0.0"
+version = "1.1.0"
 sport = "tennis_g1"
 level = "low"
 configuration = "unitree_g1@g1-4 (ATHLETE's racket on the right wrist connector, 0.30 kg) + arbiter + opencontrol + kinematics: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
@@ -24,7 +24,7 @@ api = ["act joints {q: 29 joint targets (all: the legs become yours) or 17 (wais
        "act walk {v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range, rate-limited); the legs go to FALCON at once",
        "act toss {pos, height}: the service's toss device",
        "observe: your robot (joints, motor torques, targets and gains in force, the pelvis IMU, the pelvis's pose and velocity, the racket's pose, reflex / fall status, the walker's state and its shadow leg targets, the groups' owners), the referee's information (+ the cameras)"]
-rate = "a command takes effect at the first 10 ms control step at least one step after the state it answers; rows every 10 ms; the PD at 1 kHz"
+rate = "a command takes effect at the first 10 ms control step at least two steps (20 ms) after the state it answers (the reaction delay D = 2); rows every 10 ms; the PD at 1 kHz"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; kp / kd above the caps refused; feed-forward refused; malformed commands refused",
           "reflexes (sport rule G2): a joint above 1.05 x its speed or the robot pressing on the net or a post with > 20 N stops it for 1 s (commands refused); a fall lasts until the point ends"]
 servo = "tau = kp (q_target - q) + kd (qd_target - qd) at your gains (default: the platform's: the legs at Unitree's walking PD, the waist and arms at the body's servo gains), no gravity compensation on the joints you command; FALCON's gains while it has the legs; then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
