@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3a1bf801cf72699b9941671cbf32860ea7bf5912bbc7d41ca825785a6af2af94",
+   "digest": "sha256:64f98d65789f706ce1c4ce20a3cfa56bda2e513478bc956b4808ffdd8b23e934",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:3c1ddd549ca07d09b774a88593a6dde2ab8e81468b10befe56aadc42a3779f94",
+   "digest": "sha256:20fa0671c1bb78b1b45dd9eb2187d841a3abd281d3e83a92620795208ac1365e",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.0"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ac1247745c029769dc090b0c0b24e48e91c5c8565c923ef2018daa182a64c219",
+   "digest": "sha256:9150e93c59ef25f9e8ff788d7dfc7aea7b335f2557f56214ab95e71ac05cd9f8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,7 +48,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:8bfc05c980387bed0853f8d302a4bbc92f0951c32ccd345f8f2beecdadfec38e",
+   "digest": "sha256:157de74c784de93ea750e15b406f521ff6db29b356a27e8cc09d2505e2711eb4",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.0",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -114,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer",
  "taskspec": {
-  "digest": "sha256:8d166b65f093b3d7c89b9fb645a1231a60c20128fa682b0a43ec40b804a0d59f",
+  "digest": "sha256:20d024c097d47a9ecfa8c0970981f5800361bee8c6074c71c271a137e5bcb258",
   "path": "taskspec.json"
  }
 }
