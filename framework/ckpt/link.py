@@ -41,7 +41,8 @@ is what the replay starts (framework/ckpt/replay.py); without it the replay star
 last deploy row (its `proc`, as recorded in the snapshot that ran it).
 
 finalize() also writes each seat's controllers/<seat>/resources.json: the cumulative wall time, model calls, input /
-output tokens and GPU time at every snapshot (resources.py); summary.json seats.<seat>.resources holds the last row.
+output tokens, GPU time allocated and GPU use measured (gpu_usage.jsonl) at every snapshot (resources.py);
+summary.json seats.<seat>.resources holds the last row.
 """
 from __future__ import annotations
 

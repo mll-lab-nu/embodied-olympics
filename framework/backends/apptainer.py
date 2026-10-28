@@ -422,6 +422,8 @@ class ApptainerBackend(Backend):
                 shutil.copy2(f, stage / "ctl" / f.name)
         from framework.ckpt import snap as ckpt_snap  # noqa: PLC0415  (the node's controller snapshots: stdlib only)
         shutil.copy2(ckpt_snap.__file__, stage / "ctl" / "ckpt_snap.py")
+        from framework.ckpt import gpu as ckpt_gpu  # noqa: PLC0415  (the seats' GPU use, sampled next to them)
+        shutil.copy2(ckpt_gpu.__file__, stage / "ctl" / "ckpt_gpu.py")
         for rel, text in b.files.items():
             p = stage / rel
             p.parent.mkdir(parents=True, exist_ok=True)

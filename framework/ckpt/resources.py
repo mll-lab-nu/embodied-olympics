@@ -14,7 +14,13 @@ of a seat (controllers/<seat>/index.jsonl), the cumulative
                             before the first finished call, the gateway's cumulative count (think_usage_<seat>.json)
                             at or after the seat's last finished call, null in between
     gpu_s                   GPU-seconds allocated to the seat (the Task's seat_resources.gpus x wall_s; 0 for a seat
-                            without GPUs). Allocated, not busy: the platform does not meter device utilisation
+                            without GPUs)
+  and what it actually used, from the host-side sampler's lines controllers/<seat>/gpu_usage.jsonl (gpu.py: NVML
+  or nvidia-smi every few seconds, only the seat's own processes; the samples taken by t):
+    gpu_active_s            seconds in which at least one of the seat's processes held a GPU context
+    gpu_busy_s              GPU-seconds of SM work: sum of interval x the seat's SM utilisation (in GPUs)
+    gpu_mem_peak_mb         the most GPU memory the seat's processes held at a sample (MiB)
+    gpu_samples             the samples taken by t;  gpu_sampler: the method and version ("nvml/1 driver ...")
 
 A quantity the records cannot give is null, never estimated, and `unknown` says why. Times are the snapshot's `t` (the
 snapshotter's clock) against the gateway's t0 / t1 (the world host's clock): hosts keep NTP time, so the comparison is
@@ -32,10 +38,14 @@ from pathlib import Path
 
 from framework.run import canon
 
+from . import gpu
+
 SCHEMA = "eo-controller-resources/1"
 FILE = "resources.json"
+GPU_FILE = gpu.FILE
 FIELDS = ("wall_s", "model_calls", "model_calls_completed", "calls_in_flight", "input_tokens", "cached_input_tokens",
-          "output_tokens", "gpu_s")
+          "output_tokens", "gpu_s", "gpu_active_s", "gpu_busy_s", "gpu_mem_peak_mb", "gpu_samples", "gpu_sampler")
+GPU_FIELDS = ("gpu_active_s", "gpu_busy_s", "gpu_mem_peak_mb", "gpu_samples", "gpu_sampler")
 
 
 def _epoch(iso) -> float | None:
@@ -79,6 +89,49 @@ def _calls(run_dir: Path, seat: str) -> list | None:
     return out
 
 
+def gpu_usage(run_dir: Path, seat: str) -> tuple[str | None, list, str | None]:
+    """(the sampler, its sample lines in time order, why there is none) from controllers/<seat>/gpu_usage.jsonl."""
+    f = run_dir / "controllers" / seat / GPU_FILE
+    if not f.is_file():
+        return None, [], (f"no GPU usage record (controllers/{seat}/{GPU_FILE}): the sampler did not run for this "
+                          "seat (a run before it, or controller snapshots off)")
+    sampler, why, out = None, None, []
+    for line in f.read_text(errors="replace").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(r, dict):
+            continue
+        if r.get("kind") == "start":
+            sampler = r.get("sampler")
+        elif r.get("kind") == "off":
+            why = f"GPU usage not sampled: {r.get('why')}"
+        elif r.get("kind") == "sample" and _num(r.get("t")) is not None and _num(r.get("dt")) is not None:
+            out.append(r)
+    if sampler is None and why is None:
+        why = f"controllers/{seat}/{GPU_FILE} has no start line"
+    return sampler, sorted(out, key=lambda r: float(r["t"])), why
+
+
+def _gpu_row(row: dict, t: float, sampler, samples: list, unknown: dict) -> None:
+    """The measured GPU fields of a row at time t: the samples taken by t."""
+    got = [r for r in samples if float(r["t"]) <= t]
+    row["gpu_sampler"] = sampler
+    row["gpu_samples"] = len(got)
+    row["gpu_active_s"] = round(sum((float(r["dt"]) for r in got if r.get("active")), 0.0), 3)
+    act = [r for r in got if r.get("active")]
+    if any(_num(r.get("busy")) is None for r in act):
+        unknown.setdefault("gpu_busy_s", "the driver gave no per-process SM utilisation while the seat held the GPU "
+                                         f"({next((r.get('sm_error') for r in act if r.get('sm_error')), 'n/a')})")
+    else:
+        row["gpu_busy_s"] = round(sum((float(r["dt"]) * float(r["busy"]) for r in act), 0.0), 3)
+    if any(_num(r.get("mem_mb")) is None for r in act):
+        unknown.setdefault("gpu_mem_peak_mb", "the driver withheld the seat's processes' GPU memory")
+    else:
+        row["gpu_mem_peak_mb"] = max([float(r["mem_mb"]) for r in act] or [0.0])
+
+
 def seat_start(run_dir: Path, seat: str, rows: list) -> tuple[float | None, str | None]:
     """(epoch seconds, basis) of the seat's start."""
     run = canon.read_json(run_dir / "run.json", {}) or {}
@@ -115,6 +168,10 @@ def for_seat(run_dir: Path | str, seat: str, rows: list | None = None) -> dict:
             unknown[k] = f"no gateway log for seat {seat} (world/think_calls_{seat}.jsonl)"
     if gpus is None:
         unknown["gpu_s"] = "the Task's seat_resources.gpus is not in the Run (task/taskspec.json)"
+    sampler, gsamples, gwhy = gpu_usage(run_dir, seat)
+    if gwhy:
+        for k in GPU_FIELDS:
+            unknown[k] = gwhy
     finished = sorted((float(c["t1"]), c) for c in calls or [] if _num(c.get("t1")) is not None)
     per_call_in = bool(finished) and all(_num(c.get("input_tokens")) is not None for _, c in finished)
     last_end = finished[-1][0] if finished else None
@@ -150,12 +207,17 @@ def for_seat(run_dir: Path | str, seat: str, rows: list | None = None) -> dict:
                 unknown.setdefault("cached_input_tokens", unknown["input_tokens"])
         if gpus is not None and row["wall_s"] is not None:
             row["gpu_s"] = round(gpus * row["wall_s"], 3)
+        if not gwhy:
+            _gpu_row(row, t, sampler, gsamples, unknown)
         out.append(row)
     if unknown.get("input_tokens", "").startswith("the gateway") and all(x["input_tokens"] is not None for x in out):
         unknown.pop("input_tokens")
         unknown.pop("cached_input_tokens", None)
     basis = {"start": start_basis, "start_t": start, "gpus": gpus,
-             "gpu": "allocated (seat_resources.gpus x wall time), not measured utilisation",
+             "gpu": "gpu_s allocated (seat_resources.gpus x wall time); gpu_active_s / gpu_busy_s / "
+                    "gpu_mem_peak_mb measured on the host (controllers/<seat>/gpu_usage.jsonl: the seat's own "
+                    "processes only)",
+             "gpu_sampler": sampler,
              "tokens": ("per call" if per_call_in else "gateway log: per-call output tokens; cumulative input")
              if calls is not None else None}
     return {"schema": SCHEMA, "seat": seat, "basis": basis, "unknown": unknown, "snapshots": out}

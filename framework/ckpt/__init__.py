@@ -8,10 +8,11 @@ evidence.py: task, world, platform, carry, seats) never includes controllers/: a
 the match record, its replay or any hash, and never shown to the agent.
 
     config(task, runs_dir, options) -> the Plan's `controllers` (None: off)
-    Watcher                      the runner-side poller of the docker backends (one thread, every seat)
+    Watcher                      the runner-side poller of the docker backends (one thread, every seat), and the
+                                 seats' GPU usage sampler next to it (gpu.py: its own thread)
     link.finalize(run_dir, ...)  after collect: deploy rows <-> snapshots, controller.toml, summary.json, and each
                                  seat's resources.json (resources.py: cumulative wall time, model calls, tokens, GPU
-                                 time at every snapshot)
+                                 time allocated and used at every snapshot)
 
 Settings: the TaskSpec's `controller_checkpoint` {weights_quota, roots, poll_s} (the same for every entrant), else the
 defaults below; $EO_CKPT=off turns them off (tests); $EO_CKPT_WEIGHTS_QUOTA overrides the quota (dev runs only).
@@ -66,8 +67,9 @@ class Watcher:
     """The docker backends' controller snapshots: one thread polling every seat (seats: {seat: (reader, rules,
     image)}); finish() takes each seat's last snapshot (the match end) and stops. Never raises into the backend."""
 
-    def __init__(self, run_dir: Path, cfg: dict, seats: dict, clock=None, log=None):
+    def __init__(self, run_dir: Path, cfg: dict, seats: dict, clock=None, log=None, gpu=None):
         self.cfg = cfg
+        self.gpu = gpu                            # gpu.Meter: the seats' measured GPU use (its own thread)
         self.out = Path(run_dir) / "controllers"
         self.out.mkdir(parents=True, exist_ok=True)
         store = snap.Store(cfg["store"])
@@ -81,6 +83,11 @@ class Watcher:
         self.finished = False
 
     def start(self) -> "Watcher":
+        if self.gpu is not None:
+            try:
+                self.gpu.start()
+            except Exception as e:  # noqa: BLE001
+                self.log(f"gpu usage sampler: {type(e).__name__}: {e}")
         self.thread = threading.Thread(target=self._loop, name="eo-ckpt", daemon=True)
         self.thread.start()
         return self
@@ -111,3 +118,8 @@ class Watcher:
                     sn.end(why)
                 except Exception as e:  # noqa: BLE001
                     self.log(f"ckpt {sn.seat}: end: {type(e).__name__}: {e}")
+        if self.gpu is not None:
+            try:
+                self.gpu.stop()
+            except Exception as e:  # noqa: BLE001
+                self.log(f"gpu usage sampler: stop: {type(e).__name__}: {e}")

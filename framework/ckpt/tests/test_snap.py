@@ -432,7 +432,7 @@ class Resources(unittest.TestCase):
         self.assertEqual([rows[n]["input_tokens"] for n in (1, 2, 3, 4)], [0, 1000, 3000, 7000])
         self.assertEqual(rows[4]["cached_input_tokens"], 30)
         self.assertEqual(rows[4]["gpu_s"], 0.0)                                         # a seat without GPUs
-        self.assertEqual(rec["unknown"], {})
+        self.assertEqual(set(rec["unknown"]), set(resources.GPU_FIELDS))   # no GPU usage record (test_gpu.py)
 
     def test_unknowns_are_null_with_a_reason(self):
         with tempfile.TemporaryDirectory() as tmp:
