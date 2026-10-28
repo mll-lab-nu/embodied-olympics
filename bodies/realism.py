@@ -6,12 +6,19 @@ ball game (C). Each body declares its part in body.toml [realism] (sources there
 from); `problems(decl)` checks the declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
 
   A  every body   the official URDF / MJCF (kinematics, masses, inertias); joint position ranges; the vendor's torque
-                  limits; the vendor's armature (rotor inertia x gear ratio^2); the vendor's joint speed limits; a
-                  fixed PD at the vendor's control rate; self-collision (body.toml [self_collision])
+                  limits; the vendor's armature (rotor inertia x gear ratio^2); the vendor's joint speed limits; the
+                  platform's PD law (tau = kp (q* - q) + kd (qd* - qd) + tau_ff) at the vendor's control rate with the
+                  platform's default gains; self-collision (body.toml [self_collision])
   B  common       an action latency: the humanoid default is about 20 ms (body.toml [realism] action_latency_ms; a
                   sport that decided its own D keeps it); a motor torque-speed curve only where the vendor publishes
                   one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body without a vendor
-                  curve is limited by its torque limit and speed limit only (no estimated curve)
+                  curve is limited by its torque limit and speed limit only (no estimated curve); where the body's
+                  real low-level command accepts gains and torques (body.toml [lowlevel] interface: Unitree's LowCmd,
+                  Booster's LowCmd), the Engineer track may set kp / kd within caps sourced from real-robot use
+                  ([lowlevel] kp_max / kd_max + [lowlevel.source]) and send a feed-forward torque; every torque,
+                  feed-forward included, goes through the vendor curves and torque limits; joint sensing at the real
+                  robot's level (body.toml [sensing], bodies/sensing.py: encoder quantisation, velocity-estimate
+                  noise), seen by the PD and the seat alike, seeded, the same for both sides (issue #416)
   C  sport side   the ball / object physics calibrated to real measurements and a seeded execution scatter where real
                   robots have one: declared by the sport (sport.toml), not by the body
   left out        motor heating (I^2 t foldback), bus power caps, torque-rate limits and joint acceleration / jerk
@@ -33,8 +40,10 @@ import xml.etree.ElementTree as ET
 
 LAYERS = {
     "A": ("official model", "joint ranges", "vendor torque limits", "vendor armature", "vendor joint speed limits",
-          "fixed PD at the vendor's control rate", "self-collision"),
-    "B": ("action latency (humanoid default ~20 ms)", "vendor torque-speed curves only"),
+          "the platform's PD law and default gains at the vendor's control rate", "self-collision"),
+    "B": ("action latency (humanoid default ~20 ms)", "vendor torque-speed curves only",
+          "agent gains within sourced real-robot caps + feed-forward, only where the real low-level command takes them",
+          "real-level joint sensing (encoder quantisation, velocity noise), seeded, both sides alike"),
     "C": ("ball / object physics calibrated to real values (sport.toml)", "seeded execution scatter (sport.toml)"),
 }
 LEFT_OUT = ("motor heating (I^2 t)", "bus power cap", "torque-rate limits on legged bodies",
@@ -50,6 +59,7 @@ LEGACY = {
                    "soccer world switches to the full T1 in a revision of its own", "booster_t1_23dof"),
 }
 REQUIRED_KEYS = ("profile", "armature", "motor_curves", "action_latency_ms")
+INTERFACES = ("position", "gains+torque")      # [lowlevel] interface: what the real low-level command takes per motor
 
 
 def problems(decl: dict) -> list[str]:
@@ -99,12 +109,59 @@ def problems(decl: dict) -> list[str]:
                     left.append(f"[limits.{g}] {q}")
     if left:
         out += [f"{x}: left out by the rule (bodies/realism.py LEFT_OUT)" for x in left]
+    out += _lowlevel_problems(decl)
+    out += _sensing_problems(decl)
     try:
         lat = float(R.get("action_latency_ms", "nan"))
         if not lat >= 0:
             out.append("[realism] action_latency_ms must be >= 0")
     except (TypeError, ValueError):
         out.append("[realism] action_latency_ms must be a number")
+    return out
+
+
+def _sourced(decl: dict, text, what: str) -> list[str]:
+    s = str(text or "")
+    if not re.match(r"^S\d+\b", s):
+        return [f"{what}: source {s!r} does not start with S<k>"]
+    return [f"{what}: {ref} is not in [sources]" for ref in re.findall(r"\bS\d+\b", s)
+            if ref not in (decl.get("sources") or {})]
+
+
+def _lowlevel_problems(decl: dict) -> list[str]:
+    """[lowlevel] (B): interface says what the real low-level command takes ("position", or "gains+torque" with a
+    source); capped gains (kp_max / kd_max) only with "gains+torque", each with a real-robot source."""
+    LL = decl.get("lowlevel")
+    if not isinstance(LL, dict):
+        return []
+    out = []
+    iface = LL.get("interface")
+    src = LL.get("source") or {}
+    if iface not in INTERFACES:
+        return [f"[lowlevel] interface {iface!r}: one of {INTERFACES} (what the real low-level command takes)"]
+    out += _sourced(decl, src.get("interface"), "[lowlevel.source] interface")
+    caps = [k for k in ("kp_max", "kd_max") if k in LL]
+    if caps and iface != "gains+torque":
+        out.append("[lowlevel] kp_max / kd_max on a body whose real low-level command takes no gains")
+    for k in caps:
+        out += _sourced(decl, src.get(k), f"[lowlevel.source] {k}")
+    return out
+
+
+def _sensing_problems(decl: dict) -> list[str]:
+    """[sensing] (B): the joint sensing model's numbers (bodies/sensing.py), each with a source."""
+    S = decl.get("sensing")
+    if not isinstance(S, dict):
+        return ["no [sensing] (B: real-level joint sensing, bodies/sensing.py)"]
+    out = []
+    src = S.get("source") or {}
+    for k in ("encoder_bits", "q_noise_std_rad", "qd_noise_std_rad_s"):
+        if k not in S:
+            out.append(f"[sensing] {k} missing")
+        out += _sourced(decl, src.get(k), f"[sensing.source] {k}")
+    for k in ("encoder_ratio", "q_noise_per_speed_s"):
+        if k in S:
+            out += _sourced(decl, src.get(k), f"[sensing.source] {k}")
     return out
 
 

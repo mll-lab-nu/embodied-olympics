@@ -6,6 +6,7 @@ PD law, output stage and owner log); a sport that does not construct OpenArbiter
 
     from bodies.control.opencontrol import OpenArbiter
     arb = OpenArbiter(rig)                  # rig: B.rig(model, prefix, hand=..., walker=...) of a G1 / H1-2
+    arb = OpenArbiter(rig, gains="capped", feedforward=True, sensing=seed)   # the Engineer track's options (below)
     arb.reset(d)                            # after rig.place: legs to the walker (or reset(d, legs="agent"))
     arb.command(d, q=Q, walk=None, qd=None, tau=None, kp=None, kd=None)   # the agent's command (None or the reason
                                             # it was refused); it stands until the next one
@@ -54,8 +55,14 @@ Limits kept (B0), never raw torque by default:
     over the 10 ms step (zero-order hold, as Unitree's LowCmd), at the platform gains (gains="fixed", the default):
     the legs at the body's deployment gains (body.toml [walk] kp / kd: Unitree's sim-to-real walking PD), the waist
     and arms at its servo gains ([controller] kp / kd); gains="capped" lets the agent send kp / kd within
-    [lowlevel] kp_max / kd_max. No gravity compensation on the agent's joints (the agent may send it as tau when the
-    sport enables feed-forward=True: kinematics.py bias()).
+    [lowlevel] kp_max / kd_max: the highest gains documented on the real robot per joint group, each with its
+    source ([lowlevel.source]; issue #416: the body's real low-level command takes gains, [lowlevel] interface
+    "gains+torque"). No gravity compensation on the agent's joints (the agent may send it as tau when the sport
+    enables feed-forward=True: kinematics.py bias()).
+  - q and qd in that law are the joint sensors' reading (bodies/sensing.py, body.toml [sensing]: the encoder's
+    quantum, the velocity estimate's noise), the same sample observe() shows: on by default with capped gains or
+    feed-forward (sensing="auto": seed 0; a sport passes its match seed, the same for both sides), else off unless
+    the sport passes a seed.
   - every torque through bodies/servo.py Actuators (the motor torque-speed curves, the URDF effort): arbiter.apply.
 plan() (rows of targets with the arbiter's refusal checks) still works and follows the same ownership and gains.
 """
@@ -73,11 +80,13 @@ class OpenArbiter(Arbiter):
     """The arbiter with open full-body control (module docstring). gains: "fixed" (the platform's, default) or
     "capped" (the agent's within [lowlevel] caps); feedforward: whether tau may be sent (default False)."""
 
-    def __init__(self, rig, gains="fixed", feedforward=False):
+    def __init__(self, rig, gains="fixed", feedforward=False, sensing="auto"):
         if gains not in GAIN_MODES:
             raise ValueError(f"gains must be one of {GAIN_MODES}")
         self.gains_mode, self.feedforward = gains, bool(feedforward)
-        super().__init__(rig)
+        if sensing == "auto":           # capped gains or feed-forward come with the real joint sensing (#416); a sport
+            sensing = 0 if (gains == "capped" or feedforward) else None   # passes its match seed (both sides alike)
+        super().__init__(rig, sensing=sensing)
         nl = len(self.GROUPS["legs"])
         W = self.D["walk"]                     # the platform's gains: the legs at the body's deployment PD, the
         self.open_kp = np.r_[W["kp"], self.servo_kp[nl:]].astype(float)   # waist and arms at its servo gains
@@ -100,7 +109,7 @@ class OpenArbiter(Arbiter):
         L = self.GROUPS["legs"]
         self.walker_q = self.q_b[L].copy()
         if legs == "agent":
-            q = d.qpos[self.qadr[L]].copy()
+            q = self.measured(d)[0][L]
             self.plans["legs"] = dict(Q=q[None], QD=None, TAU=None, i=0, kp=self.open_kp[L], kd=self.open_kd[L],
                                       clip=True, take=False)
             self.q_a[L] = self.q_b[L] = q
@@ -266,7 +275,7 @@ class OpenArbiter(Arbiter):
             self.kp[ix], self.kd[ix] = P["kp"], P["kd"]
             self.bias_mask[ix] = False
             if P.get("clip"):                # command(): every step, the row due (the last one stays the goal, as a
-                ref = d.qpos[self.qadr[ix]] if P["take"] and P["i"] == 0 else prev[ix]   # LowCmd held), saturated
+                ref = self.measured(d)[0][ix] if P["take"] and P["i"] == 0 else prev[ix]   # LowCmd held), saturated
                 self.q_b[ix], self.qd_des[ix], self.ff[ix] = self._saturate(g, P, ix, ref)
                 self.q_a[ix] = self.q_b[ix]                      # zero-order hold over the step
                 P["i"] = min(P["i"] + 1, len(P["Q"]))
@@ -308,8 +317,9 @@ class OpenArbiter(Arbiter):
         rig = self.rig
         j, v = rig.fqadr, rig.fvadr
         R = d.xmat[rig.base_body].reshape(3, 3)
+        q, qd = self.measured(d)                         # the encoders' reading (bodies/sensing.py when on)
         return dict(step=self.step_i, joints=list(self.JOINTS),
-                    q=d.qpos[self.qadr].copy(), qd=d.qvel[self.vadr].copy(), tau=d.ctrl[self.aid].copy(),
+                    q=q, qd=qd, tau=d.ctrl[self.aid].copy(),
                     target=self.q_b.copy(), owners=dict(self.owner),
                     walker=dict(name=getattr(rig, "walker", "unitree"), active=self.owner["legs"] == "walk",
                                 cmd=self.cmd.copy(), cmd_request=self.cmd_req.copy(), targets=self.walker_q.copy()),
@@ -338,7 +348,11 @@ class OpenArbiter(Arbiter):
             pd=dict(law="tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff, 1 kHz, targets held over the 10 ms "
                         "step", gains=self.gains_mode, kp=r(self.open_kp), kd=r(self.open_kd),
                     kp_max=r(self.kp_max), kd_max=r(self.kd_max), feedforward=self.feedforward,
-                    gravity_compensation="none on the agent's joints"),
+                    gravity_compensation="none on the agent's joints",
+                    caps_source=dict((self.D["lowlevel"].get("source") or {})),
+                    measured_state="the joint sensors' reading (bodies/sensing.py)" if self.sense is not None
+                    else "exact"),
+            sensing=_sensing_spec(self.D) if self.sense is not None else None,
             walker=dict(name=getattr(self.rig, "walker", "unitree"), rate_hz=1.0 / (2 * self.dt),
                         command_max=r(L["command_max"]), command_accel=r(L["command_accel"]),
                         kp=r(self.walk_kp), kd=r(self.walk_kd)),
@@ -350,6 +364,11 @@ class OpenArbiter(Arbiter):
 
     def memory(self):
         return np.r_[super().memory(), self.walker_q]
+
+
+def _sensing_spec(decl):
+    from .. import sensing as SN             # imported only when used (bodies/sensing.py)
+    return SN.spec(decl)
 
 
 def walker_usage(arb) -> dict:

@@ -5,12 +5,14 @@
 [body]
 name = "unitree_h1"
 title = "legged humanoid (Unitree H1-2, 27 DOF)"
-revision = "h1-5"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "h1-6"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # h1-2: walking command at the real joystick limits, motor curves (estimate), bodies/servo.py)
                                        # h1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
                                        # h1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
                                        # h1-5: the estimated motor curves dropped (body-realism rule B: a curve only
                                        # where the vendor publishes one): the torque limit and the speed limit only
+                                       # h1-6: [lowlevel] gain caps from the real robot (sourced), [sensing]: the
+                                       # joint sensing model (bodies/sensing.py; issue #416)
 model = "model.xml"                    # tools/make_model.py from Unitree's h1_2.xml (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 58 k faces (2.9 MB); fine: Unitree's meshes
                                        # (787 k faces, 38 MB: not in git, tools/make_model.py regenerates them)
@@ -122,6 +124,22 @@ cameras = ["head_left", "head_right"]  # a stereo pair in front of the face, 5 c
                                        # baseline, 87 x 58 degree depth field of view, S3); its tilt is a mount parameter
 head_pitch_rad = 0.5
 
+[sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416). Unitree
+                                       # publishes no encoder resolution, velocity noise or motor assignment for the
+                                       # H1-2: the G1's proxies ([sensing.source])
+encoder_bits = 15                      # PROXY: a 15-bit rotor encoder through the gear
+encoder_ratio = 15.0                   # the M107's smaller gear (M107_15 / M107_24 in unitree_rl_lab; the per-joint
+                                       # assignment is unpublished: the coarser quantum, 2.8e-5 rad, everywhere)
+q_noise_std_rad = 1.89e-4              # measured on a Unitree Go1 motor (bench), as the G1's
+q_noise_per_speed_s = 5.47e-5
+qd_noise_std_rad_s = 0.05              # DERIVED, as the G1's
+[sensing.source]
+encoder_bits = "S12 (PROXY: Unitree's GO-M8010-6 15-bit rotor encoder; no H1-2 figure)"
+encoder_ratio = "S13 (PROXY: unitree_rl_lab unitree_actuators.py UnitreeActuatorCfg_M107_15 / _24; the smaller ratio)"
+q_noise_std_rad = "S14 (PROXY, measured: the Go1 motor's bench-identified position noise)"
+q_noise_per_speed_s = "S14"
+qd_noise_std_rad_s = "S15 (DERIVED: no published value; two estimates near 0.05 rad/s, plausible range 0.02-0.15)"
+
 [realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
 profile = "A+B"
 armature = "MODEL: Unitree publishes no rotor inertia or gear ratio for the H1-2's motors; the official MJCF's value stands (S4 h1_2.xml: armature 0.01 on every joint)"
@@ -129,16 +147,27 @@ motor_curves = "NONE: Unitree publishes no torque-speed curve or motor assignmen
 action_latency_ms = 20.0               # B: the humanoid default; a sport that decided its own D keeps it
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The low-level plan interface of the optional joint-group arbiter (bodies/control/arbiter.py), as the G1's. The gains
-# are estimates (the motor drivers accept any gain; these keep the 1 kHz PD stable in simulation); the stand gains of
-# the handover are 4 x the walking policy's (not tuned on the H1-2 as the G1's were).
+# The low-level plan interface of the optional joint-group arbiter (bodies/control/arbiter.py), as the G1's. The gain
+# caps are the real robot's (sources below); the stand gains of the handover are 4 x the walking policy's (not tuned
+# on the H1-2 as the G1's were; platform gains, not the agent's).
 [lowlevel]
 groups = ["legs", "waist", "arms"]     # left leg 6, right leg 6, the torso joint, left arm 7, right arm 7
 row_dt_s = 0.01
 max_rows = 300
 min_plan_interval_steps = 2
-kp_max = { legs = 1500.0, waist = 800.0, arms = 400.0 }
-kd_max = { legs = 30.0, waist = 20.0, arms = 10.0 }
+interface = "gains+torque"             # Unitree's LowCmd (unitree_hg, as the G1's) takes q, dq, kp, kd, tau per motor
+                                       # (S9); the Engineer track may send kp / kd within the caps and tau (issue #416)
+# The caps: the highest gains documented on the real H1-2 (h1-6; were 1500 / 800 / 400 and kd 30 / 20 / 10, an
+# estimate). xr_teleoperate's whole-body lock (kp_high 300 on the legs and the torso, kp_low 140 on the ankle pitch,
+# the shoulders and the elbow pitch) and unitree_rl_gym's real deployment (the forearm / wrist joints 80); the
+# damping mode's kd 8 on every joint. Not used: unitree_rl_lab's H1-2 FixStand gains (knee 400, torso 600,
+# shoulder roll 400): vendor deploy code with no H1-2 hardware run we could tie to it (its README lists H1 and G1 only).
+kp_max = { legs = 300.0, waist = 300.0, arms = 140.0, ankle_pitch = 140.0, elbow_roll = 80.0, wrist_pitch = 80.0, wrist_yaw = 80.0 }
+kd_max = { legs = 8.0, waist = 8.0, arms = 8.0 }
+[lowlevel.source]
+interface = "S9 (unitree_hg MotorCmd_ / LowCmd_; example/h1/low_level/h1_27dof_example.cpp publishes unitree_hg::LowCmd_ and sets tau)"
+kp_max = "S10 (xr_teleoperate robot_arm.py L943-950, L1117-1143: kp_high 300 on the legs and torso, kp_low 140 on the ankle pitch, shoulders and elbow pitch; real teleoperation), S7 (unitree_rl_gym deploy/deploy_real/configs/h1_2.yaml L25-31: torso 300, the forearm and wrist joints 80, real deployment)"
+kd_max = "S11 (unitree_rl_gym deploy/deploy_real/common/command_helper.py L11-17: the damping mode, kd 8 on every joint), S10 (kd_high 5, kd_low 3)"
 [lowlevel.handover]
 blend_steps = 30
 blend_steps_after_skill = 0
@@ -183,4 +212,11 @@ S3 = "Intel RealSense D435i datasheet (stereo baseline 50 mm, depth field of vie
 S4 = "Unitree unitree_rl_gym resources/robots/h1_2/h1_2.xml and meshes/ (BSD-3-Clause), commit 276801e46c5d433564f24658bac64f254b7d2d4b (also in unitreerobotics/unitree_mujoco unitree_robots/h1_2)"
 S5 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/pre_train/h1_2/motion.pt, deploy/deploy_mujoco/configs/h1_2.yaml, legged_gym/envs/h1_2/h1_2_config.py, commit 276801e46c5d433564f24658bac64f254b7d2d4b"
 S6 = "Unitree unitree_sdk2 (BSD-3-Clause), commit 63096d0: LowCmd (q, dq, kp, kd, tau per motor) is sent to the motors unchanged: no joint position, velocity or acceleration limiting in the SDK, https://github.com/unitreerobotics/unitree_sdk2"
-S7 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/deploy_real/configs/h1_2.yaml (max_cmd), commit 276801e46c5d433564f24658bac64f254b7d2d4b"
+S7 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/deploy_real/configs/h1_2.yaml (max_cmd; L14-17 and L25-31: the real deployment gains, legs 200 / 300 / 40, torso 300 / 3, arms 120 / 80, kd 2 / 1), commit 276801e46c5d433564f24658bac64f254b7d2d4b"
+S9 = "Unitree unitree_sdk2 (BSD-3-Clause), commit d1abf001220d3e5f59e00a0c4aaa595e00089a4a: include/unitree/idl/hg/MotorCmd_.hpp L23-29 (mode, q, dq, tau, kp, kd), include/unitree/idl/hg/LowCmd_.hpp L47-56; example/h1/low_level/h1_27dof_example.cpp L178, L193 (publishes unitree_hg::LowCmd_), L269 (tau), L66-76 and L140-165 (the example's gains: 80 / 100 / 200 by gearbox, kd 2 / 3 / 5), https://github.com/unitreerobotics/unitree_sdk2"
+S10 = "Unitree xr_teleoperate (Apache-2.0), commit 817fb00c63cde15e5f24a0f8fa08e1e33ed89d3b: teleop/robot_control/robot_arm.py L943-950 (H1-2: kp_high 300 / kd_high 5, kp_low 140 / 3, kp_wrist 50 / 2), L997-1001, L1117-1143 (the weak joints: ankle, shoulders, elbow pitch; the wrist joints: elbow roll, wrist pitch / yaw): real-robot teleoperation, https://github.com/unitreerobotics/xr_teleoperate"
+S11 = "Unitree unitree_rl_gym (BSD-3-Clause), commit 276801e46c5d433564f24658bac64f254b7d2d4b: deploy/deploy_real/common/command_helper.py L11-17 (create_damping_cmd: kp 0, kd 8 on every motor; deploy_real.py sends it at exit)"
+S12 = "Unitree GO-M8010-6 Motor User Manual V1.0 p. 4 (Rotor Absolute Value Encoder 15 bit), https://techshare.co.jp/faq/wp-content/uploads/2023/12/GO-M8010-6_Motor_Data_User_Manual_V1.0.pdf; Unitree H1 product page (M107 joint motors), https://www.unitree.com/h1"
+S13 = "Unitree unitree_rl_lab, commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3: source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree_actuators.py L122-141 (UnitreeActuatorCfg_M107_15, _M107_24)"
+S14 = "Position-noise measurement: R. Grandia et al., Design and Control of a Bipedal Robotic Character (Disney Research), arXiv:2501.05204, Appendix B Eq. 19-20 and Table VI: bench system identification of Unitree A1 / Go1 and Dynamixel XH540 actuators, joint position noise std sigma_q0 + sigma_q1 |qd| with Go1 sigma_q0 = 1.89e-4 rad, sigma_q1 = 5.47e-5 s (A1 1.80e-4 / 3.61e-5), https://arxiv.org/abs/2501.05204"
+S15 = "Velocity-estimate noise, DERIVED (no vendor publishes it; the SDKs report dq with no documented filter: unitree_sdk2 commit d1abf00 include/unitree/idl/hg/MotorState_.hpp L24-33, booster_robotics_sdk commit 87a9a26 include/booster/idl/b1/MotorState.h L285-292; the deploy code uses dq as it is: unitree_rl_gym 276801e deploy/deploy_real/deploy_real.py L158, booster_gym da396a0 deploy/deploy.py L94): two estimates land near 0.05 rad/s: the measured position noise (Grandia et al.) differenced over a 5 ms effective window, sqrt(2) x 1.89e-4 / 0.005 = 0.053; the quantisation of a 15-bit rotor encoder differenced at 10 kHz, (2 pi / 2^15) / sqrt(6) x 1e4 / 14.3 = 0.055; plausible range 0.02-0.15 rad/s. For comparison, training-time noise (robustness bounds, not measurements): legged_gym / unitree_rl_gym uniform +-1.5 rad/s (std 0.87), BeyondMimic / booster_train tracking uniform +-0.5 (std 0.29), booster_gym envs/T1.yaml L160-167 Gaussian std 0.1"
