@@ -205,14 +205,14 @@
  "sport": "tabletennis_g1",
  "task_key": "tabletennis-g1-match-engineer",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 493.0,
+  "max_unit_sim_s": 30.82,
+  "max_units": 16,
   "rule": {
-   "ref": "tabletennis_g1/match@g1tt-7+core-0.4",
+   "ref": "tabletennis_g1/match@g1tt-8+core-0.4",
    "text": "First to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most)."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 11530.2
  },
  "timing": {
   "clock_s": null,
@@ -228,7 +228,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 12107.0
  },
  "title": "Table tennis (G1) · Fixed opponent · Engineer",
  "tools": {

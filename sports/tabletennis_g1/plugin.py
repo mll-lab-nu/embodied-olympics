@@ -48,7 +48,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-7+core-0.4"                              # = sport.toml revision
+REVISION = "g1tt-8+core-0.4"                              # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -579,7 +579,8 @@ class TableTennisG1:
             calls={"observe": "{} -> the state + the newest camera frames (observation.image_png_b64)",
                    "act": ACT_CALL, "wait": "{'dt': game seconds, 0 < dt <= 1}"},
             match=dict(win_points=g1duel.WIN_POINTS, win_by=g1duel.WIN_BY, cap_points=g1duel.CAP_POINTS,
-                       expedite_returns=g1duel.EXPEDITE_RETURNS,
+                       expedite_returns=g1duel.EXPEDITE_RETURNS, point_limit_s=g1duel.POINT_LIMIT_S,
+                       max_points_with_lets=g1duel.MAX_POINTS_WITH_LETS,
                        first_server="you" if g.first == side else "opponent",
                        serves="the first server serves 2 points, the other 2, ...; from 4:4 one each"))
         if not m.duel and m.machine is None:

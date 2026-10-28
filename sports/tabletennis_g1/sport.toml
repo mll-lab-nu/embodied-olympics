@@ -11,7 +11,10 @@ name = "tabletennis_g1"
 title = "Table tennis (G1)"
 summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains within the body's caps; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "g1tt-7+core-0.4"         # g1tt-7 (2026-10-28): the opponent receives a service from a deeper stance (0.43 m
+revision = "g1tt-8+core-0.4"         # g1tt-8 (2026-10-28): finite termination bounds (the wall-cap check): a point is
+                                      # decided at most 30 s after its serve opens (D15), at most 16 points with lets
+                                      # (D8, was 40), [termination], the agent time limit 13300 s; play as g1tt-7
+                                      # g1tt-7 (2026-10-28): the opponent receives a service from a deeper stance (0.43 m
                                       # behind the end line, 0.15 m to its backhand side) and draws its mixed choice
                                       # once a ball: GPT-6 Sol's low long service ran into B's body at every level
                                       # g1tt-6 (2026-10-28): the reference player draws from the seed (its serves and a
@@ -94,7 +97,12 @@ affects_result = true
 [[deviations]]
 id = "D8"
 rule = "- (cost limit, not from the rulebook)"
-text = "if 40 points (lets included) are played the game ends: the player ahead wins; at a level score the player who won the last point"
+text = "if 16 points (lets included) are played the game ends: the player ahead wins; at a level score the player who won the last point (a game has at most 13 scored points; the bound keeps the session within its time limit, sport.toml [termination])"
+affects_result = true
+[[deviations]]
+id = "D15"
+rule = "ITTF 2.15 (expedite system; cost limit)"
+text = "a point not decided 30 s (game time) after its serve opened is the receiver's: the expedite rule in time (ITTF 2.15 lets the receiver win on its 13th return once a game has run 10 minutes); with the 13-return limit (D6) it bounds every point, so the session has a finite worst case (sport.toml [termination]). The longest point of 615 screening matches took 24 s"
 affects_result = true
 [[deviations]]
 id = "D10"
@@ -246,7 +254,7 @@ sim_cpus = 6
 
 [spec]
 game_format = "first to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most)"
-rules = "after exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns. You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed); and the receiver's 13th good return in a rally wins it the point (expedite rule)"
+rules = "after exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns. You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed); and the receiver's 13th good return in a rally wins it the point, as does a point not decided 30 s after its serve opened (expedite rule)"
 serve = "the players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 4:4 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s. Toss within 5 s of the serve opening, else a failed service (the third loses the match). Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally. Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone). A service that touches the net and is otherwise good is a let, at most 2 in a row. Faults are reported as serve_fault:<reason>: undue_delay, dropped, in_front, position, toss_touched, not_projected, rising, double_hit, not_own_court, out, undecided, repeated_let, short (closer than 0.3 m), wide (farther than 0.6 m from the centre line)"
 opponent = "format match: your opponent is a G1 like yours in the world (sim/opponent.py), driven by the platform through the same joint interface with the same limits: a learned whole-body striker at 50 Hz; every command of its own (the striker's joint targets, the toss, the stroke, its rally decisions) takes effect one control step after the state it answers, as yours do. It chooses each stroke by its own striker's measured capability (the contact, aim and outgoing speed it executes best), preferring its level's aim. Levels 1-2 see the ball as you do: its position at 50 Hz at your cameras' latency (6 control steps) with an error of 2.0 / 0.6 cm per axis, and the contacts it hears; they decide 0.34 / 0.26 s after your contact (level 1 re-plans up to 3 times, level 2 up to 7 times correcting the arc after its bounce) and aim deep and central (level 1: 0.95 m from the net, 0.05 m off the centre line) or shorter and wider (level 2: 0.75 m, 0.40 m, away from where you struck). Level 3 knows more than a camera shows (declared asymmetry TP1): the ball's true position and velocity as your cameras would show them (6 steps old, 0.6 cm and 5 cm/s error) and its true spin; it decides 0.14 s after your contact and aims 0.80 m, 0.45 m away. Level 4 (BOSS, TP2) reads the ball's true state with no latency and no error and decides 0.10 s after your contact. Levels 2-4 vary their choice among nearly equal strokes and their serve order by the match seed. It serves a G1 repertoire (level 1: one central serve; 2: two; 3-4: three). Its level sets only what it perceives and decides, never its robot or controller"
 duel = "format duel: both players serve by the same rules; the first server serves the first 2 points; every point starts with both robots standing still in the ready pose at home; both players get this document and see the game in their own frame"
@@ -267,7 +275,7 @@ range = [0, 1]
 
 [tiebreaks]
 order = ["game"]
-text = "a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 40 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)"
+text = "a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -331,21 +339,36 @@ camera_seeds = 8
 [golden]
 episodes = "golden"
 
+[termination]                         # finite bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py wall_bound,
+                                      # safety_cap): a unit is a point (lets included), at most 16 (D8: 13 scored points
+                                      # at most + 3 lets); a point lasts the 0.8 s before its serve opens + at most 30 s
+                                      # after (D15: the receiver's then) + 1 step
+max_units = 16
+max_unit_sim_s = 30.82
+max_sim_s = 493.0                     # 16 x 30.81 s, rounded up (<= 16 x max_unit_sim_s)
+
+# agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 1800 s start limit + the 0.2 s
+# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 10 = 11530.2 s); the Runner's safety cap is
+# ceil(1.05 x that) = 12107 s. g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
+# review used (and lets up to the old 40-point guard) could run past it and void (the wall-cap check, 2026-10-28)
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-standard"
+agent_timeout_s = 13300
 format = "match"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-duel-wallclock-program-engineer-standard"
+agent_timeout_s = 13300
 format = "duel"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
+agent_timeout_s = 13300
 format = "match"
 action_level = "low"
 play = "program"

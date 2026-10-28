@@ -123,6 +123,37 @@ def test_exploit_never_serving_is_disqualified():
     assert g.disqualified == "A" or g.score["B"] >= 5
 
 
+def test_termination_bounds_hold():
+    """sport.toml [termination] follows the rules: at most MAX_POINTS_WITH_LETS units (points, lets included), each at
+    most the 0.8 s before its serve opens + POINT_LIMIT_S + one step, and the session's sum (g1tt-8)."""
+    import tomllib
+    import g1duel as GD
+    t = tomllib.loads((SPORT / "sport.toml").read_text())["termination"]
+    assert t["max_units"] >= GD.MAX_POINTS_WITH_LETS
+    assert t["max_unit_sim_s"] >= (GD.READY_STEPS + 1) * GD.CONTROL_DT + GD.POINT_LIMIT_S - 1e-9
+    assert t["max_sim_s"] >= t["max_units"] * t["max_unit_sim_s"] - 1e-9
+    assert 2 * GD.CAP_POINTS - 1 + 3 <= GD.MAX_POINTS_WITH_LETS      # a full game (6:6 + 1) and 3 lets fit
+
+
+def test_point_time_limit_is_the_receivers():
+    """D15: a point not decided POINT_LIMIT_S after its serve opened is the receiver's (the expedite rule in time)."""
+    import g1duel as GD
+    S, m = _build(level=1)
+    g = m.g
+    while g.k < g.rs["serve"]["open_k"]:
+        m.step()
+    srv = g.rs["server"]
+    g.rs["state"] = "live"
+    g.k = g.rs["serve"]["open_k"] + int(round(GD.POINT_LIMIT_S / GD.CONTROL_DT)) - 1
+    g.rs["last_event_k"] = g.k
+    g._referee_time()
+    assert g._pending_point is None
+    g.k += 1
+    g.rs["last_event_k"] = g.k
+    g._referee_time()
+    assert g._pending_point is not None and g._pending_point[0] == srv and "expedite" in g._pending_point[1]
+
+
 def test_exploit_serve_rules():
     import serve as SV
     S, m = _build(fmt="duel")

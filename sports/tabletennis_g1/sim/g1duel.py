@@ -4,7 +4,7 @@ Robot A (y < 0, facing +y) and robot B (y > 0, facing -y) stand at the two ends 
 players' robots; format match: B is the platform's opponent (opponent.Opponent, a peer: the same robot driven
 through the same joint interface, at its level). The rules and the referee are sports/tabletennis revision
 duel-wallclock-12's (sim/duel.py there: the service by the players (serve.py, ITTF 2.6), 2 serves each and one each
-from 4:4, lets, the expedite rule's 13 returns, the 40-point guard; the referee a deterministic function of the ball's
+from 4:4, lets, the expedite rule's 13 returns and 30 s limit, the 16-point guard; the referee a deterministic function of the ball's
 contact events inside every physics step), with the G1 in place of the Franka on its rail:
 
   each point (rule G3)   both robots are put back standing still in the ready pose at home (a humanoid may have fallen;
@@ -36,12 +36,16 @@ WIN_POINTS = 5                  # first to 5 ...
 WIN_BY = 2                      # ... but from 4:4 a player must lead by 2 ...
 CAP_POINTS = 7                  # ... up to 7 (at 6:6 the next point wins)
 EXPEDITE_RETURNS = 13           # ITTF 2.15.4: the receiver's 13th good return in a rally wins it the point
-MAX_POINTS_WITH_LETS = 40       # guard: then the player ahead wins, at a level score the player who won the last point
+MAX_POINTS_WITH_LETS = 16       # guard: then the player ahead wins, at a level score the player who won the last point
+                                # (g1tt-8, was 40: a game has at most 13 scored points; 16 leaves 3 lets and bounds the
+                                # session, sport.toml [termination])
+POINT_LIMIT_S = 30.0            # g1tt-8 (D15): a point not decided this long after its serve opened is the receiver's
+                                # (the expedite rule in time; the longest point of 615 screening matches: 24 s)
 READY_STEPS = 80                # the serve opens 0.8 s after a point
 CAM_EVERY = 2
 DEAD_STEPS = 250                # 2.5 s after the last event without a decisive one: the player to hit loses
 HIDE = np.array([0.0, -9.0, 4.0])   # the ball before its toss (server's frame): far behind and above, out of view
-REVISION = "g1tt-7"             # bump on any change that alters play (the world, the rules, the observation)
+REVISION = "g1tt-8"             # bump on any change that alters play (the world, the rules, the observation)
 CAMS = (([0.0, 0.30, 0.05], 3.6, 72.0, -33.0),      # behind and above the robot, looking down the table
         ([0.0, 0.05, 0.25], 4.0, 0.0, -8.0))        # from the side
 CAM_INFO = [{"name": "behind", "position": [-0.933, -2.5714, 2.0107], "forward": [0.2592, 0.7976, -0.5446],
@@ -421,6 +425,9 @@ class Game:
         if rs["state"] != "live":
             return
         sv = rs["serve"]
+        if self.k - sv["open_k"] >= int(round(POINT_LIMIT_S / CONTROL_DT)):
+            return self._end_point(rs["server"], f"the point was not decided {POINT_LIMIT_S:.0f} s after the serve "
+                                                 f"opened: the receiver wins it (expedite rule, D15)")
         if rs["serve_phase"] and sv["judge"] is not None and sv["judge"].struck and \
                 self.k - sv["judge"].strike["k"] >= SV.SERVE_STEPS:
             sv["judge"]._end("fault", "the service was not decided within 3 s of the strike", "undecided")

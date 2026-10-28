@@ -40,7 +40,7 @@ must toss within SERVE_CLOCK_S of the serve opening (undue delay: a failed servi
 match) - not in the Laws (chapter 3 regulates delay with warnings and penalty points). Lets are not limited by the
 Laws either, and a let does not change the server (2.13.3), so a server who can make the ball clip the net at will
 (at the low level a program replays the same joint trajectory from the same reset state, and the physics is
-deterministic) could replay its service indefinitely and, when ahead, run the game into the 40-point guard (D8); a
+deterministic) could replay its service indefinitely and, when ahead, run the game into the points guard (D8); a
 deliberately repeated let is the kind of conduct chapter 3 sanctions (continuity of play 3.4.4.1; behaviour that
 unfairly affects an opponent 3.5.2.1, a warning and then penalty points 3.5.2.2-3.5.2.3), here a fixed rule: the
 LET_LIMIT-th service let in a row is the receiver's point (serve_fault:repeated_let).
