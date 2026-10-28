@@ -319,6 +319,10 @@ levels = [1, 2, 3, 4]
 slowdowns = { program = [10] }
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "61bcac398dab63b676859b6ebbc156be152ec589df3c1396de1ca394cf77b561"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
+
 [reference]                           # tools/check stage 5 (screen/hooks.py): the peer reference (the opponent's own
 match = "screen.reference:match"     # player on your side: the mirror evidence, 2026-10-16) against each level
 seeds = 20

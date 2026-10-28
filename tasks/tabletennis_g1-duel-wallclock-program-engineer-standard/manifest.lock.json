@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:0647756bc7f2e7be7140c22017ca8590d14261628f8dcd3e8ef7e67a2796ec4f",
+   "digest": "sha256:64aeeede5f492653fa703e7e23655f230e42876f3f4e76eb3635c52cd54fb85a",
    "ref": "tabletennis_g1-judge@g1tt-7+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e1025a48139e667cac1f0a0fbefe9a31f4e46f3af9127b021244d84ffce6f067",
+   "digest": "sha256:4f95060511753b1eebde14b5ad6e3b31150a6819187ddada1a63febf7f1009bd",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-7+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:87adf4dd736c7e78d47ed5b6314ec7b9a1a8e79f4c46b850dff98c70565c0e0a",
+   "digest": "sha256:0db167fd72e2212233f6ab86a1bd43053db97fce3bd40ca626470074d94a401e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:4b624e766270a6eee2b1a873c0aac37eac630ce32e512025d2ccd1860c460b13",
+   "digest": "sha256:7504b9611f257b8c32c0654fc5aaf7d0e147a8f8726f8f0a94ed00dec9cf3ca9",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c019e62e393f5aadbfbeef4a3adc70cdb4f765899b0b0817ab8accf94190f400",
+   "digest": "sha256:cfbc204daa69b9411af4a69c69ec8b257f57e55a7bc831c932469fc0cd6d8fd6",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-7+core-0.4"
   }
@@ -67,7 +67,18 @@
   "digest": "sha256:8beb86216b866bf28040f769f3934528e8e3e3f93c10e8dda5d96ff52a31a59d",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:47f0a8307daa8431994b3f82edb3c97e327bb95dcd87ee305148c5aad7da5ab8",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:61bcac398dab63b676859b6ebbc156be152ec589df3c1396de1ca394cf77b561",
+   "ref": "private://tabletennis_g1/hidden-seeds"
+  }
+ },
  "provenance": {
   "core": "0.4.9",
   "gaps": [
@@ -94,10 +105,6 @@
    {
     "path": "seat_resources.memory",
     "why": "split per container today (player + practice), not one pool per seat"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -112,7 +119,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:bdc91aeaaafd6645049f38f2f07ae72ca196c6d7f3f9247f41dd9415ff5b2962",
+   "source": "sha256:48d424d9fb328234f56d1bcdfa2e66098e4da8d2bd2e78865ac0b9a452da4d22",
    "stale": null
   },
   "resolver": "framework.task.lock",
