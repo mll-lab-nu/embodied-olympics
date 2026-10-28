@@ -498,6 +498,62 @@ class OpenControl(unittest.TestCase):
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
+class FairnessLevels(unittest.TestCase):
+    """Stage 4 plays a format at the level its [[tasks]] play when none plays at action_levels[0] (check.fairness_levels;
+    core.testkit itself is unchanged, the selection is made on the host)."""
+    TWO = {"modes": {"action_levels": ["high", "low"]},
+           "formats": {"solo": {"seats": ["A"]}, "duel": {"seats": ["A", "B"]}, "hurdles": {"seats": ["A", "B"]},
+                       "practice": {"seats": ["A", "B"]}, "untasked": {"seats": ["A", "B"]}}}
+
+    def decl(self, *tasks):
+        return {**self.TWO, "tasks": [dict(t) for t in tasks]}
+
+    def test_levels(self):
+        d = self.decl({"format": "duel", "action_level": "high"}, {"format": "duel", "action_level": "low"},
+                      {"format": "hurdles", "action_level": "low"}, {"format": "practice"},
+                      {"format": "solo", "action_level": "low"})
+        self.assertEqual(check.fairness_levels(d), {"duel": "high", "hurdles": "low", "practice": "high",
+                                                    "untasked": "high"})
+        self.assertEqual(check.fairness_levels({"formats": {"duel": {"seats": ["A", "B"]}}}), {"duel": "high"})
+        three = {"modes": {"action_levels": ["high", "mid", "low"]}, "formats": {"d": {"seats": ["A", "B"]}},
+                 "tasks": [{"format": "d", "action_level": "low"}, {"format": "d", "action_level": "mid"}]}
+        self.assertEqual(check.fairness_levels(three), {"d": "mid"})                  # action_levels order
+
+    def test_unmoved_sport_runs_testkit_as_before(self):
+        d = self.decl({"format": "duel", "action_level": "high"}, {"format": "hurdles", "action_level": "high"})
+        with mock.patch.object(check.sportlib, "decl", return_value=d), \
+                mock.patch.object(check, "stage_testkit") as tk, mock.patch.object(check, "in_image") as img:
+            check.stage_fairness("x", check.Report(), quick=True)
+        tk.assert_called_once_with("x", mock.ANY, "fairness", "4 fairness", ["--matches", "20"])
+        img.assert_not_called()
+
+    def test_moved_format_plays_at_its_task_level(self):
+        """The in-image script (FAIRNESS_AT_LEVEL), run in this process on the turn fixture's team format with its
+        declaration given two levels and a task at the low level only: local.play sees the low level; the row says so."""
+        from core import local, testkit  # noqa: PLC0415
+        plugin = str(check.sportlib.REPO / "core" / "tests" / "fixture_turn" / "plugin.py")
+        orig_load = testkit.spec_mod.load
+        seen = []
+
+        def play(sport, cfg, players, **kw):
+            seen.append(cfg.action_level)
+            return {"winner": cfg.side_of(cfg.first)}
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(testkit.spec_mod, "load",
+                                  lambda p: dict(orig_load(p), modes={"action_levels": ["high", "low"]})), \
+                mock.patch.object(local, "play", play), mock.patch.object(local, "make_players", lambda *a, **k: {}), \
+                mock.patch.object(sys, "argv", ["run.py", str(check.sportlib.REPO), plugin, f"{tmp}/res.json",
+                                                '{"team": "low"}', "1"]):
+            exec(compile(check.FAIRNESS_AT_LEVEL, "run.py", "exec"), {"__name__": "__main__"})
+            out = __import__("json").loads(Path(f"{tmp}/res.json").read_text())
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {"low"})
+        self.assertEqual([r["name"] for r in out], ["fairness:team"])
+        self.assertIn("(level low: the level its tasks play)", out[0]["detail"])
+        self.assertIs(testkit.spec_mod.load.__name__, orig_load.__name__)            # restored
+
+
 # tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
 from test_frozen import Frozen  # noqa: E402,F401
 
