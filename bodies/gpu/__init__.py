@@ -6,7 +6,8 @@ track that every sport may adopt. Three parts:
     tiers (the tiers restrict resources, not methods): without a GPU, torch runs on the CPU and Warp's CPU device works
     but slowly.
   * the official twin (twin.py): a sport's match robot batched on the GPU with MuJoCo Warp, driven through the
-    match's own execution chain (chain.py, read out of the robot library's controllers); rl.py wraps it for rsl_rl,
+    match's own execution chain (chain.py, read out of the robot library's controllers; model.py makes a sport's twin
+    model one self-contained file); rl.py wraps it for rsl_rl,
     mjlab_compat.py gives mjlab the same chain as an actuator.
   * the parity test (parity.py): every adopting sport shows its twin agrees with its CPU match world, open loop and
     closed loop, within stated tolerances.
