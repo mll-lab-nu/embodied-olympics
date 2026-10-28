@@ -50,6 +50,8 @@ import strokes as SK
 import world as W
 
 SERVE_DELAY = 50                    # control steps after the serve opens
+SERVE_SLACK = 100                   # control steps: a serve takes effect this much after D + L (its planning: 5-13 s of
+                                    # CPU on a cluster node, 10-28; the server has 300 steps to toss, court.SERVE_WINDOW_STEPS)
 RECOVER = 35                        # control steps after its hit before it walks back
 SCREEN = 8                          # candidates screened (strokes.screen) for the ones worth lowering
 PAIRS, EVERY, PLANS = 3, 8, 1       # contact x stance pairs kept, contacts every EVERY steps, strokes lowered and
@@ -556,7 +558,8 @@ class Opponent:
     def _job(self, g, kind, **kw):
         k = g.k
         cam_k = self.view["k"] if self.view is not None else None
-        job = {"id": self._id(), "kind": kind, "k": k, "k_eff": k + self.lead, "style": self.style,
+        job = {"id": self._id(), "kind": kind, "k": k, "k_eff": k + self.lead + (SERVE_SLACK if kind == "serve" else 0),
+               "style": self.style,
                "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.side, self.n_jobs],
                "snap": g.worlds[self.side].snapshot(), "fut": None, "result": None,
                "info_steps": {"state": k, **({"camera": cam_k} if kind == "return" and cam_k is not None else {})},
@@ -600,8 +603,11 @@ class Opponent:
             self.jobs.remove(j)
             if r["kind"] == "return" and not r.get("stroke") and not r.get("cmd"):
                 continue                                # nothing to do: the last plan stays in force
+            # decided_step = the effect step less the core's lead (the seat's D + L): at the joint layer (L 0) the
+            # opponent still acts 22 steps after its information (a handicap: older information, the seat's action
+            # delay), and the core does not count its commands as late plans (plan_miss)
             cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
-                   "decided_step": int(j["k"]), "info_steps": dict(j["info_steps"])}
+                   "decided_step": int(j["k_eff"]) - int(self.timing.lead()), "info_steps": dict(j["info_steps"])}
             for key in ("stroke", "toss", "cmd"):
                 if r.get(key):
                     cmd[key] = r[key]

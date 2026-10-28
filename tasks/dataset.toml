@@ -351,29 +351,29 @@ digest = "sha256:2cb3e693b27425b7ad3b08ab5be5121b1eff1190c0657f533913d66e1543cce
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-duel-program-lowlevel-standard"
-digest = "sha256:349e8f620b4930a03dbce3bf93719c20ac7011ba20cfeb7697b3c283af52be3c"
+digest = "sha256:d5e3bca74203c40821e1b9740081b3ab4629007c64e58e3eb25a735d5b6a7584"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-duel-program-standard"
-digest = "sha256:a5ba5b265b1b0c3bd546700e91555b20fc31b3e82cb18306788280e0b0b7eb5e"
+digest = "sha256:cc91b4a0b5b0eb700e92b72a3eb40a6c1900a26d6a908815838337e73b0a8679"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-lowlevel-persistent-standard"
-digest = "sha256:2c75e415ac48226491b9b0324034f7a147c263ba14c8d36dba11b79423db9110"
+digest = "sha256:f241457bd5f26a0d5747a9d7c33850db0a6aef0395a39e500dd5a4a4d7f956e3"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-lowlevel-standard"
-digest = "sha256:7e4eaa037a348e0b889588018c9ec32398dfa8cb94779b6b15fed972169d3c5c"
+digest = "sha256:412437dd33c8cd39db27ad93ce154864f52cf2f3dc7a6f9f67878105b1a5ccdb"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-persistent-standard"
-digest = "sha256:ee7bf91abdb98f23ac6f284339454afc163a6ab4f34e38d3850743e39f301564"
+digest = "sha256:f753dbc3657f64700f3ca997ef9916c1b1f06267dce9ecfe215779bf9b59964a"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-standard"
-digest = "sha256:62b755e281c19495802095faac36ac05733423e17fc2a8ceabf31de3ca0cb0ea"
+digest = "sha256:cbaf9d6c05c29914f43a2802ff098ea89842fa3f8af463e41fd9738582b31c2b"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-lowlevel-gpu-standard"
-digest = "sha256:4cf79e6ab1332207578f50907867fc0456e56b8a70f875665328ad7af15cb36d"
+digest = "sha256:3da04f6eb1042aef8f657d55b0854c9c5d99bf11dabee441272de70c432d94f2"
 

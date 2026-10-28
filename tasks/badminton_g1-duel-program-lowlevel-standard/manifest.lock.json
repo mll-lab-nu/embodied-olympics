@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:99f29fbbfe0ea1b1e1984cd1cb8249d5175f9e49d9e8567e4829f646a18f0f20",
+   "digest": "sha256:090470d8d2ef13e21f40a63ff8da5ad14ba0210e2a6c3de50102ed2c54bfc198",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3+core-0.4"
   }
@@ -119,7 +119,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:33ff6d285855157f973b7dcc5b4d235803fab92d4aea2b6514ae1a4e2e7ec78d",
+   "source": "sha256:bcf15c5164a090b3ecc9f7011c9338e1df2591c850359c501f62e1935b445b38",
    "stale": null
   },
   "resolver": "framework.task.lock",
