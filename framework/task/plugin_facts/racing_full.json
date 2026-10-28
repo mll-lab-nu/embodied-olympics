@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:79a54c40cf939f78b7d30f5f1f745458eb29e507b31b0bcc3e038996a8365662",
+ "source": "sha256:0e99741e6bbd95f76c45a57f646dd366b88213d07d92b0d58dbd8ec7267ab07a",
  "sport": "racing_full",
  "tasks": {
   "racing_full-passing-wallclock-program-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-3+core-0.2",
+   "revision": "racing-full-3.1+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -66,7 +66,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "racing-full-3+core-0.2",
+   "revision": "racing-full-3.1+core-0.2",
    "seats": {
     "A": {
      "actions": [

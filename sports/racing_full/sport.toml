@@ -9,7 +9,7 @@ name = "racing_full"
 title = "Full-size autonomous racing"
 summary = "drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives its own racing line at a fixed share of the reference pace (level 1-4; its line and speeds are not published, you find it with your cameras) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track before it has driven two laps, without an at-fault contact"
 protocol = "realtime"
-revision = "racing-full-3+core-0.2"   # racing-full-3 (Kangrui Wang, 10-27): finite unit time limits ([termination]), [safe_action], camera latency 1 step, the defender's true-state information declared ([[asymmetry]] RFP1), level 4 at 0.97 of the reference pace instead of 0.98 (no privileged truth-perception program won 0.98 in a parameter search; narrow_truth wins some seeds at 0.97); new hidden seeds. racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
+revision = "racing-full-3.1+core-0.2" # racing-full-3.1 (2026-10-28): the tasks' agent time limits at least 1.15 x the worst-case session (agent_timeout_s 8600 / 11600; were 7200, below the time trial's 7400 s and the passing's 10000 s worst case: tools/wallcap.py); play unchanged. racing-full-3 (Kangrui Wang, 10-27): finite unit time limits ([termination]), [safe_action], camera latency 1 step, the defender's true-state information declared ([[asymmetry]] RFP1), level 4 at 0.97 of the reference pace instead of 0.98 (no privileged truth-perception program won 0.98 in a parameter search; narrow_truth wins some seeds at 0.97); new hidden seeds. racing-full-2 (core 0.4.7, Chi 10-24): the defender's commands in effect D = 3 steps after the state they answer (core/parity.py; before: 1 step); plugin.REVISION; bump on any change that alters play
 physics = "mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -208,11 +208,13 @@ track = "engineer"                # one action layer: throttle, brake, steering,
 id = "racing_full-time_trial-wallclock-program-standard"
 format = "time_trial"
 action_level = "low"
+agent_timeout_s = 8600                 # >= 1.15 x termination.wall_bound_s (racing-full-3.1; tools/wallcap.py)
 [[tasks]]
 track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 id = "racing_full-passing-wallclock-program-standard"
 format = "passing"
 action_level = "low"
+agent_timeout_s = 11600                # >= 1.15 x termination.wall_bound_s (racing-full-3.1; tools/wallcap.py)
 
 [check]
 stage_timeout_s = 21600
