@@ -40,7 +40,7 @@ name = "twin_model"
 kind = "model"
 file = "/opt/robot/g1_badminton_robot_only.xml"
 source = "seat/g1_badminton_robot_only.xml"
-sha256 = "08057b1165fc2235634722ef4c0632cacd9631d76ed84eac5f9b9228626a462e"
+sha256 = "de9044ac7d74c10c719af57ef3b58b6118c4ea56a26a8e9608a04052572ba312"
 api = ["MJCF of your robot exactly as the match models it (world.scene_xml(): the G1 with the racket on the floor, the sport's self-collision pairs, 1 ms implicit-fast; names prefixed r0_), written by seat/make_twin.py"]
 license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie; bodies/unitree_g1/LICENSE)"
 
