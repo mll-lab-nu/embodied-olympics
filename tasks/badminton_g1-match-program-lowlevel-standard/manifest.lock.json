@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:735a4b05572f0c10bab70176942795fa36c5955d9bc0c905b7bd17299d779e10",
+   "digest": "sha256:0e1139ccb55dc6334269084b07b0bdb1034bce71654d572e22197fe8cb078dac",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:751f9dd438d19ece9e4a52500162d028b6b3a1c97134a68bc861ba3221ffd8f8",
+   "digest": "sha256:c2d1e27078ab25188bf62a07af75db12dee71cb9f50d82267264a15696adc68f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:ddfe4db4cdf22e42496153fa80ea2249289248edd67b29271702bde97c3f1b11",
+   "digest": "sha256:5d9a2df0e1ae4ac4619f3ee9ae266375efc0ba4eb56ff33e98dfce3b03e17612",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3+core-0.4"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:78cd1a7122211d92b5deb2f7c382ca931c332e83e6f9d676bf86d7003aeda7d0",
+   "digest": "sha256:d1334fa2c005fd7ef7028b96a8e654c12079730b29fac0b7b96c2ea656353b26",
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f500a58e900a3722a3062a55e311ede4111568a1eba950bffd712024e37d3c5a",
+   "source": "sha256:e441a45f77d8b744d0b1d38ac09cf1f8055085508972db63a46613e11d860ba0",
    "stale": null
   },
   "resolver": "framework.task.lock",

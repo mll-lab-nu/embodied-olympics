@@ -289,7 +289,7 @@ def rehearse(w, stroke, sh, court) -> dict:
             "land": [round(float(L[0]), 2), round(float(L[1]), 2)], "speed": round(hit["speed"], 2)}
 
 
-def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
+def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None, deadline=None):
     """The return's act for a robot (World w at the effect step) and a shuttle state sh = (p, v) at that step in its
     frame: (lowered stroke or None, info). Each candidate is lowered (act.lower) and rehearsed with the shuttle as
     estimated; the first that lands in is taken, else the closest preview."""
@@ -303,6 +303,9 @@ def plan_return(w, body, brain, sh, other_xy, rng_seed, window=None):
     tried, best, n = [], None, 0
     for cand in cands:
         if n >= brain.lv.get("plans", PLANS):
+            break
+        if deadline is not None and time.time() > deadline:     # real time: out of budget, the best so far
+            info = dict(info, out_of_time=True)
             break
         why = SK.screen(w, body, cand)
         if why:
@@ -344,7 +347,7 @@ def repertoire():
     return _REP["r"]
 
 
-def plan_serve(w, body, brain, right, rng_seed):
+def plan_serve(w, body, brain, right, rng_seed, deadline=None):
     """The serve from the server's spot (World w at the decision's effect step): (lowered stroke, the toss (pos, its
     step offset from the effect step), info) or (None, None, info). From the repertoire (its legal serves for this
     court and scale, high or short by the style's share, in a seeded order), else searched (strokes.serve_options)."""
@@ -367,6 +370,8 @@ def plan_serve(w, body, brain, right, rng_seed):
             order = np.argsort(key)[::-1]
         tried, best = [], None
         for i in order[:12]:
+            if deadline is not None and time.time() > deadline and best is not None:
+                break                                   # real time: out of budget, the closest so far
             r = pick[int(i)]
             a = {"t": r["act"]["t"], "pos": (np.r_[base, 0.0] + np.array(r["act"]["pos"])).tolist(),
                  "normal": r["act"]["normal"], "vel": r["act"]["vel"], "base": base.tolist()}
@@ -416,6 +421,9 @@ def _ctx():
     return _CTX["w"], _CTX["body"]
 
 
+DEADLINE_SHARE = 0.8                # real time: a plan stops searching at this share of its wall budget (decided to
+                                    # effect step) and keeps the best it has: never late (10-28: 4 of 49 commands came
+                                    # late on a cluster node, p90 4.4 s and max 6.0 s against 4.4 s)
 PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (it shares their cores)
 
 
@@ -446,7 +454,7 @@ def run_job(job) -> dict:
     brain = Brain(job["style"], C.Court(job["scale"], job["net"]))
     out = {"kind": job["kind"]}
     if job["kind"] == "serve":
-        got, toss, info = plan_serve(w, body, brain, job["right"], job["seed"])
+        got, toss, info = plan_serve(w, body, brain, job["right"], job["seed"], deadline=job.get("deadline"))
         out.update(stroke=got and got.get("stroke"), toss=toss, info=info)
     else:
         if job.get("truth") is not None:                # a truth-reading side (diagnostics only, never official)
@@ -461,9 +469,10 @@ def run_job(job) -> dict:
             if job.get("near") is not None:             # a later look: contacts near the last plan's first
                 c = int(job["near"]) - int(job["k_eff"])
                 win = (max(SK.FIRST_STEP, c - 15), c + 15)
-            got, info = plan_return(w, body, brain, sh, job.get("other"), job["seed"], window=win)
-            if (got is None or not info.get("landed")) and win is not None:
-                got2, info2 = plan_return(w, body, brain, sh, job.get("other"), job["seed"])
+            dl = job.get("deadline")
+            got, info = plan_return(w, body, brain, sh, job.get("other"), job["seed"], window=win, deadline=dl)
+            if (got is None or not info.get("landed")) and win is not None and not (dl and time.time() > dl):
+                got2, info2 = plan_return(w, body, brain, sh, job.get("other"), job["seed"], deadline=dl)
                 if got2 is not None and (got is None or info2.get("landed")):
                     got, info = got2, info2
             if job.get("relook") and not info.get("landed"):
@@ -512,6 +521,7 @@ class Opponent:
         self.pool = None
         self.log: list[dict] = []
         self.warm = os.environ.get("BMG1_WARM_POOL", "1") == "1"   # start the planners before the match (below)
+        self.wall_step = None                           # real time: wall seconds a control step (DT x slowdown)
 
     def warm_up(self):
         """Start the planning processes and load their worlds now (before t0): spawning them at the first point cost
@@ -601,6 +611,8 @@ class Opponent:
                "snap": g.worlds[self.side].snapshot(), "fut": None, "result": None,
                "info_steps": {"state": k, **({"camera": cam_k} if kind == "return" and cam_k is not None else {})},
                **kw}
+        if self.wall_step:                              # real time: the plan must be back before its effect step
+            job["deadline"] = time.time() + DEADLINE_SHARE * (job["k_eff"] - k) * self.wall_step
         self.jobs.append(job)
 
     # planning (off the world thread)
