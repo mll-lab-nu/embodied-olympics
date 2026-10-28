@@ -101,6 +101,8 @@ class BadmintonG1(MatchBase):
             seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.4.7): D + L, the camera latency
             self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
                                          timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
+            if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0
+                self.opp.warm_up()
         elif not self.duel:
             self.machine = Machine(int(cfg.seed), self.court)
             self.machine.setup(self.g)

@@ -416,6 +416,25 @@ def _ctx():
     return _CTX["w"], _CTX["body"]
 
 
+PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (it shares their cores)
+
+
+def _worker_init():
+    try:
+        os.nice(PLANNER_NICE)
+    except OSError:
+        pass
+
+
+def _warm() -> bool:
+    """A planning process's first work, done before the match: its robot world and the stroke tables' imports. It
+    holds its process a moment, so that the second warm-up starts the second process (a ProcessPoolExecutor spawns
+    one on demand: otherwise mid-match, when two plans first overlap)."""
+    _ctx()
+    time.sleep(1.0)
+    return True
+
+
 def run_job(job) -> dict:
     """A decision planned from its snapshot (any process): the robot's world restored, stepped to the effect step with
     the commands in force, then the serve or the return planned there."""
@@ -492,6 +511,24 @@ class Opponent:
         self.view = None                                # the newest delivered camera snapshot
         self.pool = None
         self.log: list[dict] = []
+        self.warm = os.environ.get("BMG1_WARM_POOL", "1") == "1"   # start the planners before the match (below)
+
+    def warm_up(self):
+        """Start the planning processes and load their worlds now (before t0): spawning them at the first point cost
+        a real-time match 1.5-5 s of world time on a loaded cluster node, at the first plan and again when two plans
+        first overlapped (10-28: two voided matches). Nothing waits for them."""
+        if self.warm and self.pool is None and os.environ.get("RO_INLINE_PLATFORM") != "1":
+            self._pool()
+            for _ in range(2):
+                self.pool.submit(_warm)
+
+    def _pool(self):
+        if self.pool is None:
+            import concurrent.futures as cf
+            import multiprocessing as mp
+            self.pool = cf.ProcessPoolExecutor(max_workers=2, mp_context=mp.get_context("spawn"),
+                                               initializer=_worker_init)
+        return self.pool
 
     # decisions (the world thread: cheap)
     def tick(self, g) -> None:
@@ -572,11 +609,7 @@ class Opponent:
             return
         if os.environ.get("RO_INLINE_PLATFORM") == "1" or self.pool is False:
             return
-        if self.pool is None:
-            import concurrent.futures as cf
-            import multiprocessing as mp
-            self.pool = cf.ProcessPoolExecutor(max_workers=2, mp_context=mp.get_context("spawn"))
-        job["fut"] = self.pool.submit(run_job, _payload(job))
+        job["fut"] = self._pool().submit(run_job, _payload(job))
 
     def due(self, k: int, wait: bool) -> list:
         """Its decisions whose plans are ready, as platform commands with their decision step (the core applies each
