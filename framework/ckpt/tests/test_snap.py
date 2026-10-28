@@ -413,6 +413,29 @@ class DockerListing(unittest.TestCase):
         self.assertIn(str(app / "output" / "player.py"), listed)
         self.assertFalse([p for p in listed if marker in p], listed)   # the harness's own state stays pruned
 
+    def test_a_failed_listing_is_an_error_not_an_empty_seat(self):
+        """scan() (the /proc part and the find in one script, here run by this machine's sh instead of docker exec):
+        when the processes answer and find fails with nothing listed, it raises (poll() logs "scan failed" and takes
+        no snapshot) instead of returning a seat without files; a working find lists as before."""
+        from framework.ckpt.docker_reader import DockerReader  # noqa: PLC0415
+        if subprocess.run(["sh", "-c", "find / -maxdepth 0 -printf ''"], capture_output=True).returncode != 0:
+            self.skipTest("this machine's find has no -printf (GNU find)")
+
+        def local_exec(script, args=(), stdin=None, timeout=None, user="0"):
+            r = subprocess.run(["sh", "-c", script, "sh"] + list(args), capture_output=True, timeout=120)
+            return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
+
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "player.py").write_text("print('run')\n")
+            reader = DockerReader("unused", snap.Rules([d], markers=["codex"], home=None))
+            reader._exec = local_exec
+            listing, procs = reader.scan()
+            self.assertIn(str(Path(d) / "player.py"), listing)
+            self.assertTrue(procs)
+            reader.find = f"find {d} -path /x /y -prune 2>/dev/null"      # the globbed expression of the old bug
+            with self.assertRaisesRegex(RuntimeError, "file listing failed"):
+                reader.scan()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -86,14 +86,17 @@ class DockerReader:
         return r.returncode == 0 and r.stdout.decode().strip() == "true"
 
     def scan(self):
-        rc, out, err = self._exec(SCAN + self.find)
+        rc, out, err = self._exec(SCAN + self.find + "\nprintf 'X\\t%s\\n' \"$?\"")
         if rc != 0 and not out:
             if not self.alive():
                 return None
             raise RuntimeError(f"scan: rc {rc}: {err[-200:]}")
-        me, procs, listing, atimes = None, [], {}, {}
+        me, procs, listing, atimes, find_rc = None, [], {}, {}, None
         for line in out.splitlines():
             f = line.split("\t")
+            if f[0] == "X" and len(f) == 2:
+                find_rc = int(f[1]) if f[1].isdigit() else -1
+                continue
             if f[0] == "M" and len(f) == 2:
                 me = f[1]
             elif f[0] == "P" and len(f) >= 5:
@@ -117,6 +120,11 @@ class DockerReader:
                     atimes[f[1]] = f[5]
             elif f[0] == "L" and len(f) == 3:
                 listing[f[1]] = (0, "", 0o777, f[2])
+        if not listing and procs and find_rc != 0:
+            # the processes answered but the listing did not: a failed find (its stderr is not kept), never an
+            # empty seat; raised so that poll() logs it and takes no snapshot of a seat without files
+            raise RuntimeError(f"scan: the file listing failed (find exit {find_rc}, no file listed, "
+                               f"{len(procs)} processes)")
         self.uids = {p["pid"]: p.get("uid") for p in procs}
         self.atimes = atimes
         return listing, procs
