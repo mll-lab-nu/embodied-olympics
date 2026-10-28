@@ -242,8 +242,9 @@ class BallSkill(Skill):
 
 
 class Kick(BallSkill):
-    """kick / pass: aim (world angle, rad), the target ball speed (m/s; passes 0.5-3.5, strong 6.0), the foot
-    preference (0 right, 1 left, 2 either). Hands back KICK_AFTER steps after the strike or at task_max."""
+    """kick / pass: aim (world angle, rad), the target ball speed (m/s; the launch speed off the foot, soccer.KICK_SPEED:
+    passes 0.5-3.5, strong 6.0), the foot preference (0 right, 1 left, 2 either). Hands back KICK_AFTER steps after the
+    strike or at task_max."""
     name = "kick"
 
     def __init__(self, path, joint_names, lo, hi, loco):

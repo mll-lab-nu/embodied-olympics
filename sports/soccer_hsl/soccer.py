@@ -283,6 +283,10 @@ STEP_DOC = SWING_DOC = INTERIM_DOC
 # (soccer-rc-9: 6.0 m/s, the learned full-body kick's strong shot; 5.5 up to soccer-rc-8; B-Human rlKickStrong 5.4 m/s). The command's `speed` (m/s; above 3.5: the strong kick); else from `power`:
 # 0.5 + 3 power m/s, power 1 = the strong kick. KICK_AIM_SD: the execution scatter of the kick's direction (rad, sd;
 # real T1 kicks: direction cosine 0.94-0.99, UT Austin Villa ICRA 2026; off by 10 deg misses, Tsinghua 2026): 7 deg.
+# The speed is the launch speed (Chi 10-27, review doc rlskill 4.4): the ball's horizontal speed along the aim as it
+# leaves the foot, measured as the largest component along the aim over the 0.4 s from the strike's first foot-ball
+# contact, every 5 ms physics step (off the foot the ball only slows: it skids, then rolls at 3/5 of the speed, a
+# thin-shell ball, so 0.4 s later it rolls at about 0.6-0.7 of the launch speed).
 KICK_SPEED = dict(min=0.5, max=3.5, strong=6.0)
 KICK_AIM_SD = math.radians(float(os.environ.get("SOCCER_KICK_AIM_SD_DEG", "7.0")))
 

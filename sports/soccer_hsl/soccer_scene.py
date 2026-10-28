@@ -172,6 +172,16 @@ FLOOR_SOLIMP = (0.95, 0.99, 0.001, 0.5, 2.0)
 # standing still and after 7 s walking at 1 m/s; with the training's contact it stood 20 s and walked 20 s without a
 # fall (seed sweep, 2026-10-27). Up to soccer-rc-8 the feet had the floor's near-rigid 4 ms contact (D2 above)
 FOOT_SOLREF, FOOT_SOLIMP = (0.02, 1.0), (0.9, 0.95, 0.001, 0.5, 2.0)
+# The foot-ball contact (soccer-rc-9, RLSKILL 10-27, Chi): its own contact pair with sliding friction 0.50, every other
+# parameter the ball's (BALL_SOLREF, BALL_SOLIMP). Source: Tan, Weizman, Alam, Fuss, "The Coefficient of Friction of
+# Soccer Balls", Proceedings 49(1):92 (ISEA 2020): nine size-5 match balls sliding on leather (a boot upper's
+# material), 0.37-0.63; 0.50 is the middle of that range. Before, the ball's priority-1 friction 1.0 applied to the
+# feet too: a foot pushing the ball flat at its centre height (elliptic cone, impratio 10: near no-slip) pressed it into
+# the turf, and the turf's friction took most of the push (a free 2 kg foot at 6 m/s: ball 3.3-3.5 m/s; without that
+# friction 7.9-8.2 m/s, as restitution 0.62 predicts; review/screening/rlskill_1027_zh.md 4.4). The ball's other
+# contacts (turf, posts, nets, the robots' other links) are unchanged.
+FOOT_BALL_FRICTION = 0.50
+BALL_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2)
 CONE = mujoco.mjtCone.mjCONE_ELLIPTIC                    # global options (all contacts; the ball keeps its own solref)
 IMPRATIO = 10.0
 
@@ -528,7 +538,7 @@ def build_spec():
     ball = wb.add_body(name="ball", pos=[0, 0, BALL_R])
     ball.add_freejoint(name="ball")
     bg = ball.add_geom(name="ball", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[BALL_R, 0, 0], density=BALL_DENSITY,
-                       rgba=list(BALL_RGBA), solimp=[0.9, 0.95, 0.001, 0.5, 2], material="ball")
+                       rgba=list(BALL_RGBA), solimp=list(BALL_SOLIMP), material="ball")
     if BALL_SOLREF is not None:
         bg.priority = 1
         bg.solref = list(BALL_SOLREF)
@@ -541,7 +551,30 @@ def build_spec():
     for r in ROBOTS:
         frame = wb.add_frame()
         frame.attach_body(robot_spec(r).body("trunk"), f"{r}:", "")
+    for r in ROBOTS:
+        add_foot_ball_pairs(spec, f"{r}:")
     return spec
+
+
+def add_foot_ball_pairs(spec, prefix: str = "", ball_body: str = "ball", ball_geom: str = "ball") -> int:
+    """The foot-ball contact (FOOT_BALL_FRICTION): the ball and a robot's two feet (ankle_roll_link) leave the
+    automatic collision (an exclude per foot) and meet through explicit pairs, one per sole collision geom, with the
+    ball's solref / solimp and the foot-ball sliding friction. Returns the number of pairs (2)."""
+    n = 0
+    mu = FOOT_BALL_FRICTION
+    for side in ("left", "right"):
+        fb = spec.body(prefix + f"{side}_ankle_roll_link")
+        spec.add_exclude(bodyname1=ball_body, bodyname2=fb.name)
+        for k, g in enumerate(fb.geoms):
+            if g.contype or g.conaffinity:
+                if not g.name:
+                    g.name = prefix + f"{side}_sole_{k}"
+                spec.add_pair(geomname1=ball_geom, geomname2=g.name, condim=3, friction=[mu, mu, 0.005, 0.0001, 0.0001],
+                              solref=list(BALL_SOLREF), solimp=list(BALL_SOLIMP))
+                n += 1
+    if n != 2:
+        raise RuntimeError(f"expected 2 sole collision geoms, found {n}")
+    return n
 
 
 def build_model() -> mujoco.MjModel:
