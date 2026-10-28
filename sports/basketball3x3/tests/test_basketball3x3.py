@@ -1547,7 +1547,10 @@ def test_exploit_scripted_team_is_a_camera_peer():
                 rows.append((m.k, cmd))
                 m.apply(side, cmd)
             m.step()
-        assert rows and rows[0][0] == m.lead_steps() and {c["entity"] for _, c in rows} >= {"1"}
+        # decisions every EVERY steps on the unit's grid: the first at the step whose commands take effect EVERY after
+        # the placement (k0 = 0 here)
+        first = (coach.EVERY - m.lead_steps()) % coach.EVERY
+        assert rows and rows[0][0] == first + m.lead_steps() and {c["entity"] for _, c in rows} >= {"1"}
         assert {r for _, r, _ in m.w.acts} <= set(W.TEAM_ROBOTS["B"]) and m.scripted.timing["jobs"] >= 4
         rp = SPORT.build(MATCH)  # the replay: the recorded commands at their steps, no planning
         for _ in range(4 * coach.EVERY):
@@ -1557,8 +1560,12 @@ def test_exploit_scripted_team_is_a_camera_peer():
             rp.step()
         assert rp.state_digest() == m.state_digest() and rp.scripted is None
         team = m.scripted  # a decision of an ended unit is dropped; a late one names its late_steps
-        while m.k % coach.EVERY:
-            m.step()
+
+        def to_grid():  # to the next step on which the scripted team decides
+            while (m.k - team.k0) % coach.EVERY != first:
+                m.step()
+
+        to_grid()
         m.platform_commands(m.k, wait=True)
         assert team.jobs
         _ball_out(m.w)
@@ -1583,8 +1590,7 @@ def test_exploit_scripted_team_is_a_camera_peer():
 
         Slow.ready.set_result(None)
         team.brain, team.jobs = Slow(), []
-        while m.k % coach.EVERY:
-            m.step()
+        to_grid()
         k0 = m.k
         m.platform_commands(k0, wait=False)
         while m.k < k0 + m.lead_steps() + 2:

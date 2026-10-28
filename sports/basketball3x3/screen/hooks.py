@@ -20,6 +20,9 @@ simple baselines (whole teams; they keep the reference's check-ball handling and
   reflex      every robot picks a floor ball up or chases the ball whenever it does not hold it; the holder shoots at
               once (as shootnow)
 
+on a coach seat (formats match and duel: the level calibration plays the baselines against the scripted team) every
+variant is CoachOf its per-robot players (camera: builtin_players.CoachReference, reference: CoachTruth)
+
 skill necessity (the low level: the tools only, no skill developed)
   noskill     the reference with the boundary implementation's throw (lowlevel/boundary/throw.py)
 
@@ -231,11 +234,42 @@ def _boundary(seat):
 CAPS = {f"{c.lower()}_{w}": dict(cap=c.lower(), lvl=1 + (w == "s")) for c in SENSITIVITY for w in ("w", "s")}
 
 
+class CoachOf(BP.CoachReference):
+    """A coach seat (formats match, duel) of any variant's per-robot players (the level calibration plays the
+    baselines in the match format): one player per robot as the team format's, under one seat (CoachReference's
+    one act per call); the truth of the seat's view handed to the TruthRef-based ones."""
+
+    def __init__(self, spec, seat, seed, make):
+        super().__init__(spec, seat, seed)
+        self.truth = None
+        self.players = {n: make({**spec, "your_robot": n}, f"{seat}{n}") for n in self.robots}
+        for p in self.players.values():
+            if hasattr(p, "truth_src"):
+                p.truth_src = lambda: self.truth
+
+    def act(self, view):
+        self.truth = view.get("truth_ball")
+        return super().act(view)
+
+    def review(self, reply):
+        for p in self.players.values():
+            if hasattr(p, "review"):
+                p.review(reply)
+        self.pending = {}
+        return "stoppage", "screening variant coach: the same plan"
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
+    if "your_robots" in spec and "your_robot" not in spec:  # a coach seat (formats match, duel)
+        if variant == "camera":
+            return BP.CoachReference(spec, seat, seed)
+        if variant == REFERENCE:
+            return CoachTruth(spec, seat, seed)
+        if variant == "random":
+            return BP.Random(spec, seat, seed)  # (draws one of its robots per call itself)
+        return CoachOf(spec, seat, seed, lambda s, name: make_player(variant, s, name, seed, delay, opts))
     if variant == "camera":
         return BP.Reference(spec, seat, seed)
-    if variant == REFERENCE and "your_robots" in spec and "your_robot" not in spec:  # a coach seat
-        return CoachTruth(spec, seat, seed)
     if variant == REFERENCE:
         return TruthRef(spec, seat, seed)
     if variant in ("rep1", "rep2"):

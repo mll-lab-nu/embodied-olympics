@@ -1,13 +1,20 @@
 """basketball3x3: the scripted team of the `match` format (team B, the platform side "opponent"; private_official in
 sport.toml [package]: only the official world builds it, never the seat or a practice sandbox).
 
-The levels are PLACEHOLDERS (2026-10-22: built from the screening's existing players; to be calibrated against the
-entrant's oracle once the camera latency and the reaction delay D are measured):
+The levels (calibrated 2026-10-27 by agent T against the entrant's oracle, the camera reference coach, through the
+live path; README "The scripted levels"): every point of this game comes from check balls (a team keeps the check
+ball while it scores, see README), so the levels differ in how surely they shoot at a check ball; none of them plays
+by contact (their robots without the ball stand, or play the reference's defence: no chase of a held ball):
 
-  L1  shootnow   the holder shoots at once from where it holds the ball (turning to the ring first), never walks
-                 with it; the others stand where they are (no press, no defence)
-  L2  reflex     as L1, but every robot without the ball chases it whenever it sees it (hands closed: steals)
-  L3  reference  the camera reference team of the team format (builtin_players.Reference on each robot)
+  L1  narrow     the holder throws from where the referee placed it, never turning: the reference's whole-body
+                 throw for its distance whose bearing is nearest the ring's (the table's throws of the standing
+                 state, program 0), its aim corrected only within the range the waist audit saw it go in; the
+                 others stand (no defence, no pick-up)
+  L2  shooter    the holder shoots as the reference does (its check-ball turn programs; never walking with the
+                 ball); the others stand
+  L3  reference  the reference team (builtin_players.Reference on each robot: its shot, pick-up, take and defence)
+                 with surer check-ball shots: only audited aim corrections, its own turn programs as well, its throws
+                 timed as the table's (Level3)
 
 Every level is a camera-only peer of the entrant: each of its robots is played by its own player instance on what a
 team-format seat of that robot gets (its own state, the referee's information and the team's events of the unit; no
@@ -15,7 +22,8 @@ ball or other robot coordinates) and that robot's head camera image (the players
 its commands go through the same action layer (RobotLayer.parse: the same shapes, the same real limits, a fallen
 robot's command refused) and the same world.command as the entrant's.
 
-Planning off the world thread (core 0.4.1, Match.platform_commands): at every EVERY-th world step without a
+Planning off the world thread (core 0.4.1, Match.platform_commands): every EVERY world steps from the unit's
+placement (timed so that a decision's commands take effect a multiple of EVERY steps after it) without a
 decision in flight, the plugin snapshots the three robots' observations and cameras under the world lock and hands
 them to the team's brain (its own process, `python3 coach.py peer`; a thread where processes cannot start). wait=True
 (core/local.py, no wall clock) waits for every decision due; wait=False (real time) returns only the finished ones (a
@@ -47,23 +55,23 @@ import os
 import builtin_players as BP
 from core import parity
 
-LEVELS = {1: "shootnow", 2: "reflex", 3: "reference"}
+LEVELS = {1: "narrow", 2: "shooter", 3: "reference"}
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
 LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.6 s of wall at x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
 
 
 class ShootNow(BP.Reference):
-    """L1 / L2 (opt reflex): the holder shoots at once from where it holds the ball with the reference's whole-body
-    throw (its hand swap, its turn to a facing the throw table covers, its stance's settle), never walking with it to
-    another spot and never clearing; the others stand (L2: pick a ball lying on the floor up, else chase the ball
-    whenever they see it, hands closed: steals). Camera-only: the reference's perception
-    (builtin_players.Reference.perceive). After the screening's ShootNow (screen/hooks.py), which read the ball's
-    true position."""
+    """L1 / L2: the holder shoots from where it holds the ball with the reference's whole-body throw (its hand swap,
+    its stance's settle), never walking with it and never clearing; the others stand where they are (no defence, no
+    pick-up, no chase). L2: the reference's shot (at a check ball its turn programs, check_plan; else at most
+    MAX_TURNS turns); L1 (narrow): only the throws of the standing state as it is (program 0), the one whose bearing is
+    nearest the ring's, its aim corrected only as far as the waist audit saw that throw go in (safe_clip), never a
+    turn: a miss when the ring is not near one of its bearings. Camera-only: the reference's perception."""
 
-    def __init__(self, spec, seat, seed=0, reflex=False):
+    def __init__(self, spec, seat, seed=0, narrow=False):
         super().__init__(spec, seat, seed)
-        self.reflex = bool(reflex)
+        self.narrow = bool(narrow)
 
     def act(self, view):
         now = view["state"]
@@ -78,13 +86,6 @@ class ShootNow(BP.Reference):
         home = self.waist_home(st)  # open control: the waist back to straight
         if home is not None:
             return home
-        bxy = None if self.ball is None or t - self.ball[1] > 2.0 else self.ball[0]
-        if self.reflex:
-            fb = self.pick_target(st, t, None)
-            if fb is not None:
-                return self.pickup(st, t, fb)
-            if bxy is not None:
-                return self.chase(st, bxy)
         return self.ready(st, "ready", "open") or self.stand(st)
 
     def offence(self, st, ref, t):
@@ -92,15 +93,73 @@ class ShootNow(BP.Reference):
             return super().offence(st, ref, t)
         if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
             return None
+        if self.narrow:
+            return self.shoot_narrow(st, ref, t)
         return self.shoot(st, ref, t, walk=False)
+
+    def shoot_narrow(self, st, ref, t):
+        """L1's shot: its program-0 throw whose bearing is nearest the ring's from where it stands (the waist's
+        correction clipped into the audited range, safe_clip), after PLACE_S since the placement and SETTLE_S
+        standing, the check ball live by the release; no throw for this distance: it stands (the shot clock
+        decides)."""
+        se = BP.shot_entry(st, self.spec, nearest=True)
+        if se is None:
+            return self.stand(st)
+        e, dl = se[0], BP.safe_clip(se[0], se[1], self.spec["hoop"]["ring_height_m"])
+        if self.still_t is None or t - self.still_t < BP.SETTLE_S:
+            return self.stand(st)
+        if self.placed_t is not None and t - self.placed_t < BP.PLACE_S:
+            return self.stand(st)
+        if (ref.get("live_in_s") or 0.0) > e["t_rel"] - 0.1:
+            return self.stand(st)
+        return self.throw(st, t, BP.request_of(e, dl))
+
+
+class Level3(BP.Reference):
+    """L3: the reference team's play (builtin_players.Reference: its throw, turn programs, pick-up, take, defence)
+    with changes meant to make its check-ball shots surer: only the aim corrections the waist audit saw go in
+    (safe; no such throw: the reference's), its own turn programs as well (extended: builtin_players.LEVEL_PROGRAMS
+    on), and its throws timed as the table's: it decides for the step its command takes
+    effect (the state's time read LEAD_STEPS later) and counts PLACE_S from the referee's placement (live_in_s), on
+    the placement's decision grid (ScriptedTeam), so its throw starts exactly PLACE_S after the placement, as every
+    table throw was searched and verified (a start one world step off can make a throw slip)."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.safe, self.extended = True, True
+        m = spec.get("match") or {}
+        self.dt = float(m.get("world_step_s", 0.02))
+        self.live_s = float(m.get("check_ball_live_s", 0.5))
+        self.lead_s = LEAD_STEPS * self.dt
+
+    def act(self, view):
+        now = view.get("state") or {}
+        if "t" in now:
+            view = dict(view, state=dict(now, t=round(float(now["t"]) + self.lead_s, 6)))
+        return super().act(view)
+
+    def placement(self, now, t):
+        new = now.get("stoppages") != self.unit
+        super().placement(now, t)
+        live = (now.get("referee") or {}).get("live_in_s")
+        if new and live is not None and float(live) > 0.0:  # the placement's time (its first live_in_s)
+            self.placed_t = t - self.lead_s - (self.live_s - float(live))
+            self.placed_hold = True
+
+    def offence(self, st, ref, t):
+        if getattr(self, "placed_hold", False):  # the holder the referee placed: holding since the placement
+            self.placed_hold = False
+            if self.hold_t0 is not None and self.placed_t is not None and self.hold_t0 - self.placed_t < 0.5:
+                self.hold_t0 = self.placed_t
+        return super().offence(st, ref, t)
 
 
 def robot_player(level, spec, seat, seed):
     """One robot's player of level `level` (spec: that robot's team-format /spec)."""
     kind = LEVELS[int(level)]
     if kind == "reference":
-        return BP.Reference(spec, seat, seed)
-    return ShootNow(spec, seat, seed, reflex=kind == "reflex")
+        return Level3(spec, seat, seed)
+    return ShootNow(spec, seat, seed, narrow=kind == "narrow")
 
 
 # ------------------------------------------------------------------------------------------------ the brain
@@ -275,6 +334,8 @@ class ScriptedTeam:
         self.seat = timing if timing is not None else parity.SeatTiming()
         self.link = parity.PlatformLink(self.seat, "opponent")
         self.view_unit, self.drawn = None, True
+        self.k0 = 0  # the current unit's first step: decisions every EVERY steps from it, timed so that their
+        # commands take effect a multiple of EVERY steps after the placement (LEAD_STEPS + D + L after the decision)
 
     def due(self, match, k, wait):
         """Its commands due at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight.
@@ -289,6 +350,7 @@ class ScriptedTeam:
             if match.unit() != self.view_unit:
                 self.link.reset_views()  # a new unit: the frames start again (a seat's camera too)
                 self.view_unit = match.unit()
+                self.k0 = int(k)  # the unit's first step (the referee's placement): its decision grid
             frame = self.link.sense("camera", int(k), match.platform_frame())
         while self.jobs and self.jobs[0]["k_eff"] <= k:
             job = self.jobs[0]
@@ -321,7 +383,7 @@ class ScriptedTeam:
                     continue
                 out.append((match.platform_side, {**cmd, **({"late_steps": late} if late > 0 else {}),
                                                   "decided_step": job["decided"], "info_steps": dict(job["info"])}))
-        if not self.jobs and k % EVERY == 0 and playing:
+        if not self.jobs and (k - self.k0) % EVERY == (EVERY - LEAD_STEPS - self.seat.lead()) % EVERY and playing:
             if self.brain is None:
                 self.brain = _Worker(self._init(match), PROCESS)
             if not self.brain.ready.done() and not wait:

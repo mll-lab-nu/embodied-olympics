@@ -65,10 +65,10 @@ separately, never scored.
   and the head-camera frame a seat's camera delivers then (2 steps older, `[observation] latency_steps`, through
   `core.parity.PlatformLink`); its decision step is the snapshot + 3 (`coach.LEAD_STEPS`, its planning budget: a
   reaction delay of 60 ms) and its commands take effect the seat's D + L = 0 steps after it (`decided_step`,
-  `info_steps`): handicaps only, nothing declared in `[[asymmetry]]`; `[parity] checked = true`. The levels are
-  **placeholders** of 2026-10-22:
-  L1 `shootnow` (the holder shoots at once, the others stand), L2 `reflex` (L1, the others chase a ball they see), L3
-  the camera reference team; default level 2 when `RO_LEVEL` is empty.
+  `info_steps`): handicaps only, nothing declared in `[[asymmetry]]`; `[parity] checked = true`. Its decisions
+  are timed from the unit's placement (every 5 steps, so that a command takes effect a multiple of 5 steps after the
+  referee placed the robots). The levels (calibrated 2026-10-27, "The scripted levels" below): L1 `narrow`, L2
+  `shooter`, L3 `reference`; default level 2 when `RO_LEVEL` is empty.
 * **The reference on a coach seat**: `builtin_players.Reference` given a coach seat's /spec is a `CoachReference` (a
   Reference per robot on its part of the observation and its tile; one act per call: the holder first, then the robot
   that has waited longest), so every entry naming `builtin_players:Reference` plays every format.
@@ -256,11 +256,41 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   (about 6.3 m) takes about 10 s at the walker's 0.8 m/s with the ball, so most such possessions end in a shot-clock
   violation or a held ball (D11's 10 s count from the shot), and the scorers get the next check ball (study C 5
   expected it: FALCON's speed leaves too little of 12 s on the official floor).
-* **The scripted levels** (coach.py: placeholders, not calibrated) use the reference's throw and pick-up (L1 shoots at
-  once, L2 also picks floor balls up and chases the ball, L3 is the camera reference). Against the truth reference
-  coach (seeds 3-4, L2 3-6): L1 1-1 (12:6, 8:12), L2 4-0 for L2 (0:12, 0:12, 0:12, 0:6: its chasers run into the
-  check-ball shooter during the 1-2 s wind-up: 5-7 pushing fouls, 6-14 falls, 7-20 slips a game), L3 0-2 (12:6,
-  12:6). So L2 is the hardest today, not L3: to be calibrated.
+* **The scripted levels** (coach.py, 2026-10-27, agent T) are development opponents (to find bugs and rule
+  loopholes), not calibrated to targets: the fixed-opponent board is paused (the maintainer, 2026-10-27). Every point
+  of this game comes from check balls: a team keeps the check ball while it scores (after a made basket the other
+  team cannot clear and shoot within the 12 s shot clock: it loses the ball as a held ball or a violation; a miss
+  usually goes out of bounds to the other team), so a game is decided by each team's check-ball success and the first
+  possession. The levels differ in how surely they shoot at a check ball; none plays by contact:
+  * L1 `narrow`: the holder throws from where the referee placed it, never turning (the table's program-0 throw
+    whose bearing is nearest the ring's, its aim corrected only within the audited range); the others stand.
+  * L2 `shooter`: the holder shoots as the reference does (its check-ball turn programs, never walking with the
+    ball); the others stand.
+  * L3 `reference`: the reference team (shot, pick-up, take, defence) with only the aim corrections the waist audit
+    saw go in (`builtin_players.SAFE_DL_B64`, `safe_ranges`; none: the reference's throw), its own turn programs
+    (23 more, 436 cells, `LEVEL_PROGRAMS` from 100; the reference's `check_plan` leaves them out) and its throws timed as the
+    table's (`coach.Level3`: it decides for its commands' effect step and counts from the placement; the scripted
+    team decides on the placement's 5-step grid).
+
+  Measured in the sport's image (the screening path, tools/screen/play.py with the hooks: the oracle's frames are 2
+  steps fresher than in the live service; not the live path), the camera reference coach on seat A, seeds 3-12 x
+  both first possessions (20 games a cell; first-possession split in brackets):
+
+  | opponent | oracle wins (A first / B first) | points a game oracle : level | FG oracle | FG level | pushing fouls called (oracle / level) | falls a game (oracle / level) | slips a game (oracle / level) |
+  |---|---|---|---|---|---|---|---|
+  | L1 narrow | 20 (10 / 10) | 12.0 : 0.9 | 120/139 | 9/65 | 0 / 0 | 0.75 / 0 | 1.6 / 0.1 |
+  | L2 shooter | 11 (5 / 6) | 8.8 : 8.8 | 88/105 | 88/111 | 0 / 0 | 0.6 / 0.4 | 1.15 / 0.95 |
+  | L3 reference+ | 10 (5 / 5) | 9.6 : 8.0 | 96/107 | 80/91 | 0 / 0 | 0.55 / 0.15 | 0.95 / 0.65 |
+
+  L3's changes did not make it stronger than the reference (rounds 1-5: 10, 14, 10, 10, 10 of 20; its check-ball
+  success 0.72-0.75, the reference's 0.71-0.75): the throw table's in-game success is the ceiling for any player
+  using it (in a game the throws are not the table's exact starts: one world step earlier or later flips a throw
+  between slip, miss and basket), and no legal defence lowers it (a defender 0.8-1.1 m in front with the arms raised
+  blocks nothing: the G1's hands reach 1.43 m, the ball passes above 1.5 m). The screening hooks' baselines on a
+  coach seat (`CoachOf`, against L1, 10 games each, alternating first possession): stand, random and drive lose all
+  10 (L1 wins 2:0 to 8:0 at the game clock), shootnow and reflex win all 10 (shootnow plays the check ball exactly as
+  the reference; reflex's chasers: 2.1 pushing fouls called a game, L1's 5.8 falls and 6.0 slips a game). Agent T's
+  T/WORKLOG.md "Level calibration" has the rounds, the audits and the scripts.
 * **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`): rebuilt on the new throw (a request carries its
   release point; cases from the table); `lowlevel/reference_results.json` (`tools/skill_eval.py --record`, low-10,
   2026-10-27): reference and platform API test 49/49 (median errors 0.001 m/s, 0.01°, 0.02°, 0.2 mm: the cases are
@@ -270,7 +300,7 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   about 8.8 m away (from the arc a robot leans back or relies on its exact pose and the ring's known place); a ball
   closer than about 1.2 m on the floor is out of view.
 
-* **The scripted team's levels are placeholders** (coach.py, 2026-10-22), not calibrated against the entrant's oracle;
+* **The scripted team's levels are development opponents** (coach.py, 2026-10-27, above), not calibrated to targets;
   under platform parity they have only handicaps against the entrant (a decision every 5 world steps, a 3-step
   reaction delay, each robot on its own state and camera; in real time no decision before their process has
   started). No hidden-seed cells are registered for

@@ -66,7 +66,7 @@ from skill_api import THROW as THROW_CONTRACT  # noqa: E402
 
 ROBOT_SPEC = json.loads(open(os.path.join(HERE, "seat", "lib", "g1_spec.json")).read())
 OPP = "opponent"  # the platform's scripted team (format match)
-LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels (coach.py: placeholders, 2026-10-22)
+LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels (coach.py: development opponents, 2026-10-27)
 DEFAULT_LEVEL = 2  # MatchConfig.level unset (RO_LEVEL empty): level 2, as soccer_hsl
 PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
