@@ -207,6 +207,11 @@ text = "If your program sends no command for 2 s of world time (100 world steps,
 fields = ["team", "your_robot", "your_robots", "t", "step", "stoppages", "referee", "robot", "robots", "events", "stoppage", "result"]
 renderer = "mujoco"
 frame_budget_ms = 1500                # one head camera of 480 x 360 (team), three (match, duel: head1-head3)
+sim_cpus = 8                          # the sim container (tools/generate.py sim_cpus; default 4): six G1 at 1 kHz and every
+                                      # seat's head cameras (match: the coach's 3 tiles + the scripted team's 3 parity frames;
+                                      # duel: 6). With 4 the owner's Opus test of 2026-10-28 (match vs L1, x10, host load
+                                      # ~10-15) was voided 3 of 3 by platform:late_step_p99 (0.058-0.063 s > 0.05) and
+                                      # world_lag spikes; badminton, table tennis and sim3d declare 6
 latency_steps = 2                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
                                       # c + 2, a later one is a render miss), the same for every seat and format: measured
                                       # 2026-10-26 with the oracle at x10 (tools/live.py offline, one container --cpus 4,

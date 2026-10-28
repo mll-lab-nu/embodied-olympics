@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cfc6cbb1c3fbe69e6ee403f01341dba4e91e20639691b64cb0f1b838630b2849",
+   "digest": "sha256:8268a303e2bababcd6f55b5f773b17b06a5fa5465b0b2cc1a276c8471fb6bf99",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ea43a73073c630530f157df7b94ea83e823d121b04b6675213a6cc569da400e3",
+   "digest": "sha256:53ceb266917152cc648c6ec67fc39aa8a789d93722048eb5ff79647143f6c0dc",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:87bd58824e72bd8683f92610527bade0584d454c976ff674e79b8674755e5324",
+   "digest": "sha256:1974dea9f45e01c4eb1737a77600e24cb4644d0f295f4f1254f1d4cafbd21e61",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-10+core-0.2"
   }
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:2390da40fa0bdc09f43e8219974b85a787acb194ea917b487fcc026702a2acbc",
+   "source": "sha256:1209fe91f4795236eb240ac3a911e204f263b6f8124bdfda6c0618027947f84e",
    "stale": null
   },
   "resolver": "framework.task.lock",
