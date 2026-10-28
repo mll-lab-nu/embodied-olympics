@@ -159,6 +159,15 @@ def test_motor_output_matches_servo():
     del SV
 
 
+def test_self_contained_model_same_physics():
+    """bodies/gpu/model.py: mesh files inlined and visual meshes dropped, the same physics (G1 with the paddle)."""
+    from bodies import load_body
+    from bodies.gpu import model as TM
+    xml = load_body("unitree_g1").robot_only_xml(hand="paddle", fixed_base=False, self_collision=True)
+    out = TM.self_contained(xml)
+    assert "file=" not in out.split("<worldbody")[0] and TM.same_physics(xml, out, steps=300) == []
+
+
 def test_generate_train_kit_declaration():
     sys.path.insert(0, str(ROOT / "tools"))
     import generate as G

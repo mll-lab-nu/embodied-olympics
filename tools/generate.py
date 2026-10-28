@@ -217,7 +217,8 @@ def seat_extras(d, t) -> dict:
 # [seat.<level>] train_kit = { twins = [{ name, model, chain }], read_first = ["..."] } (or train_kit = true). The
 # seat image then gets /opt/train (the kit image's venv, the same in both resource tiers) and the kit's code under
 # /opt/robot/lib/bodies/gpu, and the task's instruction a "Read first: your resources" section.
-KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py", "README.md")
+KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
+            "README.md")
 KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the kit's CPU copy (chain.CpuChain) imports
 
 
