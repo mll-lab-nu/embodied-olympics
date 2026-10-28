@@ -14,7 +14,8 @@
  "notes": [
   "ladder_*: the court ladder of 2026-10-26 (eo/train/harness/sweep.sh), the same world as this revision's default (tests: test_default_venue_is_the_ladder_court), reaction delay 0 (a command in effect at the step of the state it answers); ladder_serve in the training harness's physics, everything else in this world",
   "larger_court_12.8x6.1_n838: the next court of the ladder (Appendix VIII's largest red court), failed in the game only (the server runs 3.3 m forward to the rally policy's fixed ready spot after its serve and falls): the current controller's limit, deviation G0",
-  "release_games_d1: this worktree's default world at the seat's reaction delay D = 1 (eo/tennis_rel/b9/run_b9.sh); reproduction: seed 21 at delay 0 against the ladder's game"
+  "release_games_d1: this worktree's default world at the seat's reaction delay D = 1 (eo/tennis_rel/b9/run_b9.sh); reproduction: seed 21 at delay 0 against the ladder's game",
+  "release_games_d2 (revision 4, D = 2, the gate set): the same driver at B9_DELAY=2 (eo/tennis_rel/b9/run_b9_d2.sh): returns of serve 78/80 hold the gate; the rally is shorter (continuation 0.83, 16 of 80 points with a fall): pre-fine-tune (the players were trained for a 0-1 step delay)"
  ],
  "sets": {
   "ladder_game": {
@@ -158,9 +159,51 @@
     "game_red_g1_d1_s23.json.gz",
     "game_red_g1_d1_s24.json.gz"
    ]
+  },
+  "release_games_d2": {
+   "points": 80,
+   "serves_good": 80,
+   "serves_total": 80,
+   "return_of_serve": {
+    "n": 80,
+    "in_": 78,
+    "rate": 0.975,
+    "wilson95": [
+     0.913,
+     0.993
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 390,
+    "in_": 375,
+    "rate": 0.9615,
+    "wilson95": [
+     0.938,
+     0.977
+    ],
+    "outcomes": {
+     "in": 375,
+     "net": 5,
+     "none": 3,
+     "not_over": 7
+    }
+   },
+   "hits_per_point": 6.84,
+   "lets": 0,
+   "points_with_a_fall": 16,
+   "self_contact_peak_n": 1684.0,
+   "reaction_delay_steps": [
+    2
+   ],
+   "source": [
+    "game_red_g1_d2_s21.json.gz",
+    "game_red_g1_d2_s22.json.gz",
+    "game_red_g1_d2_s23.json.gz",
+    "game_red_g1_d2_s24.json.gz"
+   ]
   }
  },
- "gate_set": "release_games_d1",
+ "gate_set": "release_games_d2",
  "evidence_sha256": {
   "ladder_game_11.0x5.5_n080_s21_d0.json.gz": "c695f2aff6d1891ac69d134da96610802a9d0df12516c87cfbc0cf7f3b310a09",
   "ladder_rally_11.0x5.5_n080_s101.json.gz": "50d2de40515ad119fca6f7f342d85108db9dc93150d1f38f8947c774d3dade51",
@@ -172,6 +215,10 @@
   "game_red_g1_d1_s22.json.gz": "f60fd94920b34b7fa7d9b7aff2d83a637cec4bd8fe43d2b3171c091dc77facbe",
   "game_red_g1_d1_s23.json.gz": "c9f9a0b764d2ddc31ac59279ccaaf001c99888063446bc79c0e2ae16db45c631",
   "game_red_g1_d1_s24.json.gz": "5f0434f64b48838e65b6b0bda2720ba356319b3cc99801d16916d6a06faf5b94",
+  "game_red_g1_d2_s21.json.gz": "a7d10e71607a606d76f63f714c18aa40b8fa24d9a0b3314d0208e01d2ab2b3c3",
+  "game_red_g1_d2_s22.json.gz": "08f72714a16c0d1585e98e5e01e2cafed0c390beea81351d77d7bd34ae89e47b",
+  "game_red_g1_d2_s23.json.gz": "ee72c6cfb4d510885c9adb45897ab86d30a605af61ad6c9f48d5323b20422be1",
+  "game_red_g1_d2_s24.json.gz": "142b5d780333e3c07b2ac641da54d8a7208e701e084623db942efdb5e5d4b874",
   "game_red_g1_d0_s21.json.gz": "e05f9bfbb9707413425abac4d6261b752a8fdf136e95586de8a0da2fd5c43967"
  },
  "reproduction": {

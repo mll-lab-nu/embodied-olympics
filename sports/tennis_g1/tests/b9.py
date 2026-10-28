@@ -15,7 +15,8 @@ upper bound, information only). The runs live outside the repository (the traini
   release    eo/tennis_rel/b9/run_b9.sh (2026-10-27): eo/tennis_rel/b9/g1game_drive_rel.py = g1game_drive.py on THIS
              worktree's default venue and rules (REPO_VENUE=1: no in-memory venue, no DROP_SERVE override) with the
              seat's reaction delay (B9_DELAY=1: a command takes effect one control step after the state it answers);
-             seeds 21-24, 20 points each; plus seed 21 at delay 0 (it reproduces the ladder's game point for point)
+             seeds 21-24, 20 points each; plus seed 21 at delay 0 (it reproduces the ladder's game point for point);
+             revision 4 (D = 2): the same at B9_DELAY=2 (release_games_d2, the gate set since revision 4)
 
 To rerun (CPU, about 30 min a game; the harness needs its own venv with onnxruntime for ATHLETE's m14_11 ONNX metadata):
     REPO_VENUE=1 B9_DELAY=1 MUJOCO_GL=egl python -I -B eo/tennis_rel/b9/g1game_drive_rel.py --points 20 --seed 21 \
@@ -45,6 +46,7 @@ LADDER_RALLY = ("ladder_rally_11.0x5.5_n080_s101.json.gz", "ladder_rally_11.0x5.
 LADDER_SERVE = ("ladder_serve_11.0x5.5_n080_s361.json.gz", "ladder_serve_11.0x5.5_n080_s362.json.gz")
 LARGER_GAME = "ladder_game_12.8x6.1_n838_s21_d0.json.gz"
 RELEASE_GAMES = tuple(f"game_red_g1_d1_s{s}.json.gz" for s in (21, 22, 23, 24))
+RELEASE_GAMES_D2 = tuple(f"game_red_g1_d2_s{s}.json.gz" for s in (21, 22, 23, 24))   # revision 4: D = 2
 REPRO_GAME = "game_red_g1_d0_s21.json.gz"
 
 
@@ -149,11 +151,15 @@ def build() -> dict:
     if rel:
         rec["sets"]["release_games_d1"] = dict(game_numbers([load(f) for f in rel]), source=rel)
         files += rel
+    rel2 = [f for f in RELEASE_GAMES_D2 if (EVIDENCE / f).is_file()]
+    if rel2:
+        rec["sets"]["release_games_d2"] = dict(game_numbers([load(f) for f in rel2]), source=rel2)
+        files += rel2
     if (EVIDENCE / REPRO_GAME).is_file():
         a, b = load(REPRO_GAME)["points"], load(LADDER_GAME)["points"]
         rec["reproduction"] = dict(source=REPRO_GAME, points=len(a), identical_points_to_ladder_game=a == b)
         files.append(REPRO_GAME)
-    rec["gate_set"] = "release_games_d1" if rel else "ladder_game"
+    rec["gate_set"] = "release_games_d2" if rel2 else "release_games_d1" if rel else "ladder_game"
     rec["evidence_sha256"] = {f: sha256_of(f) for f in files}     # of the uncompressed originals
     return rec
 
