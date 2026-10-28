@@ -1,9 +1,158 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:9e666e2dacc749246f70681ccbb699ed2a4a0f8b997f2492fc51720ccb6b125f",
+ "source": "sha256:2390da40fa0bdc09f43e8219974b85a787acb194ea917b487fcc026702a2acbc",
  "sport": "basketball3x3",
  "tasks": {
+  "basketball3x3-duel-program-persistent-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "basketball3x3-low-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head1",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head2",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "check_ball",
+      "court",
+      "duel_format",
+      "format",
+      "frame",
+      "hoop",
+      "match",
+      "match_format",
+      "mode",
+      "observation",
+      "open_control",
+      "play",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "rules",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "skill",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_format",
+      "tiebreaks",
+      "toolkit",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head1",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head2",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "check_ball",
+      "court",
+      "duel_format",
+      "format",
+      "frame",
+      "hoop",
+      "match",
+      "match_format",
+      "mode",
+      "observation",
+      "open_control",
+      "play",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "rules",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "skill",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_format",
+      "tiebreaks",
+      "toolkit",
+      "your_robots"
+     ]
+    }
+   }
+  },
   "basketball3x3-duel-program-standard": {
    "camera_job": false,
    "control_dt": 0.02,
@@ -234,6 +383,246 @@
    }
   },
   "basketball3x3-match-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "basketball3x3-low-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head1",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head2",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "check_ball",
+      "court",
+      "duel_format",
+      "format",
+      "frame",
+      "hoop",
+      "match",
+      "match_format",
+      "mode",
+      "observation",
+      "open_control",
+      "play",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "rules",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "skill",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_format",
+      "tiebreaks",
+      "toolkit",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "basketball3x3-match-program-tier-gpu-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "basketball3x3-low-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head1",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head2",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "check_ball",
+      "court",
+      "duel_format",
+      "format",
+      "frame",
+      "hoop",
+      "match",
+      "match_format",
+      "mode",
+      "observation",
+      "open_control",
+      "play",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "rules",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "skill",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_format",
+      "tiebreaks",
+      "toolkit",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "basketball3x3-match-program-walker-none-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "basketball3x3-low-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head1",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head2",
+       "width": 480
+      },
+      {
+       "focal_px": 324.72859594885625,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "name": "head3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "check_ball",
+      "court",
+      "duel_format",
+      "format",
+      "frame",
+      "hoop",
+      "match",
+      "match_format",
+      "mode",
+      "observation",
+      "open_control",
+      "play",
+      "protocol",
+      "revision",
+      "robot",
+      "robots",
+      "rules",
+      "scoring",
+      "seat",
+      "side",
+      "simulator",
+      "skill",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_format",
+      "tiebreaks",
+      "toolkit",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "basketball3x3-match-program-walker-none-tier-gpu-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
