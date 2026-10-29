@@ -56,6 +56,15 @@
     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
    ]
   },
+  "ghcr.io/mll-lab-nu/eai-train-base:0.1.0": {
+   "created": "2026-10-29T11:15:11.024497829-05:00",
+   "digest": "sha256:103f153c36e538110131ef287617a694e39c192573ad878a1c05b17c2cf11fad",
+   "pinned_at": "2026-10-29T16:30:17Z",
+   "pinned_on": "host-1",
+   "recipe": "tools/images/train-base",
+   "ref": "ghcr.io/mll-lab-nu/eai-train-base",
+   "repo_digests": []
+  },
   "ghcr.io/mll-lab-nu/eai-train-kit:0.1.0": {
    "created": "2026-10-28T09:05:18.273789164-05:00",
    "digest": "sha256:2f90a7c0bb77336d6c758ec210606d30f9ca8ac45faf108448de032616afceb9",
