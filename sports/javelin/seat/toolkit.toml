@@ -205,7 +205,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+sha256 = "efd0c7d7df77df514ef8902cb42ac914932d662cbb7c8ac1f52db2722c8ad2a9"
 version = "g1-4"
 api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators), the walking command's limits; every motor torque of the match goes through it"]
 

@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:162580f9a447fa2aad951754e31e1f5838e7508599f57127ab369f3dbd8c580b",
+   "digest": "sha256:ad61edfd8c685fdced20ca2128497a04b53744f012b9d47deff4fd3bf66d1c3b",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:dcd5c4905955437bdc90aaeab71be788b9f598706568bb7bdc72359fe4c4aa00",
+   "digest": "sha256:cc01b7716a551b5df0f5eb98476dbd991fdf2ac4d2d6a87b8109c9ffce3a749b",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:03da4c2cfc4d08b4a7bc43e00980ef0c75fe5629c3fcddf298503e74a6983232",
+   "digest": "sha256:3e4a5c5719aae6d1b96ac72479ec1d4a7255516929ede48370954f58de6ed62a",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
