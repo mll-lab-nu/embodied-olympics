@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:cc028d8022a87aff53154f003cfbf6f4b16c38f64664c0dfa182c78bc78dff9f",
+   "digest": "sha256:deb88954526c2fff6a22ea80435c909bc2661612f43a8381bd7c5b2f93594020",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:6dec76b488e8248b60b6acaa675eb61de2ef7a597515af53bed50677b0bd2842",
+   "digest": "sha256:f0c7910584efca641dd69949cc84e2a6ba44f3e1313608e03a2df5f2554d1e63",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }

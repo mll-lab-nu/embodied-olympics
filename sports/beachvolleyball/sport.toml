@@ -145,7 +145,7 @@ open_note = "Timing: a command takes effect at the first 10 ms control step afte
 implements = ["hit"]
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
-tools = ["joint_interface", "robot_model", "ik_library", "practice_client", "robot_sim", "sim_navigate", "sim_waiting", "sim_robot", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_config", "unitree_policy_license", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license"]
+tools = ["joint_interface", "robot_model", "ik_library", "practice_client", "robot_sim", "sim_navigate", "sim_waiting", "sim_robot", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_realism", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_config", "unitree_policy_license", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license"]
 forbidden = ["hit"]                   # no task skill at this level (no hit; no kick: the library's kick is not shipped and
                                       # OpenArbiter refuses it)
 evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)

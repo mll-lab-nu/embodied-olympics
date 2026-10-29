@@ -87,7 +87,7 @@ tools = ["joint_interface", "robot_model", "thrower_model", "g1_model", "g1_body
          "g1_agile", "g1_kick", "g1_package", "g1_license", "g1_meshes", "g1_meshes_25k", "g1_policy_license_falcon",
          "g1_policy_license_agile", "g1_policy_agile_g1_velocity_height_npz", "g1_policy_license_unitree_rl_gym",
          "g1_policy_falcon_g1_29dof_npz", "g1_policy_g1_deploy_mujoco_yaml", "g1_policy_motion_npz",
-         "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
+         "robot_library_init", "servo", "selfcollision", "limits", "sources", "realism", "assembly", "hands", "control_init",
          "arbiter", "ik_library"]
 forbidden = ["throw"]                 # the core skill: never given at the low level
 evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
