@@ -63,7 +63,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "2210cb63dcfdec676ddc3296d510a8131d566c010630ddb73d0f6882f515bc08"
+sha256 = "b801acdcca8a12b0329022220e5667d22e2d1ef2b791e8de9a49874fc2ba70a4"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]

@@ -139,7 +139,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+sha256 = "649b06de480eda28a9a8b39b3342e071e908f69fb5fd0f4834d7850361e5c803"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
@@ -170,7 +170,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
+sha256 = "42ddb2bcd2390b11da7f088b6cbd08b1d9ca8e6c4bd23db0d5bb34376aa5b118"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 [[tools]]
@@ -178,7 +178,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "d48fe86a0eadf2d1b41894574aed9a83cff59012597b1784162db331b5a0eb99"
+sha256 = "c3e501600dcc2699a836349017f9fbe2296047cf510d50cfc0ecb2cd0cf6925f"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
@@ -202,7 +202,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "555207da505f8ab22e0d9b658e51445b78bf95ce1dd921de4b77557ac0999deb"
+sha256 = "6bd2eb1c890b71811f3ab26bab24c78fe63f8b69dd03c101189b0d99ff8e33a7"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
