@@ -2,10 +2,10 @@
 trained players (trained/g1player.py; weights trained/weights.toml, LICENCE PENDING), planned OFF the world thread
 in a process of its own (core 0.4.1 Match.platform_commands; core 0.4.7 parity: decided_step / info_steps).
 
-    level 1 (L1)   rally network C1 + the S1C2 drop serve, the ball from its two cameras
-    level 2 (L2)   rally network C2 + S1C2, cameras
-    level 3 (L3)   rally network C3 + S1C2, cameras
-    level 4 (BOSS) rally network C3 + S1C2 on the ball's TRUE state (sport.toml [[asymmetry]]: information only)
+    level 1 (L1)   rally network F1 + the S1C2 drop serve, the ball from its two cameras
+    level 2 (L2)   rally network F2b + S1C2, cameras
+    level 3 (L3)   rally network F3 + S1C2, cameras
+    level 4 (BOSS) rally network F3 + S1C2 on the ball's TRUE state (sport.toml [[asymmetry]]: information only)
 
 What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's timing (core/parity.py):
   state    Match.observe of its robot (the seat's observation fields; state latency 0)
@@ -39,10 +39,10 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 SPORT = HERE.parent
 EVERY = 2                    # a decision every 2 control steps (50 Hz of game time: the policies' rate)
-LEVELS = {1: dict(rally="rally_c1", serve="serve_s1c2", ball="camera", name="L1"),
-          2: dict(rally="rally_c2", serve="serve_s1c2", ball="camera", name="L2"),
-          3: dict(rally="rally_c3", serve="serve_s1c2", ball="camera", name="L3"),
-          4: dict(rally="rally_c3", serve="serve_s1c2", ball="truth", name="BOSS")}
+LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1"),
+          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2"),
+          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3"),
+          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS")}
 
 
 def _paths():

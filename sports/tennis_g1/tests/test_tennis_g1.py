@@ -496,15 +496,15 @@ def test_same_inputs_same_digest_and_replay():
 
 
 def test_platform_levels_at_seat_parity():
-    """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks C1,
-    C2, C3 on the cameras, the BOSS (4) C3 on the true ball, all with the S1C2 drop serve; every command carries its
+    """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks F1,
+    F2b, F3 on the cameras, the BOSS (4) F3 on the true ball, all with the S1C2 drop serve; every command carries its
     decision step and takes effect at the seat's D + L; L1-L3 decide on camera frames exactly camera_latency_steps
     old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS)."""
     import tomllib
     import platform_side as PS
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     assert sorted(PS.LEVELS) == decl["formats"]["match"]["levels"] == decl["official"]["levels"]
-    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_c1", "rally_c2", "rally_c3", "rally_c3"]
+    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_f1", "rally_f2b", "rally_f3", "rally_f3"]
     assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
     boss = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
     assert len(boss) == 1 and boss[0]["levels"] == [4]
