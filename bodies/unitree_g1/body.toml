@@ -11,6 +11,7 @@ revision = "g1-5"                      # bump on any change that alters play (mo
                                        # g1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
                                        # g1-5: Unitree's armature per motor ([motors] armature; the body-realism
                                        # rule, bodies/realism.py; model.xml's uniform 0.01 is overridden at mount)
+                                       # and no walking-command rate limit ([limits.walk]: Unitree's deployment has none)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -43,7 +44,6 @@ action_scale = 0.25
 obs_scales = { ang_vel = 0.25, dof_pos = 1.0, dof_vel = 0.05, cmd = [2.0, 2.0, 0.25] }
 command_max = [1.0, 1.0, 1.0]          # the policy's training range (lin_vel_x, lin_vel_y, ang_vel_yaw); measured in
                                        # MuJoCo: 0.49 m/s for 0.5, 0.91 m/s for 1.0, 0.30 m/s sideways for 0.4
-command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second): our rule, not the policy's
 [walk.planning]                        # a planner's model of walking (the planar copy's base): below the measured
 speed_m_s = 0.6                        # speeds, with the policy's lag of about 0.3 s in the acceleration; the copy's
 accel_m_s2 = 1.5                       # base servo is soft in yaw (base_kp / base_kd: x, y, yaw), like the standing
@@ -93,10 +93,9 @@ command_min_norm = 0.1                 # training: a command (vx, vy, wz) of nor
 
 [limits.walk]                          # the walking command u[0:3] (bodies/servo.py WalkCommand): vx, vy, wz
 command_max = [0.8, 0.5, 1.57]         # what Unitree's own deployment accepts from the joystick (audit G8, approved)
-command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second)
 [limits.walk.source]
 command_max = "S5 (deploy/deploy_real/configs/g1.yaml:42 max_cmd [0.8, 0.5, 1.57]; the policy was trained on +-1, [walk] command_max)"
-command_accel = "ESTIMATE: our rule (the joystick has no published rate limit; 0.4 s from 0 to the forward limit)"
+command_accel = "NOT PUBLISHED: Unitree's deployment has no rate limit: S5 deploy/deploy_real/deploy_real.py L184-186 writes the joystick value into the policy command every control cycle, no ramp (servo.walk_rate: none declared = no limit)"
 
 [limits.arm]                           # joints 0..6 of either arm; Unitree g1_29dof_rev_1_0.urdf <limit> (S2)
 speed_rad_s = [37.0, 37.0, 37.0, 37.0, 37.0, 22.0, 22.0]

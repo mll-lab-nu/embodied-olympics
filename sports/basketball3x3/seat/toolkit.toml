@@ -63,7 +63,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "2e2740d6299ab5390aaf6b25825716ea8022b13006a4654acdb205ea7383b55f"
+sha256 = "2210cb63dcfdec676ddc3296d510a8131d566c010630ddb73d0f6882f515bc08"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -102,7 +102,7 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "4562d36e3521e0afce6c39bb42043b025087fee57da78ab642975f38298abc12"
+sha256 = "5bd5d07c2fb85dd4536b0986ba3c463088ba623bd7becd483a2082d47631f1f4"
 version = "1.0.0"
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"

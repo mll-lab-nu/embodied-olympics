@@ -11,7 +11,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 |---|---|
 | `__init__.py` | 登记表：`BODIES`（有模型的机器人）、`ARMS`（只有限位的机械臂条目）、`CONTROLLERS`；`load_body(name)`、`assemble(...)`、`planner(name)` |
 | `limits.py` | 机械臂限位的原语（S 曲线、`JerkLimiter`、`TorqueRateLimiter`、`check_rows`、测量统计）。击剑在用，**行为未改** |
-| `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围 + 变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
+| `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围；机体声明了才限变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
 | `sources.py` | 声明规则（只用标准库）：每个限位必须有来源；servo、一致性测试和 CI 共用 |
 | `selfcollision.py` | **自碰撞**（§4.1）：按 `body.toml [self_collision]` 生成 MuJoCo 接触对、比赛中记录自碰撞（`Monitor`）、检查声明和模型是否相符 |
 | `contacts.py` | **机器人之间的接触**（§4.2）：`between(model, ["A_", "B_"])` 让几台机器人互相碰、碰到对方的器具（剑、拍），不碰自己 |
@@ -69,7 +69,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 |---|---|---|---|
 | RB-Y1（wh-3） | 手臂速度 URDF；**加速度 15 rad/s²**（URDF 10 × 控制器最大倍率 1.5）；躯干、升降：URDF 5 × 1.5；加加速度 = 50 × 加速度（估） | 合速度 1.5 m/s（产品页）、2.0 m/s²（推算）；**偏航加速度 1.0 rad/s²**（SDK 默认）；加加速度 25 ×（估） | URDF 力矩 |
 | Galaxea R1 Pro（r1p-2） | **手臂 SDK {3,3,3,3,5,5,5} rad/s，加速度 / 加加速度 = 1.5 × 速度**；**躯干 1.5 rad/s**，加速度 / 加加速度 2.25 | **逐轴**（机器人坐标系）：1.5 / 1.5 m/s，**x 2.5、y 1.0 m/s²**，偏航 3 rad/s、1.0 rad/s²（文档矛盾，取小值） | 数据表 / URDF 力矩 |
-| Unitree G1（g1-5） | URDF 速度；加速度、加加速度：NOT PUBLISHED（Unitree SDK 不限，电机曲线约束）；**armature 宇树值** | **行走指令截到 Unitree 摇杆上限 [0.8, 0.5, 1.57]**，变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线**（unitree_rl_lab）+ URDF 力矩，所有 29 个关节 |
+| Unitree G1（g1-5） | URDF 速度；加速度、加加速度：NOT PUBLISHED（Unitree SDK 不限，电机曲线约束）；**armature 宇树值** | **行走指令截到 Unitree 摇杆上限 [0.8, 0.5, 1.57]**，不限变化率（宇树部署 `deploy_real.py` 每个控制周期直接写入摇杆值） | **电机扭矩-转速曲线**（unitree_rl_lab）+ URDF 力矩，所有 29 个关节 |
 | Unitree H1-2（h1-5） | 同 G1；armature 用官方 MJCF 的 0.01（宇树没公布） | **[0.8, 0.5, 1.57]** | URDF 力矩 + 限速（宇树没公布 H1-2 的电机曲线，按真实度规则不再自己估） |
 | Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
 | Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |

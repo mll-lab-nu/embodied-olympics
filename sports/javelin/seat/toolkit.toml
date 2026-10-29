@@ -63,7 +63,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "9863143262d587549bff5d111ffc134a80f86d7b80df1fa70db10d10a5117129"
+sha256 = "3d99e6ce36f5b4a30c5b052a749eebff97169752e87acc1bf04421c176c63eb7"
 version = "g1-4"
 api = ["load_body('unitree_g1'): mount, rig (walker='falcon' | 'unitree'), the walking policies"]
 
@@ -72,7 +72,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "902dd689bd93f8060374a2fc85378f3b0bb31c46061f2878dc15b3af20a81817"
+sha256 = "555207da505f8ab22e0d9b658e51445b78bf95ce1dd921de4b77557ac0999deb"
 api = ["the G1's declaration: limits with sources, motor curves, gain caps, the walking policies' parameters"]
 
 [[tools]]
@@ -205,7 +205,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+sha256 = "0e0dde9db55415d7ff91ce511701b3cfa28ea50f1df69fd658a47eae55124ebb"
 version = "g1-4"
 api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators), the walking command's limits; every motor torque of the match goes through it"]
 
@@ -275,7 +275,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
+sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
 version = "g1-4"
 api = ["Arbiter(rig): the joint arbiter of the match: plan(d, groups, Q, QD, TAU, kp, kd), walk(d, cmd), release(d, group), begin_step(d) then apply(d, j) for j = 1..10 and mj_step every 10 ms control step"]
 
