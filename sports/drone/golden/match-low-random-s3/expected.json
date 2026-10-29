@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "54afce5c77b4c58801694e6ec47b97f3ab329be63b806e140e40bb67311a53d3",
+  "state_sha": "d0f456eb2d49908aa9c506f518db2a2adda1e6bcbffdfbf1e9a74f244c06d5e8",
   "scores": {
    "A": 0,
    "opponent": 2
   },
   "winner": "opponent",
-  "k": 2765
+  "k": 2874
  },
  "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'drone', 'format': 'match', 'seats': ['A'], 'seed': 3, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }
