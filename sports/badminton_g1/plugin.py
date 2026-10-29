@@ -68,8 +68,8 @@ def _clean(x):
 
 
 def act_lead(slowdown, level: str = "high") -> int:
-    """The act's lead (core 0.4.1): D + L of sport.toml [timing] (the Host sets the layer's lead_steps to it)."""
-    return spec_mod.reaction_delay(DECL) + (spec_mod.layer_delay(DECL, level) or 0)
+    """The act's lead (core 0.5.0): L of sport.toml [timing] (the Host sets the layer's lead_steps to it)."""
+    return spec_mod.layer_delay(DECL, level) or 0
 
 
 def court_of(cfg) -> C.Court:
@@ -103,7 +103,7 @@ class BadmintonG1(MatchBase):
             import opponent                    # the official opponent (private: never in a practice sandbox)
             from core import parity
             self.OPP = opponent
-            seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.4.7): D + L, the camera latency
+            seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.5.0): L, the camera latency
             self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1, court=self.court,
                                          timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
             if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0 and
@@ -153,7 +153,7 @@ class BadmintonG1(MatchBase):
 
     def platform_commands(self, k, wait=True):
         """The opponent's decisions (core 0.4.1 / 0.4.7): planned in its own process from the snapshot of their decision
-        step, each with its decided_step and info_steps (the core holds it until decided + D + L)."""
+        step, each with its decided_step and info_steps (the core holds it until decided + L)."""
         if self.opp is None:
             return []
         return [(OPPONENT, c) for c in self.opp.due(k, wait)]
@@ -406,11 +406,11 @@ def parse_base(body, key="base"):
 
 
 class SkillLayer:
-    """The skill layer (Athlete): act / move / toss / none take effect lead_steps (D + L) control steps after the
+    """The skill layer (Athlete): act / move / toss / none take effect lead_steps (L) control steps after the
     request's step; an act is planned in the seat's plan worker from a snapshot of its robot at that step."""
     level = "high"
     worker = "plan"
-    lead_steps = 0                             # D + L: set by the Host's queue (core/acts.py, core 0.4.1)
+    lead_steps = 0                             # L: set by the Host's queue (core/acts.py, core 0.5.0)
 
     def __init__(self, lead):
         self.lead = lead

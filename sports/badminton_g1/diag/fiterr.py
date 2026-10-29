@@ -19,7 +19,7 @@ import opponent as OPP  # noqa: E402
 import scene as SC  # noqa: E402
 import world as W  # noqa: E402
 
-LEAD = 22
+LEAD = 20
 NS = (2, 3, 4, 5, 6)
 CONFIGS = [("base", {}), ("relax", {}), ("prior0.05", {"w": 0.05}), ("prior0.1", {"w": 0.1}),
            ("prior0.2", {"w": 0.2}), ("prior0.5", {"w": 0.5})]

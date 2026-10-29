@@ -1,5 +1,5 @@
 """In-process matches between two platform brains (opponent.py), each at a seat's timing and information: its
-commands held until decided + D + L (as core/acts.ActionQueue does for a platform side), its eyes the camera model
+commands held until decided + L (as core/acts.ActionQueue does for a platform side), its eyes the camera model
 (or the truth, SENSE=truth, a diagnostic upper bound). The reference opponent's qualification plays it against the
 single-tactic styles (opponent.STYLES) and against itself.
 
@@ -43,8 +43,8 @@ def play(sa, sb, seed, first=0, scale=None, senses=("camera", "camera"), max_ste
     court = C.Court(scale) if scale else C.COURT
     g = M.G1Match(first=first, court=court)
     from core import parity
-    timing = parity.SeatTiming(react=int(os.environ.get("QUAL_D", "2")), plan=int(os.environ.get("QUAL_L", "20")),
-                              camera=int(os.environ.get("QUAL_CAM", "5")), state=0)   # experiments: D, L, camera latency
+    timing = parity.SeatTiming(plan=int(os.environ.get("QUAL_L", "20")),
+                              camera=int(os.environ.get("QUAL_CAM", "5")), state=0)   # experiments: L, camera latency
     brains = [OPP.Opponent(sa, seed, side=0, court=court, sense=senses[0], timing=timing),
               OPP.Opponent(sb, seed + 7919, side=1, court=court, sense=senses[1], timing=timing)]
     held = []                                       # [effect_k, seq, side, cmd]

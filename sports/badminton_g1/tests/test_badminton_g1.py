@@ -265,7 +265,7 @@ def run_match(m, n, pred=None):
 
 def test_opponent_parity_timing_and_channels():
     """The reference opponent at platform parity (core 0.4.7): each of its commands names its decision step and the
-    channels' steps it used; it plans for an effect at least the seat's D + L later; its camera view is at least the
+    channels' steps it used; it plans for an effect at least the seat's L later; its camera view is at least the
     camera latency old; it has no truth channel."""
     from core import parity
     import opponent as OPP

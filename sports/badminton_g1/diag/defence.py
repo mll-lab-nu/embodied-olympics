@@ -7,7 +7,7 @@ the landing:
   b   too slow: it sent a stroke and walked, but at the landing its pelvis was still out of reach of the shuttle
   c   reached, missed: it sent a stroke and stood within reach at the landing, but the racket did not meet the shuttle
 
-Also the delays from the attacker's hit: to the first plan (the fit), to the first stroke's effect (+ D + L), to the
+Also the delays from the attacker's hit: to the first plan (the fit), to the first stroke's effect (+ L), to the
 first step towards it (the pelvis 5 cm closer to the landing point). Reach without a step: 0.75 m right, 0.3 m left,
 0.6 m forward, 0.3 m back (the platform's stances), the landing standing for the contact.
 

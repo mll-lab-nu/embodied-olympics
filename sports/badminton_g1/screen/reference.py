@@ -1,6 +1,6 @@
 """tools/check stage 5's [reference] match hook for badminton_g1 (docs/screening/README.md, "Reference check"): one
 match of the platform's reference player against the official opponent of format match (the reference G1,
-opponent.py), in process (screen/qualify.py: both sides at the seat's timing, D + L = 22 control steps, planned in
+opponent.py), in process (screen/qualify.py: both sides at the seat's timing, L = 20 control steps, planned in
 place). perception "truth": our side reads the true shuttle state (its decisions still take effect 22 steps later);
 "camera": our side sees through the same camera model as the opponent (the seat's head cameras: poses, field of view,
 latency, the detector's pixel noise; no occlusion). Seat A serves first on odd seeds, the opponent on even ones.

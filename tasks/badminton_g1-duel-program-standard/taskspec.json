@@ -1,10 +1,9 @@
 {
  "action": {
   "batch": true,
-  "in_flight_per_robot": 23,
+  "in_flight_per_robot": 21,
   "layer_delay_steps": 20,
   "limits": "derived",
-  "reaction_delay_steps": 2,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",

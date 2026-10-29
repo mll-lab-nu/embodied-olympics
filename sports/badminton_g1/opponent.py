@@ -2,7 +2,7 @@
 layer as yours (act / move / toss, lowered by act.py on a copy of its robot), at your timing and with your information.
 
 Parity (core 0.4.7, core/parity.py; sport.toml [parity], [[asymmetry]]):
-  timing       every decision names its decision step k (the world state it answers) and takes effect at k + D + L,
+  timing       every decision names its decision step k (the world state it answers) and takes effect at k + L,
                the seat's act lead (MatchConfig.timing: D 2, L 20 at the skill layer); it is planned off the world
                thread meanwhile (a worker process in real time, in place when the Host waits); a plan that comes late
                takes effect late (its rows of passed steps skipped)
@@ -50,20 +50,20 @@ import strokes as SK
 import world as W
 
 SERVE_DELAY = 50                    # control steps after the serve opens
-SERVE_SLACK = 100                   # control steps: a serve takes effect this much after D + L (its planning: 5-13 s of
+SERVE_SLACK = 100                   # control steps: a serve takes effect this much after L (its planning: 5-13 s of
                                     # CPU on a cluster node, 10-28; the server has 300 steps to toss, court.SERVE_WINDOW_STEPS)
 RECOVER = 35                        # control steps after its hit before it walks back
 SCREEN = int(os.environ.get("BMG1_SCREEN", "8"))   # candidates screened (strokes.screen) for the ones worth lowering
 PAIRS, EVERY, PLANS = (int(x) for x in os.environ.get("BMG1_SEARCH", "3,8,1").split(","))   # (diagnostics may widen it)
                                     # rehearsed: the platform's search for every style (10-28: p50 1.5 s, p90 4.1 s CPU
-                                    # a decision, inside D + L = 4.4 s of wall time at x20)
+                                    # a decision, inside L = 4.0 s of wall time at x20)
 LAUNCH_W = float(os.environ.get("BMG1_LAUNCH_W", "0.05"))   # the fit's soft launch point (perceive.Tracker.set_launch)
 LAUNCH_Z = 1.1                      # m: its height (the contacts' middle)
 MIN_FRAMES = int(os.environ.get("BMG1_MIN_FRAMES", "5"))   # camera frames (20 ms apart) since the shot before the first fit
 RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
 LOOKS = 3                           # decisions per shot at most once a stroke is planned
 LOOKS_MOVING = 8                    # ... and while it still moves first (no stroke reachable yet)
-LAST_LOOK = 45                      # steps before the planned contact: the final look's decision (>= D + L + margin)
+LAST_LOOK = 45                      # steps before the planned contact: the final look's decision (>= L + margin)
 # the seat's detector on the seat's images (diag/eyecal.py, 2026-10-27: 739 corks in view of side 1's head cameras
 # over both halves, 0.7-4.5 m away): its pixel error against the projection of the true position, as 21 quantiles per
 # axis (the error is drawn from them: p50 |error| 0.07 / 0.12 px, p90 0.35 / 0.77 px, rare partial occlusions of up
@@ -507,16 +507,16 @@ def run_job(job) -> dict:
 
 class Opponent:
     """A platform side in the match: decisions at the world step from its channels, planned off the world thread,
-    each command carrying its decision step (the core holds it until decided + D + L)."""
+    each command carrying its decision step (the core holds it until decided + L)."""
 
     def __init__(self, style: str, seed: int, side: int = 1, court: C.Court = C.COURT, timing=None,
                  sense: str = "camera", lead: int | None = None):
         from core import parity
         self.brain = Brain(style, court)
         self.style, self.seed, self.side, self.court = style, int(seed), side, court
-        self.timing = timing or parity.SeatTiming(react=2, plan=20, camera=5, state=0)
-        self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's D + L; at the joint layer
-        # (L = 0) its decisions still take the skill layer's D + L to plan (a handicap: core/parity.py)
+        self.timing = timing or parity.SeatTiming(plan=20, camera=5, state=0)
+        self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's L; at the joint layer
+        # (L = 0) its decisions still take the skill layer's L to plan (a handicap: core/parity.py)
         self.link = parity.PlatformLink(self.timing, side="opponent")
         self.link.model("state", "its own robot as Match.observe gives a seat; what it heard, the serve's phase")
         self.link.model("camera", "a geometric model of the seat's head cameras (poses, field of view, the detector's "
@@ -641,7 +641,7 @@ class Opponent:
 
     def due(self, k: int, wait: bool) -> list:
         """Its decisions whose plans are ready, as platform commands with their decision step (the core applies each
-        at decided + D + L, later if the plan came late)."""
+        at decided + L, later if the plan came late)."""
         if not wait:
             for j in self.jobs:
                 if j["result"] is None and j["fut"] is None:
@@ -662,13 +662,13 @@ class Opponent:
             if not j.get("seen_result"):                # once: its notes, the plan's contact, the shot's state
                 j["seen_result"] = True
                 self._noted(j, r)
-            if k < int(j["k_eff"]):                     # held until decided + D + L (parity: never sooner, and the
+            if k < int(j["k_eff"]):                     # held until decided + L (parity: never sooner, and the
                 continue                                # core's measured delay is then the seat's)
             self.jobs.remove(j)
             if r["kind"] == "return" and not r.get("stroke") and not r.get("cmd"):
                 continue                                # nothing to do: the last plan stays in force
-            # decided_step = the effect step less the core's lead (the seat's D + L): at the joint layer (L 0) the
-            # opponent still acts 22 steps after its information (a handicap: older information, the seat's action
+            # decided_step = the effect step less the core's lead (the seat's L): at the joint layer (L 0) the
+            # opponent still acts 20 steps after its information (a handicap: older information, the seat's action
             # delay), and the core does not count its commands as late plans (plan_miss)
             cmd = {"type": "platform", "job": int(j["id"]), "kind": r["kind"], "k_eff": int(j["k_eff"]),
                    "decided_step": int(j["k_eff"]) - int(self.timing.lead()), "info_steps": dict(j["info_steps"])}

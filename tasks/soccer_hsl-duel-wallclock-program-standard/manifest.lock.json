@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:db3b8df0ad2d8adc417c7eda8010829a518a3544d285aba0bd6e58705ba56ae6",
+   "digest": "sha256:5dd03758cbb153147f4541f6668ce510dffd9964bbc3f976abdf0e8ef4e816cc",
    "in": "official_runtime",
    "ref": "booster_t1"
   },

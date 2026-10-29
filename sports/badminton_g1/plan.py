@@ -75,7 +75,7 @@ SELF_FORCE = world.RB.B.decl["self_collision"]["warn_force_n"]   # N: no self-co
 OVER_SPEED = 1.0                                 # the fastest a joint may move in a swing's preview, as a share of
                                                  # its speed limit (world.over_speed: FALCON's legs included)
 LEAD = 5                                         # control steps from a hit to its swing's first row (k0); in this sport
-                                                 # an act is planned before its effect step (the Host's D + L budget),
+                                                 # an act is planned before its effect step (the Host's L budget),
                                                  # so the swing starts almost at once
 WRIST_COST = np.array([1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 6.0])   # how much less the wrists move in a stroke
 MARGIN = 0.05                                    # rad: the IK keeps this far inside each joint's range
