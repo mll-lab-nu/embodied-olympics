@@ -942,6 +942,48 @@ def test_scripted_keeper_walks_off_the_post():
         assert math.hypot(out["xy"][0] - (-S.HALF_L + 0.45), out["xy"][1]) < 0.35, (body, out)
 
 
+def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
+    """HSL Law 14.1: the defending keeper has both feet on its goal line from the ready state and stays on it (and on
+    its feet) until the striker's touch; else a goal for the kickers (the world: trunk within KEEPER_LINE_M = 0.30 m).
+    The L1-L3 keeper (coach.keep_line, Chi 10-29) holds its line by small corrective steps. B (L2) defends a penalty
+    kick of A that nobody takes (A's robots do not play): ready 30 s, set 2 s, the kick's 60 s. Before keep_line the L2
+    keeper left its line (a goal for A) from both start spots here on both bodies (it stood 0.15 m out and drifted
+    off); with it it stays on its line for the whole kick. Each body in a fresh process (SOCCER_BODY)."""
+    import subprocess
+    code = (
+        "import json, math, mujoco\n"
+        "import soccer as S\n"
+        "out = []\n"
+        "for i, (x, y, yaw) in ((0, (5.8, 0.0, math.pi)), (3, (6.6, 0.3, math.pi / 2))):\n"
+        "    w = S.World(seed=1 + i, scripted={'B': 2})\n"
+        "    w.state, w.ko, w.ready = 'play', None, None\n"
+        "    for r in ('A1', 'A3', 'B2', 'B3'):\n"
+        "        w._penalize(r, 'test', counts=False)\n"
+        "    w.place('A2', 3.0, 0.0, 0.0); w.place('B1', x, y, yaw); w.place_ball(5.5, 0.3)\n"
+        "    mujoco.mj_forward(w.m, w.d)\n"
+        "    w._award_pk('A', 'B1')\n"
+        "    n0 = len(w.events)\n"
+        "    for _ in range(int((S.PK_READY_S + S.SET_S + S.PK_TIME_S + 1.0) / S.CONTROL_DT)):\n"
+        "        if w.stopped or w.done:\n"
+        "            break\n"
+        "        w.advance()\n"
+        "    ev = [e for e in w.events[n0:]]\n"
+        "    play = [e['k'] for e in ev if e['ev'] == 'playing']\n"
+        "    out.append(dict(start=[x, y], off=any(e['ev'] == 'pk_keeper_off_line' for e in ev),\n"
+        "                    goal=any(e['ev'] == 'goal' for e in ev), evs=sorted({e['ev'] for e in ev}),\n"
+        "                    held_s=(w.k - play[0]) * S.CONTROL_DT if play else 0.0))\n"
+        "print(json.dumps(out))\n")
+    for body in SC.BODIES:
+        env = dict(os.environ, SOCCER_BODY=body, PYTHONPATH=os.pathsep.join([HERE, os.path.dirname(os.path.dirname(HERE)),
+                                                                            os.environ.get("PYTHONPATH", "")]))
+        r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=HERE, env=env, capture_output=True, text=True,
+                           timeout=900)
+        assert r.returncode == 0, (body, r.stderr[-2000:])
+        for o in json.loads(r.stdout.strip().splitlines()[-1]):
+            assert not o["off"] and not o["goal"], (body, o)
+            assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
+
+
 def test_exploit_soft_net_and_delayed_reset():
     """The goal nets are soft (a hard shot keeps little speed off the net and stays in the goal) and the ball is put
     on the centre mark only at set (after the reviews and the ready state): the delayed reset."""

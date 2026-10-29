@@ -51,6 +51,23 @@ UNSTICK = dict(stage_m=STUCK_R + 0.1,     # the in-walk kick's set-up point behi
 WALK_FIX = {"booster_t1_23dof": dict(vx_drift=0.0, turn_trans=0.3, frame_m=0.0),
             "booster_t2": dict(vx_drift=0.13, turn_trans=0.0, frame_m=0.6)}
 WALK = WALK_FIX[__import__("soccer").BODY_NAME]
+# The keeper at a penalty kick (HSL Law 14.1, Chi 10-29): "both its feet on the goal line" in the ready state, and on
+# its line and on its feet until the striker's touch (else a goal for the kickers; the world: trunk within
+# soccer.KEEPER_LINE_M = 0.30 m of the line). Up to HSLBUGS the plan walked it to 0.15 m in front of the line through
+# go(), which stands within 2.5 cm of a target and otherwise asks for 1.6 m/s per m of error: a robot that drifts while
+# standing (T2 about 0.05-0.1 m/s, T1 about 0.05 m/s) left its line within the 60 s of an untaken kick (setups of 6
+# start spots: T2 6 of 6, T1 4 of 6; match hslgait-gpu-t2-noctl-766dc8's goal). keep_line: closed loop on the trunk's
+# distance in front of the line, target target_m (the feet, 0.22 m long under the trunk, cover the 5 cm line), back
+# with small steps (at least step_v m/s, at most max_v) once it is off by more than tol_m, facing the field; no
+# dive. Used by the penalty kick's keeper (ready within near_m of its spot, play until the striker's touch) and by the
+# shoot-out's keeper (role pso_keeper). Before the kick it stays at the goal's centre (its y follows the ball only once
+# the ball moves faster than 0.5 m/s: the camera estimate's noise made it step sideways, and a T2 stepping back and
+# sideways at once walks forward). L1-L3 defending an untaken penalty kick for 60 s (6 start spots x 3 seeds per body
+# and level), off its line: T1 39 / 54 before, 3 / 54 with keep_line; T2 51 / 54 before, 18 / 54 with it. 15 of the
+# T2's 18 follow an in-place penalty for motion in set: the T2's stand drifts about 0.1 m/s (its walking skill at a
+# zero command), the world then holds it standing for 15 s, and it drifts off its line with no way for the plan to
+# correct it.
+LINE_KEEP = dict(target_m=0.05, tol_m=0.02, step_v=0.06, max_v=0.25, near_m=0.6, y_tol_m=0.08, yaw_tol=0.2)
 
 
 # ---------------------------------------------------------------------------------------------- scripted coach
@@ -173,6 +190,31 @@ STAND_X = HALF_L - 0.3 if BOARDS else PLAY_X - 0.6  # where the scripted players
 STAND_Y = HALF_W - 0.3 if BOARDS else PLAY_Y - 0.6
 
 
+def keep_line(lv, p, yaw, kx, y):
+    """The keeper's command on its goal line x = kx (team frame; the field on the side of 0): its trunk LINE_KEEP
+    target_m in front of the line at y, facing the field, by small corrective steps (closed loop, LINE_KEEP): back onto
+    the line first, sideways only once on it; stand while within the tolerances."""
+    g = 1.0 if kx > 0 else -1.0
+    L = LINE_KEEP
+    ex = (kx - g * L["target_m"]) - float(p[0])
+    ey = float(y) - float(p[1])
+    face = 0.0 if kx < 0 else math.pi
+    eyaw = float(_wrap(face - yaw))
+    if abs(ex) <= L["tol_m"] and abs(ey) <= L["y_tol_m"] and abs(eyaw) <= L["yaw_tol"]:
+        return dict(type="stand")
+    vxw = 0.0
+    if abs(ex) > L["tol_m"]:
+        vxw = math.copysign(min(max(3.0 * abs(ex), L["step_v"]), L["max_v"]), ex)
+    vyw = 0.0                                            # the line first: no sideways step while off it (a T2
+    if abs(ex) <= 2 * L["tol_m"] and abs(ey) > L["y_tol_m"]:   # stepping back and sideways at once walks forward)
+        vyw = float(np.clip(1.5 * ey, -lv["vlat"], lv["vlat"]))
+    c, s = math.cos(yaw), math.sin(yaw)
+    vx, vy = c * vxw + s * vyw, -s * vxw + c * vyw
+    wz = float(np.clip(1.5 * eyaw, -lv["wmax"], lv["wmax"])) if abs(eyaw) > L["yaw_tol"] / 2 else 0.0
+    vx -= WALK["vx_drift"]                               # the body's gait walks forward faster than asked (WALK_FIX)
+    return dict(type="walk", v=[round(float(x), 3) for x in walk_api([vx, vy, wz])])
+
+
 def goal_frame_push(p, frame_m):
     """(velocity, near): a repulsion (m/s, team frame) from the nearest point of each goal's frame (the posts, the side
     and back nets; either goal) closer than frame_m to the trunk, 1.2 m/s at the frame falling to 0 at frame_m; near:
@@ -227,7 +269,7 @@ def ready_spots(w, team):
     for j, r in enumerate(others):
         out[r] = (np.array(rest[j], float), 0.0)
     if kp in mine:
-        out[kp] = (np.array([-HALF_L + 0.15, 0.0]), 0.0)
+        out[kp] = (np.array([-HALF_L + LINE_KEEP["target_m"], 0.0]), 0.0)
     return out
 
 
@@ -307,8 +349,11 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         return go(np.asarray(ref["spot"], float), face=float(ref.get("face", 0.0)), vmax=ref.get("vmax"))
     if role == "pso_keeper":                             # on its goal line (keep_x: the line, team frame)
         kx = float(ref.get("keep_x", -HALF_L))
-        y = float(np.clip(ball[1] + 0.6 * ball_v[1] if np.hypot(*ball_v) > 0.2 else 0.0, -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
-        return go(np.array([kx - np.sign(kx) * 0.15, y]), face=0.0 if kx < 0 else np.pi)
+        y = ref.get("keep_y")
+        if y is None:                                    # the goal's centre until the ball is kicked (0.5 m/s:
+            y = ball[1] + 0.6 * ball_v[1] if np.hypot(*ball_v) > 0.5 else 0.0   # above the camera estimate's noise)
+        y = float(np.clip(y, -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
+        return keep_line(lv, p, yaw, kx, y)
     if role == "keeper":                                 # goalkeeper: on its line, between the ball and the goal
         y = float(np.clip(0.45 * ball[1], -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
         return go(np.array([-HALF_L + UNSTICK["keeper_m"], y]), face=face_ball)
@@ -868,8 +913,12 @@ class Coach:
                     cmd = None if tr["robots"][r]["bench"] or w.kicking(r) else dict(type="stand")
                 else:
                     sp, face = spots[r]
+                    role, ref = "spot", dict(spot=sp, face=face)
+                    if w.ready["kind"] == "penalty_kick" and r == w.ready.get("keeper") and \
+                            float(np.hypot(*(np.asarray(tr["robots"][r]["xy"], float) - sp))) < LINE_KEEP["near_m"]:
+                        role, ref = "pso_keeper", dict(keep_x=-HALF_L, keep_y=0.0)   # the last steps onto its line
                     cmd = plan_robot(self.lv, r, TEAM_ROBOTS[self.team], tr["ball"], tr["ball_v"], tr["robots"],
-                                     "spot", dict(spot=sp, face=face), self.team)
+                                     role, ref, self.team)
                 if cmd is not None and cmd != w.prog[r]:
                     out[r] = cmd
             return out

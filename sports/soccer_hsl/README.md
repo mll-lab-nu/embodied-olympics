@@ -140,6 +140,14 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
   `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was
   booked as an own goal of the defender who last touched the ball before the foul (match hslgait-gpu-t2-noctl-766dc8).
+- **The scripted keeper holds its line at a penalty kick** (`coach.keep_line`, Chi 10-29; the rules unchanged): L1-L3's
+  keeper now aims its trunk 0.05 m in front of the line, from its last 0.6 m in the ready state until the striker's
+  touch, and in the shoot-out. It corrects with small steps, back onto the line first, and does not dive. Before, it
+  stood 0.15 m out through the general walking plan and drifted off. Over an untaken kick of 60 s (6 start spots x
+  3 seeds x L1-L3) it left its line T1 39 / 54 -> 3 / 54 and T2 51 / 54 -> 18 / 54. 15 of the T2's 18 come after an
+  in-place penalty for motion in set: the T2's stand drifts about 0.1 m/s, so the world's 0.1 m limit catches it. The
+  world then holds it standing for 15 s, and it drifts off its line. Only a change to the T2's stand or to the
+  in-place penalty would remove these.
 - **Not yet**: The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
   not walk yet, so the gait-dependent tests pass vacuously meanwhile (`tests/test_soccer_hsl.py gait_ok`: E4, E5, b9).
 
