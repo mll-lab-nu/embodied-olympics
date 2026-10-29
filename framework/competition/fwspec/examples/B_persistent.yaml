@@ -746,7 +746,7 @@ fixtures:
   - {fixture_id: TTRRP-F06, status: resolved, runs: [TTRRP-F06/run-1], final_run: TTRRP-F06/run-1, summary: "A 5:3 (sol-codex)", labels: {cycle: 1, A: sol-codex, B: astra-codex, seed: duel/18}}
   - {fixture_id: TTRRP-F07, status: resolved, runs: [TTRRP-F07/run-1], final_run: TTRRP-F07/run-1, summary: "A 5:1 (opus-cc)", labels: {cycle: 2, A: opus-cc, B: astra-codex, seed: duel/7}}
   - {fixture_id: TTRRP-F08, status: resolved, runs: [TTRRP-F08/run-1], final_run: TTRRP-F08/run-1, summary: "B 6:4 (opus-cc)", labels: {cycle: 2, A: sol-codex, B: opus-cc, seed: duel/2}}
-  - {fixture_id: TTRRP-F09, status: resolved, runs: [TTRRP-F09/run-1], final_run: TTRRP-F09/run-1, summary: "B 5:2 (sol-codex)", labels: {cycle: 2, A: astra-codex, B: sol-codex, seed: duel/20}}
+  - {fixture_id: TTRRP-F09, status: resolved, runs: [TTRRP-F09/run-1], final_run: TTRRP-F09/run-1, summary: "B 5:2 (sol-codex)", labels: {cycle: 2, A: astra-codex, B: sol-codex, seed: duel/0}}
   - {fixture_id: TTRRP-F10, status: resolved, runs: [TTRRP-F10/run-1], final_run: TTRRP-F10/run-1, summary: "A 5:3 (astra-codex)", labels: {cycle: 2, A: astra-codex, B: opus-cc, seed: duel/11}}
   - {fixture_id: TTRRP-F11, status: resolved, runs: [TTRRP-F11/run-1], final_run: TTRRP-F11/run-1, summary: "A 5:2 (opus-cc)", labels: {cycle: 2, A: opus-cc, B: sol-codex, seed: duel/5}}
   - {fixture_id: TTRRP-F12, status: resolved, runs: [TTRRP-F12/run-1], final_run: TTRRP-F12/run-1, summary: "B 5:3 (astra-codex)", labels: {cycle: 2, A: sol-codex, B: astra-codex, seed: duel/16}}
@@ -783,7 +783,7 @@ lines:
       - {position: 3, fixture_id: TTRRP-F04, run_id: TTRRP-F04/run-1, carry_in: "sha256:e0020002", carry_out: "sha256:e0020003", committed: true, seed_ref: hidden-pool/duel/1}
       - {position: 4, fixture_id: TTRRP-F06, run_id: TTRRP-F06/run-1, carry_in: "sha256:e0020003", carry_out: "sha256:e0020004", committed: true, seed_ref: hidden-pool/duel/18}
       - {position: 5, fixture_id: TTRRP-F07, run_id: TTRRP-F07/run-1, carry_in: "sha256:e0020004", carry_out: "sha256:e0020005", committed: true, seed_ref: hidden-pool/duel/7}
-      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0020005", carry_out: "sha256:e0020006", committed: true, seed_ref: hidden-pool/duel/20}
+      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0020005", carry_out: "sha256:e0020006", committed: true, seed_ref: hidden-pool/duel/0}
       - {position: 7, fixture_id: TTRRP-F10, run_id: TTRRP-F10/run-1, carry_in: "sha256:e0020006", carry_out: "sha256:e0020007", committed: true, seed_ref: hidden-pool/duel/11}
       - {position: 8, fixture_id: TTRRP-F12, run_id: TTRRP-F12/run-1, carry_in: "sha256:e0020007", carry_out: "sha256:e0020008", committed: true, seed_ref: hidden-pool/duel/16}
       - {position: 9, fixture_id: TTRRP-F13, run_id: TTRRP-F13/run-1, carry_in: "sha256:e0020008", carry_out: "sha256:e0020009", committed: true, seed_ref: hidden-pool/duel/8}
@@ -799,7 +799,7 @@ lines:
       - {position: 3, fixture_id: TTRRP-F05, run_id: TTRRP-F05/run-2, carry_in: "sha256:e0030002", carry_out: "sha256:e0030003", committed: true, seed_ref: hidden-pool/duel/12}
       - {position: 4, fixture_id: TTRRP-F06, run_id: TTRRP-F06/run-1, carry_in: "sha256:e0030003", carry_out: "sha256:e0030004", committed: true, seed_ref: hidden-pool/duel/18}
       - {position: 5, fixture_id: TTRRP-F08, run_id: TTRRP-F08/run-1, carry_in: "sha256:e0030004", carry_out: "sha256:e0030005", committed: true, seed_ref: hidden-pool/duel/2}
-      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0030005", carry_out: "sha256:e0030006", committed: true, seed_ref: hidden-pool/duel/20}
+      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0030005", carry_out: "sha256:e0030006", committed: true, seed_ref: hidden-pool/duel/0}
       - {position: 7, fixture_id: TTRRP-F11, run_id: TTRRP-F11/run-1, carry_in: "sha256:e0030006", carry_out: "sha256:e0030007", committed: true, seed_ref: hidden-pool/duel/5}
       - {position: 8, fixture_id: TTRRP-F12, run_id: TTRRP-F12/run-1, carry_in: "sha256:e0030007", carry_out: "sha256:e0030008", committed: true, seed_ref: hidden-pool/duel/16}
       - {position: 9, fixture_id: TTRRP-F14, run_id: TTRRP-F14/run-1, carry_in: "sha256:e0030008", carry_out: "sha256:e0030009", committed: true, seed_ref: hidden-pool/duel/19}

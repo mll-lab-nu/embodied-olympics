@@ -31,7 +31,9 @@
                hook, perception "camera", [reference] camera_seeds) wins the lowest level's majority, or a model's
                camera-only win is registered in [[reference.camera_wins]]; the camera reference's playability (the
                hook's report counters, e.g. legal returns) is reported with no numeric gate. Without the hook: WARN,
-               FAIL once the sport is frozen ([official.hidden_seeds]). --jobs N: containers at once
+               FAIL once the sport is frozen ([official.hidden_seeds]). Seeds: the sport's calibration set
+               (tools/seeds.py --pool calibration: hidden worlds, never the official ones) when it registered one and
+               its private part is on this host; else the public seeds 1..N with a loud WARN. --jobs N: containers at once
   6 modes      only with [modes.low] (docs/framework_zh.md §6.3.7, §9 robot and mode rules 4, 5, 10): the post-match
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
@@ -451,6 +453,8 @@ def stage_golden(sport, R: Report, external=None):
 #     opponent its in-process matches); their playability (e.g. legal returns) is reported, with no numeric gate.
 # A duel (two or more sides) only has to be playable: the live run of the reference on every seat is a valid match.
 # A one-side format with neither a scripted opponent nor levels keeps its success line (reference -> success 1).
+# Seeds: the calibration set's worlds (tools/seeds.py --pool calibration; calibration_plan) when the sport registered
+# one and its private part is on this host, else the public seeds of [reference] seeds with a loud WARN.
 MIN_SEEDS = 20                          # per level (the user's 20-seed rule of 2026-10-11)
 CAMERA_SEEDS = 5                        # camera matches only confirm (docs/construction_zh.md step 4: 5-10 per level)
 
@@ -464,21 +468,26 @@ load_plugin("/srv/sport/plugin.py")         # the sport's directory goes first o
 hook, fmt, level, perception, seeds = sys.argv[1:6]
 mod, fn = hook.split(":")
 f = getattr(importlib.import_module(mod), fn)
+# "@seeds.json": [[label, world seed], ...] of the calibration set (tools/seeds.py calibration_worlds): the rows and
+# the log name the label only; else public seeds, comma-separated, each its own label
+work = (json.load(open("/out/" + seeds[1:])) if seeds.startswith("@") else [[int(s), int(s)] for s in seeds.split(",")])
 rows = []
-for s in seeds.split(","):
+for label, s in work:
     t0 = time.time()
     try:
         r = dict(f(format=fmt, level=None if level == "none" else int(level), seed=int(s), perception=perception))
-        rows.append({"seed": int(s), "won": bool(r.get("won")), "scores": [float(x) for x in r.get("scores") or []],
+        rows.append({"seed": label, "won": bool(r.get("won")), "scores": [float(x) for x in r.get("scores") or []],
                      "report": {k: [float(v[0]), float(v[1])] for k, v in (r.get("report") or {}).items()},
                      "wall_s": round(time.time() - t0, 1),
                      **({"played": r["perception"]} if r.get("perception") not in (None, perception) else {})})
     except Exception:                       # noqa: BLE001  (a match that cannot be played is a finding, not a crash)
-        rows.append({"seed": int(s), "error": traceback.format_exc()[-800:], "wall_s": round(time.time() - t0, 1)})
+        tb = traceback.format_exc()
+        rows.append({"seed": label, "error": (tb.replace(str(s), "<world>") if label != s else tb)[-800:],
+                     "wall_s": round(time.time() - t0, 1)})
     with open("/out/res.json", "w") as fh:  # after every match: a timeout keeps what was played
         json.dump(rows, fh)
-    print(perception, fmt, level, s, rows[-1].get("won"), rows[-1].get("scores"), rows[-1].get("error", "")[-200:],
-          flush=True)
+    print(perception, fmt, level, label, rows[-1].get("won"), rows[-1].get("scores"),
+          rows[-1].get("error", "")[-200:], flush=True)
 '''
 
 
@@ -504,7 +513,9 @@ def opponent_levels(d: dict, fmt: str) -> list:
 
 
 def seed_list(v, default: list[int]) -> list[int]:
-    """[reference] seeds / camera_seeds: a list of seeds, or a count n (seeds 1..n)."""
+    """[reference] seeds / camera_seeds: a list of seeds, or a count n (seeds 1..n). With a registered calibration
+    set (tools/seeds.py --pool calibration) only the number counts: stage 5 plays that many of the set's worlds per
+    level (calibration_plan); the public seeds are the fallback without one."""
     if v is None:
         return list(default)
     return list(range(1, int(v) + 1)) if isinstance(v, int) else [int(x) for x in v]
@@ -576,14 +587,55 @@ SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          
                Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/screening/README.md)
 
 
-def run_hook(sport: str, hook: str, fmt: str, level, seeds: list[int], perception: str) -> list[dict]:
-    r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, ",".join(map(str, seeds))],
-                 script=REF_RUNNER, files=SHARED_HOOK, screen=True)
+def run_hook(sport: str, hook: str, fmt: str, level, seeds: list, perception: str) -> list[dict]:
+    """The hook on each seed in the sport's image: seeds are public seeds (ints) or the calibration set's
+    (label, world seed) pairs, which reach the container in a file (never its command line) and come back as labels."""
+    pairs = [tuple(x) if isinstance(x, (tuple, list)) else (int(x), int(x)) for x in seeds]
+    hidden = any(isinstance(x, (tuple, list)) for x in seeds)
+    with tempfile.TemporaryDirectory(prefix=f"check-{sport}-seeds-") as tmp:
+        files = SHARED_HOOK
+        arg = ",".join(str(w) for _, w in pairs)
+        if hidden:
+            sf = Path(tmp) / "seeds.json"
+            fd = os.open(sf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                json.dump([list(p) for p in pairs], fh)
+            files, arg = (*SHARED_HOOK, sf), "@seeds.json"
+        r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, arg],
+                     script=REF_RUNNER, files=files, screen=True)
     rows = r.rows or []
     done = {x["seed"] for x in rows}
     tail = (r.stderr or r.stdout or "")[-600:]
-    return rows + [{"seed": s, "error": f"not played (container exit {r.returncode}): {tail}"} for s in seeds
-                   if s not in done]
+    for _, w in pairs if hidden else ():
+        tail = tail.replace(str(w), "<world>")
+    return rows + [{"seed": lab, "error": f"not played (container exit {r.returncode}): {tail}"} for lab, _ in pairs
+                   if lab not in done]
+
+
+def calibration_plan(sport: str, fmt: str, levels: list, n: int, n_camera: int):
+    """The calibration set's worlds for stage 5 (tools/seeds.py --pool calibration): ({level: [(label, world)]},
+    [(label, world)] of the camera matches at the lowest level, None) when the sport registered a calibration set and
+    its private part is on this host; else (None, None, why): stage 5 then falls back to the public seeds, loudly."""
+    try:
+        reg = seedtool.calibration_registration(sport)
+    except ValueError as e:
+        return None, None, f"the calibration registration does not verify ({e})"
+    if reg is None:
+        return None, None, (f"no calibration seed set registered (sports/{sport}/{seedtool.CALIBRATION_COMMITMENTS}; "
+                            "CONTRIBUTING.md \"Calibration seeds\")")
+    by_level = {}
+    try:
+        for lv in levels:
+            cell = seedtool.seeds.cell_of(fmt, lv, reg["cells"])
+            if cell is None:
+                return None, None, f"the calibration set has no cell for {fmt} at level {lv}"
+            by_level[lv] = seedtool.calibration_worlds(sport, cell, n)
+    except FileNotFoundError:
+        return None, None, ("the calibration set is registered but its private part is not on this host "
+                            f"({seedtool.private_path(sport, 'calibration').name} in RO_SEEDS_DIR)")
+    except (ValueError, KeyError) as e:
+        return None, None, str(e)
+    return by_level, by_level[levels[0]][:n_camera], None
 
 
 def stand_in(by_level: dict, frozen: bool = False) -> tuple[bool, str]:
@@ -624,7 +676,18 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
                      "\"Reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
     seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
     cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])
-    work = [("truth", lv, seeds) for lv in levels] + [("camera", levels[0], cseeds)]
+    cal, cal_cam, why = calibration_plan(sport, fmt, levels, len(seeds), len(cseeds))
+    if cal is not None:
+        work = [("truth", lv, cal[lv]) for lv in levels] + [("camera", levels[0], cal_cam)]
+        R.add(S, f"{fmt}: calibration seeds: the registered calibration set (hidden worlds)", True,
+              ", ".join(f"L{lv} {len(cal[lv])}" for lv in levels) + f"; camera {len(cal_cam)}")
+    else:
+        work = [("truth", lv, seeds) for lv in levels] + [("camera", levels[0], cseeds)]
+        msg = (f"{fmt}: the reference check plays PUBLIC seeds {seeds[0]}..{seeds[-1]} ({why}): a sport tuned on "
+               "these seeds can pass it; register a calibration set (tools/seeds.py new SPORT --pool calibration)")
+        print(f"\n{'!' * 100}\nWARNING [stage 5 calibration seeds] {sport} {msg}\n{'!' * 100}\n", file=sys.stderr,
+              flush=True)
+        R.add(S, f"{fmt}: calibration seeds: WARN public seeds (no calibration set used)", True, msg, warn=True)
     from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     with ThreadPoolExecutor(max(1, jobs)) as ex:

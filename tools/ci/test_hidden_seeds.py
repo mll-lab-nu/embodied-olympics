@@ -51,7 +51,111 @@ def main():
     assert "public seeds" in (tools_seeds.given_problem({"duel": [123456, 234567]}, [234567]) or "")
     assert tools_seeds.given_problem({"duel": [123456, 234567]}, [1, 2, 3]) is None
     print("ok: tools/seeds.py new --from refuses dev, diagnostic, practice and public seeds")
+    calibration_pool(tools_seeds)
     print("hidden seeds check tests passed")
+
+
+TOML = """[sport]
+name = "fakesport"
+
+[official]
+seeds = [1, 2, 3]
+levels = [1, 2]
+
+[formats.match]
+seats = ["A"]
+opponent = true
+levels = [1, 2, 3]
+
+[formats.duel]
+seats = ["A", "B"]
+"""
+
+
+def calibration_pool(ts):
+    """tools/seeds.py --pool calibration in a temporary repository and seeds directory (made-up sport): its own
+    private file and commitments, disjoint from the official set, refused where the official set is expected, read
+    by tools/check only as world seeds; check-hidden-seeds.sh verifies its registration."""
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    from core import seeds as core_seeds  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        repo, sdir = Path(d) / "repo", Path(d) / "seeds"
+        (repo / "sports" / "fakesport").mkdir(parents=True)
+        (repo / "sports" / "fakesport" / "sport.toml").write_text(TOML)
+        old_repo, old_env = ts.REPO, os.environ.get("RO_SEEDS_DIR")
+        ts.REPO, os.environ["RO_SEEDS_DIR"] = repo, str(sdir)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                assert ts.main(["new", "fakesport", "--count", "6"]) == 0
+                assert ts.calibration_registration("fakesport") is None
+                assert ts.main(["new", "fakesport", "--count", "20", "--pool", "calibration"]) == 0
+                assert ts.main(["check", "fakesport", "--pool", "calibration"]) == 0
+                assert ts.main(["check", "fakesport"]) == 0
+            off = ts.load_private("fakesport")
+            cal = ts.load_private("fakesport", pool="calibration")
+            assert ts.private_path("fakesport", "calibration").name == "fakesport.calibration_seeds.json"
+            assert oct(ts.private_path("fakesport", "calibration").stat().st_mode & 0o777) == "0o600"
+            assert sorted(cal["cells"]) == ["duel", "match/L1", "match/L2"] and cal["pool"] == "calibration"
+            off_seeds = {e["seed"] for v in off["cells"].values() for e in v}
+            cal_seeds = {e["seed"] for v in cal["cells"].values() for e in v}
+            lo, hi = core_seeds.SEED_RANGE
+            assert not off_seeds & cal_seeds, "pools never share a seed"
+            assert all(lo <= x <= hi for x in cal_seeds) and not cal_seeds & {1, 2, 3}
+            assert not any(str(x) in out.getvalue() for x in off_seeds | cal_seeds), "never echo a seed"
+            pub = json.loads((repo / "sports/fakesport" / ts.CALIBRATION_COMMITMENTS).read_text())
+            assert pub["pool"] == "calibration" and pub["counts"]["match/L1"] == 20
+            assert "calibration" not in (repo / "sports/fakesport/sport.toml").read_text(), "sport.toml unchanged"
+            for pool in ("official", "calibration"):          # a set read as the other pool is refused
+                other = "calibration" if pool == "official" else "official"
+                try:
+                    ts.load_private("fakesport", str(ts.private_path("fakesport", other)), pool)
+                    raise AssertionError(f"a {other} set read as {pool}")
+                except ValueError:
+                    pass
+            worlds = ts.calibration_worlds("fakesport", "match/L1", 5)
+            assert [lab for lab, _ in worlds] == [f"match/L1#{i}" for i in range(5)]
+            entries = cal["cells"]["match/L1"][:5]
+            assert [w for _, w in worlds] == [core_seeds.world_seed("fakesport", e["seed"], e["salt"]) for e in entries]
+            assert all(w >= 1 << 62 for _, w in worlds) and not {w for _, w in worlds} & cal_seeds
+            try:                                              # an official resolve never reaches the calibration set
+                core_seeds.resolve(cal, "match/L1", 0, ts.registration("fakesport"))
+                raise AssertionError("the calibration set resolved as the official one")
+            except ValueError:
+                pass
+            given = Path(d) / "given.json"                   # --from: an official seed in the calibration set
+            given.write_text(json.dumps({"duel": [sorted(off_seeds)[0]]}))
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    ts.main(["new", "fakesport", "--pool", "calibration", "--from", str(given), "--force"])
+                raise AssertionError("an official seed entered the calibration set")
+            except SystemExit as e:
+                assert "another seed pool" in str(e) and str(sorted(off_seeds)[0]) not in str(e), e
+            for f in ("tools/seeds.py", "core/seeds.py"):        # the check runs the tree's own tools/seeds.py
+                (repo / f).parent.mkdir(parents=True, exist_ok=True)
+                (repo / f).write_text((REPO / f).read_text())
+            (repo / "core" / "__init__.py").write_text("")
+            r = subprocess.run(["bash", str(CHECK), str(repo)], capture_output=True, text=True,
+                               env={**os.environ, "RO_SEEDS_DIR": str(sdir)})
+            assert "1 with a calibration set" in r.stdout, r.stdout
+            assert "calibration_commitments.json" not in "".join(l for l in r.stdout.splitlines()
+                                                                 if l.startswith("FAIL")), r.stdout
+            pub["cells"]["duel"][0] = "0" * 64              # a tampered registration fails
+            (repo / "sports/fakesport" / ts.CALIBRATION_COMMITMENTS).write_text(json.dumps(pub))
+            try:
+                ts.calibration_registration("fakesport")
+                raise AssertionError("a tampered calibration registration verified")
+            except ValueError:
+                pass
+        finally:
+            ts.REPO = old_repo
+            if old_env is None:
+                os.environ.pop("RO_SEEDS_DIR", None)
+            else:
+                os.environ["RO_SEEDS_DIR"] = old_env
+    print("ok: tools/seeds.py --pool calibration: own private file and commitments, disjoint, world seeds only")
 
 
 if __name__ == "__main__":

@@ -20,8 +20,17 @@ levels, else "<format>"), each with its own seeds.
     python3 tools/seeds.py show SPORT
         the public registration (no seeds)
 
-The private set never enters git (.gitignore *.hidden_seeds.json; tools/ci/check-hidden-seeds.sh fails on any file of
-the private schema in the repository). Python >= 3.10 (tomllib, else tomli), standard library otherwise.
+Calibration pool (--pool calibration on new / check / show): a second hidden set per sport, for the opponent
+calibration and the reference check (tools/check stage 5) only, never for an official match. The same cells, range
+(core.seeds.SEED_RANGE), salts and commitments as the official set; its seeds are disjoint from the official set's
+and from the public [official] seeds. Private part: $RO_SEEDS_DIR/<sport>.calibration_seeds.json (0600, "pool":
+"calibration"); public part (its registration): sports/<sport>/calibration_commitments.json (sha256, counts,
+commitments; not in sport.toml, so registering it moves no task release). tools/check reads it through
+calibration_worlds(): the WORLD seeds (core.seeds.world_seed) of a cell's entries, never the seeds.
+
+The private sets never enter git (.gitignore *.hidden_seeds.json, *.calibration_seeds.json;
+tools/ci/check-hidden-seeds.sh fails on any file of the private schema in the repository). Python >= 3.10 (tomllib,
+else tomli), standard library otherwise.
 """
 from __future__ import annotations
 
@@ -48,8 +57,12 @@ def seeds_dir() -> Path:
     return Path(os.environ.get("RO_SEEDS_DIR") or Path.home() / ".roboolympics" / "seeds")
 
 
-def private_path(sport: str) -> Path:
-    return seeds_dir() / f"{sport}.hidden_seeds.json"
+POOLS = ("official", "calibration")      # the official hidden set; the calibration set (tools/check stage 5)
+CALIBRATION_COMMITMENTS = "calibration_commitments.json"   # sports/<sport>/<this>: the calibration set's registration
+
+
+def private_path(sport: str, pool: str = "official") -> Path:
+    return seeds_dir() / (f"{sport}.hidden_seeds.json" if pool == "official" else f"{sport}.{pool}_seeds.json")
 
 
 def toml_path(sport: str) -> Path:
@@ -92,15 +105,64 @@ def registration(sport: str) -> dict | None:
     return reg
 
 
-def load_private(sport: str, path: str | None = None) -> dict:
-    p = Path(path) if path else private_path(sport)
+def calibration_registration(sport: str) -> dict | None:
+    """sports/<sport>/calibration_commitments.json (the calibration set's public part), checked (ValueError when its
+    commitments do not hash to its sha256 or its counts); None when the sport has registered none."""
+    p = REPO / "sports" / sport / CALIBRATION_COMMITMENTS
     if not p.is_file():
-        raise FileNotFoundError(f"the private seed set of {sport} is not on this host ({p}; set RO_SEEDS_DIR)")
+        return None
+    pub = json.loads(p.read_text())
+    if pub.get("schema") != seeds.PUBLIC or pub.get("pool") != "calibration" or pub.get("sport") != sport:
+        raise ValueError(f"sports/{sport}/{CALIBRATION_COMMITMENTS}: not the calibration commitments of {sport} "
+                         f"(schema {seeds.PUBLIC}, pool calibration)")
+    reg = {"sha256": pub.get("sha256"), "counts": dict(pub.get("counts") or {}), "cells": pub.get("cells")}
+    seeds.registered(sport, reg)
+    return reg
+
+
+def pool_registration(sport: str, pool: str = "official") -> dict | None:
+    return registration(sport) if pool == "official" else calibration_registration(sport)
+
+
+def load_private(sport: str, path: str | None = None, pool: str = "official") -> dict:
+    p = Path(path) if path else private_path(sport, pool)
+    if not p.is_file():
+        raise FileNotFoundError(f"the private {pool} seed set of {sport} is not on this host ({p}; set RO_SEEDS_DIR)")
     d = json.loads(p.read_text())
     seeds.check_private(d)
     if d["sport"] != sport:
         raise ValueError(f"{p} is the set of {d['sport']}, not {sport}")
+    if d.get("pool", "official") != pool:
+        raise ValueError(f"{p} is a {d.get('pool', 'official')} seed set, not the {pool} one")
     return d
+
+
+def other_pool_seeds(sport: str, pool: str) -> set[int]:
+    """The seeds of the sport's other pools present on this host (a new set avoids them: pools never share a seed)."""
+    out = set()
+    for other in POOLS:
+        if other != pool and private_path(sport, other).is_file():
+            d = load_private(sport, None, other)
+            out |= {int(e["seed"]) for v in d["cells"].values() for e in v}
+    return out
+
+
+def calibration_worlds(sport: str, cell: str, n: int | None = None) -> list[tuple[str, int]]:
+    """[(label, world seed)] of the first n entries (all by default) of a cell of the sport's calibration set, after
+    checking that the private set on this host is the registered one: label "<cell>#<i>" (a public name), the world
+    seed core.seeds.world_seed(sport, seed, salt), i.e. the world a hidden-seed match of that seed plays. The seeds and
+    salts never leave this function. FileNotFoundError without the private set, ValueError without a registration
+    or with another set, KeyError for a cell the set does not have."""
+    reg = calibration_registration(sport)
+    if reg is None:
+        raise ValueError(f"{sport}: no calibration seed set registered (sports/{sport}/{CALIBRATION_COMMITMENTS})")
+    priv = load_private(sport, None, "calibration")
+    if seeds.public(priv)["sha256"] != reg["sha256"]:
+        raise ValueError(f"{sport}: the private calibration set is not the registered one (sha256 differs)")
+    if cell not in priv["cells"]:
+        raise KeyError(f"{sport}: the calibration set has no cell {cell!r} ({', '.join(sorted(priv['cells']))})")
+    entries = priv["cells"][cell][:n] if n is not None else priv["cells"][cell]
+    return [(f"{cell}#{i}", seeds.world_seed(sport, e["seed"], e["salt"])) for i, e in enumerate(entries)]
 
 
 def register(sport: str, pub: dict) -> None:
@@ -157,18 +219,23 @@ def given_problem(given: dict, public=()) -> str | None:
 
 
 def cmd_new(a) -> int:
-    sport = a.sport
+    sport, pool = a.sport, a.pool
     if not toml_path(sport).is_file():
         sys.exit(f"no sports/{sport}/sport.toml")
-    dest = private_path(sport)
+    dest = private_path(sport, pool)
     if dest.exists() and not a.force:
         sys.exit(f"{dest} exists (a registered set must not be replaced by accident); --force to replace it")
     d = decl(sport)
     want = cells(d)
     created = datetime.date.today().isoformat()
+    public_seeds = list((d.get("official") or {}).get("seeds", []))
+    others = other_pool_seeds(sport, pool)             # pools never share a seed (when the other set is on this host)
     if a.from_file:
         given = from_file(sport, json.loads(Path(a.from_file).read_text()), want)
-        problem = given_problem(given, (d.get("official") or {}).get("seeds", []))
+        problem = given_problem(given, public_seeds)
+        shared = len({int(x) for v in given.values() for x in v} & others)
+        if shared and not problem:
+            problem = f"{shared} given seed(s) are in another seed pool of the sport (pools never share a seed)"
         if problem:
             sys.exit(f"--from: {problem}")
         priv = seeds.from_seeds(sport, given, created)
@@ -181,9 +248,11 @@ def cmd_new(a) -> int:
             if c not in want:
                 sys.exit(f"{c} is not a cell of {sport}: {want}")
             counts[c] = int(n)
-        priv = seeds.new(sport, counts, avoid=(d.get("official") or {}).get("seeds", []), created=created)
+        priv = seeds.new(sport, counts, avoid=[*public_seeds, *others], created=created)
     missing = sorted(set(want) - set(priv["cells"]))
     pub = seeds.public(priv)
+    if pool != "official":
+        priv["pool"] = pub["pool"] = pool
     dest.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(dest.parent, 0o700)
     tmp = dest.with_suffix(".tmp")
@@ -192,6 +261,14 @@ def cmd_new(a) -> int:
         json.dump(priv, f, indent=1)
         f.write("\n")
     tmp.replace(dest)
+    if pool != "official":                             # the calibration set: its commitments file is its registration
+        (REPO / "sports" / sport / CALIBRATION_COMMITMENTS).write_text(json.dumps(pub, indent=1) + "\n")
+        print(f"{sport}: calibration seeds per cell {pub['counts']}" +
+              (f" (none for {missing})" if missing else ""))
+        print(f"  private (keep it on the check host, back it up, never commit it): {dest}")
+        print(f"  public: sports/{sport}/{CALIBRATION_COMMITMENTS} sha256 = {pub['sha256']} (commit it)")
+        print(f"  next: tools/check {sport} --stages 5  (the reference check plays these worlds)")
+        return 0
     (REPO / "sports" / sport / seeds.COMMITMENTS).write_text(json.dumps(pub, indent=1) + "\n")
     register(sport, pub)
     print(f"{sport}: hidden seeds per cell {pub['counts']}" + (f" (no hidden seeds for {missing})" if missing else ""))
@@ -202,13 +279,14 @@ def cmd_new(a) -> int:
 
 
 def cmd_check(a) -> int:
-    reg = registration(a.sport)
+    reg = pool_registration(a.sport, a.pool)
     if reg is None:
-        print(f"{a.sport}: no hidden seed set registered (sport.toml [official.hidden_seeds])")
+        print(f"{a.sport}: no {a.pool} seed set registered (" + ("sport.toml [official.hidden_seeds])" if a.pool ==
+              "official" else f"sports/{a.sport}/{CALIBRATION_COMMITMENTS})"))
         return 0
-    print(f"{a.sport}: registration ok ({reg['counts']}, sha256 {reg['sha256']})")
+    print(f"{a.sport}: {a.pool} registration ok ({reg['counts']}, sha256 {reg['sha256']})")
     try:
-        priv = load_private(a.sport, a.private)
+        priv = load_private(a.sport, a.private, a.pool)
     except FileNotFoundError as e:
         print(f"  private set: {e}")
         return 0 if not a.private else 1
@@ -245,7 +323,7 @@ def cmd_resolve(a) -> int:
 
 
 def cmd_show(a) -> int:
-    reg = registration(a.sport)
+    reg = pool_registration(a.sport, a.pool)
     print(json.dumps({k: reg[k] for k in ("sha256", "counts")} if reg else None))
     return 0
 
@@ -259,9 +337,11 @@ def main(argv) -> int:
     n.add_argument("--counts")
     n.add_argument("--from", dest="from_file")
     n.add_argument("--force", action="store_true")
+    n.add_argument("--pool", choices=POOLS, default="official")
     c = sub.add_parser("check")
     c.add_argument("sport")
     c.add_argument("--private")
+    c.add_argument("--pool", choices=POOLS, default="official")
     r = sub.add_parser("resolve")
     r.add_argument("target")
     r.add_argument("index", type=int)
@@ -269,6 +349,7 @@ def main(argv) -> int:
     r.add_argument("--cell")
     s = sub.add_parser("show")
     s.add_argument("sport")
+    s.add_argument("--pool", choices=POOLS, default="official")
     a = ap.parse_args(argv)
     try:
         return {"new": cmd_new, "check": cmd_check, "resolve": cmd_resolve, "show": cmd_show}[a.cmd](a)
