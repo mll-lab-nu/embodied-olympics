@@ -648,7 +648,8 @@ class ApptainerBackend(Backend):
         self._credentials_check(h, final=not node)
 
     def _credentials_check(self, h: ApptainerHandle, final: bool = True) -> None:
-        """After the node read the remote ones (its `credential` events): every model seat has at least one."""
+        """After the node read the remote ones (its `credential` events): every variable each model seat's gateway reads
+        (model_seats.required_credentials) has a non-empty value, else BackendError naming the seat and the variable."""
         for e in h.events.of("job.credential"):
             key = next((c["key"] for c in getattr(h, "node_creds", []) if c["seat"] == e.get("seat")
                         and c["var"] == e.get("var")), None)
@@ -658,9 +659,7 @@ class ApptainerBackend(Backend):
                          ms.credentials_record(h.cred_sources, h.cred_found))
         if not final:
             return
-        none = [s for s, rows in h.cred_sources.items() if rows and not any(h.cred_found.get(c["to"]) for c in rows)]
-        if none:
-            raise BackendError(f"seat(s) {', '.join(none)}: no declared credential was found in its file(s)")
+        ms.check_found(h.cred_sources, h.cred_found, {s: h.plan.entries[s] for s in h.cred_sources})
 
     def _await_start(self, h: ApptainerHandle) -> None:
         wait_s = float(self.site.slurm.get("queue_wait_s") or 21600) if self.site.scheduler == "slurm" else 300
@@ -1432,20 +1431,14 @@ def _builtin_kind(ev) -> str:
     return "oracle" if k == "controller" else k
 
 
-def _route(ev) -> str:
-    """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
-    provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
-    m = ev.record.get("model") or {}
-    route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
-    if route == "default":
-        return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
-            else "openrouter"
-    return route
+_route = ms.seat_route        # the model API a seat's gateway calls (model_seats.py)
 
 
 def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
     """A model seat's credentials: declared, a source for each, the compose slot; files exist (a local file
-    readable here, a `remote:` file on the submit side). Names and paths only."""
+    readable here, a `remote:` file on the submit side); every variable the seat's gateway reads has a non-empty value
+    there (model_seats.required_credentials; probed in a child shell that prints only found / none). Names and paths
+    only."""
     refs = list((ev.record.get("credentials") or {}).get("refs") or [])
     name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}"
     if not refs:
@@ -1467,5 +1460,10 @@ def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport)
     if slots:
         return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",
                 "ok": False}
-    return {"name": name, "need": need, "offer": "; ".join(f"{c['var']} from {c['file']}" for c in rows)[:400],
-            "ok": True}
+    found = dk.probe_secrets([(c["file"], c["from"], c["to"]) for c in rows if not c["file"].startswith("remote:")])
+    for c in rows:                    # a `remote:` file on the submit side: the same test there, its answer only
+        if c["file"].startswith("remote:"):
+            probe = (f"( set -a; . {shlex.quote(c['file'].split(':', 1)[1])} >/dev/null 2>&1 </dev/null; "
+                     f"[ -n \"$(printenv -- {shlex.quote(c['from'])})\" ] ) && echo found || echo none")
+            found[c["to"]] = tr.run(probe).stdout.decode(errors="replace").strip() == "found"
+    return ms.found_row(seat, ev, rows, found)
