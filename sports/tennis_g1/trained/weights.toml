@@ -32,3 +32,21 @@ id = "serve_s1c2"
 file = "S1C2.npz"
 sha256 = "305a36da7ed972455c245b49040a295234e6233d2c60b334532ce372a2f74975"
 role = "the drop serve (D13; run S1, iteration 3682, 2.30 eq-GPU-h): released from rest 1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis, bounced once behind the baseline, struck; the court ladder and B9"
+
+[[weights]]
+id = "rally_f1"
+file = "F1.npz"
+sha256 = "1e4e62815385ff3291aa8c2d8b879c8c963ec07a8e0b65e06b4f189c656650de"
+role = "level 1 (L1): rally network F1, a fine-tune of rally_c1 (run F1, iteration 1634, curriculum held at 0.82) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
+
+[[weights]]
+id = "rally_f2b"
+file = "F2B.npz"
+sha256 = "bc11e187d24ae5de17f88ab80b2bc5a44d4224a64856c7cce8a84effd885ee26"
+role = "level 2 (L2): rally network F2b, run R1's checkpoint at iteration 3200 (rally_c2 + 160 iterations of training stage 3) fine-tuned by run F2b to iteration 3400 with a random command delay of 0-3 extra rows, Unitree's per-motor armature (PR #403) and 10 % of the episodes from the serve (owner 2026-10-29)"
+
+[[weights]]
+id = "rally_f3"
+file = "F3.npz"
+sha256 = "db833d28e3a981dc782b7249a608b44b6a566a3af24cd1f443566b42c2d240af"
+role = "level 3 (L3) and the BOSS: rally network F3, a fine-tune of rally_c3 (run F3, iteration 4502) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
