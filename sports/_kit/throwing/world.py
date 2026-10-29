@@ -66,9 +66,9 @@ SEAT_MESHES = "bodies/unitree_g1/meshes"  # the seat's models load their meshes 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
     """The gains a plan without its own runs at: each motor's stiffness reaching its peak torque at 0.1 rad, damping 3 %
-    of it, within the arbiter's caps (body.toml [lowlevel])."""
-    kp_cap = np.concatenate([[LL["kp_max"][g]] * len(R.GROUPS[g]) for g in GROUPS])
-    kd_cap = np.concatenate([[LL["kd_max"][g]] * len(R.GROUPS[g]) for g in GROUPS])
+    of it, within the arbiter's caps (body.toml [lowlevel]: per group, a joint key may override, as the arbiter)."""
+    cap = lambda C: np.array([C.get(R.short(R.JOINTS[i]), C[g]) for g in GROUPS for i in R.GROUPS[g]], float)
+    kp_cap, kd_cap = cap(LL["kp_max"]), cap(LL["kd_max"])
     kp = np.minimum([j.torque / 0.1 for j in R.joints()], kp_cap)
     return kp, np.minimum(0.03 * kp, kd_cap)
 
