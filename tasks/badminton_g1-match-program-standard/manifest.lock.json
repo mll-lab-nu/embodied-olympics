@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ba6397647e73516c645ad6ebd0e2ada65bbe113cddca0884161e272baa304a81",
+   "digest": "sha256:0bd54239ccae066450b5e00c31969946292315328c80734ff080ddc408f17514",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0c3aabc0f0d3e612acf6c2772e71672aa64e8a4f22da034e33e09e59fa273122",
+   "digest": "sha256:c92d2533ac586ddbe7abf0e42bc67f5d7f264a14317bb2899d2916d657cc1ca2",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3+core-0.4"
   },
@@ -29,7 +29,7 @@
    "ref": "renderers@0.4.9"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:c68f0dfea34a31b17aaf968cd15323d4e113d75c871e83f4550e5d5ffd725caf",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:56c4bb50076ba6972f6f01d39882773b2596acb9c037e1285fa184ce45fe98ee",
+   "digest": "sha256:970ceaeab6a3b72f7ee391372e03d7b625be2abd775f68459c79dacf5ef41b8a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:e42385c9f67837197cbe6630a242ec8e3a97fa60dc41fb97127bda5c41bb371a",
+   "digest": "sha256:8ce04bfa18d871a07fa37b06b997ccdf2d2c1a78341cff7167cb27125a2dfcf0",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3+core-0.4"
   }
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-standard",
   "plugin_facts": {
-   "source": "sha256:68d04b4b42ba2907be2385135a24cd577d5a2c4a9fa583cf641e6bccc720817f",
+   "source": "sha256:c116a910373cb52d34a9709945cac565faa3bd53839384dc4b44648e18bbf416",
    "stale": null
   },
   "resolver": "framework.task.lock",
