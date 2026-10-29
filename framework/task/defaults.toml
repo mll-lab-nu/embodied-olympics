@@ -14,7 +14,7 @@ persistent_key_suffix = "persistent"
 
 [action]                           # decision 3 and fw_pattern §7 decision 4
 layer_delay = "action_layer"       # L = the action layer's delay_steps (plugin facts; 0 for every sport today)
-in_flight = "D+L+1"                # actions in flight per robot (the decided default, to be verified)
+in_flight = "L+1"                  # actions in flight per robot (core 0.5.0: e = r + L, so L + 1 open at most)
 
 [integrity]                        # decision 4 and FWSPEC-4 (the lead, 10-21): abort at the first breach of a maximum
 abort = "at_breach"                # or cumulative reading (world lag spike, model access lost); p99s and fractions after

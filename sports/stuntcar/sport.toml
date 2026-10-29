@@ -198,7 +198,6 @@ files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.p
 [timing]
 slowdown = 10
 failure_rule = "If your program stops sending commands, the last command runs to the end of its duration (at most 1 s); then the safe state holds: every valve closed, the motors off, the brakes full on (a car in the air falls and lands on its wheels or not); the run ends by its rules (at the latest at 30 s)."
-reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
 replay_timeout_s = 1800
@@ -304,7 +303,7 @@ opponents = ["none"]                  # solo events: no opponent, no practice NP
 set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
 max_worlds = 4
 formats = ["trick", "distanceflight", "trickopen"]
-note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
+note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); every act takes effect as in the match. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3

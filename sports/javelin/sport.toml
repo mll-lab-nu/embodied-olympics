@@ -127,7 +127,6 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your toolkit is /opt/robot/toolkit.toml: your robot's own models, /opt/robot/robot_only.xml (the robot alone, a site grip where the javelin is held) and /opt/robot/thrower.xml (the robot holding the javelin on flat ground: the match's physics without the scenery and the air), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the walking policies, the IK library bodies/control/kinematics.py): with it your own simulation of the robot follows a command sequence exactly as the match does. There is no throw skill and no library of throws at this level: you develop throw yourself (game spec skill_contract), and the match is graded as before"
 
 [timing]
-reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (as before); a realistic delay is future work
 slowdown = 10
 start_timeout_s = 1800
 

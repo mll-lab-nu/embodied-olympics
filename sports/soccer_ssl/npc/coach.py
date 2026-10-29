@@ -301,8 +301,8 @@ class Coach:
         self.batch_max = int(bt.get("max_items") or len(self.mine) or BATCH_MAX)
         self.colour = self.spec.get("team") or self.spec.get("team_color")
         act = self.spec.get("action") or {}
-        self.D = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0)) if lead is None \
-            else int(lead)
+        self.D = int(act.get("layer_delay_steps") or 0) if lead is None else int(lead)   # the act's lead L (core 0.5.0:
+        # e = r + L; it used to add the reaction delay D, default 2)
         self.eyes = eyes if eyes is not None else Eyes(self.spec)
         self.ball = BallTrack((self.WX - 0.03, self.WY - 0.03))
         self.opp: list = []

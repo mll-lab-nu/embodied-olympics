@@ -5,7 +5,7 @@ tools/check stage 2) for many sports at once, each in its own image (the assembl
     python3 tools/parity_check.py [SPORT ...] [--all] [--jobs N] [--json OUT]
 
 Every format with a platform opponent x level x action level plays a short in-process match of the reference
-players; a row fails on an advantage of the platform side (it acts sooner than the seat's D + L, sees fresher than the
+players; a row fails on an advantage of the platform side (it acts sooner than the seat's L, sees fresher than the
 seat's latency, or reads the truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not declare.
 Before core/parity.py GATE's date the rows of a sport that does not meet the rule are warnings (WARN, exit 0); an
 action-timing advantage fails at once. Exit 0 iff every row passed (warnings included).

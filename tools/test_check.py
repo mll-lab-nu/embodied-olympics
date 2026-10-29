@@ -342,48 +342,71 @@ class BodyRegistry(unittest.TestCase):
         self.assertNotIn("franka_panda", reg)
 
 
-class TestReactionDelay(unittest.TestCase):
-    """The declared reaction delay (core 0.2.18): tools/check stage 1, tools/screen/play.py's D and the prompt."""
+class TestRemovedKeys(unittest.TestCase):
+    """[timing] reaction_delay_steps was removed in core 0.5.0 (e = r + L): tools/check stage 1 refuses it, and the
+    screening's simulated program latency (tools/screen/play.py) reads no sport.toml declaration."""
 
-    def checks(self, decl, hooks=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            if hooks is not None:
-                (Path(tmp) / "screen").mkdir()
-                (Path(tmp) / "screen" / "hooks.py").write_text(hooks)
-            return [(ok, warn) for _, ok, _, warn in check.reaction_delay_checks(decl, Path(tmp))]
+    def checks(self, decl):
+        return [(ok, warn) for _, ok, _, warn in check.removed_key_checks(decl)]
 
-    def test_contract(self):
-        rt, turn = {"sport": {"protocol": "realtime"}}, {"sport": {"protocol": "turn"}}
-        self.assertEqual(self.checks(rt), [(True, True)])                       # not declared: a warning
-        self.assertEqual(self.checks(turn), [])
-        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 2}}), [(True, False)])
-        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 0}}), [(True, False)])
-        for bad in (-1, 1.5, True, "2"):
-            self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": bad}}), [(False, False)], bad)
-        self.assertEqual(self.checks({**turn, "timing": {"reaction_delay_steps": 2}}), [(False, False)])
-        d2 = {**rt, "timing": {"reaction_delay_steps": 2}}
-        self.assertEqual(self.checks(d2, "DELAY = 2   # steps\n"), [(True, False), (True, False)])
-        self.assertEqual(self.checks(d2, "DELAY = 4\n"), [(True, False), (False, False)])
-        self.assertEqual(self.checks(d2, "FORMAT = 'match'\n"), [(True, False)])
+    def test_stage1_refuses_the_reaction_delay(self):
+        rt = {"sport": {"protocol": "realtime"}}
+        self.assertEqual(self.checks(rt), [(True, False)])
+        self.assertEqual(self.checks({**rt, "timing": {"slowdown": 10}}), [(True, False)])
+        for v in (0, 2):
+            rows = check.removed_key_checks({**rt, "timing": {"reaction_delay_steps": v}})
+            self.assertEqual([(ok, warn) for _, ok, _, warn in rows], [(False, False)], v)
+            self.assertIn("removed in core 0.5.0", rows[0][2])
 
-    def test_screen_delay(self):
+    def play(self):
         import importlib.util
         sys.path.insert(0, str(check.sportlib.REPO))
         spec = importlib.util.spec_from_file_location("screen_play", check.sportlib.REPO / "tools/screen/play.py")
         play = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(play)
-        d2 = {"timing": {"reaction_delay_steps": 2}}
-        self.assertEqual(play.screen_delay(d2, None, None)[0], 2)
-        self.assertEqual(play.screen_delay(d2, 2, None)[0], 2)
-        self.assertEqual(play.screen_delay(d2, None, 7), (7, "--delay"))        # an experiment
-        with self.assertRaises(SystemExit):
-            play.screen_delay(d2, 4, None)                                     # hooks DELAY disagrees
-        self.assertEqual(play.screen_delay({}, 5, None)[0], 5)                  # not declared: the hooks, as before
-        self.assertEqual(play.screen_delay({}, None, None)[0], 0)
+        return play
 
-    def test_reference_hook_delay_follows_the_declaration(self):
-        """reference_hook.py's delay= reaches play.py as --sport-delay: the declared D wins, a different one stops."""
-        import importlib.util
+    def test_program_latency_source(self):
+        play = self.play()
+        pl = play.program_latency(None, None, None, None)
+        self.assertEqual((pl["mode"], pl["source"]), ("off", "default"))
+        self.assertEqual(play.program_latency(None, None, 5, None)["steps"], 5)          # the hooks' DELAY
+        self.assertEqual(play.program_latency(None, None, 5, None)["source"], "hooks DELAY")
+        self.assertEqual(play.program_latency(None, None, 5, 3)["source"], "--sport-delay")
+        got = play.program_latency(7, None, 5, 3)                                       # an experiment wins
+        self.assertEqual((got["mode"], got["steps"], got["source"]), ("fixed", 7, "--program-latency"))
+        self.assertEqual(play.program_latency(0, None, 5, None)["mode"], "off")
+
+    def test_program_latency_dist(self):
+        """--program-latency-dist: a list or {"steps"/"values", "weights"}; a seeded, reproducible sampler."""
+        import json as js
+        play = self.play()
+        with tempfile.TemporaryDirectory() as tmp:
+            f1, f2, bad = Path(tmp, "lat.json"), Path(tmp, "w.json"), Path(tmp, "bad.json")
+            f1.write_text(js.dumps([1, 2, 2, 3, 9]))
+            f2.write_text(js.dumps({"steps": [0, 4], "weights": [0, 1]}))
+            bad.write_text(js.dumps([1, -2]))
+            pl = play.program_latency(None, str(f1), 5, None)
+            self.assertEqual((pl["mode"], pl["source"]), ("dist", "--program-latency-dist"))
+            self.assertEqual(pl["dist"], {"file": "lat.json", "n": 5, "median": 2.0, "p90": 9, "max": 9,
+                                          "weighted": False})
+            self.assertEqual(play.nominal_steps(pl), 2)
+            self.assertNotIn("_steps", play.public(pl))
+            a, b = play.latency_sampler(pl, 7), play.latency_sampler(pl, 7)
+            xs = [a() for _ in range(50)]
+            self.assertEqual(xs, [b() for _ in range(50)])                  # seeded: reproducible
+            self.assertTrue(set(xs) <= {1, 2, 3, 9} and len(set(xs)) > 1)
+            w = play.latency_sampler(play.program_latency(None, str(f2), None, None), 1)
+            self.assertEqual({w() for _ in range(20)}, {4})                 # weight 0: never drawn
+            self.assertEqual(play.load_dist(str(f2)), ([0, 4], [0.0, 1.0]))
+            with self.assertRaises(SystemExit):
+                play.load_dist(str(bad))
+            with self.assertRaises(SystemExit):
+                play.program_latency(2, str(f1), None, None)                 # not both
+        self.assertEqual(play.latency_sampler(play.program_latency(3, None, None, None), 1)(), 3)
+
+    def test_reference_hook_delay_reaches_play(self):
+        """reference_hook.py's delay= reaches play.py as --sport-delay (the hook's default program latency)."""
         import json as js
         import types
         sys.path.insert(0, str(check.sportlib.REPO / "tools" / "screen"))
@@ -399,17 +422,7 @@ class TestReactionDelay(unittest.TestCase):
         a = seen["argv"]
         self.assertEqual(a[a.index("--sport-delay") + 1], "5")
         self.assertNotIn("--delay", a)
-        spec = importlib.util.spec_from_file_location("screen_play2", check.sportlib.REPO / "tools/screen/play.py")
-        play = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(play)
-        with self.assertRaises(SystemExit):
-            play.screen_delay({"timing": {"reaction_delay_steps": 2}}, 5, None)
-
-    def test_prompt(self):
-        self.assertEqual(check.generate.reaction_delay_text({}), "")
-        self.assertEqual(check.generate.reaction_delay_text({"timing": {"reaction_delay_steps": 0}}), "")
-        self.assertIn("no earlier than 2 control steps", check.generate.reaction_delay_text(
-            {"timing": {"reaction_delay_steps": 2}}))
+        self.assertNotIn("--program-latency", a)
 
 
 class CapabilitiesPreview(unittest.TestCase):

@@ -186,8 +186,6 @@ variant = "arena"                     # an indoor hall; "outdoor" (the beach) is
 
 [timing]
 slowdown = 20                         # the generator's default: a player over the network sees and acts often enough
-reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
-                                      # ran with: screen/hooks.py DELAY = 0)
 start_timeout_s = 1800
 ready_timeout_s = 300                 # each debrief (after every rally): game ready within it, else the side forfeits (D13)
 replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
