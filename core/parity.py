@@ -1,11 +1,12 @@
 """Platform parity (core 0.4.7; Chi 10-24: "对手和选手走同样的延迟和信息"): a platform side (a scripted, searched or
 trained opponent that the platform runs inside the world) plays under the seat's timing and the seat's information.
 
-    action       its commands take effect L control steps after the world state they answer (decided at step s,
-                 in effect at e = s + L), as a seat's act received at step r takes effect at r + L (core/acts.py; core
-                 0.5.0: no reaction delay D; the turn protocol: at once, on its turn); slower (a level's reaction
-                 delay, a decision every few steps, a planner that answers at the next boundary) is a handicap the
-                 level may have
+    action       its commands follow a seat's act's rule (core 0.5.0, Chi 10-29): a command the core receives at step
+                 r takes effect at e = r + L (core/acts.py; a side inside the world: r = its decision step; the turn
+                 protocol: at once, on its turn); the time its own planner takes before the core receives a command
+                 is its program latency, as a seat program's is (measured: effect step - decision step, final.json
+                 reaction.platform; never a plan miss); slower by design (a level's reaction delay, a decision every
+                 few steps) is a level's choice
     observation  it reads the world only through the seat's channels with the seat's latency: "state" (what
                  Match.observe gives a seat now: sensors.state latency_steps, 0) and "camera" (what the seat's cameras
                  give: sensors.cameras[].latency_steps, the frame of step c delivered at c + L_cam), with the seat's
@@ -13,8 +14,8 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  state): always an asymmetry
     exceptions   only INFORMATION may differ, and only declared (a difficulty lever: the truth, the true course,
                  exact poses; guidance: L1 / L2 at parity where possible, privileged information mainly at L3 and
-                 above). ACTION TIMING never differs: a platform side's commands always take effect at the seat's
-                 L, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
+                 above). ACTION TIMING never differs: a platform side's commands always take effect at r + L, the
+                 seat's rule, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
                  acts sooner than the seat, and one whose commands carry no decision step). The declarations: sport.toml
                  [[asymmetry]] (id, what = observation | unmeasured, channel, levels, formats, tracks, text: what
                  differs and why; unmeasured: a side with nothing to time, e.g. open-loop throws or a turn-based
@@ -58,9 +59,7 @@ NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take ef
 # before that day, failures from it), "warn" (always warnings) or "fail" (failures now). An action-timing advantage of
 # a measured platform side fails in every mode.
 GATE = "warn_until 2026-11-01"
-TIMING_KEYS = ("decided_step", "info_steps", "due_step")   # the fields a platform command carries for the core
-                                                             # (stripped; due_step, core 0.5.0: the step it planned
-                                                             # for, when its own planning budget is longer than L)
+TIMING_KEYS = ("decided_step", "info_steps")     # the fields a platform command carries for the core (stripped)
 
 RULE = ("A platform opponent plays under your timing and your information: its commands always take effect "
         "{lead} after the world state they answer, as your actions do (no exception), and it sees the world only "
@@ -142,7 +141,7 @@ def seat_timing(cfg, decl: dict | None = None, protocol: str | None = None) -> S
 
 
 class Dist:
-    """A distribution of whole steps (a Counter): min, p50, max, n."""
+    """A distribution of whole steps (a Counter): min, p50, p90 (nearest rank), max, n."""
 
     def __init__(self):
         self.c = Counter()
@@ -158,13 +157,15 @@ class Dist:
         if not n:
             return None
         xs = sorted(self.c)
-        half, run, p50 = (n + 1) // 2, 0, xs[-1]
-        for x in xs:
-            run += self.c[x]
-            if run >= half:
-                p50 = x
-                break
-        return {"min": xs[0], "p50": p50, "max": xs[-1], "n": n}
+
+        def rank(q):
+            want, run = max(1, -(-q * n // 100)), 0
+            for x in xs:
+                run += self.c[x]
+                if run >= want:
+                    return x
+            return xs[-1]
+        return {"min": xs[0], "p50": rank(50), "p90": rank(90), "max": xs[-1], "n": n}
 
 
 class ParityStats:
@@ -400,8 +401,8 @@ def compare(report: dict | None, timing: SeatTiming, declared: list[dict]) -> li
         if ad["min"] < lead:
             out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "advantage",
                         "declared": None, "timing": True})
-        elif ad["p50"] > lead:
-            out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "handicap",
+        elif ad["p50"] > lead:                   # core 0.5.0: its planner's own time, as a seat program's
+            out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "program_latency",
                         "declared": None})
     for ch, age in (report.get("observation_age_steps") or {}).items():
         if not age:

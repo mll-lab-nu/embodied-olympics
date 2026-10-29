@@ -2,8 +2,8 @@
 
   - a platform side's commands (Match.platform_commands): applied at the boundary right after the layer's ticks and
     before the acts, recorded as command rows of the side, replayed without planning; waited for where there is no
-    wall clock (core/local.py: the match is a function of its inputs), never in real time (a late one takes effect at a
-    later boundary and counts as a plan miss in final.json integrity);
+    wall clock (core/local.py: the match is a function of its inputs), never in real time (a slow plan takes effect
+    when it is handed over: core 0.5.0, its planner's time is its program latency, never a plan miss);
   - the planning budget L from the sport (sport.toml [timing] layer_delay_steps, by action layer) when the TaskSpec
     declares none; K = L + 1; the layer's lead_steps = L (a snapshot plans for its effect step; core 0.5.0: no D).
 Run in the sim image:
@@ -136,8 +136,9 @@ def test_realtime_never_waits_for_a_late_platform_plan():
     fin = tc.run_all(svc, svc.routes(True), ["A", "B"])
     os.environ["FIXTURE_PLAN_SLEEP"] = "0"
     i = fin["integrity"]
-    assert i["platform_commands"] > 0 and i["platform_late"] > 0, i
-    assert i["platform"]["P"]["late_steps_max"] >= 1 and i["plan_miss_fraction"] > 0, i
+    assert i["platform_commands"] > 0 and "platform_late" not in i, i          # core 0.5.0: never a plan miss
+    assert i["platform"]["P"] == {"commands": i["platform_commands"]} and i["plan_miss_fraction"] == 0, i
+    assert fin["reaction"]["platform"]["P"]["commands"] == i["platform_commands"], fin["reaction"]
     assert i["world_lag_max_s"] < 0.3, i                       # a world that waited would lag >= 0.45 s
     rows = read_rows(svc.data / "episode.jsonl")
     late = [x for x in rows if x["ev"] == "cmd" and x["seat"] == "P" and x["cmd"].get("late_steps")]

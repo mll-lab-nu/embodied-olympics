@@ -42,7 +42,6 @@ MAX_IDS = 512                    # request ids kept per seat
 DUPLICATE_WAIT_S = 600.0         # a duplicate waits at most this long for the first request's reply
 TURN_LIMITS = {"rate_per_s": 20, "open_requests": 4}        # the turn protocol: the limits before core 0.3.0
 RATE_FLOOR, OPEN_FLOOR, RATE_SPARE, RATE_MARGIN = 20, 4, 10, 1.25
-PLATFORM_FLOOR = 1               # core 0.5.0: the earliest a platform command planned off the boundary can take effect
 
 
 @dataclass
@@ -124,14 +123,16 @@ class ActionQueue:
     after the layer's ticks through apply(side, low, None, "platform"), so they are recorded as command rows and the
     replay applies them at the same step (it never plans). `wait` = platform_wait: True where there is no wall clock
     (core/local.py, the practice service's synchronous worlds: the plugin waits for every command due at k, so the
-    match is a function of its inputs), False in real time (the world never waits: a command whose planning is late
-    takes effect at a later boundary, the plugin reports it late and the Host counts it, core/realtime.py).
+    match is a function of its inputs), False in real time (the world never waits: a command takes effect when its
+    planner has it, core/realtime.py).
 
-    Platform parity (core 0.4.7, core/parity.py): a platform command that names its decision step (`decided_step`,
-    the step of the world state it answers, and optionally `info_steps` {channel: step}) is held, like a seat's act,
-    until the boundary decided_step + L, and applied then (later only if its plan came late: late_steps); the two
-    fields are stripped before apply, and the queue measures every platform command (platform_parity: {side:
-    ParityStats}). A command without decided_step takes effect when returned, counted as untimed.
+    Platform parity (core 0.4.7, core/parity.py; core 0.5.0, Chi 10-29): a platform side's command follows a seat's
+    act's rule, e = r + L: r is the step at which the queue receives it (the boundary where platform_commands returns
+    it), L the seat's planning budget; it is held until then. Its planner's own time is its program latency, as a
+    seat program's is: never a plan miss. A command that names its decision step (`decided_step`, the step of the
+    world state it answers, and optionally `info_steps` {channel: step}) is measured: its program latency = effect step
+    - decision step (platform_parity: {side: ParityStats}); the two fields are stripped before apply. A command without
+    decided_step is counted as untimed.
 
     The caller's hooks:
         apply(seat, low, item, when) -> info   apply one low-level command to the match (and record it); when =
@@ -162,7 +163,7 @@ class ActionQueue:
         self.platform_wait, self.on_platform = bool(platform_wait), on_platform
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
-        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided, due]: held
+        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided]: held
         self.platform_seq = 0
         self.platform_parity: dict = {}          # side -> parity.ParityStats (core 0.4.7)
         if hasattr(layer, "lead_steps"):         # core 0.4.1: a layer that plans for the effect step
@@ -204,32 +205,22 @@ class ActionQueue:
         if plat is not None:                         # core 0.4.1: the platform side's commands due at k
             from .parity import ParityStats, split
             for side, low in plat(k, wait=self.platform_wait) or ():
-                planned = low.get("due_step") if isinstance(low, dict) else None   # core 0.5.0: its own budget
                 low, decided, info_steps = split(low)
                 st = self.platform_parity.setdefault(str(side), ParityStats())
                 if decided is not None:
                     st.decision(decided, info_steps)
-                    if decided + self.lead() > k:    # core 0.4.7: held until its effect step, as a seat's act
+                    if self.lead() > 0:              # core 0.5.0: e = r + L, r = this boundary (its receipt)
                         self.platform_seq += 1
                         st.held += 1
-                        self.platform_pending.append([decided + self.lead(), self.platform_seq, side, low, decided,
-                                                      planned])
+                        self.platform_pending.append([k + self.lead(), self.platform_seq, side, low, decided])
                         continue
-                self.platform_pending.append([k, 0, side, low, decided, planned])
+                self.platform_pending.append([k, 0, side, low, decided])
             due = sorted((x for x in self.platform_pending if x[0] <= k), key=lambda x: (x[0], x[1]))
             self.platform_pending = [x for x in self.platform_pending if x[0] > k]
-            for e, _seq, side, low, decided, planned in due:
-                self.platform_parity[str(side)].effect(decided, k)
+            for e, _seq, side, low, decided in due:
+                self.platform_parity[str(side)].effect(decided, k)      # its program latency: k - decided
                 info = self.apply(side, low, None, "platform") or {}
-                if self.on_platform is not None:     # (a late one: its late_steps for the plan-miss count)
-                    # core 0.5.0: a command decided on the state of step d comes back from its planner at the
-                    # boundary d + 1 at the earliest, so at L = 0 it is late only after d + 1 (PLATFORM_FLOOR); a
-                    # side with a planning budget of its own names the step it planned for (due_step >= d + L, a
-                    # slower side: an allowed handicap) and is late only after that
-                    late = (k - max(decided + max(self.lead(), PLATFORM_FLOOR), int(planned or 0))
-                            if decided is not None else 0)
-                    if late > 0 and isinstance(low, dict) and int(low.get("late_steps") or 0) < late:
-                        low = {**low, "late_steps": late}
+                if self.on_platform is not None:
                     self.on_platform(side, low, info)
         due = [x for x in self.scheduled if x[0] <= k] if delayed else []
         if delayed:

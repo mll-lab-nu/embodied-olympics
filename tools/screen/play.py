@@ -23,7 +23,7 @@ latency, or `--sport-delay` (the shared [reference] hook's `delay=`, reference_h
 deprecated alias of `--program-latency`. No sport.toml declaration is read (the declared reaction delay D, sport.toml
 [timing] reaction_delay_steps, was removed in core 0.5.0). As in core/local.py and core/realtime.py, an action layer's
 per-step `tick` (a high level's controller, the skill in the loop) runs before every control step; a platform side's
-commands take effect at their decision step + L (core 0.4.7 parity); a format's seats come from sport.toml
+commands take effect at their receipt + L (core 0.5.0 parity); a format's seats come from sport.toml
 [formats.<format>] seats (default: one seat for `match`, two otherwise).
 
 Writes DIR/result.json: the configuration, the program latency ("program_latency": mode off | fixed | dist, steps,
@@ -269,9 +269,9 @@ def main(argv=None):
                         rejected[seat] += 1
         plat = getattr(m, "platform_commands", None)   # core 0.4.1: the platform side's commands due now (an in-world
         for side, low in (plat(m.k, wait=True) or ()) if plat is not None else ():   # opponent's planned strokes),
-            low, decided, _info = parity_mod.split(low)   # held until decided + L (core 0.4.7, 0.5.0), as the Host does
+            low, decided, _info = parity_mod.split(low)   # held until its receipt + L (core 0.5.0), as the Host does
             plat_n[0] += 1
-            plat_hold.append((m.k if decided is None else max(m.k, decided + plat_lead), plat_n[0], side, low))
+            plat_hold.append((m.k if decided is None else m.k + plat_lead, plat_n[0], side, low))
         due = sorted((x for x in plat_hold if x[0] <= m.k), key=lambda x: (x[0], x[1]))
         plat_hold[:] = [x for x in plat_hold if x[0] > m.k]
         for _e, _n, side, low in due:

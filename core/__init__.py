@@ -10,8 +10,11 @@ VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes eff
 # e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own
 # compute and transport time is the program's business, the world does not wait. K = L + 1 in flight per robot by
 # default; an act whose layer plans nothing is queued under the admission's lock, so at L = 0 it takes effect at the
-# next boundary, never late; a platform side's commands take effect at decided + L (core/parity.py; an episode header
-# recorded with D keeps D + L for its replay); /spec timing and action carry no reaction_delay_steps; act replies no
+# next boundary, never late; a platform side's commands follow the same rule (Chi 10-29): received at r (the
+# boundary where Match.platform_commands hands them over), in effect at r + L; its planner's time is its program
+# latency (final.json reaction.platform: effect - decision step), never a plan miss (plan_miss_fraction counts the
+# seats' acts only; the Judge likewise) (core/parity.py; an episode header recorded with D keeps D + L for its
+# replay); /spec timing and action carry no reaction_delay_steps; act replies no
 # seen_step; final.json `reaction`: on_time (was within_d) and program_latency_steps (effect - seen, was delay_steps),
 # a diagnostic; acts.ActionQueue(layer, *, delay, ..., plan) is keyword-only (no react); in-process screening can
 # simulate a program's latency (tools/screen/play.py --program-latency / --program-latency-dist, off by default)
@@ -60,7 +63,7 @@ VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes eff
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
-# as plan misses in final.json integrity: platform_commands, platform_late)
+# as plan misses in final.json integrity: platform_commands, platform_late; core 0.5.0: no longer plan misses)
 # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
 # and of the process environment (tools/ci/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:

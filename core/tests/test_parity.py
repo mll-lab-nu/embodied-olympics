@@ -2,8 +2,9 @@
 
   - PlatformLink: commands decided at k take effect at k + L in order (core 0.5.0: no D); sense() returns the
     snapshot the seat's channel delivers (k - latency); the report measures both; clear() drops the queued ones
-  - ActionQueue: a platform command with decided_step is held until decided_step + L (the core's timing fields
-    are stripped before Match.apply); one without is applied at once and counted untimed
+  - ActionQueue: a platform command is held until its receipt + L (core 0.5.0: e = r + L, as a seat's act; the
+    core's timing fields are stripped before Match.apply); its program latency = effect - decided_step; one without
+    decided_step is applied at once and counted untimed
   - compare / undeclared: an advantage needs a sport.toml [[asymmetry]] declaration, a handicap is reported only,
     an unmeasured side fails
   - with_timing: the Host's numbers in MatchConfig.timing (only for a match with a platform side), read back by
@@ -40,7 +41,7 @@ def test_link_delays_commands_and_views():
             got[c["cmd"]] = k
     assert got == {0: 3, 5: 8, 10: 13, 15: 18}, got
     rep = link.report()
-    assert rep["action_delay_steps"] == {"min": 3, "p50": 3, "max": 3, "n": 4}, rep
+    assert rep["action_delay_steps"] == {"min": 3, "p50": 3, "p90": 3, "max": 3, "n": 4}, rep
     assert rep["observation_age_steps"]["camera"]["min"] == 4 and rep["observation_age_steps"]["state"]["max"] == 0
     link.submit(30, [{"x": 1}, {"x": 2}])
     assert link.clear() == 2 and link.report()["dropped"] == 2
@@ -62,41 +63,43 @@ class _Layer:
 
 
 def test_queue_holds_platform_commands_until_their_effect_step():
+    """core 0.5.0 (Chi 10-29): a platform command received at r takes effect at r + L, whatever its decision step;
+    its program latency is effect - decision."""
     applied = []
     m = _M({0: [("P", {"type": "a", "decided_step": 0, "info_steps": {"camera": -2}})],
             1: [("P", {"type": "untimed"})], 4: [("P", {"type": "b", "decided_step": 2})]})
     q = ActionQueue(_Layer(), plan=3, apply=lambda s, low, item, when: applied.append((m.k, s, low)) or {},
                     seats=lambda: [])
-    for k in range(8):
+    for k in range(9):
         m.k = k
         q.apply_due(m)
-    assert applied == [(1, "P", {"type": "untimed"}), (3, "P", {"type": "a"}), (5, "P", {"type": "b"})], applied
+    assert applied == [(1, "P", {"type": "untimed"}), (3, "P", {"type": "a"}), (7, "P", {"type": "b"})], applied
     rep = q.parity_report()["P"]
     assert rep["commands"] == 3 and rep["untimed"] == 1, rep
-    assert rep["action_delay_steps"]["min"] == 3, rep          # b decided at 2 arrived at 4: in effect at 5
+    assert rep["action_delay_steps"]["min"] == 3 and rep["action_delay_steps"]["max"] == 5, rep   # b: 2 -> 4 + 3
     assert rep["observation_age_steps"]["camera"]["min"] == 2, rep
-    m.cmds = {8: [("P", {"type": "c", "decided_step": 8})]}
-    m.k = 8
+    m.cmds = {9: [("P", {"type": "c", "decided_step": 8})]}
+    m.k = 9
     q.apply_due(m)
     q.drop_all("unit_over")
     assert q.parity_report()["P"]["dropped"] == 1
 
 
-def test_platform_late_count_floor_and_own_budget():
-    """core 0.5.0: at L = 0 a platform command decided at d and applied at d + 1 (its planner's answer at the next
-    boundary) is on time; one that names its own planning budget (due_step) is late only after that step; the core's
-    timing fields never reach Match.apply."""
+def test_platform_program_latency_at_l0():
+    """core 0.5.0 (Chi 10-29): at L = 0 a platform command takes effect at the boundary where it is handed over,
+    however long its planner took (its program latency, effect - decision, p50 / p90 measured), never stamped late;
+    the core's timing fields never reach Match.apply."""
     applied, plat = [], []
-    m = _M({1: [("P", {"type": "a", "decided_step": 0})],
-            5: [("P", {"type": "b", "decided_step": 2, "due_step": 5})],
-            9: [("P", {"type": "c", "decided_step": 4, "due_step": 7})]})
+    m = _M({1: [("P", {"type": "a", "decided_step": 0})], 5: [("P", {"type": "b", "decided_step": 2})],
+            9: [("P", {"type": "c", "decided_step": 4})]})
     q = ActionQueue(_Layer(), apply=lambda s, low, item, when: applied.append((m.k, low)) or {}, seats=lambda: [],
-                    platform_wait=False, on_platform=lambda side, low, info: plat.append(int(low.get("late_steps") or 0)))
+                    platform_wait=False, on_platform=lambda side, low, info: plat.append(low))
     for k in range(10):
         m.k = k
         q.apply_due(m)
     assert applied == [(1, {"type": "a"}), (5, {"type": "b"}), (9, {"type": "c"})], applied
-    assert plat == [0, 0, 2], plat
+    assert all("late_steps" not in x for x in plat), plat
+    assert q.parity_report()["P"]["action_delay_steps"] == {"min": 1, "p50": 3, "p90": 5, "max": 5, "n": 3}
 
 
 def test_compare_needs_a_declaration_for_an_advantage():
@@ -114,7 +117,8 @@ def test_compare_needs_a_declaration_for_an_advantage():
     slow = {"commands": 5, "decisions": 5, "untimed": 0, "action_delay_steps": {"min": 2, "p50": 4, "max": 9},
             "observation_age_steps": {"camera": {"min": 10, "p50": 30, "max": 40}}}
     d = parity.compare(slow, t, [])
-    assert {x["direction"] for x in d} == {"handicap"} and not parity.undeclared(d), d
+    assert {x["direction"] for x in d} == {"handicap", "program_latency"} and not parity.undeclared(d), d
+    assert [x["direction"] for x in d if x["what"] == "action_delay"] == ["program_latency"], d
     assert parity.undeclared(parity.compare(None, t, []))[0]["what"] == "unmeasured"
 
 

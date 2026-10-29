@@ -185,6 +185,21 @@ ARBITRATION = ("every action of a seat, sent by you from your shell (game act) o
                "version)")
 
 
+def platform_latency(parity: dict | None) -> dict:
+    """Core 0.5.0 (Chi 10-29): {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
+    measured platform side (core/parity.py: effect step - decision step, the queue's or the world's own report): its
+    planner's own time, a diagnostic like a seat's program latency (final.json reaction.platform)."""
+    out = {}
+    for side, rep in (parity or {}).items():
+        if not isinstance(rep, dict):
+            continue
+        world = rep.get("world") if isinstance(rep.get("world"), dict) else {}
+        lat = rep.get("action_delay_steps") or world.get("action_delay_steps")
+        out[str(side)] = {"commands": int(rep.get("commands") or world.get("commands") or 0),
+                          "program_latency_steps": lat}
+    return out
+
+
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
@@ -211,7 +226,7 @@ class RealtimeService(Service):
         self.sched = ActionQueue(self.layer, delay=self.delay, apply=self.sched_apply, seats=self.tick_seats,
                                  reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
                                  plan=self.plan, platform_wait=False, on_platform=self.sched_platform)
-        self.platform_stats: dict = {}           # core 0.4.1: side -> {commands, late, late_steps_max} (plan_miss)
+        self.platform_stats: dict = {}           # core 0.4.1: side -> {commands} (core 0.5.0: never a plan miss)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
@@ -550,14 +565,11 @@ class RealtimeService(Service):
         return info
 
     def sched_platform(self, side, low, info):
-        """Core 0.4.1: a platform side's command took effect; one whose planning came after its effect step (the
-        plugin's `late_steps` on the command) counts in final.json integrity as a plan miss, like a seat's late act."""
-        st = self.platform_stats.setdefault(str(side), {"commands": 0, "late": 0, "late_steps_max": 0})
+        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0 (Chi 10-29): its planner's time is
+        its program latency, as a seat program's is, never a plan miss: final.json reaction.platform reports it
+        (effect step - decision step, core/parity.py)."""
+        st = self.platform_stats.setdefault(str(side), {"commands": 0})
         st["commands"] += 1
-        late = int((low or {}).get("late_steps") or 0) if isinstance(low, dict) else 0
-        if late > 0:
-            st["late"] += 1
-            st["late_steps_max"] = max(st["late_steps_max"], late)
 
     def release_flight(self, item):
         """With the lock held (core 0.4.5): the act no longer counts against in_flight_per_robot from the boundary
@@ -857,7 +869,7 @@ class RealtimeService(Service):
         this action layer (core 0.4.1: sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else 0."""
         return self.ts.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level))
 
-    def reaction_final(self) -> Later:
+    def reaction_final(self, platform: dict | None = None) -> Later:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
         took effect on time (at r + L) and the distribution of the program latency (effect step - the step of the
         state the seat had seen), from the episode's command rows (core/episode.reaction_report); `replayed`: the
@@ -873,6 +885,8 @@ class RealtimeService(Service):
 
         def report():
             out = reaction_report(rows, seats, delay, plan)
+            if platform:                         # core 0.5.0: the platform sides' program latency, as the seats'
+                out["platform"] = platform
             rr = (replay or {}).get("reaction")
             out["replayed"] = None if not replay else bool(rr and rr.get("by_seat") == out["by_seat"])
             return out
@@ -897,14 +911,13 @@ class RealtimeService(Service):
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}
         p_acts = sum(v["commands"] for v in platform.values())
-        p_late = sum(v["late"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
-        return {"plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
+        return {"plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
                 "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                 if self.obs_latency is not None else None,
                 "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                "platform_commands": p_acts, "platform_late": p_late, "platform": platform}
+                "platform_commands": p_acts, "platform": platform}
 
     def light_final(self) -> dict:
         """With the lock held, mid-match: the last full percentiles (at most HEAVY_EVERY_S old, marked `as_of_step`)
@@ -925,7 +938,6 @@ class RealtimeService(Service):
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}       # core 0.4.1: platform sides' commands
         p_acts = sum(v["commands"] for v in platform.values())
-        p_late = sum(v["late"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
         ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
@@ -947,7 +959,8 @@ class RealtimeService(Service):
             """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
             tolerance): the world's lag behind its schedule (at a step's start), the late steps (at a step's end),
             the acts that took effect after their effect step (plan_miss; core 0.4.1: with a platform side's commands,
-            Match.platform_commands, whose planning came late: platform_commands, platform_late, platform by side),
+            Match.platform_commands: platform_commands and platform by side, counted only: core 0.5.0, a platform
+            side's own planning time is its program latency, final.json reaction.platform, never a plan miss),
             the observations whose newest frame came
             after its available step (render_miss; None when the task declares no camera latency), the
             observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
@@ -956,18 +969,19 @@ class RealtimeService(Service):
                     "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
                     "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
                     "late_step_max_s": float(lates.max()) if lates.size else 0.0,
-                    "plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
+                    "plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
                     "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                     if declared is not None else None,
                     "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                    "platform_commands": p_acts, "platform_late": p_late, "platform": platform,
+                    "platform_commands": p_acts, "platform": platform,
                     **({"platform_parity": parity} if parity else {}),
                     "costs": rep, "slow_steps": costs.slow}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out
-        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
+        return {"reaction": self.reaction_final(platform_latency(parity)), "slowdown": self.slowdown,
+                "timing_policy": "report_only",
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 
     def collect(self, events: list | None = None):
