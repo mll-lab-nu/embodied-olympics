@@ -9,8 +9,10 @@ on the right arm, the palm on the left), the joints' speeds, the walking table, 
 """
 from __future__ import annotations
 
+import copy
 import math
 import os
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -21,7 +23,12 @@ from bodies import load_body
 from bodies.control.arbiter import layout
 from bodies.unitree_g1.body import STAND_Z  # noqa: F401
 
-B = load_body("unitree_g1")
+# this sport's robot physics step (sport.toml [timing] physics_dt_s; the robot library's default stays as it is): the
+# library's G1 is shared by every sport in a process, so the sport steps a copy of it at its own physics step
+PHYSICS_DT = float(tomllib.loads((Path(__file__).resolve().parent / "sport.toml").read_text())["timing"]["physics_dt_s"])
+B = copy.copy(load_body("unitree_g1"))
+B.substeps = int(round(B.dt / PHYSICS_DT))         # robot physics substeps per 10 ms control step (2 ms: 5)
+assert abs(B.substeps * PHYSICS_DT - B.dt) < 1e-12, "sport.toml physics_dt_s must divide the control step"
 HAND = "badminton"
 # the racket is this sport's tool, registered with the robot at import (the library's bodies/hands stays as it is: its
 # directory is hashed into other sports' toolkits): an absolute file path (body.py joins it onto bodies/hands)

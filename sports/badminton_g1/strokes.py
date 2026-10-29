@@ -23,6 +23,8 @@ import robot as RB
 import world as W
 
 DT = W.DT
+PER_STEP = int(round(DT / C.SHUTTLE_DT))   # shuttle steps per control step (10): flight()'s sample PER_STEP j - 1 is at step j
+assert abs(PER_STEP * C.SHUTTLE_DT - DT) < 1e-12
 FACE = W.FACE
 HEAD_MAX = 9.5                  # m/s: the fastest racket head a stroke asks for (the G1's envelope: B9 / README)
 NEAR = 0.5                      # m: a stance counts as reached if the predicted walk ends this close
@@ -45,15 +47,15 @@ def walk_prediction(w, goal, n=300):
 
 
 def flight(p, v, n_max=4000, drag=1.0):
-    """The shuttle's 1 ms flight (no net, no floor stop beyond z <= 0): P, V."""
+    """The shuttle's flight in its SHUTTLE_DT (1 ms) steps (no net, no floor stop beyond z <= 0): P, V."""
     P, V = [], []
     p, v = tuple(float(x) for x in p), tuple(float(x) for x in v)
     k = C.K_DRAG * drag
     for _ in range(n_max):
         vx, vy, vz = v
-        c = k * math.sqrt(vx * vx + vy * vy + vz * vz) * C.PHYS_DT
-        v = (vx - c * vx, vy - c * vy, vz - C.GRAV * C.PHYS_DT - c * vz)
-        p = (p[0] + v[0] * C.PHYS_DT, p[1] + v[1] * C.PHYS_DT, p[2] + v[2] * C.PHYS_DT)
+        c = k * math.sqrt(vx * vx + vy * vy + vz * vz) * C.SHUTTLE_DT
+        v = (vx - c * vx, vy - c * vy, vz - C.GRAV * C.SHUTTLE_DT - c * vz)
+        p = (p[0] + v[0] * C.SHUTTLE_DT, p[1] + v[1] * C.SHUTTLE_DT, p[2] + v[2] * C.SHUTTLE_DT)
         P.append(p)
         V.append(v)
         if p[2] <= 0:
@@ -92,9 +94,10 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
     j0 = FIRST_STEP if first_step is None else first_step
     pairs, n_contacts = [], 0
     walks = {}
-    n_walk = min(300, (len(P) // 10 if last_step is None else min(len(P) // 10, last_step)) + 15) if quick else 300
-    for j in range(j0, len(P) // 10 + 1, every):
-        i = 10 * j - 1
+    n_steps = len(P) // PER_STEP                       # the flight's control steps
+    n_walk = min(300, (n_steps if last_step is None else min(n_steps, last_step)) + 15) if quick else 300
+    for j in range(j0, n_steps + 1, every):
+        i = PER_STEP * j - 1
         if i >= len(P) or (last_step is not None and j > last_step):
             break
         q, qv = P[i], V[i]
@@ -143,7 +146,7 @@ def candidates(w, court, body, sh, aims=None, aim_major=False, maxpairs=16, maxt
             kept.append((j, q, qv, stance, off, err, fit if aim_major else first + rest))
             if len(kept) >= maxpairs:
                 break
-    info = {"n_contacts": n_contacts, "n_pairs": len(kept), "n_strokes": n_strokes, "flight_steps": len(P) // 10}
+    info = {"n_contacts": n_contacts, "n_pairs": len(kept), "n_strokes": n_strokes, "flight_steps": n_steps}
     per = [[(j, q, qv, stance, off, err, o) for o in fit] for j, q, qv, stance, off, err, fit in kept]
     out, r = [], 0
     while len(out) < maxtries and any(r < len(x) for x in per):
@@ -215,5 +218,5 @@ def flight_speed_after(t):
     p, v, s = (0.0, -1.0, 10.0), (0.0, 0.0, 0.0), 0.0
     while s < t - 1e-9:
         p, v = C.sh_step(p, v)
-        s += C.PHYS_DT
+        s += C.SHUTTLE_DT
     return -v[2]

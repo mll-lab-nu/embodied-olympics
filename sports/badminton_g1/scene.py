@@ -33,7 +33,7 @@ def _box(wb, name, pos, size, rgba, **kw):
 def scene_xml(court: C.Court = C.COURT, robots: int = 2) -> str:
     root = ET.fromstring("""<mujoco model="badminton_g1_view">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="0.001"/>
+  <option timestep="TIMESTEP"/>
   <visual><global offwidth="1280" offheight="720"/><map znear="0.02" zfar="80"/><quality shadowsize="2048"/></visual>
   <asset>
     <texture type="skybox" builtin="gradient" rgb1=".32 .33 .36" rgb2=".12 .12 .14" width="10" height="10"/>
@@ -45,7 +45,7 @@ def scene_xml(court: C.Court = C.COURT, robots: int = 2) -> str:
     <light pos="-4 0 5" dir="0.6 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
     <geom name="hall_floor" type="plane" size="12 12 0.1" rgba="0.36 0.38 0.42 1" contype="0" conaffinity="0"/>
   </worldbody>
-</mujoco>""")
+</mujoco>""".replace("TIMESTEP", repr(RB.PHYSICS_DT)))   # a view model (never stepped): the robots' step
     wb = root.find("worldbody")
     X, Y, S, P = court.X, court.Y, court.SHORT, court.POST_X
     green, white = (0.13, 0.42, 0.30, 1), (0.95, 0.95, 0.95, 1)

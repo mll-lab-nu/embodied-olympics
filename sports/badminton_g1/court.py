@@ -21,7 +21,8 @@ import numpy as np
 GRAV = 9.81
 V_TERM = 6.8                                   # m/s: a feather shuttle's terminal speed (Cooke 1996: 6.7-6.9 m/s)
 K_DRAG = GRAV / V_TERM ** 2                    # 0.212 per metre
-PHYS_DT = 0.001                                # s: the shuttle's integration step (= the physics step)
+SHUTTLE_DT = 0.001                             # s: the shuttle's integration step, its own (the robots' physics step is
+                                               # sport.toml [timing] physics_dt_s, 2 ms: the shuttle steps twice per it)
 
 # ---------------------------------------------------------------------------------------------- the court
 SCALE = 0.4                                    # the court's lengths x SCALE of the BWF court (D8; the feasibility gate)
@@ -82,13 +83,13 @@ def mirror(p) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------- flight
 def sh_step(p, v):
-    """One 1 ms step of the shuttle (python floats; semi-implicit Euler)."""
+    """One SHUTTLE_DT (1 ms) step of the shuttle (python floats; semi-implicit Euler)."""
     vx, vy, vz = v
-    c = K_DRAG * math.sqrt(vx * vx + vy * vy + vz * vz) * PHYS_DT
+    c = K_DRAG * math.sqrt(vx * vx + vy * vy + vz * vz) * SHUTTLE_DT
     vx -= c * vx
     vy -= c * vy
-    vz -= GRAV * PHYS_DT + c * vz
-    return (p[0] + vx * PHYS_DT, p[1] + vy * PHYS_DT, p[2] + vz * PHYS_DT), (vx, vy, vz)
+    vz -= GRAV * SHUTTLE_DT + c * vz
+    return (p[0] + vx * SHUTTLE_DT, p[1] + vy * SHUTTLE_DT, p[2] + vz * SHUTTLE_DT), (vx, vy, vz)
 
 
 def net_cross(p, p1, court: Court = COURT):
@@ -103,8 +104,8 @@ def net_cross(p, p1, court: Court = COURT):
 
 
 def predict(p, v, court: Court = COURT, n_max: int = 8000):
-    """Shuttle-only flight from (p, v): (P, V, how) with P, V (N, 3) after 1..N steps of 1 ms, until the floor
-    (how "floor", inclusive) or the net (how "net": the step that crossed the net plane below its top)."""
+    """Shuttle-only flight from (p, v): (P, V, how) with P, V (N, 3) after 1..N steps of SHUTTLE_DT (1 ms), until the
+    floor (how "floor", inclusive) or the net (how "net": the step that crossed the net plane below its top)."""
     p = tuple(float(x) for x in p)
     v = tuple(float(x) for x in v)
     P, V = [], []
@@ -236,5 +237,5 @@ def fall_time(z0, z1) -> float:
     p, v, t = (0.0, -1.0, float(z0)), (0.0, 0.0, 0.0), 0.0
     while p[2] > z1:
         p, v = sh_step(p, v)
-        t += PHYS_DT
+        t += SHUTTLE_DT
     return t

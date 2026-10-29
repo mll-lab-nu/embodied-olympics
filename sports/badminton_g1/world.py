@@ -3,10 +3,10 @@ faces +y). The match (match.py) runs one World per robot in lockstep and keeps t
 touch each other (the net is between them), so each robot's physics is its own model and a swing can be previewed on
 an exact copy of its robot alone.
 
-From beach volleyball's world.py: the same control chain (10 ms control steps of 10 x 1 ms physics; the robot only
-through the library's arbiter with FALCON on the legs; commands walk / plan / release / walk_plan with goal and k0,
-waiting.py; navigate.py walks to a goal), the same preview / solo / ahead machinery for planning
-swings on a copy of the world. The racket's side of the contact law (contact.py): the velocity and the effective mass
+From beach volleyball's world.py: the same control chain (10 ms control steps of SUB physics steps of robot.PHYSICS_DT,
+sport.toml [timing] physics_dt_s = 2 ms: SUB = 5; the robot only through the library's arbiter with FALCON on the legs;
+commands walk / plan / release / walk_plan with goal and k0, waiting.py; navigate.py walks to a goal), the same
+preview / solo / ahead machinery for planning swings on a copy of the world. The racket's side of the contact law (contact.py): the velocity and the effective mass
 of the racket at a point, and the impulse the shuttle gives back.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ import waiting
 import robot as RB
 
 DT = 0.01
-SUB = RB.B.substeps
+SUB = RB.B.substeps                 # robot physics steps per control step (sport.toml [timing] physics_dt_s)
 H = DT / SUB
 WALK, ARMS = 3, 14
 LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)

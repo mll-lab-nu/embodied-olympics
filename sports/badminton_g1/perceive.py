@@ -1,6 +1,6 @@
 """Seeing the shuttle (numpy only: the platform's camera players carry it; the players' toolkit ships it): the orange
 cork found in a head camera's image (detect), its rays fit by the shuttle's flight (Tracker), the flight model itself
-(court.py: gravity and quadratic drag, 1 ms steps). From the G1 badminton pilot's perceive.py (head cameras: the G1's
+(court.py: gravity and quadratic drag, its 1 ms steps SHUTTLE_DT). From the G1 badminton pilot's perceive.py (head cameras: the G1's
 head stereo pair, 5 cm apart, 58 degree vertical field of view, remounted tilted up 23 degrees, sport.toml D12; drawn by scene.py).
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import court as C
 
 TILE = (480, 360)
 G = np.array([0.0, 0.0, -C.GRAV])
-DT = C.PHYS_DT
+DT = C.SHUTTLE_DT                                  # the flight model's step (the shuttle's own, 1 ms)
 
 
 def positions_at(P0, V0, ts):

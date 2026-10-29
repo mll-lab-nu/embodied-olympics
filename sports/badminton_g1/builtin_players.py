@@ -37,7 +37,10 @@ class Court:
         self.NET_TOP = float(c.get("net_top_m", 1.524))
 
 
-def fall_time(z0, z1, dt=0.001):
+SHUTTLE_DT = 0.001                             # s: the shuttle's integration step (court.py SHUTTLE_DT)
+
+
+def fall_time(z0, z1, dt=SHUTTLE_DT):
     z, v, t = float(z0), 0.0, 0.0
     while z > z1:
         v -= (GRAV - K_DRAG * v * v) * dt

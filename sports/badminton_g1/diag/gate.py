@@ -126,7 +126,7 @@ def serve_one(court, spec, body, pl):
                                      "toss_rel": [0.0, 0.0, round(float(ptoss[2] - pc[2]), 3)],
                                      "toss_after_s": round(T - t_fall, 3)},
                    feet_moved=round(moved, 4), plan_err=[info.get(k) for k in ("err_pos", "err_normal_deg", "err_vel")],
-                   apex=float(P[:, 2].max()), t_flight=len(P) * C.PHYS_DT)
+                   apex=float(P[:, 2].max()), t_flight=len(P) * C.SHUTTLE_DT)
         if legal:
             break
     return rec
@@ -143,7 +143,7 @@ def b9_one(court, spec, body, s):
     w = settled(spec, start)
     sh0 = (np.array(s["p"]), np.array(s["v"]))
     if REACT:                                        # the receiver decides REACT steps after the serve's hit
-        P, V = SK.flight(sh0[0], sh0[1], n_max=10 * REACT)
+        P, V = SK.flight(sh0[0], sh0[1], n_max=SK.PER_STEP * REACT)
         sh0 = (P[-1], V[-1])
         for _ in range(REACT):
             w.step()
@@ -213,7 +213,7 @@ def neutral_one(court, spec, body, i):
                     "legal": bool(legal), "p": C.mirror(np.array(hit["pos"])).tolist(),
                     "v": C.mirror(np.array(hit["v_out"])).tolist(), "land": [float(land[0]), float(land[1])],
                     "theta": th, "out_speed": t.get("out_speed"), "racket_speed": t.get("racket_speed"),
-                    "apex": float(P[:, 2].max()), "t_flight": len(P) * C.PHYS_DT})
+                    "apex": float(P[:, 2].max()), "t_flight": len(P) * C.SHUTTLE_DT})
         if len(out) >= 3:
             break
     return out or [{"plan": {"i": 1000 * i, "feed": i}, "legal": False, "why": "no clean neutral shot",

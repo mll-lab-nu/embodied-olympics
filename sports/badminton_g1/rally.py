@@ -1,11 +1,13 @@
-"""The shuttle in play between the robots' worlds: its 1 ms flight (court.py) and its contact with a racket (contact.py).
+"""The shuttle in play between the robots' worlds: its flight in 1 ms steps (court.py SHUTTLE_DT) and its contact with
+a racket (contact.py).
 
 The shuttle lives in robot A's frame (side 0); robot B's world (side 1) is in its own frame, A's turned 180 degrees
-about z (court.mirror). Every physics substep, after both robots' MuJoCo steps: the side allowed to hit (its turn, the
-shuttle on its half) is checked for the shuttle's centre crossing its string plane between the last substep and this
-one within contact.R_HEAD of the head centre; a crossing is an impact (contact.impact with the robot's effective mass at
+about z (court.mirror). After both robots' MuJoCo steps (their physics step, sport.toml [timing] physics_dt_s, 2 ms) the
+shuttle takes its own steps, PER_SUB of them (2) with the racket's pose interpolated between the robot's last step and
+this one; every shuttle step, the side allowed to hit (its turn, the shuttle on its half) is checked for the shuttle's
+centre crossing its string plane between the last shuttle step and this one within contact.R_HEAD of the head centre; a crossing is an impact (contact.impact with the robot's effective mass at
 the contact point from its own model), the robot gets the opposite impulse, and that side may not hit again until
-the referee gives it the next turn. Then the shuttle flies 1 ms; crossing the net plane below the net top (between the
+the referee gives it the next turn. Then the shuttle flies one step; crossing the net plane below the net top (between the
 posts) or reaching the floor ends its flight (events net / land).
 """
 from __future__ import annotations
@@ -15,6 +17,9 @@ import numpy as np
 import contact as CT
 import court as C
 import world as W
+
+PER_SUB = int(round(W.H / C.SHUTTLE_DT))      # shuttle steps per robot physics step (2 ms physics, 1 ms shuttle: 2)
+assert PER_SUB >= 1 and abs(PER_SUB * C.SHUTTLE_DT - W.H) < 1e-12, "the robots' physics step is whole shuttle steps"
 
 
 def to_side(side: int, x):
@@ -30,25 +35,37 @@ class Shuttle:
         self.live = False
         self.hitter = None                      # the side whose racket may meet it now (None: nobody's)
         self.events: list[dict] = []
-        self._prev = None                       # (side, head centre, normal, shuttle position) at the last substep
+        self._prev = None                       # (side, head centre, normal, shuttle position) at the last shuttle step
+        self._rk = None                         # (side, head centre, normal, n) at the last robot physics step
+        self._n = 0                             # shuttle steps taken (live)
         self.k = 0
 
     def launch(self, p, v, hitter=None):
         self.p, self.v = tuple(float(x) for x in p), tuple(float(x) for x in v)
-        self.live, self.hitter, self._prev = True, hitter, None
+        self.live, self.hitter, self._prev, self._rk = True, hitter, None, None
 
     def hold(self, p):
-        self.p, self.v, self.live, self.hitter, self._prev = tuple(float(x) for x in p), (0.0, 0.0, 0.0), False, None, None
+        self.p, self.v, self.live, self.hitter = tuple(float(x) for x in p), (0.0, 0.0, 0.0), False, None
+        self._prev, self._rk = None, None
 
-    def substep(self, worlds, k: int):
-        """One 1 ms step after the robots' physics substep (worlds: [A's World, B's World])."""
+    def substep(self, worlds, k: int, part: int = 1, parts: int = 1):
+        """One shuttle step (SHUTTLE_DT), the part-th of parts after the robots' physics step (worlds: [A's World,
+        B's World]): the racket at part / parts of the way from its pose at the robots' last physics step to now."""
         self.k = k
         if not self.live:
             return
+        self._n += 1
         s = self.hitter
         if s is not None:
             w = worlds[s]
             c, n, _ = w.racket()
+            rk = self._rk
+            if part == parts:
+                self._rk = (s, c, n, self._n)
+            elif rk is not None and rk[0] == s and self._n - rk[3] == part:
+                f = part / parts
+                c, n = rk[1] + f * (c - rk[1]), rk[2] + f * (n - rk[2])
+                n = n / np.linalg.norm(n)
             sp = to_side(s, self.p)
             prev = self._prev
             if prev is not None and prev[0] == s and sp[1] < 0.0:
@@ -97,7 +114,7 @@ class Shuttle:
         p_new = ps + n_out * 0.002
         self.p = tuple(float(x) for x in to_side(side, p_new))
         self.v = tuple(float(x) for x in to_side(side, v_out))
-        self.hitter, self._prev = None, None
+        self.hitter, self._prev, self._rk = None, None, None
         self.events.append({"kind": "hit", "side": side, "k": self.k, "pos": [float(x) for x in ps],
                             "offcentre": off, "head_vel": [float(x) for x in v_head], "normal": [float(x) for x in n_out],
                             "v_in": [float(x) for x in v_in], "v_out": [float(x) for x in v_out],
@@ -106,20 +123,23 @@ class Shuttle:
 
     def state(self) -> dict:
         return {"p": list(self.p), "v": list(self.v), "live": self.live, "hitter": self.hitter, "prev": self._prev,
+                "rk": self._rk, "n": self._n,
                 "events": list(self.events)}
 
     def set_state(self, st: dict):
         self.p, self.v, self.live, self.hitter = tuple(st["p"]), tuple(st["v"]), st["live"], st["hitter"]
         self._prev, self.events = st["prev"], list(st["events"])
+        self._rk, self._n = st.get("rk"), int(st.get("n", 0))
 
 
 def step_all(worlds, shuttle: Shuttle) -> None:
-    """One control step of every robot and the shuttle, in lockstep (the 1 ms substeps interleaved)."""
+    """One control step of every robot and the shuttle, in lockstep: every robot physics step, PER_SUB shuttle steps."""
     for w in worlds:
         w.begin()
     for sub in range(1, W.SUB + 1):
         for w in worlds:
             w.substep(sub)
-        shuttle.substep(worlds, worlds[0].k)
+        for part in range(1, PER_SUB + 1):
+            shuttle.substep(worlds, worlds[0].k, part, PER_SUB)
     for w in worlds:
         w.end()

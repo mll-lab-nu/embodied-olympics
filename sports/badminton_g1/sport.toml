@@ -14,7 +14,7 @@ revision = "badminton-g1-3+core-0.4"   # bump on any change that alters play (1:
                                       # opponent and its contact law of gain 4; 2: physical impact, peer opponents,
                                       # the duel, both tracks, the new framework; 3 (10-27 takeover): one reference
                                       # opponent at platform parity, forehand serve spots, the practice partner)
-physics = "MuJoCo 3.3.7, 1 ms steps: one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz, self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
+physics = "MuJoCo 3.3.7, 2 ms steps ([timing] physics_dt_s): one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz, self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms (two steps per robot step) between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true
@@ -118,6 +118,9 @@ implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stanc
 
 [timing]
 slowdown = 20                          # the realtime slowdown (official 20)
+physics_dt_s = 0.002                   # the robots' MuJoCo step in both tracks (the robot library's default, 1 ms, stays as it
+                                       # is; robot.py steps this sport's copy at 2 ms: 5 substeps per 10 ms control step);
+                                       # the shuttle keeps its own 1 ms step (court.py SHUTTLE_DT: 2 per robot substep)
 layer_delay_steps = { skill = 20, joint = 0 }   # L (core 0.4.1): an act is planned in the seat's plan worker for its
                                        # effect step r + L; act.lower's CPU time per act (diag/plantime.py, 44 acts of
                                        # the gate on a loaded host): p50 1.26 s, p99 1.89 s, max 2.05 s -> ceil(1.89 / (0.01 x
