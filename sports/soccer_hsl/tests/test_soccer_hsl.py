@@ -877,6 +877,71 @@ def test_exploit_pushing_near_ball_gives_free_kick_or_penalty():
     assert w.pk is not None and np.allclose(w.pk["spot"], (S.HALF_L - S.PEN_MARK, 0.0))
 
 
+def test_penalty_kick_keeper_off_line_goal_is_the_kickers():
+    """HSL Law 14.1 Infringements and Sanctions: "If the goalkeeper violates the positioning rules (leaves the goal line
+    early or dives before the striker touches the ball), the penalty kick ends immediately and a goal is awarded to the
+    attacking team." Match hslgait-gpu-t2-noctl-766dc8 (1:1): a push by B3 in B's penalty area, the T2 keeper B1 about
+    0.4 m in front of its line when play started; the world gave A the goal but booked it as an own goal by B2, the
+    last robot to touch the ball in the open play before the foul. The awarded goal has no scorer and is no own goal;
+    a touch before the penalty kick was awarded counts for nothing."""
+    w = world()
+    w.state, w.ko, w.ready = "play", None, None
+    w.place_ball(S.HALF_L - 1.5, 0.3)                  # in B's penalty area (B defends +x)
+    w.place("B3", S.HALF_L - 1.2, 0.3, math.pi)
+    mujoco.mj_forward(w.m, w.d)
+    w.last_touch = "B2"                                # open play: B2 touched the ball last
+    w._push_foul("B3", "pushing (test)")
+    assert w.state == "ready" and w.ready["kind"] == "penalty_kick" and w.ready["team"] == "A"
+    kp = w.ready["keeper"]
+    off = (S.HALF_L - S.KEEPER_LINE_M - 0.1, 0.0)      # 0.4 m in front of its line, as in the match
+
+    def keeper_off(w, i):                              # placed on its line at set (Law 14.1), then it drifts off
+        if w.state == "set":
+            pinned(kp, off, math.pi)(w, i)
+    run_steps(w, int((S.PK_READY_S + S.SET_S) / S.CONTROL_DT) + 5, keeper_off)
+    assert any(e["ev"] == "pk_keeper_off_line" and e["robot"] == kp for e in w.events), w.events[-5:]
+    g = [e for e in w.events if e["ev"] == "goal"]
+    assert len(g) == 1 and w.score == {"A": 1, "B": 0}, (g, w.score)
+    g = g[0]
+    assert g["team"] == "A" and g["robot"] is None and g["own_goal"] is False and g["penalty_kick"] is True, g
+    assert "14.1" in g["why"] and "goalkeeper" in g["why"]
+    assert all(w.stats[r]["own_goals"] == 0 and w.stats[r]["goals"] == 0 for r in S.ROBOTS)
+    assert w.goals[-1] == {k: v for k, v in g.items() if k not in ("ev", "t")}
+
+
+def test_scripted_keeper_walks_off_the_post():
+    """The L2 coach's walking corrections per body (coach.WALK_FIX). Matches hslgait-* (L2 against Opus): the four T2
+    matches had 21 "leaving the field (against the goal more than 5 s)" penalties (HSL Law 12.5), the four T1 matches 1:
+    the T2's walking skill steps forward about 0.13 m/s more than asked and hardly turns while a sideways command is
+    under way, so a T2 that faced its goal walked into a post instead of turning (L2 v L2, 8 seeds, 2 x 5 min: 38 on the
+    T2, 0 on the T1). The case of match ADHOC-..-766dc8's kind: in the ready state the keeper stands by its left post
+    facing the goal; on each body (a fresh process: SOCCER_BODY) it walks to its spot (team frame (-HALF_L + 0.45, 0))
+    within 15 s without a penalty (before the fix the T2 leaned on the post and was removed after 5 s)."""
+    import subprocess
+    code = (
+        "import json, sys, mujoco\n"
+        "import soccer as S\n"
+        "w = S.World(seed=1, scripted={'A': 2, 'B': 2})\n"
+        "while w.state != 'ready':\n"
+        "    w.advance()\n"
+        "w.place('A1', -6.81, -1.45, 2.5)\n"
+        "mujoco.mj_forward(w.m, w.d)\n"
+        "n0 = len(w.events)\n"
+        "for _ in range(int(15.0 / S.CONTROL_DT)):\n"
+        "    w.advance()\n"
+        "pen = [e['why'] for e in w.events[n0:] if e['ev'] == 'penalty' and e['robot'] == 'A1']\n"
+        "print(json.dumps(dict(pen=pen, xy=[float(v) for v in w.rob['A1'].xy(w.d)], state=w.state)))\n")
+    for body in SC.BODIES:
+        env = dict(os.environ, SOCCER_BODY=body, PYTHONPATH=os.pathsep.join([HERE, os.path.dirname(os.path.dirname(HERE)),
+                                                                            os.environ.get("PYTHONPATH", "")]))
+        r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=HERE, env=env, capture_output=True, text=True,
+                           timeout=600)
+        assert r.returncode == 0, (body, r.stderr[-2000:])
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        assert out["state"] == "ready" and not out["pen"], (body, out)
+        assert math.hypot(out["xy"][0] - (-S.HALF_L + 0.45), out["xy"][1]) < 0.35, (body, out)
+
+
 def test_exploit_soft_net_and_delayed_reset():
     """The goal nets are soft (a hard shot keeps little speed off the net and stays in the goal) and the ball is put
     on the centre mark only at set (after the reviews and the ready state): the delayed reset."""

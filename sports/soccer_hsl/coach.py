@@ -18,6 +18,7 @@ from soccer import (BOARDS, CENTER_R, CONTEST_M, CONTROL_DT, FREE_KICK_S, GOALKE
                     LOCAL_STUCK_NEAR_M, PEN_AREA_X, PEN_AREA_Y, PEN_MARK, PLAY_X, PLAY_Y, PSO_AIM_Y, ROBOT_R, ROBOTS,
                     ROLL_DECEL, SHOT_AIM_Y, STAGE_M, STEP, STRIKE_ZONE, SWING, SWING_ZONE, TEAM_ROBOTS, World, _wrap,
                     in_own_area, swing_zone, to_team, walk_api)
+from soccer_scene import GOAL_D, POST_R  # noqa: E402
 
 # soccer-rc-3 (world soccer-rc-3: the autoreferee's local game stuck, a robot within 0.5 m of the ball from its edge =
 # its trunk within STUCK_R of the ball's centre): the scripted players wait outside that radius and do not stay in it
@@ -33,6 +34,23 @@ UNSTICK = dict(stage_m=STUCK_R + 0.1,     # the in-walk kick's set-up point behi
                cancels=2, cancel_window_s=8.0,   # a second kick called off within 8 s: back off rest_s
                keeper_m=1.0,             # the goalkeeper's line: 1 m in front of its goal line (0.45 m before)
                keeper_goal_side_m=0.2)   # it clears a ball in its area only from the goal side (no walking round it)
+# soccer-rc-9 (HSLBUGS 10-29): the plan's walking corrections per body. The plan (plan_robot go) asks for (vx, vy, wz)
+# and assumes the loco skill (rl/skills/<body>/loco.npz) walks it; the T2's skill (loco_04400) does not in two ways
+# that matter near a goal (steady state over the last 2 s of 4 s, 45 commands vx -0.3..0.3, vy -0.3..0.3, wz -0.8..0.8):
+#   vx_drift   while stepping it walks forward faster than asked by this much (m/s; T2 +0.12 mean, sd 0.05; the T1's
+#              offset is not systematic: +0.08 with sd 0.10, about 0 when turning): the plan subtracts it
+#   turn_trans while turning towards a heading more than 0.9 rad off the plan keeps this fraction of its translation;
+#              the T2 hardly turns with a sideways command under way (vx 0.1, vy -0.17, wz -0.8 m/s, rad/s: wz -0.02,
+#              walking forward 0.18 m/s; the T1 -0.17), so it turns on the spot
+#   frame_m    within this of a goal's posts or nets (trunk centre; the T2's arms catch on a post while it turns) the
+#              plan steps away from them (goal_frame_push) while it turns; 0: off
+# Without them a T2 that faces its own goal (walking to the keeper's spot, chasing a ball near the line) walks into the
+# posts or the net instead of turning. "Against the goal more than 5 s" removals (HSL Law 12.5 Leaving the Field) in 12
+# L2 v L2 matches of 2 x 10 min (seeds 1-12): T2 73 (40 in the ready state) without them, 21 (4) with them; T1 9. The
+# T1 keeps the plan as it was (its 12 matches replay identically).
+WALK_FIX = {"booster_t1_23dof": dict(vx_drift=0.0, turn_trans=0.3, frame_m=0.0),
+            "booster_t2": dict(vx_drift=0.13, turn_trans=0.0, frame_m=0.6)}
+WALK = WALK_FIX[__import__("soccer").BODY_NAME]
 
 
 # ---------------------------------------------------------------------------------------------- scripted coach
@@ -155,6 +173,29 @@ STAND_X = HALF_L - 0.3 if BOARDS else PLAY_X - 0.6  # where the scripted players
 STAND_Y = HALF_W - 0.3 if BOARDS else PLAY_Y - 0.6
 
 
+def goal_frame_push(p, frame_m):
+    """(velocity, near): a repulsion (m/s, team frame) from the nearest point of each goal's frame (the posts, the side
+    and back nets; either goal) closer than frame_m to the trunk, 1.2 m/s at the frame falling to 0 at frame_m; near:
+    any such point. frame_m 0: none (WALK_FIX)."""
+    v, near = np.zeros(2), False
+    if frame_m <= 0.0:
+        return v, near
+    yo, xb = GOAL_W / 2 + 2 * POST_R, HALF_L + GOAL_D
+    for s in (-1.0, 1.0):
+        x0, x1 = s * HALF_L, s * xb
+        segs = [((x0, sy * yo), (x1, sy * yo)) for sy in (-1.0, 1.0)] + [((x1, -yo), (x1, yo))]
+        for a, b in segs:
+            a, b = np.array(a), np.array(b)
+            ab = b - a
+            t = float(np.clip(np.dot(p - a, ab) / float(np.dot(ab, ab)), 0.0, 1.0))
+            rel = p - (a + t * ab)
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < frame_m:
+                v += 1.2 * (frame_m - dd) / frame_m * rel / dd
+                near = True
+    return v, near
+
+
 def ready_spots(w, team):
     """{robot: (xy, face)} (team frame): where the scripted team (and the truth reference) walks in the ready state
     (HSL Law 7.1): the kick-off / dropped-ball formations of World.KICKOFF_SPOTS; at a penalty kick the striker
@@ -233,6 +274,8 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
             dd = float(np.hypot(*rel))
             if 1e-6 < dd < 0.75:
                 v += 0.8 * (0.75 - dd) / 0.75 * rel / dd * 1.5
+        push, near_frame = goal_frame_push(p, WALK["frame_m"])
+        v += push                                        # away from the goalposts and nets (WALK_FIX frame_m)
         if avoid is not None:                            # walk round the avoidance region, not through it
             rel = p - avoid[0]
             dd = float(np.hypot(*rel))
@@ -246,13 +289,14 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         c, s = math.cos(yaw), math.sin(yaw)
         vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
         err = float(_wrap(face - yaw))
-        if abs(err) > 0.9:
-            vx *= 0.3; vy *= 0.3
+        if abs(err) > 0.9 and not near_frame:            # (at the goal frame it steps away while it turns)
+            vx *= WALK["turn_trans"]; vy *= WALK["turn_trans"]
         vx = float(np.clip(vx, -0.5 * vmax, vmax))
         vy = float(np.clip(vy, -lv["vlat"], lv["vlat"]))
         wz = float(np.clip(1.8 * err, -lv["wmax"], lv["wmax"]))
         if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
             return dict(type="stand")
+        vx -= WALK["vx_drift"]                           # the body's gait walks forward faster than asked (WALK_FIX)
         va = walk_api([vx, vy, wz])                      # soccer-rc-9: the plan's m/s, rad/s onto the API's [-1, 1]
         return dict(type="walk", v=[round(float(x), 3) for x in va])
 
