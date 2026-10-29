@@ -1,17 +1,13 @@
 """soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/framework_zh.md §4.2): Division A 11 v 11
-(the main configuration since soccer_ssl-2), Division B 5 v 5 (previews; sim/division.py; the format's `division` in
-sport.toml picks it: use_division()).
+(the configuration since soccer_ssl-2; sim/division.py, use_division()). The seven preview formats (overhead camera
+images, Division B 5 v 5, the team format, the onboard cameras) are archived on archive/soccer_ssl-preview-formats.
 
-Twenty-two (ten) SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
-kicker, dribbler) and an orange golf ball on the 12 x 9 m (9 x 6 m) field, two halves of 300 s of playing time, the
+Twenty-two SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
+kicker, dribbler) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, the
 automatic referee of sim/referee.py (Division A: the robots place the ball). The formats on one world (sim/world.py):
   match    one seat (A, a coach) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2
            and L3 official); the scripted team uses the same skills through the same checks (skill_api.py)
   duel     seat A commands blue, seat B yellow (one program per team, as in real SSL)
-  *_b      the same in Division B (previews); team_b: one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B);
-           teammates talk only through the core's team channel (sport.toml [team_channel]); an experimental condition
-           SSL does not have (deviation S6)
-  *_onboard  Division B with each robot's own front camera (S17; previews)
 
 The four groups of contract ②:
   world        SSLMatch.step(): the scripted team's commands (match format), then World.step() (one 10 ms control
@@ -27,11 +23,8 @@ The four groups of contract ②:
                freezes for the reviews); tiebreaks(): goals -> shoot-out -> coin toss, the referee's own decision
   observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
                packets (sim/vision.py), the tracker's frame, the GC's Referee message, the own robots' state, the
-               referee in the team frame and the unit's events; no images, no truth. Previews (perception camera):
-               observe(): the team's own robots' state (their own sensors), the game controller's information and the
-               unit's events (team frame, us / them), the vision frame's capture time; no ball, no opponent, no seed;
-               cameras(): the four overhead cameras of sim/camera.py (camera_defs()), drawn by the task's renderer from
-               scene() and render_state(), the state VISION_DELAY_STEPS control steps ago (40 ms of game time)
+               referee in the team frame and the unit's events; no images, no truth (cameras() is empty); the
+               renderer draws only the replay video (scene(): sim/camera.py's visual settings)
 """
 
 from __future__ import annotations
@@ -62,7 +55,6 @@ from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, 
 from sim import camera as CAM  # noqa: E402
 from sim import division as DIV  # noqa: E402
 from sim import vision as VIS  # noqa: E402
-from sim import onboard as ONB  # noqa: E402
 from sim import field as F  # noqa: E402
 from sim import world as W  # noqa: E402
 from sim.frames import TEAMS, other, to_team  # noqa: E402
@@ -287,8 +279,7 @@ class SSLMatch(MatchBase):
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
-        self.onboard = is_onboard(cfg.format)
-        self.perception = perception_of(cfg.format)  # vision (SSL-Vision detections, the main) | camera | onboard
+        self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
         self.gc = GCState()
         self.w = W.World(
             ssl_vision=self.perception == "vision",
@@ -296,8 +287,6 @@ class SSLMatch(MatchBase):
             first_kickoff=self.first_team,
             n_per_team=N,
             vision_delay_steps=VISION_DELAY_STEPS,
-            vision_period=ONBOARD_PERIOD if self.onboard else 1,
-            onboard=self.onboard,
         )
         self.dt = W.CONTROL_DT
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
@@ -306,8 +295,6 @@ class SSLMatch(MatchBase):
             if self.single and not self.practice_none
             else None
         )
-        if self.opp is not None:  # the scripted team commands true poses (it reads the truth), never odometry ones
-            self.w.truth_frame_teams.add("yellow")
         # the scripted levels are peers (Chi 10-22): in the SSL-Vision formats they see SSL-Vision's packets with the
         # same realism as the player, from their own noise stream (one per level; the physics never depends on it)
         self.opp_vision = None
@@ -318,14 +305,11 @@ class SSLMatch(MatchBase):
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
         # on the state of step k, they take effect at k + L (core 0.5.0: no reaction delay D; L = 0), as the player's acts;
         # it observes through the seat's channel (state: what Match.observe gives a seat now; SSL-Vision's packets 40 ms
-        # after capture in the main formats), and in the preview formats it reads the truth (declared, sport.toml
-        # [[asymmetry]] S-P1)
+        # after capture)
         self.link = None
         if self.opp is not None:
             self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
-            self.link.model("state" if self.opp_vision is not None else "truth",
-                            "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee"
-                            if self.opp_vision is not None else "World.truth_view (preview formats)")
+            self.link.model("state", "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee")
         self.stopped = None  # the unit end now under review
         self.stops: list = []
         self.unit_ev0 = 0  # first event of the current unit
@@ -548,55 +532,7 @@ class SSLMatch(MatchBase):
         return out
 
     def observe(self, seat, query=None):
-        if self.perception == "vision":
-            return self.observe_vision(seat, query)
-        w, team = self.w, self.team_of_seat(seat)
-        k_cap, _ = w.vision_frame()
-        out = {
-            "team": {
-                "colour": team,
-                "your_robots": list(robots_of(seat)),
-                "keeper": 0,
-                "opponent": "scripted" if self.single else "player",
-            },
-            "frame": {
-                "attack_sign": w.sign(team),
-                "age_s": round((w.k - k_cap) * W.CONTROL_DT, 3),
-                "note": (
-                    "your commands and this observation: your team's frame (you attack +x); the images: each robot's "
-                    "front camera (spec onboard_camera); your robots' poses: odometry (robots[N].odom), not global"
-                    if self.onboard
-                    else "your commands and this observation: your team's frame (you attack +x); the images: the "
-                    "world frame; team (x, y) = attack_sign * world (x, y), team theta = world theta (+ pi when "
-                    "attack_sign = -1)"
-                ),
-            },
-            "vision": {
-                "t_capture": round(k_cap * W.CONTROL_DT, 3),
-                "step_capture": k_cap,
-                "latency_s": round(w.vision_delay * W.CONTROL_DT, 3),
-            },
-            "robots": {str(n): w.own_state((team, n)) for n in robots_of(seat)},
-            "referee": w.referee_view(team),
-            "events": self.events_for(team),
-        }
-        if self.stopped is not None:
-            st = self.stopped
-            out["stoppage"] = {
-                "kind": st["kind"],
-                "score": {"us": st["score"][team], "them": st["score"][other(team)]},
-                **({"team": "us" if st["team"] == team else "them"} if st.get("team") else {}),
-            }
-        ref = w.referee
-        if ref.stage == "POST_GAME":
-            so = ref.shootout
-            out["result"] = {
-                "score": {"us": ref.score[team], "them": ref.score[other(team)]},
-                "winner": "us" if ref.winner == team else "them",
-                "how": self.end_how(),
-                "shootout": None if not so else {"us": so["goals"][team], "them": so["goals"][other(team)]},
-            }
-        return out
+        return self.observe_vision(seat, query)
 
     def observe_vision(self, seat, query=None):
         """The main observation of Division A (soccer_ssl-3, Chi 10-22): what a real SSL team receives. `vision`: the
@@ -661,9 +597,7 @@ class SSLMatch(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        if self.perception == "vision":
-            return []  # no images: the players get SSL-Vision's detections (observe_vision)
-        return CAM.camera_defs()
+        return []  # no images: the players get SSL-Vision's detections (observe_vision)
 
     def render_state(self):
         return {"qpos": [float(x) for x in self.w.vision_frame()[1]]}
@@ -739,69 +673,6 @@ class SkillLayer:
 
     def reply(self, seat, cmd, info, match):
         return info
-
-
-# ---------------------------------------------------------------------------------------------- onboard mode
-class SSLOnboardMatch(SSLMatch):
-    """The second perception mode (formats *_onboard; line "onboard", review-notes/screening/
-    soccer_ssl_onboard_zh.md): no overhead cameras; every robot sees through its own front camera (sim/onboard.py:
-    0.13 m high, 15 deg down, 90 deg wide, 640 x 480, a frame every ONBOARD_PERIOD control steps, 40 ms late), and
-    knows its wheel odometry and gyro (sim/odometry.py) and the poses the robot handlers told it, not its global pose.
-    The images are the sport's own (camera_job): a camera definition holds the robot's world pose, so /spec, which
-    lists the camera definitions it is given, must not get them (it gets the mount and the intrinsics instead)."""
-
-    cameras = MatchBase.cameras  # no camera definitions for /spec (they would tell the robots' true poses)
-
-    def onboard_cams(self, seat):
-        """The front cameras of the seat's robots on the field, posed from the frame the cameras show (render_state):
-        renderers/base CameraDef dicts, one tile per robot in robot order."""
-        k, q = self.w.vision_frame()
-        team = self.team_of_seat(seat)
-        out = []
-        P = SPEC["onboard"]
-        pitch = math.radians(P["pitch_down_deg"])
-        K = ONB.intrinsics(tuple(P["tile_px"]), P["hfov_deg"])
-        zero = np.zeros(self.w.model.nv)
-        for n in robots_of(seat):
-            rid = (team, n)
-            if not self.w.on_field[rid]:
-                continue
-            (x, y, yaw), _ = self.w.base[rid].pose_vel(q, zero)
-            c, s_ = math.cos(yaw), math.sin(yaw)
-            pos = [x + P["forward_m"] * c, y + P["forward_m"] * s_, P["height_m"]]
-            d = [math.cos(pitch) * c, math.cos(pitch) * s_, -math.sin(pitch)]
-            up = [math.sin(pitch) * c, math.sin(pitch) * s_, math.cos(pitch)]
-            out.append(
-                {
-                    "name": f"robot{n}",
-                    "pos": [float(v) for v in pos],
-                    "lookat": [float(pos[i] + d[i]) for i in range(3)],
-                    "up": [float(v) for v in up],
-                    "fovy_deg": round(K["fovy_deg"], 6),
-                    "width": K["w"],
-                    "height": K["h"],
-                }
-            )
-        return out
-
-    def camera_job(self, seat):
-        cams = self.onboard_cams(seat)
-        if not cams:
-            return None, {}
-        return {"state": self.render_state(), "cams": cams, "columns": ONBOARD_COLUMNS}, {}
-
-
-def is_onboard(fmt: str) -> bool:
-    return str(fmt).endswith("_onboard")
-
-
-def perception_of(fmt) -> str:
-    """the perception of a format (sport.toml [formats.*] perception): vision = SSL-Vision detections (Division A's
-    main formats), camera = the overhead images (previews), onboard = each robot's front camera (previews)."""
-    if is_onboard(fmt):
-        return "onboard"
-    f = DECL["formats"].get(str(fmt)) or {}
-    return str(f.get("perception") or ("vision" if division_of(fmt) == "A" else "camera"))
 
 
 # ---------------------------------------------------------------------------------------------- the GC's message
@@ -910,23 +781,6 @@ class GCState:
         }
 
 
-ONBOARD_PERIOD = int(SPEC["onboard"]["frame_every_steps"])
-ONBOARD_COLUMNS = 3
-_ONB_DRAW: dict = {}
-
-
-def onboard_scene_xml() -> str:
-    """The onboard formats' scene: the match scene with sim/onboard.py's visual settings (near clip plane for a lens
-    13 cm above the carpet, a plain grey hall as the background, no MSAA; the team colour bands are line A's,
-    bodies/ssl_robot S12, so onboard's own bands are off)."""
-    key = ("onboard", DIV.current())
-    if key not in _SCENE:
-        spec, handles = F.build_scene(N, 0)
-        ONB.add_onboard_cameras(spec, handles["robots"], team_band=False)
-        _SCENE[key] = spec.to_xml()
-    return _SCENE[key]
-
-
 # ---------------------------------------------------------------------------------------------- the scene
 _SCENE: dict = {}
 
@@ -1007,7 +861,7 @@ class SSLSport:
     name, protocol, revision, source_dirs, workers = "soccer_ssl", "realtime", REVISION, [HERE], ("render",)
 
     def build(self, cfg):
-        return SSLOnboardMatch(cfg) if is_onboard(cfg.format) else SSLMatch(cfg)
+        return SSLMatch(cfg)
 
     def action_layer(self, level):
         if level not in ("high", "low"):
@@ -1018,38 +872,15 @@ class SSLSport:
         from renderers.base import Scene
 
         use_division(cfg.format)
-        return Scene(xml=onboard_scene_xml() if is_onboard(cfg.format) else scene_xml())
-
-    def worker_init(self, kind, seat, cfg):
-        """The onboard formats draw their own images (SSLOnboardMatch.camera_job) with the core's MuJoCo renderer on
-        the onboard scene."""
-        from core.observe import CameraWorker
-        from renderers.base import Scene
-
-        if cfg is not None:
-            use_division(cfg.format)
-        return CameraWorker(Scene(xml=onboard_scene_xml()), None)
-
-    def worker_call(self, obj, kind, job):
-        import time
-
-        if obj is None:  # in-process (core/local.py)
-            obj = _ONB_DRAW.get("w") or _ONB_DRAW.setdefault("w", self.worker_init(kind, None, None))
-        t = time.monotonic()
-        out = obj.draw(job["state"], job["cams"], job.get("columns", ONBOARD_COLUMNS))
-        out["worker_s"] = time.monotonic() - t
-        return out
+        return Scene(xml=scene_xml())
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)
-        # the Division B formats (previews) replace the Division A rule texts of sport.toml [spec]
-        div_b = dict(DECL.get("spec_division_b") or {}) if m.division == "B" else {}
         low = cfg.action_level == "low"
         # the low level (the Engineer track) replaces the skill texts with its own (sport.toml [spec_low])
         level = dict(DECL.get("spec_low") or {}) if low else {}
         contract = {"control_contract": LL.describe()} if low else {"skill_contract": K.describe()}
         return {
-            **div_b,
             **level,
             "team": team,
             "team_color": team,
@@ -1107,22 +938,6 @@ class SSLSport:
                 if getattr(m, "perception", None) == "vision"
                 else {}
             ),
-            **(
-                {
-                    "perception": "onboard",
-                    "onboard_camera": {
-                        **ONB.camera_defs(tuple(SPEC["onboard"]["tile_px"]), SPEC["onboard"]["hfov_deg"]),
-                        "tiles": "one per robot of yours on the field, named robotN, in robot order, "
-                        f"{ONBOARD_COLUMNS} per row; a frame every {ONBOARD_PERIOD} control steps",
-                    },
-                    "cameras_note": "no overhead cameras: each robot's front camera (onboard_camera: mount in the "
-                    "robot frame, x forward, y left, z up; pinhole). Your robots' poses: wheel odometry and gyro "
-                    "(robots[N].odom, in your team frame, drifting) and the last pose the handlers told "
-                    "(robots[N].told); move targets are taken in the robot's odometry frame",
-                }
-                if is_onboard(cfg.format)
-                else {}
-            ),
         }
 
     # ---------------------------------------------------------------------------------- the practice world (core/practice.py)
@@ -1130,7 +945,7 @@ class SSLSport:
         """Public practice opponents (decided 10-21): "none" (the other team's robots stand still where they are;
         place them with /set), in the duel formats "self" (you drive both teams), and the black-box practice NPC
         "npc" (sport.toml [devworld.npc], npc/coach.py in its own container): the duel's world (format match ->
-        duel, match_b -> duel_b; a duel task's own format) with you on your seat's team (format match: blue, seat A)
+        duel; a duel task's own format) with you on your seat's team (format match: blue, seat A)
         and the NPC coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
         and never offered."""
         import dataclasses

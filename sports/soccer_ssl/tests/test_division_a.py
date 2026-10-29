@@ -328,8 +328,6 @@ def test_plugin_formats_and_schemas():
     assert P.robots_of("A") == tuple(range(11))
     e = m.team_event({"type": "BOT_CRASH_UNIQUE", "team": "yellow", "robot": "yellow10", "victim": "blue7"}, "blue")
     assert e["robot"] == "them10" and e["victim"] == "us7" and e["team"] == "them", e
-    m = P.SPORT.build(MatchConfig(sport="soccer_ssl", format="match_b", seats=("A",), seed=1, first="A", level=1))
-    assert m.division == "B" and m.w.n == 5 and P.SCHEMA["move"]["x"]["max"] == 5.0
     DIV.use("A")
 
 
