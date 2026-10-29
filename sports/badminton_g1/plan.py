@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import os
 
 import numpy as np
 
@@ -67,7 +68,7 @@ SWING = 0.7                                      # s: the arms swing into the st
 BOTH = 0.08                                      # m: each palm off the middle in a two-handed hit (the hands clear)
 HOLD_STEPS = 30                                  # control steps a preview watches the arms held after the rows
 TRIES = 6                                        # swings (postures, paths) previewed for one the body lets through
-PREVIEW = 2                                      # rounds of a swing's preview on a copy of the world
+PREVIEW = int(os.environ.get("BMG1_PREVIEW", "2"))   # rounds of a swing's preview on a copy of the world
 SELF_FORCE = world.RB.B.decl["self_collision"]["warn_force_n"]   # N: no self-collision stronger in a swing's preview,
                                                  # to the end of its follow-through (the robot library's warning line:
                                                  # bodies/selfcollision.py, a 10 ms mean normal force)
@@ -80,7 +81,7 @@ WRIST_COST = np.array([1.0, 1.0, 1.0, 1.0, 6.0, 6.0, 6.0])   # how much less the
 MARGIN = 0.05                                    # rad: the IK keeps this far inside each joint's range
 COMFORT = 0.2                                    # the IK's drift towards READY in the null space (per step)
 LOOSE = (0.03, 0.03)
-CORRECT = 5                                      # rounds of the swing's correction (see swing)
+CORRECT = int(os.environ.get("BMG1_CORRECT", "5"))   # rounds of the swing's correction (see swing)
 CONVERGED = (0.005, 0.015, 0.02)                 # m, |normal error| (~0.9 deg), share of the speed: close enough
 
 
@@ -186,6 +187,18 @@ class Body:
         standing): a quick screen of the IK's postures (the preview checks the self-collision itself)."""
         c, _, o, _ = self.fk(np.zeros(3), np.eye(3), side, q)
         points = ((o[0] + o[3]) / 2, o[3], (o[3] + o[4]) / 2, o[4], c)
+        if not hasattr(self, "_boxes"):
+            self._boxes = np.array(self.keep_out, float)                  # (B, 3, 2)
+            self._clear_r = np.array(KEEP_CLEAR[:5], float)
+        X = np.array(points)                                               # all boxes x points at once (a screen:
+        out = np.maximum(self._boxes[:, None, :, 0] - X, X - self._boxes[:, None, :, 1])   # far from the margin it
+        pos = np.maximum(out, 0.0)                                         # decides; near it, box_out decides)
+        d = np.where((out > 0).any(-1), np.sqrt((pos * pos).sum(-1)), out.max(-1))
+        gap = d - self._clear_r
+        if (gap < -1e-9).any():
+            return False
+        if (gap > 1e-9).all():
+            return True
         return all(box_out(b, x) >= r for b in self.keep_out for x, r in zip(points, KEEP_CLEAR))
 
     @staticmethod
@@ -451,17 +464,20 @@ def swing(body: Body, world, i, cmd, walk=None) -> dict:
                 break
         return got, why
 
-    def look(rows):                                      # its preview through the follow-through and HOLD_STEPS
-        seen = world.preview(i, arms(body, st, rows), k_c, LEAD, len(rows) - k_c + HOLD_STEPS)   # after: (miss, rows,
-        miss, err = contact(seen, arm, p, n, vel)        # the palm's error, the trunk), the miss inf if it hits the
-                                                         # body or a joint goes too fast
+    def look(rows, early=False):                         # its preview through the follow-through and HOLD_STEPS
+        seen = world.preview(i, arms(body, st, rows), k_c, LEAD, len(rows) - k_c + HOLD_STEPS,   # after: (miss,
+                             fail=(SELF_FORCE, OVER_SPEED), early=early)  # rows, the palm's error, the trunk), the miss
+        if seen["tool"] is None:                         # inf if it hits the body or a joint goes too fast (a failed
+            return (math.inf, rows, None, None)          # preview stops there: fail; early: before the contact too)
+        miss, err = contact(seen, arm, p, n, vel)
         return (miss if fits(seen) else math.inf, rows, err, seen["trunk"])
 
     for k in range(TRIES):                               # the first swing (of its postures and paths) the body lets
         rows, why = hit(body, st, st["arm_targets"], t_rel, arm, p, n, vel, walk, clear=k > 0, skip=k)   # through
         if why:
             break
-        best = last = look(rows)
+        best = last = look(rows, early=k < TRIES - 1)   # (a failed swing but the last is dropped: stop it as it
+        #                                                  fails; the last one's trunk is planned on below)
         seed = rows[k_c - 1]                             # its arms at the contact: the posture planned again below
         if best[0] < math.inf:
             break

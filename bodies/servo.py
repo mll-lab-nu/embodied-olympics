@@ -81,6 +81,12 @@ def stack(parts: list[AL.ArmLimits], body: str, model: str) -> AL.ArmLimits:
 
 
 # ------------------------------------------------------------------------------------------------ output stage
+try:                                                    # np.clip's own ufunc (np.clip goes through three Python layers
+    from numpy._core.umath import clip as _uclip         # to reach it): the same values, called on every physics substep
+except ImportError:                                     # (numpy < 2)
+    _uclip = np.clip
+
+
 class Actuators:
     """The output stage of a group of motors: servo torques -> torque-rate limit (where declared) -> the motors'
     torque-speed curve (where declared) -> the torque limit -> d.ctrl. The only writer of a library robot's motors.
@@ -143,7 +149,7 @@ class Actuators:
         X1, X2, Y1, Y2 = self.env
         a = np.abs(qd)
         with np.errstate(invalid="ignore"):                 # X1 = X2 = inf: no curve for that joint
-            fall = np.clip(1.0 - (a - X1) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
+            fall = _uclip(1.0 - (a - X1) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
         k = np.where(a < X1, 1.0, fall)
         return np.minimum(Y1 * k, self.tau_max), np.minimum(Y2, self.tau_max)
 
@@ -152,23 +158,23 @@ class Actuators:
         st = self.stats
         st["steps"] += 1
         if self.step_max is not None:
-            c = np.clip(t, self.tau - self.step_max, self.tau + self.step_max)
-            st["rate_clipped"] += int(np.any(c != t))
+            c = _uclip(t, self.tau - self.step_max, self.tau + self.step_max)
+            st["rate_clipped"] += int((c != t).any())
             t = c
         if self.env is not None:
             qd = d.qvel[self.vadr]
             along, against = self.limit(qd)
             lim = np.where(t * qd > 0, along, against)
-            c = np.clip(t, -lim, lim)
-            st["envelope_clipped"] += int(np.any((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)))
+            c = _uclip(t, -lim, lim)
+            st["envelope_clipped"] += int(((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)).any())
             t = c
-        c = np.clip(t, -self.tau_max, self.tau_max)
-        st["torque_clipped"] += int(np.any(c != t))
+        c = _uclip(t, -self.tau_max, self.tau_max)
+        st["torque_clipped"] += int((c != t).any())
         t = c
         if self.thermal is not None:
             th = self.thermal_limit()
-            c = np.clip(t, -th, th)
-            st["thermal_derated"] += int(np.any(c != t))
+            c = _uclip(t, -th, th)
+            st["thermal_derated"] += int((c != t).any())
             t = c
         if self.power is not None:
             qd = d.qvel[self.vadr]

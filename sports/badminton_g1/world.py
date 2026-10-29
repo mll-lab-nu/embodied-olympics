@@ -289,10 +289,13 @@ class World:
         memo[id(self.model)] = self.model
         return copy.deepcopy(self, memo)
 
-    def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0) -> dict:
+    def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, fail=None, early: bool = False) -> dict:
         """The robot alone `steps` steps after cmd (sent `lead` steps from now): the trunk (torso position, rotation,
         horizontal velocity), the tool (racket centre, face normal, centre velocity) at that step, the strongest
-        self-collision (10 ms mean force) to `after` steps later, the fastest joint, a fall."""
+        self-collision (10 ms mean force) to `after` steps later, the fastest joint, a fall. fail = (self force,
+        speed share): once past the contact step and beyond either (or fallen), it stops (the caller rejects it
+        anyway: the rest could only raise them); early: also before the contact step (the caller then gets no trunk
+        or tool: only for a swing it drops when it fails)."""
         w = self.solo(0)
         for _ in range(lead):
             w.step()
@@ -311,6 +314,9 @@ class World:
                 mujoco.mj_objectVelocity(w.model, d, mujoco.mjtObj.mjOBJ_BODY, t, v, 0)
                 trunk = (d.xpos[t].copy(), d.xmat[t].reshape(3, 3).copy(), v[3:5].copy())
                 tool = w.racket()
+            if fail is not None and (early or k >= steps - 1) and (fell or fast > fail[1] or
+                                                                  w.rig.selfcol.peak_force_10ms > fail[0]):
+                break
         return {"trunk": trunk, "tool": tool, "self_force": w.rig.selfcol.peak_force_10ms, "over_speed": fast,
                 "fallen": fell}
 
