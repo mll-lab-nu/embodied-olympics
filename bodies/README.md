@@ -84,15 +84,28 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 
 | 层 | 内容 | 在哪 |
 |---|---|---|
-| A（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下的固定 PD；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
-| B（常见，影响比赛结果） | 动作延迟：人形默认约 20 ms（`[realism] action_latency_ms`；运动已定的 D 不变）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速 | `[realism]`、`[motors]` |
-| C（运动侧，我们的证据） | 球 / 器械物理按真实值标定；真机有执行散布的地方加带种子的散布 | 各运动的 `sport.toml` |
+| A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下的固定 PD；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
+| B 执行（常见，影响比赛结果） | 动作延迟：人形默认约 20 ms（`[realism] action_latency_ms`，机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速 | `[realism]`、`[motors]` |
+| C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
 | 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
 | 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
 
 各机体现状：G1（g1-5）宇树 armature（7520-14 0.0102、7520-22 0.0251、5020 0.0036、2 × 5020 0.0072、4010 0.0043），`mount()` 写进每个关节；H1-2（h1-5）去掉估计曲线，只用力矩上限 + 限速，armature 保留官方 MJCF 的 0.01（宇树没公布）；Booster T1（23 自由度）和 T2 是新的完整模型条目，全部关节用 booster_train 的数值。
 **旧条目**：`booster_t1`（只有下半身、45 / 60 N·m、估计曲线、发热、1 kW 母线）原样保留给足球世界（`sports/soccer`、`sports/soccer_hsl`），登记在 `realism.LEGACY`；足球世界换成完整 T1 时另出修订，然后删掉它和 `servo.Actuators` 的发热 / 功率两级。
-待定：执行散布是否推广到所有运动；T1 力矩上限以哪份为准（booster_train / 23 自由度 URDF 98.8 / 130.5，booster_gym URDF 和论文 45 / 60）。
+待定：C ② 随机执行误差是否推广到所有运动；T1 力矩上限以哪份为准（booster_train / 23 自由度 URDF 98.8 / 130.5，booster_gym URDF 和论文 45 / 60）。
+
+#### 运动怎么用这条规则（How a sport uses this）
+
+1. **A 和 B 的曲线 / armature 随库里的机体自动生效**：`sport.toml` 写库里的机体（`[body] name = "unitree_g1"` 等），
+   用 `load_body(...).mount()` 装进场景（厂商 armature 在 `mount()` 里写进每个关节），力矩经库的唯一路径
+   （`control.Arbiter`、`servo.legged_layout`，或 `vendor_body.pd`）走 `servo.Actuators`（厂商曲线 + 力矩上限）。
+   运动不用另外声明；绕过这条路径直接写 `d.ctrl` 的运动拿不到曲线。
+2. **动作延迟**：`[realism] action_latency_ms` 只由完整厂商模型条目的 PD（`vendor_body.pd`，T1 23 自由度 / T2）施加；
+   G1 / H1-2 走 `Arbiter`，现在不加这 20 ms，指令时序只按 core 的 e = r + L。
+3. **C 由运动自己做，写在自己的 `sport.toml` 和世界代码里**：① 球、器械、场地和接触参数按真实值标定并写出处；
+   ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
+   C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
+4. 换了机体版本（例如 G1 g1-5 的 armature）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
 
 ## 4. 限位与伺服：唯一路径，不能绕过
 

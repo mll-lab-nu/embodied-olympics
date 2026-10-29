@@ -37,7 +37,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "ee0d7ce7a7bfdf3c83d4ee2dbbd290bb0ba98bb777a453f2f6b13567d48023c0"
+sha256 = "c30ce388c8c83520bd639435a12bcf50c3aa7125085b0994df9467fac57a74c0"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -63,7 +63,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "39448535fa5ce098247c947383f89f2f529f40b3419753bbfb4edf394445a2f9"
+sha256 = "2e2740d6299ab5390aaf6b25825716ea8022b13006a4654acdb205ea7383b55f"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]

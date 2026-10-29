@@ -193,7 +193,7 @@ wrist_yaw = "W4010_25"
 profile = "A+B"
 armature = "S6 (unitree.py ARMATURE_* constants of the G1 mimic configuration: 7520-14 0.01018, 7520-22 0.02510, 5020 0.00361, 2 x 5020 0.00722, 4010 0.00425 kg m^2; the same constants in BeyondMimic g1.py, S10)"
 motor_curves = "S6 (unitree_actuators.py: Unitree's torque-speed curves, [motors])"
-action_latency_ms = 20.0               # B: the humanoid default; a sport that decided its own D keeps it
+action_latency_ms = 20.0               # B: the humanoid default, a property of the body (no sport-level D since core 0.5.0)
 
 [lowlevel]                             # the low-level interface (bodies/control/arbiter.py): plan rows, servo gains
 groups = ["legs", "waist", "arms"]     # Unitree SDK joint order: left leg 6, right leg 6, waist yaw / roll / pitch,

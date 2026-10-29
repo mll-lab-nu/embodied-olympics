@@ -1,28 +1,32 @@
 """The robot library's body-realism rule (bodies/README.md §3.1 "真实度"): what a library body models, and from where.
 
-The rule has three layers and a list of what is left out. It follows what nearly every sim-to-real humanoid framework
-models (A), adds what is common and changes sports outcomes (B), and the sport-side evidence that decides who wins a
-ball game (C). Each body declares its part in body.toml [realism] (sources there say which vendor file each item comes
-from); `problems(decl)` checks the declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
+The rule has three layers and a list of what is left out: A the body (what the robot is and how far it can move), B
+execution (how a command becomes motion), C objects and contact (whether the ball, the equipment and their contacts
+behave like real ones). A follows what nearly every sim-to-real humanoid framework models, B adds what is common and
+changes sports outcomes, C is the sport-side evidence that decides who wins a ball game. Each body declares its part
+in body.toml [realism] (sources there say which vendor file each item comes from); `problems(decl)` checks the
+declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
 
   A  every body   the official URDF / MJCF (kinematics, masses, inertias); joint position ranges; the vendor's torque
                   limits; the vendor's armature (rotor inertia x gear ratio^2); the vendor's joint speed limits; a
                   fixed PD at the vendor's control rate; self-collision (body.toml [self_collision])
-  B  common       an action latency: the humanoid default is about 20 ms (body.toml [realism] action_latency_ms; a
-                  sport that decided its own D keeps it); a motor torque-speed curve only where the vendor publishes
-                  one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body without a vendor
-                  curve is limited by its torque limit and speed limit only (no estimated curve)
-  C  sport side   the ball / object physics calibrated to real measurements and a seeded execution scatter where real
-                  robots have one: declared by the sport (sport.toml), not by the body
+  B  common       an action latency: the humanoid default is about 20 ms (body.toml [realism] action_latency_ms, a
+                  property of the body that its PD applies, bodies/vendor_body.py; the sport-level reaction delay D is
+                  gone since core 0.5.0, an act takes effect at e = r + L); a motor torque-speed curve only where the
+                  vendor publishes one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body
+                  without a vendor curve is limited by its torque limit and speed limit only (no estimated curve)
+  C  objects and  (1) general calibration, every sport: the ball, the equipment, the field surface and the contacts
+     contact      between objects calibrated to real measurements, each with a source; (2) seeded execution error, per
+                  sport, where real robots scatter: declared by the sport (sport.toml), not by the body
   left out        motor heating (I^2 t foldback), bus power caps, torque-rate limits and joint acceleration / jerk
                   limits on legged bodies, back-EMF braking, our own estimated motor curves
   kept            what a vendor's controller really does on an arm (libfranka's velocity / acceleration / jerk / torque
                   rate limits and its reflexes; KUKA's), and vendor locomotion APIs (the walking command's range and
                   rate, servo.WalkCommand)
 
-Open (not decided by the rule): whether an execution scatter becomes a rule for every sport; which Booster T1 torque
-limit is authoritative (booster_train / the 23-DoF URDF: hip pitch 98.8, knee 130.5 N m; booster_gym's URDF and the
-Booster Lab paper: 45 / 60).
+Open (not decided by the rule): whether a seeded execution error (C (2)) becomes a rule for every sport; which Booster
+T1 torque limit is authoritative (booster_train / the 23-DoF URDF: hip pitch 98.8, knee 130.5 N m; booster_gym's URDF
+and the Booster Lab paper: 45 / 60).
 
 Stdlib only at import (the CI check imports it); numpy / mujoco only inside the helpers that need them.
 """
@@ -31,11 +35,13 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 
+LAYER_NAMES = {"A": "body", "B": "execution", "C": "objects and contact"}
 LAYERS = {
     "A": ("official model", "joint ranges", "vendor torque limits", "vendor armature", "vendor joint speed limits",
           "fixed PD at the vendor's control rate", "self-collision"),
     "B": ("action latency (humanoid default ~20 ms)", "vendor torque-speed curves only"),
-    "C": ("ball / object physics calibrated to real values (sport.toml)", "seeded execution scatter (sport.toml)"),
+    "C": ("(1) general calibration: ball, equipment, surface and object-object contact to real values (sport.toml)",
+          "(2) seeded execution error where real robots scatter (sport.toml)"),
 }
 LEFT_OUT = ("motor heating (I^2 t)", "bus power cap", "torque-rate limits on legged bodies",
             "joint acceleration / jerk limits on legged bodies", "back-EMF braking", "estimated motor curves")
@@ -145,7 +151,7 @@ def pd_gains(armature, natural_freq_hz: float, damping_ratio: float):
 
 
 def action_latency_s(decl: dict) -> float:
-    """The body's default action latency (s): [realism] action_latency_ms. A sport that decided its own D keeps it."""
+    """The body's action latency (s): [realism] action_latency_ms, applied by the body's PD (vendor_body.JointPD)."""
     return float((decl.get("realism") or {}).get("action_latency_ms", 0.0)) / 1000.0
 
 
@@ -153,4 +159,5 @@ def table(decl: dict) -> dict:
     """The [realism] declaration as a /spec-ready dict (layers, what this body declares, the sources)."""
     R = dict(decl.get("realism") or {})
     return {"rule": "A+B (body) + C (sport)", "layers": {k: list(v) for k, v in LAYERS.items()},
+            "layer_names": dict(LAYER_NAMES),
             "left_out": list(LEFT_OUT), "declared": R}

@@ -1,5 +1,5 @@
 {
- "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision g1-4)",
+ "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision g1-5)",
  "joints": [
   "left_hip_pitch_joint",
   "left_hip_roll_joint",

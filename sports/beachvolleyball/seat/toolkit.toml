@@ -42,7 +42,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"
-sha256 = "0a67dbd963bffee7bf7f7d5c11c0824a3e4a2e00c0c8b41de2088e1da9bec6ec"
+sha256 = "e8f7cbb41fa00bea00aa8401c055ebba8032c5e4c8772bcc42c3010e3644feb2"
 api = ["MJCF of your G1 alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the palm boxes and sites left_palm / right_palm; the head camera head_left tilted as in the match; no mesh geoms (python3 robot.py writes it)"]
 [[tools]]
 name = "ik_library"
@@ -99,7 +99,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/ro/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 [[tools]]
@@ -134,6 +134,14 @@ source = "../../bodies/sources.py"
 sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/ro/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+version = "g1-5"
+api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
 name = "bodies_assembly"
 kind = "library"
@@ -186,7 +194,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
+sha256 = "9863143262d587549bff5d111ffc134a80f86d7b80df1fa70db10d10a5117129"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 [[tools]]
@@ -194,7 +202,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+sha256 = "902dd689bd93f8060374a2fc85378f3b0bb31c46061f2878dc15b3af20a81817"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
