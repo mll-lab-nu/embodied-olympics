@@ -123,8 +123,9 @@ physics_dt_s = 0.002                   # the robots' MuJoCo step in both tracks 
                                        # the shuttle keeps its own 1 ms step (court.py SHUTTLE_DT: 2 per robot substep)
 layer_delay_steps = { skill = 11, joint = 0 }   # L (core 0.5.0): an act is planned in the seat's plan worker for its
                                        # effect step r + L; L = ceil(p99 / (0.01 s x slowdown)) on the reference CPU tier
-                                       # (AMD EPYC 7763 / 7V13, Zen 3): act.lower with 2 ms robot physics, one core, 80
-                                       # lowerings (diag/lowerhash.py): p50 1.26 s, p99 2.12 s -> ceil(2.12 / 0.2) = 11
+                                       # (AMD EPYC 7763 / 7V13, Zen 3): act.lower with 2 ms robot physics, 80 lowerings
+                                       # (diag/lowerhash.py), a dedicated 7V13 node, one core: p50 1.06 s, p99 1.76 s,
+                                       # max 2.26 s -> 11 (2.2 s of wall time at x20: above the p99, about the max)
 start_timeout_s = 1800
 ready_timeout_s = 300
 video_timeout_s = 1200
