@@ -22,7 +22,7 @@ import perceive as PC  # noqa: E402
 import robot as RB  # noqa: E402
 import scene as SC  # noqa: E402
 
-LAT, LEAD = int(os.environ.get("BMG1_CAM_LAT", "5")), 20
+LAT, LEAD = int(os.environ.get("BMG1_CAM_LAT", OPP.CAMERA_LAT)), OPP.SKILL_L
 
 
 def where(cam, p):

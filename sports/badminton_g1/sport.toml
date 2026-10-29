@@ -121,10 +121,10 @@ slowdown = 20                          # the realtime slowdown (official 20)
 physics_dt_s = 0.002                   # the robots' MuJoCo step in both tracks (the robot library's default, 1 ms, stays as it
                                        # is; robot.py steps this sport's copy at 2 ms: 5 substeps per 10 ms control step);
                                        # the shuttle keeps its own 1 ms step (court.py SHUTTLE_DT: 2 per robot substep)
-layer_delay_steps = { skill = 20, joint = 0 }   # L (core 0.4.1): an act is planned in the seat's plan worker for its
-                                       # effect step r + L; act.lower's CPU time per act (diag/plantime.py, 44 acts of
-                                       # the gate on a loaded host): p50 1.26 s, p99 1.89 s, max 2.05 s -> ceil(1.89 / (0.01 x
-                                       # 20)) = 10, doubled for a busy host (PROVISIONAL: re-measure on the task's image)
+layer_delay_steps = { skill = 11, joint = 0 }   # L (core 0.5.0): an act is planned in the seat's plan worker for its
+                                       # effect step r + L; L = ceil(p99 / (0.01 s x slowdown)) on the reference CPU tier
+                                       # (AMD EPYC 7763 / 7V13, Zen 3): act.lower with 2 ms robot physics, one core, 80
+                                       # lowerings (diag/lowerhash.py): p50 1.26 s, p99 2.12 s -> ceil(2.12 / 0.2) = 11
 start_timeout_s = 1800
 ready_timeout_s = 300
 video_timeout_s = 1200

@@ -3,8 +3,8 @@ layer as yours (act / move / toss, lowered by act.py on a copy of its robot), at
 
 Parity (core 0.4.7, core/parity.py; sport.toml [parity], [[asymmetry]]):
   timing       every decision names its decision step k (the world state it answers) and takes effect at k + L,
-               the seat's act lead (MatchConfig.timing: D 2, L 20 at the skill layer); it is planned off the world
-               thread meanwhile (a worker process in real time, in place when the Host waits); a plan that comes late
+               the seat's act lead (MatchConfig.timing: L of sport.toml [timing] at the skill layer); it is planned off
+               the world thread meanwhile (a worker process in real time, in place when the Host waits); a plan that comes late
                takes effect late (its rows of passed steps skipped)
   information  the state channel: its own robot (as observe gives a seat), what it heard (serves and hits, at once, as
                `heard`), the serve's phase; the camera channel: Eyes, a geometric model of the seat's two head
@@ -35,6 +35,7 @@ import json
 import math
 import os
 import time
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,10 @@ import plan as PL
 import rally as RL
 import strokes as SK
 import world as W
+
+_TOML = tomllib.loads((Path(__file__).resolve().parent / "sport.toml").read_text())
+SKILL_L = int(_TOML["timing"]["layer_delay_steps"]["skill"])   # the seat's L at the skill layer (the default timing)
+CAMERA_LAT = int(_TOML["observation"]["latency_steps"])           # the seat's camera latency
 
 SERVE_DELAY = 50                    # control steps after the serve opens
 SERVE_SLACK = 100                   # control steps: a serve takes effect this much after L (its planning: 5-13 s of
@@ -514,7 +519,7 @@ class Opponent:
         from core import parity
         self.brain = Brain(style, court)
         self.style, self.seed, self.side, self.court = style, int(seed), side, court
-        self.timing = timing or parity.SeatTiming(plan=20, camera=5, state=0)
+        self.timing = timing or parity.SeatTiming(plan=SKILL_L, camera=CAMERA_LAT, state=0)
         self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's L; at the joint layer
         # (L = 0) its decisions still take the skill layer's L to plan (a handicap: core/parity.py)
         self.link = parity.PlatformLink(self.timing, side="opponent")
