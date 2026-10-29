@@ -5,8 +5,8 @@ private_official): the weights `rl/rl_pilot_v1.npz` are an official opponent res
 
 It flies through the player's interface and timing: the low level's acro command (throttle 0-1, body rates within the
 flight controller's max rates, 0.05 s), one decision every 3 control steps (npc.PEER_EVERY), taking effect the
-player's act lead or its own planning budget npc.PEER_LEAD = 3 steps, whichever is longer (core 0.5.0; as trained)
-after the state it answers
+player's act lead after its plan is done (core 0.5.0: its own computing time is its program latency; trained with 3
+steps between the state and the effect, its actual latency is about 1 step)
 (npc.PeerPilot: its own process, recorded commands, the replay never runs it). Declared asymmetry
 (sport.toml D11): it reads the true state of the world instead of a camera: its own drone's state (the telemetry every
 player has), the true course (gates, panels, this heat's shutter periods and phases) and the other drone's true

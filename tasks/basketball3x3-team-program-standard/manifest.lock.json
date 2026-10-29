@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:50a5663c82448c4c4fb5f2ea439fc5da62d1446cb57a5b0c45478b4f28ce3dfb",
+   "digest": "sha256:67a5e7d2601afb69cb958ec4ad6cf8f2daaccbd45729f669245c0581e2454890",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:910b3b5a604def901aa3d3c33c006df3c82be19537749127318583521258268b",
+   "digest": "sha256:aa84734af9ce5b09bcab10c405e739e177ce9a15c9e949c7c3cc9663c8ac10ad",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {

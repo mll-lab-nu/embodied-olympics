@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:771ade2fadc855cd0f692db9d33799f881f24fca3cefb621f458829a79f15d0c",
+   "digest": "sha256:1433d7dbc31fe095c76104f307163f4e1160458890eeb38e718893d0800bd049",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:0f3f8ef6e6cf5dadfa92c164dfeaf8ef3ee48b08d4417fd2ad7db1f3baf560f1",
+   "digest": "sha256:4e30574fc42e7471b37c52c14f43053e09d044fadaf38795f94abb57611cb28d",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:500f9aae666820a6829db9218ca1b5aa87025becb06cd3f4e22d051b1cbd5e6f",
+   "digest": "sha256:c1b4481fd903ec9ac3cc15d0c5eb62c99b078b0122ecc855955d0818aac095e5",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:7e45b580eb81338dcd2ae2d693d61d8c798a6fed8b0aee57981135d87cdf09a0",
+   "digest": "sha256:cbe29a269c9c5e0385ca8a967912bc5d79c3c30f27a2aedc975cd6cd2db15336",
    "in": "seat_runtime",
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0d2bba26b36e8eb1391ee4a1ddfe4faf608bc24954304a243c141a3392a819c2",
+   "digest": "sha256:79d50743d803fdd8c57b12b51fc7deb17e94cdadf537bb7bc9982946dce0580c",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:c483501011b7fdaecb38e3c51deb73533974ed8d0e8dd3e62356ab89acc2f115",
+   "digest": "sha256:84da38707f2cd7262faafa64a508af27db191ee904a46a7cf8e7ef7f01511786",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:89e3cd791bf45d2fb10ca54c93533867b1acfdb785fd8d2eaef6e0edf7d1c08f",
+   "digest": "sha256:8cc33909fb0b3293003184c2d77eec862ff48cf7dfb1e02f49f2888de35aa678",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:447b83961ac9b8ed18861447d1575e894445260e13c3c38a04ec591aaee11d57",
+   "digest": "sha256:933b14391c80a893f735ad32f5e13aff0badb57160616f03bfc4babd98d81c04",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8ba64f5e012e537c9c87ac0a47119065ce9096de699053765c565796a7301552",
+   "digest": "sha256:4ef7c436a14c28e447a13486241be24aa35c73be209e54940ef33dfdb90e1950",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:96506e375ac055873b2a28f6f172487ab4489515828116ab23c2763382942b78",
+   "digest": "sha256:7978efd6b9a28355680f4aa44135a48a19fc5b41d3c8278e00821f7b1625a948",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {

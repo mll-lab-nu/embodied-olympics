@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c321f51ab08b94226a2bf569f20e2033cad2f7bbb9b5de3ded7ca2c8f4a3c518",
+   "digest": "sha256:87f5bc77a8ee2893978b8c12cd48d4c3d0880061cb9012850857aad19ec2e1aa",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:cbb290c7c2ba633b8c05a7be65ca9be73577f9cb8fe83c18c31c293be4919171",
+   "digest": "sha256:4a03b9e590d2ea4092654dd396a6b081bd4c120cfe33636817d5db30ea855605",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cbd72739b3d01210e4a83fd5fd45792986e73a46944278ce80b154b0a686eed8",
+   "digest": "sha256:fd0a6508dd1ed2c101c10256f1265367bbc35859549ceade4d99d7ee90a05599",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:19222d6845c243551992e26f51460ef775fc8fdc86fefd86248427003817887c",
+   "digest": "sha256:9971b2839e37129c4374cd1e932511c014f72da5ca2d5c1440adbbb4601a68c1",
    "in": "seat_runtime",
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7328dc1e235278b7e051f7e9c098afc9103d34175df575d2196a1f8e14e13ffd",
+   "digest": "sha256:ff0ad4f65e2de16ee130dae01c0f14469f02a128e03c29ce67cb39401eb4d9a1",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-11+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:1015f1ee18108ce3307bb788b75b323fa4f89aa898e08034edbd0599660cd21b",
+   "digest": "sha256:f022340f6a2fbf85d0a3bea689d7491f37d5a1b581fbcdccdbb6421553777799",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:89e3cd791bf45d2fb10ca54c93533867b1acfdb785fd8d2eaef6e0edf7d1c08f",
+   "digest": "sha256:8cc33909fb0b3293003184c2d77eec862ff48cf7dfb1e02f49f2888de35aa678",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:447b83961ac9b8ed18861447d1575e894445260e13c3c38a04ec591aaee11d57",
+   "digest": "sha256:933b14391c80a893f735ad32f5e13aff0badb57160616f03bfc4babd98d81c04",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2cba7ff4b183fa5bbf6bf678034f61bf8868885ad32490874a904fed0f1f1151",
+   "digest": "sha256:f9a1262b0c09635dbca12741051f8474a666dd21112e263c77c5602ff97980c0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:f0519424762eaaa272c53df59bd41bf8f860590b670553b2774c0ad825ccc0c2",
+   "digest": "sha256:17181835454ffef2adacc86c8eed10726a9e08d702e096bf400933385cb8bf6e",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {

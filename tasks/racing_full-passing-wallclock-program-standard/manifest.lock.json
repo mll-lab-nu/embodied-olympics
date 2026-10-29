@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:677f89c1fabe15ef7c15ab385fb16dd5525efca880994dedf83495b39915305c",
+   "digest": "sha256:a5d2900bcfe7841651432eafb8f00928bbb80889f8c6bec19dc4c5a78c14dfaa",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:15c7a3b5e9e68cd102596987aa4ba7eb5c217180acc34d4f9d9fc1b8173e1efb",
+   "digest": "sha256:6b6622eec90ab879d90e9ca078ef920bd4d921fc54dc2b5ab44a48bf917cb068",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
