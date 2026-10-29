@@ -106,7 +106,15 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 3. **C 由运动自己做，写在自己的 `sport.toml` 和世界代码里**：① 球、器械、场地和接触参数按真实值标定并写出处；
    ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
    C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
-4. 换了机体版本（例如 G1 g1-5 的 armature）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
+4. **增益上限对每个运动都生效**：`control.Arbiter` 的计划带 kp / kd 时，超过 `[lowlevel] kp_max / kd_max` 就被拒绝，
+   运动自己的计划（参考选手、平台技能）也一样；增益上限是机体数据，运动不用声明。工程师赛道要让选手自定增益和前馈力矩，
+   运动用 `OpenArbiter(rig, gains="capped", feedforward=True)`（只在 `[lowlevel] interface = "gains+torque"` 的机体上），
+   完整厂商模型条目用 `vendor_body.pd(..., gains="capped", feedforward=True)`。
+5. **关节测量噪声默认关闭**，运动自己打开：`Arbiter(rig, sensing=seed)`、`vendor_body.pd(..., sensing=seed)`；
+   `OpenArbiter` 在 `gains="capped"` 或 `feedforward=True` 时默认打开（种子 0），运动要传比赛种子。双方对应的机器人用同一个种子和
+   同一个流号（按角色编号，不按边），噪声序列才一样。座位工具包要在本地复现比赛时，连同 `bodies/sensing.py` 一起给。
+   HSL 世界在 T1 步态 v2 之前保持关闭（Chi 10-28）。
+6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的增益上限）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
 
 ## 4. 限位与伺服：唯一路径，不能绕过
 
