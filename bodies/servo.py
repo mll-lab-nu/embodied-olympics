@@ -147,11 +147,15 @@ class Actuators:
         if self.env is None:
             return self.tau_max, self.tau_max
         X1, X2, Y1, Y2 = self.env
+        c = getattr(self, "_env_c", None)
+        if c is None or c[0] is not self.env:               # per-envelope constants (the same values as computed inline)
+            with np.errstate(invalid="ignore"):
+                c = self._env_c = (self.env, np.maximum(X2 - X1, 1e-9), np.minimum(Y2, self.tau_max))
         a = np.abs(qd)
         with np.errstate(invalid="ignore"):                 # X1 = X2 = inf: no curve for that joint
-            fall = _uclip(1.0 - (a - X1) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
+            fall = _uclip(1.0 - (a - X1) / c[1], 0.0, 1.0)
         k = np.where(a < X1, 1.0, fall)
-        return np.minimum(Y1 * k, self.tau_max), np.minimum(Y2, self.tau_max)
+        return np.minimum(Y1 * k, self.tau_max), c[2]
 
     def write(self, d, tau):
         t = np.asarray(tau, float)
