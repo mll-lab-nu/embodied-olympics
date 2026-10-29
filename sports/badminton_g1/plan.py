@@ -22,6 +22,7 @@ from __future__ import annotations
 import itertools
 import math
 import os
+import time
 
 import numpy as np
 
@@ -82,6 +83,7 @@ MARGIN = 0.05                                    # rad: the IK keeps this far in
 COMFORT = 0.2                                    # the IK's drift towards READY in the null space (per step)
 LOOSE = (0.03, 0.03)
 CORRECT = int(os.environ.get("BMG1_CORRECT", "5"))   # rounds of the swing's correction (see swing)
+PHASES = {"calls": 0, "tries_n": 0, "tries_s": 0.0, "chain_s": 0.0}   # diagnostics: swing's time by phase (wall s)
 CONVERGED = (0.005, 0.015, 0.02)                 # m, |normal error| (~0.9 deg), share of the speed: close enough
 
 
@@ -472,17 +474,33 @@ def swing(body: Body, world, i, cmd, walk=None) -> dict:
         miss, err = contact(seen, arm, p, n, vel)
         return (miss if fits(seen) else math.inf, rows, err, seen["trunk"])
 
-    for k in range(TRIES):                               # the first swing (of its postures and paths) the body lets
-        rows, why = hit(body, st, st["arm_targets"], t_rel, arm, p, n, vel, walk, clear=k > 0, skip=k)   # through
+    _t0 = time.perf_counter()
+    tries = None                                         # try 0 here (it mostly fits); if it does not, tries 1..
+    for k in range(TRIES):                               # in the pool's processes at once, taken in order as serial
+        if k == 1 and POOL is not None:
+            snap = world.snapshot()
+            tries = [None] + [POOL.submit(_try, snap, i, st, t_rel, arm, p, n, vel, walk, kk, k_c, kk < TRIES - 1)
+                              for kk in range(1, TRIES)]
+        if tries is not None and k > 0:                  # the first swing (of its postures and paths) the body lets
+            why, rows, got = tries[k].result()
+        else:
+            rows, why = hit(body, st, st["arm_targets"], t_rel, arm, p, n, vel, walk, clear=k > 0, skip=k)   # through
         if why:
             break
-        best = last = look(rows, early=k < TRIES - 1)   # (a failed swing but the last is dropped: stop it as it
-        #                                                  fails; the last one's trunk is planned on below)
-        seed = rows[k_c - 1]                             # its arms at the contact: the posture planned again below
-        if best[0] < math.inf:
+        best = last = got if tries is not None and k > 0 else look(rows, early=k < TRIES - 1)   # (a failed swing
+        #                                                  is dropped: stop it as it fails; the last one's trunk is
+        seed = rows[k_c - 1]                             # planned on below) its arms at the contact: the posture
+        if best[0] < math.inf:                           # planned again below
             break
+    if tries is not None:
+        for f in tries[k + 1:]:
+            f.cancel()
     if why:
         return {"cmd": None, "why": why if k == 0 else "the arm would hit the body or a joint past its speed"}
+    PHASES["tries_s"] += time.perf_counter() - _t0
+    PHASES["tries_n"] += k + 1
+    PHASES["calls"] += 1
+    _t1 = time.perf_counter()
     for _ in range(PREVIEW):                             # again on the trunk the last preview had at the contact
         rows, why = again((p, n, vel), last[3])
         if why:
@@ -511,9 +529,56 @@ def swing(body: Body, world, i, cmd, walk=None) -> dict:
         if cur[0] == math.inf:
             break
         best = min(best, cur, key=lambda x: x[0])
+    PHASES["chain_s"] += time.perf_counter() - _t1
     if best[0] == math.inf:
         return {"cmd": None, "why": "the arm would hit the body or a joint past its speed"}
     return {"cmd": arms(body, st, best[1]), "why": None, "miss": best[0], "err": best[2]}
+
+
+# ---------------------------------------------------------------------------------------------- the tries' pool
+POOL = None                                      # start_pool(n): the first swing's tries (independent of one another)
+_PW = {}                                         # previewed in parallel; the same results as serial (the same order)
+
+
+def start_pool(n: int):
+    """A pool of n planning processes (started now, each with its World: never at a decision), or none for n < 1."""
+    global POOL
+    if POOL is None and n > 0:
+        import concurrent.futures as cf
+        import multiprocessing as mp
+        POOL = cf.ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("spawn"))
+        for f in [POOL.submit(_warm_try) for _ in range(n)]:
+            f.result()
+    return POOL
+
+
+def _warm_try():
+    _try_world()
+    time.sleep(0.2)                              # (hold the process: the next warm-up starts another)
+    return True
+
+
+def _try_world():
+    if "w" not in _PW:
+        import match as M
+        spec = M.robot_spec()
+        _PW["w"], _PW["body"] = world.World(spec), Body(spec)
+    return _PW["w"], _PW["body"]
+
+
+def _try(snap, i, st, t_rel, arm, p, n, vel, walk, k, k_c, early):
+    """Try k of swing's first loop in a pool process: (why, rows, its look) exactly as swing computes them."""
+    w, body = _try_world()
+    w.restore(snap)
+    rows, why = hit(body, st, st["arm_targets"], t_rel, arm, p, n, vel, walk, clear=k > 0, skip=k)
+    if why:
+        return why, None, None
+    seen = w.preview(i, arms(body, st, rows), k_c, LEAD, len(rows) - k_c + HOLD_STEPS,
+                     fail=(SELF_FORCE, OVER_SPEED), early=early)
+    if seen["tool"] is None:
+        return None, rows, (math.inf, rows, None, None)
+    miss, err = contact(seen, arm, p, n, vel)
+    return None, rows, (miss if fits(seen) else math.inf, rows, err, seen["trunk"])
 
 
 def contact(seen: dict, arm: str, p, n, vel) -> tuple:
