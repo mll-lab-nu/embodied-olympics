@@ -94,6 +94,34 @@ def load_dist(path) -> tuple[list[int], list[float] | None]:
     return out, weights
 
 
+def quantiles(steps, weights=None) -> dict:
+    """The median, p90 (nearest rank) and max of a program-latency distribution; with weights, of the weighted one
+    (a list of distinct step counts with their counts: the median is the weighted median, not the middle value)."""
+    w = [1.0] * len(steps) if weights is None else [float(v) for v in weights]
+    pairs = sorted((int(s), v) for s, v in zip(steps, w) if v > 0)
+    tot = sum(v for _, v in pairs)
+
+    def rank(q):
+        cum = 0.0
+        for s, v in pairs:
+            cum += v
+            if cum >= q * tot - 1e-9:
+                return s
+        return pairs[-1][0]
+    if weights is None:
+        x = sorted(int(s) for s in steps)
+        return {"median": float(np.median(x)), "p90": x[int(np.ceil(0.9 * len(x))) - 1], "max": x[-1]}
+    lo, hi = rank(0.5), None
+    cum = 0.0                                      # the weighted median: the mean of the two middle ranks when the
+    for s, v in pairs:                             # cumulative weight hits exactly one half
+        cum += v
+        if cum > 0.5 * tot + 1e-9:
+            hi = s
+            break
+    med = float(lo) if hi is None or abs(sum(v for s, v in pairs if s <= lo) - 0.5 * tot) > 1e-9 else (lo + hi) / 2
+    return {"median": med, "p90": rank(0.9), "max": pairs[-1][0]}
+
+
 def program_latency(fixed, dist, hooks_delay, sport_delay) -> dict:
     """The simulated program latency of a screening match (a tool option, off by default) and where it came from:
     --program-latency (or the deprecated --delay) / --program-latency-dist (an experiment), else --sport-delay (the
@@ -103,10 +131,9 @@ def program_latency(fixed, dist, hooks_delay, sport_delay) -> dict:
         raise SystemExit("give --program-latency or --program-latency-dist, not both")
     if dist is not None:
         steps, weights = load_dist(dist)
-        x = sorted(steps)
         return {"mode": "dist", "source": "--program-latency-dist", "_steps": steps, "_weights": weights,
-                "dist": {"file": Path(dist).name, "n": len(x), "median": float(np.median(x)),
-                         "p90": x[int(np.ceil(0.9 * len(x))) - 1], "max": x[-1], "weighted": weights is not None}}
+                "dist": {"file": Path(dist).name, "n": len(steps), **quantiles(steps, weights),
+                         "weighted": weights is not None}}
     for v, src in ((fixed, "--program-latency"), (sport_delay, "--sport-delay"), (hooks_delay, "hooks DELAY")):
         if v is not None:
             v = int(v)
