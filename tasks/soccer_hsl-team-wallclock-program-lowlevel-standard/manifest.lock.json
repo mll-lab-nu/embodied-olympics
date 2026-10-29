@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "digest": "sha256:987f7a64eb0041eae4d097a27d6f670cdc07ee6e9b744f29e757b1e509d8e9ac",
    "in": "official_runtime",
    "ref": "booster_t1"
   },
@@ -34,11 +34,11 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9150e93c59ef25f9e8ff788d7dfc7aea7b335f2557f56214ab95e71ac05cd9f8",
+   "digest": "sha256:1a599a3473bbd98de71e7db158d338c3df90cb706d3cf7bf22b12fd2d3847589",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:348afb74a528fbc1a6b6284bd03a08849ca52de01065a07e1184c2021f34c5d5",
+   "digest": "sha256:ca097b8798a14fd792229082316f8d109d1870538739880d2979c0ed3634bd13",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
