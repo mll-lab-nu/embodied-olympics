@@ -47,7 +47,8 @@ READY = (0.2, -0.2, 0.0, -0.9, 0.0, 0.0, 0.0)     # the right arm's ready postur
 ARM_REST = list(B.decl["rest"]["other_arm"]) + list(READY)
 PALM_LEFT = (0.106, -0.010, 0.008)                 # beach volleyball's left palm centre (wrist_yaw_link frame)
 # FALCON's walking table (beach volleyball sport.toml [walking.falcon], measured there on the same body)
-WALKING = dict(vx_max_m_s=0.8, vy_max_m_s=0.5, wz_max_rad_s=1.0, accel_m_s2=2.0, stand_trunk_m=0.78, vy_gain=0.76,
+WALKING = dict(vx_max_m_s=0.8, vy_max_m_s=float(os.environ.get("BMG1_WALK_VY", "0.5")), wz_max_rad_s=1.0,
+               accel_m_s2=float(os.environ.get("BMG1_WALK_ACCEL", "2.0")), stand_trunk_m=0.78, vy_gain=0.76,
                min_speed_m_s=0.2, min_turn_rad_s=0.2, heading_gain_1_s=3.0)
 
 

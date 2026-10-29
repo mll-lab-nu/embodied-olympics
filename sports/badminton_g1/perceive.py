@@ -71,15 +71,27 @@ class Tracker:
     """Rays of the shuttle since it was played (reset per shot), fit by (p0, v0) at the first sighting."""
 
     WINDOW = 1.2                                     # s of sightings kept (the recent flight)
+    MIN_FRAMES, MIN_SPAN = 4, 0.08                   # a fit needs this many frames (instants) over this many s (the
+                                                     # span compared with a 1 us tolerance: 5 frames 20 ms apart are
+                                                     # 0.08 s, which float arithmetic made 0.0799999: a frame later)
     OUTLIER = 0.012                                  # m: a ray missing the fit by more is dropped (unbiased rays:
                                                      # ~1-2 mm)
 
     def __init__(self):
         self.obs = []                                # (t, origin, I - d d^T)
         self.est = None
+        self.launch = None                           # (t, point, weight): set_launch
+
+    def set_launch(self, t, point, weight=0.05):
+        """A soft point the flight passes at time t: where it was played, e.g. the hit's time as heard and the hitter's
+        position as seen, about 1.1 m up. `weight` = a ray's miss over this point's own uncertainty (0.05: rays miss
+        by ~2 mm, the launch is known to ~0.4 m). With it the first fit (5 frames) is as good as one a frame later
+        without it, and a frame later its error halves (diag/fiterr.py). None clears it."""
+        self.launch = None if t is None else (float(t), np.asarray(point, float), float(weight) * np.eye(3))
+        self.est = self.solve() if self.obs else None
 
     def reset(self):
-        self.obs, self.est = [], None
+        self.obs, self.est, self.launch = [], None, None
 
     def add(self, t, rays):
         self.obs += [(t, o, np.eye(3) - np.outer(d, d)) for o, d in rays]
@@ -92,13 +104,14 @@ class Tracker:
     def solve(self):
         """solve_rays on the sightings, then again without the rays it misses by more than OUTLIER (and 4 x the
         median miss): a ray of something else, or of the cork half hidden behind the racket or a post."""
-        got = self.solve_rays(self.obs)
+        obs = ([self.launch] if self.launch is not None else []) + self.obs
+        got = self.solve_rays(obs)
         if got is None:
             return None
         miss = got[6]
         lim = max(self.OUTLIER, 4.0 * float(np.median(miss)))
         if (miss > lim).any():
-            keep = [o for o, m in zip(self.obs, miss) if m <= lim]
+            keep = [o for o, m in zip(obs, miss) if m <= lim]
             again = self.solve_rays(keep)
             if again is not None:
                 got = again
@@ -110,7 +123,7 @@ class Tracker:
         scaled in depth (x 0.7 .. 1.4 about the first camera: a bearing-only start is uncertain mostly in depth);
         the best fit kept."""
         ts = sorted({x[0] for x in obs})
-        if len(ts) < 4 or ts[-1] - ts[0] < 0.08:
+        if len(ts) < self.MIN_FRAMES or ts[-1] - ts[0] < self.MIN_SPAN - 1e-6:
             return None
         t0 = ts[0]
         dts = np.array([t - t0 for t, _, _ in obs])

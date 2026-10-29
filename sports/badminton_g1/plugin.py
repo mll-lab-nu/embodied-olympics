@@ -44,6 +44,11 @@ import rally as RL  # noqa: E402
 import robot as RB  # noqa: E402
 import skill_api as SA  # noqa: E402
 import world as W  # noqa: E402
+import glsel  # noqa: E402
+
+WORLD_GL = glsel.select() if __name__ != "__main__" and "RO_PLUGIN" in __import__("os").environ else None   # the
+#                                    world's renderer (glsel.py): only where the plugin runs as a world (the Host sets
+#                                    RO_PLUGIN); tools and tests keep their own MUJOCO_GL
 
 DECL = spec_mod.load(str(HERE))
 REVISION = DECL["sport"]["revision"]

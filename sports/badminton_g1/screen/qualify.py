@@ -43,7 +43,8 @@ def play(sa, sb, seed, first=0, scale=None, senses=("camera", "camera"), max_ste
     court = C.Court(scale) if scale else C.COURT
     g = M.G1Match(first=first, court=court)
     from core import parity
-    timing = parity.SeatTiming(react=2, plan=int(os.environ.get("QUAL_L", "20")), camera=6, state=0)
+    timing = parity.SeatTiming(react=int(os.environ.get("QUAL_D", "2")), plan=int(os.environ.get("QUAL_L", "20")),
+                              camera=int(os.environ.get("QUAL_CAM", "5")), state=0)   # experiments: D, L, camera latency
     brains = [OPP.Opponent(sa, seed, side=0, court=court, sense=senses[0], timing=timing),
               OPP.Opponent(sb, seed + 7919, side=1, court=court, sense=senses[1], timing=timing)]
     held = []                                       # [effect_k, seq, side, cmd]

@@ -141,8 +141,13 @@ renderer = "mujoco"                    # the sport draws its own views (scene.py
 frame_budget_ms = 4000                 # one observation: 8 tiles of 480 x 360, two G1s at the 25k meshes (osmesa)
 columns = 4
 render_threads = 2
-latency_steps = 6                      # the camera latency the Host keeps (core 0.4.0): the frame of step c is delivered
-                                       # at c + 6 (PROVISIONAL: two G1s at 25k faces, osmesa, 2 threads, x20)
+latency_steps = 5                      # the camera latency the Host keeps (core 0.4.0): the frame of step c is delivered
+                                       # at c + 5 (50 ms): the real D435i's, not the renderer's. Intel's high-speed
+                                       # capture white paper for the D435 (sec. 4.5, table 4; rs-latency-tool, Windows,
+                                       # display included: an upper bound) measured 47 ms at 60 fps, 39 ms at 90 fps,
+                                       # 95 ms at 30 fps; the head camera here gives a frame every 20 ms. The world draws
+                                       # in time at x20 with osmesa (8 tiles ~240 ms wall = 12 ms of game time) and with
+                                       # EGL (60-80 ms) at x2 and up (renderbench, 10-29)
 sim_cpus = 6                           # the sim container: two G1 worlds, the opponent's planner, the seats' plan and
                                        # render workers, the core
 
@@ -286,7 +291,7 @@ practice_package = "open"              # package 1, the fully open practice (the
 
 [package]                              # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py", "navigate.py", "waiting.py",
-                  "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py"]
+                  "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py", "glsel.py"]
 public_practice = []
 private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]

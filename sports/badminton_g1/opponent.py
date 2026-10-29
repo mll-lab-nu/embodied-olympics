@@ -53,11 +53,13 @@ SERVE_DELAY = 50                    # control steps after the serve opens
 SERVE_SLACK = 100                   # control steps: a serve takes effect this much after D + L (its planning: 5-13 s of
                                     # CPU on a cluster node, 10-28; the server has 300 steps to toss, court.SERVE_WINDOW_STEPS)
 RECOVER = 35                        # control steps after its hit before it walks back
-SCREEN = 8                          # candidates screened (strokes.screen) for the ones worth lowering
-PAIRS, EVERY, PLANS = 3, 8, 1       # contact x stance pairs kept, contacts every EVERY steps, strokes lowered and
+SCREEN = int(os.environ.get("BMG1_SCREEN", "8"))   # candidates screened (strokes.screen) for the ones worth lowering
+PAIRS, EVERY, PLANS = (int(x) for x in os.environ.get("BMG1_SEARCH", "3,8,1").split(","))   # (diagnostics may widen it)
                                     # rehearsed: the platform's search for every style (10-28: p50 1.5 s, p90 4.1 s CPU
                                     # a decision, inside D + L = 4.4 s of wall time at x20)
-MIN_FRAMES = 5                      # camera frames (20 ms apart) since the shot before the first fit is used
+LAUNCH_W = float(os.environ.get("BMG1_LAUNCH_W", "0.05"))   # the fit's soft launch point (perceive.Tracker.set_launch)
+LAUNCH_Z = 1.1                      # m: its height (the contacts' middle)
+MIN_FRAMES = int(os.environ.get("BMG1_MIN_FRAMES", "5"))   # camera frames (20 ms apart) since the shot before the first fit
 RELOOK = 15                         # control steps after a decision: the next look (a new fit, a new plan)
 LOOKS = 3                           # decisions per shot at most once a stroke is planned
 LOOKS_MOVING = 8                    # ... and while it still moves first (no stroke reachable yet)
@@ -144,17 +146,20 @@ class Eyes:
 
     def __init__(self, seed, side):
         self.seed, self.side = int(seed), int(side)
+        self.last = None
 
     def snapshot(self, g, k):
-        if k % 2:                                        # the seat's frames: one every 20 ms (match.CAM_EVERY)
-            return None
+        if k % 2:                                        # the seat's frames: one every 20 ms (match.CAM_EVERY); between
+            return self.last                             # them the last frame again, so that the link can deliver a
+        #                                                  frame at any step (an odd latency: frame c at c + 5)
         import scene as SC
         s = self.side
         cams = SC.camera_poses(g.worlds[s].data.qpos, g.court)
         p = RL.to_side(s, g.sh.p) if g.sh.live else None
         other = RL.to_side(s, np.r_[RL.to_side(1 - s, np.r_[g.worlds[1 - s].ground_xy(0), 0.0])])[:2]
-        return {"k": int(k), "cams": cams, "p": None if p is None else [float(x) for x in p],
-                "other": [float(x) for x in other]}
+        self.last = {"k": int(k), "cams": cams, "p": None if p is None else [float(x) for x in p],
+                     "other": [float(x) for x in other]}
+        return self.last
 
     def rays(self, snap):
         """[(origin, direction)] of the cork in this snapshot's cameras (0, 1 or 2 rays)."""
@@ -178,15 +183,22 @@ class Eyes:
         return (np.asarray(snap["other"], float) + rng.normal(0.0, EYE_OTHER, 2)).tolist()
 
 
-def fit(obs, k_at, rounds=3):
+def fit(obs, k_at, rounds=3, prior=None, min_frames=None, min_span=None):
     """The shuttle's state (p, v) at control step k_at from rays [(k, origin, direction)], or None while the fit does
     not hold: perceive.Tracker's flight fit (the seat's own), refit up to `rounds` times without the rays it misses by
     more than max(8 mm, 3 x the median miss) (a partly hidden cork; with the detector's measured errors the plain fit's
     p90 error 0.3 s ahead was 1.1 m, this one's 9 cm: diag/eyecal.py)."""
     tr = PC.Tracker()
+    if min_frames is not None:
+        tr.MIN_FRAMES = int(min_frames)
+    if min_span is not None:
+        tr.MIN_SPAN = float(min_span)
     for kk, o, d in obs:
         d = np.asarray(d, float)
         tr.obs.append((kk * W.DT, np.asarray(o, float), np.eye(3) - np.outer(d, d)))
+    if prior is not None:                           # (step, point, weight): a soft point the flight passes at that step
+        kp, pp, wp = prior                          # (the launch: the hit's step heard, near the hitter; weight = the
+        tr.obs.insert(0, (kp * W.DT, np.asarray(pp, float), float(wp) * np.eye(3)))   # rays' miss / its own sigma)
     keep = [x for x in tr.obs if obs[-1][0] * W.DT - x[0] <= tr.WINDOW]
     got = None
     for _ in range(rounds + 1):
@@ -461,7 +473,10 @@ def run_job(job) -> dict:
             p, v = (np.asarray(x, float) for x in job["truth"])
             sh = PC.rollout(p, v, (int(job["k_eff"]) - int(job["k"])) * W.DT)
         else:
-            sh = fit(job["rays"], int(job["k_eff"]))
+            launch = None                               # the shot's step as heard, the hitter as seen, 1.1 m up
+            if LAUNCH_W and job.get("other") is not None and job.get("shot_k") is not None:
+                launch = (int(job["shot_k"]), [float(job["other"][0]), float(job["other"][1]), LAUNCH_Z], LAUNCH_W)
+            sh = fit(job["rays"], int(job["k_eff"]), prior=launch)
         if sh is None:
             out.update(stroke=None, info={"why": "no fit"})
         else:
@@ -499,7 +514,7 @@ class Opponent:
         from core import parity
         self.brain = Brain(style, court)
         self.style, self.seed, self.side, self.court = style, int(seed), side, court
-        self.timing = timing or parity.SeatTiming(react=2, plan=20, camera=6, state=0)
+        self.timing = timing or parity.SeatTiming(react=2, plan=20, camera=5, state=0)
         self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's D + L; at the joint layer
         # (L = 0) its decisions still take the skill layer's D + L to plan (a handicap: core/parity.py)
         self.link = parity.PlatformLink(self.timing, side="opponent")
@@ -578,6 +593,7 @@ class Opponent:
             if due:
                 looks.append(k)
                 self._job(g, "return", rays=list(self.obs), other=self.eyes.other(self.view), key=list(key),
+                          shot_k=int(self.shot_k),
                           near=self.planned.get(key), relook=self.planned.get(key) is not None,
                           truth=[list(RL.to_side(s, g.sh.p)), list(RL.to_side(s, g.sh.v))]
                           if self.sense_mode == "truth" else None)

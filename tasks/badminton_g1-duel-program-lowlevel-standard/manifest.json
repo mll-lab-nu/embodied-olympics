@@ -52,6 +52,7 @@
    "sports/badminton_g1/act.py",
    "sports/badminton_g1/contact.py",
    "sports/badminton_g1/court.py",
+   "sports/badminton_g1/glsel.py",
    "sports/badminton_g1/match.py",
    "sports/badminton_g1/navigate.py",
    "sports/badminton_g1/perceive.py",

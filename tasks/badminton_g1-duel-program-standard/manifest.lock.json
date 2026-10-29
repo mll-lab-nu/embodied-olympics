@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6b226b611fa7a581bda88f270dc6acb3aa1e5bbc8ee6f1264498aa44694b4006",
+   "digest": "sha256:092108407158ef7aff3aa45ee9bc985c62bf801584c6c46c3f5a8c235b3349b4",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bd569bb6c8dc059e32b8a810595c21891083533b768f64aaa3628ee1b99cc4a4",
+   "digest": "sha256:aef8b30875120b7d48c424400e718fdc38994061a9d68364f50474631a3e2ab9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-3+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:0613e3f1b6cb055ff09d3b37c9b58299c01f7ab05374ab01b9d61be6d6b68394",
+   "digest": "sha256:57691e6840236668196eb1d4ba1e362eaa9ba517339851238016a702443957ba",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-3+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:f04d265b7affca3aca09817aebc2ae630a5a5b5c16e64cace2e50e7cd5a7c6b5",
+   "digest": "sha256:e42385c9f67837197cbe6630a242ec8e3a97fa60dc41fb97127bda5c41bb371a",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:bcc1d932f178ee4ba2eae21d027bd612985ee5c7e1baf77baa0105655a9d215c",
+  "digest": "sha256:14a9da6fb0ebe8f6b47250ed871c7cc13ae641397207b81eff9456109fdfaf57",
   "path": "instruction.md"
  },
  "private": {
@@ -119,7 +119,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:bd34eebc36e09aadfef8be7ed4f0af3a5d17a2ed10bac902022d629a8d7a41af",
+   "source": "sha256:68d04b4b42ba2907be2385135a24cd577d5a2c4a9fa583cf641e6bccc720817f",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-duel-athlete",
  "taskspec": {
-  "digest": "sha256:0311ac386e3ba8c8dd33a55aa3ecd731b9257dde5eaef1e9608131b3556d9e7b",
+  "digest": "sha256:18647dada032d0543871e2545b64202561b1229a4fef096c3243f440b12db0bf",
   "path": "taskspec.json"
  }
 }
