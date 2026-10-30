@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0312f97d387e52827dd7b733419c34fe5ad367908376628b2d16fe5e45e0aa2a",
+   "digest": "sha256:e6b3cefaa57166b275e06fb52e8c33e1086d618ae0fef731753a58d92eab4b1b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:9d224e6f162764e8ee2b01ceaa2b7e47561a4e4ac14fbbabb333eb44af4bbee8",
+   "digest": "sha256:6f57c48022eddfc41b4b3760bb5526d07b0c55279bec34143156d963ca9e99b1",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }

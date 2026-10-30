@@ -231,6 +231,7 @@ latency_steps = 10                    # the camera latency the Host keeps (core 
                                       # 480 x 360 tiles): observation age p50 4, p99 9, max 11 steps (826 observations),
                                       # so L = ceil(p99) + 1 = 10 (2026-10-21; recalibrate on a dedicated pool)
 columns = 3                           # one tile per own robot, side by side
+robot_camera = "egocentric"                # each robot's head camera moves with its head (the prompt's active-view sentence for Engineer tasks)
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them
 frame = "metres, seconds; your team's frame: you attack the goal at x = +7 and defend the goal at x = -7, y to the left when facing +x, z up, yaw counter-clockwise from +x (both teams see the pitch this way in their own frame)"
