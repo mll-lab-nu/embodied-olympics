@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:20d040cdce8fba4e3205188e9c8f8570a8dfd34fdf0258d680ed9ed4cd4ac747",
+ "source": "sha256:94283e589aa1281639a1fead5ce726f33232b9dc82b73cc98a45c2c93dc176a8",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-program-lowlevel-standard": {
@@ -52,6 +52,7 @@
       "groups",
       "match",
       "observation",
+      "one_hand_turn_deg",
       "physics_model",
       "play",
       "pockets",
@@ -112,6 +113,7 @@
       "groups",
       "match",
       "observation",
+      "one_hand_turn_deg",
       "physics_model",
       "play",
       "pockets",
@@ -190,6 +192,7 @@
       "groups",
       "match",
       "observation",
+      "one_hand_turn_deg",
       "physics_model",
       "play",
       "pockets",
