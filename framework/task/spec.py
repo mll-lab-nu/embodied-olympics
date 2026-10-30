@@ -187,12 +187,12 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
 
 
 def practice_exposes(d: dict, ctx: dict) -> str:
-    """practice.sidecar.exposes: public_and_npc when the sidecar offers the sport's declared black-box practice NPC
-    (sport.toml [devworld.npc]), else public_only (framework/task/practice.py checks either)."""
+    """practice.sidecar.exposes: public_and_practice_player when the sidecar offers the sport's declared black-box practice player
+    (sport.toml [devworld.practice_player]), else public_only (framework/task/practice.py checks either)."""
     from . import practice as practice_mod  # noqa: PLC0415
-    n = practice_mod.npc_decl(d)
+    n = practice_mod.practice_player_decl(d)
     offers = n is not None and n["name"] in (ctx.get("sidecar_opponents") or [])
-    return practice_mod.PUBLIC_AND_NPC if offers else practice_mod.PUBLIC_ONLY
+    return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -212,7 +212,9 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
     slow = opts.get("timing.slowdown") if realtime else None
     period = round(dt * slow, 9) if (dt and slow) else None
-    D = int((d.get("timing") or {}).get("reaction_delay_steps", 0) or 0)
+    if "reaction_delay_steps" in (d.get("timing") or {}):     # core 0.5.0: removed (e = r + L); tools/check stage 1
+        raise ValueError("sport.toml [timing] reaction_delay_steps was removed in core 0.5.0 (an act takes effect at "
+                         "e = r + L): delete it")
     L_decl = layer_delay_of(d, TRACK_LAYER[track])          # the sport's planning budget for this track's layer
     L = int(L_decl) if L_decl is not None else int(facts.get("layer_delay_steps") or 0)
     if realtime and track == "athlete" and L_decl is None:
@@ -241,8 +243,13 @@ def build(ctx: dict) -> tuple[dict, list]:
                             "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
     lead = defaults.get("timing.lead_s")
     n_seats = sum(len(s["seats"]) for s in slots["sides"] if s["kind"] == "entrant")
+    windows = review_windows(d) if realtime else {}
+    if any(w.get("max_units") is None for w in windows.values()):
+        gaps.append({"path": "termination.wall_bound_s", "why": "a review window by reason without max_units "
+                     "(sport.toml [timing.review_windows]): the bound counts every unit at the longest window"})
     bound = wall_bound(bounds, tm, lead, slow, realtime, n_seats, bool([s for s in slots["sides"]
-                                                                       if s["kind"] == "platform"]))
+                                                                       if s["kind"] == "platform"]),
+                       windows=windows)
     wall_cap = tm["agent_timeout_s"]
     if bound is None:
         gaps.append({"path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
@@ -255,6 +262,7 @@ def build(ctx: dict) -> tuple[dict, list]:
     gpus = int(res["gpus"])
     dw = ctx.get("devworld")
     sc = d.get("score") or {}
+    draw_after = (d.get("tiebreaks") or {}).get("draw_after")
     rng = sc.get("range") or ([0, 1] if sc.get("from") == "share" else None)
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
     platform = [s for s in slots["sides"] if s["kind"] == "platform"]
@@ -279,11 +287,12 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "heartbeat": {"max_stall_s": defaults.get("timing.heartbeat_max_stall_s")},
                    "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
         "termination": termination,
-        "action": {"reaction_delay_steps": D, "layer_delay_steps": L,
-                   "in_flight_per_robot": in_flight(D, L),
+        "action": {"layer_delay_steps": L,
+                   "in_flight_per_robot": in_flight(L),
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
+                    **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
                                                                              obs.get("reply_images"))
@@ -299,11 +308,13 @@ def build(ctx: dict) -> tuple[dict, list]:
                      "sandbox": {"in_seat": bool(ctx.get("pkg_open")), "resettable_host": bool(ctx.get("pkg_open")),
                                  "truth": bool(ctx.get("pkg_open"))},
                      "sidecar": {"exposes": practice_exposes(d, ctx),   # decided 10-21: public content
-                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared NPC)
+                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared practice player)
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
         "tools": tools_of(d, t, track),
         "review": {"after": "unit" if realtime else "action", "window_s": tm["review_s"] if realtime else 0,
+                   # core 0.5.2: the windows of units that end for a named reason (sport.toml [timing.review_windows])
+                   **({"windows_s": {r: float(w["window_s"]) for r, w in sorted(windows.items())}} if windows else {}),
                    **REVIEW_POLICY,
                    "why_max_chars": defaults.get("review.text_max_chars"),
                    "plan_max_chars": defaults.get("review.text_max_chars"),
@@ -319,6 +330,10 @@ def build(ctx: dict) -> tuple[dict, list]:
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": None,
+                    # core 0.5.2: where a fixture may allow a draw (sport.toml [tiebreaks] draw_after; absent: every
+                    # match is decided; only written when declared, so other Tasks' records are unchanged)
+                    **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
+                       if draw_after and result == "winner" else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
@@ -406,19 +421,39 @@ def termination_bounds(d: dict, fmt: str) -> dict:
     return out
 
 
+def review_windows(d: dict) -> dict:
+    """sport.toml [timing.review_windows] (core 0.5.2): {reason: {window_s, max_units}} for the units that end for a
+    named reason (Phase.reason, e.g. half_time) and review longer or shorter than [timing] ready_timeout_s; max_units:
+    at most that many such units in a match (the wall bound)."""
+    out = {}
+    for reason, w in ((d.get("timing") or {}).get("review_windows") or {}).items():
+        w = w if isinstance(w, dict) else {"window_s": w}
+        out[str(reason)] = {"window_s": float(w["window_s"]),
+                            "max_units": int(w["max_units"]) if w.get("max_units") is not None else None}
+    return out
+
+
 def wall_bound(bounds: dict, tm: dict, lead_s, slowdown, realtime: bool, entrant_seats: int,
-               platform_side: bool) -> float | None:
+               platform_side: bool, windows: dict | None = None) -> float | None:
     """The worst-case legal wall duration from t0 (FWSPEC-1 option A, the lead 10-21): preparation + the barrier's
     lead + every scoring unit's review window used in full + the simulated time at the slowdown (realtime); a
     turn-based match: preparation + lead + every entrant seat's chess clock (reviews are on it) + the platform's own
-    turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared."""
+    turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared.
+    `windows` (core 0.5.2, review_windows): units that end for a named reason review window_s, at most max_units of
+    them; the rest review_s (a reason without max_units: every unit at the longest window)."""
     prep, lead = float(tm.get("prepare_s") or 0.0), float(lead_s or 0.0)
     if realtime:
         need = (bounds.get("max_units"), bounds.get("max_sim_s"), slowdown)
         if None in need:
             return None
-        return round(prep + lead + int(bounds["max_units"]) * float(tm.get("review_s") or 0.0)
-                     + float(bounds["max_sim_s"]) * float(slowdown), 1)
+        units, base = int(bounds["max_units"]), float(tm.get("review_s") or 0.0)
+        windows = windows or {}
+        if any(w.get("max_units") is None for w in windows.values()):
+            reviews = units * max([base] + [float(w["window_s"]) for w in windows.values()])
+        else:
+            own = min(units, sum(int(w["max_units"]) for w in windows.values()))
+            reviews = (units - own) * base + sum(int(w["max_units"]) * float(w["window_s"]) for w in windows.values())
+        return round(prep + lead + reviews + float(bounds["max_sim_s"]) * float(slowdown), 1)
     if tm.get("clock_s") is None or (platform_side and bounds.get("max_platform_s") is None):
         return None
     return round(prep + lead + entrant_seats * float(tm["clock_s"]) + float(bounds.get("max_platform_s") or 0.0), 1)
@@ -442,11 +477,13 @@ def layer_delay_of(d: dict, layer: str):
     return None if v is None else int(v)
 
 
-def in_flight(D: int, L: int) -> int:
+def in_flight(L: int) -> int:
+    """K, the acts per robot received and not yet in effect: L + 1 (core 0.5.0; an act received at r takes effect at
+    r + L, so a program acting every step has at most L + 1 open)."""
     rule = defaults.get("action.in_flight")
-    if rule != "D+L+1":
-        raise ValueError(f"defaults.toml [action] in_flight = {rule!r}: only D+L+1 is implemented")
-    return D + L + 1
+    if rule != "L+1":
+        raise ValueError(f"defaults.toml [action] in_flight = {rule!r}: only L+1 is implemented")
+    return L + 1
 
 
 def tools_of(d: dict, t: dict, track: str) -> dict:
@@ -496,6 +533,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     if isinstance(gf, str) and gf.strip():
         gf = gf.strip().rstrip(".")
         return gf[:1].upper() + gf[1:] + "."
+    if tb and (d.get("tiebreaks") or {}).get("draw_after"):    # core 0.5.2: a draw only where the fixture allows one
+        return (f"The winner: {tb.rstrip('.')}; a match ends as a draw only in a fixture that allows one (game spec "
+                "result.draws); every other match is decided.")
     if tb:
         return f"The winner: {tb.rstrip('.')}; there are no draws."
     return "The match ends when the sport's rules end it."
@@ -550,9 +590,11 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
             errs.append("a turn-based task needs clock_s")
         if a["batch"]:
             errs.append("turn-based tasks take no batch")
-    want = a["reaction_delay_steps"] + a["layer_delay_steps"] + 1
+    want = a["layer_delay_steps"] + 1
+    if "reaction_delay_steps" in a:
+        errs.append("action.reaction_delay_steps was removed in core 0.5.0 (e = r + L)")
     if a["in_flight_per_robot"] != want:
-        warns.append(f"in_flight_per_robot {a['in_flight_per_robot']} != D + layer_delay_steps + 1 = {want}")
+        warns.append(f"in_flight_per_robot {a['in_flight_per_robot']} != layer_delay_steps + 1 = {want}")
     tm = ts["termination"]
     if None not in (tm["max_units"], tm["max_unit_sim_s"], tm["max_sim_s"]):
         if tm["max_sim_s"] > tm["max_units"] * tm["max_unit_sim_s"] + 1e-9:

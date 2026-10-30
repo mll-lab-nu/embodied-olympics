@@ -37,7 +37,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "ee0d7ce7a7bfdf3c83d4ee2dbbd290bb0ba98bb777a453f2f6b13567d48023c0"
+sha256 = "c30ce388c8c83520bd639435a12bcf50c3aa7125085b0994df9467fac57a74c0"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -63,7 +63,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "39448535fa5ce098247c947383f89f2f529f40b3419753bbfb4edf394445a2f9"
+sha256 = "2210cb63dcfdec676ddc3296d510a8131d566c010630ddb73d0f6882f515bc08"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -102,7 +102,7 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "4562d36e3521e0afce6c39bb42043b025087fee57da78ab642975f38298abc12"
+sha256 = "5bd5d07c2fb85dd4536b0986ba3c463088ba623bd7becd483a2082d47631f1f4"
 version = "1.0.0"
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"

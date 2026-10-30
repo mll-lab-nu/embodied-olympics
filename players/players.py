@@ -42,6 +42,19 @@ REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", 
 PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play
 REQUIRED = ("id", "model", "harness", "agent_import_path", "play", "config_version")
 BUILTIN_PATHS = ("oracle", "nop")
+# The credential variables a seat's metering proxy (metering/think_proxy.py) reads for each route of model calls (the
+# framework's seat route: players.toml `route`, else the provider's API): one of them empty and the proxy answers every
+# model call with 500 "<VAR> ... not set in the sidecar". The framework's pre-start check requires each of them
+# (framework/backends/model_seats.py required_credentials); a player's other account_env names are optional
+# (CLAUDE_CODE_OAUTH_TOKEN_2: the second subscription the legacy run scripts select; *_DEPLOYMENTS: the Azure pool).
+GATEWAY_CREDENTIALS = {
+    "anthropic": ("CLAUDE_CODE_OAUTH_TOKEN",),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY"),
+    "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY"),
+    "chatgpt": ("CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"),
+    "none": (),
+}
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|sk-ant-|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}|/home/|/data/|/Users/)")
 
 

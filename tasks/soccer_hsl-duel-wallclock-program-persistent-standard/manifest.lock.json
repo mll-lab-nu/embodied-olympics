@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ddb4f2ab1d92a2c821b8778bab7b9eefcd15a139b7baac214ba0b4a59a1478e1",
+   "digest": "sha256:a41b09f5b14713b20828478e2b88bc5970552062097d7610804ed0315f4a2c44",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:b77d9e98a614ee1ea9ea67a88411f9269145981708d584848ed57cfc276a2b4c",
-   "ref": "soccer_hsl-judge@soccer-rc-9a+core-0.2"
+   "digest": "sha256:3096c058ec56751389bd0e6a1b809cfeecf25b1dad1131e42d3a9ee9e7495d1d",
+   "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -19,33 +19,33 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:572694ca87be5cef72a4c9e86453e66948e99bf49930627600fc97f59c302e77",
+   "digest": "sha256:f7f5c302326ec77ae9929da3d8d5e71732ef3d850c904686aa9e9b732b0b21b0",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:8ae050be4795a6bb69a34301d51640cd309f6deef6ab5dad1fcc71866580d440",
+   "digest": "sha256:d45ef1b2c1d6c3dd7d2b917b0812c09b57dfaf37a12ef14445516d108cd5eded",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e09d27b629b1b5cf4449cc6a72b45e262f370df4f9f74abce745f0c78fd839ea",
+   "digest": "sha256:b07a7c328bb504919bb7474c323dd5e36a856ad366f0c2cbaaa2ddc599c21192",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a2057e5e54393d09cfd62b6b27430ebe5d4aac4d910e47655ba602a34e47b8db",
+   "digest": "sha256:39f7195164806b3c9c8a09a6edffc6fa6d0210d94b55abad6211f4c207729942",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-9a+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:59491e01883c799da1574c80a54f1919862b91346884e5e4b27f93652efd49cf",
+   "digest": "sha256:f8467fc937b0024a0415c78185a446a55c71b528f12c6e200451dfc8ff05ac54",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-9a+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9e8d21523f0f7fe176bdc43d1bc70dff7a6e18f4c976f551a19d1e4e4c120343",
+  "digest": "sha256:92f1b4faff4a689ad08565f41798df8a557c8ebfae694b1bdd6a622f589db0c0",
   "path": "instruction.md"
  },
  "private": {
@@ -70,23 +70,15 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "timing.control_dt_s",
-    "why": "no plugin facts (framework/task/facts.py probe)"
-   },
-   {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
    },
    {
     "path": "integrity.tolerance",
@@ -95,10 +87,6 @@
    {
     "path": "seat_resources.disk",
     "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"
-   },
-   {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
    },
    {
     "path": "practice",
@@ -116,16 +104,16 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:a506855d8f299e31920248f00040d93058caf117e270c3855ef5f9f28833f81d",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:65153875006ea94bc359a1f0f4c6072777800dedc34d9f7d117753d9f98674be",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-9a+core-0.2"
+  "sport_revision": "soccer-rc-10+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:9668749b6681db002929e7d5d8780e6345cc19260dccba44d6393cd4725aa9ae",
+  "digest": "sha256:b6e696ec3d3236b538f70c28d576c096b6cd603ac6f0026a8dc152e9a9d88e2a",
   "path": "taskspec.json"
  }
 }

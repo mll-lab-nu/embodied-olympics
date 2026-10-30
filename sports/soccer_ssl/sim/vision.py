@@ -25,6 +25,12 @@ uses for its simulated competitions, read 2026-10-22:
   vision_processing_time 10 ms (t_sent - t_capture), a frame every 15 ms (66.7 Hz; ER-Force sends every third 5 ms
   tick); a ball above the carpet is reported where the camera ray through it meets the carpet (SSL-Vision assumes
   balls on the ground: a chipped ball's x, y are displaced away from the camera, z is not measured).
+The occlusion is ER-Force's positionOfVisiblePixels (simball.cpp): rays from a 15 x 15 grid on the ball's disc facing
+the camera, tested against the robots' real solid (robot_shape: the chassis outline cut by the front chord, the
+dribbler opening under its cover open; ER-Force ray-tests its robot meshes the same way); the camera reports the centre
+of the visible part. A ball held at a dribbler (at most 19.8 % of it inside the robot's outline seen from above,
+rulebook 3.2.4) is therefore seen by the cameras in front of its holder (soccer_ssl-9; up to soccer_ssl-8 every robot
+was a full 0.09 m cylinder here, so a held ball, whose centre is 0.089 m from the robot's, was hidden from all cameras).
 Here, on the platform's 10 ms control steps: a frame is captured at the first control step at or after each 15 ms
 tick (alternately 10 and 20 ms apart, 66.7 Hz on average), and the players get it 40 ms after its capture (4 control
 steps: the 35 ms vision delay rounded up to the control step; t_capture is the true capture time, t_sent = t_capture
@@ -73,6 +79,99 @@ def _mm(v):
     return round(float(v) * 1000.0, 2)
 
 
+SAMPLE_R = 7                 # ER-Force positionOfVisiblePixels: sampleRadius 7, a (2 x 7 + 1)^2 grid on the ball's disc
+_DISC: dict = {}
+
+
+def robot_shape(body=None) -> dict:
+    """the robots' solid for the occlusion test (robot frame, metres): the chassis outline (a circle of `radius` cut by
+    the front chord at `front`) from `z0` up to `height`, less the dribbler opening (x in [cav_x, front],
+    |y| <= cav_w, below cav_top: the ball's room under the cover). From the library robot's declaration
+    (bodies/ssl_robot body.toml [geometry]: the hull pieces body.py _hull_pieces builds); the stand-in robot
+    (sim/stub_robot.py) is a plain 0.09 m cylinder."""
+    if body is None:
+        try:
+            body = F.default_body()
+        except ImportError:
+            body = None
+    if body is not None and hasattr(body, "load_decl"):
+        G = body.load_decl()["geometry"]
+        return dict(radius=float(G["radius"]), front=float(G["front"]), z0=float(G["ground_clearance"]),
+                    height=float(G["height"]), cav_x=float(G["front"] - G["cavity_depth"]),
+                    cav_w=float(G["cavity_half_width"]), cav_top=float(G["cavity_top"]))
+    rad = float(getattr(body, "RADIUS", 0.09))
+    return dict(radius=rad, front=rad, z0=0.0, height=float(getattr(body, "HEIGHT", ROBOT_HEIGHT)), cav_x=rad,
+                cav_w=0.0, cav_top=0.0)
+
+
+def _disc_samples(r):
+    """the grid points (x, y) of ER-Force's sample plane inside the ball's radius (before turning to the camera)."""
+    if r not in _DISC:
+        g = np.arange(-SAMPLE_R, SAMPLE_R + 1) * (r / SAMPLE_R)
+        X, Y = np.meshgrid(g, g, indexing="ij")
+        pts = np.stack([X.ravel(), Y.ravel()], axis=1)
+        _DISC[r] = pts[np.hypot(pts[:, 0], pts[:, 1]) < r]
+    return _DISC[r]
+
+
+def _turn_up_to(off, d):
+    """the horizontal offsets (n, 2) turned with the rotation that takes the up axis onto the unit vector d
+    (Rodrigues; ER-Force: offset.rotate(up x d, angle(up, d)))."""
+    k = np.array([-d[1], d[0], 0.0])                           # up x d
+    sn = float(np.linalg.norm(k))
+    v = np.column_stack([off, np.zeros(len(off))])
+    if sn < 1e-12:
+        return v
+    k /= sn
+    cs = float(d[2])
+    return v * cs + np.cross(k, v) * sn + np.outer(v @ k, k) * (1.0 - cs)
+
+
+def _ray_hits_robot(px, py, pz, dx, dy, dz, S):
+    """for rays p + s d, s in [0, 1] (robot frame, arrays): does the ray pass through the robot's solid (the outline
+    prism less the dribbler opening)?"""
+    eps = 1e-9
+    lo = np.zeros_like(px)
+    hi = np.ones_like(px)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        # height: z0 <= z <= height (the camera is above: dz > 0)
+        up = dz > eps
+        lo = np.where(up, np.maximum(lo, (S["z0"] - pz) / np.where(up, dz, 1.0)), np.where(pz >= S["z0"], lo, 2.0))
+        hi = np.where(up, np.minimum(hi, (S["height"] - pz) / np.where(up, dz, 1.0)),
+                      np.where(pz <= S["height"], hi, -1.0))
+        # behind the front chord: x <= front
+        f = (S["front"] - px) / np.where(np.abs(dx) > eps, dx, 1.0)
+        hi = np.where(dx > eps, np.minimum(hi, f), hi)
+        lo = np.where(dx < -eps, np.maximum(lo, f), lo)
+        hi = np.where((np.abs(dx) <= eps) & (px > S["front"]), -1.0, hi)
+        # inside the circle
+        a = dx * dx + dy * dy
+        b = px * dx + py * dy
+        c = px * px + py * py - S["radius"] ** 2
+        disc = b * b - a * c
+        ok = (a > eps) & (disc >= 0.0)
+        sq = np.sqrt(np.where(ok, disc, 0.0))
+        aa = np.where(a > eps, a, 1.0)
+        lo = np.where(ok, np.maximum(lo, (-b - sq) / aa), lo)
+        hi = np.where(ok, np.minimum(hi, (-b + sq) / aa), np.where((a <= eps) & (c <= 0.0), hi, -1.0))
+        solid = hi > lo + eps
+        if S["cav_w"] <= 0.0:
+            return solid
+        # the dribbler opening: cav_x <= x <= front, |y| <= cav_w, z <= cav_top
+        clo = np.zeros_like(px) - 1.0
+        chi = np.ones_like(px) + 1.0
+        for p0, dd, a0, a1 in ((px, dx, S["cav_x"], S["front"]), (py, dy, -S["cav_w"], S["cav_w"])):
+            moving = np.abs(dd) > eps
+            ddd = np.where(moving, dd, 1.0)
+            t0, t1 = (a0 - p0) / ddd, (a1 - p0) / ddd
+            clo = np.where(moving, np.maximum(clo, np.minimum(t0, t1)), np.where((p0 >= a0) & (p0 <= a1), clo, 2.0))
+            chi = np.where(moving, np.minimum(chi, np.maximum(t0, t1)), np.where((p0 >= a0) & (p0 <= a1), chi, -2.0))
+        chi = np.where(up, np.minimum(chi, (S["cav_top"] - pz) / np.where(up, dz, 1.0)),
+                       np.where(pz <= S["cav_top"], chi, -2.0))
+        in_opening = (clo <= lo + eps) & (chi >= hi - eps)
+    return solid & ~in_opening
+
+
 class Vision:
     """The shared vision system of one match: frames from the world (World.step calls capture() every control step),
     delivered packets for the players (packets(k)), the geometry (geometry()), the tracker (tracked(k))."""
@@ -89,11 +188,14 @@ class Vision:
         self.next_tick = 0
         self.trk = _Tracker()
         self.trk_k = -1
+        self.shape = None                                   # the robots' solid (robot_shape), from the world's body
 
     # ------------------------------------------------------------------------------------------- capture
     def capture(self, w):
         """called after control step w.k: capture a frame when a 15 ms tick has passed."""
         t = w.k * 0.01
+        if self.shape is None:
+            self.shape = robot_shape(getattr(w, "body", None))
         if t + 1e-9 < self.next_tick * self.frame_dt:
             return
         while self.next_tick * self.frame_dt <= t + 1e-9:
@@ -124,27 +226,55 @@ class Vision:
         return round(IMAGE_PX[0] / 2 + (x - cx) * s, 2), round(IMAGE_PX[1] / 2 - (y - cy) * s, 2)
 
     def _visibility(self, i, b, rob):
-        """the fraction of the ball a camera sees past the robots (simball.cpp positionOfVisiblePixels, simplified:
-        the robots as 0.09 m cylinders 0.148 m high; the ray from the ball's centre to the camera)."""
+        """the fraction of the ball camera i sees past the robots (see _visible_part)."""
+        return self._visible_part(i, b, rob)[0]
+
+    def _visible_part(self, i, b, rob):
+        """(the visible fraction of the ball, the offset of the visible part's centre) for camera i, as the ER-Force
+        simulator computes it (simball.cpp positionOfVisiblePixels): a (2 x 7 + 1)^2 grid of sample points on the
+        ball's disc turned towards the camera, a ray from each to the camera, a sample is seen when no robot is in the
+        way; the camera reports the centre of the seen samples (moved back into the horizontal plane). The robots are
+        their real solid (sim robot_shape: the chassis' outline, a circle cut by the front chord, up to the top, with
+        the dribbler opening under its cover left open), so a ball held at a robot's dribbler (at most 20 % of it
+        inside the robot's outline seen from above, rulebook 3.2.4) is seen by every camera in front of the robot and
+        hidden only where the camera looks at it across a robot (its holder from behind, or another robot)."""
+        if self.shape is None:
+            self.shape = robot_shape()
+        S = self.shape
         cx, cy, cz = self.cam_xyz[i]
         bx, by, bz = b
-        if bz >= ROBOT_HEIGHT:
-            return 1.0
+        r = F.BALL_R
+        if bz - r >= S["height"]:
+            return 1.0, (0.0, 0.0)
         hx, hy = cx - bx, cy - by
         hd = math.hypot(hx, hy)
-        if hd < 1e-6:
-            return 1.0
-        ux, uy = hx / hd, hy / hd
-        reach = hd * (ROBOT_HEIGHT - bz) / max(1e-6, cz - bz)   # how far towards the camera the ray stays below the tops
-        r = F.BALL_R
-        vis = 1.0
-        for _, _, x, y, _ in rob:
-            s = (x - bx) * ux + (y - by) * uy
-            if s < -F.ROBOT_R or s > reach + F.ROBOT_R:
-                continue
-            lat = abs(-(x - bx) * uy + (y - by) * ux)
-            vis = min(vis, max(0.0, min(1.0, (lat - (F.ROBOT_R - r)) / (2 * r))))
-        return vis
+        ux, uy = (hx / hd, hy / hd) if hd > 1e-9 else (1.0, 0.0)
+        zl = max(0.0, bz - r)
+        reach = hd * (S["height"] - zl) / max(1e-6, cz - zl) + r   # how far the rays stay below the robots' tops
+        near = []
+        for _, _, x, y, yaw in rob:
+            s = min(max((x - bx) * ux + (y - by) * uy, 0.0), reach)
+            if math.hypot(x - bx - ux * s, y - by - uy * s) <= S["radius"] + r:
+                near.append((x, y, yaw))
+        if not near:
+            return 1.0, (0.0, 0.0)
+        off = _disc_samples(r)                                  # (n, 2): the grid in the horizontal plane
+        d = np.array([cx - bx, cy - by, cz - bz], float)
+        d /= np.linalg.norm(d)
+        P = np.array([bx, by, bz]) + _turn_up_to(off, d)        # the samples on the disc facing the camera
+        D = np.array([cx, cy, cz]) - P
+        hit = np.zeros(len(P), bool)
+        for x, y, yaw in near:
+            c, s = math.cos(yaw), math.sin(yaw)
+            qx, qy = P[:, 0] - x, P[:, 1] - y
+            hit |= _ray_hits_robot(qx * c + qy * s, -qx * s + qy * c, P[:, 2],
+                                   D[:, 0] * c + D[:, 1] * s, -D[:, 0] * s + D[:, 1] * c, D[:, 2], S)
+        seen = ~hit
+        n = int(seen.sum())
+        if n == 0:
+            return 0.0, (0.0, 0.0)
+        mx, my = off[seen].mean(axis=0)
+        return n / len(P), (float(mx), float(my))
 
     def _frame(self, i, t, rob, b):
         R, g = self.R, self.rng
@@ -155,12 +285,12 @@ class Vision:
         # balls (simulator.cpp createVisionPacket, simball.cpp addDetection)
         if self._sees(i, bx, by) and not (R["missing_ball_detections"] > 0
                                           and g.uniform() <= R["missing_ball_detections"]):
-            vis = self._visibility(i, b, rob) if R["enable_invisible_ball"] else 1.0
+            vis, (ox, oy) = self._visible_part(i, b, rob) if R["enable_invisible_ball"] else (1.0, (0.0, 0.0))
             if vis >= R["ball_visibility_threshold"]:
                 cx, cy, cz = self.cam_xyz[i]
                 hz = min(0.9 * cz, max(0.0, bz - F.BALL_R))     # the ground projection of a ball in the air
-                px = (bx - cx) * (cz / (cz - hz)) + cx + g.normal(0.0, R["stddev_ball_p"])
-                py = (by - cy) * (cz / (cz - hz)) + cy + g.normal(0.0, R["stddev_ball_p"])
+                px = (bx + ox - cx) * (cz / (cz - hz)) + cx + g.normal(0.0, R["stddev_ball_p"])
+                py = (by + oy - cy) * (cz / (cz - hz)) + cy + g.normal(0.0, R["stddev_ball_p"])
                 area = vis * max(0.0, 78.0 + g.normal(0.0, R["stddev_ball_area"]))
                 pxl = self._pixel(i, px, py)
                 det["balls"].append({"confidence": 1.0, "area": round(area, 1), "x": _mm(px), "y": _mm(py),

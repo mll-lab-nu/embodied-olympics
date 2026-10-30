@@ -551,6 +551,19 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
     return out
 
 
+# The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
+# reference, the screening levels or the practice player) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
+# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (private like coach.py, imported only
+# for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
+# itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
+# camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
+# camera geometry assumes it. A body without loco_nat.npz (the T2) keeps Loco. SOCCER_SCRIPTED_GAIT=v1: the scripted teams on Loco as
+# before (screening). Stand kick from the nat gait's stance (60 walk-up kicks): 48 / 60, launch median 1.84 m/s;
+# on Loco 14 / 60, 0.26 m/s.
+SCRIPTED_GAIT = os.environ.get("SOCCER_SCRIPTED_GAIT", "nat")
+NAT_GETUP_V1_S = 2.0
+
+
 SKILL_NOTES = []                            # ball skills left out (their weights do not match the loco weights)
 
 
@@ -567,9 +580,11 @@ def _rest_joints():
 
 # ---------------------------------------------------------------------------------------------- the world
 class World:
-    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=()):
+    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), nat_gait=None):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
-        robots under joint control (the Engineer track; the others are on the skill layer)."""
+        robots under joint control (the Engineer track; the others are on the skill layer); nat_gait: {team: head}
+        teams that walk on the scripted teams' gait (SCRIPTED_GAIT; None: the teams of the official levels
+        SCRIPTED_LEVELS, head "own"; the truth reference and the screening levels keep Loco)."""
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
@@ -608,6 +623,12 @@ class World:
         self.base_z = float(BODY.decl["rest"]["base_z_m"])
         # the skill layer (the Athlete track): each robot's own skill instances (their last action and gait clock)
         self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) for r, rb in self.rob.items()}
+        if nat_gait is None:                            # the scripted teams' gait (SCRIPTED_GAIT)
+            nat_gait = {t: "own" for t, lv in self.scripted.items()
+                        if SCRIPTED_GAIT == "nat" and lv in SCRIPTED_LEVELS and not getattr(self.coaches[t], "joint", False)}
+        for t, head in nat_gait.items():
+            if self.use_nat_gait(t, head) and hasattr(self.coaches.get(t), "nat_caps"):
+                self.coaches[t].nat_caps()              # coach.NAT_CAPS: the level's caps on the nat gait
         self.sk = {r: dict(mode="loco", k0=0, runs=0) for r in ROBOTS}
         self.tgt = {r: self.rest_q.copy() for r in ROBOTS}  # this control step's joint targets
         self._kin = mujoco.MjData(m)                    # kinematics for the cameras and queries (never the world's data)
@@ -620,6 +641,19 @@ class World:
         self.foot_off = self._foot_offsets()
         self.k = 0
         self.reset()
+
+    def use_nat_gait(self, team, head="own"):
+        """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
+        has one; True if it does."""
+        import nat_gait as NG                           # private (sport.toml [package]): imported only here
+        path = NG.nat_path(BODY_NAME)
+        if not os.path.isfile(path):
+            return False
+        for r in ROBOTS:
+            if r[0] == team and isinstance(self.skl[r]["loco"], SKL.Loco):
+                rb = self.rob[r]
+                self.skl[r]["loco"] = NG.NatSwitch(NG.NatGait(path, JOINT_NAMES, rb.lo, rb.hi), self.skl[r]["loco"], head)
+        return True
 
     # ------------------------------------------------------------------ placement
     def _body_widths(self):
@@ -1422,7 +1456,17 @@ class World:
         if sk["mode"] != "loco":                         # up again (or placed): walking afresh
             skl["loco"].reset()
             sk.update(mode="loco", k0=k, runs=0)
+            if getattr(skl["loco"], "is_nat", False):    # the nat gait: Loco takes the robot over from the get-up
+                skl["loco"].hold_k = int(round(NAT_GETUP_V1_S / CONTROL_DT))
         p = self.prog[name]
+        nat = skl["loco"] if getattr(skl["loco"], "is_nat", False) else None
+        if nat is not None:                               # the nat gait: the trunk's velocity, Loco for a kick
+            nat.vel = d.qvel[r.rv:r.rv + 3].copy()
+            kick = p["type"] == "kick" and p.get("learned") and p.get("phase") == "kick"
+            nat.use_v1 = bool(kick) or nat.hold_k > 0
+            nat.hold_k = max(0, nat.hold_k - 1)
+            if kick or p["type"] in BALL_SKILL_CMDS:
+                nat.shadow(quat, w, q, qd)
         if p["type"] in BALL_SKILL_CMDS:               # receive / dribble (skills.BallSkill over this robot's loco)
             bs = p["skill"]
             t = bs.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
@@ -1456,6 +1500,8 @@ class World:
                 t[r.head] = BW["athlete_head"][:len(r.head)]
             return t
         t = skl["loco"].step(quat, w, q, qd, self._cmd_now(name))
+        if nat is not None and nat.head == "own" and not nat.use_v1:
+            return t                                    # the nat gait's own head (its rest pose)
         if r.head and not isinstance(skl["loco"], StandSkill):
             t[r.head] = BW["athlete_head"][:len(r.head)]
         return t
@@ -1530,7 +1576,7 @@ class World:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
             got = c.decide(self)
-            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + D + L)
+            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + L)
             if link is None:
                 pairs = got.items()
             else:

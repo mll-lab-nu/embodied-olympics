@@ -134,6 +134,11 @@ class TaskView:
     #                                  the Judge compares len(cpuset)); EO_CPU_UNIT=core reserves physical cores
 
     @property
+    def draw_after(self) -> str | None:
+        """TaskSpec scoring.draws.after (core 0.5.2): the Task can end in a draw where a fixture allows it."""
+        return (((self.taskspec or {}).get("scoring") or {}).get("draws") or {}).get("after")
+
+    @property
     def side_ids(self) -> list:
         out = []
         for s in self.seats:
