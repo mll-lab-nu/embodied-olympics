@@ -211,6 +211,7 @@ class Runner:
 
     def _plan(self, rec: RunRecord, fixture, task, ents, pre, inject, hooks):
         from framework.backends.base import Plan  # noqa: PLC0415
+        from framework.backends import model_seats as ms  # noqa: PLC0415
         first = fixture["first"]
         world_env = {**self._seed_env(fixture, task), "FIRST_PLAYER": first, "FIRST_RECEIVER": first,
                      "FIRST_KICKOFF": first,
@@ -235,7 +236,12 @@ class Runner:
         cap = self._snapshot_cap(fixture, task) if persistent else None
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
-        return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents,
+        # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
+        # each seat's instruction and Part B added to `game rules`, once, here; every backend delivers this text
+        # (model_seats.seat_brief) and the Run keeps it with its digests (task/brief/, sealed with the evidence)
+        brief = ms.seat_brief(task.path, list(ents), self.options.get("competition"))
+        ms.write_brief(brief, rec.dir / "task")
+        return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents, brief=brief,
                     world_env=world_env, seat_env=seat_env, reservation=(pre or {}).get("reservation") or {},
                     carry_in=cin, carry_out=persistent, snapshot_paths=paths, snapshot_store=self.store,
                     snapshot_cap=cap,

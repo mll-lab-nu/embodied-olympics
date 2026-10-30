@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:820a0c136c2d21441cdee8b77a8cc86acd0a169f5194ee854086de5d678d3536",
+   "digest": "sha256:ebff0c1a8424d8e8fc380639923cda87fa5eaad172518c6050bd461afab128d0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.2"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:df2a4a5e1b0a4587d1a7745d0223c9ea807f72d1eb8cb2b8d62aa8b0e8d0eef5",
+   "digest": "sha256:b81e73d8f2fed8fea5467977482b79167a26b6704ea8c77f1508672e50c85baf",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.2"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
    "digest": "sha256:f65b72939d64c70b2e065e6b0dd23e2dae3ef6fa3e7f266e4ae3d9130344cfda",
@@ -34,11 +34,11 @@
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bdff79ba8853ba1dc5d344bda799d0111c47940ec7873cda99f6fde7eab63319",
+   "digest": "sha256:55abc22871945efa77c3089bcd6762bf0a9d545f45fb4a3d96e6c8c848831c0e",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:fed66ab7b5083906e32a9c3d2954661a04971328bd93f0b19aad070b78bd7316",
+   "digest": "sha256:de9e1d6cc39d530ae7038eae0014e29c35555cb499c8a062de38f5073a9e74a9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:dcf6d6c5374bc010443de367de7d53b019bfcd8f5c45d4ca3c2364e6475744bd",
+  "digest": "sha256:08df2bf9903564c8e5cb60464d07fe736e18564b56dccdd07a06cec70a16996c",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.2",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+   "source": "sha256:5b48594934230b9ebcca108f9d711aad38f6c550f112b200c5e1c9f08366f90c",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

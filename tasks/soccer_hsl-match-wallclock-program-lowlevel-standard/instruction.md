@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control three robots, each a Booster T1 (lower body), in Robot soccer 3 v 3 (RoboCup HSL) from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a team of three Booster T1 robots (lower body) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). The platform runs it under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images ten control steps late as yours.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images ten control steps late as yours.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control three robots, each a Booster T1 (lower body) with 12 actuated joints (legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands. Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
@@ -60,6 +60,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Control step: 20 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -68,7 +69,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, the motor model, the robot's limits, a released walking policy (optional) and walking policy torchscript; nothing else (`/opt/robot/toolkit.toml` lists every tool).
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights). The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
 - Your robot's model: `/opt/robot/t1_robot_only.xml`.
 
 ### Compute and workspace

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9d39bd491af86ee30f2d64cf8e637b3fcc685dabf4d6cfa39bc5478d384453ab",
+   "digest": "sha256:f08b294285bda43f6bb5a17cdc59ecee1541486586c3800ad240e347c308ca99",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.2"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:90ffa43cfbd23207259272a94c9d3d7bc5dcb08c9d4b0ed0b9876803fbc6550c",
+   "digest": "sha256:5b6c0e6a1f628ba9f196a929aba836941a0a80141b9bf170124f05ea72671fb0",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.2"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
    "digest": "sha256:f65b72939d64c70b2e065e6b0dd23e2dae3ef6fa3e7f266e4ae3d9130344cfda",
@@ -34,11 +34,11 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:825b94f44afab498c64df9638b62d5bdc7d110b0c558d1016538b48e5e80a700",
+   "digest": "sha256:080b90129d0dbf58975d955f8ae176d74a92d495d2b7b98e5dbb99cdb90ba109",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a708cdbc69184083119b8392a1856164f184326028a5d67530f1da4bdfe5636a",
+   "digest": "sha256:0e4f9d3e304c3d2ae83d549874ac99bcf77748f722d34a27b274889fdc31b2ff",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b67c757f923f725229bf8ba387f3398541248d193f321cb8f11e1b28d99e948c",
+  "digest": "sha256:35f90ed4c2a752d3303bdc30eee28fe4c6451609834ceb09ba4ba074d6520dc8",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.2",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -108,7 +108,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+   "source": "sha256:5b48594934230b9ebcca108f9d711aad38f6c550f112b200c5e1c9f08366f90c",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
