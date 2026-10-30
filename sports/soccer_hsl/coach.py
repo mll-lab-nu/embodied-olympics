@@ -77,6 +77,13 @@ COACH_LEVELS = {                            # pos_tol / yaw_tol: how close to th
     "ref": dict(delay_s=0.0, vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, every=1, shoot_m=7.5,
                 feet="both"),
 }
+# soccer-rc-9 (L3GAIT 10-30): the official levels on the scripted teams' nat gait (soccer.SCRIPTED_GAIT; the T1) walk at
+# lower caps (Coach.nat_caps, applied by soccer.World.use_nat_gait). The nat gait walks what it is asked (Loco reached
+# about two thirds of it: 0.54 m/s at 0.8) and stops and kicks precisely, so at the caps above L1 / L2 / L3 beat the
+# truth reference 7-5 / 12-0 / 12-0 (goals 20:20, 39:8, 63:5; on Loco 0-12, 2-10, 3-9; 12 seeds each, review doc
+# l3gait). With these caps: L1 0-10 (2:39), L2 1-11 (4:32), L3 3-9 (9:25), 10-12 seeds: the Loco ladder's strength.
+NAT_CAPS = {1: dict(vmax=0.18, vlat=0.10, wmax=0.25), 2: dict(vmax=0.22, vlat=0.12, wmax=0.35),
+            3: dict(vmax=0.30, vlat=0.15, wmax=0.45)}
 # level 3 (soccer-2v2-6): the strongest scripted team found in the screening: every robot goes for the ball (the
 # "chase" plan) at the reference's speed and precision, no delay (docs/screening/soccer.md)
 COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
@@ -735,11 +742,16 @@ class Coach:
     defensive (goalkeeper, striker, three on the edge of the own penalty area)."""
 
     def __init__(self, team, level, style="positional"):
-        self.team, self.lv = team, COACH_LEVELS[level]
+        self.team, self.lv, self.level = team, COACH_LEVELS[level], level
         self.style = self.lv.get("style", style)          # a level may fix its team plan (level 3: chase)
         self.hist = deque(maxlen=max(1, int(round(self.lv["delay_s"] / CONTROL_DT))) + 1)
         self.cam = None                                   # CamView (lv obs "camera"), made with the world's seed
         self.reset()
+
+    def nat_caps(self):
+        """the official level's walking caps on the nat gait (NAT_CAPS); other levels keep theirs"""
+        if self.level in NAT_CAPS:
+            self.lv = dict(self.lv, **NAT_CAPS[self.level])
 
     def reset(self):
         self.hist.clear()
