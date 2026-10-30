@@ -151,8 +151,9 @@ def low_describe() -> dict:
                          "Unitree's efforts); the PD tau = kp (q_target - q) + kd (qd_target - qd) + tau at every 2 ms "
                          "physics step, no gravity compensation; every torque through Unitree's motor torque-speed "
                          "curves; malformed plans are refused and change nothing",
-            "placed": "at the start of a point a robot that is up is placed standing at its spot, every joint held "
-                      "where it was put at the default gains (with them alone it sinks and falls in about 1.5 s: "
-                      "your program takes over); a robot that is down is not placed and nobody lifts it",
+            "placed": "at the start of every rally both robots are stood up and placed at their spots (fallen or "
+                      "not), every joint of yours held where it was put at the default gains (with them alone it "
+                      "sinks and falls in about 1.5 s: your program takes over); within a rally nobody lifts a "
+                      "fallen robot, yours or the opponent's: get up by yourself or wait for the next rally",
             "chain": "the same chain as data: /opt/robot/g1_badminton_chain.json (bodies.gpu.chain: CpuChain on one "
                      "robot, GpuTwin batched)"}

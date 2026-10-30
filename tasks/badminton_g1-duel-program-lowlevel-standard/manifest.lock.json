@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:eca85187d8cbf3285ac0ef2dee430354b97af1a82bc28238839a8a04fbb42d0f",
+   "digest": "sha256:ef323f2969fc80b908620cee0d8d263193afb2cc2730ca02d31f0fc6a7b85304",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3a+core-0.4"
   },
@@ -34,26 +34,26 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:2e18718608ffdfa97b42615d49ad135d7dd52e652badff24922d437f580e2f67",
+   "digest": "sha256:29fb47b62ccf8ee8135de1a31d0fd8a5e40bb0bafdbaa655737326f5df584df9",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-engineer-arm-gpu-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5e13384abb7acbff5cd9a071d0f9820843ffdc238f577fd26af71a3072931ae1",
+   "digest": "sha256:a656bdff0e5915de5f30dae92452eee9278d8953bb379b29cc12f7d0173f4ecb",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:b48aa20afa6ff048d11b13bec4b88e769e6118b78f0c863ff715d544e7719374",
+   "digest": "sha256:86bce3d935a453bf26ff46d8aea14746d7534ce3f266be3c023ddf7a830d1af8",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-3a+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:99e797bfdeb6a4e12908ddf78cab864d604096ca800e01eca8d34b3008599ea4",
+   "digest": "sha256:d9bd43b8c22f54ce019ee73bfbcb3a04928550a611c8035c1dd1d512baf98455",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:dbdef73e9754607cd77ef528689a294549f78706f708afe9758dee809abb0aea",
+   "digest": "sha256:5d37120e647bc6a19d521c01c4fc48014d8afe3ceb9405e0c7764cf6aa63b7bc",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
@@ -119,7 +119,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:20b576d08f66ea267860bb57c73a17a765673782e3e01fa8be01aeacf409a6dc",
+   "source": "sha256:10d19bfc21a1ebda816fd7daa3c75889bd5c6e1e65ce18464648c4c467e6c271",
    "stale": null
   },
   "resolver": "framework.task.lock",

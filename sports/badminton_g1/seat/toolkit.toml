@@ -117,7 +117,7 @@ enforced_by = "bodies/control/arbiter.py (plan checks) and bodies/servo.py Actua
 skills = ["act: the Athlete track's strokes (the platform plans and executes them) - the joint layer does not take act",
           "walk, walk_to, move: the Athlete track's walking policy (FALCON) and walking service - not given at this layer, not even as weights",
           "stand, release: a hold service of the platform (gravity-compensated holds) - every joint holds your last row",
-          "get up: no platform lifting and no get-up skill (D10: your program gets the robot up)"]
+          "get up: no get-up skill and no lifting within a rally (D10: your program gets the robot up, or it waits for the next rally's placement)"]
 modules = ["opponent.py", "builtin_players.py"]
 develop = "the robot's whole-body control (open robot control, nothing given): standing and balance, walking and footwork, getting up after a fall, the strokes and the serve from joint rows of all 29 joints, perception of the shuttle from the head cameras, the rally's tactics"
 

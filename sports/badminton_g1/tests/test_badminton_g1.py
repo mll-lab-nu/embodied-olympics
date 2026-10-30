@@ -390,30 +390,52 @@ def test_joint_layer_nothing_given():
     assert len(jl["targets"]) == 29 and len(jl["imu"]["quat"]) == 4 and jl["placed"] >= 1 and jl["down"] is False
 
 
-def test_joint_robot_gets_up_by_itself():
-    """D10 at the joint layer: a robot that falls is not stood up; it is not placed for the next point while it is
-    down (the fall counted once); a robot that is up is placed. Side A sends nothing (it sinks and falls on the default
-    gains), side B holds itself up with one stiff row after every placement."""
+def test_falls_rule_d():
+    """D10, rule D (Chi 10-30) in a match with a joint-layer robot: within a rally nobody lifts a fallen robot, on
+    either side (the platform's FALCON opponent too); at the start of the next rally every robot is stood up and placed
+    at its spot; a fall is counted once. A FALCON-only match (the Athlete track) still stands a fallen robot up at once.
+    Side A sends nothing (it sinks and falls on the default gains), side B holds itself up with one stiff row after
+    every placement."""
     import builtin_players as bp
     m = SPORT.build(cfg("duel", level="low"))
     g = m.g
-    placed_b = None
-    for _ in range(3000):
-        wb = g.worlds[1]
-        if wb.placed[0] != placed_b:
-            placed_b = wb.placed[0]
-            c = bp.stand_plan(wb.robot_state(0)["joints"])
-            assert "rejected" not in m.apply("B", SPORT.action_layer("low").parse("B", c, m, None))
+    assert not g.lift
+    g.leg["ready"] = g.leg["deadline"] = 10 ** 9           # this drill: the serve never opens, the rally stays live
+    wa, wb = g.worlds
+    assert g.command(1, dict(bp.stand_plan(wb.robot_state(0)["joints"]), k0=g.k)) is None
+    for _ in range(600):                                   # 6 s: A falls (about 1.5 s) and is not lifted
         m.step()
-        if m.phase().state == UNIT_OVER:
-            m.resume()
-        if len(g.points) >= 3:
-            break
-    assert g.falls[0] == 1 and g.down[0] and g.not_placed[0] >= 1, (g.falls, g.down, g.not_placed)
-    assert g.worlds[0].fallen(0) and g.worlds[0].placed[0] == 1
-    assert g.falls[1] == 0 and g.worlds[1].upright(0) and g.worlds[1].placed[0] == len(g.points) + 1
+    assert g.down[0] and g.falls[0] == 1 and wa.fallen(0) and wa.placed[0] == 1, (g.down, g.falls, wa.placed)
+    assert not g.down[1] and wb.upright(0)
     ff = m.final_fields()
-    assert ff["control"] == {"A": "joint", "B": "joint"} and ff["getting_up"]["A"]["down_s"] > 0
+    assert ff["control"] == {"A": "joint", "B": "joint"} and ff["getting_up"]["A"]["down_s"] > 4.0
+    g._end_point(1, "test")
+    g.next_point()                                         # the next rally: both placed standing
+    assert wa.placed[0] == 2 and wa.upright(0) and not g.down[0] and wb.placed[0] == 2
+    # the platform's FALCON opponent in an Engineer match: not lifted within the rally either
+    g = M.G1Match(modes=("joint", "falcon"))
+    g.leg["deadline"] = 10 ** 9
+    w1 = g.worlds[1]
+    for _ in range(20):
+        g.step()
+    j = w1.rig.fqadr
+    w1.data.qpos[j + 2] = 0.2                                 # knocked down: the pelvis at 0.2 m
+    w1.data.qpos[j + 3:j + 7] = [0.7071068, 0.7071068, 0.0, 0.0]
+    w1.data.qvel[:] = 0.0
+    for _ in range(100):
+        g.step()
+    assert g.down[1] and g.falls[1] == 1 and w1.placed[0] == 1 and w1.fallen(0)
+    g.next_point() if g.leg.get("state") == "done" else g._end_point(0, "test")
+    g.next_point()
+    assert w1.placed[0] == 2 and w1.upright(0) and not g.down[1]
+    # the Athlete track (FALCON only): stood up at once
+    g = M.G1Match(modes=("falcon", "falcon"))
+    assert g.lift
+    w0 = g.worlds[0]
+    j = w0.rig.fqadr
+    w0.data.qpos[j + 2] = 0.2
+    g.step()
+    assert g.falls[0] == 1 and w0.placed[0] == 2
 
 
 def test_scripted_joint_program_stands_and_moves():

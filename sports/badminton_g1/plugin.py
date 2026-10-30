@@ -344,9 +344,8 @@ class BadmintonG1(MatchBase):
                 "points": _clean(g.points), "shots": _clean(g.shots), "falls": {self.names[s]: g.falls[s] for s in (0, 1)},
                 "feet_moved_m": _clean(g.feet_moved), "rejected_acts": dict(self.rejected),
                 "control": {self.names[s]: g.modes[s] for s in (0, 1)},
-                **({"getting_up": {self.names[s]: {"got_up": g.getups[s], "down_s": round(g.down_steps[s] * DT, 2),
-                                                   "points_not_placed": g.not_placed[s]}
-                                   for s in (0, 1) if g.modes[s] == "joint"}} if "joint" in g.modes else {}),
+                **({"getting_up": {self.names[s]: {"got_up": g.getups[s], "down_s": round(g.down_steps[s] * DT, 2)}
+                                   for s in (0, 1) if g.modes[s] != "frozen"}} if not g.lift else {}),
                 "self_collision": sc, "court": self.court.describe(),
                 **({"opponent_decisions": _clean(self.opp.log)} if self.opp is not None else {}),
                 **({"toss_refused": _clean(g.toss_refused)} if g.toss_refused else {})}
