@@ -1,4 +1,4 @@
-"""The practice player (decided 10-21; renamed from "NPC" and made one framework mechanism for every sport, 10-30): a
+"""The practice player (decided 10-21; one framework mechanism for every sport since 10-30): a
 program of the platform's own, not the official opponent, that a seat may practise against. It runs in its OWN
 container (compose service practice_player[_<seat>], on a network shared only with that seat's practice service: the
 seat can reach neither its container nor its files) and plays the robots of a practice world that are not the seat's
