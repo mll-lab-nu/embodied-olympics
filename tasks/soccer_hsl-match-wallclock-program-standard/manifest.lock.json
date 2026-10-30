@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:11843a270eb6a80c42bb42fbf29a5fe24790bb478732d02e2e0e93a31488f5e8",
+   "digest": "sha256:882b135f5e36fc7c180e50bf94867f556dbe812cd6bfe075f97f06787b5b4014",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:7ac971bdb37414a18ce930c901c326ac81701c6b6fd50092aa8a782d665e7fa8",
-   "ref": "soccer_hsl-judge@soccer-rc-9+core-0.2"
+   "digest": "sha256:679f05ad1243b3e21ed9009d037aaa7b1a5f0e8ac90cbc70a372b25f5eb96e2f",
+   "ref": "soccer_hsl-judge@soccer-rc-9a+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:c1687832e9c200d1f15a39e1d25e6ae9c46220bda8a9306cd90faa471b57a1e2",
+   "digest": "sha256:ffbd50c406f2289d1e6312932146732ec66b809f3ff432125f35273e0c293644",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:85e606327ff8f5dca5ed1a86a9e6adc194f35c01a2c32dc600eac109ce85fc20",
+   "digest": "sha256:6002dccc56d0d85a5a6019250b139e6228c27850068de486c109d7219259412a",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:9eb4938d5b50869f26a1db632269694849639189cbb5eddc5c13dc9b9c314e4b",
+   "digest": "sha256:e72cad969689d133a2f103502e84fe588a7fbbbd4e8e0633ec9e0a702c7c85b9",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-9a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:51e45497057125cf2c6755a07f0887ce2f695bd1914dff54b4184520b2809c43",
+   "digest": "sha256:59491e01883c799da1574c80a54f1919862b91346884e5e4b27f93652efd49cf",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-9a+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:463a089ac4600728dae1a53dc4bfd2b4c07819475bdfa59e868cb4de71cdac24",
+  "digest": "sha256:de3b98b9351a564b37d77f618c8e1d2f4849fb8c067a86290377b2d18ea7e697",
   "path": "instruction.md"
  },
  "private": {
@@ -120,12 +120,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-9+core-0.2"
+  "sport_revision": "soccer-rc-9a+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-athlete",
  "taskspec": {
-  "digest": "sha256:98553d740a4b7c6d64c599a9ad681ea31ec4eca7b24554a2a47e7f3e612fed3a",
+  "digest": "sha256:4131ebe48ae2e2f03c0abd2d0d5ee8352cab659da413fb2f5f7101ab114cff32",
   "path": "taskspec.json"
  }
 }

@@ -2,7 +2,7 @@
 
 ## Goal
 You control one robot, a Booster T1 (23 DoF), from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
-The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
+The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
@@ -28,8 +28,7 @@ Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spe
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 
 ## Rules
-- Winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed.
-- No draws: a level match goes straight to the penalty shoot-out (no extra time)
+- No draws except where the fixture allows one: in a Championship round-robin match (/spec result.draws) a level match after two halves is a draw (the round robin's standings count it); every other level match goes straight to the penalty shoot-out (no extra time)
 - Measurable pushing: an opponent falls within 0.5 s of contact while the offender moved towards it faster (> 0.15 m/s more); or an opponent pushed more than 0.6 m back during one contact (gaps up to 0.5 s) by a robot moving towards it faster; or contact over 5 s (the faster mover); a kicking robot within 1.3 m of the ball is exempt.
 - Full rules and every deviation from the RoboCup Humanoid Soccer League (HSL) Rule Book 2026, Laws 1-17 (its Laws of the Game follow the IFAB Laws of the Game): `game rules`.
 
