@@ -228,6 +228,11 @@ class Referee:
         r = self.robots.get(rid)
         return r is not None and F.in_goal_substitution_area(r[0], r[1], -self.sign(rid[0]))
 
+    def team_absent(self, team) -> bool:
+        """The team has no robots in the world at all (none in the robot table, on or off the field): a practice world
+        of opponent none builds one team only (sim/world.py World(teams=...)). Never true in a match."""
+        return bool(self.robots) and not any(rid[0] == team for rid in self.robots)
+
     def count_on_field(self, team):
         """§3.1: the team's robots on the field; robots in the goal substitution area (Division A) do not count."""
         return sum(
@@ -879,8 +884,9 @@ class Referee:
 
     def _placing_team(self):
         """§5.2 (GC engine ballPlacementTeam): the team of the next command (a force start: one drawn by chance);
-        after one failure the other team; never a team with 5 failures this half; None: the referee places."""
-        ok = lambda t: self.placement_failures[t] < PLACEMENT_FAILURES_MAX  # noqa: E731
+        after one failure the other team; never a team with 5 failures this half, nor a team that has no robots in
+        the world (a practice world of opponent none: the other team is not built); None: the referee places."""
+        ok = lambda t: self.placement_failures[t] < PLACEMENT_FAILURES_MAX and not self.team_absent(t)  # noqa: E731
         if len(self.placement_failed) > 1:
             return None
         if len(self.placement_failed) == 1:
