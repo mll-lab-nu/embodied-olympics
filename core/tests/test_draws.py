@@ -169,7 +169,7 @@ def test_local_play_and_testkit_draws():
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, draws="score")
     still = type("Still", (), {"act": lambda self, view: {"entity": "e0", "v": 0.0}})
     r = local.play(sport, cfg, {"A": still(), "B": still()}, render=False, plugin=plugin)
-    assert r["winner"] is None and r["decided_by"] == "draw" and r["draw"] is True, r
+    assert r["winner"] is None and r["decided_by"] == "draw" and r.get("draw") is True, r
 
 
 def test_review_window_by_reason():
