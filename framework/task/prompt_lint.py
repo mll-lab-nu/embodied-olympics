@@ -11,7 +11,7 @@ Checks (each problem names what is wrong):
                 formats, the practice service only with one); program subcommands start / restart / stop / status
   paths         every absolute path named is one the seat has (the workspace, the practice copy, the toolkit, the
                 robot model, a declared skill location)
-  words         no "natural..."; no practice "NPC"; no model, vendor or harness name; the gait score only in a
+  words         no "natural..."; no model, vendor or harness name, no practice-opponent internal name (banned_words); the gait score only in a
                 composed instruction of a league competition whose Task takes it (Engineer track, legged robots),
                 and there with "never changes the result of any match"
   opponent      the category matches the slots: built into the world / AI agent(s) / no opponent
@@ -23,6 +23,7 @@ Checks (each problem names what is wrong):
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from . import bodyfacts, instruction as ins, season
 
@@ -30,8 +31,35 @@ LEGACY_HEAD = "\n## The skill contract (legacy task)"
 GAME_CMDS = {"spec", "rules", "status", "start", "wait", "observe", "act", "ready", "resign", "say", "team", "program",
              "practice"}
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
-BANNED = re.compile(r"\b(natural\w*|npc|claude|codex|gpt[-\w]*|opus|sonnet|haiku|gemini|openai|anthropic|openhands|"
-                    r"aider|cursor|harbor|terminus|astra|luna|sol)\b", re.I)
+REPO = Path(__file__).resolve().parents[2]
+
+
+def banned_words() -> set:
+    """Names a seat instruction never contains: the registry's harnesses and the words of its model ids
+    (players/players.toml) and players/prompt_banned_words.txt; plus "natural..." (never in a prompt, Chi 10-30)."""
+    words = set()
+    try:
+        reg = (REPO / "players" / "players.toml").read_text()
+    except OSError:
+        reg = ""
+    for h in re.findall(r'harness\s*=\s*"([^"]+)"', reg):
+        if h != "builtin":
+            words |= {h, *re.split(r"[-_]", h)}
+    for mdl in re.findall(r'model\s*=\s*"([^"]+)"', reg):
+        words |= {w for w in re.split(r"[/_.\-]", mdl) if w and not w.isdigit() and len(w) > 2}
+    try:
+        extra = (REPO / "players" / "prompt_banned_words.txt").read_text().splitlines()
+    except OSError:
+        extra = []
+    words |= {x.strip() for x in extra if x.strip() and not x.startswith("#")}
+    return {w.lower() for w in words if w.lower() not in ("code", "the")}
+
+
+def banned_pattern() -> re.Pattern:
+    ws = sorted(banned_words(), key=len, reverse=True)
+    return re.compile(r"\b(natural\w*|" + "|".join(map(re.escape, ws)) + r")\b", re.I)
+
+
 STATIC_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "8100", "0"}     # chapter numbers, 2>&1, the practice port
 NUM = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.]*[A-Za-z_])")
 
@@ -155,7 +183,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     if "setsid nohup YOUR_COMMAND > /app/output/program.log" not in text:
         bad.append("the detached start by hand is missing")
     # words
-    for m in BANNED.finditer(text):
+    for m in banned_pattern().finditer(text):
         bad.append(f"banned word {m.group(0)!r}")
     gait_ok = bool(competition) and (competition.get("aggregate") or {}).get("rule") == "league_table@1" \
         and season.gait_tiebreak(ts)

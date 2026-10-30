@@ -127,9 +127,8 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
             text = (out / "instruction.md").read_text()
             heads = [x for x in text.splitlines() if x.startswith("## ")]
-            self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                     "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                     "## Reference"])
+            from framework.task import instruction as task_instruction
+            self.assertEqual(heads, list(task_instruction.CHAPTERS))      # the unified instruction of 10-30
             for f in g.TASK_FILES:
                 self.assertTrue((out / f).is_file(), f)
             ts = json.loads((out / "taskspec.json").read_text())

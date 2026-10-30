@@ -1,6 +1,6 @@
 """The rules of a Task for the seat (instruction_design_1020.md §7 item 4): RULES.md, the complete rules and every
 deviation from the rulebook, generated from sport.toml and placed in the seat (`game rules` prints it; it is the
-lock's `rules` artifact and so counts in the release digest), and the 5-10 rule bullets of the instruction's Rules
+lock's `rules` artifact and so counts in the release digest; Part A of `game rules`), and rule bullets (no longer in the instruction since 10-30; kept for the sport checks) of the Rules
 section, extracted automatically from the same text (rule_bullets; the sports whose extraction is poor are listed by
 quality() for the sport migration to rewrite by hand).
 
