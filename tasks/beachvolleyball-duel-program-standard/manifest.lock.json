@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c9be4d8167a069661bee13805f5f383df8095880f22a209939a73d47e306a45c",
+   "digest": "sha256:91802afc667ab9ecb873967e2a7f0afafe5fedff2d2831dbb1ceb12c73bb3cbe",
    "in": "official_runtime",
    "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:9c11420db4a0fa6f0b96f066df8ab14fa4313e3f0e9a2724ef133b87217c1ae0",
+   "digest": "sha256:78151b36b2ee9d9c2fb6e6c7ad6bd160fc18b7372b7d0e3fdc4a096c41b61376",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -19,22 +19,22 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
    "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:1622f33a097a90e112d0b1aa80a64ce111122e902402b9cf92652eca7fc8828a",
+   "digest": "sha256:3e0f1c04abbfbf0f797131ed2ec1867c13d6cc8197990b30f78e7099c9211464",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:3b3a8de24f88d985ad9a5b6d1934cc45b9aa067e3baed1a5bacaceaee8de7a78",
+   "digest": "sha256:e3bee0cc1e1855a57f482e923c5c42df55a7dc693b733d60ea4fac5d696810bc",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:20b854e6b164c03364cd26858f3921f6132479cdc74bbf313aec4a3c99a8c592",
+   "digest": "sha256:13884e61c8cf358d75a95e7dcca5be6de9ddbf2003bd020816622527e1f835dd",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:f0c7910584efca641dd69949cc84e2a6ba44f3e1313608e03a2df5f2554d1e63",
+   "digest": "sha256:26680e2146b5e0eb2317ede6f983412197622e26b2505880460091bfcda77213",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:485f42242a42b1ec404d962fd9549889befbd53e28bb056ef9e6b58e6b75fcc6",
+  "digest": "sha256:4f24a409cfb241f4694ac0044c26186df3c9a3ceceaf15f3bddef35927cd3f4f",
   "path": "instruction.md"
  },
  "private": {

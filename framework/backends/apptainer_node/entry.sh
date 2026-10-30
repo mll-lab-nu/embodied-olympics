@@ -1,5 +1,5 @@
 #!/bin/bash
-# A platform container of an apptainer match (the world, a practice service, a practice NPC): no network but its own
+# A platform container of an apptainer match (the world, a practice service, a practice player): no network but its own
 # loopback. Its relays first (/eo/ctl/relays/<name>.txt: the unix sockets it offers to its callers and the ones it
 # dials), the world's management helper (world_mgmt.py) in the world only, then the service's own command.
 #     entry.sh NAME [--mgmt] -- COMMAND...

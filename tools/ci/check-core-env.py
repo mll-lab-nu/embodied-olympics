@@ -15,8 +15,8 @@ from pathlib import Path
 
 ALLOWED = {
     "core/taskspec.py": "the loader itself",
-    "core/npc_server.py": "the practice NPC container's standalone server (environment/practice_npc, no core/ next to "
-                          "it): NPC_PLAYER, NPC_PORT",
+    "core/practice_player_server.py": "the practice player container's standalone server (environment/practice_player, no core/ next to "
+                          "it): PRACTICE_PLAYER_CLASS, PRACTICE_PLAYER_PORT",
     "core/game.py": "the seat's `game` command (core 0.5.3): one call is one short process, so it reads the seat's "
                     "settings (SIM_URL, SEAT, PRACTICE_URL, RO_AGENT_SHELLS, RO_PROGRAM_*, RO_RULES) with "
                     "taskspec.seat_settings' rule and the defaults tools/generate.py takes from taskspec.ENV "

@@ -330,6 +330,7 @@ definitions:
     properties:
       after: {enum: [unit, action, none], description: "实时项目每个计分单元之后、回合制每手之后、不复盘。"}
       window_s: {type: number, minimum: 0, description: "复盘窗口（墙钟秒，从冻结时刻算）。"}
+      windows_s: {type: object, additionalProperties: {type: number, minimum: 0}, description: "core 0.5.2：按单元结束原因（Phase.reason，如 half_time）的复盘窗口，覆盖 window_s；没列的原因用 window_s。"}
       on_timeout: {const: auto_resume, description: "窗口到点自动恢复比赛，不判负。"}
       early_resume: {const: all_due_ready, description: "该复盘的座位都 ready 就提前恢复。"}
       submitter: {const: any_seat_process, description: "参赛系统的任何进程都可以提交；平台记录调用路径和文本。"}
@@ -394,6 +395,14 @@ definitions:
       result: {enum: [winner, ranking, score], description: "winner：有唯一的第一名；ranking：完整名次；score：对一条线计分（单人）。"}
       hook: {type: string, description: "运动计分和有效性规则在锁定文件里的条目名（judge）。"}
       points: {type: [array, "null"], items: {type: number}, description: "名次积分表（ranking 用），没有写 null。"}
+      draws:
+        type: [object, "null"]
+        additionalProperties: false
+        required: [after, allowed_by]
+        description: "core 0.5.2：可以打平的位置（运动 sport.toml [tiebreaks] draw_after）；场次允许平局时（fixture draws），这一步之后仍平就以平局结束、后面的决胜（点球）不进行。null：每场分胜负。"
+        properties:
+          after: {type: string, description: "最后一个仍然进行的决胜项，例如 goals。"}
+          allowed_by: {const: fixture, description: "由场次（赛事排程）决定这一场是否允许平局。"}
       continuous:
         type: [object, "null"]
         additionalProperties: false

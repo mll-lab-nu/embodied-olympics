@@ -132,6 +132,7 @@ from framework.task import release as task_release  # noqa: E402
 from framework.task import rules as task_rules  # noqa: E402
 from framework.task import secretset  # noqa: E402
 from framework.task import spec as task_spec  # noqa: E402
+from framework.skilleval import toolkit as task_toolkit  # noqa: E402  (the seat toolkit's declared weights)
 
 PINS = REPO / "tools" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
@@ -521,6 +522,8 @@ def sim_env(d, t) -> dict:
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_SEAT_CODES": "${RO_SEAT_CODES:-}",          # the fixture's anonymous codes (the Runner; core/taskspec.py)
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
+           # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
+           **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
@@ -834,42 +837,46 @@ def sidecar_opponents(d, t) -> list[str]:
     sidecar_mode()                                 # the one mount: public
     if not practice_runnable(d):
         return []
-    npc = npc_name(d)                              # + the sport's declared non-official black-box NPC (10-21)
-    return [x for x in opponents if x in PUBLIC_OPPONENTS or (npc is not None and x == npc)]
+    pp = practice_player_name(d)                              # + the sport's declared non-official black-box practice player (10-21)
+    return [x for x in opponents if x in PUBLIC_OPPONENTS or (pp is not None and x == pp)]
 
 
-def npc_name(d) -> str | None:
-    """The sport's black-box practice NPC (sport.toml [devworld.npc] name), None without one."""
-    n = task_practice.npc_decl(d)
+def practice_player_name(d) -> str | None:
+    """The sport's black-box practice player (sport.toml [devworld.practice_player] name), None without one."""
+    n = task_practice.practice_player_decl(d)
     return None if n is None else n["name"]
 
 
-def offers_npc(d, t) -> bool:
-    return npc_name(d) is not None and npc_name(d) in sidecar_opponents(d, t)
+def offers_practice_player(d, t) -> bool:
+    return practice_player_name(d) is not None and practice_player_name(d) in sidecar_opponents(d, t)
 
 
-def npc_tree(d, out: Path) -> None:
-    """environment/practice_npc: what the NPC container mounts (core/npc_server.py + the sport's NPC directory), never
+def practice_player_tree(d, out: Path) -> None:
+    """environment/practice_player: what the practice player container mounts (core/practice_player_server.py + the sport's practice player directory), never
     in the seat image, the sim or the practice tree."""
-    n = task_practice.npc_decl(d)
+    n = task_practice.practice_player_decl(d)
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(sportlib.SPORTS / d["sport"]["name"] / n["dir"], out, ignore=sportlib.IGNORE)
-    shutil.copy2(REPO / "core" / "npc_server.py", out / "npc_server.py")
+    shutil.copy2(REPO / "core" / "practice_player_server.py", out / "practice_player_server.py")
+    for rel in n.get("files") or []:              # [devworld.practice_player] files: public files it imports
+        src = sportlib.SPORTS / d["sport"]["name"] / rel
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree(src, out / rel, ignore=sportlib.IGNORE) if src.is_dir() else shutil.copy2(src, out / rel))
 
 
-def npc_service(d, t, s, single) -> list[str]:
-    """The compose lines of seat s's practice NPC container: the official image, its tree read-only, its own internal
+def practice_player_service(d, t, s, single) -> list[str]:
+    """The compose lines of seat s's practice player container: the official image, its tree read-only, its own internal
     network shared only with that seat's practice service (the seat cannot reach it), small limits."""
-    n = task_practice.npc_decl(d)
+    n = task_practice.practice_player_decl(d)
     r = {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
-    name, net = ("practice_npc", "npc") if single else (f"practice_npc_{s.lower()}", f"npc_{s.lower()}")
-    return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_npc:/srv:ro",
-            "    working_dir: /srv", '    command: ["python3", "/srv/npc_server.py", "serve"]',
+    name, net = ("practice_player", "practice_player_net") if single else (f"practice_player_{s.lower()}", f"practice_player_net_{s.lower()}")
+    return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
+            "    working_dir: /srv", '    command: ["python3", "/srv/practice_player_server.py", "serve"]',
             f"    cpus: {r['cpus']}", f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
             f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',
-            "    networks:", f"      {net}:", "        aliases: [npc]", "    environment:",
-            f"      NPC_PLAYER: {json.dumps(n['player'])}", '      NPC_PORT: "8200"', '      OMP_NUM_THREADS: "1"',
+            "    networks:", f"      {net}:", "        aliases: [practice-player]", "    environment:",
+            f"      PRACTICE_PLAYER_CLASS: {json.dumps(n['player'])}", '      PRACTICE_PLAYER_PORT: "8200"', '      OMP_NUM_THREADS: "1"',
             '      OPENBLAS_NUM_THREADS: "1"']
 
 
@@ -879,10 +886,39 @@ def has_sidecar(d, t) -> bool:
 
 def sidecar_tree_rel(d, t) -> str | None:
     """What the practice sidecar mounts (environment-relative): the practice tree, built from the public list only;
-    None without a sidecar."""
+    None without a sidecar. An Engineer seat's sandbox keeps only its toolkit's learned weights (seat_weights), so the
+    sidecar's practice world - which drives the practice player's robots and the other side with the platform's
+    skills - gets a full tree of its own, practice_world/ (never in the seat image)."""
     if not has_sidecar(d, t):
         return None
+    if pkg_open(d, t) and seat_weights(d, t) is not None:
+        return "practice_world"
     return practice_tree_rel(d, t)
+
+
+def seat_toolkit_source(d, t) -> str | None:
+    """The sport file of the toolkit manifest the task's seat image holds (the [seat] / [seat.<level>] file copied to
+    a path ending in toolkit.toml, else [modes.low] toolkit), relative to the sport directory; None: no toolkit."""
+    for dst, rel in sorted(seat_extras(d, t)["files"].items()):
+        if dst.endswith("toolkit.toml"):
+            return rel
+    lo = (d.get("modes") or {}).get("low")
+    if t.get("action_level", "high") == "low" and isinstance(lo, dict) and lo.get("toolkit"):
+        return lo["toolkit"]
+    return None
+
+
+def seat_weights(d, t) -> set | None:
+    """Weights isolation (Chi 10-30): the contents (sha256) of the learned weights an Engineer seat may hold - the
+    ones its toolkit declares ([[tools]] sha256, the files of a declared directory); an Engineer task without a
+    toolkit holds none. None: no filter (an Athlete task)."""
+    if track(d, t) != "engineer":
+        return None
+    rel = seat_toolkit_source(d, t)
+    if rel is None:
+        return set()
+    sd = sportlib.SPORTS / d["sport"]["name"]
+    return task_toolkit.declared_sha256(sd / rel, sd)
 
 
 def practice_tree_rel(d, t) -> str | None:
@@ -915,6 +951,15 @@ def robot_model_path(d, t) -> str | None:
         if dst.endswith("robot_only.xml"):
             return dst
     return None
+
+
+def robot_model_src(d, t) -> str | None:
+    """The source file of the seat's robot model (robot_model_path), for the instruction's joint count."""
+    dst = robot_model_path(d, t)
+    if dst is None:
+        return None
+    src = sportlib.SPORTS / d["sport"]["name"] / seat_extras(d, t)["files"][dst]
+    return str(src.resolve()) if src.is_file() else None
 
 
 def public_closure(d) -> tuple[list[str], list[str]]:
@@ -971,11 +1016,15 @@ def task_context(d, t, tid) -> dict:
         "facts_stale": task_facts.stale(d["sport"]["name"]),
         "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
-        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
+        # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
+        # withholds ([modes.low] forbidden: "the Athlete track's skills")
+        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"]
+        or [a for a in (lo.get("forbidden") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
-        "robot_model": robot_model_path(d, t), "body_text": body_text(d),
+        "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
+        "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
@@ -999,8 +1048,7 @@ def task_records(out: Path, d, t, tid, seat_ctx: Path, v1: dict | None = None) -
     v1 = v1 or task_v1(d, t, tid)
     ctx, ts, gaps = v1["ctx"], v1["ts"], v1["gaps"]
     (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
-    bullets = task_rules.rule_bullets(d, t, ts)
-    text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
+    text = task_instruction.render(ts, d, t, ctx)
     if legacy(d, t):                               # the legacy skill contract: its deliverable is part of the task
         text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
     task_lock.write_json(out / "taskspec.json", ts)
@@ -1111,7 +1159,13 @@ def pkg_open(d, t) -> bool:
     return practice_world(d, t) and practice_package(d, t) == "open"
 
 
-def sandbox_tree(d, sim: Path, out: Path) -> dict:
+def seat_skill_code(d) -> set:
+    """The contents of the sport's skill code ([package] skill_code; tools/gen_package.py skill_hashes)."""
+    import gen_package                             # tools/gen_package.py
+    return gen_package.skill_hashes(sportlib.SPORTS / d["sport"]["name"], d)
+
+
+def sandbox_tree(d, sim: Path, out: Path, keep_weights: set | None = None, skill_sha: set | None = None) -> dict:
     """environment/seat/practice_sandbox (or environment/practice_sandbox): tools/gen_package.py build_sandbox of the
     task's simulator directory after its import-boundary check (a violation stops the generation: practice.package =
     "open" needs none; transitional_cut files only warn). -> MANIFEST.json."""
@@ -1121,7 +1175,7 @@ def sandbox_tree(d, sim: Path, out: Path) -> dict:
     if bad:
         raise ValueError(f"{d['sport']['name']}: practice.package = open needs a clean import boundary: "
                          + "; ".join(bad[:8]))
-    return gen_package.build_sandbox(sim, d, out)
+    return gen_package.build_sandbox(sim, d, out, keep_weights=keep_weights, skill_sha=skill_sha)
 
 
 def sandbox_opponents(d, t, dw) -> list[str]:
@@ -1179,8 +1233,9 @@ def practice_readme(d, t, tree: Path) -> None:
     sb = sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else []
     svc = sidecar_opponents(d, t)
     names = {"none": "`none` (no opponent)", "self": "`self` (every seat of the match is yours)"}
-    if npc_name(d):
-        names[npc_name(d)] = f"`{npc_name(d)}` (the practice partner: a program of its own, not the official opponent)"
+    if practice_player_name(d):
+        names[practice_player_name(d)] = (f"`{practice_player_name(d)}` (the practice player: a program of the platform's, "
+                                          "not the official opponent)")
     lines = ["# Practice", "",
              "A complete copy of this task's world: the same simulator code, scene, robot, physics, referee and action "
              "interface as the match (`MANIFEST.json` lists every file and its sha256). It is yours: build worlds, "
@@ -1212,8 +1267,8 @@ def practice_readme(d, t, tree: Path) -> None:
     lines += ["## Not here", "",
               "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
               "private data are not in this tree" + (" nor in the practice service" + (
-                  "; the practice partner is a separate program in its own container (a black box: you see its "
-                  "play, never its code)" if offers_npc(d, t) else "") if sidecar_mode() == "public" else
+                  "; the practice player is a separate program in its own container (a black box: you see its "
+                  "play, never its code)" if offers_practice_player(d, t) else "") if sidecar_mode() == "public" else
                                                      "; the practice service plays the official opponents as black "
                                                      "boxes (you see their behaviour, never their code)") + ".", ""]
     (tree / "README.md").write_text("\n".join(lines))
@@ -1249,30 +1304,30 @@ def practice_services(d, t, seats, single) -> list[str]:
     lines = []
     for s in seats:
         name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
-        npc_net = ("npc" if single else f"npc_{s.lower()}") if offers_npc(d, t) else None
+        pp_net = ("practice_player_net" if single else f"practice_player_net_{s.lower()}") if offers_practice_player(d, t) else None
         lines += [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", f"      - ./{tree}:/srv:ro",
                   *([f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
                   "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
-                  f"      {net}:", "        aliases: [practice]", *([f"      {npc_net}: {{}}"] if npc_net else []),
+                  f"      {net}:", "        aliases: [practice]", *([f"      {pp_net}: {{}}"] if pp_net else []),
                   "    environment:"]
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
         lines += [f"      {k}: null" for k in FLOAT_ENV]      # the Runner's float mode (the same as the world's)
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
                   f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}",
                   f"      PRACTICE_OPPONENTS: {json.dumps(','.join(sidecar_opponents(d, t)))}"]
-        if npc_net:                                # the black-box practice NPC's container (core/npc.py)
-            lines.append('      PRACTICE_NPC_URL: "http://npc:8200"')
+        if pp_net:                                # the black-box practice player's container (core/practice_player.py)
+            lines.append('      PRACTICE_PLAYER_URL: "http://practice-player:8200"')
         if pkg_open(d, t):
             lines.append('      PRACTICE_TRUTH: "1"')
         if devworld_gated(d, t):
             lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
             if d["sport"]["protocol"] == "turn":
                 lines.append('      DEVWORLD_PROTOCOL: "turn"')
-        if npc_net:
-            lines += npc_service(d, t, s, single)
+        if pp_net:
+            lines += practice_player_service(d, t, s, single)
     return lines
 
 
@@ -1451,14 +1506,14 @@ def compose(d, t) -> str:
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
     ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
     ipc += [f"  {GATE_VOLUME}: {{}}"] if gated else []
-    npc_nets = (["npc"] if single else [f"npc_{s.lower()}" for s in seats]) if offers_npc(d, t) else []
-    npc_lines = [line for n in npc_nets for line in (f"  {n}:", "    internal: true", *isolated)]
+    pp_nets = (["practice_player_net"] if single else [f"practice_player_net_{s.lower()}" for s in seats]) if offers_practice_player(d, t) else []
+    pp_lines = [line for n in pp_nets for line in (f"  {n}:", "    internal: true", *isolated)]
     if single:
-        lines += ["  play:", "    internal: true", *isolated, *npc_lines, "  egress: {}", "volumes:",
+        lines += ["  play:", "    internal: true", *isolated, *pp_lines, "  egress: {}", "volumes:",
                   "  agent_output: {}", *ipc]
     else:
         lines += [line for s in seats for line in (f"  net_{s.lower()}:", "    internal: true", *isolated)]
-        lines += npc_lines
+        lines += pp_lines
         lines += [f"  egress_{s.lower()}: {{}}" for s in seats]
         if il is not None or gated:
             lines += ["volumes:", *([f"  output_{s.lower()}: {{}}" for s in seats] if il is not None else []), *ipc]
@@ -1639,10 +1694,14 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         f"USER {SEAT_USER}\n" + (sandbox_smoke(d, t) if pkg_open(d, t) else "") + "WORKDIR /app\n")
     tree = practice_tree_rel(d, t)
     if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
-        sandbox_tree(d, env / "sim", env / tree)
+        keep = seat_weights(d, t) if pkg_open(d, t) else None
+        sandbox_tree(d, env / "sim", env / tree, keep_weights=keep, skill_sha=seat_skill_code(d) if keep is not None else None)
         practice_readme(d, t, env / tree)
-    if offers_npc(d, t):                           # the practice NPC's container mount (never the seat's)
-        npc_tree(d, env / "practice_npc")
+    world_tree = sidecar_tree_rel(d, t)
+    if world_tree is not None and world_tree != tree:   # weights isolation: the sidecar's full tree, never the seat's
+        sandbox_tree(d, env / "sim", env / world_tree)
+    if offers_practice_player(d, t):                           # the practice player's container mount (never the seat's)
+        practice_player_tree(d, env / "practice_player")
     if pkg_open(d, t):
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:

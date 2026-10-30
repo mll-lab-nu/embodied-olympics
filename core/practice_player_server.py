@@ -1,7 +1,7 @@
-"""The practice NPC's container server (core/npc.py explains the protocol): standalone (no core/ next to it in the
-container: /srv holds this file and the sport's NPC directory), standard library only.
+"""The practice player's container server (core/practice_player.py explains the protocol): standalone (no core/ next to it in the
+container: /srv holds this file and the sport's practice player directory), standard library only.
 
-    python3 npc_server.py serve      # NPC_PLAYER = module:Class (sport.toml [devworld.npc] player), NPC_PORT (8200)
+    python3 practice_player_server.py serve      # PRACTICE_PLAYER_CLASS = module:Class (sport.toml [devworld.practice_player] player), PRACTICE_PLAYER_PORT (8200)
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ MAX_WORLDS = 16
 
 
 class Local:
-    """The NPC's players, one per (world, seat)."""
+    """The practice player's players, one per (world, seat)."""
 
     def __init__(self, cls):
         self.cls, self.players = cls, {}
@@ -44,12 +44,12 @@ def load(ref: str):
 
 
 def serve(port: int = PORT, player: str | None = None) -> None:
-    ref = player or os.environ.get("NPC_PLAYER")
+    ref = player or os.environ.get("PRACTICE_PLAYER_CLASS")
     if not ref:
-        raise SystemExit("NPC_PLAYER (module:Class) is not set")
+        raise SystemExit("PRACTICE_PLAYER_CLASS (module:Class) is not set")
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, here)
-    npc = Local(load(ref))
+    pp = Local(load(ref))
     lock = threading.Lock()
 
     class H(BaseHTTPRequestHandler):
@@ -65,7 +65,7 @@ def serve(port: int = PORT, player: str | None = None) -> None:
             self.wfile.write(b)
 
         def do_GET(self):
-            self._reply(200, {"npc": ref, "worlds": len({k[0] for k in npc.players})})
+            self._reply(200, {"practice_player": ref, "worlds": len({k[0] for k in pp.players})})
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
@@ -75,26 +75,26 @@ def serve(port: int = PORT, player: str | None = None) -> None:
                 body = json.loads(self.rfile.read(n) or b"{}")
                 with lock:
                     if self.path == "/begin":
-                        if len({k[0] for k in npc.players}) >= MAX_WORLDS:
-                            npc.end(next(iter(npc.players))[0])       # the oldest world goes
-                        out = npc.begin(body["world"], body["seat"], int(body.get("seed") or 0), body["spec"])
+                        if len({k[0] for k in pp.players}) >= MAX_WORLDS:
+                            pp.end(next(iter(pp.players))[0])       # the oldest world goes
+                        out = pp.begin(body["world"], body["seat"], int(body.get("seed") or 0), body["spec"])
                     elif self.path == "/act":
-                        out = npc.act(body["world"], body["seat"], body["view"])
+                        out = pp.act(body["world"], body["seat"], body["view"])
                     elif self.path == "/end":
-                        out = npc.end(body["world"])
+                        out = pp.end(body["world"])
                     else:
                         return self._reply(404, {"error": "POST /begin, /act or /end"})
                 self._reply(200, out)
-            except Exception as exc:  # noqa: BLE001  (a fault of the NPC: the practice service acts nothing)
+            except Exception as exc:  # noqa: BLE001  (a fault of the practice player: the practice service acts nothing)
                 self._reply(500, {"error": f"{type(exc).__name__}: {exc}", "trace": traceback.format_exc()[-600:]})
 
     srv = ThreadingHTTPServer(("0.0.0.0", port), H)
-    print(f"practice NPC {ref} on :{port}", flush=True)
+    print(f"practice player {ref} on :{port}", flush=True)
     srv.serve_forever()
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["serve"]:
-        serve(int(os.environ.get("NPC_PORT", PORT)))
+        serve(int(os.environ.get("PRACTICE_PLAYER_PORT", PORT)))
     else:
         print(__doc__)
