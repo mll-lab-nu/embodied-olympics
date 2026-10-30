@@ -69,6 +69,16 @@ class Points(unittest.TestCase):
         rows = by(t)
         self.assertEqual((rows["alpha"]["points"], rows["beta"]["points"]), (1, 1))
         self.assertEqual((rows["alpha"]["drawn"], rows["beta"]["drawn"]), (1, 1))
+        self.assertTrue(any("went to a shoot-out" in n for n in t["notes"]), t["notes"])
+
+    def test_a_draw_ranks_both_first(self):
+        """core 0.5.2: the round-robin fixture allows the draw, the world ends at full time, the Verdict ranks both
+        sides first; no shoot-out note."""
+        res = match("alpha", "beta", 2, 2)
+        res["ranks"] = {"alpha": 1, "beta": 1}
+        t = league.table(["alpha", "beta"], [res])
+        self.assertEqual([r["points"] for r in t["rows"]], [1, 1])
+        self.assertFalse(any("shoot-out" in n for n in t["notes"]))
 
     def test_win_three_loss_zero_and_unfinished_side_loses(self):
         res = [match("alpha", "beta", 2, 0),
@@ -209,9 +219,11 @@ class DriverAndTasks(unittest.TestCase):
         self.duel = self.cat.task(H.dryrun._ref(self.tasks, "duel-demo-engineer"))
 
     def test_driver_reads_the_league_stats_file(self):
-        comp = H.comp(self.comps["demo-duel-rr"], aggregate__rule=league.RULE, aggregate__secondary=None)
+        comp = H.comp(self.comps["demo-duel-rr"], aggregate__rule=league.RULE, aggregate__secondary=None,
+                      schedule__params__draws="allowed")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agg, "gait_tiebreak", return_value=True), \
-                mock.patch.object(season, "league_task", return_value=True):     # the demo duel stands in for HSL
+                mock.patch.object(season, "league_task", return_value=True), \
+                mock.patch.object(league, "task_draws", return_value="goals"):  # the demo duel stands in for HSL
             d = H.driver(tmp, comp, self.cat)
             d.plan()
             done = []
@@ -249,6 +261,22 @@ class DriverAndTasks(unittest.TestCase):
             d = H.driver(tmp, comp, self.cat)
             with self.assertRaisesRegex(CompetitionError, "not a two-side football Task"):
                 d.plan()
+
+    def test_the_round_robin_must_allow_draws(self):
+        """Chi 10-28 / 10-30: a level round-robin match ends as a draw, so league_table@1 needs fixtures that allow
+        one (schedule.params.draws = allowed) and Tasks that can end in one (TaskSpec scoring.draws)."""
+        from framework.competition.model import CompetitionError
+        for draws, point, want in ((None, "goals", "must allow a draw"), ("allowed", None, "cannot end in a draw")):
+            comp = H.comp(self.comps["demo-duel-rr"], aggregate__rule=league.RULE, aggregate__secondary=None,
+                          schedule__params__draws=draws)
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(season, "league_task", return_value=True), \
+                    mock.patch.object(league, "task_draws", return_value=point):
+                d = H.driver(tmp, comp, self.cat)
+                with self.assertRaisesRegex(CompetitionError, want):
+                    d.plan()
+        self.assertEqual(league.task_draws({"scoring": {"draws": {"after": "goals", "allowed_by": "fixture"}}}),
+                         "goals")
+        self.assertIsNone(league.task_draws({"scoring": {"result": "winner"}}))
 
     def test_collect_reads_final_and_gait(self):
         class Row:

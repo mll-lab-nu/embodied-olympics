@@ -1,9 +1,12 @@
 """The round-robin standings of the league sports (football: framework/task/season.py league_task), rule `league_table@1` (decisions 10-28
 "赛事细则（补）" and 10-30 "自然度（改 10-29）"; the rules text a seat reads: framework/task/season.py).
 
-    win 3, draw 1, loss 0: a match level after regular time is a draw in the standings, even when the match itself
-    goes on to a shoot-out (the shoot-out decides the match's winner, never the standings' points); a side that did
-    not finish the match (resigned, no-show, retired) loses it, its goals as recorded.
+    win 3, draw 1, loss 0: a round-robin match level after regular time is a draw. Its fixture allows the draw
+    (schedule.params.draws = allowed; eo comp check requires it for this rule, and Tasks that can end in a draw,
+    TaskSpec scoring.draws: core 0.5.2), so the world ends it at full time and the Verdict ranks both sides first; a
+    shoot-out is never read. A level match that still went to a shoot-out (a fixture that did not allow the draw, e.g.
+    an older record) counts as a draw on its goals and the table notes it; a side that did not finish the match
+    (resigned, no-show, retired) loses it, its goals as recorded.
     Ties on points:  1. goal difference   2. goals scored   3. head-to-head (among the teams still level: points,
                      then goal difference, then goals scored in the matches between them)   4. fewest fouls
                      5. fewest card points (yellow 1, red 3; a sport without cards: 0)   6. the gait score, higher
@@ -31,6 +34,22 @@ LEAGUE_STATS_FILE = "league_stats.json"
 WIN, DRAW, LOSS = 3, 1, 0
 CARD_POINTS = {"yellow": 1, "red": 3}
 UNFINISHED = ("resigned", "no_show", "noshow", "retired", "forfeit", "forfeited", "void")
+
+
+def task_draws(taskspec: dict | None) -> str | None:
+    """The Task's draw point (TaskSpec scoring.draws.after, core 0.5.2): a round-robin fixture may end in a draw."""
+    return (((taskspec or {}).get("scoring") or {}).get("draws") or {}).get("after")
+
+
+def shootout_in_round_robin(res: dict) -> bool:
+    """A two-entrant result whose goals are level but whose ranks are not: a shoot-out decided it (the fixture did
+    not allow a draw)."""
+    names = [n for n in dict.fromkeys((res.get("sides") or {}).values()) if (res.get("valid") or {}).get(n)]
+    if len(names) != 2:
+        return False
+    sc, rk = res.get("scores") or {}, res.get("ranks") or {}
+    a, b = names
+    return sc.get(a) is not None and sc.get(a) == sc.get(b) and rk.get(a) is not None and rk.get(a) != rk.get(b)
 
 
 def _lots(salt: str, name: str) -> str:
@@ -76,10 +95,12 @@ def table(names: list, results: list, *, stats: dict | None = None, gait: bool =
     games = defaultdict(list)                     # name -> [(opponent, goals for, goals against, points)]
     gait_counts = defaultdict(list)
     missing = {"fouls": 0, "gait": 0}
+    shootouts = 0
     for res in results:
         o = outcome(res)
         if o is None:
             continue
+        shootouts += shootout_in_round_robin(res)
         a, b, ga, gb, pa, pb = o
         for me, op, gf, gaa, p in ((a, b, ga, gb, pa), (b, a, gb, ga, pb)):
             if me not in acc:
@@ -146,6 +167,9 @@ def table(names: list, results: list, *, stats: dict | None = None, gait: bool =
         for k2 in [k2 for k2 in r if k2.startswith("_")]:
             r.pop(k2)
     notes = []
+    if shootouts:
+        notes.append(f"{shootouts} level match(es) went to a shoot-out (their fixtures did not allow a draw): counted "
+                     "as draws on their goals, the shoot-out not read")
     if missing["fouls"]:
         notes.append(f"fouls / cards missing for {missing['fouls']} side-match(es): counted 0")
     if gait and missing["gait"]:

@@ -244,9 +244,16 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         rep.error(f"aggregate.rule {ag.get('rule')!r} (known: {', '.join(agg.RULES)})")
     if ag.get("rule") == "league_table@1":            # the football round robin (league.py, framework/task/season.py)
         from framework.task import season  # noqa: PLC0415
+        from framework.competition import league as league_mod  # noqa: PLC0415
         for key, t in (tasks or {}).items():
             if t is not None and t.taskspec and not season.league_task(t.taskspec):
                 rep.error(f"aggregate.rule league_table@1: Task {key} is not a two-side football Task")
+            elif t is not None and t.taskspec and not league_mod.task_draws(t.taskspec):
+                rep.error(f"aggregate.rule league_table@1: Task {key} cannot end in a draw (its TaskSpec declares no "
+                          "scoring.draws; core 0.5.2): a level round-robin match would go to a shoot-out")
+        if (comp.params or {}).get("draws") != "allowed":     # the round robin's level matches end as draws (10-28)
+            rep.error("aggregate.rule league_table@1: the round robin's fixtures must allow a draw "
+                      "(schedule.params.draws = allowed): a level match ends at full time, no shoot-out (Chi 10-28)")
     if ag.get("missing", "no_result") != "no_result":
         rep.error("aggregate.missing: no_result")
     if ag.get("secondary") not in (None, "bradley_terry", "mean_point_share", "mean_metric"):
