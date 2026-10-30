@@ -2,7 +2,8 @@
 # Hidden official seeds (core 0.2.14, core/seeds.py, tools/seeds.py; docs/framework_zh.md §6.4): no private seed set in
 # the repository (any JSON file of the private schema fails, wherever it is), and every sport that registers a set
 # (sport.toml [official.hidden_seeds]) has public commitments (sports/<sport>/seed_commitments.json) that hash to the
-# registered sha256 and count. A private set is recognised by its schema family, every version ("ro-hidden-seeds-private/1",
+# registered sha256 and count; every calibration set's registration (sports/<sport>/calibration_commitments.json)
+# hashes to its sha256 and count. A private set is recognised by its schema family, every version ("ro-hidden-seeds-private/1",
 # "/2", later ones): the family comes from core/seeds.py PRIVATE, so a format bump there cannot slip past this check.
 #   check-hidden-seeds.sh [DIR]     DIR: the git work tree to scan (default: this repository; tools/ci/test_hidden_seeds.py)
 set -uo pipefail
@@ -36,8 +37,15 @@ for t in sorted(root.glob("sports/*/sport.toml")):
                            text=True)
         if r.returncode != 0:
             bad.append(f"sports/{t.parent.name}: {r.stderr.strip()[-300:]}")
+c = 0
+for f in sorted(root.glob("sports/*/calibration_commitments.json")):   # a calibration set's registration (tools/seeds.py)
+    c += 1
+    r = subprocess.run([sys.executable, str(root / "tools/seeds.py"), "show", f.parent.name, "--pool", "calibration"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        bad.append(f"sports/{f.parent.name}/calibration_commitments.json: {r.stderr.strip()[-300:]}")
 for b in bad:
     print(f"FAIL [hidden seeds] {b}")
-print(f"hidden seeds: {n} sport(s) with a registered set, {len(bad)} problem(s)")
+print(f"hidden seeds: {n} sport(s) with a registered set, {c} with a calibration set, {len(bad)} problem(s)")
 sys.exit(1 if bad else 0)
 PY

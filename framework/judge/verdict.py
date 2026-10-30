@@ -244,6 +244,8 @@ def _facts_legacy(ev, d: dict) -> Facts:
         f.world_rank = {x: (ranking.index(x) + 1 if x in ranking else None) for x in f.sides}
     elif f.result_kind == "winner" and winner in f.sides:
         f.world_rank = {x: (1 if x == winner else 2) for x in f.sides}
+    elif f.result_kind == "winner" and d.get("decided_by") == "draw" and winner is None:
+        f.world_rank = {x: 1 for x in f.sides}            # core 0.5.2: a draw the fixture allows (tied for first)
     else:
         f.world_rank = {x: None for x in f.sides}
     f.world_status = {x: "finished" for x in f.sides}

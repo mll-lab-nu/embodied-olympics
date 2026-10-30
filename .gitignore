@@ -14,8 +14,9 @@ build/
 # presentation-scene model files (renderers/presentation/assets.py fetch)
 /.cache/
 
-# hidden official seed sets (tools/seeds.py): private, never committed
+# hidden official and calibration seed sets (tools/seeds.py): private, never committed
 *.hidden_seeds.json
+*.calibration_seeds.json
 
 # framework Run archive (eo run; EO_RUNS_DIR)
 /runs/

@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "5f44a5100559c55b95382fcd7af6bbbd8df26e76d84e1c452cf1595f6e389a59",
+  "state_sha": "53de5c559c40cfca604793c3984229a107379a2a10501768178c707e5c543f4c",
   "scores": {
    "A": 1,
    "opponent": 0
   },
   "winner": "A",
-  "k": 3241
+  "k": 3240
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'racing_full', 'format': 'passing', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }

@@ -2,10 +2,10 @@
 
   - a platform side's commands (Match.platform_commands): applied at the boundary right after the layer's ticks and
     before the acts, recorded as command rows of the side, replayed without planning; waited for where there is no
-    wall clock (core/local.py: the match is a function of its inputs), never in real time (a late one takes effect at a
-    later boundary and counts as a plan miss in final.json integrity);
+    wall clock (core/local.py: the match is a function of its inputs), never in real time (a slow plan takes effect
+    when it is handed over: core 0.5.0, its planner's time is its program latency, never a plan miss);
   - the planning budget L from the sport (sport.toml [timing] layer_delay_steps, by action layer) when the TaskSpec
-    declares none; K = D + L + 1; the layer's lead_steps = D + L (a snapshot plans for its effect step).
+    declares none; K = L + 1; the layer's lead_steps = L (a snapshot plans for its effect step; core 0.5.0: no D).
 Run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_platform_rt.py
 """
@@ -70,22 +70,27 @@ class _Layer:
 def test_queue_order_wait_and_lead():
     m, lay = _Rec(), _Layer()
     order, plat = [], []
-    q = ActionQueue(lay, 2, 0, apply=lambda s, low, item, when: order.append((s, low["type"], when)) or {},
+    q = ActionQueue(lay, delay=0, apply=lambda s, low, item, when: order.append((s, low["type"], when)) or {},
                     seats=lambda: ["A", "B"], plan=3, platform_wait=False,
                     on_platform=lambda side, low, info: plat.append(side))
-    assert lay.lead_steps == 5 == q.lead()                       # D + L, set on a layer that plans ahead
+    assert lay.lead_steps == 3 == q.lead()                       # L, set on a layer that plans ahead
     q.submit([{"seat": "A", "cmd": {"type": "act"}, "prepared": None, "unit": 0, "arrived": time.monotonic(),
-               "received": 0}])
+               "received": 2}])
     q.apply_due(m)
     assert m.calls == [(5, False)] and plat == ["P"]
     assert order == [("A", "tick", "tick"), ("B", "tick", "tick"), ("P", "plan", "platform"), ("A", "act", "now")], order
     q.apply_due(m, tick=False, delayed=False)                    # the acts only: no ticks, no platform commands
     assert m.calls == [(5, False)]
     lay2 = type("L", (), {})()                                  # a layer without lead_steps: nothing is set on it
-    ActionQueue(lay2, 1, 0, apply=lambda *a: {}, seats=lambda: [], plan=2)
+    ActionQueue(lay2, apply=lambda *a: {}, seats=lambda: [], plan=2)
     assert not hasattr(lay2, "lead_steps")
     m2 = _Rec()
-    ActionQueue(_Layer(), 0, 0, apply=lambda *a: {}, seats=lambda: []).apply_due(m2)
+    ActionQueue(_Layer(), apply=lambda *a: {}, seats=lambda: []).apply_due(m2)
+    try:                                                        # core 0.5.0: the old positional react is refused
+        ActionQueue(_Layer(), 2, 0, apply=lambda *a: {}, seats=lambda: [])
+        raise AssertionError("ActionQueue took a positional reaction delay")
+    except TypeError:
+        pass
     assert m2.calls == [(5, True)]                              # default: waited for (no wall clock)
 
 
@@ -131,8 +136,9 @@ def test_realtime_never_waits_for_a_late_platform_plan():
     fin = tc.run_all(svc, svc.routes(True), ["A", "B"])
     os.environ["FIXTURE_PLAN_SLEEP"] = "0"
     i = fin["integrity"]
-    assert i["platform_commands"] > 0 and i["platform_late"] > 0, i
-    assert i["platform"]["P"]["late_steps_max"] >= 1 and i["plan_miss_fraction"] > 0, i
+    assert i["platform_commands"] > 0 and "platform_late" not in i, i          # core 0.5.0: never a plan miss
+    assert i["platform"]["P"] == {"commands": i["platform_commands"]} and i["plan_miss_fraction"] == 0, i
+    assert fin["reaction"]["platform"]["P"]["commands"] == i["platform_commands"], fin["reaction"]
     assert i["world_lag_max_s"] < 0.3, i                       # a world that waited would lag >= 0.45 s
     rows = read_rows(svc.data / "episode.jsonl")
     late = [x for x in rows if x["ev"] == "cmd" and x["seat"] == "P" and x["cmd"].get("late_steps")]
@@ -180,11 +186,11 @@ def test_layer_delay_from_the_sport():
     d = Path(tempfile.mkdtemp(prefix="plat-ts-"))
     (d / "taskspec.json").write_text(json.dumps({
         "schema": "eo-taskspec/1", "id": "t", "track": "athlete", "protocol": "eai-standard-realtime/1.0",
-        "action": {"reaction_delay_steps": 0, "layer_delay_steps": 2}}))
+        "action": {"layer_delay_steps": 2}}))
     taskspec.reset()
     ts2 = taskspec.load({**env, "RO_TASKSPEC": str(d / "taskspec.json")})
-    assert ts2.layer_delay(4) == 2 and ts2.in_flight_per_robot(0, ts2.layer_delay(4)) == 3
-    assert ts.layer_delay(4) == 4 and ts.layer_delay() == 0 and ts.in_flight_per_robot(1, 4) == 6
+    assert ts2.layer_delay(4) == 2 and ts2.in_flight_per_robot(ts2.layer_delay(4)) == 3
+    assert ts.layer_delay(4) == 4 and ts.layer_delay() == 0 and ts.in_flight_per_robot(4) == 5
     taskspec.reset()
 
 

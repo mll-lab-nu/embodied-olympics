@@ -37,7 +37,7 @@ of a layer's parse is PluginFault (500, a fault of class plugin in final.json `f
 
 Planning off the world thread (core 0.4.1, all optional): the world thread only applies the boundary and steps the
 world, so expensive planning never runs in ActionLayer.lower or Match.step. A layer that plans for the effect step has
-the attribute `lead_steps` (the Host sets it to D + L): its snapshot at the receipt step r plans, in the seat's plan
+the attribute `lead_steps` (the Host sets it to L): its snapshot at the receipt step r plans, in the seat's plan
 worker, for r + lead_steps, and lower() then only installs the result (sport.toml [timing] layer_delay_steps declares L
 from the planning's p99, core/spec.layer_delay). A platform side that plans (a scripted opponent inside the world) does
 it in its own process from a snapshot and hands the result to the Host at its effect step: Match.platform_commands(k,
@@ -81,10 +81,16 @@ class MatchConfig:
     robots: dict | None = None
     platform: dict | None = None
     track: str | None = None          # athlete | engineer (the TaskSpec's declaration; None: a gen-1 task)
-    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({reaction_delay_steps,
-    # layer_delay_steps, camera_latency_steps, state_latency_steps, protocol}; set by the Host before it builds the
-    # match, so a replay builds the same platform side; None: the sport's declarations, parity.seat_timing)
+    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({layer_delay_steps,
+    # camera_latency_steps, state_latency_steps, protocol}; core 0.5.0: no reaction_delay_steps; set by the Host
+    # before it builds the match, so a replay builds the same platform side; None: the sport's declarations,
+    # parity.seat_timing)
     timing: dict | None = None
+    # core 0.5.2 (core/outcome.py, draws): the last tiebreak that applies when the Run's fixture allows a draw (the
+    # sport's sport.toml [tiebreaks] draw_after, e.g. "goals"); the world does not play the later ones (no shoot-out)
+    # and a match level after it is a draw. None (the default): every match is decided. Set by the Host from the
+    # fixture (outcome.with_draws), recorded in the episode header, so a replay builds the same world
+    draws: str | None = None
 
     def side_of(self, seat: str) -> str:
         return (self.sides or {}).get(seat, seat)
@@ -102,7 +108,7 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
-        for k in ("robots", "platform", "track", "timing"):   # core 0.4.0 / 0.4.7 fields: only when set
+        for k in ("robots", "platform", "track", "timing", "draws"):   # core 0.4.0 / 0.4.7 / 0.5.2: only when set
             if d.get(k) is None:
                 d.pop(k)
         if d.get("robots") is not None:
@@ -311,7 +317,7 @@ class ActionLayer(Protocol):
     level: str                                                # "high" | "low"
     worker: str | None                                        # Sport worker kind that runs prepare(), or None
     delay_steps: int                                          # realtime: the effect is delay_steps after lowering
-    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to D + L, the steps from an act's receipt to its
+    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to L, the steps from an act's receipt to its
     # effect: a snapshot taken at the receipt step match.k plans for match.k + lead_steps (module text)
 
     def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...

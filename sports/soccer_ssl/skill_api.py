@@ -13,9 +13,8 @@ them against bodies/ssl_robot/body.toml and sim/field.py), the timing, the feedb
 may correct, the failure handling. Standard library only: the simulator, the plugin, the checks, the generator and the
 built-in players all read it.
 
-Who is commanded (one command = one robot; the `entity` field is the robot's number as a string, "0" .. "10" in
-Division A, "0" .. "4" in Division B; robot 0 is the keeper). A team seat (formats `match`, `duel`) commands its
-eleven (five) robots, a robot seat (format `team_b`) its one.
+Who is commanded (one command = one robot; the `entity` field is the robot's number as a string, "0" .. "10";
+robot 0 is the keeper). A team seat (formats `match`, `duel`) commands its eleven robots.
 
 Frames (sim/frames.py): every command and every coordinate of the observation is in YOUR TEAM'S FRAME: metres,
 seconds, radians; origin at the field centre; you attack +x (the goal at x = +6 / +4.5) in both halves; y to the left when
@@ -90,7 +89,7 @@ from skilleval.contract import SkillContract, Tolerance
 
 # ------------------------------------------------------------------------------------- ranges (single source)
 # bodies/ssl_robot/body.toml [limits.*] (tests/test_plugin.py checks they are equal)
-BASE_SPEED, BASE_ACCEL, YAW_RATE = 3.0, 3.0, 20.0
+BASE_SPEED, BASE_ACCEL, YAW_RATE = 3.0, 4.7, 20.0
 FLAT_MAX, CHIP_MAX, CHIP_ANGLE_DEG = 8.5, 5.5, 45.0
 RPM_MAX = 17000.0
 # sim/field.py: the walls' inner faces at |x| = 6.6, |y| = 4.8 (Division A; B: 4.8, 3.3); a robot's centre stays
@@ -247,7 +246,7 @@ def _build():
                 "speed_m_s": BASE_SPEED,
                 "accel_m_s2": BASE_ACCEL,
                 "braking_m_s2": BASE_ACCEL,
-                "jerk_m_s3": 150.0,
+                "jerk_m_s3": 235.0,
                 "yaw_rate_rad_s": YAW_RATE,
                 "yaw_accel_rad_s2": 50.0,
                 "source": "bodies/ssl_robot/body.toml [limits.base] (TIGERs 2026 ETDP 3.2; Sumatra [config])",

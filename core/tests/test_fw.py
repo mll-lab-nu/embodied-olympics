@@ -440,7 +440,7 @@ def test_scheduler_order_tick_delayed_then_arrival_order():
         log.append((when, seat, low.get("tick") or low.get("n")))
         return {}
     m = _Match()
-    sch = acts.Scheduler(_Layer(delay=2), react=0, delay=2, apply=apply, seats=lambda: ["A", "B"])
+    sch = acts.Scheduler(_Layer(delay=2), delay=2, apply=apply, seats=lambda: ["A", "B"])
     t = time.monotonic()
     sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t}])
     done = sch.apply_due(m)                                   # k = 0: ticks, then act 1 lowered (effect at k = 2)
@@ -452,19 +452,23 @@ def test_scheduler_order_tick_delayed_then_arrival_order():
     sch.apply_due(m)                                          # k = 2: ticks, the delayed act 1, then 2, 3 lowered
     assert log == [("tick", "A", "A"), ("tick", "B", "B"), ("delayed", "A", 1)], log
     assert [x[3]["cmd"]["n"] for x in sch.scheduled] == [2, 3]
-    # a declared reaction delay: held acts keep their order, before later arrivals
+    # a planning budget L (core 0.5.0: e = r + L, no reaction delay): held acts keep their order, before later
+    # arrivals; `seen` changes nothing
     log.clear()
     m2 = _Match()
-    sch = acts.Scheduler(_Layer(tick=False), react=3, delay=0, apply=apply, seats=lambda: ["A"])
-    sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t, "seen": 0},
-                {"seat": "B", "entity": "e0", "cmd": {"n": 2}, "prepared": None, "unit": 0, "arrived": t, "seen": 1}])
+    sch = acts.Scheduler(_Layer(tick=False), delay=0, plan=3, apply=apply, seats=lambda: ["A"])
+    sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t, "seen": 0,
+                 "received": 0},
+                {"seat": "B", "entity": "e0", "cmd": {"n": 2}, "prepared": None, "unit": 0, "arrived": t, "seen": 0,
+                 "received": 1}])
     m2.k = 1
     sch.apply_due(m2)                                         # held: earliest 3 and 4
-    sch.submit([{"seat": "A", "entity": "e1", "cmd": {"n": 3}, "prepared": None, "unit": 0, "arrived": t, "seen": 0}])
+    sch.submit([{"seat": "A", "entity": "e1", "cmd": {"n": 3}, "prepared": None, "unit": 0, "arrived": t, "seen": 1,
+                 "received": 0}])
     assert [x["cmd"]["n"] for x in sch.pending] == [1, 2, 3] and log == []
     m2.k = 3
     sch.apply_due(m2)
-    assert log == [("now", "A", 1), ("now", "A", 3)], log    # 1 and 3 due (seen 0 + 3), 2 still held
+    assert log == [("now", "A", 1), ("now", "A", 3)], log    # 1 and 3 due (received 0 + 3), 2 still held
     m2.k = 4
     sch.apply_due(m2)
     assert log[-1] == ("now", "B", 2)

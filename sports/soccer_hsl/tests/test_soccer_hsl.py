@@ -984,6 +984,42 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
 
 
+def test_scripted_levels_walk_on_the_nat_gait():
+    """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
+    rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
+    nat gait walks at its command; Loco (its ball skills' base) takes the joints for a kick and for NAT_GETUP_V1_S
+    after a get-up."""
+    import nat_gait as NG
+    has = os.path.isfile(NG.nat_path(S.BODY_NAME))
+    w = world(2)
+    for r in S.ROBOTS:
+        assert bool(getattr(w.skl[r]["loco"], "is_nat", False)) == (has and r[0] == "B"), r
+    ref = S.World(scripted={"B": "reference"}, seed=1)
+    assert not any(getattr(ref.skl[r]["loco"], "is_nat", False) for r in S.ROBOTS)
+    if not has:
+        return
+    if "kick" in w.skl["B2"]:
+        assert w.skl["B2"]["kick"].loco is w.skl["B2"]["loco"].v1   # the kick is a residual over Loco
+    w = world(nat_gait={"A": "own"})                            # team A on the nat gait, commanded here
+    sw = w.skl["A2"]["loco"]
+    w.state, w.ko, w.ready = "play", None, None
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.place("A2", 0.0, 0.0, 0.0)
+    w.place_ball(-4.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 60)
+    w.command("A2", dict(type="walk", v=[float(x) for x in S.walk_api([0.5, 0.0, 0.0])]))
+    x0 = float(w.rob["A2"].xy(w.d)[0])
+    run_steps(w, 200)
+    assert w.fallen["A2"] is None and not sw.use_v1
+    assert float(w.rob["A2"].xy(w.d)[0]) - x0 > 1.5            # 4 s at 0.5 m/s (rate limited from rest)
+    w.sk["A2"]["mode"] = "getup"                                # back on its feet after a get-up: Loco first
+    w._skill_targets("A2")
+    assert sw.use_v1 and sw.hold_k == int(round(S.NAT_GETUP_V1_S / S.CONTROL_DT)) - 1
+
+
 def test_exploit_soft_net_and_delayed_reset():
     """The goal nets are soft (a hard shot keeps little speed off the net and stays in the goal) and the ball is put
     on the centre mark only at set (after the reviews and the ready state): the delayed reset."""
@@ -1327,14 +1363,14 @@ def test_exploit_world_builds_without_the_official_coach():
 
 
 def test_exploit_practice_offers_no_official_opponent():
-    """E27: the practice worlds offer none (team B standing, no coach), npc (the black-box practice NPC on team B at
+    """E27: the practice worlds offer none (team B standing, no coach), pp (the black-box practice player on team B at
     the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
     refused; /set places robots and the ball; ground truth only through practice_truth."""
     from core import practice as practice_mod
     from core import taskspec
-    npc_dir = os.path.join(HERE, "npc")
-    if npc_dir not in sys.path:
-        sys.path.insert(0, npc_dir)
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
     plugin_path = os.path.join(HERE, "plugin.py")
     mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
                        action_level="low")
@@ -1353,21 +1389,21 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
-    c_npc = P.SPORT.practice_config(mcfg, "A", "npc", 5, None)
-    mn = P.SPORT.build(c_npc)
+    c_pp = P.SPORT.practice_config(mcfg, "A", "practice_player", 5, None)
+    mn = P.SPORT.build(c_pp)
     assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
     assert set(mn.w.joint) == set(S.TEAM_ROBOTS["A"])
-    os.environ["PRACTICE_NPC_LOCAL"] = "team:Practice"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
     taskspec.reset()
     try:
-        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "npc", 0)
-        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0)
+        assert w.mine == ("A",) and w.pp_seats == ("B",)
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
-        assert r["npc"]["acts"] >= 1 and r["npc"]["faults"] == 0 and r["npc"]["refused"] == 0, r["npc"]
-        assert w.npc_view("B")["state"]["seat"] == "B"
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0 and r["practice_player"]["refused"] == 0, r["practice_player"]
+        assert w.pp_view("B")["state"]["seat"] == "B"
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 

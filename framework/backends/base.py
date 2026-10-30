@@ -67,6 +67,9 @@ class Plan:
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
+    brief: dict | None = None                      # a competition's fixture: what each seat gets (model_seats.seat_brief:
+    #                                                the composed instruction per seat, `game rules` = Part A + Part B);
+    #                                                None: ad hoc, the frozen files as they are
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
@@ -662,9 +665,19 @@ class GatewayTail:
                     self.records[s].append(rec)
 
     def access(self) -> dict:
+        """{seat: model_access}, with `credential_failures` (framework/run/monitor.py) for a seat whose first calls
+        failed for its credentials (the monitor's early stop)."""
         from framework.judge import gateway  # noqa: PLC0415
+        from framework.run.monitor import credential_failures  # noqa: PLC0415
         self.poll()
-        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+        out = {}
+        for s, r in self.records.items():
+            if r:
+                out[s] = gateway.model_access(r)
+                cf = credential_failures(r)
+                if cf:
+                    out[s]["credential_failures"] = cf
+        return out
 
 
 def model_seats(plan) -> list:
