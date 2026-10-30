@@ -58,6 +58,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Control timing and latency
 - Control step: 10 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
@@ -67,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, your robot's model, an inverse-kinematics library, practice client, a one-robot simulator with the match's execution chain, sim navigate, sim waiting, sim robot, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy config, unitree policy license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else (`/opt/ro/toolkit.toml` lists every tool).
+- Provided toolkit: the joint interface, your robot's model, an inverse-kinematics library, practice client, a one-robot simulator with the match's execution chain, sim navigate, sim waiting, sim robot, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies realism, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy config, unitree policy license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else (`/opt/ro/toolkit.toml` lists every tool).
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### Compute and workspace

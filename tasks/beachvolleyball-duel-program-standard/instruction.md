@@ -58,6 +58,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Control timing and latency
 - Control step: 10 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
