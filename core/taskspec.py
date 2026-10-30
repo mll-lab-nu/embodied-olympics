@@ -218,6 +218,13 @@ ENV: dict = {
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
+    # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
+    # world records them in its episode header, the replay entry points restart under the recorded ones
+    "NPY_DISABLE_CPU_FEATURES": Var("deploy", None, "numpy's SIMD features switched off (float mode portable)"),
+    "OPENBLAS_CORETYPE": Var("deploy", None, "the OpenBLAS kernel pinned (float mode portable)"),
+    "MKL_CBWR": Var("deploy", None, "MKL's conditional bitwise reproducibility (float mode portable)"),
+    "RO_FLOAT_REEXEC": Var("deploy", "", "set by a replay entry point that restarted itself under the episode's "
+                                         "float mode (it never restarts twice)"),
     # the seat's client (ro_client, game)
     "SIM_URL": Var("seat", "http://sim:8000", "the match service"),
     "SEAT": Var("seat", "A", "this seat"),
@@ -246,9 +253,9 @@ ENV: dict = {
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),
     "PRACTICE_OPPONENTS": Var("practice", "", "the practice service's opponents when set (gen-2: what its files build)"),
-    "PRACTICE_NPC_URL": Var("practice", "", "the practice NPC's container (core/npc.py; empty: no NPC)"),
-    "PRACTICE_NPC_LOCAL": Var("practice", "", "module:Class of an in-process practice NPC (tests and checks only)"),
-    "PRACTICE_NPC_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice NPC"),
+    "PRACTICE_PLAYER_URL": Var("practice", "", "the practice player's container (core/practice_player.py; empty: no practice player)"),
+    "PRACTICE_PLAYER_LOCAL": Var("practice", "", "module:Class of an in-process practice player (tests and checks only)"),
+    "PRACTICE_PLAYER_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice player"),
 }
 # names with a seat or a worker kind in them: <SEAT> = a seat id, <KIND> = a worker kind (upper case)
 ENV_PATTERNS: dict = {

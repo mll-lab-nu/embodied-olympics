@@ -62,7 +62,7 @@ from sim.frames import TEAMS, other, to_team  # noqa: E402
 N = K.ROBOTS_PER_TEAM  # robots per team of the division in use (use_division)
 TEAM_OF = {"A": "blue", "B": "yellow"}  # side -> world team (blue = team A, attacks +x in the first half)
 OPP = "opponent"  # the scripted team's side in the match format
-NPC = (DECL.get("devworld", {}).get("npc") or {}).get("name", "npc")  # the black-box practice NPC (sport.toml [devworld.npc])
+PRACTICE_PLAYER = "practice_player"  # the practice player's opponent name (sport.toml [devworld.practice_player]; the framework's, every sport)
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
@@ -947,10 +947,10 @@ class SSLSport:
     # ---------------------------------------------------------------------------------- the practice world (core/practice.py)
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         """Public practice opponents (decided 10-21): "none" (the other team's robots stand still where they are;
-        place them with /set), in the duel formats "self" (you drive both teams), and the black-box practice NPC
-        "npc" (sport.toml [devworld.npc], npc/coach.py in its own container): the duel's world (format match ->
+        place them with /set), in the duel formats "self" (you drive both teams), and the black-box practice player
+        "practice_player" (sport.toml [devworld.practice_player], practice_player/coach.py in its own container): the duel's world (format match ->
         duel; a duel task's own format) with you on your seat's team (format match: blue, seat A)
-        and the NPC coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
+        and the practice player coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
         and never offered."""
         import dataclasses
 
@@ -963,34 +963,34 @@ class SSLSport:
             if len(cfg.side_list()) < 2:
                 raise Refused("opponent self: only in the duel formats (you drive both teams); here: none")
             return dataclasses.replace(cfg, level=None)
-        if opponent == NPC:
+        if opponent == PRACTICE_PLAYER:
             fmt = cfg.format
             if len(cfg.side_list()) < 2:                    # a match task: the duel's world of its division
                 fmt = fmt.replace("match", "duel", 1)
                 if fmt not in DECL["formats"] or len(DECL["formats"][fmt].get("seats") or ()) != 2:
-                    raise Refused(f"opponent {NPC}: no duel world for format {cfg.format}", 409)
+                    raise Refused(f"opponent {PRACTICE_PLAYER}: no duel world for format {cfg.format}", 409)
                 me = "A"
             else:
                 if cfg.sides:
-                    raise Refused(f"opponent {NPC}: only in the team-seat formats (one coach per team)", 409)
+                    raise Refused(f"opponent {PRACTICE_PLAYER}: only in the team-seat formats (one coach per team)", 409)
                 me = seat if seat in ("A", "B") else "A"
-            npc = "B" if me == "A" else "A"
+            pp = "B" if me == "A" else "A"
             f = first if first is not None else (cfg.first or "A")
-            f = {"you": me, "opponent": npc}.get(str(f), str(f))
+            f = {"you": me, "opponent": pp}.get(str(f), str(f))
             if f not in ("A", "B"):
                 raise Refused("first must be you, opponent, A or B")
-            params = {**(cfg.params or {}), "practice_opponent": NPC, "practice_seat": me}
+            params = {**(cfg.params or {}), "practice_opponent": PRACTICE_PLAYER, "practice_seat": me}
             return dataclasses.replace(cfg, format=fmt, seats=("A", "B"), sides=None, level=None, first=f,
                                        params=params)
-        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team stands still), {NPC} (the "
-                      "practice NPC, a coach of its own) or, in a duel, self (the scripted levels are official "
+        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team stands still), {PRACTICE_PLAYER} (the "
+                      "practice player, a coach of its own) or, in a duel, self (the scripted levels are official "
                       "opponents: never in practice)")
 
     def practice_seats(self, cfg_p, seat):
         pr = cfg_p.params or {}
         if pr.get("practice_opponent") == "none":
             return (cfg_p.seats[0],)
-        if pr.get("practice_opponent") == NPC:
+        if pr.get("practice_opponent") == PRACTICE_PLAYER:
             return (pr.get("practice_seat") or "A",)
         return tuple(cfg_p.seats)
 

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:43b45189a90de2f8549b91b87bfbe2867c4f555c1774e2691abc3e811f41c085",
+   "digest": "sha256:820a0c136c2d21441cdee8b77a8cc86acd0a169f5194ee854086de5d678d3536",
    "in": "official_runtime",
    "ref": "eo-host@0.5.2"
   },
@@ -19,31 +19,31 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
    "ref": "renderers@0.5.2"
   },
   "robot_assets": {
-   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "digest": "sha256:f65b72939d64c70b2e065e6b0dd23e2dae3ef6fa3e7f266e4ae3d9130344cfda",
    "in": "official_runtime",
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:a4d5c8fc14e31fddc65c94d3564933a057e1d2ee8353934c79453a4a4ce26307",
+   "digest": "sha256:0755c51967c8776b0a7720f8b4fd054c84e41464443644b415b6c811eb5d2724",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:11c40ec3ac2e125e84c5be5edb5139f7781fe1b32758b5e881af3a5b2e599446",
+   "digest": "sha256:bdff79ba8853ba1dc5d344bda799d0111c47940ec7873cda99f6fde7eab63319",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:6fbe1f9af738d03aa9447633c8aae75978518b9d5bbf4cecbb20c5f1d5dd50e5",
+   "digest": "sha256:fed66ab7b5083906e32a9c3d2954661a04971328bd93f0b19aad070b78bd7316",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:157de74c784de93ea750e15b406f521ff6db29b356a27e8cc09d2505e2711eb4",
+   "digest": "sha256:cb1e951c1054e81b8ecfa7fe0b630df38e09309095b2aca246146cc2e40757ff",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c79b4f6e4e4d4aca40ab195b6d5891f75427f8000f0014fdf57f859fd1f3b89a",
+  "digest": "sha256:dcf6d6c5374bc010443de367de7d53b019bfcd8f5c45d4ca3c2364e6475744bd",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:3bce4cf9e4b198935a3e662c74962e0191a9b70217dd548430a678a7356eedfb",
+   "digest": "sha256:7230a2b2d78b521341894589e6233ce28a771081b615a87b6fb49b149a4e6c8a",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {

@@ -19,7 +19,7 @@ import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
-from . import aggregate as agg, canon, fixtures as fixtures_mod, model, persistent, records as records_mod, \
+from . import aggregate as agg, canon, fixtures as fixtures_mod, league, model, persistent, records as records_mod, \
     schedule, validate
 from .ledger import Ledger, LedgerError
 
@@ -389,15 +389,20 @@ class Driver:
         return {"ran": done, "failed": failed, "counts": self.state.counts()}
 
     # ---------------------------------------------------------------- results
+    def league_stats(self) -> dict | None:
+        """The league-stats file next to the ledger (league_table@1; written by `eo comp league-stats`)."""
+        return canon.read_json(self.dir / league.LEAGUE_STATS_FILE)
+
     def aggregate(self, *, write: bool = True) -> dict:
-        report = agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock())
+        report = agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock(), league_stats=self.league_stats())
         if write:
             canon.write_json(self.dir / STANDINGS_FILE, report)
             canon.write_json(self.dir / LEDGER_FILE, self.ledger_record(report))
         return report
 
     def ledger_record(self, report: dict | None = None, *, public: bool = False) -> dict:
-        report = report or agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock())
+        report = report or agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock(),
+                                         league_stats=self.league_stats())
         reveal = not public or (self.state.closed and self.comp.aliasing.get("reveal", "after_competition")
                                 == "after_competition")
         return self.state.to_record(report["standings"], reveal_aliases=reveal)
