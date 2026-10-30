@@ -1126,7 +1126,12 @@ class JointReference(Reference):
         body = rob.get("body_id", "booster_t1_23dof")
         ranges = (spec.get("joint_level") or {}).get("range_rad")
         self.walk = {r: skill_walk.SkillWalk(body, ranges) for r in self.robots}
-        self.run_api = JP_RUN_MPS / float((rob.get("walk") or {}).get("range_max", [3.0])[0])
+        w0 = next(iter(self.walk.values()), None)     # the toolkit skill's own range (an Engineer spec has no walk)
+        if w0 is not None and not rob.get("walk"):
+            global WALK_LO, WALK_HI
+            WALK_LO, WALK_HI = [float(x) for x in w0.lo_cmd], [float(x) for x in w0.hi_cmd]
+        self.run_api = JP_RUN_MPS / float((rob.get("walk") or {}).get(
+            "range_max", [float(w0.hi_cmd[0]) if w0 is not None else 3.0])[0])
         try:
             self.getup = {r: skill_walk.SkillGetup(body, ranges) for r in self.robots}
         except (FileNotFoundError, OSError):

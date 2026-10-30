@@ -766,7 +766,7 @@ def test_exploit_real_limits_hold():
     worst_tau, worst_drive = worst[0], 1.0 + worst[1]       # (the excess over the curve, N m)
     if not isinstance(w.skl["A1"]["loco"], S.StandSkill):
         steps = np.abs(np.diff(np.array(seen), axis=0)).max(axis=0)
-        assert np.all(steps <= S.SKL.CMD_ACC * S.CONTROL_DT + 1e-9), steps
+        assert np.all(steps <= S.skl_mod().CMD_ACC * S.CONTROL_DT + 1e-9), steps
         hi, lo = S.WALK_HI[0], S.WALK_LO[0]
         assert abs(seen[59][0] - min(hi, 2.0 * 60 * S.CONTROL_DT)) < 1e-9 and seen[60][0] < seen[59][0]
     assert worst_tau <= 1.0 + 1e-9 and worst_drive <= 1.0 + 1e-6, (worst_tau, worst_drive)
@@ -1850,7 +1850,7 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
     import shutil
     import tempfile
     import hashlib
-    src = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    src = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     tmp = tempfile.mkdtemp(prefix="dummy_skills_")
     dst = os.path.join(tmp, S.BODY_NAME)
     os.makedirs(dst)
@@ -1869,11 +1869,11 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
                  body=np.array(S.BODY_NAME), body_revision=loco["body_revision"], task=np.array(k),
                  cmd_scale=np.array([1.0, 0.5, 1.0]), res_clip=np.array(0.2), task_max=np.array(task_max),
                  ctrl_pt=np.array(0.3), kick_after=np.array(30), loco_sha=np.array(sha))
-    old = S.SKL.SKILL_DIR
-    S.SKL.SKILL_DIR = tmp
+    old = S.skl_mod().SKILL_DIR
+    S.skl_mod().SKILL_DIR = tmp
 
     def restore():
-        S.SKL.SKILL_DIR = old
+        S.skl_mod().SKILL_DIR = old
         shutil.rmtree(tmp, ignore_errors=True)
     return tmp, restore
 
@@ -1962,7 +1962,7 @@ def dummy_stand_kick():
     real loco weights (never committed: it only drives the code path). Returns restore()."""
     import hashlib
     _, restore = dummy_ball_skills(kinds=())
-    dst = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    dst = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     loco = np.load(os.path.join(dst, "loco.npz"))
     sha = hashlib.sha256(open(os.path.join(dst, "loco.npz"), "rb").read()).hexdigest()
     nj = S.NJ

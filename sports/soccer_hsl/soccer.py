@@ -42,7 +42,6 @@ from collections import deque
 import numpy as np
 
 import mujoco
-import skills as SKL
 import soccer_scene as SC
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
@@ -197,8 +196,33 @@ SHOT_AIM_Y = 0.8                            # the scripted striker's shots: at y
 LOCO_RANGE_DEFAULT = (np.array([-1.0, -1.0, -2.0]), np.array([3.0, 1.0, 2.0]))
 
 
+_SKL = None
+
+
+def skl_mod():
+    """The platform's skill library (skills.py), imported on first use: only robots on the skill layer need it (the
+    Athlete track, a scripted team, the practice player's team). An Engineer seat's practice tree holds no skill code
+    unless its toolkit gives it (Chi 10-30), so the world never imports it for joint-level or absent robots."""
+    global _SKL
+    if _SKL is None:
+        import skills as m
+        _SKL = m
+    return _SKL
+
+
+def skill_npz(body, kind):
+    """rl/skills/<body>/<kind>.npz (skills.skill_path), without importing the skill library"""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "rl", "skills", body, f"{kind}.npz")
+
+
+def _gravity_body(quat_wxyz):
+    """world gravity direction (0, 0, -1) in the trunk frame (the same arithmetic as skills.gravity_body)"""
+    w, x, y, z = (float(v) for v in quat_wxyz)
+    return -np.array([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)])
+
+
 def _loco_range(body=BODY_NAME):
-    p = SKL.skill_path(body, "loco")
+    p = skill_npz(body, "loco")
     if not os.path.isfile(p):
         return LOCO_RANGE_DEFAULT
     z = np.load(p, allow_pickle=False)
@@ -446,7 +470,7 @@ def jdefault(o):
 # ---------------------------------------------------------------------------------------------- the robots
 def tilt_of(quat_wxyz) -> float:
     """the angle (rad) between the trunk's up axis and the vertical"""
-    g = SKL.gravity_body(quat_wxyz)
+    g = _gravity_body(quat_wxyz)
     return float(math.acos(max(-1.0, min(1.0, -g[2]))))
 
 
@@ -535,6 +559,7 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
     (else none: a fallen Athlete robot then lies still and the referee removes it after GETUP_START_S), and the ball
     skills (kick for the kick slot; receive and dribble for their commands) when their weights exist,
     were trained over this loco (skills.BallSkill's sha256 check) and KICK_SKILL is not off."""
+    SKL = skl_mod()
     names = [k for k in SKL.KINDS if os.path.isfile(SKL.skill_path(body, k))]
     out = dict(SKL.load(body, JOINT_NAMES, lo, hi, tuple(names)))
     if "loco" not in out:
@@ -620,7 +645,10 @@ class World:
         self.rest_q = _rest_joints()                   # the entry's rest pose ([rest] joints) and stand height
         self.base_z = float(BODY.decl["rest"]["base_z_m"])
         # the skill layer (the Athlete track): each robot's own skill instances (their last action and gait clock)
-        self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) for r, rb in self.rob.items()}
+        # (only robots on the skill layer load skills: a joint-level robot runs its program's rows, an absent one
+        # nothing; neither imports the skill library)
+        self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) if r not in self.joint and r not in self.absent else {}
+                    for r, rb in self.rob.items()}
         self.sk = {r: dict(mode="loco", k0=0, runs=0) for r in ROBOTS}
         self.tgt = {r: self.rest_q.copy() for r in ROBOTS}  # this control step's joint targets
         self._kin = mujoco.MjData(m)                    # kinematics for the cameras and queries (never the world's data)
@@ -2457,8 +2485,8 @@ class World:
             cmd = dict(type="dribble", v=[round(float(x), 3) for x in p["v"]], s=round((self.k - p["k0"]) * CONTROL_DT, 2))
         else:
             cmd = dict(p) if p["type"] == "walk" else dict(type="stand")
-        loco = self.skl[name]["loco"]
-        cmd["walk_now"] = [round(float(x), 3) for x in walk_api(loco.cmd)]   # the loco skill's command now (after its
+        loco = self.skl[name].get("loco")                  # (a joint-level robot has none: its walk command is 0)
+        cmd["walk_now"] = [round(float(x), 3) for x in walk_api(loco.cmd if loco is not None else np.zeros(3))]   # the loco skill's command now (after its
         f = self.fall[name]                                                    # rate limit), in the walk's units
         getup = None if self.fallen[name] is None or f is None else dict(
             down_s=round((self.k - f["k0"]) * CONTROL_DT, 2), attempts=f["attempts"], failed=f["failed"],

@@ -883,7 +883,7 @@ class Soccer:
                                "range_max": [round(float(x), 3) for x in _WHI],
                                "rate": "the walking skill moves its command toward yours by at most %s (m/s^2, m/s^2, "
                                        "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
-                                       % [float(x) for x in S.SKL.CMD_ACC],
+                                       % [float(x) for x in S.skl_mod().CMD_ACC],
                                "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
                                         "it holds the head at %s rad (yaw, pitch): the camera's view" % (
                                             S.BODY_NAME, list(S.BW["athlete_head"]))},
@@ -987,8 +987,10 @@ class Soccer:
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
-            out["robot"] = dict(out["robot"], walk_limits_note="walk, walk_limits, strike_zone and kick describe the "
-                                "scripted team's skill layer, not your robots")
+            # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
+            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
+            out["robot"] = {k: v for k, v in out["robot"].items()
+                            if k not in ("walk", "walk_limits", "kick", "ball_skills", "strike_zone")}
         return out
 
     def players(self):
