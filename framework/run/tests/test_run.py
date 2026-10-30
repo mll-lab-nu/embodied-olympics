@@ -434,6 +434,73 @@ class RunnerOnFake(Base):
         pre = canon.read_json(self.tmp / "runs" / second["fixture_id"] / "run-1" / "preflight.json")
         self.assertNotIn("snapshot_quota", pre["request"])         # the schema's request; the row says the quota
 
+    def test_carry_out_not_collected_blocks_the_line_until_eo_collect(self):
+        """A valid Run whose carry-out of seat A was not collected (the backend kept its remote run directory):
+        carry.A.out_failed and remote_kept in the record, nothing of A advanceable, `eo run --carry-from` refuses
+        with the retry command; `eo collect` (late_collect) fills the carry-out in and makes it advanceable, the
+        sealed evidence untouched."""
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+
+        class LostCarry(FakeBackend):
+            late: dict = {}
+
+            def collect(self, h, run_dir):
+                out = super().collect(h, run_dir)
+                rec = out["carry_out"].pop("A")
+                f = Path(run_dir) / "carry" / "A.out.json"
+                self.late = {"A": {**rec, "store": str(h.plan.snapshot_store.root), "declared": [],
+                                   "json": f.read_text()}}
+                f.unlink()
+                out["carry_failed"] = {"A": "SiteError: rsync: connection unexpectedly closed"}
+                return out
+
+            def release(self, h):
+                d = super().release(h)
+                d["remote_kept"] = {"dir": "/site/runs/x", "at": ids.utc_now(), "failures": [
+                    {"what": "carry_out.A", "error": "rsync: connection unexpectedly closed"}],
+                    "retry": f"eo collect {h.plan.run_dir}"}
+                return d
+
+            def retry_collect(self, run_dir):
+                (Path(run_dir) / "carry" / "A.out.json").write_text(self.late["A"].pop("json"))
+                return {"collected": ["carry_out.A"], "failed": [], "carry_out": self.late, "removed": True,
+                        "remote_kept": {"dir": "/site/runs/x", "at": ids.utc_now(), "failures": [],
+                                        "retry": "eo collect x", "collected_at": ids.utc_now(), "removed": True}}
+
+        first = fx.make(tv, ents, continuity="persistent",
+                        carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
+                                  for s in tv.seats})
+        be = LostCarry(seat_files={"A": {"app/output/HANDOFF.md": "a"}, "B": {"app/output/HANDOFF.md": "b"}})
+        r1 = self.runner(be).run(first)[-1]
+        d = self.tmp / "runs" / first["fixture_id"] / "run-1"
+        self.assertTrue(r1["outcome"]["valid"])
+        self.assertIn("connection unexpectedly closed", r1["carry"]["A"]["out_failed"])
+        self.assertIsNone(r1["carry"]["A"]["out_candidate"])
+        self.assertEqual(r1["remote_kept"]["retry"], f"eo collect {d}")
+        self.assertEqual(record.validate(r1), [])
+        self.assertEqual(sorted(carry.advanceable(r1)), ["B"])
+        from framework import cli
+        with mock.patch.dict(os.environ, {"EO_RUNS_DIR": str(self.tmp / "runs")}), \
+                self.assertRaises(SystemExit) as cm:
+            cli.main(["run", "--task", tv.key, "--entry", "oracle", "--persistent", "--carry-from", str(d)])
+        self.assertIn("carry-out was not collected", str(cm.exception))
+        self.assertIn(f"eo collect {d}", str(cm.exception))
+        got = runner.late_collect(d, be, log=lambda *a: None)
+        self.assertEqual(got["collected"], ["carry_out.A"])
+        r = canon.read_json(d / "run.json")
+        a = r["carry"]["A"]
+        self.assertNotIn("out_failed", a)
+        self.assertEqual(a["out_candidate"], be.late["A"]["digest"])
+        self.assertIn("collected_late", a)
+        self.assertTrue(a["carried"])
+        self.assertEqual(r["remote_kept"]["failures"], [])
+        self.assertEqual(record.validate(r), [])
+        self.assertEqual(carry.advanceable(r)["A"], a["out_candidate"])
+        store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
+        self.assertTrue(store.advanceable(a["out_candidate"], r["run_id"]))
+        self.assertEqual(evidence.verify(d), [])                 # the sealed evidence is as it was
+
     def test_snapshot_quota_is_the_tasks(self):
         tv = self.view(TT)
         tv.snapshot_quota = 8                                      # a tiny quota: every snapshot is over it
@@ -555,6 +622,138 @@ class IntegrityMonitor(Base):
         v = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "verdict.json")
         self.assertNotEqual(v["termination"], "integrity_abort")
         self.assertEqual(len(runs), 1)
+
+
+def calls(*rows, t0=1000.0):
+    """Gateway-log records (think_calls_<seat>.jsonl) of model calls: (start offset s, status, error) each."""
+    out = []
+    for i, (dt, status, err) in enumerate(rows):
+        r = {"t0": t0 + dt, "t1": t0 + dt + 0.01, "model_call": True, "status": status, "seq": i + 1}
+        if status == 200 and err is None:
+            r["completed"] = True
+        if err:
+            r["error"] = err
+        out.append(r)
+    return out
+
+
+MISSING = "missing_upstream_credentials"
+
+
+class CredentialFailures(Base):
+    """A seat whose gateway cannot authenticate (GPUPROMPT 10-29: the credential variable was not set in the sidecar;
+    every call answered 500 "not set in the sidecar", the match ran 34 min until voided by hand): the Runner stops it
+    after more than monitor.CREDENTIAL_ABORT max_consecutive such failures at the seat's start, voids it with
+    where credentials.<seat>, and does not rerun it. Transient errors never count."""
+
+    def setUp(self):
+        super().setUp()
+        self._poll = monitor.POLL_S
+        monitor.POLL_S = 0.01
+
+    def tearDown(self):
+        monitor.POLL_S = self._poll
+        super().tearDown()
+
+    def runner(self, backend, **opts):
+        return runner.Runner(backend, runs_dir=self.tmp / "runs", refused_wait_s=0, log=lambda *a: None,
+                             options=opts)
+
+    def test_the_streak_counts_only_credential_failures_at_the_start(self):
+        gateway = monitor
+        ladder = calls(*[(dt, 500, MISSING) for dt in (0, 0.6, 1.8, 3.9, 8.9, 18.0)])     # the 10-29 retry ladder
+        cf = gateway.credential_failures(ladder)
+        self.assertEqual((cf["count"], cf["codes"]), (6, ["platform/credentials"]))
+        cf = gateway.credential_failures(calls(*[(dt, 401, None) for dt in (0, 2, 5)]))
+        self.assertEqual((cf["count"], cf["codes"]), (3, ["platform/auth"]))
+        # transient errors never count: 5xx, a broken stream, 429 (also as the gateway's own retries)
+        transient = calls((0, 529, None), (1, 503, None), (2, 502, None), (3, 200, "IncompleteRead"),
+                          (4, 429, None), (5, 429, None), (6, 429, None), (7, 500, None), (8, 200, None))
+        self.assertIsNone(gateway.credential_failures(transient))
+        # one stray 401 between successes, or a run broken by another call, stays under the limit
+        mixed = calls((0, 200, None), (1, 401, None), (2, 200, None), (3, 403, None), (4, 401, None),
+                      (5, 503, None), (6, 401, None))
+        self.assertEqual(gateway.credential_failures(mixed)["count"], 2)
+        # only the first window_s of the seat's calls: a later run is the model-access rule's
+        late = calls((0, 200, None), *[(400 + i, 401, None) for i in range(5)])
+        self.assertIsNone(gateway.credential_failures(late))
+        self.assertIsNone(gateway.credential_failures([]))
+
+    def test_the_monitor_reads_it_from_the_live_gateway_log(self):
+        from framework.backends.base import GatewayTail
+        logs = {"A": "".join(json.dumps(r) + "\n" for r in calls(*[(dt, 500, MISSING) for dt in (0, 0.6, 1.8)])),
+                "B": "".join(json.dumps(r) + "\n" for r in calls((0, 429, None), (1, 429, None), (2, 503, None),
+                                                                   (3, 503, None), (4, 200, None)))}
+        tail = GatewayTail(["A", "B"], lambda s, off: logs[s][off:])
+        acc = tail.access()
+        self.assertEqual(acc["A"]["credential_failures"]["count"], 3)
+        self.assertNotIn("credential_failures", acc["B"])
+        found = monitor.credential_breach({"model_access": acc})
+        self.assertEqual((found["metric"], found["value"], found["where"], found["seat"]),
+                         ("credential_failures", 3, "credentials.A", "A"))
+        two = {"A": dict(acc["A"], credential_failures=dict(acc["A"]["credential_failures"], count=2))}
+        self.assertIsNone(monitor.credential_breach({"model_access": two}))
+        self.assertIsNone(monitor.credential_breach({"model_access": {"B": acc["B"]}}))
+
+    def _access(self, n):
+        return {"A": {"lost_s": 2.0, "gateway_s": 2.0, "provider_s": 0.0, "unknown_s": 0.0,
+                      "credential_failures": {"count": n, "codes": ["platform/credentials"], "first_t0": 1.0,
+                                              "last_t0": 3.0}}}
+
+    def test_a_seat_that_cannot_authenticate_ends_the_match_void_and_not_rerun(self):
+        tv, f = self.fixture()
+        be = FakeBackend(live={1: [{"model_access": self._access(1)}, {"model_access": self._access(3)}]})
+        runs = self.runner(be).run(f)
+        self.assertEqual(len(runs), 1)                                      # no rerun: it would fail the same way
+        self.assertEqual((runs[0]["outcome"]["valid"], runs[0]["outcome"]["rerun"]), (False, "none"))
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        ev = [json.loads(x) for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        br = [e for e in ev if e["ev"] == "integrity_breach"]
+        self.assertEqual([(e["metric"], e["value"], e["where"]) for e in br],
+                         [("credential_failures", 3, "credentials.A")])
+        final = canon.read_json(d / "world" / "final.json")
+        self.assertIn("credentials.A", json.dumps(final))                    # the world's own record says why
+        v = canon.read_json(d / "verdict.json")
+        self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False))
+        self.assertIn("credentials.A", json.dumps(v["faults"]))
+        self.assertEqual(monitor.credential_stop(d)["where"], "credentials.A")
+
+    def test_the_stop_holds_with_integrity_abort_off(self):
+        tv, f = self.fixture()
+        be = FakeBackend(live={1: [{"model_access": self._access(5)}]})
+        self.runner(be, integrity_abort="off").run(f)
+        v = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "verdict.json")
+        self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False))
+
+    def test_transient_errors_do_not_stop_the_match(self):
+        tv, f = self.fixture()
+        acc = {"A": {"lost_s": 30.0, "gateway_s": 10.0, "provider_s": 20.0, "unknown_s": 0.0}}
+        be = FakeBackend(live={1: [{"model_access": acc}]})
+        runs = self.runner(be).run(f)
+        self.assertEqual(len(runs), 1)
+        self.assertTrue(runs[0]["outcome"]["valid"])
+
+    def test_a_refusal_for_credentials_is_not_retried(self):
+        tv, f = self.fixture()
+        be = FakeBackend()
+        real = be.check
+
+        def check(*a, **kw):
+            pre = real(*a, **kw)
+            pre["checks"].append({"name": "credentials.A", "category": "harness", "need": "required: X_TOKEN",
+                                  "offer": "seat A: credential not set: X_TOKEN (X_TOKEN_TYPO in /f)", "ok": False})
+            pre["result"], pre["reservation"] = "refuse", None
+            return pre
+        be.check = check
+        logs = []
+        r = runner.Runner(be, runs_dir=self.tmp / "runs", refused_wait_s=0, max_refusals=5, log=logs.append)
+        runs = r.run(f)
+        self.assertEqual([x["state"] for x in runs], ["refused"])            # once, not max_refusals + 1 times
+        self.assertTrue(any("credential not set: X_TOKEN" in x for x in logs), logs)
+        self.assertTrue(any("not retried" in x for x in logs), logs)
+        be2 = FakeBackend(script={1: "refuse", 2: "refuse"})                 # other refusals: tried again
+        runs = runner.Runner(be2, runs_dir=self.tmp / "runs2", refused_wait_s=0, log=lambda *a: None).run(f)
+        self.assertEqual([x["state"] for x in runs], ["refused", "refused", "judged"])
 
 
 class SimBackend:
@@ -814,8 +1013,22 @@ def tv_seed(task, i):
     return tasks.view(task).dev_seeds[i]
 
 
+def official_competition(root, task=TT, cid="test-official", official=True) -> str:
+    """A competition state directory with its frozen definition (as `eo comp plan` leaves it): what --seed hidden:I
+    needs (framework/run/legacy.py competition_of)."""
+    d = Path(root) / cid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "competition.json").write_text(json.dumps({"schema": "eo-competition/1", "competition_id": cid,
+                                                    "official": official,
+                                                    "tasks": [{"ref": {"key": tasks.view(task).key}}]}))
+    return str(d)
+
+
 class LegacyRunner(unittest.TestCase):
     """framework/run/legacy.py: the old scripts' command lines as Fixtures."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="eo-legacy-test-"))
 
     def args(self, *extra):
         from framework.run import legacy  # noqa: PLC0415
@@ -838,13 +1051,31 @@ class LegacyRunner(unittest.TestCase):
         self.assertEqual(f["seats"]["B"]["entry"], "nop@v1")
 
     def test_hidden_seed_is_official_and_bound_by_reference(self):
-        legacy, a = self.args("--seed", "hidden:3")
+        legacy, a = self.args("--seed", "hidden:3", "--competition", official_competition(self.tmp))
         f, _ = legacy.build_fixture(a, tasks.view(TT))
         self.assertEqual(f["kind"], "official")
         self.assertEqual(f["seed"]["kind"], "hidden")
         self.assertTrue(f["seed"]["ref"].startswith("hidden-pool/") and f["seed"]["ref"].endswith("/3"), f["seed"])
         self.assertNotIn("value", f["seed"])
-        self.assertEqual(f["competition"], "legacy-duel")
+        self.assertEqual(f["competition"], "test-official")
+
+    def test_hidden_seed_needs_an_existing_official_competition(self):
+        """No official fixture under a made-up competition: no name, an unknown one, an unofficial one or one that
+        does not list the task is refused; $EO_COMPETITIONS_DIR/<name> and $EO_COMPETITION are found."""
+        tv = tasks.view(TT)
+        with mock.patch.dict(os.environ, {"EO_COMPETITION": "", "EO_COMPETITIONS_DIR": str(self.tmp)}):
+            for extra in ((), ("--competition", "legacy-duel"),
+                          ("--competition", official_competition(self.tmp, cid="friendly", official=False)),
+                          ("--competition", official_competition(self.tmp, task=SINGLE, cid="other-task"))):
+                legacy, a = self.args("--seed", "hidden:3", *extra)
+                with self.assertRaises(SystemExit, msg=str(extra)):
+                    legacy.build_fixture(a, tv)
+            official_competition(self.tmp, cid="season-x")
+            legacy, a = self.args("--seed", "hidden:0", "--competition", "season-x")
+            self.assertEqual(legacy.build_fixture(a, tv)[0]["competition"], "season-x")
+        with mock.patch.dict(os.environ, {"EO_COMPETITION": "season-x", "EO_COMPETITIONS_DIR": str(self.tmp)}):
+            legacy, a = self.args("--seed", "hidden:1")
+            self.assertEqual(legacy.build_fixture(a, tv)[0]["competition"], "season-x")
 
     def test_other_numbers_and_unknown_entrants_are_refused(self):
         legacy, a = self.args("--seed", "48213")
@@ -864,6 +1095,58 @@ class LegacyRunner(unittest.TestCase):
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
 
+class OfficialSeedGuard(Base):
+    """An official run plays a registered hidden seed only: never a dev seed via overrides, never an out-of-range or
+    unkeyed resolved seed."""
+
+    def official(self):
+        from framework.run import legacy  # noqa: PLC0415
+        a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
+                          "hidden:3", "--competition", official_competition(self.tmp)])
+        return legacy.build_fixture(a, tasks.view(TT))[0]
+
+    def test_official_fixture_refuses_seed_overrides(self):
+        f = self.official()
+        for name in fx.SEED_ENV:
+            g = dict(f, overrides={"RCB_LEVEL": "2", name: "1"})
+            g.pop("fixture_digest", None)
+            self.assertTrue(any("hidden reference only" in p for p in fx.validate(g)), name)
+        g = dict(f, overrides={"RCB_LEVEL": "2"})
+        g.pop("fixture_digest", None)
+        self.assertFalse([p for p in fx.validate(g) if "hidden reference" in p])
+
+    def test_adhoc_fixture_may_override_the_seed(self):          # replay-controller's diagnostic re-runs
+        f = self.official()
+        g = fx.make(tasks.view(TT), f["seats"], overrides={"DUEL_SEED": "9101"})
+        self.assertEqual(fx.validate(g), [])
+
+    def test_resolved_seed_must_be_hidden_and_keyed(self):
+        ok = "7" * 32
+        self.assertIsNone(runner.official_seed_problem("424242", ok))
+        for value, salt in (("1", ok), ("3", ok), ("9101", ok), ("1000002", ok), ("x", ok), ("424242", ""),
+                            ("424242", "salt7")):
+            self.assertIsNotNone(runner.official_seed_problem(value, salt), (value, salt))
+        f = self.official()
+
+        def resolve(stdout):
+            def run(cmd, *x, **k):
+                return mock.Mock(returncode=0, stdout=stdout, stderr="")
+            return run
+        r = runner.Runner.__new__(runner.Runner)
+        with mock.patch.object(runner.subprocess, "run", resolve("1 " + ok + "\n")):
+            with self.assertRaises(runner.RunnerError):
+                r._seed_env(f, tasks.view(TT))
+        with mock.patch.object(runner.subprocess, "run", resolve("424242 " + ok + "\n")):
+            self.assertEqual(r._seed_env(f, tasks.view(TT))["DUEL_SEED"], "424242")
+
+    def test_range_matches_core(self):
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location("core_seeds", REPO / "core" / "seeds.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(runner.HIDDEN_SEED_RANGE, mod.SEED_RANGE)
+
+
 class SealedFixture(Base):
     """`eo run --fixture FILE`: a sealed (official) fixture runs as it is."""
 
@@ -871,7 +1154,7 @@ class SealedFixture(Base):
         from framework import cli  # noqa: PLC0415
         from framework.run import legacy  # noqa: PLC0415
         a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
-                          "hidden:3"])
+                          "hidden:3", "--competition", official_competition(self.tmp)])
         f, ents = legacy.build_fixture(a, tasks.view(TT))
         for ev in ents.values():
             entries.keep(ev, self.tmp / "runs" / "_entries")
@@ -881,7 +1164,7 @@ class SealedFixture(Base):
 
         def seeds(cmd, *x, **k):                                # the private pool resolves the reference here
             if "seeds.py" in " ".join(map(str, cmd)):
-                return mock.Mock(returncode=0, stdout="424242 salt7\n", stderr="")
+                return mock.Mock(returncode=0, stdout="424242 " + "7" * 32 + "\n", stderr="")
             return real(cmd, *x, **k)
         be = FakeBackend()
         with mock.patch("framework.backends.make", lambda *x, **k: be), \

@@ -82,9 +82,8 @@ termination:
   max_sim_s: 360
   wall_bound_s: 7200.2           # = 1800 + 0.2 + 6 × 300 + 360 × 10（每站之后最多一次复盘，按 6 次算，偏保守）
 action:
-  reaction_delay_steps: 2        # D = 2 步（20 ms），和现在的 sport.toml 一样
-  layer_delay_steps: 0
-  in_flight_per_robot: 3         # = D + 0 + 1
+  layer_delay_steps: 2           # L = 2 步（20 ms，示例用的规划预算）；core 0.5.0 起没有反应延迟 D：e = r + L
+  in_flight_per_robot: 3         # = L + 1
   limits: derived
   batch: true
   safe_action:
@@ -144,7 +143,7 @@ deliverables: {final_program: optional}
 ---
 schema: eo-task-lock/1
 task_key: racing-gp6-engineer-cpu
-taskspec: {path: taskspec.json, digest: "sha256:c60bdb51"}
+taskspec: {path: taskspec.json, digest: "sha256:37a72239"}
 instruction: {path: instruction.md, digest: "sha256:1d5f0001"}
 artifacts:
   official_runtime: {ref: registry.example/eo-official-racing, digest: "sha256:7ac1e0f1"}
@@ -174,8 +173,8 @@ provenance:
 ---
 schema: eo-task-release/1
 task_key: racing-gp6-engineer-cpu
-release: "sha256:8d867184"
-preimage: {taskspec: "sha256:c60bdb51", instruction: "sha256:1d5f0001", lock: "sha256:7478fd5a"}
+release: "sha256:2ef1835a"
+preimage: {taskspec: "sha256:37a72239", instruction: "sha256:1d5f0001", lock: "sha256:347da4ed"}
 status: frozen
 frozen_at: "2026-10-25T09:30:00Z"
 supersedes: null
@@ -192,7 +191,7 @@ title: Racing grand prix of six (Engineer, CPU)
 season: invitational-s1
 official: true
 tasks:
-  - ref: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+  - ref: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
     equivalence_class: racing-gp6-engineer-cpu/eq1
 entrants:
   - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}}
@@ -221,7 +220,7 @@ schema: eo-fixture/1
 fixture_id: GP6-F01
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -237,13 +236,13 @@ carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 1, seed_index: 1}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:784cfd45"
+fixture_digest: "sha256:a76421a9"
 ---
 schema: eo-fixture/1
 fixture_id: GP6-F02
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -259,13 +258,13 @@ carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 2, seed_index: 2}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:5ca06e4a"
+fixture_digest: "sha256:4f343153"
 ---
 schema: eo-fixture/1
 fixture_id: GP6-F03
 kind: official
 competition: racing-gp6-s1
-task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
 seats:
   A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
   B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
@@ -281,7 +280,7 @@ carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
 rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
 labels: {race: 3, seed_index: 3}
 created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
-fixture_digest: "sha256:dfda810d"
+fixture_digest: "sha256:15b67f41"
 ---
 # 开赛前检查：六个座位各 2 整核 + 世界 2 整核 = 14 整核，host-2 的 16 个物理核留 2 个给系统后正好 14 个空闲。
 # 同一场交给 harbor-4090 会在这里被拒：max_seats 4 < 6、未认证、内存按容器切分、harness 会话不能持续到比赛结束。
@@ -321,11 +320,11 @@ reservation:
 # 第 1 场：正常，有效。
 schema: eo-run/1
 run_id: GP6-F01/run-1
-fixture: {id: GP6-F01, digest: "sha256:784cfd45"}
+fixture: {id: GP6-F01, digest: "sha256:a76421a9"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
 state: judged
@@ -378,13 +377,13 @@ carry:
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
 evidence: {ref: runs/GP6-F01/run-1/evidence.json, digest: "sha256:72f6fb65"}
-verdict: {ref: runs/GP6-F01/run-1/verdict.json, digest: "sha256:3e878cb4", valid: true}
+verdict: {ref: runs/GP6-F01/run-1/verdict.json, digest: "sha256:06ca091f", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F01/run-1
 fixture_id: GP6-F01
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0110001", bytes: 51872310, producer: host, trust: observed}
   - {name: world_report, path: world_report.json, digest: "sha256:86303cc8", bytes: 58210, producer: host, trust: observed}
@@ -406,7 +405,7 @@ evidence_digest: "sha256:72f6fb65"
 schema: eo-verdict/1
 fixture_id: GP6-F01
 run_id: GP6-F01/run-1
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
@@ -452,11 +451,11 @@ meta: {judged_at: "2026-10-28T08:41:10Z", wall_s: 41.2}
 # Judge 从平台事件和 E 的网关日志判平台故障；车与车互相影响，整场作废，Runner 用同一个场次再开一次。
 schema: eo-run/1
 run_id: GP6-F02/run-1
-fixture: {id: GP6-F02, digest: "sha256:5ca06e4a"}
+fixture: {id: GP6-F02, digest: "sha256:4f343153"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
 state: judged
@@ -515,17 +514,17 @@ carry:
   D: {in: none, out_candidate: null}
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
-evidence: {ref: runs/GP6-F02/run-1/evidence.json, digest: "sha256:34b9e82b"}
-verdict: {ref: runs/GP6-F02/run-1/verdict.json, digest: "sha256:61834e60", valid: false}
+evidence: {ref: runs/GP6-F02/run-1/evidence.json, digest: "sha256:2f9d7877"}
+verdict: {ref: runs/GP6-F02/run-1/verdict.json, digest: "sha256:3b05e259", valid: false}
 outcome: {valid: false, rerun: scheduled, next_run: GP6-F02/run-2}
 ---
 schema: eo-evidence/1
 run_id: GP6-F02/run-1
 fixture_id: GP6-F02
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0210001", bytes: 52011823, producer: host, trust: observed}
-  - {name: world_report, path: world_report.json, digest: "sha256:89e36d6d", bytes: 59377, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:475a601e", bytes: 59377, producer: host, trust: observed}
   - {name: replay_check, path: replay_check.json, digest: "sha256:f0210003", bytes: 2216, producer: replay, trust: observed}
   - {name: integrity, path: integrity.json, digest: "sha256:f0210004", bytes: 9208, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0210005", bytes: 1901522, producer: gateway, trust: observed}
@@ -539,12 +538,12 @@ items:
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f021000d", bytes: 35902, producer: host, trust: claim}
 missing: []
 sealed_at: "2026-10-28T11:04:10Z"
-evidence_digest: "sha256:34b9e82b"
+evidence_digest: "sha256:2f9d7877"
 ---
 # 世界的自述：比赛在第 3 站被平台中止（end.reason platform_fault），result() 只有前两站的积分、没有最终名次。
 schema: eo-world-report/1
 run_id: GP6-F02/run-1
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 t0:
   source: barrier
   arrivals: {A: "2026-10-28T10:07:31Z", B: "2026-10-28T10:08:40Z", C: "2026-10-28T10:08:47Z", D: "2026-10-28T10:08:55Z", E: "2026-10-28T10:07:33Z", F: "2026-10-28T10:07:58Z"}
@@ -578,7 +577,7 @@ replay: {state_digest: "sha256:f0210020", commands_digest: "sha256:f0210021", st
 schema: eo-verdict/1
 fixture_id: GP6-F02
 run_id: GP6-F02/run-1
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 valid: false
 official: {eligible: false, blockers: [invalid]}
 termination: platform_fault
@@ -624,7 +623,7 @@ diagnostics:
   harness_exits: {E: 1}
   gateway_outage: {E: {from: "2026-10-28T10:58:02Z", to: "2026-10-28T10:58:33Z (race ended)", refused_calls: 5}}
 rerun: {recommended: true, reason: platform/gateway_down}
-evidence_digest: "sha256:34b9e82b"
+evidence_digest: "sha256:2f9d7877"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
 meta: {judged_at: "2026-10-28T11:05:00Z", wall_s: 31.9}
 ---
@@ -632,11 +631,11 @@ meta: {judged_at: "2026-10-28T11:05:00Z", wall_s: 31.9}
 # D 车的 agent 在第 4 站发 resign：D 退赛（停到场外，保留前 3 站的积分，排在跑完的车后面），比赛继续，有效。
 schema: eo-run/1
 run_id: GP6-F02/run-2
-fixture: {id: GP6-F02, digest: "sha256:5ca06e4a"}
+fixture: {id: GP6-F02, digest: "sha256:4f343153"}
 attempt: 2
 rerun_of: GP6-F02/run-1
 rerun_reason: platform/gateway_down
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
 state: judged
@@ -688,17 +687,17 @@ carry:
   D: {in: none, out_candidate: null}
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
-evidence: {ref: runs/GP6-F02/run-2/evidence.json, digest: "sha256:d33e4450"}
-verdict: {ref: runs/GP6-F02/run-2/verdict.json, digest: "sha256:6399f90f", valid: true}
+evidence: {ref: runs/GP6-F02/run-2/evidence.json, digest: "sha256:09db35a4"}
+verdict: {ref: runs/GP6-F02/run-2/verdict.json, digest: "sha256:ca958bbf", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F02/run-2
 fixture_id: GP6-F02
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0220001", bytes: 47233190, producer: host, trust: observed}
-  - {name: world_report, path: world_report.json, digest: "sha256:718ed67b", bytes: 57820, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:098dcfaf", bytes: 57820, producer: host, trust: observed}
   - {name: replay_check, path: replay_check.json, digest: "sha256:f0220003", bytes: 2219, producer: replay, trust: observed}
   - {name: integrity, path: integrity.json, digest: "sha256:f0220004", bytes: 9030, producer: host, trust: observed}
   - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0220005", bytes: 1788902, producer: gateway, trust: observed}
@@ -712,11 +711,11 @@ items:
   - {name: reviews, path: reviews.jsonl, digest: "sha256:f022000d", bytes: 33019, producer: host, trust: claim}
 missing: []
 sealed_at: "2026-10-28T13:22:40Z"
-evidence_digest: "sha256:d33e4450"
+evidence_digest: "sha256:09db35a4"
 ---
 schema: eo-world-report/1
 run_id: GP6-F02/run-2
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 t0:
   source: barrier
   arrivals: {A: "2026-10-28T11:52:40Z", B: "2026-10-28T11:53:51Z", C: "2026-10-28T11:53:30Z", D: "2026-10-28T11:54:02Z", E: "2026-10-28T11:52:44Z", F: "2026-10-28T11:53:02Z"}
@@ -750,7 +749,7 @@ replay: {state_digest: "sha256:f0220020", commands_digest: "sha256:f0220021", st
 schema: eo-verdict/1
 fixture_id: GP6-F02
 run_id: GP6-F02/run-2
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed           # D 认输只让 D 退赛；比赛按运动规则跑完 6 站
@@ -787,18 +786,18 @@ diagnostics:
   harness_exits: {D: 1}              # D 认输之后 harness 自己退出；只记事件
   refused: {A: {invalid: 1, conflict: 0}, B: {invalid: 0, conflict: 5}, C: {invalid: 0, conflict: 0}, D: {invalid: 14, conflict: 1, side_retired: 3}, E: {invalid: 0, conflict: 0}, F: {invalid: 4, conflict: 11}}
 rerun: {recommended: false, reason: null}
-evidence_digest: "sha256:d33e4450"
+evidence_digest: "sha256:09db35a4"
 judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
 meta: {judged_at: "2026-10-28T13:23:50Z", wall_s: 39.8}
 ---
 # 第 3 场：正常，有效。
 schema: eo-run/1
 run_id: GP6-F03/run-1
-fixture: {id: GP6-F03, digest: "sha256:dfda810d"}
+fixture: {id: GP6-F03, digest: "sha256:15b67f41"}
 attempt: 1
 rerun_of: null
 rerun_reason: null
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 runner: {name: eo-runner, version: 0.1.0}
 backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
 state: judged
@@ -851,13 +850,13 @@ carry:
   E: {in: none, out_candidate: null}
   F: {in: none, out_candidate: null}
 evidence: {ref: runs/GP6-F03/run-1/evidence.json, digest: "sha256:6006fdc0"}
-verdict: {ref: runs/GP6-F03/run-1/verdict.json, digest: "sha256:68791f37", valid: true}
+verdict: {ref: runs/GP6-F03/run-1/verdict.json, digest: "sha256:92bc14fe", valid: true}
 outcome: {valid: true, rerun: none, next_run: null}
 ---
 schema: eo-evidence/1
 run_id: GP6-F03/run-1
 fixture_id: GP6-F03
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 items:
   - {name: episode, path: episode.jsonl, digest: "sha256:f0310001", bytes: 50663712, producer: host, trust: observed}
   - {name: world_report, path: world_report.json, digest: "sha256:f0310002", bytes: 58001, producer: host, trust: observed}
@@ -879,7 +878,7 @@ evidence_digest: "sha256:6006fdc0"
 schema: eo-verdict/1
 fixture_id: GP6-F03
 run_id: GP6-F03/run-1
-task_release: "sha256:8d867184"
+task_release: "sha256:2ef1835a"
 valid: true
 official: {eligible: true, blockers: []}
 termination: completed
@@ -960,12 +959,12 @@ standings:
     - {entrant: fable-cc, rank: 5, played: 3, won: 0, points: 184}
     - {entrant: luna-codex, rank: 6, played: 3, won: 0, points: 148, note: "GP6-F02 run-2: resigned in heat 4 (30 points kept)"}
 ---
-# eo-seat/1 对话（GP6-F02 第 2 次执行，座位 D）：D = 2 的流水线、同一生效步冲突、request_id 重发、认输。
+# eo-seat/1 对话（GP6-F02 第 2 次执行，座位 D）：L = 2 的流水线、同一生效步冲突、request_id 重发、认输。
 schema: eo-seat-exchange/1
-title: "Seat D in GP6-F02 run-2: D = 2 pipelining, an effect-step conflict, a resend, then resign"
+title: "Seat D in GP6-F02 run-2: L = 2 pipelining, an effect-step conflict, a resend, then resign"
 seat: D
 messages:
-  - note: "开赛前读 spec：对手只有匿名代号；D = 2，每台车最多 3 条在途"
+  - note: "开赛前读 spec：对手只有匿名代号；L = 2，每台车最多 3 条在途"
     endpoint: spec
     method: GET
     status: 200
@@ -975,7 +974,7 @@ messages:
       side: D
       track: engineer
       action_layer: joint
-      task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+      task: {key: racing-gp6-engineer-cpu, release: "sha256:2ef1835a"}
       slots:
         you: {seat: D, side: D, robots: [r4]}
         teammates: []
@@ -988,8 +987,7 @@ messages:
       first: C
       timing: {control_dt_s: 0.01, slowdown: 10, period_s: 0.1, prepare_s: 1800, wall_cap_s: 9000}
       action:
-        reaction_delay_steps: 2
-        layer_delay_steps: 0
+        layer_delay_steps: 2
         in_flight_per_robot: 3
         batch: true
         effect_rule: "an act the server receives at step r takes effect at the boundary of step r + 2; one act per robot per received step"

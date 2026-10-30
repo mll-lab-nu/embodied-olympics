@@ -446,6 +446,12 @@ class Backend(abc.ABC):
         if res.get("key"):
             alloc.release(res["key"])
 
+    def retry_collect(self, run_dir) -> dict:
+        """`eo collect RUN`: the transfers a remote backend's collect could not finish, again, from the remote run
+        directory it kept (ApptainerBackend). {collected, failed, carry_out: {seat: snapshot record}, removed,
+        remote_kept}. A backend that runs on this machine keeps nothing."""
+        raise BackendError(f"{self.kind}: this backend keeps no remote run directory to collect from")
+
 
 PROBE = r"""
 import json, socket, sys
@@ -656,9 +662,19 @@ class GatewayTail:
                     self.records[s].append(rec)
 
     def access(self) -> dict:
+        """{seat: model_access}, with `credential_failures` (framework/run/monitor.py) for a seat whose first calls
+        failed for its credentials (the monitor's early stop)."""
         from framework.judge import gateway  # noqa: PLC0415
+        from framework.run.monitor import credential_failures  # noqa: PLC0415
         self.poll()
-        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+        out = {}
+        for s, r in self.records.items():
+            if r:
+                out[s] = gateway.model_access(r)
+                cf = credential_failures(r)
+                if cf:
+                    out[s]["credential_failures"] = cf
+        return out
 
 
 def model_seats(plan) -> list:

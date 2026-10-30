@@ -8,8 +8,8 @@ truth (World.truth_view(team): team frame, no images, no robot sensors). Either 
 level itself (it buffers what it saw), and plays through the same commands as the agent (move / kick /
 dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot): a PEER of the
 agent's team, never a privileged one. The plugin calls `ScriptedTeam(level, team, rng, field=F.geometry()).act(truth)`
-every control step and executes the returned commands through World.execute (check_act first) D + L control steps
-later, as a player's acts (core 0.4.7, core/parity.py PlatformLink; D = 2: 20 ms); the team decides
+every control step and executes the returned commands through World.execute (check_act first) L control steps
+later, as a player's acts (core 0.4.7, core/parity.py PlatformLink; core 0.5.0: L = 0, no reaction delay D); the team decides
 every second call (20 ms) and repeats nothing in between. `field` (sim/field.py geometry(), /spec field_geometry)
 points builtin_players at the division's field (configure_field): every position below is scaled from the 9 x 6 m
 numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Division A existed).
@@ -31,7 +31,7 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
                  its heading: when that line enters the mouth, the keeper stands on it); when the ball is within 5 m
                  of the goal the second presser becomes a shot screen 0.9 m from the ball on that bisector, the first
                  job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
-                 beat the 0.2 s keeper (screening at the declared reaction delay D = 2 steps:
+                 beat the 0.2 s keeper (screening at the former reaction delay D = 2 steps:
                  review-notes/screening/soccer_ssl_walkthrough_zh.md).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
@@ -79,7 +79,7 @@ LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6,
             shoot_range=6.5, shoot_margin=-0.4,
-            # shot defence (10-13, recalibrated at the declared reaction delay D = 2 control steps): angle keeping,
+            # shot defence (10-13, recalibrated at the former reaction delay D = 2 control steps): angle keeping,
             # the keeper reads the shooter's heading, a shot screen within 5 m of the goal
             keeper="angle", keeper_read=True, screen_r=5.0, screen_prio=True),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,

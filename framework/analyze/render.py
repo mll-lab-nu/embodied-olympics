@@ -53,6 +53,18 @@ def _program_lines(x) -> list:
             f"{c['versions_in_match']} 个；比赛中改程序 {c['in_match']['program']} 次、改配置/数据文件 "
             f"{c['in_match']['config']} 次（其中 {c['in_match']['config_only']} 次只改了配置，部署记录里看不到）、改权重 "
             f"{c['in_match']['weights']} 次。"] if c else [])
+    pm = p.get("post_match")
+    if pm:
+        yn = {"yes": "是", "no": "否"}
+        ctl = ctl + [f"- 赛后步骤（不计分）：controller.toml {'已交' if pm['submitted'] == 'submitted' else pm['submitted']}"
+                     + (f"（{'赛后写' if pm.get('written') == 'post_match' else '比赛中已写'}）" if pm.get("written") else "")
+                     + (f"；按它重启可玩 {yn.get(pm['playable'], pm['playable'])}" + (f"（{pm['reason']}）" if pm.get("reason")
+                        and pm["reason"] != "ok" else "") if pm.get("submitted") == "submitted" else "")
+                     + (f"；回退到最后一次部署的程序，可玩 {yn.get(pm['fallback_playable'], pm['fallback_playable'])}"
+                        if pm.get("fallback") else "")
+                     + (f"；终场时 harness {'已退出' if pm['harness_at_end'] == 'exited' else '仍在运行'}"
+                        if pm.get("harness_at_end") else "")
+                     + ("，终场时被唤醒" if pm.get("asked") == "woken" else "") + "。"]
     L = ctl + [f"- 部署 **{p['count']}** 次，**{p['versions']}** 个不同版本（{ph}）；比赛中换程序 **{p['switches_in_match']}** 次"
          + (f"，其中 {p['switches_in_first_quarter']} 次在比赛的前 1/4（按{'模拟' if p.get('quarter_clock') == 'sim' else '墙钟'}时间）"
             if p["switches_in_first_quarter"] else "")
@@ -112,13 +124,28 @@ def _review_lines(x) -> list:
          f"模板 {r['template']}；来源：{src}；PLAN 有 {r['distinct_plans']} 种写法"
          + (f"；规则 submitter={r['rule']}" if r.get("rule") else "") + "。",
          f"- 之后有没有照做（启发式：下一个单元结束前换了程序 / agent 写了文件 / PLAN 本身说保持）：{fol}。"]
+    bh, wk = r.get("by_how") or {}, r.get("wakes") or {}
+    if bh:
+        L.append(f"- 怎么交的：会话里 {bh.get('in_session', 0)}，唤醒后 {bh.get('woken', 0)}，缺交 {bh.get('missed', 0)}。")
+    if wk.get("count"):
+        per = wk.get("per_wake") or []
+        def _tok(t):
+            return "—" if not t else f"输入 {t['in'] / 1000:.0f}k（缓存 {t['cached'] / 1000:.0f}k），输出 {t['out']}"
+        L.append(f"- 唤醒 {wk['count']} 次（复盘 {wk.get('review', 0)}，终场 {wk.get('full_time', 0)}），"
+                 f"唤醒后交了复盘 {wk.get('review_sent', 0)} 次。")
+        L += ["", "| # | 原因 | 时长 s | 调用 | token | 结束 | 交了复盘 |", "|---|---|---|---|---|---|---|"]
+        for w in per[:20]:
+            L.append(f"| {w.get('n')} | {w.get('why')} | {w.get('s')} | {w.get('calls')} | {_tok(w.get('tokens'))} | "
+                     f"{w.get('stopped') or '自己结束'} | {w.get('review_sent')} |")
+        L.append("")
     if r["items"]:
-        L += ["", "| 单元 | 来源 | WHY | PLAN | 之后 |", "|---|---|---|---|---|"]
+        L += ["", "| 单元 | 来源 | 怎么交的 | WHY | PLAN | 之后 |", "|---|---|---|---|---|---|"]
         for it in r["items"][:20]:
-            L.append(f"| {it['unit']} | {it['source']} | {_cell(it['why'])} | {_cell(it['plan'])} | "
+            how = {"woken": "唤醒后", "in_session": "会话里"}.get(it.get("how"), "—")
+            L.append(f"| {it['unit']} | {it['source']} | {how} | {_cell(it['why'])} | {_cell(it['plan'])} | "
                      f"{FOLLOW_ZH.get(it['follow'], it['follow'])} |")
         if len(r["items"]) > 20:
-            L.append(f"| … 另 {len(r['items']) - 20} 份 | | | | |")
+            L.append(f"| … 另 {len(r['items']) - 20} 份 | | | | | |")
     return L
 
 

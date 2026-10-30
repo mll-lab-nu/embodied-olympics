@@ -212,12 +212,11 @@ definitions:
   Action:
     type: object
     additionalProperties: false
-    required: [reaction_delay_steps, layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
-    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。"
+    required: [layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
+    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。服务器在第 r 步接收的动作固定在第 r + layer_delay_steps 步生效。reaction_delay_steps（反应延迟 D）在 core 0.5.0 删除：程序自己的计算和传输时间算程序的，世界不等；写了会被拒绝。"
     properties:
-      reaction_delay_steps: {type: integer, minimum: 0, description: "反应延迟 D：服务器在第 r 步接收的动作，固定在第 r + D + layer_delay_steps 步生效。"}
       layer_delay_steps: {type: integer, minimum: 0, description: "动作层的固定延迟：skill 动作层的规划预算，平台必须在这段时间里备好；joint 动作层一般为 0。"}
-      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 D + layer_delay_steps + 1（待实测验证）。"}
+      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 layer_delay_steps + 1。"}
       limits:
         description: "座位限速：derived 按 eo-seat/1 的公式推出，或者给固定值。"
         oneOf:

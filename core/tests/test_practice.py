@@ -1,6 +1,6 @@
 """Tests of the practice service (core/practice.py, D1): the practice world's `now` and observation have the match's
 shape (compare_shapes against a headless match service of the same task), the seed offset, the realtime step (acts at
-the boundary, n steps, a stoppage resumed at once, the reaction delay), the turn step, refusals, and the HTTP service
+the boundary, n steps, a stoppage resumed at once, the planning budget L), the turn step, refusals, and the HTTP service
 (a process per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
 reply images (core/tests/fixture_images). Standard library + numpy + MuJoCo; run in the sim image:
     docker run --rm --cpus 2 --memory 4g --pids-limit 256 -v $PWD:/w -w /w -e MUJOCO_GL=osmesa \\
@@ -83,14 +83,16 @@ def test_realtime_step():
         assert exc.code == 409
 
 
-def test_realtime_reaction_delay():
+def test_realtime_planning_budget():
+    """core 0.5.0: an act takes effect at r + L, as in the match (no reaction delay D)."""
     cfg = rt_cfg(("A",), fmt="single")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
-    w.react = 3                                        # as a sport's [timing] reaction_delay_steps
+    assert not hasattr(w, "react")
+    w.plan = 3                                         # as a sport's [timing] layer_delay_steps
     w.now()                                            # the seat has seen step 0
     r = w.step({"acts": [{"type": "move", "v": 1, "entity": "e1"}], "n": 2})
     assert r["results"][0].get("pending") and r["results"][0]["effect_step"] == 3, r
-    r = w.step({"n": 5})                               # 0 + D = 3
+    r = w.step({"n": 5})                               # r + L = 0 + 3
     assert r["earlier"][0]["took_effect"]["step"] == 3 and r["now"]["pos"]["e1"] == 4.0, r
 
 
@@ -105,7 +107,7 @@ def test_realtime_delayed_effect_and_unit_drop():
     assert r["results"][0]["took_effect"]["step"] == 0 and r["now"]["pos"]["e1"] == 0.0, r
     r = w.step({"n": 3})                               # applied at the boundary of step 2: moves in steps 2 and 3
     assert r["now"]["pos"]["e1"] == 2.0, r
-    w.react = 50                                       # the next act is held past the unit's end (step 30)
+    w.plan = 50                                        # the next act is held past the unit's end (step 30)
     w.now()
     r = w.step({"acts": [{"type": "move", "v": -1, "entity": "e0"}], "n": 50})
     assert r["stoppages"] and r["results"][0].get("dropped") == "unit_over", r

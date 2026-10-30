@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fa4a3c1b7722a6d84c4e0239ac3cd430665a02b934a15c3a5de1386e05ba715e",
+   "digest": "sha256:3655fa48968fbbc8f3fa065c98b25cba235df5e7a145bbfec4d5de568f403912",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.8"
+   "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:829860e6d27958bc715dd89cd897485bd3f3ccce4f865ddd096861cc521537d0",
+   "digest": "sha256:7a36e8439052178120b84a7403654b8d74100608c0c8e3a1a2d473aa8e8d4a8b",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.8"
+   "ref": "renderers@0.5.0"
   },
   "robot_assets": {
    "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
@@ -34,16 +34,16 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5671df680c0cdf4287896742471c1ee5565b185cfa4ed1a846c7e387b52a7f92",
+   "digest": "sha256:fbf636df30e8b4deadecb9b7123812f984d7c0be5422e944269e3f0daf88715f",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:ce66949800b2d379363f4883e86db144ecfb5a9f68fe7e95937015556c31effc",
+   "digest": "sha256:1a49ac16c7f2a7fdd034f9f50f5e47cc30146f3ee42046bd700ee35da67c5bc7",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:df8585e0543796bc1e32f0b77e3dfea8e619e91383cb733fe4a00c4277b147b1",
+   "digest": "sha256:2ebb39d9ffb49acc570800bc1dc5fcab744843552e3738d235084e8c8d02f9bd",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:81b772a0dad1303b00738a9042eccaa5dd9155f8d4156e0de3477366066225b5",
+  "digest": "sha256:a5a851c88ed6c3a43a0eca421d17e32a07d46ccb35b1beed4b36dc785077a72b",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.8",
+  "core": "0.5.0",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -134,7 +134,7 @@
   "legacy_task_id": "beachvolleyball-single-program-standard",
   "plugin_facts": {
    "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-6"
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-athlete",
  "taskspec": {
-  "digest": "sha256:f7f8013426d56b21820658333a0b2f56d342f669f4d372df3b1777c277665679",
+  "digest": "sha256:493418848372e1348d8614323dc45230bfe81536e6fa90f769fb2ffdcc13de93",
   "path": "taskspec.json"
  }
 }

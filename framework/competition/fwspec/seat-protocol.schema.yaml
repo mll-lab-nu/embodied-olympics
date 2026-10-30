@@ -122,7 +122,7 @@ definitions:
                 robots: {type: array, items: {$ref: "common.schema.yaml#/definitions/RobotId"}, description: 对方的机器人。}
       first: {$ref: "common.schema.yaml#/definitions/SideId", description: "本场先手的方。"}
       timing: {type: object, description: "control_dt_s、slowdown、period_s、prepare_s、wall_cap_s（来自 TaskSpec）。"}
-      action: {type: object, description: "reaction_delay_steps、layer_delay_steps、in_flight_per_robot、batch、生效规则的文字。"}
+      action: {type: object, description: "layer_delay_steps、in_flight_per_robot、batch、生效规则的文字（e = r + layer_delay_steps；reaction_delay_steps 在 core 0.5.0 删除）。"}
       sensors: {type: object, description: "相机的帧率、分辨率、延迟，状态观测的延迟。"}
       review: {type: object, description: 复盘规则（时机、窗口、到点自动恢复）。}
       termination: {type: object, description: 终止规则的文字。}
@@ -205,7 +205,7 @@ definitions:
       request_id: {type: string, description: 请求的幂等标识（有的话）。}
       act_id: {type: integer, description: "Host 给每条被接收的动作分配的编号；结果画面带同一个编号。"}
       received_step: {type: integer, description: "服务器接收（通过准入）时世界所在的步 r。"}
-      effect_step: {type: integer, description: "生效步 e = r + D + layer_delay_steps。"}
+      effect_step: {type: integer, description: "生效步 e = r + layer_delay_steps（core 0.5.0）。"}
       took_effect:
         type: object
         description: 生效的时刻和动作层的回执。

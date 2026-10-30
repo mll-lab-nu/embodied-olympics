@@ -2,7 +2,7 @@
 the user's decision of 2026-10-18). Not part of the simulator. The player's own program sends the flight
 controller's acro commands; every variant below is a high-level strategy of hooks.py / hooks_match.py lowered to acro
 commands IN THE PLAYER'S PROCESS by a velocity skill called as a library (builtin_players.Lowering), one acro command
-at every decision point (every D = 3 control steps, the declared reaction delay). Formats: racing (default; one seat,
+at every decision point (play.py's period: the hooks' DELAY, else --every). Formats: racing (default; one seat,
 levels 1-3), match (`--format match`: A against the scripted pilot, levels 1-3), duel and race (every seat the same
 variant: playability).
 
@@ -85,7 +85,7 @@ def make_player(variant, spec, seat, seed, delay, opts):
     p = _make(variant, spec, seat, seed, delay, opts)
     low = getattr(p, "low", None)
     if isinstance(low, bp.Lowering) and (opts or {}).get("predict") == "0":
-        low.PREDICT = False                       # experiment: no roll-out over the reaction delay
+        low.PREDICT = False                       # experiment: no roll-out over the act's lead
     if isinstance(p, bp.OpenReference) and (opts or {}).get("persist") == "0":
         p.PERSIST = False                         # experiment: keep clear at the first sighting (as Reference)
     if int((opts or {}).get("every", 1)) > 1:     # experiment: a slower loop (the live client's cadence)

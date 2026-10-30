@@ -141,7 +141,8 @@ class ComposeBackend(Backend):
     def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         """The base pre-start check, plus for the seats run by a seat driver: the adapters' runtime (the pinned Harbor
         fork), the seat's declaration in task.toml, and its credentials (files readable, a per-seat slot in the
-        task's compose, at least one declared variable present; names only). None of these is waived in dev mode: a
+        task's compose, every variable the seat's gateway reads present and non-empty: model_seats.required_credentials;
+        names only). None of these is waived in dev mode: a
         seat that cannot install or reach its model cannot play."""
         rows = []
         adapters = {s: ev for s, ev in entries.items() if ms.is_adapter(ev)}
@@ -242,9 +243,7 @@ class ComposeBackend(Backend):
     def _credentials_found(self, h: ComposeHandle) -> None:
         canon.write_json(h.plan.run_dir / "platform" / "credentials.json",
                          ms.credentials_record(h.cred_sources, h.cred_found))
-        none = [s for s, rows in h.cred_sources.items() if rows and not any(h.cred_found.get(c["to"]) for c in rows)]
-        if none:
-            raise BackendError(f"seat(s) {', '.join(none)}: no declared credential was found in its file(s)")
+        ms.check_found(h.cred_sources, h.cred_found, h.adapters)    # every variable the seat's gateway reads
 
     def _install(self, h: ComposeHandle) -> None:
         """Every adapter seat's harness installed at once (Harbor sets the seats up concurrently), each by its seat
@@ -454,7 +453,9 @@ class ComposeBackend(Backend):
             from framework.ckpt.docker_reader import start_watcher  # noqa: PLC0415
             h.ckpt = start_watcher(h.plan, {s: h.p.cid(h.seat_svc[s]) for s in h.plan.entries}, h.homes,
                                    {s: _image_ident(h.images.get(h.seat_svc[s])) for s in h.plan.entries},
-                                   world_cid=h.p.cid("sim"), log=self.log)
+                                   world_cid=h.p.cid("sim"), log=self.log,
+                                   gpu_cids={s: [c for c in (h.p.cid(g) for g in _seat_group(h.plan.task, s)) if c]
+                                             for s in h.plan.entries})
         except Exception as e:  # noqa: BLE001  (a diagnostic: the match goes on without it)
             self.log(f"controller snapshots off: {type(e).__name__}: {e}")
 
