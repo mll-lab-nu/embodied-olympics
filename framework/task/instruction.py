@@ -34,6 +34,7 @@ NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "s
 # High-frequency control (10-30): the measured wall time of one `game` call (a new process each time; CLIFAST's
 # figure; 0 = not measured yet, the instruction then states no number) and where the client library is documented.
 GAME_CALL_MS = float(defaults.get("seat.game_call_ms") or 0)
+GAME_LOOP_RATE = float(defaults.get("seat.game_loop_calls_per_s") or 0)
 CLIENT_DOC = str(defaults.get("seat.client_doc"))
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
@@ -466,7 +467,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "rulebook": (d.get("rulebook") or {}).get("name"),
         "draw_point": draw_point(ts), "skills_off": skills_off(ctx), "commands": engineer_commands(ctx),
         "camera_joints": camera_joints_of(ctx) if ts["track"] == "engineer" else [],
-        "game_call_ms": GAME_CALL_MS or None, "client_doc": CLIENT_DOC,
+        "game_call_ms": GAME_CALL_MS or None, "game_loop_rate": GAME_LOOP_RATE or None, "client_doc": CLIENT_DOC,
     }
 
 
@@ -874,7 +875,9 @@ def fast_line(f: dict, tm: dict, act: dict, n_robots: int) -> str:
     the client library; batching; commands in flight per robot). No advice on strategy."""
     dt, S = tm.get("control_dt_s"), tm.get("slowdown")
     inflight = int(act.get("in_flight_per_robot") or 1)
-    cost = (f"; one call takes about {f['game_call_ms']:g} ms of real time" if f.get("game_call_ms") else "")
+    cost = (f": one call takes about {f['game_call_ms']:g} ms of real time" if f.get("game_call_ms") else "")
+    if f.get("game_loop_rate"):
+        cost += (", and" if cost else ":") + f" a shell loop of `game` calls reaches about {f['game_loop_rate']:g} calls per second"
     step = f" (a control step lasts {secs(dt * S)} of real time)" if dt and S else ""
     batch = ("; it sends the commands for several robots as one batch (`Seat.act([...])`)" if n_robots > 1 else "")
     flight = ("one command in flight per robot" if inflight == 1 else f"up to {inflight} commands in flight per robot")

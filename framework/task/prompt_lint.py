@@ -82,6 +82,7 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
     from framework.competition import brief as brief_mod  # noqa: PLC0415
     parts = [ts.get("title", ""), d["sport"]["title"], ins.win_sentence(ts), ins.win_sentence(ts, True),
              f.get("body_text") or "", f"{f['game_call_ms']:g}" if f.get("game_call_ms") else "",
+             f"{f['game_loop_rate']:g}" if f.get("game_loop_rate") else "",
              f.get("joint_text") or "", f.get("duration") or "", ins.opponent_kind(ts) or "",
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
@@ -328,6 +329,11 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
             bad.append("the `game` call cost differs from config [seat] game_call_ms")
         if not ms and re.search(r"\d+(\.\d+)? ms", x):
             bad.append("a `game` call cost stated while config has none")
+        rate = f.get("game_loop_rate")
+        if rate and f"about {rate:g} calls per second" not in x:
+            bad.append("the shell-loop rate differs from config [seat] game_loop_calls_per_s")
+        if not rate and "calls per second" in x:
+            bad.append("a shell-loop rate stated while config has none")
         inflight = int(ts["action"].get("in_flight_per_robot") or 1)
         if ("one command in flight per robot" in x) != (inflight == 1):
             bad.append("commands in flight per robot differ from the TaskSpec")

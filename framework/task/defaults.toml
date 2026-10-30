@@ -60,9 +60,12 @@ user = "player"                    # design review D5: the seat runs as this non
 uid = 1000
 disk = "40GiB"                     # the draft's seat disk; no quota is enforced today (always a gap)
 gpu_class = "rtx4090"              # the platform's one GPU tier
-game_call_ms = 0                   # the measured wall time of one `game` command (a new process each call; the
-                                   # instruction's high-frequency control line, 10-30). 0 = not measured yet: the line
-                                   # states no number. The figure comes from the CLI speed work (CLIFAST)
+game_call_ms = 15                  # the measured wall time of one `game` command (a new process each call; the
+                                   # instruction's high-frequency control line, 10-30): CLIFAST (#471) on the official
+                                   # CPU tier, p50 12.7-13.9 ms (observe / status / act), p99 about 14-15 ms. 0 = not
+                                   # measured: the line states no number
+game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`: about 70-75 calls/s (CLIFAST, #471);
+                                   # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
 [safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)

@@ -315,6 +315,9 @@ class Followups1030(unittest.TestCase):
         self.assertIn(defaults.get("seat.client_doc"), line)
         self.assertIn("one command in flight per robot", line)
         self.assertNotIn("batch", line)                 # one robot
+        self.assertIn(f"one call takes about {defaults.get('seat.game_call_ms'):g} ms of real time, and a shell loop "
+                      f"of `game` calls reaches about {defaults.get('seat.game_loop_calls_per_s'):g} calls per second",
+                      line)                         # CLIFAST's figures (#471) from config
         old = instruction.GAME_CALL_MS
         try:
             instruction.GAME_CALL_MS = 123.0              # a measured figure from config
