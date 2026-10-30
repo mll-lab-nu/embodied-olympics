@@ -120,11 +120,13 @@ def ideal_deliver(team: int, cmd: dict, noise: tuple[float, float], key=None) ->
 
 def command_record(cmd: dict) -> dict:
     """A command as the throw record keeps it (the match log, its digest): a deliver command's plan as k0, the number
-    of rows and the sha256 of the rows (the rows themselves are in the episode's command and Match.decisions)."""
+    of rows and the sha256 of the plan (rows, gains, torques; the plan itself is in the episode's command and
+    Match.decisions)."""
     out = {k: v for k, v in cmd.items() if k not in ("plan", "clock_left_s")}
     plan = cmd.get("plan")
     if plan:
-        blob = json.dumps(plan["rows"], separators=(",", ":")).encode()
+        blob = json.dumps(plan["rows"] if set(plan) <= {"k0", "rows"} else {k: v for k, v in plan.items() if k != "k0"},
+                          separators=(",", ":"), sort_keys=True).encode()
         out["plan"] = {"k0": plan["k0"], "rows": len(plan["rows"]), "sha256": hashlib.sha256(blob).hexdigest()[:16]}
     return out
 
@@ -134,7 +136,7 @@ def command_text(rec: dict) -> str:
     c = rec["cmd"]
     if c.get("type") == "throw":
         return f"v={c['speed']:.3f} m/s  angle={c['angle']:+.3f} deg  {c['spin']}"
-    return (f"push-off={c['push_off']:.3f} m/s  angle={c['angle']:+.3f} deg  start_x={1000 * c.get('start_x', 0.0):+.0f}"
+    return (f"push={0.02 * sum(c['accel']):.3f} m/s  angle={c['angle']:+.3f} deg  start_x={1000 * c.get('start_x', 0.0):+.0f}"
             f" mm  spin {rec.get('spin') or 'none'}")
 
 

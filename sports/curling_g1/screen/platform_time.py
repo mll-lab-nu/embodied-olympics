@@ -106,7 +106,8 @@ def match_rows(level: int, player: str, seed: int):
 
 def delivery_rows():
     """The low level's deliveries (no scatter) over the push-off range at angles -5, 0, 5 deg, with the standard turn
-    of the platform's skill as the plan: wall and simulated seconds of the delivery, then of the stone's run."""
+    of the platform's skill as the plan: wall and simulated seconds of the delivery, then of the stone's run; then
+    the slow pushes that never let go (the longest deliveries: the held stone stops or reaches the hog line)."""
     import curling as C
     import delivery as DV
     import skill as SK
@@ -117,7 +118,7 @@ def delivery_rows():
             push = round(1.20 + 0.05 * i, 3)
             if push > DV.PUSH_OFF_MAX:
                 break
-            cmd = {**base, "push_off": push, "angle": angle}
+            cmd = {**base, "accel": DV.push_rows(push), "angle": angle}
             t = time.perf_counter()
             r = d.deliver(cmd)
             wall = time.perf_counter() - t
@@ -129,6 +130,12 @@ def delivery_rows():
                 ev = sh.throw_rules(0, 0, None, None, None, True, state=r)
                 row.update(run_wall_s=time.perf_counter() - t, run_sim_s=ev["t"])
             yield row
+    for push in (1.0, 1.2, 1.3, 1.4, 1.5, 1.6):  # never let go (release_s T_MAX): the held stone slides until it stops
+        cmd = {**base, "accel": DV.push_rows(push), "release_s": DV.T_MAX}  # or reaches the hog line, the longest
+        t = time.perf_counter()
+        r = d.deliver(cmd)
+        yield {"kind": "delivery", "push_off": push, "angle": 0.0, "wall_s": time.perf_counter() - t,
+               "fault": r["fault"], "t_release": r["t_release"], "speed": r["speed"]}
 
 
 def summary(files: list[str]) -> dict:

@@ -33,7 +33,7 @@ PSI_DEG = (-40.0, 20.0, 2.5)          # the IK table's handle angles: from, to, 
 D_SIDE = 0.02                         # m: the sideways step of the side table
 IK_W = (1.0, 1.0, 0.1, 0.03, 0.03, 0.3)   # x, y, z, rotation about x, y, z: the floating grip takes height and tilt
 SIDE_PUSH = (1.30, 1.50, 1.80, 2.20, 2.70, 3.45)
-NODE_SPEEDS, N_NODES, LOSS = (0.42, 3.28), 11, 1.478    # release speeds of the nodes; push_off^2 - speed^2 (about)
+NODE_SPEEDS, N_NODES, LOSS = (0.42, 3.28), 11, 1.56     # release speeds of the nodes; push_off^2 - speed^2 (about)
 CHECKS = [(0.6, -2.0, "ccw"), (1.37, 4.1, "cw"), (1.95, 0.7, "ccw"), (2.25, -1.3, "cw"), (2.6, 3.3, "ccw"),
           (3.1, -4.6, "cw")]
 
@@ -111,13 +111,24 @@ def base(S, R) -> dict:
     decel = float(-m.opt.gravity[2]) * (K["ice"]["mu_foot"] * mr + K["ice"]["mu_stone"] * ms) / (mr + ms)
     return {"y_release_m": T.RELEASE_Y, "stone_y0_m": float(R.q_start[A.sq + 1]), "decel_m_s2": decel,
             "row_dt_s": K["row_dt_s"], "max_rows": K["max_rows"], "pose_targets": K["pose_targets"],
-            "push_off_max_m_s": K["push_off_max_m_s"], "angle_max_deg": K["angle_max_deg"],
-            "start_x_max_m": K["start_x_max_m"]}
+            "push_off_max_m_s": K["push_off_max_m_s"], "push_accel_max_m_s2": K["push_accel_max_m_s2"],
+            "angle_max_deg": K["angle_max_deg"], "start_x_max_m": K["start_x_max_m"],
+            "lift_arm": K["lift_table"]["right_arm"], "lift": K["lift_table"]["lift"], "lift_s": K["lift_s"]}
+
+
+def gravity(R, D):
+    """Per IK table row the 17 joints' gravity torques with the right arm there (the rest at the pose's targets)."""
+    rows = []
+    for q in D["turn"]:
+        r = np.array(D["pose_targets"], float)
+        r[10:17] = q
+        rows.append(r)
+    return R.gravity_tau(rows)
 
 
 def run(R, cmd, after_s=0.0):
     p = cmd.get("plan") or {}
-    return R.run(cmd["push_off"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"],
+    return R.run(cmd["accel"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"], tau=p.get("tau"),
                  release_s=cmd["release_s"], after_s=after_s)
 
 
@@ -187,6 +198,7 @@ def main(argv=None):
     D = base(S, R)
     D["psi_deg"], D["turn"], D["side"], err = ik_tables(S, R)
     print(f"IK tables: worst horizontal error {1000 * err:.3f} mm", flush=True)
+    D["gravity"] = gravity(R, D)
     D["side_gain"] = {"push_off": [1.0, 4.0], "ccw": [0.0, 0.0], "cw": [0.0, 0.0]}
     T._DATA = D
     D["side_gain"] = side_gains(R, D)

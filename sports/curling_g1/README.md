@@ -7,24 +7,27 @@ is the delivery. Not published (`publish = false`); no hidden seeds yet.
 
 **The delivery** (`delivery.py`, MuJoCo, 1 ms steps): the full G1 of `bodies/unitree_g1` in a curler's slide pose (left
 foot sliding, right leg trailing on its toe, left palm on a slider pad, right hand on a floating grip), legs locked at
-`body.toml`'s gain caps, waist and arms on the library's servo, the ice's Coulomb friction applied by the sport. The
-platform pushes robot and stone off together along the delivery angle (D7, at most 3.45 m/s); the grip opens at the
+`body.toml`'s gain caps, waist and arms on the library's open control (the plan's gains and torques), the ice's Coulomb friction applied by the sport. The
+thrower's push rows (one acceleration per 20 ms, 0-9.1 m/s^2: elite curlers' mean push-off acceleration, Bi et al.
+2026) push robot and stone together along the delivery angle (D7, at most 3.45 m/s); the grip opens at the
 thrower's release time, which must come before the stone's front edge reaches the near hog line (R5(e), D4: else the
 stone leaves play); the stone's state there starts its FCV1 path. A fall before the release is a delivery fault (the
-stone leaves play). The cameras draw a grip adapter on the right wrist and a stabiliser under the left palm (D15). The spin is the handle's turn at the release (D10).
+stone leaves play). The plan goes on after the release: the hand off the handle is the thrower's, and a touch of
+the moving stone in the 1 s after it removes the stone (R9(a)(I), D12). The cameras draw a grip adapter on the right wrist and a stabiliser under the left palm (D15). The spin is the handle's turn at the release (D10).
 
 **Two action levels.** High (Agent as Athlete): `{"type": "throw", speed, angle, spin}` at the release line; the
-platform's skill (`skill.py`) lowers it to the deliver command (push-off, delivery angle, start offset and the handle's
-standard turn as 20 ms rows; noiseless within 0.001 m/s, 0.01 deg, 2 mm). Low (Agent as Robotics Engineer):
-`{"type": "deliver", push_off, angle, release_s, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
-keeps the deliver command; the execution noise acts on the push-off and the angle. Each reply carries the robot's
+platform's skill (`skill.py`) lowers it to the deliver command (a push at 9.1 m/s^2, delivery angle, start offset
+and the handle's standard turn as 20 ms rows with their gravity torques, then the hand lifted; noiseless within 0.001 m/s, 0.035 deg, 2 mm). Low (Agent as Robotics Engineer):
+`{"type": "deliver", accel, angle, release_s, start_x, plan: {k0, rows, kp, kd, tau}}`: the push, one acceleration per
+20 ms, and 17 upper-body joint targets per 20 ms with their gains and feed-forward torques. The episode
+keeps the deliver command; the execution noise acts on the push's speed and the angle. Each reply carries the robot's
 sensors up to `sensors_until_s` (the commanded release, before the grip opens, E7/E14). Tasks (Engineer only, 2026-10-22):
 `curling_g1-{match,duel}-program-lowlevel-standard` (low). The high level has no task in this release; its code stays
 (the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Chess
 clocks: 3600 s per player in both formats (D13: the duel's worst case is above the verifier's 8100 s, as main's
 curling duel). The low tasks are open robot control
 (`[modes.low] official = "open"`, curling_g1-5, E21): the player's program sends its own deliver commands on its turn
-(the push-off a declared platform resource, D7; no throw skill, no skill container); the oracle is
+(the push a declared platform force on the thrower's accelerations, D7; no throw skill, no skill container); the oracle is
 `builtin_players.OpenReference` (the reference's decisions lowered by our toolkit-only skill `lowlevel/reference`).
 The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and cases) is an optional diagnostic.
 

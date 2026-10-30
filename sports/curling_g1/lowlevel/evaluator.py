@@ -74,7 +74,7 @@ SPLIT_SALT = "7"                      # of skilleval.cases.split: the first of "
                                       # PUBLIC_PER_BAND public pairs ("" leaves 3 pairs in the hard-takeout band and none
                                       # above 3.05 m/s; make_cases fails and names the salt when the pairs change)
 DEDUP = (0.04, 0.4)                   # requests closer than this (m/s, deg: one grid cell) count as the same throw
-NO_THROW = {"type": "deliver", "push_off": 0.0, "angle": 0.0, "release_s": 1.0}
+NO_THROW = {"type": "deliver", "accel": [0.0], "angle": 0.0, "release_s": 1.0}
 ERRORS = ("speed_err_m_s", "direction_err_deg", "release_x_err_m")
 MIRROR = {"ccw": "cw", "cw": "ccw"}
 _CACHE: dict = {}
@@ -136,7 +136,8 @@ def deliver(low: dict) -> dict:
     refuses)."""
     plan = low.get("plan") or {}
     try:
-        return _delivery().run(low["push_off"], low["angle"], rows=plan.get("rows"), k0=plan.get("k0", 0),
+        return _delivery().run(low["accel"], low["angle"], rows=plan.get("rows"), k0=plan.get("k0", 0),
+                               kp=plan.get("kp"), kd=plan.get("kd"), tau=plan.get("tau"),
                                start_x=low.get("start_x") or 0.0, release_s=low["release_s"])
     except ValueError as e:
         raise Refused(str(e)) from e

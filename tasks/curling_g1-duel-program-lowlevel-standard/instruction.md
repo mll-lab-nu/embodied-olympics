@@ -13,7 +13,7 @@ The winner: the higher total after 4 ends wins; if level, extra ends are played 
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`deliver`). Provided toolkit: the joint interface, deliver interface, delivery model, your robot's model, delivery numbers, rehearsal, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init and an inverse-kinematics library; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`deliver`). Provided toolkit: the joint interface, deliver interface, delivery model, your robot's model, delivery numbers, rehearsal, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter, open control and an inverse-kinematics library; nothing else.
 - Control: one action at a time, on your turn. Exact command formats: `game spec`.
 - What you see: three cameras (`house`, `hack`, `head`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 

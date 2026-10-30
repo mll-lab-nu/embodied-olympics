@@ -5,14 +5,19 @@ made by make_data.py beside it from the toolkit alone (/opt/robot: lib/slide.py,
 The motion (the plan: the right arm only; the waist and the left arm hold the pose's targets):
   the handle's turn psi (rad about the stone's vertical axis, ccw +, 0 = the pose's 12 o'clock) is pre-turned to
   PSI_START[spin] early in the slide (PRE_S, smooth; none for cw), then turned the spin's way at TURN_RATE in the last
-  TURN_S before the planned release (the rate ramped up over RAMP_S), and on for OVER_S after it (the right arm is the
-  platform's from the release on, so these rows only cover a release a little later than planned). The arm's targets
+  TURN_S before the planned release (the rate ramped up over RAMP_S) and on to the end of the 20 ms row in which the
+  hand lets go (the stone spins on with the hand: every release meets the same turn, wherever it falls in the row);
+  then the arm stops and lifts the hand off the handle (slide.json's lift table: the lift of the nearest arm
+  configuration, minimum jerk over lift_s; a touch of the moving stone would remove it). Every row carries the joints' gravity torques as its feed-forward tau
+  (data.json gravity over psi: the rehearsal's gravity_tau; the plan's joints get no gravity compensation). The arm's targets
   for psi come from an IK table (data.json turn); with the turn, the hand moves sideways (to the right of the delivery
   line) by k_side x the angle turned (data.json side: the joints per metre), which cancels the stone's sideways drift
   from the robot's yaw (the turn's reaction): k_side per spin over the push-off (data.json side_gain).
-  The release (the command's release_s): when the slide from the push-off at the declared deceleration (robot and
-  stone together, mu_foot and mu_stone of slide.json over their masses in delivery.xml) brings the stone's centre to
-  our release line RELEASE_Y (8.5 m: its front edge 1.41 m before the near hog line, slide.json hog_line_y_m).
+  The push: push_off at the top acceleration (slide.json push_accel_max_m_s2), the last 20 ms row less.
+  The release (the command's release_s): when the declared slide (robot and stone pushed from rest by the push rows,
+  slowing at the declared deceleration: mu_foot and mu_stone of slide.json over their masses in delivery.xml) brings
+  the stone's centre to our release line RELEASE_Y (8.5 m: its front edge 1.41 m before the near hog line,
+  slide.json hog_line_y_m).
 The numbers (data.json tables, per spin, at delivery angles 0 and ANGLE_NODE): the release speed, the direction offset
 (release direction - delivery angle) and the x offset (release x - y_r tan(delivery angle)) at each push-off node, for
 start_x = 0. throw() inverts them: the push-off for the speed (cubic in push_off^2 over speed^2), the delivery angle
@@ -29,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SIGN = {"ccw": 1, "cw": -1}
 PSI_START = {"ccw": math.radians(-24.0), "cw": 0.0}   # the handle before the turn
 TURN_RATE = 0.9                    # rad/s: the turn's rate at the release (the spin rule needs >= 0.5 rad/s)
-TURN_S, RAMP_S, OVER_S = 0.5, 0.2, 0.15
+TURN_S, RAMP_S = 0.5, 0.2
 PRE_S, PRE_LEAD = 0.6, 2.0         # the pre-turn: PRE_S long, starting PRE_LEAD before the release (or at the push-off)
 ANGLE_NODE = 5.0
 RELEASE_Y = 8.5                    # m: where we let go (the stone's centre; the platform's skill lets go there too)
@@ -45,14 +50,32 @@ def data():
 
 
 # ------------------------------------------------------------------ the plan
+def push_rows(push_off, D):
+    """The push to push_off (m/s) at the top acceleration, the last row less (6 decimals)."""
+    a, dt = D["push_accel_max_m_s2"], D["row_dt_s"]
+    n = max(1, math.ceil(round(push_off / (a * dt), 9)))
+    return [a] * (n - 1) + [round(push_off / dt - a * (n - 1), 6)]
+
+
 def t_release(push_off, angle, D):
-    """The release time (s from the push-off): the slide at the declared deceleration to the release line."""
-    a = math.radians(angle)
-    s = D["y_release_m"] / math.cos(a) - D["stone_y0_m"]
-    q = push_off * push_off - 2.0 * D["decel_m_s2"] * s
+    """The release time (s from the push's start): the declared slide to the release line (None: it stops short)."""
+    s_y = D["y_release_m"] / math.cos(math.radians(angle)) - D["stone_y0_m"]
+    dec, dt = D["decel_m_s2"], D["row_dt_s"]
+    v = s = 0.0
+    accel = push_rows(push_off, D)
+    for i, g in enumerate(accel):
+        net = g - dec
+        ds = v * dt + 0.5 * net * dt * dt
+        if s + ds >= s_y:
+            r = s_y - s
+            if abs(net) < 1e-12:
+                return i * dt + r / v
+            return i * dt + (-v + math.sqrt(max(v * v + 2.0 * net * r, 0.0))) / net
+        s, v = s + ds, v + net * dt
+    q = v * v - 2.0 * dec * (s_y - s)
     if q <= 0.0:
         return None
-    return (push_off - math.sqrt(q)) / D["decel_m_s2"]
+    return len(accel) * dt + (v - math.sqrt(q)) / dec
 
 
 def psi_at(t, t_rel, spin):
@@ -79,22 +102,37 @@ def table_at(psi, D, key):
 
 
 def plan(push_off, angle, spin, k_side, D):
-    """(k0, rows) of the turn for a delivery of push_off along angle."""
+    """(k0, rows, tau) of the turn for a delivery of push_off along angle, then the lift off the handle."""
     t_rel = t_release(push_off, angle, D)
     if t_rel is None:
         return None
     dt = D["row_dt_s"]
     t_start = max(0.0, t_rel - PRE_LEAD) if PSI_START[spin] else t_rel - TURN_S
     k0 = max(0, int(math.floor(t_start / dt)))
-    n = min(D["max_rows"], int(math.ceil((t_rel + OVER_S) / dt)) - k0)
+
+    def arm(t):
+        psi, turned = psi_at(t, t_rel, spin)
+        return table_at(psi, D, "turn") + (k_side * turned) * table_at(psi, D, "side"), psi
+
+    k_stop = math.ceil(round(t_rel / dt, 9))                # the end of the release's row
+    arm_stop, psi_stop = arm(k_stop * dt)
+    lift = np.array(D["lift"][int(np.argmin(np.sum((np.array(D["lift_arm"]) - arm_stop) ** 2, axis=1)))])
     pose = np.array(D["pose_targets"])
-    rows = []
-    for i in range(n):
-        psi, turned = psi_at((k0 + i + 1) * dt, t_rel, spin)
+    rows, tau = [], []
+    for i in range(D["max_rows"]):
+        t = (k0 + i + 1) * dt
+        s = (k0 + i + 1 - k_stop) * dt / D["lift_s"]
         q = pose.copy()
-        q[10:17] = table_at(psi, D, "turn") + (k_side * turned) * table_at(psi, D, "side")
+        if s <= 0.0:
+            q[10:17], psi = arm(t)
+        else:
+            s = min(s, 1.0)
+            q[10:17], psi = arm_stop + lift * (10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5), psi_stop
         rows.append([round(float(v), 6) for v in q])
-    return k0, rows
+        tau.append([round(float(v), 6) for v in table_at(psi, D, "gravity")])
+        if s >= 1.0:
+            break
+    return k0, rows, tau
 
 
 def side_gain(push_off, spin, D):
@@ -108,12 +146,12 @@ def command(push_off, angle, start_x, spin, D, k_side=None):
     push_off, angle, start_x = round(push_off, 6), round(angle, 6), round(start_x, 6)
     k = side_gain(push_off, spin, D) if k_side is None else k_side
     t_rel = t_release(push_off, angle, D)
-    release = t_rel if t_rel is not None else push_off / D["decel_m_s2"]
-    out = {"type": "deliver", "push_off": push_off, "angle": angle, "release_s": round(release, 6),
-           "start_x": start_x}
+    accel = push_rows(push_off, D)
+    release = t_rel if t_rel is not None else len(accel) * D["row_dt_s"] + push_off / D["decel_m_s2"]
+    out = {"type": "deliver", "accel": accel, "angle": angle, "release_s": round(release, 6), "start_x": start_x}
     p = plan(push_off, angle, spin, k, D)
     if p is not None:
-        out["plan"] = {"k0": p[0], "rows": p[1]}
+        out["plan"] = {"k0": p[0], "rows": p[1], "tau": p[2]}
     return out
 
 

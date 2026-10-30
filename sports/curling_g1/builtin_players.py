@@ -75,17 +75,35 @@ def release_point(speed, angle_deg, spin):
 
 
 def deliver_for(spec, speed, angle_deg):
-    """The low level's deliver command for a throw (speed, angle) at the release line, without a plan: the push-off
-    that brings the stone to the release line at `speed` when robot and stone slow at the declared slide deceleration
-    from the stone's start ([spec] delivery: slide_decel_m_s2, stone_start_m), the release when it gets there, the
-    delivery angle the throw's (both within the action ranges). No handle turn: the stone gets no spin."""
+    """The low level's deliver command for a throw (speed, angle) at the release line, without a plan: a push at the
+    top acceleration (the last row less) whose speed brings the stone to the release line at `speed` when robot and
+    stone, pushed from rest, slow at the declared slide deceleration from the stone's start ([spec] delivery:
+    push_accel_max_m_s2, slide_decel_m_s2, stone_start_m), the release when it gets there, the delivery angle the
+    throw's (all within the action ranges). No handle turn: the stone gets no spin."""
     dv = spec["delivery"]
     a = max(-dv["angle_max_deg"], min(dv["angle_max_deg"], float(angle_deg)))
     d = RELEASE_Y / math.cos(math.radians(a)) - dv["stone_start_m"]
-    dec = dv["slide_decel_m_s2"]
-    push = round(min(math.sqrt(float(speed) ** 2 + 2.0 * dec * d), dv["push_off_max_m_s"]), 6)
-    release = (push - math.sqrt(max(push * push - 2.0 * dec * d, 0.0))) / dec
-    return {"type": "deliver", "push_off": push, "angle": round(a, 6), "release_s": round(release, 6)}
+    dec, amax, dt = dv["slide_decel_m_s2"], dv["push_accel_max_m_s2"], dv["push_row_dt_s"]
+
+    def rows(v):                                    # the push to v at amax, the last row less
+        n = max(1, math.ceil(round(v / (amax * dt), 9)))
+        return [amax] * (n - 1) + [round(v / dt - amax * (n - 1), 6)]
+
+    def pushed(accel):                              # the declared push: (its end s, the path m, the speed m/s there)
+        v = x = 0.0
+        for g in accel:
+            v1 = v + (g - dec) * dt
+            x, v = x + (v + v1) * dt / 2.0, v1
+        return len(accel) * dt, x, v
+
+    push = min(math.sqrt(float(speed) ** 2 + 2.0 * dec * d), dv["push_off_max_m_s"])
+    for _ in range(20):                             # the speed at the release line from the push: v^2 - 2 dec (d - s)
+        t, x, vp = pushed(rows(push))
+        push = min(push + float(speed) - math.sqrt(max(vp * vp - 2.0 * dec * (d - x), 0.0)), dv["push_off_max_m_s"])
+    accel = rows(push)
+    t, x, vp = pushed(accel)
+    release = t + (vp - math.sqrt(max(vp * vp - 2.0 * dec * (d - x), 0.0))) / dec
+    return {"type": "deliver", "accel": accel, "angle": round(a, 6), "release_s": round(release, 6)}
 
 
 class Path:

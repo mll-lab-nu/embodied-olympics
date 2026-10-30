@@ -1,22 +1,22 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:afc7fb395a1c5a0cda9201f1d7993470b210fee6d6f0d706594c5befc8a2181a",
+   "digest": "sha256:4e708a6a2f9924dc0bdca9145ec0281c583b448a361841fc3c6a24073632bbce",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:609ab32fff860fdfa0bad6b99f5ea1f5c181ae5a9e3868fb71f88174abddfabc",
-   "ref": "curling_g1-judge@curling_g1-10"
+   "digest": "sha256:39743fea7a9d74bd4cee8333d8c052e887ec5f15ee763d5760e0a36f82b8c2e3",
+   "ref": "curling_g1-judge@curling_g1-11"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e383dd613d22436323fb4e36f2d50b626d444ab58f98c980beba96a01a7e01a9",
+   "digest": "sha256:dba8fd661e698662c5461768b89198259285b8d2ccdfacc2163d0f31c35f460b",
    "in": "seat_runtime",
-   "ref": "curling_g1-practice@curling_g1-10"
+   "ref": "curling_g1-practice@curling_g1-11"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -24,33 +24,33 @@
    "ref": "renderers@0.4.9"
   },
   "robot_assets": {
-   "digest": "sha256:6e50eadb67ca0236af08dc877eef93a1266a4bd9a26860ed1bdabd99c481bbc3",
+   "digest": "sha256:fe42eebd3663a00d80dc4f286c0849d5ba0d32973cd4cc63355d1ff938b1fc17",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0d492bb305c6b803ed82d5e7381642e3143ed678aede2238b001091fe62235b5",
+   "digest": "sha256:4ba7176cd1654261ed789f338f408845f32d8ca052c9211f6590f1214124a9ef",
    "in": "seat_runtime",
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c15a82d0f6722f10aa61cbcc51471b0cd13d2aaac8f41791a06194867f1ca174",
+   "digest": "sha256:c7c7f2476e33655a00f1c82f8ed1f9b7c41c8f8adcf8ddfd18c0d3efc7f43f06",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:1bf7d63c002c8083e9db4fa8e8f2282af9f423e62c8c987c16cbd6e36f42f616",
+   "digest": "sha256:1a3cc302b77fba8d301016e9c9b1a7d1fd582e09da69c74b1a8653f5e340ef94",
    "in": "seat_runtime",
-   "ref": "curling_g1-toolkit@curling_g1-10"
+   "ref": "curling_g1-toolkit@curling_g1-11"
   },
   "world_decl": {
-   "digest": "sha256:bda325879eb7ddc39d7c10066c6bd0f8cc05c869097364a9762e6c7e1373e21b",
+   "digest": "sha256:48e24a4d249877617fc89ee708682ea7a01b652c6d467e99f4f5d15cfdf8aa59",
    "in": "official_runtime",
-   "ref": "curling_g1-world-decl@curling_g1-10"
+   "ref": "curling_g1-world-decl@curling_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:667c9903397bac40fbf18fd1c2faeddcc8eaff8701ef7d69c8cb41a27d73e2c3",
+   "digest": "sha256:8af2f8fefaf42d1dacb0baa91430c00ba9d8d50cea2dfed28f3225f13001443e",
    "in": "official_runtime",
-   "ref": "curling_g1-world@curling_g1-10"
+   "ref": "curling_g1-world@curling_g1-11"
   }
  },
  "compat": {
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5160eebf6a2f1d9eac40671b75d5686092971e7e8f6df06fca7536519dc84dde",
+  "digest": "sha256:d60f6769bb995f8323e5115a3511bf5cea8b326693d3bf1268c2e56f1f106413",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:56f037b3b993e52fbe704bed2adc47fa5c293575086ab954b6ca7f200e4745b7",
+   "digest": "sha256:18bd3a992696ca51f53c4f83d11485006cc0efc34fe0abf17bcf5cf6d9158116",
    "ref": "private://curling_g1/opponent"
   }
  },
@@ -124,16 +124,16 @@
   },
   "legacy_task_id": "curling_g1-match-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:0bbc789a7713da3c8945bf499774abe980635e8453154e81cf65b912e3ee2256",
+   "source": "sha256:87cca6dbe1515921fc53bea9993d7971262ffb05dd0a9d6a6332e312a0774d67",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "curling_g1-10"
+  "sport_revision": "curling_g1-11"
  },
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:98321a2d93f282761061252f241ea62cf14feae8cb829800f0c2a13fbcf298c2",
+  "digest": "sha256:31aaa5bc6a0f45ded4fcc2afb56f2920979905770bb7b6ad5a8cb3d2c047064a",
   "path": "taskspec.json"
  }
 }

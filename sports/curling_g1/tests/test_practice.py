@@ -96,7 +96,7 @@ def test_exploit_practice_world_public_only():
             "    assert 'fault' in info['rec']['release'] and info['rec']['release']['fault'] is None, info\n"
             "print(sorted(x for x in sys.modules if x in ('curling_opponent', 'boss', 'builtin_players', 'skill')\n"
             "             and sys.modules[x] is not None))\n"
-            % ([str(HERE.parents[1]), str(HERE)], PLUGIN, {"type": "deliver", "push_off": 2.6, "angle": 1.0, "release_s": 3.3}))
+            % ([str(HERE.parents[1]), str(HERE)], PLUGIN, {"type": "deliver", "accel": [9.1] * 14 + [3.6], "angle": 1.0, "release_s": 3.3}))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "[]", (r.stdout[-500:], r.stderr[-2000:])
     # "none": only your own stones, the other team's turns pass; first: who throws the first stone of end 1
@@ -173,12 +173,12 @@ def test_termination_bound():
         b = bounds(fmt)
         assert b["max_units"] == C.N_ENDS + C.MAX_EXTRA_ENDS == 7 and b["max_platform_s"] > 0
         assert b["max_sim_s"] <= b["max_units"] * b["max_unit_sim_s"]
-    # a long duel: every stone thrown away (no push-off: the stone never reaches the release line), every end blank
+    # a long duel: every stone thrown away (no push: the stone never reaches the release line), every end blank
     m = SPORT.build(MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=2, first="A",
                                 action_level="low"))
     t0, n = time.time(), 0
     while m.to_move() is not None:
-        throw(m, m.to_move(), {"type": "deliver", "push_off": 0.0, "angle": 0.0, "release_s": 1.0})
+        throw(m, m.to_move(), {"type": "deliver", "accel": [0.0], "angle": 0.0, "release_s": 1.0})
         n += 1
         assert n <= 2 * 5 * 7
     assert len(m.g.ends) == 7 and n == 70 and m.g.score == [0, 0] and m.g.done

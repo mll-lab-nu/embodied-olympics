@@ -10,11 +10,12 @@
 This file is the contract's single source: the request ranges (the high level's act schema is built from them), what
 is measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only.
 
-The tolerances, from what the game already adds and what the platform reaches (noiseless, skill.py's check: 0.0002 m/s,
-0.002 deg, 0.01 mm): the declared execution scatter of the player's delivery is 0.004 m/s and 0.03 deg (1 sigma,
-sport.toml [spec] execution_noise_1sigma), so an implementation within these adds at most one sigma of what every
-throw gets anyway (about 14 cm of length for a draw and 1.6 cm sideways at the tee); the release point's sideways
-tolerance is what 0.03 deg of direction moves the stone sideways over the 29.9 m from the release line to the tee
+The tolerances, from what the game already adds and what the platform reaches (noiseless, skill.py: 0.0001 m/s,
+0.031 deg at the slowest cw throws, where the turn under the robot's 10 ms control steps shakes the stone, 0.8 mm):
+the declared execution scatter of the player's delivery is 0.004 m/s and 0.03 deg (1 sigma, sport.toml [spec]
+execution_noise_1sigma), so an implementation within these adds at most one sigma of what every throw gets anyway
+(about 14 cm of length for a draw and 1.6 cm sideways at the tee); the release point's sideways tolerance is what
+0.03 deg of direction moves the stone sideways over the 29.9 m from the release line to the tee
 (29.9 tan 0.03 deg = 1.57 cm). The spin must be the requested one (the curl's direction), and the delivery must not end
 in a fault (the stone is removed from play)."""
 
@@ -34,9 +35,10 @@ THROW = SkillContract(
                          "direction"},
         "spin": {"type": "enum", "values": ["ccw", "cw"], "doc": "ccw curls to the left (-x), cw to the right (+x)"},
     },
-    returns="one low-level command {type: deliver, push_off, angle, release_s, start_x, plan: {k0, rows}} (game spec "
-    "at the low level: the push-off, the delivery angle, when the hand lets go, the start offset along the hack and the "
-    "upper body's joint targets, one row of 17 per 20 ms from step k0)",
+    returns="one low-level command {type: deliver, accel, angle, release_s, start_x, plan: {k0, rows, kp, kd, tau}} "
+    "(game spec at the low level: the push, one acceleration per 20 ms, the delivery angle, when the hand lets go, the "
+    "start offset along the hack and the upper body's joint targets, one row of 17 per 20 ms from step k0, with their "
+    "gains and feed-forward torques; the hand off the handle after the release is the command's own)",
     measured="the stone's state at the release in the delivery WITHOUT execution scatter, from the robot ready in "
     "the hack (the command through the low level's own check, then the sport's delivery, the robot simulated 1 s after "
     "the release): speed_err_m_s = |release speed - speed|, direction_err_deg = |release direction - angle|, "

@@ -31,7 +31,7 @@ def ramp(goal, n, frac=1.0):
     """Rows from the slide pose's targets towards `goal` (17), each step frac of the joints' speed limits."""
     import numpy as np
     dl = DV.shared()
-    out, prev, step = [], dl.pose_row.copy(), dl.robot.speed * DV.ROW_DT * frac
+    out, prev, step = [], dl.pose_row.copy(), dl.robot.row_speed * DV.ROW_DT * frac
     for _ in range(n):
         prev = prev + np.clip(np.asarray(goal) - prev, -step, step)
         out.append([round(float(v), 6) for v in prev])
@@ -41,14 +41,17 @@ def ramp(goal, n, frac=1.0):
 def test_exploit_bad_throws_are_refused():
     """Both levels: a throw (high) or a deliver command's scalars (low) out of range or malformed is refused (400) and
     changes nothing; a throw is not a low-level act nor a deliver command a high-level one."""
-    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0, "release_s": 3.0}
+    go = {"type": "deliver", "accel": [9.1] * 13 + [3.7], "angle": 1.0, "release_s": 3.0}
     bad = {"high": ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 3.25}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0},
                     {**DRAW, "spin": "left"}, {**DRAW, "spin": "CCW"}, {"type": "throw", "speed": 2.4, "angle": 0.0},
                     {**DRAW, "speed": float("nan")}, {**DRAW, "angle": float("inf")}, {**DRAW, "sweep": True},
                     {**DRAW, "type": "sweep"}, {**DRAW, "speed": "2.4"}, go),
-           "low": ({**go, "push_off": 3.46}, {**go, "push_off": -0.01}, {**go, "angle": 5.01}, {**go, "start_x": 0.051},
-                   {**go, "start_x": -0.06}, {"type": "deliver", "angle": 1.0}, {**go, "push_off": "2"},
-                   {**go, "push_off": float("nan")}, {**go, "spin": "ccw"}, {**go, "plan": None}, DRAW,
+           "low": ({**go, "accel": [9.1] * 19}, {**go, "accel": [9.11]}, {**go, "accel": [-0.01]},
+                   {**go, "accel": [1.0] * (DV.PUSH_ROWS + 1)}, {**go, "accel": []}, {**go, "accel": 2.4},
+                   {**go, "accel": ["2"]}, {**go, "accel": [float("nan")]}, {**go, "accel": [True]},
+                   {**go, "push_off": 2.4}, {**go, "angle": 5.01}, {**go, "start_x": 0.051},
+                   {**go, "start_x": -0.06}, {"type": "deliver", "angle": 1.0, "release_s": 3.0},
+                   {**go, "spin": "ccw"}, {**go, "plan": None}, DRAW,
                    {k: v for k, v in go.items() if k != "release_s"}, {**go, "release_s": -0.01},
                    {**go, "release_s": DV.T_MAX + 0.01}, {**go, "release_s": float("inf")}, {**go, "release_s": "3"})}
     for cfg in (DUEL, MATCH):
@@ -440,7 +443,7 @@ def test_delivery_fault_removes_only_the_thrown_stone():
     assert m.g.sheet.stones
     before = [dict(s) for s in m.g.sheet.stones]
     seat = m.to_move()
-    body = {"type": "deliver", "push_off": 2.5, "angle": 0.0, "release_s": 4.0,
+    body = {"type": "deliver", "accel": [9.1] * 13 + [6.7], "angle": 0.0, "release_s": 4.0,
             "plan": {"k0": 10, "rows": lean_plan()}}
     info = throw(m, seat, body)
     rec = info["rec"]
@@ -456,8 +459,10 @@ def test_delivery_fault_removes_only_the_thrown_stone():
 
 
 def test_fall_after_the_release_keeps_the_stone():
-    """A fall after the release is only recorded (stress test, 2026-10-20): a plan that lifts the left palm so the robot
-    falls about 0.1 s after the release, away from the stone, leaves the stone in play; the reply says nothing of the
+    """A fall after the release is only recorded (stress test, 2026-10-20): a plan that lifts the left palm and rolls the
+    waist to the left so the robot falls about 0.14 s after the release, away from the stone, and takes the right hand
+    off the handle at the release
+    (the thrower's own move: the turn table's lift, as the platform's skill), leaves the stone in play; the reply says nothing of the
     fall (fell False, no fault), its sensors end before the release and no reply or observation field holds the
     release or fall time (E7, E14). A fall that swings the body into the moving stone is a touch: only that stone
     leaves play."""
@@ -466,26 +471,35 @@ def test_fall_after_the_release_keeps_the_stone():
     dl = DV.shared()
     names = DV.ROW_JOINTS
 
-    def rows(goal, frac):
-        prev, out, step = dl.pose_row.copy(), [], dl.robot.speed * DV.ROW_DT * frac
-        for _ in range(25):
-            prev = prev + np.clip(goal - prev, -step, step)
-            out.append([round(float(v), 6) for v in prev])
+    def rows(goal, frac, k0):
+        """25 rows towards goal from k0, then held to the lift's end; the right arm lifted after the release."""
+        prev, out, step = dl.pose_row.copy(), [], dl.robot.row_speed * DV.ROW_DT * frac
+        lift = dl.lift[int(np.argmin(np.sum((dl.turn - dl.pose_row[DV.RIGHT]) ** 2, axis=1)))]
+        for i in range(max(25, round((t_rel + DV.LIFT_S) / DV.ROW_DT) - k0)):
+            prev = prev + np.clip(goal - prev, -step, step) if i < 25 else prev
+            row = prev.copy()
+            s = ((k0 + i + 1) * DV.ROW_DT - t_rel) / DV.LIFT_S
+            if s > 0.0:
+                row[DV.RIGHT] = prev[DV.RIGHT] + lift * DV.minjerk(min(s, 1.0))
+            out.append([round(float(v), 6) for v in row])
         return out
 
     palm, swing = dl.pose_row.copy(), dl.pose_row.copy()
-    palm[names.index("left_shoulder_pitch_joint")] += 1.27              # the palm off the ice: falls ~0.31 s later
+    palm[names.index("left_shoulder_pitch_joint")] += 1.27              # the palm off the ice: falls ~0.24 s later
     palm[names.index("left_shoulder_roll_joint")] -= 0.52
+    palm[names.index("waist_roll_joint")] = dl.A.lo[names.index("waist_roll_joint")]   # leaning left, off the stone
     for j in ("waist_yaw_joint", "waist_roll_joint"):                   # the body turned into the stone: ~0.07 s
         swing[names.index(j)] = dl.A.hi[names.index(j)]
-    t_rel = dl.planned_release_s(2.45, 0.0)
+    push = DV.push_rows(2.45)
+    t_rel = dl.planned_release_s(push, 0.0)
     m = SPORT.build(LOW)
     throw(m, "A", SK.command(DRAW["speed"], 2.5, "ccw"))
-    for goal, frac, delay, want in ((palm, 0.5, 0.31, None), (swing, 0.98, 0.07, DV.FAULT_TOUCH)):
+    for goal, frac, delay, want in ((palm, 0.5, 0.2, None), (swing, 0.98, 0.07, DV.FAULT_TOUCH)):
         seat = m.to_move()
         before = [dict(s) for s in m.g.sheet.stones]
-        body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(t_rel, 6),
-                "plan": {"k0": round((t_rel + 0.1 - delay) / DV.ROW_DT), "rows": rows(goal, frac)}}
+        k0 = round((t_rel + 0.1 - delay) / DV.ROW_DT)
+        body = {"type": "deliver", "accel": push, "angle": 0.0, "release_s": round(t_rel, 6),
+                "plan": {"k0": k0, "rows": rows(goal, frac, k0)}}
         info = throw(m, seat, body)
         rec, rel = info["rec"], info["rec"]["release"]
         assert rel["fell"] and rel["t_release"] < rel["fell_t"] < rel["t_release"] + 0.2 and rel["fault"] == want, rel
@@ -524,8 +538,9 @@ def test_release_speed_above_the_human_top_is_refused():
 
 
 def test_exploit_bad_plans_are_refused():
-    """Low level: a malformed plan is refused (HTTP 400, through the core's parse_action too) and changes nothing; a
-    plan inside the limits is accepted (k0 5.0 from a JSON client is step 5)."""
+    """Low level: a malformed plan (rows, gains, torques) is refused (HTTP 400, through the core's parse_action too)
+    and changes nothing; a plan inside the limits is accepted (k0 5.0 from a JSON client is step 5), with its gains
+    and torques."""
     from core.sport import parse_action
     import numpy as np
     dl = DV.shared()
@@ -533,18 +548,24 @@ def test_exploit_bad_plans_are_refused():
     out = list(pose)
     out[1] = float(dl.A.hi[1]) + 0.01                                  # waist roll beyond its range
     fast = list(pose)
-    fast[3] += float(dl.robot.speed[3]) * DV.ROW_DT * 1.5              # left shoulder pitch: 1.5 x its speed limit
+    fast[3] += float(dl.robot.row_speed[3]) * DV.ROW_DT * 1.5              # left shoulder pitch: 1.5 x its speed limit
     m = SPORT.build(LOW)
     layer = SPORT.action_layer("low")
     d0 = m.state_digest()
-    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0, "release_s": 3.0}
+    go = {"type": "deliver", "accel": [9.1] * 13 + [3.7], "angle": 1.0, "release_s": 3.0}
+    kp_max = float(dl.robot.kp_max[dl.robot.up_ix].max())
     plans = [{"k0": 0, "rows": []}, {"k0": 0, "rows": [pose] * (DV.MAX_ROWS + 1)}, {"k0": 0, "rows": [pose[:16]]},
              {"k0": 0, "rows": [pose[:16] + [float("nan")]]}, {"k0": 0, "rows": [out]}, {"k0": 0, "rows": [fast]},
              {"k0": 0, "rows": [pose, fast]}, {"k0": -1, "rows": [pose]}, {"k0": 1.5, "rows": [pose]},
              {"k0": True, "rows": [pose]}, {"k0": DV.MAX_K0 + 1, "rows": [pose]}, {"k0": "1", "rows": [pose]},
              {"k0": 0, "rows": [pose], "k1": 0}, {"k0": 0}, "x", [1, 2], {"k0": 0, "rows": "x"},
              {"k0": 0, "rows": [[1, 2]]}, {"k0": 0, "rows": [[True] * 17]},
-             {"k0": 0, "rows": [[10 ** 400] + pose[1:]]}]                  # too large for a float (stress test)
+             {"k0": 0, "rows": [[10 ** 400] + pose[1:]]},                  # too large for a float (stress test)
+             {"k0": 0, "rows": [pose], "kp": kp_max + 1.0}, {"k0": 0, "rows": [pose], "kp": -1.0},
+             {"k0": 0, "rows": [pose], "kp": [1.0] * 16}, {"k0": 0, "rows": [pose], "kp": "1"},
+             {"k0": 0, "rows": [pose], "kd": True}, {"k0": 0, "rows": [pose], "kd": [float("nan")] * 17},
+             {"k0": 0, "rows": [pose], "tau": [[0.0] * 16]}, {"k0": 0, "rows": [pose], "tau": [[0.0] * 17] * 2},
+             {"k0": 0, "rows": [pose], "tau": [0.0] * 17}, {"k0": 0, "rows": [pose], "tau": [[float("inf")] * 17]}]
     for plan in plans:
         for parse in (lambda b: layer.parse("A", b, m, {"clock_left_s": {}}),
                       lambda b: parse_action(layer, "A", b, m, {"clock_left_s": {}})):
@@ -556,10 +577,13 @@ def test_exploit_bad_plans_are_refused():
     assert m.state_digest() == d0 and m.k == 0
     cmd = layer.parse("A", {**go, "plan": {"k0": 5.0, "rows": [pose, list(np.array(pose) + 0.001)]}}, m, {})
     assert cmd["plan"]["k0"] == 5 and len(cmd["plan"]["rows"]) == 2 and cmd["start_x"] == 0.0
+    cmd = layer.parse("A", {**go, "plan": {"k0": 0, "rows": [pose], "kp": 100, "kd": [2.0] * 17,
+                                           "tau": [[30.0] * 17]}}, m, {})
+    assert cmd["plan"]["kp"] == 100.0 and cmd["plan"]["kd"] == [2.0] * 17 and cmd["plan"]["tau"] == [[30.0] * 17]
 
 
 def test_exploit_sensors_never_give_the_release():
-    """E7 for the robot: the sensors end at sensors_until_s (the commanded push-off, angle and release: the release,
+    """E7 for the robot: the sensors end at sensors_until_s (the commanded push, angle and release: the release,
     whose time is the command's whatever the scatter, draws up to 5 sigma, also at the slowest releases); the same
     command under different draws gives the same release time, the same sample times and values within 1e-4 (their
     resolution) at in-play speeds; the samples hold
@@ -570,13 +594,13 @@ def test_exploit_sensors_never_give_the_release():
     dl = DV.shared()
     keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
     draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
-    for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "push_off": 2.6,
+    for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "accel": DV.push_rows(2.6),
                                                                            "angle": -2.0, "release_s": 3.3}):
-        until = dl.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"])
+        until = dl.cut_s(cmd["accel"], cmd["angle"], cmd["release_s"])
         logs, t_rel = [], set()
         for sc in draws:
             r = dl.deliver(cmd, sc)
-            assert r["released"] and r["log"][-1]["t"] <= until <= r["t_release"], (cmd["push_off"], sc)
+            assert r["released"] and r["log"][-1]["t"] <= until <= r["t_release"], (cmd["release_s"], sc)
             logs.append(r["log"])
             t_rel.add(r["t_release"])
         assert len(t_rel) == 1 and until == cmd["release_s"], t_rel
@@ -587,7 +611,7 @@ def test_exploit_sensors_never_give_the_release():
                 for k in keys - {"t"}:
                     assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= 1e-4 + 1e-9, (k, a["t"])
     slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the stone most
-    until = dl.cut_s(slow["push_off"], slow["angle"], slow["release_s"])
+    until = dl.cut_s(slow["accel"], slow["angle"], slow["release_s"])
     for sc in ((0.02, 0.1), (-0.02, -0.1)):
         r = dl.deliver(slow, sc)
         assert r["log"][-1]["t"] <= until <= r["t_release"] < until + DV.DT, (sc, until, r["t_release"])
@@ -621,9 +645,10 @@ def test_exploit_a_late_release_is_a_hog_line_violation():
     CUT_M of the declared slide before the hog line (the fault's time, which the scatter moves, never shows). The
     same command released before the line is a legal throw."""
     dl = DV.shared()
-    hog = dl.hog_s(2.45, 0.0)
+    push = DV.push_rows(2.45)
+    hog = dl.hog_s(push, 0.0)
     m = SPORT.build(LOW)
-    late = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(hog + 0.3, 6)}
+    late = {"type": "deliver", "accel": push, "angle": 0.0, "release_s": round(hog + 0.3, 6)}
     info = throw(m, "A", late)
     rec = info["rec"]
     assert rec["removed"] == [[rec["sid"], DV.FAULT_HOG]] and not m.g.sheet.stones, rec["removed"]
@@ -646,8 +671,9 @@ def test_exploit_self_collision_recorded_not_penalised():
     j = DV.ROW_JOINTS.index("right_shoulder_roll_joint")
     goal[j] += 0.5 * (dl.A.hi[j] - goal[j])
     m = SPORT.build(LOW)
-    body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "release_s": round(dl.planned_release_s(2.45, 0.0), 6),
-            "plan": {"k0": 10, "rows": ramp(goal, 60, 0.5)}}
+    push, rows = DV.push_rows(2.45), ramp(goal, 60, 0.5)
+    body = {"type": "deliver", "accel": push, "angle": 0.0, "release_s": round(dl.planned_release_s(push, 0.0), 6),
+            "plan": {"k0": 10, "rows": rows, "tau": dl.gravity_tau(rows)}}
     info = throw(m, "A", body)
     rec = info["rec"]
     assert rec["release"]["fault"] is None and not rec["removed"] and len(m.g.sheet.stones) == 1, rec
@@ -656,26 +682,24 @@ def test_exploit_self_collision_recorded_not_penalised():
     assert m.observe("A")["your_last_delivery"]["self_collisions"]["events"] == yd["self_collisions"]["events"]
 
 
-def test_exploit_right_arm_is_the_platforms_after_the_release():
-    """From the release on the right arm is the platform's: a plan that goes on after the release, swinging the right
-    arm (towards the moving stone), gives the same release and the same robot, sample for sample, as the plan that
-    stops there."""
+def test_exploit_the_hand_off_the_handle_is_the_throwers():
+    """The hand off the stone is the thrower's own move (WCF R9(a)(I)): the plan goes on after the release. Rows after
+    the release change nothing up to it (the release, the sensors and their self-collision record, bit for bit) and
+    move the robot after it: the platform skill's lift takes the hand off the handle without touching the moving
+    stone, and the same plan cut at the release (the arm held where it let go) leaves a different robot."""
+    import math
     dl = DV.shared()
     cmd = SK.command(2.2, 0.0, "ccw")
-    rows, k0 = cmd["plan"]["rows"], cmd["plan"]["k0"]
-    goal = list(rows[-1])
-    goal[DV.ROW_JOINTS.index("right_elbow_joint")] = float(dl.A.lo[DV.ROW_JOINTS.index("right_elbow_joint")]) + 0.05
-    goal[DV.ROW_JOINTS.index("right_shoulder_pitch_joint")] -= 0.8
-    more, prev = [], list(rows[-1])
-    step = dl.robot.speed * DV.ROW_DT * 0.9
-    for _ in range(40):                                                  # after the planned release + 0.19 s
-        prev = [p + max(-s, min(s, g - p)) for p, g, s in zip(prev, goal, step)]
-        more.append([round(v, 6) for v in prev])
-    kw = dict(start_x=cmd["start_x"], release_s=cmd["release_s"])
-    a = dl.run(cmd["push_off"], cmd["angle"], rows=rows, k0=k0, **kw)
-    b = dl.run(cmd["push_off"], cmd["angle"], rows=rows + more, k0=k0, **kw)
-    assert (k0 + len(rows)) * DV.ROW_DT > a["t_release"] and a["fault"] is None
-    assert a == b
+    P = cmd["plan"]
+    n = math.ceil(round(cmd["release_s"] / DV.ROW_DT, 9)) - P["k0"]       # the rows that start before the release
+    kw = dict(start_x=cmd["start_x"], release_s=cmd["release_s"], frames_every=0.1,
+              log_s=dl.cut_s(cmd["accel"], cmd["angle"], cmd["release_s"]))
+    a = dl.run(cmd["accel"], cmd["angle"], rows=P["rows"], k0=P["k0"], tau=P["tau"], **kw)
+    b = dl.run(cmd["accel"], cmd["angle"], rows=P["rows"][:n], k0=P["k0"], tau=P["tau"][:n], **kw)
+    assert len(P["rows"]) > n and a["fault"] is None and not a["touched_stone"] and not a["fell"], a["fault"]
+    for k in ("x", "y", "vx", "vy", "omega", "t_release", "spin", "log", "log_self_collisions"):
+        assert a[k] == b[k], k
+    assert a["frames"][-1]["robot"] != b["frames"][-1]["robot"]
 
 
 

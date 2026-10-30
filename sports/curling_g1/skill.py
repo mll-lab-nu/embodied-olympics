@@ -1,5 +1,5 @@
 """curling_g1: the platform's high-level delivery skill (Agent as Athlete): a throw {speed, angle, spin} at the release
-line -> the low level's deliver command {push_off, angle, release_s, start_x, plan: {k0, rows}} (delivery.py) that
+line -> the low level's deliver command {accel, angle, release_s, start_x, plan: {k0, rows, tau}} (delivery.py) that
 releases the stone so, at the planners' ideal release point P(angle) = (y_r tan(angle), y_r) (curling.py
 release_point), from a calibration of the noiseless delivery (calibration.json; shared spec:
 progress/reports/14-curling-g1-impl/design.md). The skill lets go at release_s = delivery.Delivery.planned_release_s of
@@ -9,12 +9,18 @@ line by the stone's front edge).
 The plan is the standard handle turn as 20 ms rows (turn_rows; the waist and the left arm hold the pose): the right
 arm turns the handle from the slide pose's 12 o'clock to its start (10 o'clock for ccw, 2 o'clock for cw: TURN_MID -+
 45 deg) in PRETURN_S, PRETURN_GAP_S before the turn; then the quarter turn through 12 in the last TURN_S before the
-release (the command's release_s), its rate ramped up in TURN_RAMP_S and held to the turn table's end, 20 deg past the planned release (0.19
-s: a release that late still spins). The hand also moves sideways in proportion to the turn (the side gain per spin
-and push-off): the turn's reaction yaws the robot, which carries the stone sideways (a direction offset of 0.4-3 deg
-without it, which start_x could not take out for the planners' ideal release point: it needed 0.04-0.33 m). The plan
-is timed from the commanded push-off and never reads the robot: the platform's skill is open loop, like a low-level
-player's plan.
+release (the command's release_s), its rate ramped up in TURN_RAMP_S and held to the end of the 20 ms row in which the
+hand lets go (the stone spins on at the turn's rate, the hand turns on with it: every release then meets the same
+turn, wherever its time falls in the row; a row ending at the release time would slow the hand, and the stone it
+carries sideways, by its share of that row: up to 0.09 deg of direction at 0.5-1 m/s); then the right arm stops and
+lifts the hand off the handle (the turn table's lift: delivery.LIFT, minimum jerk over delivery.LIFT_S; the hand off
+the stone is the thrower's own move). The hand also moves sideways in proportion to the turn (the side gain per
+spin and push-off): the turn's reaction yaws the robot, which carries the stone sideways (a direction offset of 0.4-3
+deg without it, which start_x could not take out for the planners' ideal release point: it needed 0.04-0.33 m). The
+push is push_rows of the push-off (delivery.ACCEL_MAX, the last row less); every row carries its gravity feed-forward
+(delivery.Delivery.gravity_tau: the plan's joints get no gravity compensation from the body) at the platform's
+gains. The plan is timed from the commanded push and never reads the robot: the platform's skill is open loop, like
+a low-level player's plan.
 
 The delivery changes the stone on its way to the release line in deterministic ways: the ice slows robot and stone
 by 0.33-0.18 m/s (Coulomb friction, about 0.09 m/s^2 over 8.1 m); the turn leaves a direction offset (within 0.03
@@ -22,7 +28,7 @@ deg) and a sideways shift (x offset: -18..-3 mm). The skill inverts these per sp
 speed: the push-off that gives the requested release speed, the delivery angle that gives the requested direction,
 and the start offset along the hack (start_x) that puts the release on P(angle).
 
-    command(speed, angle, spin) -> {"type": "deliver", "push_off", "angle", "release_s", "start_x", "plan": {"k0", "rows"}}
+    command(speed, angle, spin) -> {"type": "deliver", "accel", "angle", "release_s", "start_x", "plan": {"k0", "rows", "tau"}}
         delivery.shared().deliver(command(...)) releases at (speed, angle) with the spin, at P(angle)
     release_point(speed, angle, spin) -> (x, y) = P(angle)
 
@@ -31,8 +37,8 @@ side gains (per spin at the push-offs SIDE_PUSH: the gain that makes the stone's
 delivery angle 0, secant steps from the gain of the push-off before; in between a smooth curve through them), then
 per spin and per delivery angle 0 and ANGLE_NODE deg the noiseless delivery (start_x 0) at N_NODES push-offs whose
 release speeds span NODE_SPEEDS geometrically (denser at low speed, where the offsets bend most). Interpolation
-(piecewise cubic, cubic()): the push-off as push_off^2 over speed^2 (a line for a constant deceleration; measured:
-push_off^2 - speed^2 = 1.476-1.479 m^2/s^2 over the range), the direction offset as speed x offset (the sideways
+(piecewise cubic, cubic()): the push-off as push_off^2 over speed^2 (nearly a line for a constant deceleration;
+measured: push_off^2 - speed^2 = 1.49-1.63 m^2/s^2 over the range), the direction offset as speed x offset (the sideways
 velocity) over speed, the x offset over speed; between the two angles linear in 1/cos(angle) - 1 (the path to the
 release line is y_r / cos(angle) long: the only effect of the angle, the robot's physics is the same in every
 direction). start_x moves the release point by itself (the physics is the same everywhere along the hack).
@@ -64,8 +70,8 @@ SPEED_RANGE = (0.5, 3.2)                  # m/s at the release: the high level's
 NODE_SPEEDS = (0.42, 3.28)                # m/s: the tables span a little more
 N_NODES = 11
 ANGLE_NODE = 5.0                          # deg: the tables at delivery angles 0 and this (the action range)
-LOSS = 1.478                              # m^2/s^2: push_off^2 - speed^2, to place the nodes (measured; any value
-                                          # close to it does)
+LOSS = 1.478                              # m^2/s^2: push_off^2 - speed^2, to place the nodes (measured 1.49-1.63 with
+                                          # the push rows: the tables span 0.39-3.27 m/s; any value close to it does)
 DIGITS = 6                                # the command's numbers are rounded to 6 decimals (as the core rounds acts)
 TURN_S = 1.0                              # s: the quarter turn of the handle in the last TURN_S before the release,
 TURN_RAMP_S = 0.25                        # its rate ramped up in 0.25 s
@@ -101,7 +107,7 @@ def skill_key() -> str:
     """The skill's own constants that a calibration depends on (besides the settled pose): stale when they change."""
     # "release_s": the delivery lets go at the command's time (curling_g1-10; before, at the release line itself)
     k = [TURN_S, TURN_RAMP_S, PRETURN_S, PRETURN_GAP_S, list(SIDE_PUSH), list(NODE_SPEEDS), N_NODES, ANGLE_NODE,
-         LOSS, DIGITS, D.TURN_MID, list(D.PSI_DEG), D.Y_RELEASE, "release_s"]
+         LOSS, DIGITS, D.TURN_MID, list(D.PSI_DEG), D.Y_RELEASE, "release_s", "turn to the release row's end"]
     return hashlib.sha256(json.dumps(k).encode()).hexdigest()[:16]
 
 
@@ -125,38 +131,48 @@ def _sign(spin: str) -> int:
     return 1 if spin == "ccw" else -1
 
 
-def turn_rows(dl, push_off: float, angle: float, spin: str, kside: float) -> tuple[int, list]:
-    """The standard turn for spin as a plan (k0, rows) for a delivery at push_off (m/s) and angle (deg): rows of the
-    17 upper-body targets (delivery.ROW_JOINTS), row i the targets at (k0 + i + 1) x 20 ms after the push-off (the
-    delivery moves them linearly from the row before), rounded to DIGITS decimals. kside: m of the hand's sideways
-    motion per rad of the turn."""
+def turn_rows(dl, accel, angle: float, spin: str, kside: float) -> tuple[int, list]:
+    """The standard turn for spin as a plan (k0, rows) for a delivery of the push rows accel at angle (deg): rows of
+    the 17 upper-body targets (delivery.ROW_JOINTS), row i the targets at (k0 + i + 1) x 20 ms after the push's start,
+    rounded to DIGITS decimals; the turn goes on to the end of the row of the planned release, then the right arm
+    stops there and lifts the hand off the handle (the turn table's lift nearest to it, minimum jerk over
+    delivery.LIFT_S). kside: m of the hand's sideways motion per rad of the turn."""
     sgn = _sign(spin)
     psi0 = D.TURN_MID - sgn * math.pi / 4                  # the handle at the turn's start (from the pose's)
     end = math.radians(D.PSI_DEG[1] if sgn > 0 else D.PSI_DEG[0])
-    psi_end = abs(end - psi0)                              # the turn runs to the turn table's end
+    psi_end = abs(end - psi0)                              # the turn table's end
     rate = (math.pi / 2) / (TURN_S - TURN_RAMP_S / 2)      # rad/s: a quarter turn by the planned release
-    t_turn = dl.planned_release_s(push_off, angle) - TURN_S
+    t_rel = dl.planned_release_s(accel, angle)
+    t_turn = t_rel - TURN_S
     if not math.isfinite(t_turn):
-        raise ValueError(f"push_off {push_off} m/s does not reach the release line")
+        raise ValueError(f"the push {D.push_speed(accel):g} m/s does not reach the release line")
     t_pre = t_turn - PRETURN_GAP_S - PRETURN_S
     if t_pre < 0.0:
-        raise ValueError(f"push_off {push_off} m/s reaches the release line too soon for the standard turn")
-    k0 = int(t_pre / D.ROW_DT)
-    rows, psi, i = [], 0.0, 0
-    while psi < psi_end:
-        t = (k0 + i + 1) * D.ROW_DT
-        tgt = dl.pose_row.copy()
+        raise ValueError(f"the push {D.push_speed(accel):g} m/s reaches the release line too soon for the standard turn")
+
+    def arm(t):                                            # the right arm's targets at t (to the release's row end)
         if t < t_turn:                                     # to the turn's start: smooth, then held
             s = min(max((t - t_pre) / PRETURN_S, 0.0), 1.0)
-            tgt[D.RIGHT] = dl.arm_at(psi0 * (3 * s * s - 2 * s ** 3))[0]
-        else:                                              # the turn: the rate ramped up, then held
-            tau = t - t_turn
-            psi = min(rate * (tau * tau / (2 * TURN_RAMP_S) if tau < TURN_RAMP_S else tau - TURN_RAMP_S / 2), psi_end)
-            q, _, j, f = dl.arm_at(psi0 + sgn * psi)
-            tgt[D.RIGHT] = q + (kside * psi) * dl.side_at(j, f)
+            return dl.arm_at(psi0 * (3 * s * s - 2 * s ** 3))[0]
+        tau = t - t_turn                                   # the turn: the rate ramped up, then held
+        psi = min(rate * (tau * tau / (2 * TURN_RAMP_S) if tau < TURN_RAMP_S else tau - TURN_RAMP_S / 2), psi_end)
+        q, _, j, f = dl.arm_at(psi0 + sgn * psi)
+        return q + (kside * psi) * dl.side_at(j, f)
+
+    k_stop = math.ceil(round(t_rel / D.ROW_DT, 9))          # the end of the release's row (20 ms steps)
+    arm_stop = arm(k_stop * D.ROW_DT)
+    lift = dl.lift[int(np.argmin(np.sum((dl.turn - arm_stop) ** 2, axis=1)))]
+    k0 = int(t_pre / D.ROW_DT)
+    rows, i = [], 0
+    while True:
+        t = (k0 + i + 1) * D.ROW_DT
+        tgt = dl.pose_row.copy()
+        s = (k0 + i + 1 - k_stop) * D.ROW_DT / D.LIFT_S
+        tgt[D.RIGHT] = arm(t) if s <= 0.0 else arm_stop + lift * D.minjerk(min(s, 1.0))
         rows.append([round(float(v), DIGITS) for v in tgt])
         i += 1
-    return k0, rows
+        if s >= 1.0:
+            return k0, rows
 
 
 def side_k(side: dict, spin: str, push_off: float) -> float:
@@ -166,14 +182,16 @@ def side_k(side: dict, spin: str, push_off: float) -> float:
 
 
 def plan_command(dl, push_off: float, angle: float, start_x: float, spin: str, kside: float) -> dict:
-    """The deliver command of a push-off, delivery angle, start offset and the standard turn for spin, released at the
-    planned release (rounded to DIGITS decimals; the turn and the release are timed from the rounded values, as the
-    delivery sees them)."""
+    """The deliver command of a push (push_rows of push_off: ACCEL_MAX, the last row less), delivery angle, start
+    offset and the standard turn for spin with its gravity feed-forward (gravity_tau), released at the planned release
+    (rounded to DIGITS decimals; the turn and the release are timed from the rounded values, as the delivery sees
+    them)."""
     push_off, angle, start_x = (round(float(v), DIGITS) for v in (push_off, angle, start_x))
-    k0, rows = turn_rows(dl, push_off, angle, spin, kside)
-    return {"type": "deliver", "push_off": push_off, "angle": angle,
-            "release_s": round(dl.planned_release_s(push_off, angle), DIGITS), "start_x": start_x,
-            "plan": {"k0": k0, "rows": rows}}
+    accel = D.push_rows(push_off)
+    k0, rows = turn_rows(dl, accel, angle, spin, kside)
+    return {"type": "deliver", "accel": accel, "angle": angle,
+            "release_s": round(dl.planned_release_s(accel, angle), DIGITS), "start_x": start_x,
+            "plan": {"k0": k0, "rows": rows, "tau": dl.gravity_tau(rows)}}
 
 
 # ---------------------------------------------------------------------------------------------------------- the skill
@@ -302,7 +320,7 @@ def run_checks(dl, cal) -> dict:
         cmd = command(speed, angle, spin, cal)
         r = dl.deliver(cmd)
         x, _ = release_point(speed, angle, spin, cal)
-        rows.append({"request": [speed, angle, spin], "push_off": cmd["push_off"], "delivery_angle": cmd["angle"],
+        rows.append({"request": [speed, angle, spin], "push_off": round(D.push_speed(cmd["accel"]), DIGITS), "delivery_angle": cmd["angle"],
                      "start_x": cmd["start_x"], "rows": len(cmd["plan"]["rows"]),
                      "speed_err_m_s": r["speed"] - speed, "direction_err_deg": r["direction_deg"] - angle,
                      "x_err_m": r["x"] - x, "spin": r["spin"], "fault": r["fault"], "fell": r["fell"],

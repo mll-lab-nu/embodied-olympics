@@ -1,8 +1,8 @@
 {
  "expect": {
-  "state_sha": "bed24bf1a6959b8acb703443291d16e425ee985d39adf15f73e18e5f9233344d",
+  "state_sha": "0f45f390d1e0227d1b3b5d6ec0302c8c155927d4ca8dbc9b2d0ba4dafccb83b4",
   "scores": {
-   "A": 13,
+   "A": 14,
    "B": 0
   },
   "winner": "A",

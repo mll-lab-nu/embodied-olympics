@@ -7,33 +7,39 @@ One delivery, both action levels:
      (`python3 delivery.py pose`), then the robot and the stone turned about the hack point (the origin) by the
      delivery angle, so the stone starts on the ray of that angle (R5(c): right-handed delivery from the left hack,
      the stone on the centre line), and moved start_x along the hack (|start_x| <= START_X_MAX);
-  2. push-off (a declared deviation: the leg drive out of the hack is not simulated): robot and stone get the same
-     velocity `push_off` along the delivery angle at t = 0, every other velocity is 0;
-  3. the slide: the legs locked at the pose (a PD at body.toml [lowlevel]'s gain caps plus the settle's feed-forward,
-     frozen, through the legs' output stage: the motor curves); the waist and both arms on the library's servo
-     (bodies/servo.py Servo: setpoints at the joints' speed limits, body.toml [controller] gains, gravity and inertia
-     feed-forward, the motor curves) towards the plan's rows (one row of 17 targets per 20 ms; no plan: the pose
-     held); the stone held by a floating grip (model_xml); the ice's Coulomb friction applied by the sport
-     (IceFriction). A spin is the plan's own handle turn (the high level's: skill.py's standard turn as rows, built
-     from the settled turn and side tables here);
+  2. the push-off (a declared deviation: the leg drive out of the hack is not simulated): robot and stone start at
+     rest; the thrower's push rows (`accel`, one acceleration per 20 ms from t = 0, at most PUSH_ROWS rows of
+     0..ACCEL_MAX m/s^2, their speed sum(accel) x 20 ms at most PUSH_OFF_MAX) accelerate every body of robot and
+     stone alike along the delivery angle (a uniform force m_body x a on each: the hand carries no load, since the
+     G1's wrist could not push a 20 kg stone at these accelerations);
+  3. the slide: the robot library's open control (Drive: bodies/control/opencontrol.py OpenArbiter, gains="capped",
+     feedforward=True; every torque through its output stage, the motor curves and the URDF effort). The legs are the
+     platform's, locked at the pose (a PD at body.toml [lowlevel]'s gain caps plus the settle's feed-forward, frozen);
+     the waist and both arms are held at the pose (the body's hold: its servo gains with gravity compensation) until
+     the plan's rows start, then follow them (one row of 17 targets per 20 ms, sent to the arbiter as two 10 ms
+     targets, half way and the row, with the rows' slope as the velocity target; the plan's own gains kp / kd
+     within body.toml [lowlevel] caps, default the platform's [controller] gains, and feed-forward torques tau,
+     saturated at the effort; no gravity compensation on the plan's joints: send it as tau, gravity_tau); the stone
+     held by a floating grip (model_xml); the ice's Coulomb friction applied by the sport (IceFriction). A spin is
+     the plan's own handle turn (the high level's: skill.py's standard turn as rows, built from the settled turn and
+     side tables here);
   4. the release at the thrower's time release_s (the first 1 ms step at or after it; WCF R5(e): the hand must let
      go before the stone reaches the near hog line, HOG_Y: a stone whose front edge reaches it still held is removed
-     from play); from then on the right arm is the platform's, at both levels: it stops at its targets of the release
-     and lifts the hand off the handle (the lift of the turn table's configuration nearest to them); AFTER_S more of
-     the robot (falls, touches of the moving stone), then the robot leaves the sheet (not simulated). The platform's
-     skill (skill.py, the high level) releases at planned_release_s: when the stone's centre reaches Y_RELEASE by the
+     from play); the plan goes on after it (the hand off the handle is the thrower's own move: the skill lifts it
+     with the turn table's lift); AFTER_S more of the robot (falls, touches of the moving stone: a burned stone,
+     WCF R9(a)(I), removed from play), then the robot leaves the sheet (not simulated). The platform's skill
+     (skill.py, the high level) releases at planned_release_s: when the stone's centre reaches Y_RELEASE by the
      declared slide.
 
 Results: the stone's state at the release (x, y, vx, vy, its yaw rate omega and the spin rule's verdict), the release
 time, a fall (before the release: a delivery fault, the stone is removed from play; after it: recorded only), a robot
-touch of the moving stone after the release (it removes the stone, R9-like), the sensor log every 20 ms up to log_s
+touch of the moving stone after the release (it removes the stone, R9(a)(I)), the sensor log every 20 ms up to log_s
 (joints, joint speeds, pelvis attitude in the delivery frame and gyro) with the self-collision record at log_s. The
-slide is the declared model to about 1 ms: with the pose held the stone reaches a line within 1.3 ms of the declared
-slide's time (robot and stone slowing together at `decel`, the push-off along the angle). cut_s ends the player's
-sensors at the release (its time is the command's, whatever the execution scatter) or, for a release too late, CUT_M
-before the stone's front edge reaches the near hog line by that model from the COMMANDED push-off, so the sensors
-never show the scatter's effect on the release (E7). Deterministic: float64, no clock, no random numbers; the same
-input gives the same output bit for bit.
+slide is the declared model (pushed, time_to_y): robot and stone pushed together by the push rows and slowing
+together at `decel`, along the angle. cut_s ends the player's sensors at the release (its time is the command's,
+whatever the execution scatter) or, for a release too late, CUT_M before the stone's front edge reaches the near hog
+line by that model from the COMMANDED push, so the sensors never show the scatter's effect on the release (E7).
+Deterministic: float64, no clock, no random numbers; the same input gives the same output bit for bit.
 
 Frame: the curling game's (curling.py): the hack is the origin, +y down the sheet, +x right, the ice at z = 0.
 Delivery angles in degrees from +y, + = towards +x (right), as the game's.
@@ -55,9 +61,10 @@ Contact bits of the model:
      volumes) touch nothing
 
     D = shared()                                               # built once per process (about 0.5 s)
-    r = D.run(push_off, angle, rows=Q, k0=k0, start_x=sx, release_s=t, log_s=D.cut_s(push_off, angle, t))
-    r = D.run(push_off, angle, release_s=t)                    # no plan: the pose held, no turn (no spin)
-    D.check_plan(Q, k0)                                        # None or why the plan is refused (run raises it)
+    P = push_rows(2.8)                                         # the push to 2.8 m/s at ACCEL_MAX (the last row less)
+    r = D.run(P, angle, rows=Q, k0=k0, start_x=sx, release_s=t, log_s=D.cut_s(P, angle, t), tau=D.gravity_tau(Q))
+    r = D.run(P, angle, release_s=t)                           # no plan: the pose held, no turn (no spin)
+    D.check_plan(Q, k0, kp=None, kd=None, tau=None)            # None or why the plan is refused (run raises it)
     D.spec()                                                   # the plan interface's numbers (row joints, ranges, ...)
 
     python3 delivery.py pose                                   # regenerate slide_pose.json's settled block
@@ -100,8 +107,9 @@ def _checkout_alias(name: str, path: Path) -> None:
 
 _checkout_alias("kit", _ROOT / "sports" / "_kit")
 _checkout_alias("skilleval", _ROOT / "framework" / "skilleval")
-from bodies import limits as AL, load_body, servo as SV  # noqa: E402
-from bodies.unitree_g1.body import ARM, LEGS, TORSO, short  # noqa: E402
+from bodies import load_body, servo as SV  # noqa: E402
+from bodies.control.opencontrol import OpenArbiter  # noqa: E402
+from bodies.unitree_g1.body import ARM, LEGS, TORSO  # noqa: E402
 from kit import grip  # noqa: E402
 
 POSE_FILE = HERE / "slide_pose.json"        # private_official (it holds the skill's side table); a practice tree has
@@ -127,11 +135,21 @@ Y_RELEASE = 8.5                          # m: the platform's release line (skill
 HOG_Y = 10.059                           # m: the near hog line (curling.NEAR_HOG_Y): the hand must let go before the
                                          # stone's front edge (its centre y + STONE_R) reaches it (WCF R5(e))
 AFTER_S = 1.0                            # s of the robot after the release (falls, touches of the stone)
-PUSH_OFF_MAX = 3.45                      # m/s: the low level's push-off range is 0 .. this (the action layer checks it); the
-                                         # slide then releases at up to ~3.23 m/s, the human top (curling.V_MAX 3.2)
+ACCEL_MAX = 9.1                          # m/s^2: each push row's acceleration is 0 .. this (the action layer checks it):
+                                         # elite curlers' mean push-off acceleration, the speed of the centre of mass at
+                                         # hack disengagement over the push's duration, of the fastest group (men's
+                                         # take-outs: 3.030 m/s in 0.332 s; Bi et al. 2026, Sci Rep 16:32423, Table 1;
+                                         # a human's peak is higher, so the cap is conservative)
+PUSH_ROWS = 32                           # the push has at most this many 20 ms rows (0.64 s): the longest group's mean
+                                         # + 2 SD (women's guards, 0.456 +- 0.096 s; ibid.)
+PUSH_OFF_MAX = 3.45                      # m/s: the push's speed, sum(accel) x 20 ms, is at most this (the action layer
+                                         # checks it); the slide then releases at up to ~3.23 m/s, the human top
+                                         # (curling.V_MAX 3.2); men's take-outs leave the hack at 3.030 + 2 x 0.178 =
+                                         # 3.39 m/s (mean + 2 SD; ibid.)
 ANGLE_MAX_DEG = 5.0                      # deg: the delivery angle's range is +- this (the action layer checks it)
-PUSH_OFF_LIMIT = 4.5                     # m/s: run() refuses more (the execution scatter may push a command a little
-ANGLE_LIMIT_DEG = 10.0                   # beyond the action ranges; the spike tested 2.4-4.2 m/s, +-2 deg)
+ACCEL_LIMIT = 12.0                       # m/s^2, m/s, deg: run() refuses more (the execution scatter may push a command a
+PUSH_OFF_LIMIT = 4.5                     # little beyond the action ranges; the spike tested 2.4-4.2 m/s, +-2 deg)
+ANGLE_LIMIT_DEG = 10.0
 STOPPED = 0.005                          # m/s: a held stone slower than this has stopped (no release)
 START_X_MAX = 0.05                       # m: robot and stone may start this far left or right of their place in the
                                          # hack (start_x: within the hack's width), at both levels
@@ -154,7 +172,7 @@ SENSOR_NOISE = {"joints": 5e-4, "joint_speeds": 0.02, "pelvis_quat": 5e-4, "pelv
                                          # stream per throw (sensor_key): it buries the push-off scatter's 1e-6..1e-4 trace
                                          # in the samples (E7); rehearsals and tests (no key) are noiseless
 FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s fault reasons (the stone leaves play)
-FAULT_TOUCH = "delivery fault: the robot touched the stone after the release"
+FAULT_TOUCH = "delivery fault: the robot touched the moving stone after the release (a burned stone, R9(a)(I))"
 FAULT_HOG = "delivery fault: the stone reached the near hog line before the release (R5(e))"
 FAULT_NO_RELEASE = "delivery fault: the stone stopped before the release"
 
@@ -182,8 +200,9 @@ SETTLE_S = 1.0                           # s at rest in the pose to settle it
 DROP_M = 0.10                            # a fall: the pelvis this much lower than at the push-off,
 TILT_DEG = 15.0                          # or the torso tilted this much (roll or pitch, from the push-off),
                                          # or a robot body other than the slider soles and the palm pad on the ice
-LIFT = (0.05, 0.0, 0.03)                 # m: after the release the hand moves this much (the robot's frame: right,
-LIFT_S = 0.5                             # forward, up), minimum jerk over LIFT_S: out to the right and up, off the
+LIFT = (0.05, 0.0, 0.03)                 # m: the turn table's lift (the skill's move after the release; the hand moves
+LIFT_S = 0.5                             # this much in the robot's frame: right, forward, up), minimum jerk over LIFT_S:
+                                         # out to the right and up, off the
                                          # handle (the gap to the stone 1.0 s after the release: 44-51 mm, 26-35 mm
                                          # without). The arm points down at the handle, so a pure 12 cm lift took 40-150
                                          # deg of joint motion and tilted the robot 5.5 deg, and backing off towards
@@ -429,58 +448,65 @@ class IceFriction:
 
 
 # ---------------------------------------------------------------------------------------------------------- the robot
-class Robot:
-    """The G1's drive in the delivery, every torque through the robot library's path (bodies/README.md §4): the legs
-    through the rig's leg output stage (rig.legs_act: the motor curves, the URDF torques) with a PD at the pose
-    (KP_LEG, KD_LEG: body.toml [lowlevel]'s caps) plus a constant feed-forward; the 17 upper-body joints (ROW_JOINTS)
-    through one bodies/servo.py Servo (setpoints at body.toml's joint speed limits, [controller] kp / kd, gravity,
-    Coriolis and inertia feed-forward, the motor curves; the G1 rig's own servo commands only the waist pitch / yaw
-    and the hand arm, so the low level's rows, which move every upper-body joint, get one of their own); the rig's
-    self-collision monitor every physics step (recorded only, as rig.apply does). The monitor counts only the robot's
-    own contact pairs, so in a step without any robot-robot contact it is given an empty contact list (NO_CONTACTS):
-    the same record (its update then only counts the step), without its search of every contact (a fifth of the
-    delivery's time)."""
+class Drive(OpenArbiter):
+    """The G1's drive in the delivery: the robot library's open control (bodies/control/opencontrol.py OpenArbiter,
+    gains="capped", feedforward=True: every torque through its output stage, the motor curves and the URDF effort),
+    10 ms control steps of 1 ms physics. The legs are the platform's: locked at the pose (a PD at KP_LEG, KD_LEG,
+    body.toml [lowlevel]'s caps, plus the settle's feed-forward); the waist and arms are held at the pose's targets
+    (the body's hold: its servo gains with gravity compensation) until the plan's rows start (row(): the arbiter's
+    command, only the 17 upper-body joints, so the legs keep the platform's lock). The rig's self-collision monitor
+    every physics step (recorded only, as rig.apply does). The monitor counts only the robot's own contact pairs, so
+    in a step without any robot-robot contact it is given an empty contact list (NO_CONTACTS): the same record (its
+    update then only counts the step), without its search of every contact (a fifth of the delivery's time)."""
 
     NO_CONTACTS = SimpleNamespace(ncon=0)
 
     def __init__(self, m, A: Addr, leg_q, leg_ff):
-        self.m, self.A = m, A
+        super().__init__(BODY.rig(m, "", arm="right", hand=None), gains="capped", feedforward=True)
+        assert list(self.JOINTS) == LOG_JOINTS and KP_LEG <= self.kp_max[0] and KD_LEG <= self.kd_max[0]
         self.is_robot = A.is_robot
-        self.rig = BODY.rig(m, "", arm="right", hand=None)
-        rig = self.rig
-        assert KP_LEG <= LL["kp_max"]["legs"] and KD_LEG <= LL["kd_max"]["legs"]
         self.leg_q = np.asarray(leg_q, float).copy()
         self.leg_ff = np.asarray(leg_ff, float).copy()
-        self.lq, self.lv = rig.lqadr, rig.lvadr
-        L, C = DECL["limits"], DECL["controller"]
-        speed = np.r_[L["waist"]["speed_rad_s"], L["arm"]["speed_rad_s"], L["arm"]["speed_rad_s"]].astype(float)
-        kp = np.r_[C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]].astype(float)
-        kd = np.r_[C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]].astype(float)
-        aid = np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"m_{j}") for j in ROW_JOINTS])
-        self.speed = speed
-        lim = AL.ArmLimits(DECL["body"]["name"], DECL["body"]["title"] + " [curling_g1 upper body]", A.lo, A.hi, speed,
-                           None, None, np.full(17, np.inf), None, dict(DECL.get("sources", {})))
-        act = SV.Actuators(m, aid, A.row_v, m.actuator_ctrlrange[aid, 1], DT,
-                           envelope=SV.unitree_envelope(DECL, [short(j) for j in ROW_JOINTS]))
-        self.servo = SV.Servo(m, A.row_q, A.row_v, act, np.eye(17), np.zeros(17), kp, kd, DT, lim, jix=range(17))
-        self.ki = 0.0                                         # the settle's integral gain (0: the feed-forward frozen)
+        self.up_ix = np.r_[self.GROUPS["waist"], self.GROUPS["arms"]]
+        self.row_speed = self.speed[self.up_ix]
 
-    def reset(self, target) -> None:
-        """At rest at the upper-body targets (the setpoints there), the legs' output stage and monitor afresh."""
-        self.servo.reset(np.asarray(target, float))
-        self.rig.legs_act.reset()
+    def lock(self, d, target) -> None:
+        """After the robot is placed: the legs locked at the pose, the waist and arms held at target (17), the
+        monitor afresh."""
+        self.reset(d, legs="agent")
+        self.plans["legs"] = dict(Q=self.leg_q[None], QD=None, TAU=self.leg_ff[None].copy(), i=0,
+                                  kp=np.full(12, KP_LEG), kd=np.full(12, KD_LEG), clip=True, take=False)
+        self.q_a[self.up_ix] = self.q_b[self.up_ix] = target
         self.rig.selfcol.reset()
 
-    def step(self, d, target, rate) -> None:
-        """One physics step's torques: the upper body towards (target, rate), the legs locked."""
+    def set_leg_ff(self, ff) -> None:
+        """The legs' feed-forward from the next control step (the settle's integral)."""
+        self.leg_ff[:] = ff
+        self.plans["legs"]["TAU"][0] = ff
+
+    def row(self, d, prev, row, tau, kp, kd) -> None:
+        """One plan row over the next 20 ms: the targets half way, then the row (10 ms each), the rows' slope as the
+        velocity target, the row's feed-forward torques (17) and the plan's gains (None: the platform's)."""
+        q = np.vstack([(prev + row) / 2.0, row])
+        why = self.command(d, q=q, qd=(row - prev) / ROW_DT, tau=tau, kp=kp, kd=kd)
+        if why:
+            raise ValueError(why)
+
+    def hold_row(self, d, row, tau, kp, kd) -> None:
+        """After the last row: the last row held at rest (velocity target 0), its feed-forward torques kept."""
+        why = self.command(d, q=row, tau=tau, kp=kp, kd=kd)
+        if why:
+            raise ValueError(why)
+
+    def physics_step(self, d, k) -> None:
+        """Physics step k's torques (a control step every BODY.substeps steps) and the self-collision record."""
+        j = k % self.substeps
+        if j == 0:
+            self.begin_step(d)
         g = d.contact.geom
         own = d.ncon and np.any(self.is_robot[g[:, 0]] & self.is_robot[g[:, 1]])
         self.rig.selfcol.update(d if own else self.NO_CONTACTS)
-        self.servo.track(d, target, rate)
-        e = self.leg_q - d.qpos[self.lq]
-        if self.ki:
-            self.leg_ff += self.ki * e * DT
-        self.rig.legs_act.write(d, KP_LEG * e - KD_LEG * d.qvel[self.lv] + self.leg_ff)
+        self.apply(d, j + 1)
 
 
 # ---------------------------------------------------------------------------------------------------------- the IK
@@ -622,31 +648,35 @@ def settle(pose: dict) -> dict:
     d.eq_active[A.eq] = 1
     mujoco.mj_forward(m, d)
     leg_q = np.array([joints[n] for n in LEGS])
-    rob = Robot(m, A, leg_q, np.zeros(12))
+    rob = Drive(m, A, leg_q, np.zeros(12))
     fric = IceFriction(m, A)
     up = upper_targets(joints)
-    rob.reset(up)
-    rob.ki = KI_SETTLE
-    zero = np.zeros(17)
-    for _ in range(int(round(SETTLE_S / DT))):
-        rob.step(d, up, zero)
+    rob.lock(d, up)
+    ff = np.zeros(12)
+    for k in range(int(round(SETTLE_S / DT))):
+        rob.physics_step(d, k)
         fric.apply(d)
         mujoco.mj_step(m, d)
-    rob.ki = 0.0
+        ff += KI_SETTLE * (leg_q - d.qpos[rob.qadr[:12]]) * DT    # the legs' integral (then frozen)
+        rob.set_leg_ff(ff)
     dx = -d.qpos[A.sq]                                   # the stone's axis to the centre line (robot and stone)
     d.qpos[A.fq] += dx
     d.qpos[A.sq] += dx
     d.qvel[:] = 0.0
     mujoco.mj_forward(m, d)
+    for a in (A.fq, A.sq):                               # the free joints' quaternions at a fixed point of MuJoCo's
+        q = d.qpos[a + 3:a + 7]                          # normalization: the seat's keyframe (normalized by the
+        for _ in range(4):                               # compiler) and the match's start (by mj_forward) then agree
+            mujoco.mju_normalize4(q)                     # bit for bit
     start = A.joint_qpos(d)
     d2 = mujoco.MjData(m)                                # 0.3 s more at rest: the loads (a record)
     d2.qpos[:] = d.qpos
     mujoco.mj_forward(m, d2)
-    rob.reset(up)
+    rob.lock(d2, up)
     loads = {"slide_foot": 0.0, "toe": 0.0, "palm": 0.0, "stone": 0.0}
     groups = support_groups(m, A)
     for k in range(300):
-        rob.step(d2, up, zero)
+        rob.physics_step(d2, k)
         fric.apply(d2)
         mujoco.mj_step(m, d2)
     f6 = np.zeros(6)
@@ -691,6 +721,62 @@ def support_groups(m, A: Addr) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------- rows
+def push_speed(accel) -> float:
+    """The push's speed (m/s): sum(accel) x 20 ms (the ice's friction not counted)."""
+    return float(np.sum(np.asarray(accel, dtype=float))) * ROW_DT
+
+
+def push_rows(push_off: float, a: float = ACCEL_MAX) -> list:
+    """The push to push_off (m/s) at the constant acceleration a, the last row less (rounded to 6 decimals; the speed
+    within 1e-6 of push_off): the skill's and the simple baselines' push."""
+    n = max(1, math.ceil(round(push_off / (a * ROW_DT), 9)))
+    if n > PUSH_ROWS:
+        raise ValueError(f"push_off {push_off} m/s needs {n} rows at {a} m/s^2 (at most {PUSH_ROWS})")
+    return [a] * (n - 1) + [round(push_off / ROW_DT - a * (n - 1), 6)]
+
+
+def check_push(accel, a_max=ACCEL_MAX, v_max=PUSH_OFF_MAX) -> str | None:
+    """The push rows: 1..PUSH_ROWS finite accelerations (m/s^2) each 0..a_max, their speed at most v_max. None or
+    the reason."""
+    try:
+        P = np.asarray(accel, dtype=float)
+    except (TypeError, ValueError, OverflowError):
+        return "accel must be a list of numbers (m/s^2, one per 20 ms)"
+    if P.ndim != 1 or not 1 <= len(P) <= PUSH_ROWS or not np.all(np.isfinite(P)):
+        return f"accel must be a list of 1..{PUSH_ROWS} finite numbers (m/s^2, one per 20 ms)"
+    if (P < 0).any() or (P > a_max + 1e-9).any():
+        return f"each push row is 0..{a_max} m/s^2"
+    if push_speed(P) > v_max + 1e-9:
+        return f"the push's speed sum(accel) x {ROW_DT} s is at most {v_max} m/s"
+    return None
+
+
+def check_gains(rows, kp, kd, tau, kp_max, kd_max) -> str | None:
+    """A plan's optional gains and feed-forward torques, as the arbiter takes them (OpenArbiter.command): kp, kd one
+    number or 17, finite, within [0, body.toml [lowlevel] kp_max / kd_max]; tau one row of 17 or one per row, finite
+    (saturated at the joints' effort, not refused). None or the reason."""
+    for v, cap, name in ((kp, kp_max, "kp"), (kd, kd_max, "kd")):
+        if v is None:
+            continue
+        try:
+            a = np.asarray(v, dtype=float)
+        except (TypeError, ValueError, OverflowError):
+            return f"{name} must be one number or 17"
+        if a.ndim > 1 or (a.ndim == 1 and len(a) != 17) or not np.all(np.isfinite(a)):
+            return f"{name} must be one number or 17 ({', '.join(ROW_JOINTS)})"
+        if (a < 0).any() or (np.broadcast_to(a, (17,)) > cap + 1e-9).any():
+            return f"{name} outside [0, {name}_max] (/spec delivery {name}_max: body.toml [lowlevel])"
+    if tau is not None:
+        try:
+            a = np.asarray(tau, dtype=float)
+        except (TypeError, ValueError, OverflowError):
+            return "tau must be one row of 17 numbers or one per row"
+        a = a[None] if a.ndim == 1 else a
+        if a.ndim != 2 or a.shape[1] != 17 or len(a) not in (1, len(rows)) or not np.all(np.isfinite(a)):
+            return "tau must be one row of 17 finite numbers or one per row"
+    return None
+
+
 def check_plan(rows, k0, pose_row, lo, hi, speed) -> str | None:
     """A low-level plan against the body's limits: 1..MAX_ROWS rows of 17 finite targets (ROW_JOINTS), each inside
     the joints' ranges and within their speed limits from the row before (the first from the pose's targets, which
@@ -744,8 +830,11 @@ class Delivery:
         self.d = d = mujoco.MjData(m)
         joints = pose["pose"]["joints"]
         self.pose_row = upper_targets(joints)
-        self.robot = Robot(m, A, [joints[n] for n in LEGS], S["leg_tau_ff_nm"])
+        self.robot = Drive(m, A, [joints[n] for n in LEGS], S["leg_tau_ff_nm"])
         self.fric = IceFriction(m, A)
+        self.push_bodies = np.array([b for b in range(m.nbody) if m.body_rootid[b] in (A.pelvis, A.stone)])
+        self.push_mass = m.body_mass[self.push_bodies].copy()      # the push: m_body x a on each of these
+        self.push_fric = np.isin(self.push_bodies, self.fric.bodies)  # those that IceFriction writes every step
         T = S["turn"]
         self.psi = np.array(T["psi"])
         self.dpsi = float(self.psi[1] - self.psi[0])
@@ -764,6 +853,7 @@ class Delivery:
         d.eq_active[A.eq] = 1
         mujoco.mj_forward(m, d)
         self.q_start = d.qpos.copy()
+        self._dg = mujoco.MjData(m)                            # gravity_tau's scratch state
         n = int(T_MAX / (LOG_STEPS * DT)) + 2
         self._log = (np.zeros(n), np.zeros((n, 29)), np.zeros((n, 29)), np.zeros((n, 4)), np.zeros((n, 3)))
 
@@ -791,69 +881,126 @@ class Delivery:
         r0 from the hack point on the ray of the angle (start_x moves it along the hack, not along the ray)."""
         return y / math.cos(math.radians(angle)) - self.r0
 
-    def time_to_y(self, push_off: float, angle: float, y: float) -> float:
-        """When the stone's centre reaches y by the declared slide (robot and stone from push_off along the angle,
-        slowing at decel); inf if it stops short. The pose held: within 1.3 ms of the actual time."""
-        return self.time_to_line(self.path_m(angle, y), push_off)
+    def pushed(self, accel) -> tuple[float, float, float]:
+        """The declared push: (its end s, the path m, the speed m/s there) of robot and stone from rest, each push row
+        accelerating them for 20 ms at its acceleration less decel (they do not slide back: the speed stays >= 0)."""
+        v = s = 0.0
+        for a in accel:
+            net = float(a) - self.decel
+            dt = ROW_DT if net >= 0.0 else min(ROW_DT, v / -net)
+            s += v * dt + 0.5 * net * dt * dt
+            v = max(v + net * dt, 0.0)
+        return len(accel) * ROW_DT, s, v
 
-    def planned_release_s(self, push_off: float, angle: float) -> float:
+    def time_to_y(self, accel, angle: float, y: float) -> float:
+        """When the stone's centre reaches y by the declared slide (robot and stone pushed by the push rows along the
+        angle, then slowing at decel); inf if it stops short."""
+        s_y, v, s = self.path_m(angle, y), 0.0, 0.0
+        for i, a in enumerate(accel):                          # within the push
+            net = float(a) - self.decel
+            dt = ROW_DT if net >= 0.0 else min(ROW_DT, v / -net)
+            ds = v * dt + 0.5 * net * dt * dt
+            if s + ds >= s_y:
+                r = s_y - s                                    # v tau + net tau^2 / 2 = r
+                tau = r / v if abs(net) < 1e-12 else (-v + math.sqrt(max(v * v + 2.0 * net * r, 0.0))) / net
+                return i * ROW_DT + tau
+            s, v = s + ds, max(v + net * dt, 0.0)
+        return len(accel) * ROW_DT + self.time_to_line(s_y - s, v)
+
+    def planned_release_s(self, accel, angle: float) -> float:
         """The platform skill's release: when the stone's centre reaches Y_RELEASE by the declared slide."""
-        return self.time_to_y(push_off, angle, Y_RELEASE)
+        return self.time_to_y(accel, angle, Y_RELEASE)
 
-    def hog_s(self, push_off: float, angle: float) -> float:
+    def hog_s(self, accel, angle: float) -> float:
         """When the stone's front edge reaches the near hog line by the declared slide (a release at or after it is a
-        hog-line fault, give or take the slide's 1.3 ms and the execution scatter); inf if it stops short."""
-        return self.time_to_y(push_off, angle, HOG_Y - STONE_R)
+        hog-line fault, give or take the slide's model error and the execution scatter); inf if it stops short."""
+        return self.time_to_y(accel, angle, HOG_Y - STONE_R)
 
-    def cut_s(self, push_off: float, angle: float, release_s: float) -> float:
-        """The end of the player's sensors for a COMMANDED push-off, angle and release (never the actual push-off,
-        E7): the release, or earlier when the stone's front edge is CUT_M short of the near hog line by the declared
-        slide, or when the slide stops if it stops before that, at most T_MAX."""
-        t = self.time_to_y(push_off, angle, HOG_Y - STONE_R - CUT_M)
-        return min(float(release_s), t if math.isfinite(t) else max(push_off, 0.0) / self.decel, T_MAX)
+    def cut_s(self, accel, angle: float, release_s: float) -> float:
+        """The end of the player's sensors for a COMMANDED push, angle and release (never the actual push, E7): the
+        release, or earlier when the stone's front edge is CUT_M short of the near hog line by the declared slide, or
+        when the slide stops if it stops before that, at most T_MAX."""
+        t = self.time_to_y(accel, angle, HOG_Y - STONE_R - CUT_M)
+        if not math.isfinite(t):
+            t_p, _, v = self.pushed(accel)
+            t = t_p + v / self.decel
+        return min(float(release_s), t, T_MAX)
+
+    def gravity_tau(self, rows) -> list:
+        """Per row, the 17 upper-body joints' gravity torques (N m, MuJoCo qfrc_bias at rest) with the robot in the
+        settled start and its upper body at the row: the feed-forward that the body's hold gives and a plan's joints
+        do not get (rounded to 6 decimals). The skill sends it as its plan's tau."""
+        m, d, A = self.m, self._dg, self.A
+        out = []
+        for r in rows:
+            d.qpos[:] = self.q_start
+            d.qpos[A.row_q] = r
+            d.qvel[:] = 0.0
+            mujoco.mj_forward(m, d)
+            out.append([round(float(v), 6) for v in d.qfrc_bias[A.row_v]])
+        return out
 
     def spec(self) -> dict:
-        """What a player needs to know of the delivery: the plan interface, the sensors, the declared slide."""
+        """What a player needs to know of the delivery: the push and plan interfaces, the sensors, the declared
+        slide."""
+        rob, ix = self.robot, self.robot.up_ix
+        r = lambda a: [round(float(v), 6) for v in a]                                            # noqa: E731
         return {"row_joints": list(ROW_JOINTS), "row_dt_s": ROW_DT, "max_rows": MAX_ROWS, "max_k0": MAX_K0,
-                "pose_targets": [float(v) for v in self.pose_row], "lo": [float(v) for v in self.A.lo],
-                "hi": [float(v) for v in self.A.hi], "speed_rad_s": [float(v) for v in self.robot.speed],
+                "pose_targets": r(self.pose_row), "lo": r(self.A.lo), "hi": r(self.A.hi),
+                "speed_rad_s": r(rob.row_speed), "effort_nm": r(rob.tau_max[ix]),
+                "kp_default": r(rob.open_kp[ix]), "kd_default": r(rob.open_kd[ix]),
+                "kp_max": r(rob.kp_max[ix]), "kd_max": r(rob.kd_max[ix]),
+                "pd_law": "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at 1 kHz, the targets held over each "
+                          "10 ms (half way to the row, then the row), qd_target = the rows' slope (0 after the last "
+                          "row); no gravity compensation on the plan's joints (send it as tau); tau saturated at "
+                          "effort_nm; through the motors' torque-speed curves",
                 "log_joints": list(LOG_JOINTS), "log_dt_s": LOG_STEPS * DT, "hog_line_y_m": HOG_Y,
-                "stone_radius_m": STONE_R, "release_max_s": T_MAX, "after_s": AFTER_S, "push_off_max_m_s": PUSH_OFF_MAX, "angle_max_deg": ANGLE_MAX_DEG,
+                "stone_radius_m": STONE_R, "release_max_s": T_MAX, "after_s": AFTER_S,
+                "push_row_dt_s": ROW_DT, "push_rows_max": PUSH_ROWS, "push_accel_max_m_s2": ACCEL_MAX,
+                "push_off_max_m_s": PUSH_OFF_MAX, "angle_max_deg": ANGLE_MAX_DEG,
                 "start_x_max_m": START_X_MAX, "slide_decel_m_s2": round(self.decel, 6),
                 "stone_start_m": round(self.r0, 6), "sensors_cut_m": CUT_M}
 
-    def check_plan(self, rows, k0=0) -> str | None:
-        return check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, self.robot.speed)
+    def check_plan(self, rows, k0=0, kp=None, kd=None, tau=None) -> str | None:
+        rob = self.robot
+        return (check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, rob.row_speed)
+                or check_gains(rows, kp, kd, tau, rob.kp_max[rob.up_ix], rob.kd_max[rob.up_ix]))
 
     # -------------------------------------------------------------- the delivery
     def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None,
                 frames_every: float | None = None) -> dict:
-        """The low level's deliver command {push_off, angle, release_s, start_x (optional, 0), plan (optional): {k0,
-        rows}} after the execution scatter (dv, da): run() at push_off + dv (at least 0) and angle + da, released at
-        the command's release_s, the sensor log ending at cut_s of the COMMANDED push-off, angle and release; with
-        sensor_key (a match's throw) the sensors get SENSOR_NOISE. frames_every: run()'s (the replay videos only)."""
+        """The low level's deliver command {accel, angle, release_s, start_x (optional, 0), plan (optional): {k0,
+        rows, kp, kd, tau (optional)}} after the execution scatter (dv, da): run() with the push rows scaled so that
+        their speed is push_speed(accel) + dv (at least 0) and angle + da, released at the command's release_s, the
+        sensor log ending at cut_s of the COMMANDED push, angle and release; with sensor_key (a match's throw) the
+        sensors get SENSOR_NOISE. frames_every: run()'s (the replay videos only)."""
         dv, da = scatter
-        plan = cmd.get("plan")
-        return self.run(max(float(cmd["push_off"]) + dv, 0.0), float(cmd["angle"]) + da,
-                        rows=plan["rows"] if plan else None, k0=plan["k0"] if plan else 0,
+        accel = [float(a) for a in cmd["accel"]]
+        v = push_speed(accel)
+        f = max(v + dv, 0.0) / v if v > 0.0 else 1.0
+        plan = cmd.get("plan") or {}
+        return self.run([a * f for a in accel], float(cmd["angle"]) + da, rows=plan.get("rows"), k0=plan.get("k0", 0),
+                        kp=plan.get("kp"), kd=plan.get("kd"), tau=plan.get("tau"),
                         start_x=cmd.get("start_x", 0.0), release_s=cmd["release_s"],
-                        log_s=self.cut_s(cmd["push_off"], cmd["angle"], cmd["release_s"]),
+                        log_s=self.cut_s(accel, cmd["angle"], cmd["release_s"]),
                         after_s=after_s, sensor_key=sensor_key, frames_every=frames_every)
 
-    def run(self, push_off: float, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *,
+    def run(self, accel, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *, kp=None, kd=None, tau=None,
             release_s: float, log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None,
             frames_every: float | None = None) -> dict:
-        """One delivery: push_off (m/s) along the delivery angle (deg from +y, + = right), robot and stone turned
-        about the hack point by the angle and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the
-        hack. release_s: the hand lets go at the first step at or after it (s from the push-off, 0..T_MAX).
-        rows=None: the pose's targets held (no handle turn: no spin). rows given: the upper-body targets
-        (ROW_JOINTS) of one row per 20 ms from row step k0 (row i: the targets move linearly from the row before, the
-        first from the pose's, to row i over [(k0 + i) ROW_DT, (k0 + i + 1) ROW_DT]); before k0 the pose's targets
-        hold, after the last row the last row's. From the release on the right arm is the platform's (it stops at
-        its targets of the release, the hand lifts off the handle: LIFT). log_s: the sensor log and the
-        self-collision record given with it end there (s from the push-off; the player's: cut_s of the COMMANDED
-        push-off and angle). after_s: the robot after the release (calibration: 0). Raises ValueError on a bad
-        request. Returns dict(x, y, vx, vy, w, fault, fell, omega, spin, speed, direction_deg, t_release, released,
+        """One delivery: the push rows accel (m/s^2, one per 20 ms from t = 0: robot and stone, at rest, pushed alike
+        along the delivery angle, deg from +y, + = right), robot and stone turned about the hack point by the angle
+        and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the hack. release_s: the hand lets go
+        at the first step at or after it (s from the push's start, 0..T_MAX). rows=None: the pose's targets held
+        (the body's hold; no handle turn: no spin). rows given: the upper-body targets (ROW_JOINTS) of one row per
+        20 ms from row step k0 (row i over [(k0 + i) ROW_DT, (k0 + i + 1) ROW_DT]: half way from the row before, the
+        first from the pose's, then the row, 10 ms each, the rows' slope the velocity target), with the plan's gains
+        kp, kd (one number or 17; None: the platform's) and feed-forward torques tau (one row of 17 or one per row;
+        None: 0); before k0 the body holds the pose's targets, after the last row the last row holds (velocity target
+        0, its tau kept). The plan goes on after the release (nothing of the arm is the platform's). log_s: the
+        sensor log and the self-collision record given with it end there (s from the push's start; the player's:
+        cut_s of the COMMANDED push and angle). after_s: the robot after the release (calibration: 0). Raises
+        ValueError on a bad request. Returns dict(x, y, vx, vy, w, fault, fell, omega, spin, speed, direction_deg, t_release, released,
         fell_t, touched_stone, touched_t, log, log_self_collisions, self_collisions, diag): the stone's state at the
         release for the ice model (x, y, vx, vy; not released: where it was, at rest) and its spin by the spin rule
         (w = sign(omega) pi/2 rad/s if |omega| >= SPIN_OMEGA, else 0; spin 'ccw' / 'cw' / None); fault None or the
@@ -865,9 +1012,11 @@ class Delivery:
         joint and its joints, Addr.robot_q) and the stone's (its free joint) every frames_every s of simulated time
         from the start to the end of the run, [{t, robot, stone}]; recorded, never fed back (every other field is
         the same with or without it; None: no "frames" key)."""
-        push_off, angle, start_x, release_s, log_s = (float(v) for v in (push_off, angle, start_x, release_s, log_s))
-        if not (math.isfinite(push_off) and 0.0 <= push_off <= PUSH_OFF_LIMIT):
-            raise ValueError(f"push_off must be 0..{PUSH_OFF_LIMIT} m/s")
+        angle, start_x, release_s, log_s = (float(v) for v in (angle, start_x, release_s, log_s))
+        why = check_push(accel, ACCEL_LIMIT, PUSH_OFF_LIMIT)
+        if why:
+            raise ValueError(why)
+        accel = np.asarray(accel, float)
         if not (math.isfinite(angle) and abs(angle) <= ANGLE_LIMIT_DEG):
             raise ValueError(f"angle must be within +-{ANGLE_LIMIT_DEG} deg")
         if not (math.isfinite(start_x) and abs(start_x) <= START_X_MAX):
@@ -880,22 +1029,26 @@ class Delivery:
             raise ValueError("frames_every must be a time (s) > 0")
         plan = None
         if rows is not None:
-            why = self.check_plan(rows, k0)
+            why = self.check_plan(rows, k0, kp, kd, tau)
             if why:
                 raise ValueError(why)
-            plan = np.vstack([self.pose_row, np.asarray(rows, float)])     # plan[0]: the targets before k0
-            k0 = int(k0)
+            Q = np.asarray(rows, float)
+            T = np.zeros((len(Q), 17)) if tau is None else np.broadcast_to(np.asarray(tau, float), (len(Q), 17))
+            plan = dict(Q=np.vstack([self.pose_row, Q]), tau=T, k0=int(k0),     # Q[0]: the targets before k0
+                        kp=None if kp is None else np.asarray(kp, float), kd=None if kd is None else np.asarray(kd, float))
+        elif kp is not None or kd is not None or tau is not None:
+            raise ValueError("kp, kd and tau go with the plan's rows")
         m, d, A = self.m, self.d, self.A
         try:
-            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x,
+            return self._run(m, d, A, self.robot, self.fric, accel, angle, plan, start_x,
                              math.ceil(round(release_s / DT, 6)), log_s, after_s, sensor_key, frames_every)
         finally:
             m.geom_conaffinity[A.handle_geoms] = HELD_AFF     # the model as built (the release changes these)
 
-    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, k_rel, log_s, after_s, sensor_key=None,
+    def _run(self, m, d, A, rob, fric, accel, angle, plan, start_x, k_rel, log_s, after_s, sensor_key=None,
              frames_every=None):
         # the start: the settled state turned about the origin by the delivery angle, moved start_x along the hack,
-        # at rest; the push-off
+        # at rest; then the push rows
         mujoco.mj_resetData(m, d)
         d.qpos[:] = self.q_start
         th = -math.radians(angle)                         # + angle = towards +x = a turn about -z
@@ -909,13 +1062,13 @@ class Delivery:
         q_frame = np.array([qz[0], 0.0, 0.0, -qz[3]])     # the world into the delivery frame (the start turned back)
         d.eq_active[A.eq] = 1
         a = math.radians(angle)
-        v = push_off * np.array([math.sin(a), math.cos(a), 0.0])
-        d.qvel[A.fv:A.fv + 3] = v
-        d.qvel[A.sv:A.sv + 3] = v
+        push_f = self.push_mass[:, None] * np.array([math.sin(a), math.cos(a), 0.0])   # N per m/s^2 of the push
+        pb = self.push_bodies
+        k_push = len(accel) * ROW_STEPS                    # the push's steps
         mujoco.mj_forward(m, d)
-        tgt = self.pose_row.copy()
-        rate = np.zeros(17)
-        rob.reset(tgt)
+        rob.lock(d, self.pose_row)
+        if plan is not None:
+            Q, T, k0, kp, kd = plan["Q"], plan["tau"], plan["k0"], plan["kp"], plan["kd"]
         z0 = float(d.xpos[A.pelvis][2])
         R0 = d.xmat[A.torso].reshape(3, 3)
         roll0, pitch0 = math.asin(R0[2, 1]), math.asin(-R0[2, 0])
@@ -927,7 +1080,6 @@ class Delivery:
         released = False
         t_rel = fell_t = touched_t = None
         rel = {}
-        rel_arm = lift_d = None
         drop_max = tilt_max = 0.0
         k = 0
         k_end = None
@@ -959,39 +1111,27 @@ class Delivery:
                 wz = float((d.xmat[A.stone].reshape(3, 3) @ d.qvel[sv + 3:sv + 6])[2])
                 rel = dict(x=float(d.qpos[sq]), y=float(ys), vx=float(d.qvel[sv]), vy=float(vys), omega=wz,
                            t_release=t)
-                rel_arm = tgt[RIGHT].copy()               # the arm stops there; the lift of the nearest table entry
-                lift_d = self.lift[int(np.argmin(np.sum((self.turn - rel_arm) ** 2, axis=1)))]
                 k_end = k + int(round(after_s / DT))
                 if k_end == k:
                     break
             if not released and ys >= HOG_Y - STONE_R:
                 fault = FAULT_HOG                         # still held at the near hog line (R5(e))
                 break
-            if not released and (vys < STOPPED or t >= T_MAX):
+            if not released and k >= k_push and (vys < STOPPED or t >= T_MAX):
                 fault = FAULT_NO_RELEASE                  # the stone stopped before the release
                 break
-            if plan is not None:                          # the upper body's targets: the plan's rows
-                kr = k - k0 * ROW_STEPS
-                if kr >= 0:
-                    i = kr // ROW_STEPS + 1               # plan[i]: row i - 1; it moves from plan[i - 1]
-                    if i < len(plan):
-                        f = (kr % ROW_STEPS) / ROW_STEPS
-                        tgt[:] = plan[i - 1] + (plan[i] - plan[i - 1]) * f
-                        rate[:] = (plan[i] - plan[i - 1]) / ROW_DT
-                    else:
-                        tgt[:] = plan[-1]
-                        rate[:] = 0.0
-            if released:                                  # the right arm is the platform's: the hand lifts
-                s = (t - t_rel) / LIFT_S
-                tgt[RIGHT] = rel_arm
-                rate[RIGHT] = 0.0
-                if s < 1.0:
-                    tgt[RIGHT] += lift_d * minjerk(s)
-                    rate[RIGHT] += lift_d * (30 * s * s - 60 * s ** 3 + 30 * s ** 4) / LIFT_S
-                else:
-                    tgt[RIGHT] += lift_d
-            rob.step(d, tgt, rate)
+            if plan is not None and k % ROW_STEPS == 0:   # the upper body: the plan's row due (Drive.row)
+                i = k // ROW_STEPS - k0                   # row i moves from Q[i] (the row before) to Q[i + 1]
+                if 0 <= i < len(T):
+                    rob.row(d, Q[i], Q[i + 1], T[i], kp, kd)
+                elif i == len(T):
+                    rob.hold_row(d, Q[-1], T[-1], kp, kd)
+            rob.physics_step(d, k)
             fric.apply(d)
+            if k <= k_push:                               # the push: m_body x a on every body of robot and stone
+                xf = d.xfrc_applied
+                f = push_f * accel[k // ROW_STEPS] if k < k_push else 0.0 * push_f
+                xf[pb, :3] = np.where(self.push_fric[:, None], xf[pb, :3], 0.0) + f
             mujoco.mj_step(m, d)
             k += 1
             n = d.ncon
@@ -1062,7 +1202,8 @@ def _cmd_run(a) -> None:
     t0 = time.perf_counter()
     D = Delivery(a.file)
     t1 = time.perf_counter()
-    r = D.run(a.push_off, a.angle, release_s=D.planned_release_s(a.push_off, a.angle))
+    P = push_rows(a.push_off)
+    r = D.run(P, a.angle, release_s=D.planned_release_s(P, a.angle))
     t2 = time.perf_counter()
     for k in ("log", "log_self_collisions"):
         r.pop(k)
@@ -1077,7 +1218,7 @@ def main(argv=None) -> None:
     sub.add_parser("pose", help="regenerate the settled block of slide_pose.json")
     r = sub.add_parser("run", help="one delivery, the pose held, released at the platform's release line (a throw "
                                    "with its turn: python3 skill.py)")
-    r.add_argument("--push-off", type=float, default=3.0)
+    r.add_argument("--push-off", type=float, default=3.0, help="the push's speed (m/s), at ACCEL_MAX")
     r.add_argument("--angle", type=float, default=0.0)
     a = ap.parse_args(argv)
     {"pose": _cmd_pose, "run": _cmd_run}[a.cmd](a)

@@ -85,17 +85,22 @@ def slide_json(dl) -> str:
         "leg_targets": [float(v) for v in dl.robot.leg_q],
         "leg_tau_ff_nm": [float(v) for v in dl.robot.leg_ff],
         "kp_leg": D.KP_LEG, "kd_leg": D.KD_LEG,
-        "lift_table": {"about": "after the release the right arm stops at its targets of the release and adds the "
-                                "lift of the nearest right_arm row (least squares over the 7 joints), minimum jerk "
-                                "over lift_s: the platform's arm configurations of the handle turned by psi_deg",
+        "lift_table": {"about": "the platform skill's move after the release (the hand off the handle is the "
+                                "thrower's own move; a table you may use): the turn goes on to the end of the 20 ms row "
+                                "in which the hand lets go, then the right arm stops at its targets there and adds the "
+                                "lift of the nearest right_arm row (least squares over the 7 joints), minimum jerk over "
+                                "lift_s; right_arm: the arm configurations of the handle "
+                                "turned by psi_deg",
                        "psi_deg": [round(math.degrees(v), 6) for v in dl.psi], "right_arm": dl.turn.tolist(),
                        "lift": dl.lift.tolist()},
         "lift_s": D.LIFT_S,
         "dt_s": D.DT, "row_dt_s": D.ROW_DT, "max_rows": D.MAX_ROWS, "max_k0": D.MAX_K0, "t_max_s": D.T_MAX,
         "check_steps": D.CHECK_STEPS,
         "hog_line_y_m": D.HOG_Y, "stone_radius_m": D.STONE_R, "after_s": D.AFTER_S, "stopped_m_s": D.STOPPED,
-        "push_off_max_m_s": D.PUSH_OFF_MAX, "angle_max_deg": D.ANGLE_MAX_DEG, "start_x_max_m": D.START_X_MAX,
-        "push_off_limit_m_s": D.PUSH_OFF_LIMIT, "angle_limit_deg": D.ANGLE_LIMIT_DEG,
+        "push_rows_max": D.PUSH_ROWS, "push_accel_max_m_s2": D.ACCEL_MAX, "push_off_max_m_s": D.PUSH_OFF_MAX,
+        "angle_max_deg": D.ANGLE_MAX_DEG, "start_x_max_m": D.START_X_MAX,
+        "push_accel_limit_m_s2": D.ACCEL_LIMIT, "push_off_limit_m_s": D.PUSH_OFF_LIMIT,
+        "angle_limit_deg": D.ANGLE_LIMIT_DEG,
         "sensors_cut_m": D.CUT_M, "sensor_digits": D.SENSOR_DIGITS,
         "sensor_noise_1sigma": {"about": "the match adds this Gaussian noise to the sensor log of a throw (its own "
                                          "stream); the rehearsal's log is noiseless", **D.SENSOR_NOISE},

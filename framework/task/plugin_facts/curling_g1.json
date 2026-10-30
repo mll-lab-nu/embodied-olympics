@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0bbc789a7713da3c8945bf499774abe980635e8453154e81cf65b912e3ee2256",
+ "source": "sha256:87cca6dbe1515921fc53bea9993d7971262ffb05dd0a9d6a6332e312a0774d67",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-10",
+   "revision": "curling_g1-11",
    "seats": {
     "A": {
      "actions": [
@@ -146,7 +146,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-10",
+   "revision": "curling_g1-11",
    "seats": {
     "A": {
      "actions": [

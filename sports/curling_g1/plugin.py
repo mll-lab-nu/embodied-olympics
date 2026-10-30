@@ -18,9 +18,10 @@ The four groups of contract ②:
                real throw of both teams is the G1's delivery (make_deliver: MuJoCo, one model per process); the
                scripted team's throws go through the platform's skill (the high level)
   actions      two levels (sport.toml [modes]). low (Agent as Robotics Engineer, DeliverLayer): {"type": "deliver",
-               push_off, angle, release_s, start_x, plan: {k0, rows}}, the push-off out of the hack, the delivery
-               angle, when the hand lets go, the start along the hack and the upper body's joint targets (17 per row,
-               one row per 20 ms; parse_deliver). high
+               accel, angle, release_s, start_x, plan: {k0, rows, kp, kd, tau}}, the push out of the hack (one
+               acceleration per 20 ms), the delivery angle, when the hand lets go, the start along the hack and the
+               upper body's joint targets (17 per row, one row per 20 ms) with their gains and feed-forward torques
+               (parse_deliver). high
                (Agent as Athlete, ThrowLayer): {"type": "throw", speed, angle, spin}, the stone's state at the release
                line, lowered by the platform's skill (skill.command) to a deliver command: the episode log keeps the
                deliver command (framework rule 3). Both copy the chess clocks at the throw into the command
@@ -58,7 +59,7 @@ from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
-REVISION = "curling_g1-10"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-11"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,
@@ -66,6 +67,8 @@ REVISION = "curling_g1-10"              # v0.2 sport revision (1: clone of curli
                                         # player's; 8: the G1's head camera in the observation, the robot waits in
                                         # the hack; 9: the BOSS reads the player's issued commands (their spins);
                                         # 10: the thrower chooses the release (release_s), before the near hog line;
+                                        # 11: open low-level control: the push rows (accel), the hand off the handle
+                                        # the thrower's, the plan's gains and torques (OpenArbiter), toolkit 1.3.0;
                                         # curling: 2 noise streams, 3 hidden ice kd and
                                         # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
@@ -78,30 +81,44 @@ NUM = {"type": "number"}
 SCHEMA = skill_api.THROW.request_schema()  # the high level's act = the skill `throw`'s request: its contract
                                           # (skill_api.py, sport.toml [modes.high]) is the single source of the ranges
 ROWS_DOC = (f"one row of {len(DV.ROW_JOINTS)} joint targets (rad, in the order of /spec delivery.row_joints: waist yaw, "
-            "roll, pitch, left arm 7, right arm 7) per 20 ms: row i is reached at (k0 + i + 1) x 20 ms after the push-off, "
-            "moved to linearly from the row before (the first from the slide pose's targets, which hold until k0); the "
-            "last row holds. Each row within the joints' ranges and speed limits (/spec delivery lo, hi, speed_rad_s)")
+            "roll, pitch, left arm 7, right arm 7) per 20 ms: row i over [(k0 + i), (k0 + i + 1)] x 20 ms after the "
+            "push's start, the targets half way from the row before (the first from the slide pose's targets, which "
+            "the body holds until k0), then the row, 10 ms each, the rows' slope as the velocity target; the last row "
+            "holds. Each row within the joints' ranges and speed limits (/spec delivery lo, hi, speed_rad_s)")
 LOW_SCHEMA = {"deliver": {
-    "push_off": {**NUM, "min": 0.0, "max": DV.PUSH_OFF_MAX, "unit": "m/s",
-                 "doc": "the push-off out of the hack: robot and stone start sliding together at this speed along the "
-                        "delivery angle"},
+    "accel": {"type": "list", "len": [1, DV.PUSH_ROWS], "min": 0.0, "max": DV.ACCEL_MAX, "unit": "m/s^2",
+              "doc": f"the push out of the hack: one acceleration per 20 ms from t = 0, 1..{DV.PUSH_ROWS} rows, each "
+                     f"0..{DV.ACCEL_MAX} m/s^2 (elite curlers' mean push-off acceleration, Bi et al. 2026), their "
+                     f"speed sum(accel) x 0.02 s at most {DV.PUSH_OFF_MAX} m/s; robot and stone start at rest and are "
+                     "pushed alike along the delivery angle (the leg drive is not simulated)"},
     "angle": {**NUM, "min": -DV.ANGLE_MAX_DEG, "max": DV.ANGLE_MAX_DEG, "unit": "deg",
               "doc": "the delivery angle from the centre line, + = to the right (+x): robot and stone start turned about "
                      "the hack point by it and slide along it"},
     "release_s": {**NUM, "min": 0.0, "max": DV.T_MAX, "unit": "s",
-                  "doc": "when the hand lets go of the stone (s after the push-off; the first 1 ms step at or after it): "
+                  "doc": "when the hand lets go of the stone (s after the push's start; the first 1 ms step at or after it): "
                          "before the stone's front edge reaches the near hog line (WCF R5(e)), else the stone is "
                          "removed from play"},
     "start_x": {**NUM, "min": -DV.START_X_MAX, "max": DV.START_X_MAX, "default": 0.0, "unit": "m",
                 "doc": "optional (0): robot and stone start this far to the right (+) or left along the hack"},
-    "plan": {"type": "object", "keys": ["k0", "rows"], "optional": True,
-             "doc": "optional (none: the slide pose held, no handle turn, so no spin): the upper body's plan; the legs "
-                    "stay locked, and from the release on the right arm is the platform's (it stops and lifts the "
-                    "hand off the handle)",
+    "plan": {"type": "object", "keys": ["k0", "rows", "kp", "kd", "tau"], "optional": True,
+             "doc": "optional (none: the body holds the slide pose, no handle turn, so no spin): the upper body's plan; "
+                    "the legs stay locked; the plan goes on after the release (moving the hand off the handle is the "
+                    "thrower's: a touch of the moving stone in the 1 s after the release removes it, R9(a)(I)). The "
+                    "robot library's open control (OpenArbiter, gains capped, feed-forward on): tau = kp (q_target - "
+                    "q) + kd (qd_target - qd) + tau_ff; no gravity compensation on the plan's joints",
              "fields": {"k0": {"type": "integer", "min": 0, "max": DV.MAX_K0, "default": 0,
-                               "doc": "the 20 ms step after the push-off at which the rows start"},
+                               "doc": "the 20 ms step after the push's start at which the rows start"},
                         "rows": {"type": "rows", "len": len(DV.ROW_JOINTS), "max_rows": DV.MAX_ROWS, "unit": "rad",
-                                 "doc": ROWS_DOC}}}}}
+                                 "doc": ROWS_DOC},
+                        "kp": {"type": "number or 17 numbers", "optional": True, "unit": "N m/rad",
+                               "doc": "the plan's position gains, within /spec delivery kp_max (body.toml [lowlevel]); "
+                                      "absent: kp_default (the platform's [controller] gains)"},
+                        "kd": {"type": "number or 17 numbers", "optional": True, "unit": "N m s/rad",
+                               "doc": "the plan's velocity gains, within /spec delivery kd_max; absent: kd_default"},
+                        "tau": {"type": "rows", "len": len(DV.ROW_JOINTS), "optional": True, "unit": "N m",
+                                "doc": "feed-forward torques: one row of 17 for every row, or one per row; saturated at "
+                                       "/spec delivery effort_nm (the gravity torques of a row: the rehearsal's "
+                                       "gravity_tau)"}}}}}
 
 
 def camera_defs() -> list[dict]:
@@ -158,7 +175,7 @@ def _skill():
 def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
     first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
-    the execution scatter (push_off + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
+    the execution scatter (the push's speed + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
     release (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
     touch and release times and the actual release (the match log only, never a player), the lowered command's
     scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key).
@@ -168,7 +185,7 @@ def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
                              "t_release", "speed", "direction_deg", "omega")}
     if cmd["type"] == "throw":
-        out.update(push_off=low["push_off"], delivery_angle=low["angle"], release_s=low["release_s"],
+        out.update(push_off=round(DV.push_speed(low["accel"]), 6), delivery_angle=low["angle"], release_s=low["release_s"],
                    start_x=low["start_x"])
     out["robot"] = robot_record(low, r)
     if frames_every is not None:
@@ -182,7 +199,7 @@ def robot_record(low: dict, r: dict) -> dict:
     push-off, angle and release (delivery.Delivery.cut_s: the release, or before a hog-line fault whatever the
     scatter, so they never give the scatter's effect, E7), the self-collision record up to then, whether the robot fell before the release and the
     delivery fault (the stone left play: also in the throw as heard)."""
-    return {"sensors_until_s": round(DV.shared().cut_s(low["push_off"], low["angle"], low["release_s"]), 3),
+    return {"sensors_until_s": round(DV.shared().cut_s(low["accel"], low["angle"], low["release_s"]), 3),
             "sensors": r["log"],
             "self_collisions": r["log_self_collisions"], "fell": r["fault"] == DV.FAULT_FALL, "fault": r["fault"]}
 
@@ -198,8 +215,16 @@ def parse_deliver(body) -> dict:
     extra = sorted(set(body) - set(spec) - {"type"})
     if extra:
         raise Refused(f"unknown field(s) {extra} for deliver")
-    cmd = check_command({"deliver": {k: f for k, f in spec.items() if k != "plan"}},
-                        {k: v for k, v in body.items() if k != "plan"})
+    cmd = check_command({"deliver": {k: f for k, f in spec.items() if k not in ("plan", "accel")}},
+                        {k: v for k, v in body.items() if k not in ("plan", "accel")})
+    accel = body.get("accel")
+    if not isinstance(accel, list) or not all(_finite(x) for x in accel):
+        raise Refused("accel must be a list of finite numbers (m/s^2, one per 20 ms)")
+    accel = [round(float(x), 6) for x in accel]
+    why = DV.check_push(accel)
+    if why:
+        raise Refused(f"push refused: {why}")
+    cmd["accel"] = accel
     if "plan" in body:
         cmd["plan"] = parse_plan(body["plan"])
     return cmd
@@ -214,19 +239,32 @@ def _finite(x) -> bool:
 
 
 def parse_plan(plan) -> dict:
-    """The plan of a deliver act: {"k0": step (optional, 0), "rows": [[17 targets], ...]} (raises Refused)."""
-    if not isinstance(plan, dict) or "rows" not in plan or set(plan) - {"k0", "rows"}:
-        raise Refused('plan must be an object {"k0": step, "rows": [[17 joint targets], ...]}')
+    """The plan of a deliver act: {"k0": step (optional, 0), "rows": [[17 targets], ...], "kp", "kd": one number or
+    17 (optional), "tau": [[17 torques], ...] (optional)} (raises Refused)."""
+    if not isinstance(plan, dict) or "rows" not in plan or set(plan) - {"k0", "rows", "kp", "kd", "tau"}:
+        raise Refused('plan must be an object {"k0": step, "rows": [[17 joint targets], ...], "kp", "kd", "tau"}')
     k0, rows = plan.get("k0", 0), plan["rows"]
     if isinstance(k0, float) and k0.is_integer():                  # 5.0 from a JSON client is step 5
         k0 = int(k0)
-    if not isinstance(rows, list) or not all(isinstance(r, list) and all(_finite(x) for x in r) for r in rows):
+    rowlist = lambda x: isinstance(x, list) and all(isinstance(r, list) and all(_finite(v) for v in r) for r in x)  # noqa: E731
+    if not rowlist(rows):
         raise Refused("plan rows must be a list of rows of finite numbers")
-    rows = [[round(float(x), 6) for x in r] for r in rows]
-    why = DV.shared().check_plan(rows, k0)
+    out = {"k0": k0, "rows": [[round(float(x), 6) for x in r] for r in rows]}
+    for g in ("kp", "kd"):
+        if g in plan:
+            v = plan[g]
+            if not (_finite(v) or (isinstance(v, list) and all(_finite(x) for x in v))):
+                raise Refused(f"plan {g} must be a number or a list of 17 numbers")
+            out[g] = round(float(v), 6) if _finite(v) else [round(float(x), 6) for x in v]
+    if "tau" in plan:
+        if not rowlist(plan["tau"]):
+            raise Refused("plan tau must be a list of rows of finite numbers")
+        out["tau"] = [[round(float(x), 6) for x in r] for r in plan["tau"]]
+    why = DV.shared().check_plan(out["rows"], k0, out.get("kp"), out.get("kd"), out.get("tau"))
     if why:
         raise Refused(f"plan refused: {why}")
-    return {"k0": int(k0), "rows": rows}
+    out["k0"] = int(k0)
+    return out
 
 
 def match_hammer(cfg) -> int:
