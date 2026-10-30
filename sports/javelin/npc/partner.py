@@ -7,16 +7,17 @@ practice final (opponent "npc": a final of two, sports/_kit/throwing/sport.py pr
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the
 low action level (stance, plan). No ground truth, no simulator import.
 
-  wind     each trial it first stands ready at its far technique's stance, and once the image shows it there (LOOK
-           control steps on: the camera's latency) reads the windsocks in its robot's head camera tile (VIEW; the
-           venue has no camera since 2026-10-29): the orange pixels near each sock's mouth (/spec windsocks,
+  wind     each trial it first stands ready on its far technique's mark facing down the runway (LOOK_FACING: both
+           windsocks in view; its techniques face 60 deg or more aside, where neither is), and once the image shows
+           it there (LOOK control steps on: the camera's latency) reads the windsocks in its robot's head camera tile
+           (VIEW; the venue has no camera since 2026-10-29): the orange pixels near each sock's mouth (/spec windsocks,
            projected by the head camera's pinhole model: its mount on torso_link and intrinsics from /spec cameras,
            torso_link where a robot standing ready has it, TORSO_READY) and their centroid, fitted by the centroid a
            sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by 4 deg; /spec
            windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
-  choice   its far technique, or its safe one (its stance then sent, the robot not moved yet) when it reads a wind
-           down the runway of technique.json tail_m_s or more (a standing throw's javelin turns its nose down too
-           little in a tail wind and lands tail first)
+  choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
+           more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first); then
+           the technique's stance (the robot not moved yet: placed again)
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
            (observation body.last_release), so that the next one leaves towards the middle of the sector
   motion   the technique (technique.json: key poses, their times, the release time and the stance; found offline by a
@@ -50,6 +51,7 @@ SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, oran
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
 VIEW = "head"                     # the tile it reads the windsocks from (/spec cameras: its robot's head camera)
 LOOK = 30                         # control steps after its stance before it reads them (the camera's latency: 20)
+LOOK_FACING = 0.0                 # deg: the way it faces to read them (down the runway: /spec images, both in view)
 TORSO_READY = ((0.005644, -0.000163, 0.827132),                 # m: torso_link's origin and orientation (rows) in
                ((0.999943, -0.000521, 0.010694),                # the stance's frame (x along its facing, z up, over
                 (0.000552, 0.999996, -0.002869),                # its x, y) while the robot stands ready: the same at
@@ -191,9 +193,9 @@ def plans(rows, speeds, release_s, k0) -> list[dict]:
 
 
 class Partner:
-    """The practice partner: on each of its trials (one per round) its far technique's stance, the wind read there,
-    the safe technique's stance if the wind calls for it, then the technique's plans; nothing on another athlete's
-    trial."""
+    """The practice partner: on each of its trials (one per round) a look down the runway from its far technique's
+    mark, the wind read there, then the stance and the plans of the technique the wind calls for; nothing on another
+    athlete's trial."""
 
     def __init__(self, spec, seat, seed=0, path=None):
         with open(path or os.path.join(HERE, "technique.json")) as f:
@@ -216,17 +218,16 @@ class Partner:
             self.round, self.queue = st.get("round"), None
             self.learn((st.get("body") or {}).get("last_release"))
             self.pick, self.stood = None, step
-            return self.stance("far")
+            return self.look()
         if self.pick is None:                                 # standing ready there: the wind, once the image shows it
             if step < self.stood + LOOK:
                 return None
-            w = self.wind.fit(view.get("observation"), self.stance("far"))
+            w = self.wind.fit(view.get("observation"), self.look())
             tail = None if w is None else w[0] * math.cos(w[1])
             self.pick = "safe" if tail is not None and tail >= self.tail else "far"
             self.log.append({"round": self.round, "wind": None if w is None else [round(w[0], 2),
                              round(math.degrees(w[1]), 1)], "pick": self.pick})
-            if self.pick == "safe":
-                return self.stance("safe")
+            return self.stance(self.pick)
         if self.queue is None:
             self.queue = plans(*self.motion[self.pick], int(st.get("step", 0)) + LEAD)
         return self.queue.pop(0) if self.queue else None
@@ -234,6 +235,10 @@ class Partner:
     def stance(self, pick: str) -> dict:
         t = self.tech[pick]
         return {"type": "stance", "x": t["x"], "y": t["y"], "facing": round(self.facing[pick], 3)}
+
+    def look(self) -> dict:
+        """Where it reads the wind: its far technique's mark, facing down the runway."""
+        return {**self.stance("far"), "facing": LOOK_FACING}
 
     def learn(self, got):
         """Turn the facing of the technique thrown last by GAIN x the heading its release measured (0 = the middle of

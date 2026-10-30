@@ -164,12 +164,13 @@ def test_partner_acts_only_on_its_trial():
     assert p.act({"state": st, "observation": {}}) is None
     first = p.act({"state": {**st, "trial": {"yours": True}}, "observation": {}})
     far = json.loads((NPC / "technique.json").read_text())["far"]
-    assert first["type"] == "stance" and (first["x"], first["y"]) == (far["x"], far["y"]) and not p.log
+    assert first == {"type": "stance", "x": far["x"], "y": far["y"], "facing": partner.LOOK_FACING} and not p.log
     early = {**st, "step": partner.LOOK - 1, "trial": {"yours": True}}
     assert p.act({"state": early, "observation": {}}) is None and not p.log  # its image not there yet: it waits
-    parts = [p.act({"state": {**st, "step": partner.LOOK, "trial": {"yours": True}}}) for _ in range(5)]
+    now = {**st, "step": partner.LOOK, "trial": {"yours": True}}
+    assert p.act({"state": now, "observation": {}}) == p.stance("far") and p.log[-1]["pick"] == "far"   # no images
+    parts = [p.act({"state": now}) for _ in range(5)]
     parts = [x for x in parts if x]
-    assert p.log[-1]["pick"] == "far"                                        # no images: its far technique
     assert [x["k0"] for x in parts] == [partner.LOOK + partner.LEAD + i * partner.PART for i in range(len(parts))]
     assert sum(x["release_s"] >= 0 for x in parts) == 1
 
