@@ -14,4 +14,5 @@ only what the throws use.
             Plan, one robot's rows and the straight line between them
   throwing  the throwing events (shot put, discus, hammer, javelin) as one configurable sport
 """
-VERSION = "0.3.1"                    # 0.3.1: throwing robot cameras may carry a mount; venue cameras opt-out
+VERSION = "0.3.2"                    # 0.3.2: throwing implement free of the robot once let go (opt-in)
+                                     # 0.3.1: throwing robot cameras may carry a mount; venue cameras opt-out
