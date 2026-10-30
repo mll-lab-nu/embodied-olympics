@@ -1352,7 +1352,7 @@ class Reference:
         self.tables = {"right": right, "left": left}
         self.lead_s = strokes.get("windup_s", 0.4) + strokes.get("hold_s", 0.1)    # a stroke's windup and hold
         self.serves = spec.get("serves") or []                         # low level: our two-hand services (skill)
-        self.side_cam = next(c for c in spec["cameras"] if c["name"] == "sideline")
+        self.side_cam = next((c for c in spec["cameras"] if c["name"] == "sideline"), None)   # (none: heads only)
         self.end_cams = {int(h): c for h, c in (spec.get("end_cameras") or {}).items() if h != "looks"}   # by half
         self.wind = WindReader(spec)
         self.sock_wind, self.flights = np.zeros(3), {}                 # the windsocks' reading; the ball's flights:

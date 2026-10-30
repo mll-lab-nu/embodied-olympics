@@ -6,7 +6,8 @@ sport:
   contacts  robot k's collision geoms (the library's, its palms) get contact bit k: they touch the sand, the net and
             the other robots, never their own robot (the library keeps robots apart: contype 4 / conaffinity 0)
   accent    the torso in the team's colour (a mount parameter of the library)
-  camera    the library's head camera (head_left: the D435i stand-in), tilted HEAD_PITCH (a mount parameter)
+  camera    the library's head camera (head_left) made the real G1's: the D435i's colour camera (69.4 x 42.5 deg)
+            where Unitree's URDF puts it on the trunk, mounted level (HEAD_PITCH; the real one looks 47.6 deg down)
 /spec robot (spec()): the 29 joints in the arbiter's order (ranges, the speed and torque limits), the arm chains with
 the palms (the planner's kinematics), the walking (sport.toml [spec] walking), the head camera in the trunk's frame.
 """
@@ -30,7 +31,11 @@ PALM_HALF = (0.065, 0.026, 0.052)                  # x along the hand, y the pal
 ROBOT_MASK = (1 << N) - 1                          # contact bits 0..3: the robots; the sand and the net touch them all
 FALL_Z = 0.45                                      # m: a pelvis lower than this has fallen
 UPRIGHT = (0.6, math.radians(30))                  # standing again: the pelvis above 0.6 m, the trunk within 30 deg
-HEAD_PITCH = -0.12                                 # rad: the head camera's tilt (a mount parameter): up by 7 deg
+HEAD_PITCH = 0.0                                   # rad: the head camera's tilt: level (the real G1's D435i looks
+                                                   # 0.8308 rad down, URDF d435_joint: the serve, 6.5 deg up, out of
+                                                   # sight; the user's decision of 2026-10-29)
+D435I_POS = (0.0576235, 0.01753, 0.41987)          # m: the D435i on torso_link (Unitree g1_29dof.urdf d435_joint)
+D435I_FOVY = 42.5                                  # deg: the D435i's colour camera, 69.4 x 42.5 (Intel's D435 brief)
 CAMERA = "head_left"
 JOINTS = layout(B)[0]                              # the arbiter's order: legs (left, right), waist, left arm, right arm
 ARM_REST = list(B.decl["rest"]["other_arm"]) + list(B.decl["rest"]["arm"])     # left, right (the rig's arm: right)
@@ -64,10 +69,22 @@ def palm_pairs(root: ET.Element, pre: str, start: int) -> int:
     return len(mine)
 
 
+def d435i(root: ET.Element, p: str) -> None:
+    """The head camera of robot prefix p as the real G1's: the D435i where the URDF puts it, tilted HEAD_PITCH, its
+    colour camera's field of view (the library's head_left: the depth camera's 58 deg, 3 cm off)."""
+    b = next(b for b in root.iter("body") if b.get("name") == f"{p}head_cam")
+    b.set("pos", " ".join(repr(x) for x in D435I_POS))
+    b.set("quat", " ".join(repr(x) for x in (math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    c = next(c for c in b.iter("camera") if c.get("name") == f"{p}{CAMERA}")
+    c.set("pos", "0 0 0")
+    c.set("fovy", repr(D435I_FOVY))
+
+
 def mount(root: ET.Element, i: int, accent) -> None:
     """Robot i into the scene's XML tree (placed later: World.place) with its palms, self-collision on (the robot
     library's pairs and the palms')."""
     got = B.mount(root, prefix(i), (0.0, 0.0, 0.0), 0.0, hand=None, accent=accent, head_pitch=HEAD_PITCH)
+    d435i(root, prefix(i))
     add_palms(root, prefix(i))
     palm_pairs(root, prefix(i), got["selfcol_pairs"])
 
@@ -78,9 +95,7 @@ def robot_only_xml(meshes: bool = True) -> str:
     geoms (looks, and the collision hulls) left out."""
     root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=meshes))   # (the pairs name
                                                                                                 # mesh geoms)
-    for b in root.iter("body"):
-        if b.get("name") == "head_cam":
-            b.set("quat", " ".join(repr(x) for x in (math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    d435i(root, "")
     add_palms(root, "")
     if meshes:
         palm_pairs(root, "", len(root.find("contact")))

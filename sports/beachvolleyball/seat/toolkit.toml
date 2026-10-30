@@ -50,7 +50,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"
-sha256 = "0a67dbd963bffee7bf7f7d5c11c0824a3e4a2e00c0c8b41de2088e1da9bec6ec"
+sha256 = "a95010ee2d57ec347515169e1158185a1d5c314bcd68525330f8546d2d431128"
 api = ["MJCF of your G1 alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the palm boxes and sites left_palm / right_palm; the head camera head_left tilted as in the match; no mesh geoms (python3 robot.py writes it)"]
 [[tools]]
 name = "ik_library"
@@ -91,7 +91,7 @@ name = "sim_robot"
 kind = "library"
 file = "/opt/ro/sim/robot.py"
 source = "robot.py"
-sha256 = "74d76557678c171bfa08c033a51163721394218b2bc556fd482cffec5554de78"
+sha256 = "10a76cf46c3674043728d763422424a25985bd87ebdc53ee82799bd3d824fbdd"
 version = "1.0.0"
 api = ["the sport's G1: mount (the palms, the contact bits, the head camera's tilt), robot_only_xml, spec (/spec robot)"]
 [[tools]]

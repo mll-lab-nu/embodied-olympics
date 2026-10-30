@@ -92,9 +92,9 @@ class Camera:
 
 class Eyes:
     def __init__(self, spec: dict):
-        side = next(c for c in spec["cameras"] if c["name"] == "sideline")
-        self.side = Camera(side["pos"], np.subtract(side["lookat"], side["pos"]), side["up"] if "up" in side else
-                           [0, 0, 1], side["focal_px"], side["principal_point_px"])
+        side = next((c for c in spec["cameras"] if c["name"] == "sideline"), None)    # (none: heads only)
+        self.side = side and Camera(side["pos"], np.subtract(side["lookat"], side["pos"]), side["up"] if "up" in side
+                                    else [0, 0, 1], side["focal_px"], side["principal_point_px"])
         hc = spec["head_camera"]
         self.head = (np.asarray(hc["pos_in_trunk_m"], float), np.asarray(hc["forward_in_trunk"], float),
                      np.asarray(hc["up_in_trunk"], float),

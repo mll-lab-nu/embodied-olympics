@@ -5,7 +5,7 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on a 12 x 6 m court (a 1.56 m net, the official ball): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-15"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+revision = "beachvolleyball-16"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
                                       # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up;
                                       # 6 (2026-10-18, open robot control, the user's decision; low tasks only): the low
                                       # level's players' robots on OpenArbiter at the platform's fixed gains with FALCON on
@@ -55,6 +55,9 @@ revision = "beachvolleyball-15"        # bump on any change that alters play (4:
                                       # rule of every G1 sport (D11: pelvis below 0.45 m, trunk tilt over 60 deg, or
                                       # over 82 N on the parts other than the feet over 0.1 s); stage 5 checks the
                                       # Engineer track's references (low level; the Athlete track is not released)
+                                      # 16 (2026-10-29, the user's decision): the players' cameras as the real G1's:
+                                      # only the head cameras, the D435i's colour camera (640 x 360, 42.5 deg) at the
+                                      # URDF's place on the trunk, fixed, mounted level; no sideline or end camera
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, FALCON an optional service); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -304,10 +307,11 @@ high = { move = ["entity", "x", "y", "yaw"], toss = ["entity", "height", "dx", "
 fields = ["score", "half", "time_s", "situation", "serving", "server", "service_clock_s", "your_hits", "robots",
           "last_point"]
 renderer = "mujoco"
-frame_budget_ms = 1000                # three or four tiles (360 x 270 heads, 480 x 270 sideline, 480 x 360 end) of four G1s on the CPU
-                                      # (osmesa, 2 threads): median 0.27 s (old three 0.20 s) on the 7950X at load 18 of 32, 0.76 s
-                                      # (old 0.53 s) on a cluster A node at load 49 (2026-10-22)
-columns = 2                           # the head cameras, then the sideline and the end camera
+frame_budget_ms = 1000                # one or two 640 x 360 head tiles of four G1s on the CPU (osmesa, 2 threads); before 10-29 three
+                                      # or four tiles (heads, sideline, end; 7 % to 73 % more pixels): median 0.27 s on the 7950X at
+                                      # load 18 of 32, 0.76 s on a cluster A node at load 49 (2026-10-22)
+columns = 2                           # the head cameras
+see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
 latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at c + 6,
                                       # a later one is a render miss): measured with the oracle in live duels at x20 on cluster A
                                       # (8 cores, node load 25-32): delivered - frame step p50 2-3, p99 5, over 5 in 0.4-0.6 %,
@@ -337,7 +341,7 @@ set_points = 15
 cap_points = 16
 switch_every = 5
 rally_cap_s = 15.0
-images = "your robots' head cameras (360 x 270, 58 deg vertical field of view), the sideline camera (480 x 270, 56 deg, raised beside the court: 10 m off its middle line, 7.5 m up) and the end camera behind your half's end line (480 x 360, 62 deg, 5.5 m behind it and 7 m up, looking down the court's length over the net: where the ball is across the court), in one PNG of tiles, two a row (head cameras, then sideline and end), taken 6 control steps (60 ms of game time) before the state the observation gives (its latency_steps; its frames say the step each was taken at: your robots were where they were then); /spec `cameras` gives each camera's pose and pinhole intrinsics (focal_px, principal_point_px), `end_cameras` the two end cameras (yours is the one of your observation's half: the sides switch halves, and their end cameras, every switch_every points) and `head_camera` how a head camera sits on its robot (its pose follows the robot: observation robots gives x, y, z, yaw and the waist's yaw joint)"
+images = "your robots' head cameras only, as on the real G1: the Intel RealSense D435i's colour camera (640 x 360, 69.4 x 42.5 deg field of view) where Unitree's URDF puts it on the trunk, fixed (the G1 has no neck), mounted level (the real G1's looks 47.6 deg down: the serve would be out of sight); it turns with the waist's yaw and leans with the trunk's pitch and roll, so a robot looks elsewhere by turning its waist (+-150 deg; FALCON was trained standing with the waist's yaw within about +-57 deg), leaning (+-30 deg) or turning its body; no other camera; in one PNG of tiles, two a row, taken 6 control steps (60 ms of game time) before the state the observation gives (its latency_steps; its frames say the step each was taken at: your robots were where they were then); /spec `cameras` gives each camera's pose and pinhole intrinsics (focal_px, principal_point_px) and `head_camera` how a head camera sits on its robot (its pose follows the robot: observation robots gives x, y, z, yaw and the waist's yaw joint)"
 situation = "observation situation: service (the server holds the ball; the 5 s clock runs), rally (the ball is in play), between_rallies"
 body = "observation robots: per robot of yours: x, y, yaw (the pelvis: where the robot stands and faces), z, roll, pitch (the trunk, torso_link: its height and lean; the trunk's heading is yaw plus the waist's yaw joint), vx, vy, wz (the pelvis's velocity in the world), these nine exact (a real robot localizes itself by vision; given here to leave out the localization, which is not part of the match), the arm targets now and their rates, joints and joint_speeds (all 29, /spec robot joints order), pelvis_quat (w, x, y, z) and pelvis_gyro (rad/s in the pelvis's frame: its IMU), the walking command under way (high level), fallen (D11: the pelvis below 0.45 m, the trunk tilted more than 60 deg, or more than 82 N on the parts other than the feet over 0.1 s), holding_ball (the ball rests on its left palm), tossed_s (the game time the ball left its palm, this rally; else null); at the low level also targets (the 29 targets in force), owners (legs / waist / arms: walk = the walker, plan = yours, hold = held by the body), walker (name, active: it has the legs, targets: its latest 12 leg targets, computed in the shadow while you have the legs) and saturated (the joints saturated this step)"
 falls = "a robot has fallen when its pelvis is below 0.45 m, its trunk (torso_link's z axis) tilts more than 60 deg from vertical, or its parts other than the feet carry more than 82 N of the sand's and the net's load (the normal force of their contacts) on average over 0.1 s; a fall is no fault (D11); a robot not standing again (the pelvis above 0.6 m, the trunk within 30 deg of upright) within 3 s of its fall is stood up where its pelvis lies: on its own half at least 0.5 m off the net and 0.7 m from the other robots, facing the net, its plan dropped (its arms at rest; the gains you set stay); every service starts with all robots placed standing (D4)"

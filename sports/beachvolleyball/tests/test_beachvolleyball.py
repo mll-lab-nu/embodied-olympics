@@ -317,23 +317,24 @@ def test_exploit_spec_matches_the_simulator():
     assert bp.COURT[2] == court.NET_TOP and bp.NET_LOW < court.NET_TOP - court.NET_DEPTH < court.NET_TOP < bp.NET_HIGH
 
 
-def test_end_camera_frames_the_court():
-    """Each seat's end camera is the one behind its half's end line (/spec end_cameras by the observation's half; it
-    moves with the side switch); the court's corners and a ball 8 m over the half lie inside its image."""
+def test_head_camera_is_the_real_g1s():
+    """A seat sees only its robots' head cameras: the real G1's D435i (Unitree's URDF place on the trunk, its colour
+    camera's 42.5 deg, 640 x 360), mounted level (the user's decision of 2026-10-29); a receiver standing 4 m off the
+    net, facing it, has the server's contact point (2.5 m up, 0.6 m behind the far end line) in its image."""
     from renderers.base import CameraDef
     m = SPORT.build(DUEL)
-    for seat in ("A", "B"):
-        spec, h = SPORT.spec(DUEL, seat, m), m.observe(seat)["half"]
-        end = m.cameras(seat)[-1]
-        assert end["name"] == "end" and np.sign(end["pos"][0]) == h
-        assert {k: spec["end_cameras"][str(h)][k] for k in end} == end
-        c = CameraDef.from_dict(end)
-        for p in [(x, y, 0.0) for x in (-6.0, 6.0) for y in (-3.0, 3.0)] + [(3.0 * h, 0.0, 8.0)]:
-            u, v = c.project(p)
-            assert 0 <= u <= c.width and 0 <= v <= c.height, (seat, p)
-    for s in m.half:
-        m.half[s] = -m.half[s]                                           # the side switch
-    assert np.sign(m.cameras("A")[-1]["pos"][0]) == m.half["A"]
+    spec = SPORT.spec(DUEL, "A", m)
+    hc = spec["head_camera"]
+    assert np.allclose(hc["pos_in_trunk_m"], RB.D435I_POS, atol=1e-4) and np.allclose(hc["forward_in_trunk"], [1, 0, 0])
+    assert (hc["fovy_deg"], hc["width"], hc["height"]) == (RB.D435I_FOVY, 640, 360)
+    h, i = m.half["A"], m.robots_of("A")[0]
+    m.W.place(i, 4.0 * h, 0.0, math.pi if h > 0 else 0.0)
+    for _ in range(80):
+        m.W.step()
+    cams = m.cameras("A")
+    assert [c["name"] for c in cams] == ["head1", "head2"] and [c["name"] for c in spec["cameras"]] == ["head1", "head2"]
+    u, v = CameraDef.from_dict(cams[0]).project((-h * (court.HALF_L + 0.6), 0.0, 2.5))
+    assert 0 <= u <= 640 and 0 <= v <= 360, (u, v)
 
 
 def test_exploit_reference_carries_the_planner():

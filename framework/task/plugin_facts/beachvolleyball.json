@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f843796865f641913ba7aedfddf9a0bbfa3764f0533325b4628b941cb97371c9",
+ "source": "sha256:b3b1528f804f4f5c549f213acef275b3df6f9543f2f6f50c3611252097f28dcd",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-15",
+   "revision": "beachvolleyball-16",
    "seats": {
     "A": {
      "actions": [
@@ -23,32 +23,18 @@
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 253.89807282175482,
-       "fovy_deg": 56.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      },
-      {
-       "focal_px": 299.57030682309323,
-       "fovy_deg": 62.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
-       "name": "end",
-       "width": 480
+       "name": "head1",
+       "width": 640
+      },
+      {
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
+       "height": 360,
+       "name": "head2",
+       "width": 640
       }
      ],
      "entities": [
@@ -66,7 +52,6 @@
       "cap_points",
       "court",
       "duel_format",
-      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -116,32 +101,18 @@
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 253.89807282175482,
-       "fovy_deg": 56.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      },
-      {
-       "focal_px": 299.57030682309323,
-       "fovy_deg": 62.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
-       "name": "end",
-       "width": 480
+       "name": "head1",
+       "width": 640
+      },
+      {
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
+       "height": 360,
+       "name": "head2",
+       "width": 640
       }
      ],
      "entities": [
@@ -159,7 +130,6 @@
       "cap_points",
       "court",
       "duel_format",
-      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -208,7 +178,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-15",
+   "revision": "beachvolleyball-16",
    "seats": {
     "A": {
      "actions": [
@@ -220,32 +190,18 @@
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 253.89807282175482,
-       "fovy_deg": 56.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      },
-      {
-       "focal_px": 299.57030682309323,
-       "fovy_deg": 62.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
-       "name": "end",
-       "width": 480
+       "name": "head1",
+       "width": 640
+      },
+      {
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
+       "height": 360,
+       "name": "head2",
+       "width": 640
       }
      ],
      "entities": [
@@ -263,7 +219,6 @@
       "cap_points",
       "court",
       "duel_format",
-      "end_cameras",
       "falls",
       "field",
       "flight",
