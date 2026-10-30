@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate as g  # noqa: E402
 import sportlib  # noqa: E402
 from framework.competition import brief as brief_mod  # noqa: E402
-from framework.task import instruction, prompt_lint, rules, spec  # noqa: E402
+from framework.task import instruction, prompt_lint, rules, season, spec  # noqa: E402
 
 # The demo competitions of the matrix (eo-competition/1, the fields brief.py reads); the titles are the event names.
 CHAMPIONSHIP = {"competition_id": "eo-championship", "title": "the Embodied Olympics Championship", "official": True,
@@ -63,9 +63,13 @@ def variants(sport: str, tid: str) -> list[tuple[str, dict | None, dict]]:
     entrants = [s for s in ts["slots"]["sides"] if s["kind"] == "entrant"]
     out = [("adhoc", None, base)]
     if len(entrants) >= 2:
-        if pers is not None:
-            out.append(("championship", CHAMPIONSHIP, pers))
-        out.append(("arena", ARENA, fresh))
+        race = len(ts["slots"]["sides"]) > 2         # a field of entrants: a grand prix scored by points
+        grand_prix = {"schedule": {"strategy": "grand_prix@1", "params": {}, "concurrency": 1},
+                      "aggregate": {"rule": "points_total@1", "primary": "table", "missing": "no_result"}}
+        if pers is not None:       # a league sport's round robin keeps a table; the others rate head to head
+            out.append(("championship", CHAMPIONSHIP if season.league_task(ts) else
+                        dict(CHAMPIONSHIP, **(grand_prix if race else {"aggregate": ARENA["aggregate"]})), pers))
+        out.append(("arena", dict(ARENA, **grand_prix) if race else ARENA, fresh))
     else:
         board = BOARD if any(s["kind"] == "platform" for s in ts["slots"]["sides"]) else SOLO_BOARD
         if pers is not None:
