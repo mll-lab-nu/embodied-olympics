@@ -348,6 +348,47 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
         tc.finish(svc)
 
 
+def test_a_plain_status_act_loop_keeps_up_with_a_50_hz_world():
+    """core 0.5.0 (SPEEDTEST / REALTIME1, 10-30): ro_client paces at the seat's /spec request_limits (a sliding second),
+    so a plain synchronous loop - status, then a batch act that waits for its reply - acts at about every control step
+    of a 50 Hz world (period 20 ms). Up to core 0.4.9 the client spaced any two calls 60 ms apart: one act per ~6
+    steps. The limit itself allows it: rate_per_s >= 2 calls per step + spare."""
+    svc, post = realtime(["A", "B"], fmt="duel", slowdown=2.0)        # dt 0.01 x 2 = a 20 ms control period
+    srv, base = http_server(svc, ["A", "B"])
+    stop = threading.Event()
+    try:
+        for s in "AB":
+            post["start"](s, {})
+        until(lambda: svc.phase == "running", 5)
+        threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
+        c = client.Seat(base, "A", timeout=10)
+        lim = c.limits()
+        assert lim["rate_per_s"] >= 2 * 50 + 10, lim
+        k0, eff, t_end, calls = c.call("status")["step"], set(), time.monotonic() + 2.0, 0
+        while time.monotonic() < t_end and svc.phase != "over":
+            if svc.phase != "running":
+                time.sleep(0.005)
+                continue
+            st = c.call("status")
+            out = c.act([{"type": "move", "v": 0.1, "entity": "e0"}, {"type": "move", "v": -0.1, "entity": "e1"}])
+            calls += 2
+            for r in out.get("results") or []:
+                if r.get("took_effect"):
+                    eff.add(r["took_effect"]["step"])
+            assert st.get("step") is not None
+        k1 = c.call("status")["step"]
+        steps = k1 - k0
+        print(f"    50 Hz loop: {len(eff)} of {steps} steps with an act, {calls} calls", flush=True)
+        assert steps >= 20, steps                               # (the fixture's units end often: reviews freeze it)
+        assert len(eff) >= 0.4 * steps, (len(eff), steps, calls)  # old client: at most ~0.17 x steps
+    finally:
+        stop.set()
+        srv.shutdown()
+        srv.server_close()
+        svc.end("collected")
+        tc.finish(svc)
+
+
 # ---------------------------------------------------------------------------------------------- batches
 def test_batch_same_boundary_duplicate_entity_and_busy_entity():
     svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
