@@ -49,7 +49,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a Booster T1 (lower body). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robot through the platform's skills, each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You are the Athlete: you command your robot through the platform's skills (`walk`, `stand` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`.
 
 ### Observations
