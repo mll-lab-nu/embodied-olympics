@@ -11,9 +11,10 @@ declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
                   limits; the vendor's armature (rotor inertia x gear ratio^2); the vendor's joint speed limits; the
                   platform's PD law (tau = kp (q* - q) + kd (qd* - qd) + tau_ff) at the vendor's control rate with the
                   platform's default gains; self-collision (body.toml [self_collision])
-  B  common       an action latency: the humanoid default is about 20 ms (body.toml [realism] action_latency_ms, a
-                  property of the body that its PD applies, bodies/vendor_body.py; the sport-level reaction delay D is
-                  gone since core 0.5.0, an act takes effect at e = r + L); a motor torque-speed curve only where the
+  B  common       an action latency per the vendor's own code (body.toml [realism] action_latency_ms with its source
+                  action_latency: Booster 20 ms, booster_train trains with 10-40 ms; Unitree 0, unitree_rl_lab and
+                  unitree_rl_gym apply none); a property of the body that its PD applies, bodies/vendor_body.py; the
+                  sport-level reaction delay D is gone since core 0.5.0, an act takes effect at e = r + L; a motor torque-speed curve only where the
                   vendor publishes one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body
                   without a vendor curve is limited by its torque limit and speed limit only (no estimated curve);
                   where the body's real low-level command accepts gains and torques (body.toml [lowlevel] interface:
@@ -46,7 +47,7 @@ LAYER_NAMES = {"A": "body", "B": "execution", "C": "objects and contact"}
 LAYERS = {
     "A": ("official model", "joint ranges", "vendor torque limits", "vendor armature", "vendor joint speed limits",
           "the platform's PD law and default gains at the vendor's control rate", "self-collision"),
-    "B": ("action latency (humanoid default ~20 ms)", "vendor torque-speed curves only",
+    "B": ("action latency per the vendor's code (Booster 20 ms; Unitree 0)", "vendor torque-speed curves only",
           "agent gains within sourced real-robot caps + feed-forward, only where the real low-level command takes them",
           "real-level joint sensing (encoder quantisation, velocity noise), seeded, both sides alike"),
     "C": ("(1) general calibration: ball, equipment, surface and object-object contact to real values (sport.toml)",
@@ -54,7 +55,6 @@ LAYERS = {
 }
 LEFT_OUT = ("motor heating (I^2 t)", "bus power cap", "torque-rate limits on legged bodies",
             "joint acceleration / jerk limits on legged bodies", "back-EMF braking", "estimated motor curves")
-HUMANOID_LATENCY_MS = 20.0          # B: the humanoid default (booster_train 10-40 ms, ASAP 0-40, the official Sim3D 20)
 SOURCE_RE = re.compile(r"^(S\d+\b|NONE\b|MODEL\b)")
 # Entries kept byte-identical for a world that has not switched to the rule yet: name -> (why, the entry that follows
 # the rule). Not checked by problems(); remove the entry (and its old parts: servo.Actuators' thermal / power stages)
@@ -64,7 +64,7 @@ LEGACY = {
                    "booster_gym's 45 / 60 N m URDF, an estimated motor curve, I^2 t heating, a 1 kW bus cap); the "
                    "soccer world switches to the full T1 in a revision of its own", "booster_t1_23dof"),
 }
-REQUIRED_KEYS = ("profile", "armature", "motor_curves", "action_latency_ms")
+REQUIRED_KEYS = ("profile", "armature", "motor_curves", "action_latency_ms", "action_latency")
 INTERFACES = ("position", "gains+torque")      # [lowlevel] interface: what the real low-level command takes per motor
 
 
@@ -72,7 +72,8 @@ def problems(decl: dict) -> list[str]:
     """What a body.toml declares against the rule. Every robot with joints a sport drives as a legged / humanoid body
     (kind legs, legged, model) has [realism]: profile "A+B", the armature's source (S<k>: a vendor file, or "MODEL:
     <why>" when the vendor publishes none and the official model's value stands), the motor curves' source (S<k>, or
-    "NONE: <why>": torque and speed limits only), action_latency_ms. Nothing of LEFT_OUT: no [motors.thermal] or
+    "NONE: <why>": torque and speed limits only), action_latency_ms (>= 0; 0 allowed) with its source action_latency
+    (S<k>: the vendor's training / deployment code). Nothing of LEFT_OUT: no [motors.thermal] or
     [motors.bus], no torque-rate / acceleration / jerk value on a legged group, no [motors] curve without a vendor
     source. A body in LEGACY (kept unchanged for a world that has not switched yet) is not checked."""
     out = []
@@ -91,13 +92,15 @@ def problems(decl: dict) -> list[str]:
             out.append(f"[realism] {k} missing")
     if R.get("profile") not in ("A+B",):
         out.append(f"[realism] profile {R.get('profile')!r}: the library's rule is 'A+B' (C is the sport's)")
-    for k in ("armature", "motor_curves"):
+    for k in ("armature", "motor_curves", "action_latency"):
         s = str(R.get(k, ""))
         if not SOURCE_RE.match(s):
             out.append(f"[realism] {k}: source {s!r} is not S<k>, NONE: <why> or MODEL: <why>")
         for ref in re.findall(r"\bS\d+\b", s):
             if ref not in (decl.get("sources") or {}):
                 out.append(f"[realism] {k}: {ref} is not in [sources]")
+    if "action_latency" in R and not re.match(r"^S\d+\b", str(R["action_latency"])):
+        out.append("[realism] action_latency: the latency's source must be the vendor's code (S<k>), 0 included")
     curves = {k: v for k, v in mot.items() if isinstance(v, dict) and "X1" in v}
     if curves and str(R.get("motor_curves", "")).startswith("NONE"):
         out.append("[realism] motor_curves says NONE but [motors] declares curves")

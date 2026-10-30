@@ -139,7 +139,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "649b06de480eda28a9a8b39b3342e071e908f69fb5fd0f4834d7850361e5c803"
+sha256 = "173482b1edeb55de0dcf5f3f36b5aee79e4657454c6a2f61448390446d89e759"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
@@ -202,7 +202,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "6bd2eb1c890b71811f3ab26bab24c78fe63f8b69dd03c101189b0d99ff8e33a7"
+sha256 = "f4403382e7ae96adbf432e5b05ec826d3196567ad2d09a771846421d96ff262e"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
