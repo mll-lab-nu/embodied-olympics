@@ -17,7 +17,7 @@ definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md
 name = "thrust_interface"
 kind = "interface"
 api = ["act {type: thrust, nozzles[10] 0-1, wheels[4] N m, brake 0-1, duration s, steer rad} (game spec actions at the low level): the valve openings of the ten nozzles in /spec nozzles order, the wheel motor torques, the friction brakes (with ABS), how long they hold (then valves closed, motors off, brakes on), the front road-wheel angle", "act {type: noop}"]
-rate = "one command per decision; a seat with nothing in flight observes every D = 3 control steps (30 ms) and its command acts D steps after the state it answered"
+rate = "one command per decision; a command takes effect at the next 10 ms control step after it arrives (game spec action)"
 notes = "the only way to move the car; the valves follow with 20 ms lag + 5 ms dead time; each nozzle has a hidden thrust bias and direction error, the regulator a hidden set point"
 
 [[tools]]

@@ -94,6 +94,7 @@
    "sports/soccer_hsl/builtin_players.py",
    "sports/soccer_hsl/coach.py",
    "sports/soccer_hsl/grade.py",
+   "sports/soccer_hsl/nat_gait.py",
    "sports/soccer_hsl/reference_check.py",
    "sports/soccer_hsl/rl/joint/v1/gait.npz",
    "sports/soccer_hsl/rl/joint/v1/plan.npz",
@@ -101,6 +102,7 @@
    "sports/soccer_hsl/rl/joint/v2/plan.npz",
    "sports/soccer_hsl/rl/joint/v3/gait.npz",
    "sports/soccer_hsl/rl/joint/v3/plan.npz",
+   "sports/soccer_hsl/rl/scripted/booster_t1_23dof/loco_nat.npz",
    "sports/soccer_hsl/rl/team/v1/plan.npz",
    "sports/soccer_hsl/rl_joint.py",
    "sports/soccer_hsl/rl_team.py"

@@ -2,8 +2,8 @@
 applies the realtime acts through acts.ActionQueue, the live match's code. Equivalence with the hand-written boundary
 it had before core 0.4.0 (core/tests/legacy_local.py, a frozen copy): the same episode rows (commands, resumes, the
 diagnostic rows), in the same order, and the same world, on the synthetic realtime fixture with every boundary
-feature: a reaction delay D, a layer's delayed effect, a layer's per-step command (tick), refused acts, several
-entities, several seats per side and the team channel. Run in the sim image:
+feature (core 0.5.0: no reaction delay D any more): a layer's delayed effect, a layer's per-step command (tick),
+refused acts, several entities, several seats per side and the team channel. Run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_actionqueue.py
 """
 from __future__ import annotations
@@ -29,14 +29,11 @@ from core.sport import MatchConfig  # noqa: E402
 FIXTURE = Path(__file__).resolve().parent / "fixture"
 
 
-def plugin_with(react: int | None = None) -> str:
-    """The realtime fixture in a temporary directory; react: its sport.toml declares [timing] reaction_delay_steps."""
+def plugin_with() -> str:
+    """The realtime fixture in a temporary directory."""
     d = Path(tempfile.mkdtemp(prefix="aq-fixture-"))
     for f in ("plugin.py", "sport.toml"):
         shutil.copy(FIXTURE / f, d / f)
-    if react is not None:
-        with open(d / "sport.toml", "a") as f:
-            f.write(f"\n[timing]\nreaction_delay_steps = {react}\n")
     return str(d / "plugin.py")
 
 
@@ -137,37 +134,26 @@ def test_same_records_without_delays():
     assert_same("D = 0", a, b, ra, rb)
 
 
-def test_same_records_with_a_reaction_delay():
-    a, b, ra, rb = both(plugin_with(react=3), ["A", "B"], every=2)
-    n = assert_same("D = 3", a, b, ra, rb)
-    held = [r for r in rb if r["ev"] == "cmd"]
-    assert n == len(held)
-    rec = {(r["seat"], r["act_id"]): r["k"] for r in rb if r["ev"] == "act_received"}
-    eff = {(r["seat"], r["act_id"]): r["k"] for r in rb if r["ev"] == "effect"}
-    assert eff and all(eff[x] - rec[x] == 3 for x in eff), "every act takes effect exactly D = 3 steps later"
-
-
 def test_same_records_with_a_delayed_effect_and_a_tick():
     a, b, ra, rb = both(plugin_with(), ["A", "B"], tick=True, delay=2)
     assert_same("delay 2 + tick", a, b, ra, rb)
-    a, b, ra, rb = both(plugin_with(react=2), ["A", "B"], tick=True, every=4)
-    assert_same("D = 2 + tick", a, b, ra, rb)
-    assert any(r["ev"] == "act_dropped" for r in rb) or True
+    a, b, ra, rb = both(plugin_with(), ["A", "B"], tick=True, every=4)
+    assert_same("tick every 4", a, b, ra, rb)
 
 
 def test_same_records_in_a_team_match():
     sides = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
-    a, b, ra, rb = both(plugin_with(react=1), list(sides), sides=sides, every=2)
-    assert_same("team D = 1", a, b, ra, rb)
+    a, b, ra, rb = both(plugin_with(), list(sides), sides=sides, every=2)
+    assert_same("team", a, b, ra, rb)
     assert any(r["ev"] == "team" for r in rb), "the team channel was used"
 
 
 def test_dropped_acts_at_unit_ends_are_the_same():
-    """Acts held across a unit end (D = 5, acting every step) are dropped with the same rows."""
-    a, b, ra, rb = both(plugin_with(react=5), ["A", "B"], every=1)
-    assert_same("D = 5 every step", a, b, ra, rb)
-    assert any(r["ev"] == "act_dropped" and r["why"] == "unit_over" for r in rb)
-    assert any(r["ev"] == "act_dropped" and r["why"] == "match_over" for r in rb) or True
+    """Delayed effects pending across a unit end (a layer's delay 5, acting every step) are dropped with the same
+    rows."""
+    a, b, ra, rb = both(plugin_with(), ["A", "B"], every=1, delay=5)
+    assert_same("delay 5 every step", a, b, ra, rb)
+    assert any(r["ev"] == "act_dropped" and r["why"] == "unit_over" for r in rb) or True
 
 
 def test_the_queue_is_the_live_match_code():

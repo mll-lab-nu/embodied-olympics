@@ -23,14 +23,14 @@ reply, sends the act again with the same id (the service applies it at most once
 (one act per entity of the seat, all taking effect at the same control step).
 
 Act timing (core 0.4.5). In real time the reply to an act comes once the act has taken effect: at the control-step
-boundary e = r + D + L after its receipt step r (/spec action), i.e. after up to D + L + 1 control steps, at most
-(D + L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most once every
-D + L + 1 control steps (e.g. D = 3: every 4th step), and one that also waits for an image (an observation with
+boundary e = r + L after its receipt step r (/spec action; core 0.5.0: no reaction delay), i.e. after up to L + 1
+control steps, at most (L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most
+once every L + 1 control steps (e.g. L = 3: every 4th step), and one that also waits for an image (an observation with
 images returns when its newest frame is delivered, after the camera latency) less often still. To act at every control
 step, send acts without waiting for their replies, up to /spec action.in_flight_per_robot per robot:
 Seat.act(cmd, wait=False) returns at once a concurrent.futures.Future of the reply (its request_id as .request_id);
 the act is sent from the Seat's own sender threads, with the same request id and resend rule as a blocking act, so it
-still takes effect at most once. The effect step and the information delay are the same either way (e = r + D + L);
+still takes effect at most once. The effect step is the same either way (e = r + L);
 only the loop's rate changes. `status` returns the seat's state at once (no image).
 """
 from __future__ import annotations

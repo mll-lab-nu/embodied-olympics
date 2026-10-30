@@ -6,7 +6,7 @@ both modes.
   low   Agent as Robotics Engineer: the player implements the same calls itself, from the toolkit only
         (seat/toolkit.toml: the thrust command, the nozzle and tank model, the course geometry), as one controller
         /app/output/skill/land.py (named after its core skill): each call sets that skill's target and returns the thrust command for now;
-        step(*, state, spec) returns the thrust command every 3 control steps (the reaction delay D)
+        step(*, state, spec) returns the thrust command every 3 control steps (the evaluation's act latency D)
 
 This file is the contract's single source: the request fields (plugin.HIGH_SCHEMA is built from them), what is
 measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only.
@@ -26,7 +26,7 @@ AIR = {"throttle": {**NUM, "min": 0.0, "max": 1.0, "default": 1.0,
                   "doc": "the air this skill may use, kg (0 = no budget); the skill stops when it has used it"}}
 RETURNS = ("one low-level command: {type: thrust, nozzles[10] 0-1, wheels[4] N m, duration s, steer rad} (the thrust "
            "schema of the low level's game spec) or {type: noop}")
-JUMP = ("the run replayed from rest with the case's skill calls at their control steps (the reaction delay D = 3 "
+JUMP = ("the run replayed from rest with the case's skill calls at their control steps (an act latency D = 3 "
         "between the state a call or step() answers and its command), measured by the referee at the run's last jump")
 LANDED = "failed = 1 when the referee fails the jump (collision, short or off the zone, tilted, peak load > 6 g)"
 

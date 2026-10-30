@@ -210,7 +210,7 @@ def describe() -> dict:
         "the robot moved), base_resync (a push moved the robot off its setpoint), the kicker's events",
         "entity": f"the robot's number as a string, '0'-'{K.ROBOTS_PER_TEAM - 1}' (0 = keeper)",
         "frame": "vel and wheels: the robot's own frame (x forward, y left); the observation: your team's frame",
-        "time": "a command takes effect at the next 10 ms control step boundary (+ the declared reaction delay); "
+        "time": "a command takes effect at the next 10 ms control step boundary after it arrives; "
         "hold_s is game time",
         "not_provided": "no move to a pose, no trajectory, no timed arrival, no obstacle avoidance (the Athlete "
         "track's move skill): the controller that brings a robot where you want it is yours",

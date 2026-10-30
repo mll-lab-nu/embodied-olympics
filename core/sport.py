@@ -37,7 +37,7 @@ of a layer's parse is PluginFault (500, a fault of class plugin in final.json `f
 
 Planning off the world thread (core 0.4.1, all optional): the world thread only applies the boundary and steps the
 world, so expensive planning never runs in ActionLayer.lower or Match.step. A layer that plans for the effect step has
-the attribute `lead_steps` (the Host sets it to D + L): its snapshot at the receipt step r plans, in the seat's plan
+the attribute `lead_steps` (the Host sets it to L): its snapshot at the receipt step r plans, in the seat's plan
 worker, for r + lead_steps, and lower() then only installs the result (sport.toml [timing] layer_delay_steps declares L
 from the planning's p99, core/spec.layer_delay). A platform side that plans (a scripted opponent inside the world) does
 it in its own process from a snapshot and hands the result to the Host at its effect step: Match.platform_commands(k,
@@ -81,9 +81,10 @@ class MatchConfig:
     robots: dict | None = None
     platform: dict | None = None
     track: str | None = None          # athlete | engineer (the TaskSpec's declaration; None: a gen-1 task)
-    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({reaction_delay_steps,
-    # layer_delay_steps, camera_latency_steps, state_latency_steps, protocol}; set by the Host before it builds the
-    # match, so a replay builds the same platform side; None: the sport's declarations, parity.seat_timing)
+    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({layer_delay_steps,
+    # camera_latency_steps, state_latency_steps, protocol}; core 0.5.0: no reaction_delay_steps; set by the Host
+    # before it builds the match, so a replay builds the same platform side; None: the sport's declarations,
+    # parity.seat_timing)
     timing: dict | None = None
 
     def side_of(self, seat: str) -> str:
@@ -311,7 +312,7 @@ class ActionLayer(Protocol):
     level: str                                                # "high" | "low"
     worker: str | None                                        # Sport worker kind that runs prepare(), or None
     delay_steps: int                                          # realtime: the effect is delay_steps after lowering
-    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to D + L, the steps from an act's receipt to its
+    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to L, the steps from an act's receipt to its
     # effect: a snapshot taken at the receipt step match.k plans for match.k + lead_steps (module text)
 
     def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...

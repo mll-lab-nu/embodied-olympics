@@ -187,6 +187,9 @@ class PreStartCheck(unittest.TestCase):
     def test_persistent_needs_carry_capable_adapters(self):
         tv = tt_view()
         hb = harbor.HarborBackend(log=lambda *a: None)
+        # the carry rows only: the "networks" row must not depend on the host daemon's free docker networks (CI runner
+        # eo-host-2 has docker's 31 default pools and other users' networks; run 40394109222 failed on it)
+        hb.free_networks = lambda: 1000
         ents = {s: entries.resolve("nop") for s in tv.seats}             # Harbor's own nop agent loads nothing
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")

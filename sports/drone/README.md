@@ -2,7 +2,7 @@
 
 Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 9 (`drone-race-9+core-0.2`, race.py
 `drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`npc.PeerPilot`:
-the camera reference with the player's observation, action level and reaction delay, planned in its own process
+the camera reference with the player's observation, action level and act timing, planned in its own process
 through `Match.platform_commands`, levels by pace); the low level's **failsafe** (no acro command in force for 1.5 s:
 disarmed, flight over); declared safe actions, termination bounds and camera latency; practice worlds for the duel
 and the match with the black-box practice partner (`npc/partner.py`, `[devworld.npc]`). Revision 8 (2026-10-18): open
