@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import re
 
+from . import season
+
 MAX_BULLETS = 7                      # + the closing `game rules` line: at most 8 of the template's 5-10
 MAX_BULLET_CHARS = 420
 RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
@@ -123,9 +125,9 @@ def quality(bullets: list[str]) -> list[str]:
 
 
 def rules_md(d: dict, t: dict, ts: dict) -> str:
-    """RULES.md: everything sport.toml says about the rules of this task, nothing added: the summary, the rulebook,
-    the format, the rule texts and constants ([spec]), how the winner is decided, the continuous score and every
-    deviation from the rulebook."""
+    """RULES.md: everything sport.toml says about the rules of this task: the summary, the rulebook, the format, the
+    rule texts and constants ([spec]), how the winner is decided, the continuous score and every deviation from the
+    rulebook; for a league Task also the round-robin standings and their tiebreaks (season.py)."""
     sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
     f = d["formats"][t["format"]]
     lines = [f"# {d['sport']['title']}: rules", "",
@@ -148,6 +150,7 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
     if sc:
         lines.append(f"- Continuous score `{sc.get('name')}` (larger is better): {str(sc.get('text', '')).rstrip('.')}"
                      + (f"; a side that forfeits gets {sc['forfeit']}" if "forfeit" in sc else "") + ".")
+    lines += season.rules_lines(ts)              # the round-robin standings of a league Task (season.py)
     if sp:
         lines += ["", "## Rule texts and constants", ""]
         for k, v in sp.items():

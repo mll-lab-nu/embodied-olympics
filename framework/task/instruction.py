@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from . import defaults
 from . import rules as rules_mod
+from . import season
 
 NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
            10: "ten"}
@@ -339,6 +340,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     bullets = ctx.get("rule_bullets") or []
     rb = (d.get("rulebook") or {}).get("name")
     rules = [f"- {b}" for b in bullets]
+    rules += [f"- {x}" for x in season.pointer(ts)]       # a league Task: the standings' tiebreaks are in `game rules`
     rules.append(f"- Full rules and every deviation from {('the ' + rb) if rb else 'the rulebook'}: `game rules`.")
 
     notallowed = ["- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; "
