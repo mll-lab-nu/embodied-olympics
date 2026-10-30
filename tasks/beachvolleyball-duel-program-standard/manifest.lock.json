@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25e4127c853b467724f66652f9627ab75971ed170a82e7e11dd2fdee797c2d1a",
+   "digest": "sha256:57c71e47bb4038913f3e49677133463f76091a40fe8f8774bbc23878a1e7c580",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
+   "digest": "sha256:4e6f00f4c96d0dace146ac9ab9e951f898283437a4b0eb5cd1587ed67f2c1091",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:07e9151ec3e1313dd61e99f026c11b974fd29d4ebc7e1b991be1a48adb8267bf",
+   "digest": "sha256:8ffe36ea642a5628c810ead582657fd6e69e3ba3eabdf35b6dc259f1907b257e",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:2ebb39d9ffb49acc570800bc1dc5fcab744843552e3738d235084e8c8d02f9bd",
+   "digest": "sha256:b45f7394e608aea3e0e6414f4de7370d1e1802db30a321aae83227a304af5356",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }

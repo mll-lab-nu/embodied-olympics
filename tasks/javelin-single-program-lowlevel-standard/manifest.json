@@ -83,6 +83,7 @@
    "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
    "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml",
    "bodies/unitree_g1/policy/motion.npz",
+   "bodies/unitree_g1/unitree_walk.py",
    "core/",
    "renderers/",
    "sports/javelin/lowlevel/cases/public.jsonl",

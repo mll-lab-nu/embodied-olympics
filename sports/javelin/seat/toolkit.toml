@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "1.0.0"
+version = "1.0.1"   # 1.0.1 (2026-10-30): Unitree's walking policy in its own module (unitree_walk.py), body.py without policy code; was
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -63,9 +63,17 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
+sha256 = "33397a270f4dcd8b9182fada9892cde3166cfd222601cea2883343c7a8d6cfdf"
 version = "g1-4"
 api = ["load_body('unitree_g1'): mount, rig (walker='falcon' | 'unitree'), the walking policies"]
+[[tools]]
+name = "g1_unitree_walk"
+kind = "policy"
+file = "/opt/robot/bodies/unitree_g1/unitree_walk.py"
+source = "../../bodies/unitree_g1/unitree_walk.py"
+sha256 = "9edfbee0444cdc655195a4077696193e117019391d6079f7e012118ceb0a542d"
+version = "g1-4"
+api = ["WalkPolicy(decl): Unitree's walking policy (the robot library's default walker, rig(..., walker='unitree')), split out of body.py (10-30: body.py holds no policy code)"]
 
 [[tools]]
 name = "g1_declaration"
@@ -80,7 +88,7 @@ name = "g1_falcon"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/falcon.py"
 source = "../../bodies/unitree_g1/falcon.py"
-sha256 = "54766d6d95c115b6123b57ff2e47c400b500d83c7e4f6a3e3e5c87313ac5a392"
+sha256 = "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
 version = "g1-4"
 api = ["FALCON in numpy: one of the walking policies (/spec robot.walk names the walk command's)"]
 
@@ -89,7 +97,7 @@ name = "g1_agile"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/agile.py"
 source = "../../bodies/unitree_g1/agile.py"
-sha256 = "34f2ba002a957f4a833479c8aeb0f161f3b00b019d0361ca58c5ffa7c42275a8"
+sha256 = "e1a1bfd84a0caf5d2cc45e120466d199a31512fd32b0da8f3ec2849c81ee24b5"
 version = "g1-4"
 api = ["AGILE in numpy (NVIDIA WBC-AGILE, the legs only): one of the walking policies (/spec robot.walk names the walk command's)"]
 
