@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a5d2900bcfe7841651432eafb8f00928bbb80889f8c6bec19dc4c5a78c14dfaa",
+   "digest": "sha256:b425956d929bdd787c11d805dcb488a26af649deb7a18cfac30c30517c615f5f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:6b6622eec90ab879d90e9ca078ef920bd4d921fc54dc2b5ab44a48bf917cb068",
+   "digest": "sha256:920e0ce739e45c789d1d7526a385454b2d1e9492c6ddb175b9cb80d5afe09f64",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:80a200494da5920835aa97099b17054dd4c2cccdc06c62256b56bb77c5fc710e",
+   "digest": "sha256:5adf5eaa76343f76f1deebcdd6640c055c28ee8c872822d67cdaada9c5bc18d6",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
