@@ -4,7 +4,40 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+VERSION = "0.5.4"   # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+# every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
+# of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
+# (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the
+# reply waits for it, a render miss; no frame of an earlier unit); final.json integrity.camera_stream (per seat: frames
+# taken / drawn / dropped, ready_steps, miss_fraction) and observe_wall_s. The camera-only simplification
+# [observation.camera_lod] (replacement meshes, floor-plane render grid, MSAA) for the players' images only; the PNG
+# level (RO_PNG_LEVEL). The world, its steps, the records and the replay are unchanged.
+# 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
+# costs the interpreter's start plus ~3 ms (official CPU tier: p50 ~13-14 ms, was ~95-100 ms in a seat image and ~0.3 s
+# with the client modules on a shared file system): core/game.py imports only os and sys, sends the match calls over a
+# plain socket with the C parts of json and hands everything else (a bare 429, a failed or dropped connection, a proxy)
+# to ro_client.Seat with the same body and request_id; tools/generate.py ships it as ro_game, compiled in the image,
+# behind a `python3 -S` launcher (core/taskspec.seat_defaults: the seat settings' defaults it reads without importing
+# the TaskSpec reader). Same commands, output, exit status, identity headers and review rule (core/tests/
+# test_game_fast.py: golden text of 0.5.0); the world, the records and the replays are unchanged
+# 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
+# allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
+# fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
+# MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world
+# does not play the later tiebreaks (no shoot-out) and a match level after it ends as a draw (core/outcome.py: winner
+# None, decided_by "draw", Outcome.draw; final.json side_outcome "drew", result ranks 1 for both sides; grading counts
+# it complete, reward `draw` 1); /spec `result` says whether this match may end in a draw; every other fixture of the
+# same Task is decided as before (a playoff, an open board: the shoot-out); the episode header carries cfg.draws, so a
+# replay decides the same; testkit t_draws. (2) review windows by unit end reason: eo-taskspec/1 review.windows_s
+# {reason: seconds} (e.g. half_time 600) over review.window_s for a unit that ends for that Phase.reason (/spec
+# ready.review_timeout_by_reason_s); a Task without it is unchanged
+# 0.5.1 (offline replay in the world's float mode, REPLAYDIV 10-29; core/floatmode.py): the
+# episode header records the world's float mode ("numeric": {float_mode, env}: NPY_DISABLE_CPU_FEATURES,
+# OPENBLAS_CORETYPE, MKL_CBWR); episode.replay refuses another one (ValueError, float_check=False to skip), and
+# `python -m core.episode` / `python -m core.spectator` restart themselves under the recorded settings (an episode of an
+# earlier core: the Run's fingerprint.json next to its directory; --float-mode portable | native | ignore forces);
+# replay_check.json has "numeric". A portable match replayed natively on an AVX-512 host had diverged at step 2.
+# 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
 # step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
 # reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
 # e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own

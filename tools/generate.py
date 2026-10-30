@@ -522,12 +522,20 @@ def sim_env(d, t) -> dict:
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_SEAT_CODES": "${RO_SEAT_CODES:-}",          # the fixture's anonymous codes (the Runner; core/taskspec.py)
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
+           # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
+           **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
-              if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+              if d.get("observation", {}).get("render_threads") else {}),         # process (osmesa)
+           **({"RO_CAMERA_PROCS": str(int(d["observation"]["render_procs"]))}      # render processes per seat's
+              if int(d.get("observation", {}).get("render_procs") or 1) > 1 else {}),   # camera worker (TilePool)
+           **({"RO_CAMERA_WORKERS": str(render_workers(d, t))}                     # the every-step camera: frames
+              if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
+           **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
+              if d.get("observation", {}).get("png_level") is not None else {})}
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))
@@ -951,6 +959,15 @@ def robot_model_path(d, t) -> str | None:
     return None
 
 
+def robot_model_src(d, t) -> str | None:
+    """The source file of the seat's robot model (robot_model_path), for the instruction's joint count."""
+    dst = robot_model_path(d, t)
+    if dst is None:
+        return None
+    src = sportlib.SPORTS / d["sport"]["name"] / seat_extras(d, t)["files"][dst]
+    return str(src.resolve()) if src.is_file() else None
+
+
 def public_closure(d) -> tuple[list[str], list[str]]:
     """The source manifest's public_closure (repository paths): allow = the sport's public files (its [package]
     public groups, its [seat] files) and the platform's seat and practice code; deny = its secret set."""
@@ -968,6 +985,19 @@ def public_closure(d) -> tuple[list[str], list[str]]:
             allow.add(((sd / rel).resolve().relative_to(REPO)).as_posix())
     deny = sorted(f"sports/{sport}/{f}" for f in secretset.secret_files(sport, d))
     return sorted(allow), deny
+
+
+def toolkit_kinds(d) -> dict:
+    """{tool: kind} from the sport's toolkit manifest ([modes.low] toolkit; framework/skilleval/toolkit.py), {} without
+    one: the instruction groups the tools by category."""
+    import tomllib
+    lo = (d.get("modes") or {}).get("low")
+    rel = lo.get("toolkit") if isinstance(lo, dict) else None
+    f = sportlib.SPORTS / d["sport"]["name"] / rel if rel else None
+    if f is None or not f.is_file():
+        return {}
+    return {str(x.get("name")): str(x.get("kind")) for x in tomllib.loads(f.read_text()).get("tools") or []
+            if x.get("name")}
 
 
 def task_context(d, t, tid) -> dict:
@@ -1005,11 +1035,18 @@ def task_context(d, t, tid) -> dict:
         "facts_stale": task_facts.stale(d["sport"]["name"]),
         "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
-        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
+        # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
+        # withholds ([modes.low] forbidden: "the Athlete track's skills")
+        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"]
+        or [a for a in (lo.get("forbidden") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_kinds": toolkit_kinds(d) if track(d, t) == "engineer" else {},
+        # the skills `game spec` marks available (a spec section with an `available` list; framework/task/facts.py)
+        "skills_available": list(seat0.get("skills_available") or []),
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
-        "robot_model": robot_model_path(d, t), "body_text": body_text(d),
+        "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
+        "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
@@ -1033,8 +1070,7 @@ def task_records(out: Path, d, t, tid, seat_ctx: Path, v1: dict | None = None) -
     v1 = v1 or task_v1(d, t, tid)
     ctx, ts, gaps = v1["ctx"], v1["ts"], v1["gaps"]
     (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
-    bullets = task_rules.rule_bullets(d, t, ts)
-    text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
+    text = task_instruction.render(ts, d, t, ctx)
     if legacy(d, t):                               # the legacy skill contract: its deliverable is part of the task
         text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
     task_lock.write_json(out / "taskspec.json", ts)
@@ -1235,7 +1271,17 @@ def practice_readme(d, t, tree: Path) -> None:
                   "o = w.observe(truth=True)             # the match's observation, plus ground truth",
                   "w.truth(); w.reset(); w.close()",
                   "w.match                               # the world object itself (its MuJoCo model and data, its referee)",
+                  *(["r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # a world on the wall clock at your pace",
+                     "# then run your program with SIM_URL=r.url SEAT=r.seat; r.set(...), r.truth(), r.close()"]
+                    if realtime else []),
                   "```", "",
+                  *(["Speed: `w.step()` runs as fast as your CPUs allow (images only when you observe; ground truth "
+                     "any time). `rp.rehearsal(...)` runs the match's own service code on the wall clock at the "
+                     "slowdown you choose (1 = real time, 2 = half speed, ...). The match's cameras draw a frame at "
+                     "every control step, which at real time needs more CPUs than your seat has: rehearse real time "
+                     "with `cameras=False` (state only), or with cameras at a slowdown your CPUs keep up with (frames "
+                     "marked `late` mean they do not); a real-time rehearsal with cameras runs in the practice service "
+                     "below.", ""] if realtime else []),
                   f"Opponents here: {', '.join(names.get(x, '`' + x + '`') for x in sb)}. The code: "
                   "`/opt/practice/core/sandbox.py`. Every call is logged to `/var/log/ro_practice/usage.jsonl` "
                   "(a record for the platform's audit; it changes nothing in what you may do).", ""]
@@ -1245,7 +1291,8 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "true}'` (add `\"slowdown\": S` for 1/S of real time, `\"cameras\": false` for no images; "
+                     "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
                      if realtime else ""),
@@ -1427,6 +1474,16 @@ def official_image(d) -> str:
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
+def render_workers(d, t=None) -> int:
+    """The every-step camera's frames drawn at once per seat (core/stream.py, RO_CAMERA_WORKERS): the task's format's
+    own render_workers (sport.toml [formats.<f>]), else [observation] render_workers, else 1."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("render_workers")
+        if own is not None:
+            return int(own)
+    return int(d.get("observation", {}).get("render_workers") or 1)
+
+
 def sim_cpus(d, t=None) -> int:
     """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
     draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
@@ -1579,6 +1636,36 @@ memory_mb = 1024
 """
 
 
+# core 0.5.3 (CLIFAST 10-30): the seat's `game` command is a short launcher of ro_game (core/game.py with the task's
+# shortcuts and the seat settings' defaults filled in), and the client modules are compiled once in the image (the seat
+# user cannot write site-packages: before, every call compiled game, ro_client and ro_taskspec again). The launcher
+# runs the image's interpreter with -S (no site: ~3-5 ms of a call) and adds the client modules' directory itself.
+SEAT_PYTHON, SEAT_SITE = "/usr/local/bin/python3", "/usr/local/lib/python3.12/site-packages"     # PY_IMAGE's
+GAME_LAUNCHER = (                         # @PYTHON@, @SITE@: game_launcher()
+    "#!@PYTHON@ -S\n"
+    '"""game - your seat in the match (`game` alone lists the commands). The command is ro_game (core/game.py),\n'
+    'compiled in the image; -S: no site at the start, its directory is added here."""\n'
+    "import sys\n\nsys.path.append('@SITE@')\nfrom ro_game import main  # noqa: E402\n\nmain(sys.argv[1:])\n")
+
+
+def game_launcher(python: str = SEAT_PYTHON, site: str = SEAT_SITE) -> str:
+    return GAME_LAUNCHER.replace("@PYTHON@", python).replace("@SITE@", site)
+
+
+GAME_COMPILE = (f"RUN python3 -m compileall -q {SEAT_SITE}/ro_game.py {SEAT_SITE}/ro_client.py "
+                f"{SEAT_SITE}/ro_taskspec.py\n")
+
+
+def seat_env_literal() -> str:
+    """core/game.py SEAT_ENV: the declared defaults of the seat's settings (core/taskspec.py seat_defaults), as JSON
+    inside the source's single quotes."""
+    from core import taskspec
+    text = json.dumps(taskspec.seat_defaults(), sort_keys=True)
+    if "'" in text or "\\" in text:
+        raise ValueError(f"a seat default does not fit core/game.py SEAT_ENV: {text}")
+    return text
+
+
 def seat_layers(src: Path, d, t, player: Path) -> str:
     """The player image's extra layers ([seat], [seat.<level>]); "" if there are none."""
     ex, out = seat_extras(d, t), []
@@ -1627,7 +1714,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     game = game.replace("@@COMMANDS@@", json.dumps({k: [k, *v] for k, v in cli.items()}))
     game = game.replace("@@SHORTCUTS@@", "\n".join(f"  game {k} {' '.join(x.upper() for x in v)}" for k, v in
                                                    cli.items()) or "  (none)")
-    (player / "game").write_text(game)
+    (player / "ro_game.py").write_text(game.replace("@@SEAT_ENV@@", seat_env_literal()))
+    (player / "game").write_text(game_launcher())   # core 0.5.3: the command is ro_game, compiled in the image
     (player / "game").chmod(0o755)
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(REPO / "core" / "taskspec.py", player / "ro_taskspec.py")   # its settings reader (core 0.4.0)
@@ -1642,6 +1730,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "COPY RULES.md /opt/rules/RULES.md\n"
         "COPY ro_taskspec.py /usr/local/lib/python3.12/site-packages/ro_taskspec.py\n"
+        "COPY ro_game.py /usr/local/lib/python3.12/site-packages/ro_game.py\n" + GAME_COMPILE +
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
         f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"

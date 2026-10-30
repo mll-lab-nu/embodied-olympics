@@ -33,6 +33,20 @@ def compile_spec(spec, n_cams: int, size):
     return spec.compile()
 
 
+def visual_opts(spec, opts: dict):
+    """The drawing-only options (plane_grid, msaa) applied to an MjSpec (no kinematic change)."""
+    import mujoco as mj
+    grid = (opts or {}).get("plane_grid") or {}
+    for name, spacing in grid.items():
+        g = spec.geom(str(name))
+        if g is None or g.type != mj.mjtGeom.mjGEOM_PLANE:
+            raise ValueError(f"plane_grid: no plane geom named {name!r} in the scene")
+        g.size = [g.size[0], g.size[1], float(spacing)]
+    if (opts or {}).get("msaa") is not None:
+        spec.visual.quality.offsamples = int(opts["msaa"])
+    return spec
+
+
 def load_spec(scene: Scene):
     import mujoco as mj
     if scene.engine != "mujoco":
@@ -58,8 +72,12 @@ class MujocoRenderer(Renderer):
 
     # ---------------------------------------------------------------- model
     def make_spec(self):
-        """The MjSpec to draw (subclasses change only visual properties)."""
-        return load_spec(self.scene)
+        """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.4, the camera-only
+        simplification, core/observe.camera_opts): plane_grid {plane geom name: render grid spacing (m)}, the third
+        size of those planes (MuJoCo draws a plane as squares of that size; contact ignores it); msaa: the offscreen
+        multisampling (visual/quality offsamples; 0 = off)."""
+        spec = load_spec(self.scene)
+        return visual_opts(spec, self.opts)
 
     def _build(self):
         import mujoco as mj
@@ -98,7 +116,12 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(m, d)
 
     # ---------------------------------------------------------------- drawing
-    def render(self, state: dict, cameras: list) -> list:
+    parallel_tiles = True                  # render(only=...) draws a share of a job's cameras pixel-identically, so
+                                           # core/observe.TilePool may split a job's tiles over processes
+
+    def render(self, state: dict, cameras: list, only=None) -> list:
+        """One image per camera; `only` (indices): draw just those cameras, after setting every camera of the job
+        (the far plane follows all of them), so the images equal those of drawing the whole job."""
         import mujoco as mj
         cams = as_cameras(cameras)
         w_max, h_max = max([c.width for c in cams] + [1]), max([c.height for c in cams] + [1])
@@ -114,7 +137,8 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(self.m, self.d)                 # camera world poses from the new cam_pos / cam_quat
         self._clip(cams)
         out = []
-        for cam, cid in zip(cams, self.cam_ids):
+        for i in (range(len(cams)) if only is None else only):
+            cam, cid = cams[i], self.cam_ids[i]
             r = self._renderer(cam.width, cam.height)
             r.update_scene(self.d, camera=cid)
             out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
@@ -124,6 +148,8 @@ class MujocoRenderer(Renderer):
         """MuJoCo clips at zfar * stat.extent: keep every geom of the current state inside every camera's far plane
         (a small scene seen from afar, or a body far from the scene centre, would otherwise vanish). Visualization
         only, on our own model copy."""
+        if not cams:                                   # nothing to draw (e.g. a perception without images)
+            return
         m, d = self.m, self.d
         ext = max(float(m.stat.extent), 1e-6)
         pts = np.asarray(d.geom_xpos) if m.ngeom else np.zeros((1, 3))

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b2617a0d6c7108172501b98b0220c83dc10ffd55fa8774e001a9113fec5a20ee",
+   "digest": "sha256:2e13dba6950d036d69e55d06026afe556ab8b9d25289067078bbc10e18b13c3c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:cf50e6bec9d0eefccf8726c28974162beb79751e8558484a534142b0ea4a0c3f",
+   "digest": "sha256:7f7cd9e0561385b282ff61c8197eed5855518ce0dbc0550934747d7a031abf26",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:88afa0a4a6b8f92dd7003c811d69f7eb7b41a5a196e61b8728b7078d4224e9b3",
+   "digest": "sha256:854d5cb83c02158390d100b7aaf3d8f51ec0e3e602da599d1c5800f71b99925d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:207c9684f22ed213ed8acee0473bd24d9360175934e07d8096ecbad5cdbaff8e",
+   "digest": "sha256:b65c9e1f6169e3a494ff9e9888c77081a71309230706aca6db4dcdeabd4d8431",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,12 +39,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:2fce3300ccc77104cd8015ae0b72890d580d0246b009f1d6e246b8cd988ab1f9",
+   "digest": "sha256:073125e9e08e5eba622941cb937510bb165966627a40fefe4d4b9d570b77627b",
    "in": "seat_runtime",
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5775318036982c29266240071ef2132d24bad187358148910a13793b24d078cd",
+   "digest": "sha256:26e50a84eb455c0a70d84e57b66f08a0cd26554c4cdc971b2110720d74b983b4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:928fbfaa12ef6b3df2e0870a28ef0281dc16881ed740188f5dc79f5980a225af",
+  "digest": "sha256:a57d8f72560d7ca39712b61ba4c3fc9a39fca9e7feb308ac8fe5221e756ca172",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

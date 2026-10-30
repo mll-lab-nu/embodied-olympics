@@ -625,10 +625,12 @@ class _RTService:
     """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
 
     @staticmethod
-    def make(sport, plugin, cfg_p, data, **kw):
+    def make(sport, plugin, cfg_p, data, images=True, **kw):
         from .realtime import RealtimeService
 
         class PracticeMatch(RealtimeService):
+            draw_images = bool(images)           # core 0.5.4: False = a world without cameras (state only)
+
             def finalize(self):                  # practice: nothing graded, replayed or filmed
                 with self.cond:
                     self.finalized = True
@@ -638,7 +640,23 @@ class _RTService:
         return PracticeMatch(sport, plugin, cfg_p, data, **kw)
 
 
-def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
+SLOWDOWN_RANGE = (1.0, 50.0)
+
+
+def rt_speed(body: dict, cfg) -> dict:
+    """core 0.5.4: a realtime practice world's pace and cameras from /new: "slowdown" S (1 = real time, larger =
+    slower; default the match's), "cameras" (default true; false: no images are drawn at all, so a real-time
+    rehearsal of the control loop fits in the seat's CPUs; observe then returns the state only)."""
+    sd = body.get("slowdown", cfg.slowdown)
+    if isinstance(sd, bool) or not isinstance(sd, (int, float)) or not SLOWDOWN_RANGE[0] <= float(sd) <= SLOWDOWN_RANGE[1]:
+        raise Refused(f"slowdown must be a number in [{SLOWDOWN_RANGE[0]:g}, {SLOWDOWN_RANGE[1]:g}] (1 = real time)")
+    cams = body.get("cameras", True)
+    if not isinstance(cams, bool):
+        raise Refused("cameras must be true or false")
+    return {"slowdown": float(sd), "cameras": cams}
+
+
+def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, speed=None):
     """A realtime practice world's process: a RealtimeService on the practice config behind core.http on a loopback
     port (the rate limits, act timing and images are the match's code), reviews answered at once."""
     import tempfile
@@ -659,6 +677,21 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
         probe = PracticeWorld.__new__(PracticeWorld)
         cfg_p, mine, sport = probe.practice_cfg(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene,
                                                 first)
+        speed = speed or {}
+        if speed.get("slowdown") is not None:         # core 0.5.4: the pace the program chose
+            cfg_p = dataclasses.replace(cfg_p, slowdown=float(speed["slowdown"]))
+        ob = spec_mod.load(plugin).get("observation") or {}
+        if speed.get("cameras", True) and ob.get("camera_model") == "stream":
+            # core 0.5.4: the every-step camera's drawing as the match's, scaled to the pace: the match's frames drawn
+            # at once (render_workers) / the slowdown, at least one; this process's environment, which its camera
+            # workers inherit (unless the deployment set them)
+            import math
+            k = max(1, math.ceil(int(ob.get("render_workers") or 1) / max(1.0, float(cfg_p.slowdown or 1))))
+            for name, val in (("RO_CAMERA_WORKERS", k), ("RO_CAMERA_PROCS", ob.get("render_procs")),
+                              ("RO_PNG_LEVEL", ob.get("png_level"))):
+                if val is not None:
+                    taskspec.process_default(name, str(val))
+                    env.setdefault(name, str(val))
         if sport.protocol != "realtime":
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
         if len(mine) != 1:
@@ -670,7 +703,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
-        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env)
+        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env,
+                              images=speed.get("cameras", True))
         if scene:
             hk = getattr(sport, "practice_scene", None)
             if hk is not None:
@@ -694,6 +728,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
                 time.sleep(0.02)
         threading.Thread(target=reviews, daemon=True).start()
         conn.send((200, {"seats": list(mine), "realtime": True, "port": srv.server_address[1],
+                         "slowdown": svc.slowdown, "cameras": bool(svc.draw_images),
+                         "camera_model": "stream" if svc.streams else ("request" if svc.draw_images else None),
                          "now": svc.state(mine[0])}))
     except Refused as exc:
         conn.send((exc.code, {"error": str(exc)}))
@@ -892,6 +928,7 @@ class Worlds:
         scene, first, rt = body.get("scene"), body.get("first"), body.get("realtime", False)
         if not isinstance(rt, bool):
             raise Refused("realtime must be true or false")
+        speed = rt_speed(body, self.cfg) if rt else None       # core 0.5.4: the realtime world's pace and cameras
         if scene is not None and not isinstance(scene, dict):
             raise Refused("scene must be a JSON object")
         if first is not None and (not isinstance(first, str) or not 0 < len(first) <= 32):
@@ -908,7 +945,8 @@ class Worlds:
         ctx = mp.get_context(taskspec.setting("PRACTICE_START_METHOD"))   # a fresh interpreter per world:
         a, b = ctx.Pipe()                        # never forked from a process with threads (renderers, BLAS pools)
         p = ctx.Process(target=_rt_world_proc if rt else _world_proc, daemon=True,
-                        args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first))
+                        args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first,
+                              *((speed,) if rt else ())))
         p.start()
         b.close()
         ok = a.poll(float(taskspec.setting("PRACTICE_START_S")))
@@ -1030,7 +1068,8 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         "",
         "POST /new {\"seed\": S, \"opponent\"?: one of the opponents (default none), \"scene\"?: {...}, "
         "\"first\"?: \"you\" | \"opponent\" (who serves / throws first, where the sport lets you choose)"
-        + (", \"realtime\"?: true" if not turn else "") + "}  -> {id, seats, now}",
+        + (", \"realtime\"?: true, \"slowdown\"?: S, \"cameras\"?: true | false" if not turn else "")
+        + "}  -> {id, seats, now}",
         "POST /set {\"id\", ...}            the sport's set-up call (below)  -> {ok, now}",
         ("POST /step {\"id\", \"acts\": [ONE act]}   your one action; the world then plays until it is your turn "
          "again or the game is over  -> {now, results, done, result?}" if turn else
@@ -1051,7 +1090,15 @@ def help_text(decl, worlds, protocol="realtime") -> str:
                   "limits; one act in flight per robot), act timing and image costs. Their seat API is at "
                   "/rt/<id>/<SEAT>/<endpoint> (status, spec, observe, act, wait, start, ready): run your program with "
                   "SIM_URL=http://practice:8100/rt/<id> (the `game` command and ro_client read it). Reviews there "
-                  "are answered for you; /set and /truth work, /step and /observe do not."]
+                  "are answered for you; /set and /truth work, /step and /observe do not.",
+                  "",
+                  f"Speed of a realtime world (choose it per world): \"slowdown\": S runs it at 1/S of real time (1 = "
+                  f"real time, the match's pace; any number in [{SLOWDOWN_RANGE[0]:g}, {SLOWDOWN_RANGE[1]:g}], default "
+                  "the match's); \"cameras\": false draws no images at all (observe returns the state only), so the "
+                  "control loop can be rehearsed at real time on few CPUs. With cameras, every control step's frame "
+                  "is drawn as in the match; when the CPUs cannot keep up the frames come late (`late` in the "
+                  "observation's frames), so pick a larger slowdown. The fastest practice is the synchronous world "
+                  "(/step, no wall clock, ground truth with /truth where the task gives it)."]
     if dw.get("set"):
         lines += ["", f"/set in this sport: {dw['set']}"]
     if dw.get("note"):

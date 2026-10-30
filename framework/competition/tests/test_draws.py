@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Draws by fixture (core 0.5.2; Chi 10-28 / 10-30: a level football round-robin match ends as a draw, playoffs and
+the open board go to the shoot-out) on the framework side, and the review windows by reason in the TaskSpec:
+
+  - schedule.params.draws = allowed: the round robins (fresh and persistent) plan fixtures that allow a draw, the
+    sealed fixture says draws: true (in its digest), a ledger replay keeps it; decided / absent: no fixture does;
+  - eo comp check: draws allowed needs a round robin, Tasks with a draw point (TaskSpec scoring.draws) and an
+    aggregation that counts a draw; a bad value is an error;
+  - the Runner's fixture: make(draws=True) for a Task with a draw point, refused for one without; RO_DRAWS=1 in the
+    world's environment;
+  - the Judge: a legacy final.json decided "draw" ranks both sides first (no winner), reward draw 1; the Competition's
+    result of such a Verdict is a tie (half a win each way in the pairwise table);
+  - framework/task/spec: review_windows and the wall bound with a longer half-time window.
+
+    python3 framework/competition/tests/test_draws.py      (python >= 3.10; standard library only)
+"""
+from __future__ import annotations
+
+import copy
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from framework.competition import aggregate, dryrun, fixtures, ledger, model, records, schedule, validate  # noqa: E402
+from framework.competition.tests import helpers as H  # noqa: E402
+
+DRAWS = {"after": "goals", "allowed_by": "fixture"}
+
+
+def catalog(with_draws: bool):
+    """The demo catalog plus a duel Task (fresh and persistent) whose TaskSpec declares a draw point or not."""
+    tasks, entries = dryrun.demo_tasks(), dryrun.demo_entries()
+    recs = [r for t in tasks.values() for r in t] + list(entries.values())
+    refs = {}
+    duel = [{"id": "A", "kind": "entrant", "robots": ["r1"], "seats": [{"id": "A", "robots": ["r1"]}]},
+            {"id": "B", "kind": "entrant", "robots": ["r2"], "seats": [{"id": "B", "robots": ["r2"]}]}]
+    for key, cont in (("football-demo-engineer", "fresh"), ("football-demo-engineer-persistent", "persistent")):
+        ts = dryrun.demo_taskspec(key, sides=copy.deepcopy(duel), first=["A", "B"], cell="duel-demo",
+                                  continuity=cont)
+        ts["scoring"]["draws"] = dict(DRAWS) if with_draws else None
+        lock, rel = dryrun.demo_release(ts)
+        recs += [ts, lock, rel]
+        refs[key] = {"ref": {"key": key, "release": rel["release"]}, "equivalence_class": rel["equivalence"]["class"]}
+    return model.RecordCatalog(records.RecordSet(recs)), refs, dryrun.demo_competitions(tasks, entries)
+
+
+def check(comp, cat):
+    tasks = {r["key"]: cat.task(r) for r in comp.task_refs}
+    ents = {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}
+    return validate.check(comp, tasks, ents, schema=False), tasks
+
+
+class Plan(unittest.TestCase):
+    def setUp(self):
+        self.cat, self.refs, self.comps = catalog(True)
+
+    def rr(self, **params):
+        return H.comp(self.comps["demo-duel-rr"], tasks=[self.refs["football-demo-engineer"]],
+                      schedule__params__draws=params.get("draws"))
+
+    def rrp(self, **params):
+        return H.comp(self.comps["demo-duel-rrp"], tasks=[self.refs["football-demo-engineer-persistent"]],
+                      schedule__params__draws=params.get("draws"))
+
+    def test_round_robins_plan_draws_when_allowed(self):
+        for comp, strat in ((self.rr(draws="allowed"), "round_robin@1"),
+                            (self.rrp(draws="allowed"), "round_robin_serial@1")):
+            rep, tasks = check(comp, self.cat)
+            self.assertTrue(rep.ok, rep.as_dict())
+            rows = schedule.get(strat).plan(schedule.Context(comp=comp, tasks=tasks, entrants=comp.entrant_names))
+            self.assertTrue(rows and all(r.draws for r in rows))
+            self.assertTrue(all(r.as_event()["draws"] is True for r in rows))
+        for draws in (None, "decided"):
+            comp = self.rr(draws=draws)
+            rep, tasks = check(comp, self.cat)
+            self.assertTrue(rep.ok, rep.as_dict())
+            rows = schedule.get("round_robin@1").plan(schedule.Context(comp=comp, tasks=tasks,
+                                                                       entrants=comp.entrant_names))
+            self.assertFalse(any(r.draws for r in rows))
+            self.assertNotIn("draws", rows[0].as_event())       # the ledger of a decided round robin is unchanged
+
+    def test_driver_seals_fixtures_that_allow_a_draw(self):
+        comp = self.rr(draws="allowed")
+        with tempfile.TemporaryDirectory() as tmp:
+            d = H.driver(tmp, comp, self.cat)
+            d.plan()
+            fx_dir = Path(tmp) / comp.id / "fixtures"
+            files = sorted(fx_dir.glob("*.json"))
+            self.assertTrue(files)
+            import json
+            fx = json.loads(files[0].read_text())
+            self.assertIs(fx["draws"], True)
+            task = self.cat.task(self.refs["football-demo-engineer"]["ref"])
+            self.assertEqual(fixtures.problems(fx, task), [])
+            self.assertTrue(all(r.draws for r in d.state.rows.values()))
+            st = ledger.Ledger(Path(tmp) / comp.id / "ledger.jsonl").state
+            self.assertTrue(all(r.draws for r in st.rows.values()))
+            no_point = catalog(False)[0].task(catalog(False)[1]["football-demo-engineer"]["ref"])
+            if no_point is not None:
+                self.assertTrue(any("cannot end in" in p for p in fixtures.problems(fx, no_point)))
+
+
+class Check(unittest.TestCase):
+    def test_a_task_without_a_draw_point(self):
+        cat, refs, comps = catalog(False)
+        comp = H.comp(comps["demo-duel-rr"], tasks=[refs["football-demo-engineer"]], schedule__params__draws="allowed")
+        rep, _ = check(comp, cat)
+        self.assertFalse(rep.ok)
+        self.assertTrue(any("cannot end in a draw" in e for e in rep.errors), rep.errors)
+
+    def test_strategy_value_and_aggregation(self):
+        cat, refs, comps = catalog(True)
+        bad_value = H.comp(comps["demo-duel-rr"], tasks=[refs["football-demo-engineer"]],
+                           schedule__params__draws="sometimes")
+        rep, _ = check(bad_value, cat)
+        self.assertTrue(any("params.draws" in e for e in rep.errors), rep.errors)
+        rule = H.comp(comps["demo-duel-rr"], tasks=[refs["football-demo-engineer"]], schedule__params__draws="allowed",
+                      aggregate__rule="points_total@1")
+        rep, _ = check(rule, cat)
+        self.assertTrue(any("does not count a draw" in e for e in rep.errors), rep.errors)
+        self.assertNotIn("points_total@1", aggregate.DRAW_RULES)
+        board = H.comp(comps["demo-solo-board"] if "demo-solo-board" in comps else
+                       next(c for c in comps.values() if c["schedule"]["strategy"] == "open_board@1"),
+                       schedule__params__draws="allowed")
+        rep, _ = check(board, cat)
+        self.assertTrue(any("plans no fixture that may end in a draw" in e for e in rep.errors), rep.errors)
+
+
+class RunnerAndJudge(unittest.TestCase):
+    def test_runner_fixture_and_world_env(self):
+        from framework.run import fixture as fxmod
+        from framework.run.tasks import TaskView
+        view = TaskView.__new__(TaskView)
+        view.__dict__.update(key="football", taskspec={"scoring": {"draws": dict(DRAWS)}}, release="sha256:" + "0" * 64,
+                             seats=["A", "B"], sides={"A": "A", "B": "B"}, first_choices=["A", "B"], dev_seeds=[1],
+                             platform_sides=[])
+        self.assertEqual(view.draw_after, "goals")
+        seats = {"A": {"entry": "alpha@v1", "digest": "sha256:" + "1" * 64},
+                 "B": {"entry": "beta@v1", "digest": "sha256:" + "2" * 64}}
+        try:
+            fx = fxmod.make(view, seats, seed=1, draws=True)
+        except fxmod.FixtureError as e:          # the stub view may miss a field validate() reads: check the rule
+            self.fail(str(e))
+        self.assertIs(fx["draws"], True)
+        view.taskspec = {"scoring": {"draws": None}}
+        self.assertTrue(any("cannot end in one" in p for p in fxmod.validate(fx, None) + fxmod.validate(fx, view)))
+        plain = fxmod.make(view, seats, seed=1)
+        self.assertNotIn("draws", plain)
+
+    def test_legacy_verdict_of_a_draw_and_the_reward(self):
+        from framework.judge import project
+        from framework.judge.verdict import Facts, _sides
+        f = Facts(legacy=True)
+        f.sides, f.kind, f.result_kind = ["A", "B"], {"A": "entrant", "B": "entrant"}, "winner"
+        f.world_rank = {"A": 1, "B": 1}
+        sides, ranking, winner = _sides(f, True, set())
+        self.assertIsNone(winner)
+        self.assertEqual({x: v["rank"] for x, v in sides.items()}, {"A": 1, "B": 1})
+        verdict = {"valid": True, "winner": None, "sides": sides, "termination": "completed", "faults": [],
+                   "checks": {"replay": "pass"}, "diagnostics": {"world_end": {"reason": "match_over"}},
+                   "official": {"eligible": False}}
+        out = project.reward(verdict, {"sides": {"A": "A", "B": "B"}})
+        self.assertEqual(out["draw"], 1)
+        self.assertEqual(out["A_won"] + out["B_won"], 0)
+
+    def test_competition_result_of_a_draw_is_a_tie(self):
+        res = {"sides": {"A": "alpha", "B": "beta"}, "valid": {"alpha": True, "beta": True},
+               "ranks": {"alpha": 1, "beta": 1}, "platform": {}}
+        self.assertEqual(aggregate.entrant_score(res, "alpha"), 0.5)
+        self.assertEqual(aggregate.pairs_of(res), [("alpha", "beta", 0.5)])
+
+
+class TaskSpecWindows(unittest.TestCase):
+    def test_review_windows_and_the_wall_bound(self):
+        from framework.task import spec
+        d = {"timing": {"review_windows": {"half_time": {"window_s": 600, "max_units": 1}}}}
+        w = spec.review_windows(d)
+        self.assertEqual(w, {"half_time": {"window_s": 600.0, "max_units": 1}})
+        tm = {"prepare_s": 1800, "review_s": 120}
+        b = {"max_units": 53, "max_sim_s": 2741}
+        plain = spec.wall_bound(b, tm, 0.2, 10, True, 2, False)
+        longer = spec.wall_bound(b, tm, 0.2, 10, True, 2, False, windows=w)
+        self.assertEqual(round(longer - plain, 1), 480.0)             # one half time: 600 instead of 120 s
+        unbounded = spec.wall_bound(b, tm, 0.2, 10, True, 2, False,
+                                    windows={"half_time": {"window_s": 600.0, "max_units": None}})
+        self.assertEqual(round(unbounded - plain, 1), 53 * 480.0)     # without a count: every unit at 600 s
+
+
+if __name__ == "__main__":
+    unittest.main()

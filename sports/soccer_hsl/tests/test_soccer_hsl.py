@@ -5,6 +5,7 @@ action layer, the outcome rule, the team channel). Run alone in the sim image: p
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import math
 import os
@@ -537,6 +538,37 @@ def test_exploit_no_draw_shootout():
     assert decide(m, None, None, ["A", "B"]).decided_by == "coin_toss"
 
 
+def test_round_robin_draw_and_playoff_shootout():
+    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
+    a Championship round-robin fixture): a level full time ends the world with no winner and the core calls it a draw
+    (the observation's result: winner None, how draw); a decided full time keeps its winner. Not allowed (a playoff,
+    the open board): the same level full time stops for the shoot-out (HSL Law 14)."""
+    assert P.DECL["tiebreaks"]["draw_after"] == "goals"
+    for draws, score, done, winner in (("goals", (1, 1), True, None), ("goals", (2, 1), True, "A"),
+                                       (None, (1, 1), False, None)):
+        c = cfg("duel")
+        try:
+            c = dataclasses.replace(c, draws=draws)                  # core 0.5.2's MatchConfig.draws
+        except TypeError:                                            # an older core: the field the world reads
+            object.__setattr__(c, "draws", draws)
+        m = P.SPORT.build(c)
+        w = m.w
+        w.period, w.score = 2, {"A": score[0], "B": score[1]}
+        w.state = "playing"
+        w.period_k = int(round((S.HALF_S + 1.0) / S.CONTROL_DT))      # the second half's clock has run out
+        w._period_end()
+        assert w.done == done and w.winner == winner, (draws, score, w.done, w.winner, w.end_reason)
+        if draws and score[0] == score[1]:
+            res = m.observe("A")["result"]
+            assert res["winner"] is None and res["how"] == "draw", res
+            import inspect
+            if "draw_after" in inspect.signature(decide).parameters:         # core 0.5.2 (not on this branch's base)
+                out = decide(m, None, None, ["A", "B"], draw_after=c.draws)
+                assert out.draw and out.winner is None and out.decided_by == "draw", out
+        if not draws:
+            assert w.stopped and w.stopped["kind"] == "full_time" and w.period == "pso", w.stopped
+
+
 # ------------------------------------------------------------------------------------------------ E11
 def walk_json(x, keys, values, path=""):
     if isinstance(x, dict):
@@ -982,6 +1014,42 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
         for o in json.loads(r.stdout.strip().splitlines()[-1]):
             assert not o["off"] and not o["goal"], (body, o)
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
+
+
+def test_scripted_levels_walk_on_the_nat_gait():
+    """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
+    rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
+    nat gait walks at its command; Loco (its ball skills' base) takes the joints for a kick and for NAT_GETUP_V1_S
+    after a get-up."""
+    import nat_gait as NG
+    has = os.path.isfile(NG.nat_path(S.BODY_NAME))
+    w = world(2)
+    for r in S.ROBOTS:
+        assert bool(getattr(w.skl[r]["loco"], "is_nat", False)) == (has and r[0] == "B"), r
+    ref = S.World(scripted={"B": "reference"}, seed=1)
+    assert not any(getattr(ref.skl[r]["loco"], "is_nat", False) for r in S.ROBOTS)
+    if not has:
+        return
+    if "kick" in w.skl["B2"]:
+        assert w.skl["B2"]["kick"].loco is w.skl["B2"]["loco"].v1   # the kick is a residual over Loco
+    w = world(nat_gait={"A": "own"})                            # team A on the nat gait, commanded here
+    sw = w.skl["A2"]["loco"]
+    w.state, w.ko, w.ready = "play", None, None
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.place("A2", 0.0, 0.0, 0.0)
+    w.place_ball(-4.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 60)
+    w.command("A2", dict(type="walk", v=[float(x) for x in S.walk_api([0.5, 0.0, 0.0])]))
+    x0 = float(w.rob["A2"].xy(w.d)[0])
+    run_steps(w, 200)
+    assert w.fallen["A2"] is None and not sw.use_v1
+    assert float(w.rob["A2"].xy(w.d)[0]) - x0 > 1.5            # 4 s at 0.5 m/s (rate limited from rest)
+    w.sk["A2"]["mode"] = "getup"                                # back on its feet after a get-up: Loco first
+    w._skill_targets("A2")
+    assert sw.use_v1 and sw.hold_k == int(round(S.NAT_GETUP_V1_S / S.CONTROL_DT)) - 1
 
 
 def test_exploit_soft_net_and_delayed_reset():

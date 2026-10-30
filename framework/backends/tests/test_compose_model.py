@@ -614,3 +614,37 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         os.environ.setdefault("RCB_POOL_LEDGER", str(Path(d) / "ledger.json"))
         unittest.main(verbosity=1)
+
+
+class CompetitionRules(unittest.TestCase):
+    def test_every_seat_gets_part_a_and_b(self):
+        """The unified instruction of 10-30: a competition's fixture writes Part A + Part B over each seat's
+        /opt/rules/RULES.md; an ad-hoc run leaves the image's file alone."""
+        comp = {"competition_id": "c", "title": "the Open Arena", "continuity": {"mode": "fresh"},
+                "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "pairwise_matrix+bradley_terry@1"}}
+        repo = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp) / "task"
+            (t / "environment" / "seat").mkdir(parents=True)
+            src = repo / "tasks" / "tabletennis-duel-wallclock-program-lowlevel-standard"
+            (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
+            (t / "instruction.md").write_text((src / "instruction.md").read_text())
+            (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")
+            calls = []
+            proj = types.SimpleNamespace(cp_in=lambda f, svc, dst: calls.append(("cp", Path(f).read_text(), svc, dst)),
+                                         exec=lambda svc, cmd, **k: calls.append(("exec", svc, cmd)))
+            events = []
+            seen = {}
+            for options, n in (({"competition": comp}, 4), ({}, 0)):
+                calls.clear()
+                plan = types.SimpleNamespace(task=types.SimpleNamespace(path=t), options=options,
+                                             entries={"A": None, "B": None}, run_dir=Path(tmp) / "run")
+                h = types.SimpleNamespace(plan=plan, p=proj, seat_svc={"A": "seat_a", "B": "seat_b"},
+                                          events=types.SimpleNamespace(add=lambda *a, **k: events.append(a)))
+                compose.ComposeBackend._competition_rules(None, h)
+                self.assertEqual(len(calls), n)
+                seen[bool(options)] = list(calls)
+            cps = [c for c in seen[True] if c[0] == "cp"]
+            self.assertEqual(sorted(c[2] for c in cps), ["seat_a", "seat_b"])
+            self.assertTrue(all(c[3] == "/opt/rules/RULES.md" and "# Part B: the competition rules" in c[1]
+                                for c in cps))
