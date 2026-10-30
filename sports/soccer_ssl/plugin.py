@@ -288,6 +288,9 @@ class SSLMatch(MatchBase):
             n_per_team=N,
             vision_delay_steps=VISION_DELAY_STEPS,
         )
+        # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a
+        # level full time ends the match as a draw, no shoot-out (S5's shoot-out stays for every other fixture)
+        self.w.referee.draws = bool(getattr(cfg, "draws", None))
         self.dt = W.CONTROL_DT
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
         self.opp = (
@@ -473,7 +476,8 @@ class SSLMatch(MatchBase):
     def tiebreaks(self):
         """The referee's decision, named: more goals after two halves (or the early end at 10 goals, §4.4.3) -> the
         shoot-out (§10: 5 kicks each, then sudden death) -> after 10 rounds a seeded coin toss (S5, the last resort,
-        not from the rulebook)."""
+        not from the rulebook). A fixture that allows a draw (sport.toml [tiebreaks] draw_after = "goals"): a level
+        full time is a draw (no winner, no shoot-out; core/outcome.py decides it)."""
 
         def by(test):
             def rule(m):
@@ -590,7 +594,7 @@ class SSLMatch(MatchBase):
             so = ref.shootout
             out["result"] = {
                 "score": {"us": ref.score[team], "them": ref.score[other(team)]},
-                "winner": "us" if ref.winner == team else "them",
+                "winner": None if ref.winner is None else "us" if ref.winner == team else "them",   # None: a draw
                 "how": self.end_how(),
                 "shootout": None if not so else {"us": so["goals"][team], "them": so["goals"][other(team)]},
             }
