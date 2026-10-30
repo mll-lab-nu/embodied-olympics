@@ -44,6 +44,9 @@ Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
 RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
          league.RULE)
+# the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
+# league table's draw is one point each, framework/competition/league.py)
+DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE)
 
 
 # ------------------------------------------------------------------ verdict -> result

@@ -13,6 +13,11 @@ Library (every robot of bodies/):
       sport uses has body.toml [self_collision]: parts (regular expressions that compile; for a robot with a model
       each matches a body of model.xml), rules, warn_force_n with a source, every exclusion two body patterns that
       match bodies and a written reason
+  L6  the body-realism rule (bodies/realism.py problems: [realism] declared with sources; nothing the rule leaves
+      out: heating, bus power, legged torque-rate / acceleration / jerk limits, curves without a vendor source;
+      realism.LEGACY entries are kept for a world that has not switched yet). The full vendor model entries
+      (bodies/__init__.py MODELS) are checked by L1, L4 and L6; their self-collision fit by
+      bodies/tests/test_booster_models.py
   L5  self-collision fits the model (needs mujoco + numpy: CI installs them; locally skipped with a warning): per
       robot with a model, in every hand configuration, no enabled pair penetrates at the rest pose, none overlaps in
       (nearly) every random legal pose (a mount overlap must be an exclusion with a reason), no exclusion is unused
@@ -54,6 +59,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BODIES = ROOT / "bodies"
 sys.path.insert(0, str(BODIES))
 import sources  # noqa: E402  (bodies/sources.py: stdlib only)
+import realism  # noqa: E402  (bodies/realism.py: stdlib only at import)
 
 HINTS = {"franka_panda": r"\bPanda\b|Franka", "kuka_iiwa14": r"iiwa|KUKA", "wheeled_humanoid": r"RB-Y1",
          "unitree_g1": r"Unitree G1", "unitree_h1": r"Unitree H1", "galaxea_r1pro": r"R1 Pro",
@@ -110,6 +116,8 @@ def main() -> int:
         decl = tomllib.loads(bt.read_text())
         for p in sources.source_problems(decl):
             F(f"L1 bodies/{r}/body.toml: {p}")
+        for p in realism.problems(decl):
+            F(f"L6 bodies/{r}/body.toml: {p}")
         if decl["body"].get("status") == "test-use":
             rd = BODIES / r / "README.md"
             if not rd.exists() or not re.search(r"test use|TEST USE|测试", rd.read_text()):
@@ -130,15 +138,16 @@ def main() -> int:
         b = (tomllib.loads(st.read_text()).get("arm") or {}).get("body")
         if b:
             arms_used.add(b)
-    for r in list(bodies) + sorted(a for a in arms_used if a in robots and a not in bodies):
+    models = registry("MODELS")
+    for r in list(bodies) + list(models) + sorted(a for a in arms_used if a in robots and a not in bodies):
         decl = tomllib.loads((BODIES / r / "body.toml").read_text())
         sc = decl.get("self_collision")
         if not sc:
             msg = f"L4 bodies/{r}/body.toml: no [self_collision] (real limits B0: the arms cannot pass through the body)"
-            (F if r in bodies or r == "franka_panda" else W)(msg)
+            (F if r in bodies or r in models or r == "franka_panda" else W)(msg)
             continue
         names = None
-        if r in bodies:
+        if r in bodies or r in models:
             root = ET.parse(BODIES / r / decl["body"]["model"]).getroot()
             names = [b.get("name") for b in root.iter("body") if b.get("name")]
         pats = {}

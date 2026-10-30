@@ -1358,7 +1358,7 @@ CPA_S, CLEAR_M = 1.5, 0.6                     # look-ahead (s) and the closest a
 class Traffic:
     """Shared airspace (spec other_drones): the other drones from the FPV image (LED blobs in DRONE_HSV: bearing from
     the blob's centre, range from its width), tracked over the frames for a velocity, and the traffic rules the
-    reference keeps (as the scripted pilot, npc.py): never close faster than 1 m/s within 2 m (2 m/s more per metre
+    reference keeps (as the scripted pilot, opponent_pilot.py): never close faster than 1 m/s within 2 m (2 m/s more per metre
     beyond), back off inside 1.5 m. Drones outside the 110-degree view are unknown (the follower keeps clear)."""
 
     def __init__(self, cam):

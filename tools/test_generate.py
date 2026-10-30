@@ -321,5 +321,40 @@ class BlasThreads(unittest.TestCase):
         self.assertGreater(n, 50)
 
 
+
+class FastGame(unittest.TestCase):
+    def test_seat_game_is_a_launcher_of_the_compiled_ro_game(self):
+        """CLIFAST 10-30 (core 0.5.3): the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
+        shortcuts and the seat settings' declared defaults filled in; the image compiles ro_game, ro_client and
+        ro_taskspec once (the seat user cannot write site-packages)."""
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            env = out / "environment"
+            seat = env if (env / "game").is_file() else env / "seat"
+            self.assertEqual((seat / "game").read_text(), g.game_launcher())
+            self.assertTrue((seat / "game").read_text().startswith(f"#!{g.SEAT_PYTHON} -S\n"))
+            src = (seat / "ro_game.py").read_text()
+            self.assertNotIn("@@", src)
+            self.assertIn(f"SEAT_ENV = '{g.seat_env_literal()}'", src)
+            from core import taskspec
+            self.assertEqual(json.loads(g.seat_env_literal()), taskspec.seat_defaults())
+            df = (seat / "Dockerfile").read_text()
+            self.assertIn("COPY game /usr/local/bin/game\n", df)
+            self.assertIn(f"COPY ro_game.py {g.SEAT_SITE}/ro_game.py\n" + g.GAME_COMPILE, df)
+            self.assertLess(df.index(g.GAME_COMPILE), df.index("USER "))
+
+
+class Draws(unittest.TestCase):
+    def test_world_gets_ro_draws_only_with_a_draw_point(self):
+        """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
+        draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
+        d, t = tt(TT_LOW)
+        self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
+        d2 = copy.deepcopy(d)
+        d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
+        self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
+
+
 if __name__ == "__main__":
     unittest.main()

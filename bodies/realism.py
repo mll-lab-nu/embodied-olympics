@@ -1,0 +1,163 @@
+"""The robot library's body-realism rule (bodies/README.md §3.1 "真实度"): what a library body models, and from where.
+
+The rule has three layers and a list of what is left out: A the body (what the robot is and how far it can move), B
+execution (how a command becomes motion), C objects and contact (whether the ball, the equipment and their contacts
+behave like real ones). A follows what nearly every sim-to-real humanoid framework models, B adds what is common and
+changes sports outcomes, C is the sport-side evidence that decides who wins a ball game. Each body declares its part
+in body.toml [realism] (sources there say which vendor file each item comes from); `problems(decl)` checks the
+declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
+
+  A  every body   the official URDF / MJCF (kinematics, masses, inertias); joint position ranges; the vendor's torque
+                  limits; the vendor's armature (rotor inertia x gear ratio^2); the vendor's joint speed limits; a
+                  fixed PD at the vendor's control rate; self-collision (body.toml [self_collision])
+  B  common       an action latency: the humanoid default is about 20 ms (body.toml [realism] action_latency_ms, a
+                  property of the body that its PD applies, bodies/vendor_body.py; the sport-level reaction delay D is
+                  gone since core 0.5.0, an act takes effect at e = r + L); a motor torque-speed curve only where the
+                  vendor publishes one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body
+                  without a vendor curve is limited by its torque limit and speed limit only (no estimated curve)
+  C  objects and  (1) general calibration, every sport: the ball, the equipment, the field surface and the contacts
+     contact      between objects calibrated to real measurements, each with a source; (2) seeded execution error, per
+                  sport, where real robots scatter: declared by the sport (sport.toml), not by the body
+  left out        motor heating (I^2 t foldback), bus power caps, torque-rate limits and joint acceleration / jerk
+                  limits on legged bodies, back-EMF braking, our own estimated motor curves
+  kept            what a vendor's controller really does on an arm (libfranka's velocity / acceleration / jerk / torque
+                  rate limits and its reflexes; KUKA's), and vendor locomotion APIs (the walking command's range and
+                  rate, servo.WalkCommand)
+
+Open (not decided by the rule): whether a seeded execution error (C (2)) becomes a rule for every sport; which Booster
+T1 torque limit is authoritative (booster_train / the 23-DoF URDF: hip pitch 98.8, knee 130.5 N m; booster_gym's URDF
+and the Booster Lab paper: 45 / 60).
+
+Stdlib only at import (the CI check imports it); numpy / mujoco only inside the helpers that need them.
+"""
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+
+LAYER_NAMES = {"A": "body", "B": "execution", "C": "objects and contact"}
+LAYERS = {
+    "A": ("official model", "joint ranges", "vendor torque limits", "vendor armature", "vendor joint speed limits",
+          "fixed PD at the vendor's control rate", "self-collision"),
+    "B": ("action latency (humanoid default ~20 ms)", "vendor torque-speed curves only"),
+    "C": ("(1) general calibration: ball, equipment, surface and object-object contact to real values (sport.toml)",
+          "(2) seeded execution error where real robots scatter (sport.toml)"),
+}
+LEFT_OUT = ("motor heating (I^2 t)", "bus power cap", "torque-rate limits on legged bodies",
+            "joint acceleration / jerk limits on legged bodies", "back-EMF braking", "estimated motor curves")
+HUMANOID_LATENCY_MS = 20.0          # B: the humanoid default (booster_train 10-40 ms, ASAP 0-40, the official Sim3D 20)
+SOURCE_RE = re.compile(r"^(S\d+\b|NONE\b|MODEL\b)")
+# Entries kept byte-identical for a world that has not switched to the rule yet: name -> (why, the entry that follows
+# the rule). Not checked by problems(); remove the entry (and its old parts: servo.Actuators' thermal / power stages)
+# when its last world has switched.
+LEGACY = {
+    "booster_t1": ("the soccer worlds' lower-body-only T1 (sports/soccer, sports/soccer_hsl: the sai-mujoco lower body, "
+                   "booster_gym's 45 / 60 N m URDF, an estimated motor curve, I^2 t heating, a 1 kW bus cap); the "
+                   "soccer world switches to the full T1 in a revision of its own", "booster_t1_23dof"),
+}
+REQUIRED_KEYS = ("profile", "armature", "motor_curves", "action_latency_ms")
+
+
+def problems(decl: dict) -> list[str]:
+    """What a body.toml declares against the rule. Every robot with joints a sport drives as a legged / humanoid body
+    (kind legs, legged, model) has [realism]: profile "A+B", the armature's source (S<k>: a vendor file, or "MODEL:
+    <why>" when the vendor publishes none and the official model's value stands), the motor curves' source (S<k>, or
+    "NONE: <why>": torque and speed limits only), action_latency_ms. Nothing of LEFT_OUT: no [motors.thermal] or
+    [motors.bus], no torque-rate / acceleration / jerk value on a legged group, no [motors] curve without a vendor
+    source. A body in LEGACY (kept unchanged for a world that has not switched yet) is not checked."""
+    out = []
+    b = decl.get("body") or {}
+    kind = b.get("kind")
+    R = decl.get("realism")
+    mot = decl.get("motors") or {}
+    if kind not in ("legs", "legged", "model"):
+        return out                                   # the arms keep their vendor controllers' limits (rule: kept)
+    if b.get("name") in LEGACY:                      # kept unchanged for a world that has not switched yet
+        return out
+    if not isinstance(R, dict):
+        return [f"{b.get('name')}: no [realism] (bodies/realism.py)"]
+    for k in REQUIRED_KEYS:
+        if k not in R:
+            out.append(f"[realism] {k} missing")
+    if R.get("profile") not in ("A+B",):
+        out.append(f"[realism] profile {R.get('profile')!r}: the library's rule is 'A+B' (C is the sport's)")
+    for k in ("armature", "motor_curves"):
+        s = str(R.get(k, ""))
+        if not SOURCE_RE.match(s):
+            out.append(f"[realism] {k}: source {s!r} is not S<k>, NONE: <why> or MODEL: <why>")
+        for ref in re.findall(r"\bS\d+\b", s):
+            if ref not in (decl.get("sources") or {}):
+                out.append(f"[realism] {k}: {ref} is not in [sources]")
+    curves = {k: v for k, v in mot.items() if isinstance(v, dict) and "X1" in v}
+    if curves and str(R.get("motor_curves", "")).startswith("NONE"):
+        out.append("[realism] motor_curves says NONE but [motors] declares curves")
+    if not curves and str(R.get("motor_curves", "")).startswith("S"):
+        out.append("[realism] motor_curves names a source but [motors] declares no curve")
+    left = []
+    if "thermal" in mot:
+        left.append("[motors.thermal] (heating)")
+    if "bus" in mot:
+        left.append("[motors.bus] (bus power)")
+    for g, L in (decl.get("limits") or {}).items():
+        if isinstance(L, dict) and g in ("leg", "legs", "waist", "arm", "head"):
+            for q in ("torque_rate_nm_s", "accel_rad_s2", "jerk_rad_s3"):
+                if q in L:
+                    left.append(f"[limits.{g}] {q}")
+    if left:
+        out += [f"{x}: left out by the rule (bodies/realism.py LEFT_OUT)" for x in left]
+    try:
+        lat = float(R.get("action_latency_ms", "nan"))
+        if not lat >= 0:
+            out.append("[realism] action_latency_ms must be >= 0")
+    except (TypeError, ValueError):
+        out.append("[realism] action_latency_ms must be a number")
+    return out
+
+
+def motor_of(decl: dict, key: str) -> dict | None:
+    """A joint's motor (body.toml [motors] entry) by its [motors.assign] key, or None."""
+    mot = decl.get("motors") or {}
+    name = (mot.get("assign") or {}).get(key)
+    return mot.get(name) if name else None
+
+
+def armature_of(decl: dict, key: str) -> float | None:
+    """A joint's armature (kg m^2, the motor's rotor inertia x gear ratio^2) from its motor's `armature`, or None."""
+    m = motor_of(decl, key)
+    return None if m is None or "armature" not in m else float(m["armature"])
+
+
+def set_armature(root: ET.Element, decl: dict, key_of) -> int:
+    """Write the vendor armature into an MJCF tree's joints: every <joint> whose name key_of(name) maps to a motor with
+    an `armature` gets armature="<value>" (the joint's own attribute, so a default class cannot override it).
+    key_of(joint name) -> the [motors.assign] key or None. Returns the number of joints set."""
+    n = 0
+    for j in root.iter("joint"):
+        nm = j.get("name")
+        k = key_of(nm) if nm else None
+        a = armature_of(decl, k) if k else None
+        if a is not None:
+            j.set("armature", repr(a))
+            n += 1
+    return n
+
+
+def pd_gains(armature, natural_freq_hz: float, damping_ratio: float):
+    """The vendor's PD from the armature (booster_train, BeyondMimic): kp = J w^2, kd = 2 zeta J w, w = 2 pi f."""
+    import numpy as np
+    J = np.asarray(armature, float)
+    w = 2.0 * np.pi * float(natural_freq_hz)
+    return J * w * w, 2.0 * float(damping_ratio) * J * w
+
+
+def action_latency_s(decl: dict) -> float:
+    """The body's action latency (s): [realism] action_latency_ms, applied by the body's PD (vendor_body.JointPD)."""
+    return float((decl.get("realism") or {}).get("action_latency_ms", 0.0)) / 1000.0
+
+
+def table(decl: dict) -> dict:
+    """The [realism] declaration as a /spec-ready dict (layers, what this body declares, the sources)."""
+    R = dict(decl.get("realism") or {})
+    return {"rule": "A+B (body) + C (sport)", "layers": {k: list(v) for k, v in LAYERS.items()},
+            "layer_names": dict(LAYER_NAMES),
+            "left_out": list(LEFT_OUT), "declared": R}
