@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:52fce667a7c7f75aeb21b18bbce08cdb554e42b72d05b048f0dbd8752a3321a0",
+   "digest": "sha256:31c7353fc19858bb34faf2918681ded1d616b2c5ac232f98dfbc113e8e5fa42f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.2"
   },
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
    "ref": "renderers@0.5.2"
   },
@@ -29,12 +29,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:780585a1a948dc7f89b57acd4ddb63a1262cf947a165da9d01724bad8c2ea170",
+   "digest": "sha256:f77206f188e707842f4049c5ce3f5a39449cfa261043d1387b84d4cbb5bbb8a6",
    "in": "seat_runtime",
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:286a697ea51a762dc852b4845dd48a94157472e3b6acdc58f4a50bf789e210f1",
+   "digest": "sha256:bf64b0d75e8d9e6bfdbd3147635b87ea13a6e8b9c27e5d087eb5ca3a6857674f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "drone-toolkit@drone-race-11+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:baac29dc62ef1246619ebf4776c49258dfe2aedb8a68c7a8a542b0cdb3808964",
+   "digest": "sha256:306afea8ec5da75df2a39c1e9566b35b2c192817fdf70904e0f9a216fdcee8b2",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:8cc33909fb0b3293003184c2d77eec862ff48cf7dfb1e02f49f2888de35aa678",
+   "digest": "sha256:56055531c870f6ed5de0ecddcf54185a62d55456b5d1df216d0f1f3972848642",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9759ab31873a0c31330bc88afa4c7a6e2c451f26fb04c805cc30efbecf4633ae",
+  "digest": "sha256:ac668e15fbb022e3a1521cf1db3367833ef522758ddee9f60f981b8b00dec28e",
   "path": "instruction.md"
  },
  "private": {

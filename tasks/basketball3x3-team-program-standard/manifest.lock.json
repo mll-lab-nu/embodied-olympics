@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e4b5b54c64bb642500648f7b51d8cfbe09a430420f7ce7ecedff7f8f94641e13",
+   "digest": "sha256:ee167cc3868a438f3bfe47a3b6827524620dc4f118d393d39739988a496bd6fe",
    "in": "official_runtime",
    "ref": "eo-host@0.5.2"
   },
@@ -19,36 +19,36 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
    "ref": "renderers@0.5.2"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:28aa0327fbe8026ed2f4db1de66e5c2b79b289b0234f8098db88bd69bcf0884f",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:ee4979d163ab0dc73039c292a2d115f65bdf78ed52de73a898e207b04afafd16",
+   "digest": "sha256:b9e7a2aaf33248d33de966277692de81bcec9800690c762b6ececa136b42a1dd",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2eebdeb1d6df1f44dec2839ca803f1f899762a6cc09ab3c8ed05d25a876c6c93",
+   "digest": "sha256:8549669778ae2fb4df70ff365c5bc3cb421de333d2974a7591fdca59c7d62260",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1d649a6ee36c464c32a9397dacfd91afdd354096948c5094fdf41d0bec3eb310",
+   "digest": "sha256:016e3ab714ac19a8e69abbc0d261c2c3807d02085fa63a304236f37ae328c1b6",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:7d58c8a20d5736cf174b7f3653a832885490da1890fe71b2b5fdd1bd103b7497",
+   "digest": "sha256:a0b9439907d19bc4fdada8730991cd10fea63bdacc23cdb792ef1d23f3fda831",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5a7bc266c255959fabd07c393eaa537ac730fa7788895de1aed0f0ba08ada1b8",
+   "digest": "sha256:6395a9d73fbe0601b82f74a48301e1e7d0870c831333923fba3beffd12865b16",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
+  "digest": "sha256:53261ab0685161173569d57cd580e20d7260ec97ee2fdeb7a549941080214fd5",
   "path": "instruction.md"
  },
  "private": {

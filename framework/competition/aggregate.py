@@ -26,20 +26,27 @@ Rules (name@version; a version fixes the behaviour):
     mean_score@1                      score tasks: mean score with a 95% normal interval.
     ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
                                       with >= pass.min_valid valid results), then the win rate at the next level.
+    league_table@1                    the football round robin (league.py): win 3, draw 1 (level after regular
+                                      time), loss 0; ties on points: goal difference, goals scored, head-to-head,
+                                      fewest fouls, fewest card points, the gait score (the Engineer track's legged
+                                      events only, framework/task/season.py), lots. Fouls, cards and gait records come
+                                      from the competition's league-stats file (league.collect).
 """
 from __future__ import annotations
 
 import math
 from collections import defaultdict
 
-from . import canon
+from . import canon, league
 from .model import entrant_of
 
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
-RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1")
-# the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw)
-DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1")
+RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
+         league.RULE)
+# the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
+# league table's draw is one point each, framework/competition/league.py)
+DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE)
 
 
 # ------------------------------------------------------------------ verdict -> result
@@ -518,9 +525,18 @@ def _ladder(comp, state, tasks, tables: list) -> dict:
             "matrix": {}, "pairwise": [], "notes": [f"cleared = win rate >= {win} with >= {min_valid} valid results"]}
 
 
-def aggregate(comp, state, tasks: dict, *, as_of: str | None = None) -> dict:
+def gait_tiebreak(task) -> bool:
+    """Whether a table's Task takes the gait score as its last tiebreak (framework/task/season.py)."""
+    if task is None or not task.taskspec:
+        return False
+    from framework.task import season  # noqa: PLC0415  (the generator's rule, the same function)
+    return season.gait_tiebreak(task.taskspec)
+
+
+def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stats: dict | None = None) -> dict:
     """The competition's standings: one table per (equivalence class, seed group), the ladder summary for ladder@1,
-    and the primary table in the ledger's standings shape."""
+    and the primary table in the ledger's standings shape. league_stats: the league-stats file's content
+    (league_table@1: fouls, cards and gait records by run)."""
     rule = (comp.aggregate.get("rule") or "")
     secondary = comp.aggregate.get("secondary")
     as_of = as_of or canon.utc_now()
@@ -528,10 +544,14 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None) -> dict:
     tables = []
     for (eq, sg), g in groups_of(comp, state, tasks).items():
         task = tasks.get(g["tasks"][0])
-        r_id = rule if rule in RULE_FUNCS else default_rule(task)
+        r_id = rule if rule in RULE_FUNCS or rule == league.RULE else default_rule(task)
         metric = task.continuous_metric if task is not None else None
         sec = secondary if r_id == rule else ("bradley_terry" if r_id.startswith("pairwise") else None)
-        t = RULE_FUNCS[r_id](names_in(names, g["results"]), g["results"], metric=metric, secondary=sec)
+        if r_id == league.RULE:
+            t = league.table(names_in(names, g["results"]), g["results"], stats=league_stats,
+                             gait=gait_tiebreak(task), salt=f"{comp.id}|{eq}|{sg}")
+        else:
+            t = RULE_FUNCS[r_id](names_in(names, g["results"]), g["results"], metric=metric, secondary=sec)
         t.update({"group": eq, "seed_group": sg, "tasks": g["tasks"], "rule": r_id, "fixtures": g["counts"],
                   "format": getattr(task, "format", None)})
         tables.append(t)
