@@ -45,13 +45,65 @@ def robot_spec():
     return _SPEC["s"]
 
 
+class Absent:
+    """The side whose robot is off the field (practice opponent none, Chi 10-30): no robot is built for it (no MuJoCo
+    world, no policy); this stand-in answers the match's per-side calls: it never moves, falls, plays the shuttle or
+    shows in an image (its racket and pelvis are far outside the court; its qpos is empty)."""
+
+    FAR = np.array([0.0, 1000.0, 0.0])
+
+    class _Rig:
+        @staticmethod
+        def self_collisions():
+            return {}
+
+    def __init__(self):
+        self.k = 0
+        self.mode = "absent"
+        self.data = type("NoData", (), {"qpos": np.zeros(0)})()
+        self.rig = self._Rig()
+
+    def begin(self):
+        pass
+
+    def substep(self, sub):
+        pass
+
+    def end(self):
+        self.k += 1
+
+    def place(self, i, x, y, yaw, arms=None):
+        pass
+
+    def fallen(self, i=0):
+        return False
+
+    def upright(self, i=0):
+        return True
+
+    def feet(self):
+        return np.zeros((2, 3))
+
+    def ground_xy(self, i=0):
+        return self.FAR[:2].copy()
+
+    def racket(self):
+        return self.FAR.copy(), np.array([0.0, 0.0, 1.0]), np.zeros(3)
+
+    def command(self, i, cmd):
+        return "the other side's robot is off the field (practice opponent none)"
+
+    def digest_parts(self):
+        return []
+
+
 class G1Match:
     def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon")):
         self.court = court
         spec = robot_spec()
-        self.modes = tuple(modes)                  # per side: world.MODES (falcon, joint, frozen)
+        self.modes = tuple(modes)                  # per side: world.MODES (falcon, joint, frozen) or "absent"
         self.lift = "joint" not in self.modes      # D10: lift at once (FALCON robots only) or not within a rally (rule D)
-        self.worlds = [W.World(spec, self.modes[0]), W.World(spec, self.modes[1])]
+        self.worlds = [Absent() if md == "absent" else W.World(spec, md) for md in self.modes]
         self.sh = RL.Shuttle(court)
         self.first = int(first)
         self.score = [0, 0]
@@ -158,7 +210,7 @@ class G1Match:
         RL.step_all(self.worlds, self.sh)
         out = []
         for s, w in enumerate(self.worlds):
-            if not self.lift and self.modes[s] != "frozen":   # rule D: not lifted within the rally; a fall once
+            if not self.lift and self.modes[s] not in ("frozen", "absent"):   # rule D: not lifted within the rally
                 if not self.down[s] and w.fallen(0):
                     self.down[s] = True
                     self.falls[s] += 1

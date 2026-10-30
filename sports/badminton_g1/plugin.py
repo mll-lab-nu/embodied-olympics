@@ -80,11 +80,14 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     """Each side's control (world.MODES): the Engineer track's seats (the joint layer) "joint": every joint the
     program's, no walking policy (Chi 10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
     and the practice player "falcon" (FALCON on the legs); robot B of the practice machine (opponent none) at the joint
-    layer "frozen" (a prop: the machine plays the shuttle; so a joint-layer practice world never needs FALCON)."""
+    layer "frozen" (a prop); the practice opponent none: robot B is off the field ("absent": not built, Chi 10-30;
+    the machine plays the shuttle), on either track."""
+    if practice.get("opponent") == "none":
+        return ("joint" if cfg.action_level == "low" else "falcon", "absent")
     if cfg.action_level != "low":
         return ("falcon", "falcon")
     if not duel:
-        return ("joint", "frozen" if practice.get("opponent") == "none" or cfg.level is None else "falcon")
+        return ("joint", "frozen" if cfg.level is None else "falcon")
     if practice.get("opponent") == "practice_player":           # the practice player plays the seat that is not yours
         mine = practice.get("seat") or cfg.seats[0]
         return tuple("joint" if seat == mine else "falcon" for seat in cfg.seats[:2])
@@ -345,7 +348,7 @@ class BadmintonG1(MatchBase):
                 "feet_moved_m": _clean(g.feet_moved), "rejected_acts": dict(self.rejected),
                 "control": {self.names[s]: g.modes[s] for s in (0, 1)},
                 **({"getting_up": {self.names[s]: {"got_up": g.getups[s], "down_s": round(g.down_steps[s] * DT, 2)}
-                                   for s in (0, 1) if g.modes[s] != "frozen"}} if not g.lift else {}),
+                                   for s in (0, 1) if g.modes[s] not in ("frozen", "absent")}} if not g.lift else {}),
                 "self_collision": sc, "court": self.court.describe(),
                 **({"opponent_decisions": _clean(self.opp.log)} if self.opp is not None else {}),
                 **({"toss_refused": _clean(g.toss_refused)} if g.toss_refused else {})}
@@ -353,7 +356,7 @@ class BadmintonG1(MatchBase):
 
 # ---------------------------------------------------------------------------------------------- practice machine
 class Machine:
-    """Practice opponent `none` (public): robot B stands at its spot and a shuttle machine above B's half feeds one
+    """Practice opponent `none` (public): robot B is off the field (not built) and a shuttle machine above B's half feeds one
     shuttle per point to your half (its launch drawn from a public distribution, seeded by the practice seed and the
     point); your return is judged as in the match (in: your point, else the machine's). You never serve."""
 
@@ -606,9 +609,10 @@ class Views:
 
     def draw(self, job):
         sc = job.get("scale", C.COURT.scale)
-        if sc not in self.eyes:
-            self.eyes[sc] = self.SC.Eyes(C.Court(sc))
-        e = self.eyes[sc]
+        n = 1 if job["snaps"] and len(job["snaps"][0]["qpos"][1]) == 0 else 2   # robot B off the field: one robot
+        if (sc, n) not in self.eyes:
+            self.eyes[sc, n] = self.SC.Eyes(C.Court(sc), robots=n)
+        e = self.eyes[sc, n]
         cols = [e.frame({"qpos": f["qpos"], "sh": f["sh"], "shv": f["shv"], "live": f["live"]}, job["side"])[0]
                 for f in job["snaps"]]
         rows = [np.hstack([c[i] for c in cols]) for i in (0, 1)]
@@ -654,7 +658,8 @@ class BadmintonG1Sport:
     def scene(self, cfg):
         from renderers.base import Scene
         import scene as SC
-        return Scene(xml=SC.scene_xml(court_of(cfg)))
+        none = ((cfg.params or {}).get("practice") or {}).get("opponent") == "none"   # robot B off the field
+        return Scene(xml=SC.scene_xml(court_of(cfg), robots=1 if none else 2))
 
     def players(self):
         import builtin_players as bp

@@ -367,7 +367,7 @@ def test_joint_layer_nothing_given():
     assert SPORT.build(cfg("match", level="high")).g.modes == ("falcon", "falcon")
     assert SPORT.build(cfg("duel", level="low")).g.modes == ("joint", "joint")
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
-    assert SPORT.build(pn).g.modes == ("joint", "frozen")
+    assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (Chi 10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
     assert SPORT.build(pp).g.modes == ("joint", "falcon")
     real = FM.Falcon
@@ -478,14 +478,17 @@ def test_scripted_joint_program_stands_and_moves():
 
 
 def test_joint_practice_machine_world():
-    """The practice machine (opponent none) at the joint layer: robot B is a frozen prop (it never moves, no FALCON),
-    the shuttle machine feeds, and a scripted joint-level stand keeps the seat's G1 up across points."""
+    """The practice machine (opponent none) at the joint layer: robot B is off the field (Chi 10-30: no robot is built
+    for it, nothing of it in the state, the truth or the images), the shuttle machine feeds, and a scripted joint-level
+    stand keeps the seat's G1 up across points."""
     import builtin_players as bp
+    import match as MM
     c = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     m = SPORT.build(c)
     g = m.g
-    assert g.modes == ("joint", "frozen") and m.machine is not None
-    qb = g.worlds[1].data.qpos.copy()
+    assert g.modes == ("joint", "absent") and m.machine is not None and isinstance(g.worlds[1], MM.Absent)
+    assert "r1_" not in SPORT.scene(c).xml and "r1_" in SPORT.scene(cfg("match", level="low")).xml
+    assert SPORT.practice_truth(m, "A")["qpos"][1] == []
     placed = None
     lo = SPORT.action_layer("low")
     for _ in range(2500):
@@ -497,4 +500,10 @@ def test_joint_practice_machine_world():
         if m.phase().state == UNIT_OVER:
             m.resume()
     assert len(g.points) >= 2 and g.falls[0] == 0 and g.worlds[0].upright(0), (len(g.points), g.falls)
-    assert np.array_equal(g.worlds[1].data.qpos[7:], qb[7:]) and not g.worlds[1].data.qvel.any()   # never moved
+    assert g.falls[1] == 0 and len(g.worlds[1].data.qpos) == 0               # nobody on the other side
+    import scene as SC                                                     # the seat's images: one robot only
+    png = SPORT.worker_call(None, "render", {"snaps": [g.snapshot_view()], "side": 0})["png"]
+    assert len(png) > 1000 and SC.Eyes(robots=1).m.nq == len(g.worlds[0].data.qpos)
+    ca = SPORT.practice_config(cfg("match"), "A", "none", 3, None)          # the Athlete track's machine world too
+    ma = SPORT.build(ca)
+    assert ma.g.modes == ("falcon", "absent")

@@ -296,13 +296,13 @@ read_first = ["Nothing is given at this layer: no walking policy, no walking or 
 
 [devworld]                             # the practice world (core/practice.py): public practice opponents only (decided 10-21)
 opponents = ["none", "practice_player", "self"]    # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
-                                       # half, robot B standing); practice_player = the practice player ([devworld.practice_player]) on robot B;
+                                       # half, robot B off the field); practice_player = the practice player ([devworld.practice_player]) on robot B;
                                        # self = format duel only: both robots yours
 opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "practice_player", "self"] }
 max_worlds = 2
 formats = ["match", "duel"]
 levels = ["high", "low"]
-note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B stands at its spot): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it serves high to the middle of the service court and returns high, deep and central shots; it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it serves high to the middle of the service court and returns high, deep and central shots; it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
 
 [devworld.practice_player]                         # the black-box practice player (core/practice_player.py; decided 10-21): our own partner, not the official opponent
 official = false                       # its own code (practice_player/partner.py: camera-only, high central shots); framework/task/practice.py

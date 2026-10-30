@@ -109,31 +109,33 @@ def shuttle_quat(v):
 _MODEL = {}
 
 
-def model(court: C.Court = C.COURT):
-    key = court.scale
+def model(court: C.Court = C.COURT, robots: int = 2):
+    key = (court.scale, robots)
     if key not in _MODEL:
-        _MODEL[key] = mujoco.MjModel.from_xml_string(scene_xml(court))
+        _MODEL[key] = mujoco.MjModel.from_xml_string(scene_xml(court, robots=robots))
     return _MODEL[key]
 
 
 class Eyes:
     """Draws snapshots: a seat's head cameras, or the broadcast camera."""
 
-    def __init__(self, court: C.Court = C.COURT, size=TILE):
-        self.m = model(court)
+    def __init__(self, court: C.Court = C.COURT, size=TILE, robots: int = 2):
+        self.m = model(court, robots)
         self.d = mujoco.MjData(self.m)
         self.size = size
         self.r = mujoco.Renderer(self.m, height=size[1], width=size[0])
-        self.cam = [[self.m.camera(f"{p}{c}").id for c in CAMS] for p in PRE]
+        self.cam = [[self.m.camera(f"{p}{c}").id for c in CAMS] for p in PRE[:robots]]
         self.sh = self.m.body_mocapid[self.m.body("shuttle").id]
-        n = (self.m.nq) // 2
+        n = (self.m.nq) // robots
         self.nq1 = n
+        self.robots = robots
 
     def set(self, snap):
         d = self.d
         qa, qb = snap["qpos"]
         d.qpos[:self.nq1] = qa
-        d.qpos[self.nq1:] = turned(qb)
+        if self.robots == 2:                          # (one robot: the other side's is off the field)
+            d.qpos[self.nq1:] = turned(qb)
         live = snap.get("live", True)
         d.mocap_pos[self.sh] = snap["sh"] if live else (0.0, 0.0, -5.0)
         d.mocap_quat[self.sh] = shuttle_quat(snap.get("shv", (0, 0, -1)))
