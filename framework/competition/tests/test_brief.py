@@ -21,7 +21,8 @@ from framework.task import instruction, rules as task_rules, season  # noqa: E40
 LEAGUE = {"competition_id": "c-league", "title": "the Championship", "official": True,
           "continuity": {"mode": "persistent", "persistent": {"carry": ["workspace", "home"],
                                                               "disk": {"cap": "20GiB", "mode": "soft", "warn_at": 0.8}}},
-          "schedule": {"strategy": "round_robin_serial@1"}, "aggregate": {"rule": "league_table@1"}}
+          "schedule": {"strategy": "round_robin_serial@1", "params": {"draws": "allowed"}},
+          "aggregate": {"rule": "league_table@1"}}
 ARENA = {"competition_id": "c-arena", "title": "the Open Arena", "official": True, "continuity": {"mode": "fresh"},
          "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "pairwise_matrix+bradley_terry@1"}}
 
@@ -49,6 +50,27 @@ class Brief(unittest.TestCase):
         self.assertIn("6. the gait score", pb)
         self.assertIn("fouls: every penalty the referee calls", pb)
         self.assertIn("Persistent:", pb)
+
+    def test_draws_and_review_windows_by_reason(self):
+        """core 0.5.2 (#448/#449): a Task with a draw point ends a level round-robin match as a draw (no shoot-out),
+        and a review window by reason (half time) appears in chapter 3."""
+        import copy
+        ts, text, _ = task("soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        ts = copy.deepcopy(ts)
+        ts["scoring"]["draws"] = {"after": "full_time", "allowed_by": "fixture"}
+        b = " ".join(brief.brief(LEAGUE, ts)["rules"])
+        self.assertIn("a match level after full time ends there as a draw: no shoot-out is played", b)
+        self.assertIn("ends there as a draw: no shoot-out", brief.part_b(LEAGUE, ts))
+        from framework.task import prompt_lint  # noqa: F401  (the lint's expectation follows the same field)
+        ts["review"]["windows_s"] = {"half_time": 600.0}
+        sys.path.insert(0, str(REPO / "tools"))
+        import generate as g, sportlib  # noqa: E401
+        d = sportlib.decl("soccer_hsl")
+        t = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-duel-wallclock-program-lowlevel-standard"]
+        ctx = g.task_context(d, t, "soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        out = instruction.render(ts, d, t, ctx)
+        self.assertIn("; at half time, up to 600 s.", out)
+        self.assertEqual(prompt_lint.lint(out, ts, d, t, ctx), [])
 
     def test_athlete_and_arena_have_no_gait(self):
         ts, text, _ = task("soccer_hsl-duel-wallclock-program-standard")

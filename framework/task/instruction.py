@@ -419,7 +419,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     chars = f["review_chars"]
     if realtime:
         every = "you have" if one_seat else ("both seats have" if f["n_seats"] == 2 else "every seat has")
-        reviews = [f"- After every {unit} the world freezes for up to {ts['review']['window_s']:g} s.",
+        by_reason = (ts.get("review") or {}).get("windows_s") or {}          # core 0.5.2: windows by reason
+        other = "".join(f"; at {str(r).replace('_', ' ')}, up to {float(w):g} s" for r, w in sorted(by_reason.items()))
+        reviews = [f"- After every {unit} the world freezes for up to {ts['review']['window_s']:g} s{other}.",
                    f"- Use the window to look back: why the {unit} went as it did, what worked and what failed"
                    + ("" if solo else f", what your {opp_word} did") + ", and what you will change. You may inspect "
                    "logs, train, test and redeploy programs during the window.",

@@ -92,6 +92,17 @@ def pointer(ts: dict) -> list[str]:
     return [POINTER] if league_task(ts) else []
 
 
+def _level_text(ts: dict) -> str:
+    """A level round-robin match: a draw ended at full time where the Task has a draw point (TaskSpec scoring.draws,
+    core 0.5.2, the fixture allowing it), else the old rule (the world plays the shoot-out, the table counts a draw)."""
+    after = (((ts or {}).get("scoring") or {}).get("draws") or {}).get("after")
+    if after:
+        return (f"A round-robin match level after {str(after).replace('_', ' ')} ends there as a draw: no shoot-out "
+                "is played. Playoff and Arena matches are decided as Part A states (a shoot-out when level).")
+    return ("A match level after regular time is a draw in the standings; the shoot-out it then goes to decides that "
+            "match's winner only (playoffs and other single matches are decided as Part A states).")
+
+
 def rules_lines(ts: dict) -> list[str]:
     """RULES.md's section on the round-robin standings (Championship), for a league Task."""
     if not league_task(ts):
@@ -99,9 +110,8 @@ def rules_lines(ts: dict) -> list[str]:
     gait = gait_tiebreak(ts)
     lines = ["", "## Season: the round-robin standings", "",
              "In a round robin (the Championship) every pair of teams plays one match. Each match scores in the "
-             "standings: a win 3 points, a draw 1, a loss 0. A match level after regular time is a draw in the "
-             "standings; the shoot-out it then goes to decides that match's winner only (playoffs and other "
-             "single matches are decided as stated above). A team that resigns or does not show loses the match.",
+             "standings: a win 3 points, a draw 1, a loss 0. " + _level_text(ts) + " A team that resigns or does "
+             "not show loses the match.",
              "", "Teams level on points are ranked by, in this order:", "",
              "1. goal difference over the round robin (goals scored minus goals conceded, regular time);",
              "2. goals scored over the round robin;",

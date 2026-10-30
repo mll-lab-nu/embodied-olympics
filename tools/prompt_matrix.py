@@ -27,7 +27,7 @@ CHAMPIONSHIP = {"competition_id": "eo-championship", "title": "the Embodied Olym
                     "lines": "per_entrant", "carry": ["workspace", "home"],
                     "disk": {"cap": "20GiB", "mode": "soft", "warn_at": 0.8, "over_cap": "not_carried",
                              "usage_in_status": True}}},
-                "schedule": {"strategy": "round_robin_serial@1", "params": {}, "concurrency": 1},
+                "schedule": {"strategy": "round_robin_serial@1", "params": {"draws": "allowed"}, "concurrency": 1},
                 "aggregate": {"rule": "league_table@1", "primary": "table", "missing": "no_result"}}
 ARENA = {"competition_id": "eo-arena", "title": "the Embodied Olympics Open Arena", "official": True,
          "continuity": {"mode": "fresh"}, "schedule": {"strategy": "round_robin@1", "params": {}, "concurrency": 4},

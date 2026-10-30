@@ -97,6 +97,8 @@ def _expected(ts, f) -> dict:
         if tm.get("control_dt_s"):
             out["step"] = f"Control step: {ins.ms(tm['control_dt_s'])} of game time"
         out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
+        for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
+            out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
         if f["camera_latency_steps"] and tm.get("control_dt_s"):
             out["camera"] = (f"returns it {ins.plural(f['camera_latency_steps'], 'control step')} "
                              f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) later")

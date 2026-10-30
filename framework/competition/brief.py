@@ -80,10 +80,13 @@ def brief(comp: dict, ts: dict) -> dict:
     agents = _agent_opponents(ts)
     rules = []
     if rule == league.RULE and season.league_task(ts):
+        draws = league.task_draws(ts) if hasattr(league, "task_draws") else None
+        level = (f"In this round robin a match level after {str(draws).replace('_', ' ')} ends there as a draw: no "
+                 "shoot-out is played (playoffs and Arena matches are decided as stated above)." if draws else
+                 "A match level after regular time counts as a draw in the standings; the shoot-out it then goes to "
+                 "decides only that match's winner.")
         rules.append(f"This match is part of {title}, a round robin in which every pair of teams meets: a win scores "
-                     f"{league.WIN} points in the standings, a draw {league.DRAW}, a loss {league.LOSS}. A match level "
-                     "after regular time counts as a draw in the standings; the shoot-out it then goes to decides only "
-                     "that match's winner.")
+                     f"{league.WIN} points in the standings, a draw {league.DRAW}, a loss {league.LOSS}. " + level)
         rules.append(standings_sentence(ts))
         kind = "league"
     else:
