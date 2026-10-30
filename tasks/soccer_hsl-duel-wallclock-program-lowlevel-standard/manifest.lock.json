@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:af4b4807d155e1a80eedf1b60253512badc941a2d4d0940b4188275cce257581",
+   "digest": "sha256:12930ca1bcd1fa64b13c998879f074063bdd96c610028e6db7f66abb18c5f09d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-9+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c5ba65fad9736e5bdd7317f645465b70380f9550702fffc079bde51c341434c5",
+   "digest": "sha256:012f630e8d802cf8e61297b5a6693633a92fe91f88eaca77aad33ee162a68896",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:e50943f52d46907dcfa78f90d5d92cba71c7ed9a28f809aa4a0edd9e65b89b09",
+   "digest": "sha256:86e3976a2cc681028d08d0e8e798d18e8fb1b963a6ff6a74a5bc4198900c9d8e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }

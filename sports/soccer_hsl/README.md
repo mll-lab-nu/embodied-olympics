@@ -131,6 +131,23 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 stay as they are (not recalibrated)
   and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
   soccer-rc-9: it must beat the simple baselines and must not lose to model programs (soccer-rc-8's v2 did).
+  On the T2 the scripted plan corrects for that body's walking skill (`coach.WALK_FIX`, HSLBUGS 10-29). The T2 steps
+  about 0.13 m/s further forward than asked and hardly turns while a sideways command runs. So L1-L3 robots that faced
+  their own goal walked into the posts and were removed for leaning on the goal (HSL Law 12.5). The plan now subtracts
+  the drift, turns on the spot, and steps away from the goal frame (within 0.6 m) while it turns. In 12 L2 v L2 matches
+  of 2 x 10 min, those removals fell from 73 to 21 on the T2, against 9 on the T1. The T1's plan is unchanged.
+- **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or
+  dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
+  `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was
+  booked as an own goal of the defender who last touched the ball before the foul (match hslgait-gpu-t2-noctl-766dc8).
+- **The scripted keeper holds its line at a penalty kick** (`coach.keep_line`, Chi 10-29; the rules unchanged): L1-L3's
+  keeper now aims its trunk 0.05 m in front of the line, from its last 0.6 m in the ready state until the striker's
+  touch, and in the shoot-out. It corrects with small steps, back onto the line first, and does not dive. Before, it
+  stood 0.15 m out through the general walking plan and drifted off. Over an untaken kick of 60 s (6 start spots x
+  3 seeds x L1-L3) it left its line T1 39 / 54 -> 3 / 54 and T2 51 / 54 -> 18 / 54. 15 of the T2's 18 come after an
+  in-place penalty for motion in set: the T2's stand drifts about 0.1 m/s, so the world's 0.1 m limit catches it. The
+  world then holds it standing for 15 s, and it drifts off its line. Only a change to the T2's stand or to the
+  in-place penalty would remove these.
 - **Not yet**: The goldens are re-recorded once the kick skill lands. The early loco checkpoint does
   not walk yet, so the gait-dependent tests pass vacuously meanwhile (`tests/test_soccer_hsl.py gait_ok`: E4, E5, b9).
 

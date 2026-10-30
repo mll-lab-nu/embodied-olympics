@@ -1046,6 +1046,8 @@ class World:
         self.state = "ready"
         self.ready = dict(kind="penalty_kick", team=team, keeper=gk, k0=self.k, clock=True, dur=PK_READY_S)
         self.ko = self.fk = None
+        self.last_touch = None                           # play stopped: the referee puts the ball on the mark (a
+        self.arm_fall_touch = None                       # touch of the open play before is no scorer of the kick)
 
     def _pk_step(self, bxy):
         """A penalty kick in play (HSL Law 14.1). Returns True when it ended this step with a restart (a goal)."""
@@ -1058,8 +1060,9 @@ class World:
                 p = to_team(dfd, self.rob[kp].xy(d))
                 if p[0] > -(HALF_L - KEEPER_LINE_M) or self.fallen[kp] is not None:
                     self.event("pk_keeper_off_line", robot=kp)
-                    self.pk = None
-                    self._goal(team)                     # Law 14.1: the keeper left its line or dived: a goal
+                    self.pk = None                       # Law 14.1: the keeper left its line or dived: a goal for
+                    self._goal(team, awarded="penalty kick: the goalkeeper left its goal line or dived before the "
+                               "kick (HSL Law 14.1)")    # the kicking team (no scorer, not an own goal)
                     return True
             mark = np.array([HALF_L - PEN_MARK, 0.0])
             for r in ROBOTS:                             # the positioning rules hold until the striker touches
@@ -2196,9 +2199,14 @@ class World:
             self.stats[r]["pushed_over"] += 1
             self._penalize(o, f"pushing ({r} fell)")
 
-    def _goal(self, scorer):
-        lt = self.last_touch
-        fk = self.fk
+    def _goal(self, scorer, awarded=None):
+        """A goal for `scorer`: the ball crossed the goal line, or `awarded` (why) by the referee without it (HSL Law
+        14.1: the goalkeeper left its line or dived before the penalty kick): then nobody scored it and it is no own
+        goal; the free kick, arm and kick-off checks do not apply. The goal record carries penalty_kick when it came
+        from a penalty kick of the match (scored or awarded)."""
+        pk_goal = bool(awarded) or self.pk is not None
+        lt = None if awarded else self.last_touch
+        fk = None if awarded else self.fk
         if fk and fk["kicker"] is not None and not fk["other"] and fk["kicker"][0] == fk["team"]:
             s = 1.0 if scorer == "A" else -1.0                 # the goal at x = s * HALF_L
             sy = 1.0 if self.ball_xy()[1] >= 0 else -1.0
@@ -2208,14 +2216,14 @@ class World:
             if fk["indirect"]:                                   # a kick-in scores only after another touch
                 self.event("no_goal", team=scorer, why="a kick-in went into the goal without another touch")
                 return self._free_kick(OTHER[scorer], "goal_kick", (s * (HALF_L - GOAL_AREA[0]), sy * GOAL_AREA[1] / 2))
-        af = self.arm_fall_touch
+        af = None if awarded else self.arm_fall_touch
         if af is not None and af[0][0] == scorer:          # Law 12.5: the arms during a fall / get-up: no goal (not an
             s = 1.0 if scorer == "A" else -1.0             # own goal), a goal kick as if the ball had gone wide
             sy = 1.0 if self.ball_xy()[1] >= 0 else -1.0
             self.arm_fall_touch = None
             self.event("no_goal", team=scorer, robot=af[0], why="the ball went in off an arm during a fall or get-up")
             return self._free_kick(OTHER[scorer], "goal_kick", (s * (HALF_L - GOAL_AREA[0]), sy * GOAL_AREA[1] / 2))
-        if self.ko and scorer == self.ko["team"] and not self._kickoff_goal_ok():
+        if not awarded and self.ko and scorer == self.ko["team"] and not self._kickoff_goal_ok():
             self.event("no_goal", team=scorer, why="kick-off team scored without touching the ball outside the centre "
                        "circle" if self._kicking_on() < 3 else "kick-off team scored before two robots touched the ball")
             self.kickoff_team = OTHER[scorer]
@@ -2230,6 +2238,10 @@ class World:
                 self.stats[lt]["own_goals"] += 1
         g = dict(team=scorer, robot=who, own_goal=bool(who and who[0] != scorer), k=self.k, period=self.period,
                  clock=round(self.clock(), 2), score=dict(self.score))
+        if pk_goal:
+            g["penalty_kick"] = True
+        if awarded:
+            g["why"] = awarded
         self.goals.append(g)
         self.event("goal", **g)
         if abs(self.score["A"] - self.score["B"]) >= MERCY_DIFF:
