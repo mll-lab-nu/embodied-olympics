@@ -25,6 +25,10 @@ score by side (sport.toml [score], core 0.2.14; null without one) and the reacti
 reaction_report: the same numbers as final.json `reaction`).
 Reply images are a pure function of the replayed match (core 0.2.8): python -m core.episode PLUGIN DIR --reply N
 draws the reply image of the N-th command row (1-based) into DIR/reply_N.png (+ reply_N.json: the tiles).
+Core 0.5.1 (core/floatmode.py): the header records the world's float mode ("numeric": {float_mode, env}); replay()
+refuses to run in another one, and python -m core.episode restarts itself under the recorded settings (an episode of
+an earlier core: the Run's fingerprint.json next to DIR; `--float-mode portable | native | ignore` forces one).
+replay_check.json carries the float mode it ran under ("numeric").
 """
 from __future__ import annotations
 
@@ -39,6 +43,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import floatmode
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import spec as spec_mod
@@ -285,12 +290,19 @@ def header_cfg(head: dict) -> MatchConfig:
     return MatchConfig.from_json(d)
 
 
-def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | None = None) -> dict:
+def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | None = None,
+           float_check: bool = True) -> dict:
     """observer(match): called with the initial state, after every turn-protocol row and after every realtime step
     (spectator video; it must not change the match). on_cmd(match, row, info): right after each command row took
     effect, with what Match.apply returned (reply images; it must not change the match either). With the sport's
-    declarations (`decl`, sport.toml), also the continuous score of every side (core/score.py, core 0.2.14)."""
+    declarations (`decl`, sport.toml), also the continuous score of every side (core/score.py, core 0.2.14).
+    Core 0.5.1: a header that records its float mode (`numeric`) is replayed only in that mode (ValueError otherwise:
+    a 1-ulp difference turns a humanoid match into another game); float_check=False when the caller made sure."""
     head = next(r for r in rows if r["ev"] == "header")
+    if float_check and head.get("numeric"):
+        why = floatmode.mismatch(floatmode.recorded(head))
+        if why:
+            raise ValueError(why)
     cfg = header_cfg(head)
     match = sport.build(cfg)
     rep = [r for r in rows if r["ev"] in REPLAYED and r["ev"] != "header"]
@@ -357,7 +369,7 @@ def read_rows(path) -> list[dict]:
     return [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
 
 
-def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
+def reply_image(plugin: str, rows: list[dict], n: int, float_check: bool = True) -> dict | None:
     """The reply image of the n-th command row (1-based), drawn from the replayed match as the live service drew it
     (the same job, the task's renderer of the header's cfg, the players' scene): {"png", "tiles", ...} or None."""
     from . import spec as spec_mod
@@ -370,18 +382,33 @@ def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
         count[0] += 1
         if count[0] == n and hasattr(match, "reply_views"):
             got.append(reply_job(match, match.reply_views(row["seat"], row["cmd"], info), columns))
-    replay(sport, rows, on_cmd=on_cmd)
+    replay(sport, rows, on_cmd=on_cmd, float_check=float_check)
     if not got or got[0] is None:
         return None
     cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
     return CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer).draw_job(got[0])
 
 
+def read_header(path) -> dict:
+    """The header row of an episode file (its first row; the whole file is read only when the first is not)."""
+    with open(path) as f:
+        for line in f:
+            if line.strip():
+                row = json.loads(line)
+                if row.get("ev") == "header":
+                    return row
+                break
+    return next(r for r in read_rows(path) if r["ev"] == "header")
+
+
 def main(argv):
+    fmode, argv = floatmode.parse_mode(argv)
     plugin, d = argv[0], Path(argv[1])
+    want = floatmode.wanted(fmode, read_header(d / "episode.jsonl"), d)
+    floatmode.ensure(want, "core.episode")       # restarts this process under the recorded float mode when it differs
     if "--reply" in argv:
         n = int(argv[argv.index("--reply") + 1])
-        img = reply_image(plugin, read_rows(d / "episode.jsonl"), n)
+        img = reply_image(plugin, read_rows(d / "episode.jsonl"), n, float_check=False)
         if img is None:
             print(json.dumps({"reply": n, "image": False}))
             return
@@ -391,7 +418,8 @@ def main(argv):
         return
     sport = load_plugin(plugin)
     rows = read_rows(d / "episode.jsonl")
-    out = replay(sport, rows, decl=spec_mod.load(plugin))
+    out = replay(sport, rows, decl=spec_mod.load(plugin), float_check=False)
+    out["numeric"] = {**floatmode.current(), "recorded": want and want.get("source")}
     hid = next(r for r in rows if r["ev"] == "header").get("seed_hidden")
     if hid:                                   # the commitment the replay's seed gave (never the seed)
         out["seed_commitment"] = hid["commitment"]
