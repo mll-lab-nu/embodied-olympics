@@ -299,11 +299,11 @@ digest = "sha256:c50348d6921f9cf795f3c6da660b71ca290cf3bef213e2379d6dc893af211c4
 
 [[tasks]]
 name = "robot-coding-bench/sim3d-duel-program-standard"
-digest = "sha256:cb9122d62f05f5a0902347a85d2f3132f04ef35b075f1d97c3e5506d5fa9fc5c"
+digest = "sha256:7f5a920532969dc957aedde9abdd1722501d857f3c0cd514aa1704ad6ba97610"
 
 [[tasks]]
 name = "robot-coding-bench/sim3d-match-program-standard"
-digest = "sha256:7b505e9ebdadd677c29d47f464e10255193ecdc025e596a0a06fb411850531df"
+digest = "sha256:cac8a4edc9f8c44e221531621adc43f4b4eb698f26fdae7bc704a2bca8183a29"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
@@ -336,4 +336,8 @@ digest = "sha256:dfd9c1de896373fdb8f5bf9f5c07dd4ae1be650b25adb322acecb375cafff95
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
 digest = "sha256:e2890154b9c12a3cac561ffe2c30e4bfccfb5a2cba41c00b98b061cd18528e91"
+
+[[tasks]]
+name = "robot-coding-bench/sim3d-duel-program-persistent-standard"
+digest = "sha256:0deb017c75c74ba7134a4c183f125719a84861207424caee004728376613a44a"
 
