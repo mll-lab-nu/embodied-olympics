@@ -34,7 +34,10 @@ LEGS = ("booster_t1",)                  # limits-only legged entries (bodies/ser
                                         # sport's scene carries the model and the walking policy): sport.toml [legs] body
 PLANAR = ("ssl_robot",)                 # planar-base robots with their own interface (MjSpec mount, rig with kick /
                                         # dribble: bodies/ssl_robot/README.md); load_body works, the arm checks do not apply
-ROBOTS = BODIES + ARMS + LEGS + PLANAR
+MODELS = ("booster_t1_23dof", "booster_t2")   # full vendor model entries (bodies/vendor_body.py: the official MJCF, the
+                                        # vendor's limits, armature and motor curves on every joint, self-collision,
+                                        # the platform's PD): no rig or walking policy yet, for training; load_body works
+ROBOTS = BODIES + ARMS + LEGS + PLANAR + MODELS
 CONTROLLERS = ("wholebody", "arbiter", "kinematics")            # bodies/control/: optional, a sport imports them
 
 
@@ -45,8 +48,8 @@ def _path():
 
 def load_body(name: str):
     """A library robot (bodies/<name>/body.py load()): mount into a scene, rig, robot-only export."""
-    if name not in BODIES + PLANAR:
-        raise ValueError(f"unknown body {name!r}; one of {list(BODIES + PLANAR)}")
+    if name not in BODIES + PLANAR + MODELS:
+        raise ValueError(f"unknown body {name!r}; one of {list(BODIES + PLANAR + MODELS)}")
     _path()
     return importlib.import_module(f"bodies.{name}.body").load()
 
