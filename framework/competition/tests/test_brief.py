@@ -39,9 +39,9 @@ class Brief(unittest.TestCase):
         b = brief.brief(LEAGUE, ts)
         rules = " ".join(b["rules"])
         self.assertIn("a win scores 3 points in the standings, a draw 1, a loss 0", rules)
-        self.assertIn("then a gait score that measures how human-like your robots' walking is (defined in `game "
-                      "rules`; it never changes the result of any match, but it can decide your league ranking when "
-                      "the earlier criteria are level), then lots.", rules)
+        self.assertIn("then a gait score that measures how natural (human-like) your robots' walking is (defined in "
+                      "`game rules`; it never changes the result of any match, but it can decide your league ranking "
+                      "when the earlier criteria are level), then lots.", rules)
         self.assertIn("keep improving", " ".join(b["setup"]))
         out = instruction.compose(text, b)
         self.assertNotIn(instruction.ADHOC_RULES, out)
