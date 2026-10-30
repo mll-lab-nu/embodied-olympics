@@ -223,7 +223,9 @@ class DriverAndTasks(unittest.TestCase):
                       schedule__params__draws="allowed")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agg, "gait_tiebreak", return_value=True), \
                 mock.patch.object(season, "league_task", return_value=True), \
-                mock.patch.object(league, "task_draws", return_value="goals"):  # the demo duel stands in for HSL
+                mock.patch.object(league, "task_draws", return_value="goals"), \
+                mock.patch.object(TaskInfo, "draw_after", new_callable=mock.PropertyMock, return_value="goals"):
+            # the demo duel stands in for HSL (a draw point: league.task_draws and the fixtures' TaskInfo.draw_after)
             d = H.driver(tmp, comp, self.cat)
             d.plan()
             done = []
