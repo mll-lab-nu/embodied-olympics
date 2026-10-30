@@ -468,10 +468,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                      "every skill's parameters, units and valid ranges.")
     else:
         acts = [a for a in (ctx.get("actions") or []) if a not in ("none", "noop")]
+        kit = " (with what your toolkit provides)" if ctx.get("toolkit") else ""
         build = (f" Everything your {robot_s} {v('do')}, including balance, walking and getting up after a fall, is "
-                 "yours to build." if f["legged"] else f" Everything your {robot_s} {v('do')} is yours to build.")
-        robot.append("- You are the Engineer: the platform gives you no skill. You drive your " + robot_s +
-                     " with actuator-level (joint-level) commands" + (f" ({', '.join(f'`{a}`' for a in acts)})"
+                 f"yours to build{kit}." if f["legged"] else f" Everything your {robot_s} {v('do')} is yours to "
+                                                             f"build{kit}.")
+        robot.append("- You are the Engineer: the match takes no skill commands. You drive your " + robot_s +
+                     " with actuator-level" + (" (joint-level)" if f["joints"] else "") + " commands" + (f" ({', '.join(f'`{a}`' for a in acts)})"
                                                                       if acts else "") + "." + build)
     robot.append("- Send commands with `game act`" + ("; commands for several robots sent as one batch take effect at "
                                                        "the same control step." if n_robots > 1 and realtime else "."))
