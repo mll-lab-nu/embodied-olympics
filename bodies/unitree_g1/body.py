@@ -60,6 +60,28 @@ def _toml(p):
     return tomllib.loads(Path(p).read_text())
 
 
+WALKER_FILES = ("unitree_walk.toml", "falcon.toml", "agile.toml")            # the walkers' parameters (Chi 10-30: no policy data in body.toml)
+
+
+def _merge(a: dict, b: dict) -> dict:
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge(a[k], v)
+        else:
+            a[k] = v
+    return a
+
+
+def load_decl() -> dict:
+    """body.toml, with each walker's parameters (WALKER_FILES) merged into its [walk] where the file is present: a seat
+    given no walker holds neither the walker's code nor its parameters, and the body works without them."""
+    d = _toml(HERE / "body.toml")
+    for f in WALKER_FILES:
+        if (HERE / f).is_file():
+            _merge(d, _toml(HERE / f))
+    return d
+
+
 def _fmt(v):
     return " ".join(repr(float(x)) for x in v)
 
@@ -75,7 +97,7 @@ class G1Body:
                                                  # or AGILE (agile.py)
 
     def __init__(self):
-        self.decl = _toml(HERE / "body.toml")
+        self.decl = load_decl()
         self.hands = _toml(HANDS / "hands.toml")
         self.name = self.decl["body"]["name"]
         self.revision = self.decl["body"]["revision"]

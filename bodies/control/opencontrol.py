@@ -79,7 +79,7 @@ class OpenArbiter(Arbiter):
         self.gains_mode, self.feedforward = gains, bool(feedforward)
         super().__init__(rig)
         nl = len(self.GROUPS["legs"])
-        W = self.D["walk"]                     # the platform's gains: the legs at the body's deployment PD, the
+        W = self.D["legs"]                     # the platform's gains: the legs at the body's deployment PD ([legs]), the
         self.open_kp = np.r_[W["kp"], self.servo_kp[nl:]].astype(float)   # waist and arms at its servo gains
         self.open_kd = np.r_[W["kd"], self.servo_kd[nl:]].astype(float)
 

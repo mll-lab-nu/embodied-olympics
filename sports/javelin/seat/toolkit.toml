@@ -63,7 +63,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "33397a270f4dcd8b9182fada9892cde3166cfd222601cea2883343c7a8d6cfdf"
+sha256 = "75dd85e17b38c5f3bd199e8a13466b8cab8c6fabe9c679b2dd219950707d1942"
 version = "g1-4"
 api = ["load_body('unitree_g1'): mount, rig (walker='falcon' | 'unitree'), the walking policies"]
 [[tools]]
@@ -75,12 +75,36 @@ sha256 = "9edfbee0444cdc655195a4077696193e117019391d6079f7e012118ceb0a542d"
 version = "g1-4"
 api = ["WalkPolicy(decl): Unitree's walking policy (the robot library's default walker, rig(..., walker='unitree')), split out of body.py (10-30: body.py holds no policy code)"]
 
+
+[[tools]]
+name = "g1_walker_params_unitree"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/unitree_walk.toml"
+source = "../../bodies/unitree_g1/unitree_walk.toml"
+sha256 = "25f41a02b2a14e3c6fcf54a9e8af77468420b3ccefb7d801a364578edaadb8e8"
+api = ["Unitree's walking policy's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
+
+[[tools]]
+name = "g1_walker_params_falcon"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/falcon.toml"
+source = "../../bodies/unitree_g1/falcon.toml"
+sha256 = "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
+api = ["FALCON's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
+
+[[tools]]
+name = "g1_walker_params_agile"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/agile.toml"
+source = "../../bodies/unitree_g1/agile.toml"
+sha256 = "1a5ab76fa15027fa24e91e40dee1bae45efd8238e93938585f53f55f3a0e3b13"
+api = ["AGILE's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
 [[tools]]
 name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+sha256 = "e01b74adbf3e9ab28627a78dd703aeed005121675a7e303ec741fe792014d39c"
 api = ["the G1's declaration: limits with sources, motor curves, gain caps, the walking policies' parameters"]
 
 [[tools]]
@@ -249,7 +273,7 @@ name = "assembly"
 kind = "library"
 file = "/opt/robot/bodies/assembly.py"
 source = "../../bodies/assembly.py"
-sha256 = "2b72a2866a282aead0dc2e77024d52d4a576871110114715d5b56a73f53f4f07"
+sha256 = "e078cb49c05d9787532306292e8cee5e0ff28fd3d3c1b5361874dc95f5fd1fe2"
 version = "g1-4"
 api = ["the assembled configuration's version hash (robot + hand + controllers)"]
 
