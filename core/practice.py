@@ -70,7 +70,7 @@ since the match start). The sim's gate then also names the seat on turn ("on_tur
 still edit and deploy programs in the match.
 
 Sport hooks (optional methods of the plugin's Sport; defaults below): practice_config(cfg, seat, opponent, seed,
-scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
+scene) -> MatchConfig, practice_seats(cfg_practice, seat[, opponent=]) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
 practice_scene(match, seat, scene) -> None, practice_truth(match, seat) -> dict (package 1).
 """
 from __future__ import annotations
@@ -145,6 +145,14 @@ def default_seats(cfg_p, seat, opponent=None):
     return (seat,) if seat in cfg_p.seats else (cfg_p.seats[0],)
 
 
+def seats_of(hook, cfg_p, seat, opponent):
+    """The seats you control: the sport's practice_seats hook (given the opponent when it takes opponent=, so that a
+    "self" world can be told from the others), else default_seats."""
+    if hook is None:
+        return default_seats(cfg_p, seat, opponent)
+    return hook(cfg_p, seat, opponent=opponent) if takes_kw(hook, "opponent") else hook(cfg_p, seat)
+
+
 def takes_kw(fn, name) -> bool:
     """Does the hook accept the keyword argument `name` (or **kwargs)?"""
     import inspect
@@ -189,7 +197,7 @@ class PracticeWorld(Views):
         self.m = self.sport.build(self.cfg)
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)
-        self.mine = tuple(hs(self.cfg, seat) if hs is not None else default_seats(self.cfg, seat, opponent))
+        self.mine = tuple(seats_of(hs, self.cfg, seat, opponent))
         nd = practice_player_decl(self.decl)                 # the black-box practice player plays the seats nobody else drives
         self.pp_seats, self.pp, self.pp_info = (), None, None
         if nd is not None and opponent == nd["name"]:
@@ -282,7 +290,7 @@ class PracticeWorld(Views):
                      else default_config(cfg, seat, opponent, seed, scene, pp=nd["name"] if nd else None))
         cfg_p = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         hs = getattr(sport, "practice_seats", None)
-        mine = tuple(hs(cfg_p, seat) if hs is not None else default_seats(cfg_p, seat, opponent))
+        mine = tuple(seats_of(hs, cfg_p, seat, opponent))
         return cfg_p, mine, sport
 
     # the protocol's own replies --------------------------------------------------------------------
