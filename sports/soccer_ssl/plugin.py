@@ -271,8 +271,9 @@ class SSLMatch(MatchBase):
         self.division = use_division(cfg.format)
         sides = cfg.side_list()
         self.single = len(sides) == 1
-        # a practice world's public opponent "none" (core/practice.py; SSLSport.practice_config): the other team
-        # stands where it is (no scripted team, no official level)
+        # a practice world's public opponent "none" (core/practice.py; SSLSport.practice_config): the other team is
+        # off the field: its robots are not built (World(teams=...): not in the model, the vision or the scene), no
+        # scripted team, no official level
         self.practice_none = (cfg.params or {}).get("practice_opponent") == "none"
         self.level = 0 if self.practice_none else (int(cfg.level or DEFAULT_LEVEL) if self.single else 0)
         if self.single and not self.practice_none and self.level not in LEVELS:
@@ -287,6 +288,7 @@ class SSLMatch(MatchBase):
             first_kickoff=self.first_team,
             n_per_team=N,
             vision_delay_steps=VISION_DELAY_STEPS,
+            teams=teams_of(cfg),
         )
         self.dt = W.CONTROL_DT
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
@@ -556,7 +558,7 @@ class SSLMatch(MatchBase):
                 "colour": team,
                 "your_robots": list(robots_of(seat)),
                 "keeper": 0,
-                "opponent": "scripted" if self.single else "player",
+                "opponent": "none" if self.practice_none else "scripted" if self.single else "player",
             },
             "frame": {
                 "attack_sign": w.sign(team),
@@ -785,13 +787,25 @@ class GCState:
 _SCENE: dict = {}
 
 
-def scene_xml() -> str:
-    """The match scene for the renderers: the field, the ball and the ten robots (sim/field.py build_scene, the same
-    model the world compiles) with the overhead cameras' visual settings (sim/camera.py add_cameras: no MSAA, even
+def teams_of(cfg) -> tuple:
+    """The teams whose robots are built: both, except in a practice world of opponent none (core/practice.py,
+    SSLSport.practice_config), where only the seat's team is (the other team is off the field)."""
+    if (cfg.params or {}).get("practice_opponent") == "none" and cfg.seats:
+        return (TEAM_OF[str(cfg.seats[0])[0]],)
+    return TEAMS
+
+
+def scene_xml(teams=TEAMS) -> str:
+    """The match scene for the renderers: the field, the ball and the robots of `teams` (sim/field.py build_scene, the
+    same model the world compiles) with the overhead cameras' visual settings (sim/camera.py add_cameras: no MSAA, even
     light)."""
-    key = ("xml", DIV.current())
+    teams = tuple(t for t in TEAMS if t in teams)
+    key = ("xml", DIV.current(), teams)
     if key not in _SCENE:
-        spec, handles = F.build_scene(N, 0)
+        from sim.world import kickoff_formation
+
+        poses = {r: p for r, p in kickoff_formation(N, 0, half=1, kicking="blue").items() if r[0] in teams}
+        spec, handles = F.build_scene(N, 0, poses=poses)
         CAM.add_cameras(spec, handles["field"])
         _SCENE[key] = spec.to_xml()
     return _SCENE[key]
@@ -872,7 +886,7 @@ class SSLSport:
         from renderers.base import Scene
 
         use_division(cfg.format)
-        return Scene(xml=scene_xml())
+        return Scene(xml=scene_xml(teams_of(cfg)))
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)
@@ -905,7 +919,8 @@ class SSLSport:
                 "robots_per_team": N,
                 "half_s": m.w.referee.half_s,
                 "first_kickoff": "us" if m.first_team == team else "them",
-                "opponent": "scripted team" if m.single else "another player",
+                "opponent": ("none: the other team is off the field (practice)" if m.practice_none
+                             else "scripted team" if m.single else "another player"),
                 "opponent_level": m.level if m.single else None,
             },
             "field_geometry": F.geometry(),
@@ -942,8 +957,9 @@ class SSLSport:
 
     # ---------------------------------------------------------------------------------- the practice world (core/practice.py)
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
-        """Public practice opponents (decided 10-21): "none" (the other team's robots stand still where they are;
-        place them with /set), in the duel formats "self" (you drive both teams), and the black-box practice player
+        """Public practice opponents (decided 10-21; Chi 10-30): "none" (the other team is OFF THE FIELD: its robots
+        are not built, SSLMatch / World(teams=...); your team, the ball and the referee are the match's), in the duel
+        formats "self" (you drive both teams), and the black-box practice player
         "practice_player" (sport.toml [devworld.practice_player], practice_player/coach.py in its own container): the duel's world (format match ->
         duel; a duel task's own format) with you on your seat's team (format match: blue, seat A)
         and the practice player coaching the other team at the skill level. The scripted levels L1-L3 are official opponents
@@ -978,7 +994,7 @@ class SSLSport:
             params = {**(cfg.params or {}), "practice_opponent": PRACTICE_PLAYER, "practice_seat": me}
             return dataclasses.replace(cfg, format=fmt, seats=("A", "B"), sides=None, level=None, first=f,
                                        params=params)
-        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team stands still), {PRACTICE_PLAYER} (the "
+        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team off the field), {PRACTICE_PLAYER} (the "
                       "practice player, a coach of its own) or, in a duel, self (the scripted levels are official "
                       "opponents: never in practice)")
 
@@ -993,7 +1009,8 @@ class SSLSport:
     def practice_set(self, m, seat, body):
         """/set: place robots and the ball in your team's frame and let play run (the referee's state becomes
         RUNNING): {"robots": {"N": [x, y, theta]}, "opponents": {"N": [x, y, theta]}, "ball": {"xy": [x, y],
-        "v": [vx, vy]}}. Placed robots stand at rest at their spot until you command them (the other team: still)."""
+        "v": [vx, vy]}}. Placed robots stand at rest at their spot until you command them (the other team's: until its
+        player commands them). Opponent none: the other team is off the field, so "opponents" is refused (409)."""
         from sim.frames import to_world, vec_to_team
 
         if not isinstance(body, dict):
@@ -1011,6 +1028,10 @@ class SSLSport:
                 raise Refused(f"{what}: inside the walls (|x| <= {lx:g}, |y| <= {ly:g})")
             return to_world(s, x, y, float(v[2]) if len(v) == 3 else 0.0)
 
+        if body.get("opponents") and getattr(m, "practice_none", False):
+            raise Refused("opponents: this practice world (opponent none) has no other team: its robots are off the "
+                          "field (not built), so there is nothing to place; open a world with opponent "
+                          f"{PRACTICE_PLAYER} (or self in a duel) to practise against robots", 409)
         moved = False
         for key, tm in (("robots", team), ("opponents", "blue" if team == "yellow" else "yellow")):
             for n, v in (body.get(key) or {}).items():
@@ -1042,7 +1063,8 @@ class SSLSport:
             self.practice_set(m, seat, scene)
 
     def practice_truth(self, m, seat):
-        """package 1: the practice world's ground truth in your team's frame (ball, both teams, the referee)."""
+        """package 1: the practice world's ground truth in your team's frame (ball, both teams, the referee; opponent
+        none: `them` is empty, the other team is off the field)."""
         return {"truth": m.w.truth_view(m.team_of_seat(seat))}
 
     def players(self):
