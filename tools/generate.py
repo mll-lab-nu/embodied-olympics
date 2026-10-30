@@ -538,7 +538,9 @@ def sim_env(d, t) -> dict:
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
-              if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+              if d.get("observation", {}).get("render_threads") else {}),         # process (osmesa)
+           **({"RO_CAMERA_PROCS": str(int(d["observation"]["render_procs"]))}      # render processes per seat's
+              if int(d.get("observation", {}).get("render_procs") or 1) > 1 else {})}   # camera worker (TilePool)
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))

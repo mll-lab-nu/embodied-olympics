@@ -101,22 +101,119 @@ def players_scene(sport, plugin: str, cfg):
     return presentation.players_scene(d, scene)
 
 
-class CameraWorker:
-    """Draws a seat's camera definitions with the task's renderer (in-process or inside a render worker process)."""
+def _tile_proc(conn, scene, renderer_name, opts):
+    """A TilePool process: the same renderer and scene; draws its share of each job's cameras."""
+    import os
+    os.dup2(2, 1)                                   # stray prints of the simulator go to stderr (a worker's stdout
+    import renderers                                # may be its protocol pipe)
+    try:
+        r = renderers.load(renderer_name)(scene, **opts)
+        conn.send(("ready", None))
+    except Exception as exc:  # noqa: BLE001
+        conn.send(("error", repr(exc)))
+        return
+    while True:
+        try:
+            job = conn.recv()
+        except EOFError:
+            return
+        if job is None:
+            return
+        try:
+            state, cams, idx = job
+            conn.send(("ok", r.render(state, cams, only=idx)))
+        except Exception as exc:  # noqa: BLE001
+            conn.send(("error", repr(exc)))
 
-    def __init__(self, scene, renderer_name: str | None):
+
+class TilePool:
+    """Draws the tiles of one job in `procs` processes at once (this one and procs - 1 helpers, each with its own copy
+    of the renderer and the scene): llvmpipe's vertex stage, the main cost of a robot-heavy tile, is serial within a
+    process, so tiles drawn side by side finish about procs times sooner on enough cores. Tile i goes to process
+    i % procs; every process sets all the job's cameras before drawing its share (Renderer.parallel_tiles), so the
+    images are pixel-identical to drawing the job in one process. The helpers inherit this process's environment
+    (LP_NUM_THREADS: llvmpipe threads EACH), CPU affinity and nice level."""
+
+    def __init__(self, renderer, scene, renderer_name: str, procs: int, opts: dict | None = None):
+        import multiprocessing as mp
+        self.renderer, self.helpers = renderer, []
+        ctx = mp.get_context("spawn")
+        for _ in range(max(0, int(procs) - 1)):
+            a, b = ctx.Pipe()
+            p = ctx.Process(target=_tile_proc, args=(b, scene, renderer_name, dict(opts or {})), daemon=True)
+            p.start()
+            b.close()
+            self.helpers.append((p, a))
+        for p, a in self.helpers:
+            kind, why = a.recv()
+            if kind != "ready":
+                self.close()
+                raise RuntimeError(f"a tile process failed to start: {why}")
+
+    def render(self, state: dict, cams: list) -> list:
+        n = len(self.helpers) + 1
+        shares = [list(range(j, len(cams), n)) for j in range(n)]
+        busy = []
+        for (p, a), idx in zip(self.helpers, shares[1:]):
+            if idx:
+                a.send((state, cams, idx))
+                busy.append((a, idx))
+        out = [None] * len(cams)
+        if shares[0]:
+            for i, img in zip(shares[0], self.renderer.render(state, cams, only=shares[0])):
+                out[i] = img
+        for a, idx in busy:
+            kind, val = a.recv()
+            if kind != "ok":
+                raise RuntimeError(f"a tile process failed: {val}")
+            for i, img in zip(idx, val):
+                out[i] = img
+        return out
+
+    def close(self):
+        for p, a in self.helpers:
+            try:
+                a.send(None)
+                a.close()
+            except OSError:
+                pass
+            p.join(timeout=2)
+            if p.is_alive():
+                p.terminate()
+        self.helpers = []
+
+
+class CameraWorker:
+    """Draws a seat's camera definitions with the task's renderer (in-process or inside a render worker process).
+    procs > 1 (RO_CAMERA_PROCS; the renderer must draw shares, Renderer.parallel_tiles): a job's tiles are drawn in
+    that many processes at once (TilePool), pixel-identical to drawing them in one."""
+
+    def __init__(self, scene, renderer_name: str | None, procs: int = 1, opts: dict | None = None):
         import renderers
         if getattr(scene, "match", None) is not None and not getattr(scene, "players", False):
             raise ValueError("the players' images are drawn from the match scene (Sport.scene) or the presentation "
                              "scene the sport declares for them; any other presentation scene is for spectators only "
                              "(renderer rule 6)")
         self.name = renderer_name or renderers.DEFAULT
-        self.renderer = renderers.load(self.name)(scene)
+        self.renderer = renderers.load(self.name)(scene, **(opts or {}))
+        self.pool = None
+        if int(procs) > 1 and getattr(self.renderer, "parallel_tiles", False):
+            self.pool = TilePool(self.renderer, scene, self.name, int(procs), opts)
+
+    def _render(self, state: dict, defs: list) -> list:
+        if self.pool is not None and len(defs) > 1:
+            return self.pool.render(state, defs)
+        return self.renderer.render(state, defs)
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.close()
+            self.pool = None
 
     def draw(self, state: dict, cams: list[dict], columns: int = 2) -> dict:
         from renderers.base import CameraDef
         defs = [CameraDef.from_dict(c) for c in cams]
-        images = self.renderer.render(state, defs)
+        images = self._render(state, defs)
         sheet, tiles = compose(images, [c.name for c in defs], columns)
         return {"png": png(sheet), "tiles": tiles, "renderer": self.name}
 
@@ -128,7 +225,7 @@ class CameraWorker:
         drawn = []                                  # per frame: [(name, image)]
         for f in frames:
             defs = [CameraDef.from_dict(c) for c in f["cams"]]
-            drawn.append(list(zip([c.name for c in defs], self.renderer.render(f["state"], defs))))
+            drawn.append(list(zip([c.name for c in defs], self._render(f["state"], defs))))
         cells = []                                  # (frame index, camera name, image)
         if job.get("order") == "camera":
             for j in range(max(len(d) for d in drawn)):
