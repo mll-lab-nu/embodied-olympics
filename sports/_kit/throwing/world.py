@@ -59,7 +59,8 @@ BLOWUP = (mujoco.mjtWarning.mjWARN_BADQPOS, mujoco.mjtWarning.mjWARN_BADQVEL, mu
 HELD = "heldcol"                  # the held implement's contact pairs with the robot: <HELD>_<i> (held_pairs)
 GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'        # the robot's body (4), its feet and the implement (1)
 FREE = 2                          # the let-go implement's contype (ThrowEvent.free_after_release): the ground's alone
-OFF = -1e3                        # m: the margin of its pairs with the robot then (never within it)
+OFF = 1e3                         # m: the gap of its pairs with the robot then: found, never pushing (MuJoCo includes
+                                  # a contact within margin - gap)
 # the visual scale: MuJoCo's near and far planes and the sun's shadow box are relative to <statistic extent> (20 m):
 # near 0.25 m, far 400 m, the sun's shadows within 60 m of the circle (a smaller box speckles them)
 # elliptic friction cones: the same trial in every direction (pyramidal ones favour the axes)
@@ -306,7 +307,8 @@ class World:
         self.held = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] in imp]   # the implement's geoms
         self.held_pairs = [i for i in range(m.npair) if SC.is_tag(mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_PAIR, i), HELD)]
         self.held_as = (m.geom_contype[self.held].copy(), m.geom_conaffinity[self.held].copy(),
-                        m.pair_margin[self.held_pairs].copy())          # how it touches the robot while held
+                        m.pair_gap[self.held_pairs].copy())             # how it touches the robot while held
+        self.free = False
         if ev.free_after_release:                                  # let go, it meets what it met but the robot
             met = {g for g in range(m.ngeom) for h in self.held if m.body_rootid[m.geom_bodyid[g]] not in imp | {self.pelvis}
                    and (m.geom_contype[g] & m.geom_conaffinity[h] or m.geom_contype[h] & m.geom_conaffinity[g])}
@@ -413,13 +415,15 @@ class World:
                     "style": self.ev.style.facts() if self.style else None}
 
     def let_go(self, free: bool) -> None:
-        """How the implement touches the robot: free (let go, ThrowEvent.free_after_release) touches the ground alone,
-        through FREE (its pairs with the robot off by the margin OFF); otherwise as held (the model's own)."""
+        """How the implement touches the robot: free (let go, ThrowEvent.free_after_release) touches the venue alone,
+        through FREE, its pairs with the robot found but never pushing (the gap OFF; a negative margin does not stop a
+        mesh's) and not recorded (step: the implement's monitor rests); otherwise as held (the model's own)."""
         m = self.model
-        ct, ca, margin = self.held_as
+        ct, ca, gap = self.held_as
+        self.free = free
         m.geom_contype[self.held] = FREE if free else ct
         m.geom_conaffinity[self.held] = 0 if free else ca
-        m.pair_margin[self.held_pairs] = OFF if free else margin
+        m.pair_gap[self.held_pairs] = OFF if free else gap
 
     @property
     def moving(self) -> bool:
@@ -537,12 +541,13 @@ class World:
                     self.style.release(d, out["style"])
                 grip.release(m, d, self.eq, ev.implement.spin)
                 self.let_go(ev.free_after_release)
-            flying =out["release"] is not None and out["landing"] is None
+            flying = out["release"] is not None and out["landing"] is None
             if flying:
                 aero.apply(m, d, self.body, ev.implement.aero, self.wind)
             mujoco.mj_step(m, d)
-            for mon in self.monitors.values():       # the Arbiter does not feed the rig's monitor (main 81922dd; once
-                mon.update(d)                        # PR #78 is in, it does: then only the implement's one here)
+            for k, mon in self.monitors.items():     # the Arbiter does not feed the rig's monitor (main 81922dd; once
+                if not (self.free and k == "implement"):   # PR #78 is in, it does: then only the implement's one here;
+                    mon.update(d)                          # let go free, the implement's records nothing)
             if self.power is not None:
                 self.power.update(d)
             self.k += 1
