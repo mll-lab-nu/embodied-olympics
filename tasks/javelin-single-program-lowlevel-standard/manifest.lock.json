@@ -19,7 +19,7 @@
    "ref": "javelin-practice@javelin-20"
   },
   "practice_npc": {
-   "digest": "sha256:0abd80b85de65dbfd3cf294e308ab7d623ed2475a0120deb972c7df80ae109ea",
+   "digest": "sha256:edf4a9990acc27be986e12de1466b370a9718d43f5b0047251ce2451ffb7bb5e",
    "in": "official_runtime",
    "ref": "javelin-practice-npc@javelin-20"
   },
@@ -124,7 +124,7 @@
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:41cd7bb51bbb4bb14d28b0628e1df7636102d82b8eac63da6230325b2c14a0ba",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "javelin-20"
