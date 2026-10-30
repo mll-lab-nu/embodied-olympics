@@ -46,7 +46,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the platform gives you no skill. You drive your robot with actuator-level (joint-level) commands (`acro`). Everything your robot does is yours to build.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`acro`). Everything your robot does is yours to build (with what your toolkit provides).
 - Send commands with `game act`.
 
 ### Observations

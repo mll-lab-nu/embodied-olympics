@@ -51,7 +51,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the platform gives you no skill. You drive your robots with actuator-level (joint-level) commands. Everything your robots do is yours to build.
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands. Everything your robots do is yours to build.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations

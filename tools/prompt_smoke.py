@@ -7,6 +7,10 @@ stated camera latency, an act takes effect the stated number of control steps af
 not answered lasts the stated time (seat 0's player is a program that never reviews). No sport name in this file.
 
     python3 tools/prompt_smoke.py TASK_DIR OUT_DIR [--competition championship|arena|board] [--smoke-s S]
+                                  [--host HOST --remote-dir DIR]
+
+--host runs the container on another docker host over ssh (key login): the task package and the smoke files are
+copied to DIR there (rsync, links followed) and the results copied back.
 
 One container of the sport's image (--network none, --pids-limit and --memory from tools/docker_limits.py). The task's
 package must exist (`python3 tools/generate.py ensure TID`). Prints the checks; exit 1 when one fails.
@@ -51,6 +55,8 @@ def main(argv=None) -> int:
     ap.add_argument("--competition", choices=sorted(COMPS))
     ap.add_argument("--smoke-s", type=float, default=900)
     ap.add_argument("--cpus", default=os.environ.get("RO_LIVE_CPUS", "4"))
+    ap.add_argument("--host")
+    ap.add_argument("--remote-dir")
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
     sport, t = live.task_entry(task)
@@ -88,28 +94,55 @@ def main(argv=None) -> int:
     env.update({k: v for k, v in over.items() if not k.startswith("PLAYER_MODE_")})
     env.update({"RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0", "HOME": "/tmp", "SEAT_HOSTS": "",
                 "SEATS": " ".join(seats), "SMOKE_S": str(int(a.smoke_s)), "EXPECT": json.dumps(expect)})
-    seatpkg = task / "environment" / ("seat" if (task / "environment" / "seat" / "game").is_file() else "")
+    (out / "prompt_smoke_probe.py").write_text((Path(__file__).resolve().parent / "prompt_smoke_probe.py").read_text())
+    ltask, lout = task, out
+    if a.host:                                       # the same layout on the other host
+        if not a.remote_dir:
+            raise SystemExit("--host needs --remote-dir")
+        rdir = Path(a.remote_dir) / f"{task.name}-{a.competition or 'adhoc'}"
+        subprocess.run(["ssh", "-o", "BatchMode=yes", a.host, f"mkdir -p {rdir}/task {rdir}/out"], check=True)
+        subprocess.run(["rsync", "-aL", "--delete", f"{task}/", f"{a.host}:{rdir}/task/"], check=True)
+        subprocess.run(["rsync", "-a", "--delete", f"{out}/", f"{a.host}:{rdir}/out/"], check=True)
+        task, out = rdir / "task", rdir / "out"
+        ids = subprocess.run(["ssh", "-o", "BatchMode=yes", a.host, "echo $(id -u):$(id -g)"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+    data = out / "data"
+    seatpkg = task / "environment" / ("seat" if (ltask / "environment" / "seat" / "game").is_file() else "")
     name = f"ro-psmoke-{task.name[:40]}-{os.getpid()}"
     cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", a.cpus,
-           *docker_limits.args(sport), "--user", f"{os.getuid()}:{os.getgid()}",
+           *docker_limits.args(sport), "--user", ids if a.host else f"{os.getuid()}:{os.getgid()}",
            "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{task / 'solution'}:/solution:ro",
            "-v", f"{data}:/data", "-v", f"{out / 'inner.sh'}:/inner.sh:ro", "-v", f"{seatpkg}:/seatpkg:ro",
            "-v", f"{out / 'RULES.md'}:/rules/RULES.md:ro", "-v", f"{out / 'app'}:/app/output",
-           "-v", f"{Path(__file__).resolve().parent / 'prompt_smoke_probe.py'}:/smoke/prompt_smoke_probe.py:ro"]
-    sf = next((x for x in (task / "environment" / "seat_files", task / "environment" / "seat" / "seat_files")
+           "-v", f"{out / 'prompt_smoke_probe.py'}:/smoke/prompt_smoke_probe.py:ro"]
+    sf = next((x for x in (ltask / "environment" / "seat_files", ltask / "environment" / "seat" / "seat_files")
                if x.is_dir()), None)
     for top in sorted(sf.iterdir()) if sf else []:          # the seat's files at their seat paths (the toolkit)
         for sub in sorted(top.iterdir()):
-            cmd += ["-v", f"{sub.resolve()}:/{top.name}/{sub.name}:ro"]
+            src = (task / sub.relative_to(ltask)) if a.host else sub.resolve()
+            cmd += ["-v", f"{src}:/{top.name}/{sub.name}:ro"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [live.sim_image(sport, d), "bash", "/inner.sh"]
     try:
-        dk.sh(cmd, timeout=a.smoke_s + 1500)
+        if a.host:
+            import shlex
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", a.host, " ".join(shlex.quote(x) for x in cmd)],
+                               timeout=a.smoke_s + 1500, capture_output=True, text=True)
+            subprocess.run(["rsync", "-a", f"{a.host}:{out}/data/", f"{lout}/data/"], check=False)
+            if r.returncode:
+                print(r.stderr[-1500:])
+        else:
+            dk.sh(cmd, timeout=a.smoke_s + 1500)
     except subprocess.TimeoutExpired:
-        dk.rm_force(name)
+        if a.host:
+            subprocess.run(["ssh", "-o", "BatchMode=yes", a.host, f"docker rm -f {name}"], check=False)
+        else:
+            dk.rm_force(name)
         print("timeout")
         return 1
+    out = lout
+    data = out / "data"
     f = data / "smoke.json"
     if not f.is_file():
         print("no smoke.json; see", data / "probe.log")
