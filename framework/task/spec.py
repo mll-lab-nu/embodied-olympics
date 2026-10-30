@@ -528,6 +528,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     if isinstance(gf, str) and gf.strip():
         gf = gf.strip().rstrip(".")
         return gf[:1].upper() + gf[1:] + "."
+    if tb and (d.get("tiebreaks") or {}).get("draw_after"):    # core 0.5.2: a draw only where the fixture allows one
+        return (f"The winner: {tb.rstrip('.')}; a match ends as a draw only in a fixture that allows one (game spec "
+                "result.draws); every other match is decided.")
     if tb:
         return f"The winner: {tb.rstrip('.')}; there are no draws."
     return "The match ends when the sport's rules end it."
