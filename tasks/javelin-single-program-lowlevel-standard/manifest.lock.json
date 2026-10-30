@@ -123,8 +123,8 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:41cd7bb51bbb4bb14d28b0628e1df7636102d82b8eac63da6230325b2c14a0ba",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:634f4c5b8fbc7e68f81013cdb4460185d3a86a129bb57383b7253d5417299ad4",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "javelin-20"
