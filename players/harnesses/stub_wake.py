@@ -16,6 +16,7 @@ the seat's python3; adapters.toml [stub] shell_markers), so its reviews count as
 """
 from __future__ import annotations
 
+import os
 import shlex
 from pathlib import Path
 
@@ -84,6 +85,7 @@ class StubWake(BaseAgent):
         import tempfile  # noqa: PLC0415
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
             f.write(instruction or "")
+        os.chmod(f.name, 0o644)                   # readable by the seat's user, as the platform's other files
         try:
             await environment.upload_file(f.name, "/logs/agent/given_instruction.md")
         finally:
