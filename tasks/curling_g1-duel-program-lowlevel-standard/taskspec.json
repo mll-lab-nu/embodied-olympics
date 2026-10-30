@@ -122,20 +122,12 @@
     "width": 600
    },
    {
-    "height": 576,
-    "history": 1,
-    "id": "hack",
-    "latency_steps": 0,
-    "rate_hz": null,
-    "width": 1024
-   },
-   {
     "height": 360,
     "history": 1,
     "id": "head",
     "latency_steps": 0,
     "rate_hz": null,
-    "width": 480
+    "width": 640
    }
   ],
   "renderer": "mujoco",

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4f6528738c83e4ef260f650c1c50ccb468f52b1ed2cb86aea125fa7596bebe09",
+   "digest": "sha256:dfe5baea8b5168065c2e44bb55707c7a24ef30fdc89227d4e49138578057636f",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-11"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:8742dc974254df8d1e4fa3d3305588b7e3736ad694617ccecdbadb1560dd5756",
+   "digest": "sha256:faa57bb8d4f23cbce80fbe82a91b59aee0104951e9cb40c4df723f491ab0a443",
    "in": "seat_runtime",
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:16bbd3eb44b98708e8f44a8030adca270da6ae48a7fbe415a0a922152e9e9b87",
+   "digest": "sha256:f00cac74935328ca6dbffc601b111dac6e7ed9a6c2f2cf8d0bbb15645db3b437",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "curling_g1-toolkit@curling_g1-11"
   },
   "world_decl": {
-   "digest": "sha256:719c1913f1dcab76ffe1250f20f5b1d1d3e6dc0061804ea8134e80550a3e9884",
+   "digest": "sha256:26c497e9b245f8e94534e890b457c8ce4fa511f75665801885f843849529272e",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:8af2f8fefaf42d1dacb0baa91430c00ba9d8d50cea2dfed28f3225f13001443e",
+   "digest": "sha256:19b45ecd5254fafc793700aea5918675fd3b2cdebfd1964571f0b6c38176df51",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-11"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:08f335981554b1a3a5bbd77052b4ebfff4831a3bb495306796ed9aa329496ee6",
+  "digest": "sha256:303ab18a73e5b19506b0e77ba0027972b02946a88d62446c987f1cf7a84ef5c5",
   "path": "instruction.md"
  },
  "private": {},
@@ -76,10 +76,6 @@
    },
    {
     "path": "sensors.cameras[house].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "sensors.cameras[hack].rate_hz",
     "why": "turn-based: an image on request, no frame rate"
    },
    {
@@ -115,7 +111,7 @@
   },
   "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:87cca6dbe1515921fc53bea9993d7971262ffb05dd0a9d6a6332e312a0774d67",
+   "source": "sha256:66797665e363d445b8ff764554888b7529dd8f4269303f74778ae88e77bb8c24",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -124,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:105ae2a58ca9328d6cef4c3075e9adc9c91c37ff856a984a985e564d58305ae8",
+  "digest": "sha256:3229fb1e4d99c89a3dd28c690595f33a97ca7777f7de5b6e7c4b5ece218780c5",
   "path": "taskspec.json"
  }
 }

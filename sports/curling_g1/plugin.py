@@ -33,9 +33,9 @@ The four groups of contract ②:
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
                ice hears, no coordinates; a summary of your last delivery) + cameras (house: top-down over the far
-               house; hack: behind the hack; head: the G1's own head camera, curling_g1-8), drawn by the task's
-               renderer from scene() and render_state() (the G1 stands ready in the hack, below the hack camera's
-               view; the replay video adds every delivery: spectator_frames); the reply
+               house; head: the G1's own head camera as the real robot's, curling_g1-11), drawn by the task's
+               renderer from scene() and render_state() (the G1 stands ready in the hack; the replay video adds
+               every delivery: spectator_frames); the reply
                to a throw adds the robot's sensors of its delivery (robot_record: cut before the release, E7)
 The execution noise (revision curling-2, 2026-10-08): each team its own stream, numpy default_rng([seed, end, stream,
 n]) for its n-th stone of the end (match: the player 1, the scripted team 2; duel: the first player 1, the other 2, so
@@ -476,11 +476,12 @@ class CurlingMatch(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        """The arena cameras (house, hack) and the robot's head camera (render.head_camera: where it stands ready in
-        the hack; the user's decision of 10-22: every sport gives the player the G1's head camera). The arena cameras
-        stay: in curling the skip at the far end reads the house; from the hack the far house is about 31 x 1 px in
-        the head camera and a stone 2-3 px wide."""
-        return CAMERAS + [render.head_camera()]
+        """The house camera and the robot's head camera (render.head_camera: the real G1's D435i where it stands
+        ready in the hack; the user's decisions of 10-22, every sport gives the player the G1's head camera, and of
+        10-29, the head camera as the real robot's and of the arena cameras only the house camera). The house camera
+        stays: in curling the skip at the far end reads the house, and from the hack the head camera does not see it.
+        The hack camera draws only the replay videos."""
+        return [c for c in CAMERAS if c["name"] == "house"] + [render.head_camera()]
 
     def render_state(self, stones=None):
         """The stones (unused ones wait off the sheet) and the robot ready in the hack (render.state)."""

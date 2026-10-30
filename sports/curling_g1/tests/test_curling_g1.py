@@ -707,10 +707,11 @@ def test_exploit_the_hand_off_the_handle_is_the_throwers():
 def test_robot_drawn_scene_deterministic_and_within_budget():
     """The robot is in the scene (render.scene_xml: the delivery's G1), posed by render_state (ready in the hack: the
     same state from every build, its feet on the ice, its joints in the delivery's order); the players' images (house,
-    hack, head) are the same pixels from two renderers (the arena, scenery.py, is drawn the same every time) and the
-    same with the robot hidden (it is below the hack camera's view and far from the house camera's; its own body is not
-    in its head camera's view); the head camera (curling_g1-8) is the scene's head_left where the robot stands, tilted
-    render.HEAD_PITCH down, and sees the far house; the replay videos' scene of render.Renderer (the ice reflects) has
+    head) are the same pixels from two renderers (the arena, scenery.py, is drawn the same every time) and the same
+    with the robot hidden (it is far from the house camera's view; its own body is not in its head camera's view); the
+    head camera (curling_g1-11) is the scene's head_left where the robot stands, the real G1's D435i (in torso_link at
+    render.D435I_POS, tilted render.HEAD_PITCH down), and sees the ice ahead of the hack, not the far house (the house
+    camera shows it); the replay videos' scene of render.Renderer (the ice reflects) has
     the same bodies, joints and stone slots; each camera and the observation stay well inside [observation]
     frame_budget_ms."""
     import math
@@ -738,19 +739,25 @@ def test_robot_drawn_scene_deterministic_and_within_budget():
             and model.body_rootid[model.geom_bodyid[g]] != 0]
     assert abs(min(d.geom_xpos[g][2] - model.geom_size[g][0] for g in feet)) < 1e-3
     cams = m.cameras("A")
-    assert [c["name"] for c in cams] == ["house", "hack", "head"] and cams[:2] == P.CAMERAS
+    assert [c["name"] for c in cams] == ["house", "head"] and cams[:1] == [c for c in P.CAMERAS if c["name"] == "house"]
     mujoco.mj_camlight(model, d)
     c = model.camera("head_left").id
     pos, Rc = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
-    head = cams[2]
+    head = cams[1]
     ahead = np.subtract(head["lookat"], head["pos"])
     assert np.allclose(head["pos"], pos, atol=1e-6) and np.allclose(ahead, -Rc[:, 2], atol=2e-6)
-    assert (head["fovy_deg"], head["width"], head["height"]) == (58.0, 480, 360)
+    assert (head["fovy_deg"], head["width"], head["height"]) == (42.5, 640, 360)
     assert abs(math.asin(-Rc[2, 2]) + render.HEAD_PITCH) < 0.02                 # the tilt, the robot upright
-    tee = np.subtract([0.0, C.TEE_Y, 0.0], pos) @ Rc                            # camera frame: x right, y up, -z ahead
+    t = model.body("torso_link").id
+    assert np.allclose(d.xmat[t].reshape(3, 3).T @ (pos - d.xpos[t]), render.D435I_POS, atol=1e-9)
     f = head["height"] / 2 / math.tan(math.radians(head["fovy_deg"] / 2))
-    u, v = head["width"] / 2 + f * tee[0] / -tee[2], head["height"] / 2 - f * tee[1] / -tee[2]
-    assert abs(u - head["width"] / 2) < 5 and 0 < v < head["height"] / 2, (u, v)  # the far tee: upper half, centred
+
+    def uv(p):                                                                  # camera frame: x right, y up, -z ahead
+        c = np.subtract(p, pos) @ Rc
+        return head["width"] / 2 + f * c[0] / -c[2], head["height"] / 2 - f * c[1] / -c[2]
+    u, v = uv([0.0, 1.5, 0.0])                                                  # the ice 1.5 m ahead of the hack
+    assert abs(u - head["width"] / 2) < 20 and 0 < v < head["height"], (u, v)
+    assert uv([0.0, C.TEE_Y, 0.0])[1] < 0                                       # the far tee: above the image
     shown = mujoco.MjModel.from_xml_string(render.scene_xml(spectators=True))
     assert (shown.nq, shown.nmocap, shown.nbody) == (model.nq, model.nmocap, model.nbody)
     assert [shown.joint(j).name for j in range(shown.njnt)] == [model.joint(j).name for j in range(model.njnt)]

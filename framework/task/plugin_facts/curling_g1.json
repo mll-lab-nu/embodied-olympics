@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:87cca6dbe1515921fc53bea9993d7971262ffb05dd0a9d6a6332e312a0774d67",
+ "source": "sha256:66797665e363d445b8ff764554888b7529dd8f4269303f74778ae88e77bb8c24",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-program-lowlevel-standard": {
@@ -26,18 +26,11 @@
        "width": 600
       },
       {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      },
-      {
-       "focal_px": 324.72859594885625,
-       "fovy_deg": 58.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
        "name": "head",
-       "width": 480
+       "width": 640
       }
      ],
      "entities": [],
@@ -88,18 +81,11 @@
        "width": 600
       },
       {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      },
-      {
-       "focal_px": 324.72859594885625,
-       "fovy_deg": 58.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
        "name": "head",
-       "width": 480
+       "width": 640
       }
      ],
      "entities": [],
@@ -161,18 +147,11 @@
        "width": 600
       },
       {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      },
-      {
-       "focal_px": 324.72859594885625,
-       "fovy_deg": 58.0,
+       "focal_px": 462.86923211847585,
+       "fovy_deg": 42.5,
        "height": 360,
        "name": "head",
-       "width": 480
+       "width": 640
       }
      ],
      "entities": [],

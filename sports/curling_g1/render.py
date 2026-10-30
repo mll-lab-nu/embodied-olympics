@@ -12,11 +12,13 @@ stands ready in the hack facing down the sheet, as a thrower before a delivery (
 field of view and far from the house camera's (tests). The replay videos also draw every delivery (Recorder: the
 robot's and the stone's poses from delivery.Delivery.run's frames), the robot in its slide pose with the stone in its
 hand.
-Two pinhole arena cameras (world poses and intrinsics in CAMERAS, also served by `game spec`):
-  house : straight down onto the far house from 20 m, image up = +y (towards the back line), image right = +x.
-  hack  : an elevated end camera behind the hack looking down the sheet at the far house.
-and the robot's own head camera (head_camera(): the library's head_left, one eye of the D435i stand-in, on the sport's
-mount tilt HEAD_PITCH) where the robot stands ready.
+Two pinhole arena cameras (world poses and intrinsics in CAMERAS):
+  house : straight down onto the far house from 20 m, image up = +y (towards the back line), image right = +x; the
+          players' (also served by `game spec`).
+  hack  : an elevated end camera behind the hack looking down the sheet at the far house; the replay videos' main view
+          only (the players' until curling_g1-11).
+and the robot's own head camera (head_camera(): head_left as the real G1's, its RealSense D435i colour stream, where
+Unitree's g1 URDF mounts it, tilted HEAD_PITCH down; _d435i) where the robot stands ready.
 Two scenes: the match's (scene_xml(): the players' images and the core's replay video) and this module's replay
 videos' (scene_xml(spectators=True), Renderer: the same, the ice reflecting the hall; a CPU renderer draws the scene a
 second time for it). These videos add a chase view of the delivery and a travel view of the stone (Renderer.chase,
@@ -52,14 +54,15 @@ OFF_SHEET = lambda i: [20.0 + i, -20.0, 0.0]            # noqa: E731  (where an 
 # (y = 31 .. 41 m). Until curling_g1-7 it waited at the side of the sheet (-2.0, 2.2), outside every view
 ROBOT_LOD = "25k"                                       # the players' level of detail (bodies/unitree_g1 body.toml)
 READY_XY, READY_YAW = (0.0, 0.0), math.pi / 2
-HEAD_PITCH = 0.2                                        # rad: the head camera's tilt, a mount parameter of
-                                                        # bodies/unitree_g1 (as basketball3x3's 0.3, beachvolleyball's
-                                                        # -0.12): from the hack the sheet from the near house to the far
-                                                        # end (the far house in the upper third); the library's 0.6 would
-                                                        # see only the ice within 13 m. Drawn only: the delivery's model
-                                                        # and the low level's toolkit keep the library's mount (the camera
-                                                        # has no mass), as basketball3x3's seat model does
-HEAD = {"name": "head", "width": 480, "height": 360}    # the head camera's image (basketball3x3, soccer: 480 x 360)
+HEAD_PITCH = 0.8308                                     # rad: the head camera's tilt down, the real G1's (Unitree's g1
+                                                        # URDF, d435_joint; task 25, the user's decision of 10-29: the
+                                                        # head camera as the real robot's); from the hack it sees the ice
+                                                        # within about 2.4 m (the far house: the house camera). Drawn
+                                                        # only: the delivery's model and the low level's toolkit keep the
+                                                        # library's mount (the camera has no mass)
+D435I_POS = (0.0576235, 0.01753, 0.41987)               # m: the D435i in torso_link (the same URDF joint)
+D435I_FOVY = 42.5                                       # deg: its colour stream's vertical field of view (69.4 across)
+HEAD = {"name": "head", "width": 640, "height": 360}    # the head camera's image (16:9, a D435i colour mode's shape)
 READY_Z = STAND_Z - 0.0088                              # m: the pelvis; the feet's contact spheres touch the ice (tests)
 READY_JOINTS = {**dict(zip(DV.LEGS, DV.DECL["walk"]["default_angles"])),          # the policy's stance
                 "waist_yaw_joint": DV.DECL["rest"]["waist"][1], "waist_roll_joint": 0.0,
@@ -216,6 +219,16 @@ def _gear(root) -> None:
                           size=fmt(STABILISER), rgba=GEAR, contype="0", conaffinity="0", group="2", mass="0")
 
 
+def _d435i(root: ET.Element) -> None:
+    """The head camera moved to where the real G1 has its D435i (D435I_POS) with its field of view (the mount's tilt:
+    G1Body.mount's head_pitch)."""
+    b = next(b for b in root.iter("body") if b.get("name") == "head_cam")
+    b.set("pos", " ".join(repr(v) for v in D435I_POS))
+    c = next(c for c in b.iter("camera") if c.get("name") == "head_left")
+    c.set("pos", "0 0 0")
+    c.set("fovy", repr(D435I_FOVY))
+
+
 def _robot(xml: str) -> str:
     """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount; its head camera on the
     sport's tilt HEAD_PITCH), a team top (the torso
@@ -225,6 +238,7 @@ def _robot(xml: str) -> str:
     root = ET.fromstring(xml)
     DV.BODY.mount(root, "", (READY_XY[0], READY_XY[1], 0.0), READY_YAW, hand=None, arm="right", lod=ROBOT_LOD,
                   self_collision=False, accent=ROBOT_ACCENT, head_pitch=HEAD_PITCH)
+    _d435i(root)
     root.remove(root.find("actuator"))
     for mt in root.iter("material"):
         if mt.get("name") in ROBOT_LOOK:
@@ -261,7 +275,7 @@ def state(stones=(), robot=None, held=None) -> dict:
 @functools.lru_cache(maxsize=1)
 def head_camera() -> dict:
     """The robot's head camera where it stands ready (READY_QPOS) as a renderer camera definition: the scene's
-    head_left camera (the library's, the D435i stand-in, on HEAD_PITCH) after mj_kinematics, size HEAD. The robot is
+    head_left camera (the real G1's D435i: _d435i, HEAD_PITCH) after mj_kinematics, size HEAD. The robot is
     always ready when a player observes, so this pose is the same in every observation."""
     m = mujoco.MjModel.from_xml_string(scene_xml())
     d = mujoco.MjData(m)
