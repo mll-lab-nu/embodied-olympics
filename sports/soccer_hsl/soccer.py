@@ -712,6 +712,7 @@ class World:
         self.stopped = None                              # a stoppage awaiting the reviews: dict(kind=...)
         self.done = False
         self.winner = None
+        self.draws = False      # the fixture allows a draw (plugin: MatchConfig.draws): a level full time ends it
         self.end_reason = None
         self.events = []                                 # referee events (goal, penalty, fall, stoppage, ...)
         self.stops = []                                  # the stoppages (each followed by a review)
@@ -2055,6 +2056,8 @@ class World:
             return
         if self.score["A"] != self.score["B"]:
             return self._finish("full_time", "regulation")
+        if self.draws:                                      # a fixture that allows a draw (a round robin): no shoot-out
+            return self._finish("full_time", "draw", draw=True)
         self._stop("full_time", "pso")
         self.period, self.period_k = "pso", 0
 
@@ -2271,9 +2274,9 @@ class World:
             self._restart(restart)
         self.stopped = st
 
-    def _finish(self, kind, how, winner=None):
+    def _finish(self, kind, how, winner=None, draw=False):
         self.review_hist = list(self.hist)
-        if winner is None:
+        if winner is None and not draw:                  # draw: a level match the fixture lets end (winner None)
             winner = "A" if self.score["A"] > self.score["B"] else "B"
         self.done, self.winner, self.end_reason = True, winner, how
         st = dict(kind=kind, k=self.k, t=round(self.t(), 3), period=self.period, score=dict(self.score), final=True)

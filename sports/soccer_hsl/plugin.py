@@ -236,6 +236,9 @@ class SoccerMatch(MatchBase):
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
+        # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
+        # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
+        self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
         # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
@@ -377,17 +380,18 @@ class SoccerMatch(MatchBase):
     def tiebreaks(self):
         """The legacy winner rule (soccer.World: _finish / _pso_winner), named: more goals (in regulation or by the
         mercy rule) -> the shoot-out's 3 kicks each -> sudden death ranked by the HSL kick categories -> the seeded
-        coin toss (the last resort, not from the rulebook)."""
+        coin toss (the last resort, not from the rulebook). A fixture that allows a draw ([tiebreaks] draw_after =
+        "goals", core 0.5.2): a level full time ends the world with no winner, the core calls it a draw."""
         def by(*hows):
             return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows else None
         return [("goals", by("regulation", "mercy")), ("shootout", by("pso")),
                 ("sudden_death", by("pso_sudden_death")),
-                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done else None)]
+                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.winner else None)]
 
     def ranking(self):
         """Only when the core gives every seat of the team format its own side (no MatchConfig.sides): the winning
         team's seats first."""
-        if not self.w.done:
+        if not self.w.done or self.w.winner is None:
             return None
         win = self.w.winner
         return [s for s in self.cfg.seats if s[0] == win] + [s for s in self.cfg.seats if s[0] != win]
@@ -444,7 +448,8 @@ class SoccerMatch(MatchBase):
         if w.done:
             pso = w.pso_score()
             out["result"] = {"score": {"us": w.score[team], "them": w.score[S.OTHER[team]]},
-                             "winner": "us" if w.winner == team else "them", "how": w.end_reason,
+                             "winner": None if w.winner is None else "us" if w.winner == team else "them",   # None: draw
+                             "how": w.end_reason,
                              "shootout": None if not pso else {"us": pso[team], "them": pso[S.OTHER[team]]}}
         return out
 
