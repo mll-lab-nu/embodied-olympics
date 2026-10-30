@@ -1217,7 +1217,13 @@ def pkg_open(d, t) -> bool:
     return practice_world(d, t) and practice_package(d, t) == "open"
 
 
-def sandbox_tree(d, sim: Path, out: Path, keep_weights: set | None = None) -> dict:
+def seat_skill_code(d) -> set:
+    """The contents of the sport's skill code ([package] skill_code; tools/gen_package.py skill_hashes)."""
+    import gen_package                             # tools/gen_package.py
+    return gen_package.skill_hashes(sportlib.SPORTS / d["sport"]["name"], d)
+
+
+def sandbox_tree(d, sim: Path, out: Path, keep_weights: set | None = None, skill_sha: set | None = None) -> dict:
     """environment/seat/practice_sandbox (or environment/practice_sandbox): tools/gen_package.py build_sandbox of the
     task's simulator directory after its import-boundary check (a violation stops the generation: practice.package =
     "open" needs none; transitional_cut files only warn). -> MANIFEST.json."""
@@ -1227,7 +1233,7 @@ def sandbox_tree(d, sim: Path, out: Path, keep_weights: set | None = None) -> di
     if bad:
         raise ValueError(f"{d['sport']['name']}: practice.package = open needs a clean import boundary: "
                          + "; ".join(bad[:8]))
-    return gen_package.build_sandbox(sim, d, out, keep_weights=keep_weights)
+    return gen_package.build_sandbox(sim, d, out, keep_weights=keep_weights, skill_sha=skill_sha)
 
 
 def sandbox_opponents(d, t, dw) -> list[str]:
@@ -1733,7 +1739,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         f"USER {SEAT_USER}\n" + (sandbox_smoke(d, t) if pkg_open(d, t) else "") + "WORKDIR /app\n")
     tree = practice_tree_rel(d, t)
     if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
-        sandbox_tree(d, env / "sim", env / tree, keep_weights=seat_weights(d, t) if pkg_open(d, t) else None)
+        keep = seat_weights(d, t) if pkg_open(d, t) else None
+        sandbox_tree(d, env / "sim", env / tree, keep_weights=keep, skill_sha=seat_skill_code(d) if keep is not None else None)
         practice_readme(d, t, env / tree)
     world_tree = sidecar_tree_rel(d, t)
     if world_tree is not None and world_tree != tree:   # weights isolation: the sidecar's full tree, never the seat's

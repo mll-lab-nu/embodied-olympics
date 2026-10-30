@@ -323,6 +323,7 @@ public_practice = ["seat"]               # the Engineer toolkit (seat/toolkit.to
 private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
+skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)
 
 [capabilities]                         # docs/capabilities_zh.md
 a1 = 2                                 # the shuttle's flight only from the head cameras (rays, a flight fit)

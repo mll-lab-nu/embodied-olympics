@@ -105,13 +105,24 @@ def rig(m, pre: str, rest, walker: str):
     policy's place; FALCON's module is never asked for its weights, so a seat without them builds this robot)."""
     if walker != "none":
         return B.rig(m, pre, hand=HAND, walker=walker, rest=rest)
-    import bodies.unitree_g1.falcon as FM
+    import importlib
+    import sys
+    import types
+    name = "bodies.unitree_g1.falcon"
     with _RIG_LOCK:                                  # the rig builds FALCON's object by name: NoWalker for this one
-        real, FM.Falcon = FM.Falcon, NoWalker
+        try:
+            FM, stub = importlib.import_module(name), None
+        except ImportError:                          # an Engineer seat's practice sandbox holds no policy code
+            FM = stub = types.ModuleType(name)       # (Chi 10-30): a stand-in module for the rig's import
+            sys.modules[name] = stub
+        real, FM.Falcon = getattr(FM, "Falcon", None), NoWalker
         try:
             r = B.rig(m, pre, hand=HAND, walker="falcon_legs", rest=rest)
         finally:
-            FM.Falcon = real
+            if stub is not None:
+                sys.modules.pop(name, None)
+            else:
+                FM.Falcon = real
     r.walker = "none"
     return r
 
