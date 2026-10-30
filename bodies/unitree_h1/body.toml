@@ -5,10 +5,12 @@
 [body]
 name = "unitree_h1"
 title = "legged humanoid (Unitree H1-2, 27 DOF)"
-revision = "h1-4"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "h1-5"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # h1-2: walking command at the real joystick limits, motor curves (estimate), bodies/servo.py)
                                        # h1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
                                        # h1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
+                                       # h1-5: the estimated motor curves dropped (body-realism rule B: a curve only
+                                       # where the vendor publishes one): the torque limit and the speed limit only
 model = "model.xml"                    # tools/make_model.py from Unitree's h1_2.xml (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 58 k faces (2.9 MB); fine: Unitree's meshes
                                        # (787 k faces, 38 MB: not in git, tools/make_model.py regenerates them)
@@ -76,7 +78,7 @@ payload_kg = 7.0                       # rated (S1)
 speed_rad_s = "S2"
 accel_rad_s2 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
 jerk_rad_s3 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
-torque_nm = "S2 (URDF effort; the datasheet's larger peaks, S1, not used; with the estimated motor curves of [motors], S8)"
+torque_nm = "S2 (URDF effort; the datasheet's larger peaks, S1, not used; no motor curve: Unitree publishes none for the H1-2)"
 
 [limits.waist]                         # the torso joint (yaw; S2)
 speed_rad_s = [23.0]
@@ -86,7 +88,7 @@ range_rad = [[-2.35, 2.35]]
 speed_rad_s = "S2"
 accel_rad_s2 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
 jerk_rad_s3 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
-torque_nm = "S2 (with the estimated motor curves of [motors], S8)"
+torque_nm = "S2 (no motor curve: Unitree publishes none for the H1-2)"
 
 [limits.leg]                           # hip yaw, pitch, roll, knee, ankle pitch, roll of either leg (S2; the datasheet
 speed_rad_s = [23.0, 23.0, 23.0, 14.0, 9.0, 9.0]            # gives the knee about 360 N m, the ankle about 75 N m, S1)
@@ -95,7 +97,7 @@ torque_nm = [200.0, 200.0, 200.0, 300.0, 60.0, 40.0]
 speed_rad_s = "S2"
 accel_rad_s2 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
 jerk_rad_s3 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S6); bounded by the torques"
-torque_nm = "S2 (with the estimated motor curves of [motors], S8)"
+torque_nm = "S2 (no motor curve: Unitree publishes none for the H1-2)"
 
 [controller]                           # torso and arms: as the wheeled humanoid's servo (M qdd_des + PD + bias,
 [controller.kp]                        # clipped at the torques, every 1 ms); legs: the policy's PD
@@ -120,36 +122,11 @@ cameras = ["head_left", "head_right"]  # a stereo pair in front of the face, 5 c
                                        # baseline, 87 x 58 degree depth field of view, S3); its tilt is a mount parameter
 head_pitch_rad = 0.5
 
-[motors]                               # torque-speed curves in Unitree's actuator model (bodies/servo.py Actuators:
-                                       # below X1 rad/s the limit is Y1 / Y2, falling linearly to 0 at X2). ESTIMATE:
-                                       # Unitree publishes no curve or motor assignment for the H1-2 (unitree_rl_lab
-                                       # has none), so each joint gets one shaped like the G1's published ones (S8):
-                                       # X2 = URDF velocity / 0.9 (the G1's URDF velocities are 0.88-0.92 of its motors'
-                                       # no-load speeds), X1 = 0.6 X2 (the G1's knees sit at 0.64-0.77), Y1 = Y2 = the
-                                       # URDF effort (the G1's Y2 is 1.17-1.29 Y1: the braking side kept conservative)
-hip = { X1 = 15.33, X2 = 25.56, Y1 = 200.0, Y2 = 200.0 }
-knee = { X1 = 9.33, X2 = 15.56, Y1 = 300.0, Y2 = 300.0 }
-ankle_pitch = { X1 = 6.0, X2 = 10.0, Y1 = 60.0, Y2 = 60.0 }
-ankle_roll = { X1 = 6.0, X2 = 10.0, Y1 = 40.0, Y2 = 40.0 }
-torso = { X1 = 15.33, X2 = 25.56, Y1 = 200.0, Y2 = 200.0 }
-shoulder = { X1 = 6.0, X2 = 10.0, Y1 = 40.0, Y2 = 40.0 }
-upper_arm = { X1 = 13.33, X2 = 22.22, Y1 = 18.0, Y2 = 18.0 }
-forearm = { X1 = 20.93, X2 = 34.89, Y1 = 19.0, Y2 = 19.0 }
-[motors.assign]
-hip_yaw = "hip"
-hip_pitch = "hip"
-hip_roll = "hip"
-knee = "knee"
-ankle_pitch = "ankle_pitch"
-ankle_roll = "ankle_roll"
-torso = "torso"
-shoulder_pitch = "shoulder"
-shoulder_roll = "shoulder"
-shoulder_yaw = "upper_arm"
-elbow_pitch = "upper_arm"
-elbow_roll = "forearm"
-wrist_pitch = "forearm"
-wrist_yaw = "forearm"
+[realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
+profile = "A+B"
+armature = "MODEL: Unitree publishes no rotor inertia or gear ratio for the H1-2's motors; the official MJCF's value stands (S4 h1_2.xml: armature 0.01 on every joint)"
+motor_curves = "NONE: Unitree publishes no torque-speed curve or motor assignment for the H1-2 (unitree_rl_lab has none): the URDF torque limit and speed limit only (the estimated curves of h1-2..h1-4 dropped)"
+action_latency_ms = 20.0               # B: the humanoid default, a property of the body (no sport-level D since core 0.5.0)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # The low-level plan interface of the optional joint-group arbiter (bodies/control/arbiter.py), as the G1's. The gains
@@ -207,4 +184,3 @@ S4 = "Unitree unitree_rl_gym resources/robots/h1_2/h1_2.xml and meshes/ (BSD-3-C
 S5 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/pre_train/h1_2/motion.pt, deploy/deploy_mujoco/configs/h1_2.yaml, legged_gym/envs/h1_2/h1_2_config.py, commit 276801e46c5d433564f24658bac64f254b7d2d4b"
 S6 = "Unitree unitree_sdk2 (BSD-3-Clause), commit 63096d0: LowCmd (q, dq, kp, kd, tau per motor) is sent to the motors unchanged: no joint position, velocity or acceleration limiting in the SDK, https://github.com/unitreerobotics/unitree_sdk2"
 S7 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/deploy_real/configs/h1_2.yaml (max_cmd), commit 276801e46c5d433564f24658bac64f254b7d2d4b"
-S8 = "Unitree unitree_rl_lab, source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree_actuators.py (the G1's motor curves N7520-14.3, N7520-22.5, N5020-16, W4010-25, from which the H1-2 estimate takes its shape), commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3"

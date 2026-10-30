@@ -5,10 +5,13 @@
 [body]
 name = "unitree_g1"
 title = "legged humanoid (Unitree G1, 29 DOF)"
-revision = "g1-4"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "g1-5"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
                                        # g1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
                                        # g1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
+                                       # g1-5: Unitree's armature per motor ([motors] armature; the body-realism
+                                       # rule, bodies/realism.py; model.xml's uniform 0.01 is overridden at mount)
+                                       # and no walking-command rate limit ([limits.walk]: Unitree's deployment has none)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -41,7 +44,6 @@ action_scale = 0.25
 obs_scales = { ang_vel = 0.25, dof_pos = 1.0, dof_vel = 0.05, cmd = [2.0, 2.0, 0.25] }
 command_max = [1.0, 1.0, 1.0]          # the policy's training range (lin_vel_x, lin_vel_y, ang_vel_yaw); measured in
                                        # MuJoCo: 0.49 m/s for 0.5, 0.91 m/s for 1.0, 0.30 m/s sideways for 0.4
-command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second): our rule, not the policy's
 [walk.planning]                        # a planner's model of walking (the planar copy's base): below the measured
 speed_m_s = 0.6                        # speeds, with the policy's lag of about 0.3 s in the acceleration; the copy's
 accel_m_s2 = 1.5                       # base servo is soft in yaw (base_kp / base_kd: x, y, yaw), like the standing
@@ -91,10 +93,9 @@ command_min_norm = 0.1                 # training: a command (vx, vy, wz) of nor
 
 [limits.walk]                          # the walking command u[0:3] (bodies/servo.py WalkCommand): vx, vy, wz
 command_max = [0.8, 0.5, 1.57]         # what Unitree's own deployment accepts from the joystick (audit G8, approved)
-command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second)
 [limits.walk.source]
 command_max = "S5 (deploy/deploy_real/configs/g1.yaml:42 max_cmd [0.8, 0.5, 1.57]; the policy was trained on +-1, [walk] command_max)"
-command_accel = "ESTIMATE: our rule (the joystick has no published rate limit; 0.4 s from 0 to the forward limit)"
+command_accel = "NOT PUBLISHED: Unitree's deployment has no rate limit: S5 deploy/deploy_real/deploy_real.py L184-186 writes the joystick value into the policy command every control cycle, no ramp (servo.walk_rate: none declared = no limit)"
 
 [limits.arm]                           # joints 0..6 of either arm; Unitree g1_29dof_rev_1_0.urdf <limit> (S2)
 speed_rad_s = [37.0, 37.0, 37.0, 37.0, 37.0, 22.0, 22.0]
@@ -160,11 +161,15 @@ head_pitch_rad = 0.6
 [motors]                               # Unitree actuator torque-speed curves (S6): below X1 rad/s the peak torque is Y1
                                        # (torque along the motion) or Y2 (against it, braking); from X1 it falls
                                        # linearly to 0 at X2. The URDF effort (actuator ctrlrange) caps it as well.
-N7520_14p3 = { X1 = 22.63, X2 = 35.52, Y1 = 71.0, Y2 = 83.3 }
-N7520_22p5 = { X1 = 14.5, X2 = 22.7, Y1 = 111.0, Y2 = 131.0 }
-N5020_16 = { X1 = 30.86, X2 = 40.13, Y1 = 24.8, Y2 = 31.9 }
-N5020_16_x2 = { X1 = 30.86, X2 = 40.13, Y1 = 49.6, Y2 = 63.8 }     # ankles, waist roll / pitch: two N5020-16 in a
-W4010_25 = { X1 = 15.3, X2 = 24.76, Y1 = 4.8, Y2 = 8.6 }          # parallel linkage (S6; URDF effort 50 N m)
+                                       # armature (kg m^2): the motor's rotor inertia x gear ratio^2, Unitree's
+                                       # values (S6 unitree.py ARMATURE_5020 / 7520_14 / 7520_22 / 4010; the
+                                       # parallel ankle / waist roll and pitch: 2 x ARMATURE_5020, as there); mount()
+                                       # writes it on every joint (bodies/realism.py set_armature)
+N7520_14p3 = { X1 = 22.63, X2 = 35.52, Y1 = 71.0, Y2 = 83.3, armature = 0.01017752 }
+N7520_22p5 = { X1 = 14.5, X2 = 22.7, Y1 = 111.0, Y2 = 131.0, armature = 0.025101925 }
+N5020_16 = { X1 = 30.86, X2 = 40.13, Y1 = 24.8, Y2 = 31.9, armature = 0.003609725 }
+N5020_16_x2 = { X1 = 30.86, X2 = 40.13, Y1 = 49.6, Y2 = 63.8, armature = 0.00721945 }     # ankles, waist roll / pitch: two N5020-16 in a
+W4010_25 = { X1 = 15.3, X2 = 24.76, Y1 = 4.8, Y2 = 8.6, armature = 0.00425 }          # parallel linkage (S6; URDF effort 50 N m)
 [motors.assign]                        # per joint (unitree_rl_lab unitree.py UNITREE_G1_29DOF_CFG, S6)
 hip_pitch = "N7520_14p3"
 hip_roll = "N7520_22p5"
@@ -182,6 +187,12 @@ elbow = "N5020_16"
 wrist_roll = "N5020_16"
 wrist_pitch = "W4010_25"
 wrist_yaw = "W4010_25"
+
+[realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
+profile = "A+B"
+armature = "S6 (unitree.py ARMATURE_* constants of the G1 mimic configuration: 7520-14 0.01018, 7520-22 0.02510, 5020 0.00361, 2 x 5020 0.00722, 4010 0.00425 kg m^2; the same constants in BeyondMimic g1.py, S10)"
+motor_curves = "S6 (unitree_actuators.py: Unitree's torque-speed curves, [motors])"
+action_latency_ms = 20.0               # B: the humanoid default, a property of the body (no sport-level D since core 0.5.0)
 
 [lowlevel]                             # the low-level interface (bodies/control/arbiter.py): plan rows, servo gains
 groups = ["legs", "waist", "arms"]     # Unitree SDK joint order: left leg 6, right leg 6, waist yaw / roll / pitch,
@@ -233,7 +244,8 @@ S2 = "Unitree Robotics, g1_description g1_29dof_rev_1_0.urdf joint <limit> (effo
 S3 = "Intel RealSense D435i datasheet (stereo baseline 50 mm, depth field of view 87 x 58 degrees): https://www.intelrealsense.com/depth-camera-d435i/"
 S4 = "MuJoCo Menagerie unitree_g1 (BSD-3-Clause), commit f054586a8e90465d49ee5be15335c4a0c7f57caf: https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1"
 S5 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/pre_train/g1/motion.pt, deploy/deploy_mujoco/configs/g1.yaml, deploy/deploy_real/configs/g1.yaml, legged_gym/envs/g1/g1_config.py, commit 276801e46c5d433564f24658bac64f254b7d2d4b"
-S6 = "Unitree unitree_rl_lab, source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree_actuators.py (UnitreeActuator torque-speed curves) and unitree.py (UNITREE_G1_29DOF_CFG joint-to-motor assignment), commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3"
+S6 = "Unitree unitree_rl_lab, source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree_actuators.py (UnitreeActuator torque-speed curves) and unitree.py (UNITREE_G1_29DOF_CFG joint-to-motor assignment; ARMATURE_5020 / 7520_14 / 7520_22 / 4010, the armature of the G1 mimic configuration), commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3"
 S7 = "Unitree unitree_sdk2 (BSD-3-Clause), commit 63096d0: LowCmd (q, dq, kp, kd, tau per motor) is sent to the motors unchanged: no joint position, velocity or acceleration limiting in the SDK, https://github.com/unitreerobotics/unitree_sdk2"
 S8 = "LeCAR-Lab FALCON (MIT, Copyright (c) 2025 Yuanhang Zhang), commit a967a6d8494f57777cf8d266a644ac8e45833301: sim2real/models/falcon/g1_29dof.onnx (the policy), sim2real/config/g1/g1_29dof_falcon.yaml (gains, default angles, scales, base height), humanoidverse/config/env/decoupled_locomotion_stand_height_waist_wbc_ma_diff_force.yaml and humanoidverse/envs/decoupled_locomotion/decoupled_locomotion_stand_height_waist_wbc_ma.py (command ranges, the 0.2 m/s speed threshold, the heading controller); Y. Zhang et al., FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation, arXiv:2505.06776: https://github.com/LeCAR-Lab/FALCON"
 S9 = "NVIDIA WBC-AGILE (Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES), commit 6830cf995714e81c91ce63247e8e016d36e28f14: agile/data/policy/velocity_height_g1/leapp/Velocity-Height-G1-History-v0/ (Velocity-Height-G1-History-v0.onnx: the policy with its observation, history and gains in the graph; .yaml: joint order, quaternion order, 50 Hz, feedback), agile/rl_env/tasks/locomotion_height/g1/velocity_height_env_cfg.py (observation terms, command ranges, 200 Hz physics, random upper-body motion while standing), agile/rl_env/mdp/actions/random_actions.py (the upper body at its default pose while walking), agile/rl_env/mdp/commands/commands_cfg.py (min_vel_norm 0.1), agile/rl_env/assets/robots/unitree_g1.py (DEFAULT_PELVIS_HEIGHT 0.72); H. Zhao et al., AGILE: A Comprehensive Workflow for Humanoid Loco-Manipulation Learning, arXiv:2603.20147: https://github.com/nvidia-isaac/WBC-AGILE"
+S10 = "HybridRobotics whole_body_tracking (BeyondMimic, MIT), commit 9db915838b17785c6fec90c91fe80b95b147e1bd: source/whole_body_tracking/whole_body_tracking/robots/g1.py (ARMATURE_5020 0.003609725, ARMATURE_7520_14 0.010177520, ARMATURE_7520_22 0.025101925, ARMATURE_4010 0.00425: rotor inertia x gear ratio^2), https://github.com/HybridRobotics/whole_body_tracking"
