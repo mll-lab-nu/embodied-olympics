@@ -163,11 +163,36 @@ def test_partner_acts_only_on_its_trial():
     st = {"round": 1, "step": 0, "trial": {"yours": False}, "body": {"last_release": None}}
     assert p.act({"state": st, "observation": {}}) is None
     first = p.act({"state": {**st, "trial": {"yours": True}}, "observation": {}})
-    assert first["type"] == "stance" and p.log[-1]["pick"] == "far"           # no images: its far technique
-    parts = [p.act({"state": {**st, "step": 5, "trial": {"yours": True}}}) for _ in range(5)]
+    far = json.loads((NPC / "technique.json").read_text())["far"]
+    assert first["type"] == "stance" and (first["x"], first["y"]) == (far["x"], far["y"]) and not p.log
+    early = {**st, "step": partner.LOOK - 1, "trial": {"yours": True}}
+    assert p.act({"state": early, "observation": {}}) is None and not p.log  # its image not there yet: it waits
+    parts = [p.act({"state": {**st, "step": partner.LOOK, "trial": {"yours": True}}}) for _ in range(5)]
     parts = [x for x in parts if x]
-    assert [x["k0"] for x in parts] == [17 + i * partner.PART for i in range(len(parts))]
+    assert p.log[-1]["pick"] == "far"                                        # no images: its far technique
+    assert [x["k0"] for x in parts] == [partner.LOOK + partner.LEAD + i * partner.PART for i in range(len(parts))]
     assert sum(x["release_s"] >= 0 for x in parts) == 1
+
+
+@with_npc
+def test_partner_sees_from_the_head_camera_where_the_world_draws_it():
+    """Its head camera standing ready (TORSO_READY and the /spec mount) is the one the world draws, at any stance."""
+    import mujoco
+    from kit.throwing import world
+    partner = _partner()
+    spec = seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
+    cam = next(c for c in spec["cameras"] if c["name"] == partner.VIEW)
+    w = world.World(SPORT.ev)
+    w.begin(throwing_sport.start(throwing_sport.READY["arc"]), np.zeros(2))
+    for st in ({"x": -12.0, "y": 0.0, "facing": 0.0}, {"x": -6.0, "y": 1.0, "facing": 30.0},
+               {"x": -20.0, "y": -1.2, "facing": -45.0}):
+        w.place(throwing_sport.start(st))
+        mujoco.mj_forward(w.model, w.data)
+        live = throwing_sport.robot_camera(w, SPORT.ev.robot_cameras[0])
+        lens = partner.Lens.head(cam, st["x"], st["y"], st["facing"])
+        f = np.subtract(live["lookat"], live["pos"])
+        assert np.allclose(lens.o, live["pos"], atol=1e-3) and np.allclose(lens.f, f / np.linalg.norm(f), atol=1e-4)
+        assert np.allclose(lens.u, live["up"], atol=1e-3), st
 
 
 @with_npc
