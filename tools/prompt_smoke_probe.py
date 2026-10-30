@@ -127,6 +127,7 @@ while time.monotonic() < t_end:
             w = cl.call("wait", {"dt": 0.02})
             review["first_left_s"] = (w.get("deadlines") or {}).get("review_left_s")
             review["at"] = time.monotonic()
+            t_end = max(t_end, review["at"] + float(EXP.get("review_window_s") or 0) + 30)   # see the window out
         if last_phase == "review" and "at" in review and "duration_s" not in review:
             review["duration_s"] = round(time.monotonic() - review["at"], 1)
         last_phase = ph
