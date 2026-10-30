@@ -1,6 +1,6 @@
 {
  "what": "B9 of billiards_g1 (feasibility A; screen/b9.py): over the turns of real racks, the share of turns in which the robot has at least one playable stroke whose first contact is legal for the player.",
- "definition": "B9 for billiards_g1 (feasibility A: every turn has at least one playable stroke). Over the turns of real racks, the\nshare of turns in which the robot has a stroke whose first contact is legal for the player at the table.\n\nThe racks: both sides the scripted planner (eightball.plan_decision, level LEVEL, the true positions) with\neightball.REACH = skill.reachable and the speed top at the robot's fastest stroke, as plugin.py sets them; each stroke\nby the cue machine (the request at the contact, no robot physics) at the speed skill.max_speed allows for the first\nbridge that reaches it (plugin.execute's order), so a stroke neither bridge reaches is a foul. Fixed seeds, the\nbreaker by the seed's parity.\n\nA turn is feasible when one stroke passes all of:\n  reach     skill.feasible(pos, phi, bridge) for either bridge: some template of the reach model clears the table and\n            every ball (the clearance rule), and skill.max_speed(pos, phi, bridge) >= V_MIN (the cap: the posture's\n            measured V_MAX and the backswing's run_cap); the stroke at V = min(that cap, V_PLAY), no spin, the\n            template's elevation;\n  legal     pooltool (eightball.simulate) from the turn's table: the first ball the cue ball hits is one the player may\n            hit first (Game.targets; above the head string with ball in hand there: a ball on or below the head string,\n            or any after the cue ball crossed it, WPA 3.11), at phi and at phi +- AIM_TOL_DEG (the strict landing's\n            aim band: the robot's stroke lands within it);\n  kinds     a direct hit (the ball's centre and cuts across it) or a one-cushion kick (the mirror image in each\n            cushion, scanned +- 3 deg); then the scripted planner's own stroke of that turn (its search is wider:\n            cut angles, kicks and safeties at its speeds), at its speed within the cap;\n  in hand   with ball in hand, some legal placement (eightball.placement_error) gives such a stroke: the default spot,\n            then spots around each target ball (anywhere) or across the area above the head string (the kitchen);\n  break     the break turn: the hand bridge at (W/2, BREAK_CUE_Y) towards the apex ball, reached at a speed >= V_MIN.\nThe share is over the turns after the break (the play); the break turns are counted apart (an illegal break\nre-racks the same seed: a rack still unbroken after MAX_BREAKS breaks is left, and \"racks\" counts the racks played).\nEach feasible turn's stroke is also planned with skill.plan (the whole-body IK on the real table): the record gives\nthe share the planner confirms.",
+ "definition": "B9 for billiards_g1 (feasibility A: every turn has at least one playable stroke). Over the turns of real racks, the\nshare of turns in which the robot has a stroke whose first contact is legal for the player at the table.\n\nThe racks: both sides the scripted planner (eightball.plan_decision, level LEVEL, the true positions) with\neightball.REACH = skill.reachable and the speed top at the robot's fastest stroke, as plugin.py sets them; each stroke\nby the cue machine (the request at the contact, no robot physics) at the speed skill.max_speed allows for the first\nbridge that reaches it (plugin.execute's order), so a stroke neither bridge reaches is a foul. Fixed seeds, the\nbreaker by the seed's parity.\n\nA turn is feasible when one stroke passes all of:\n  reach     skill.feasible(pos, phi, bridge) for either bridge: some template of the reach model clears the table and\n            every ball (the clearance rule), and skill.max_speed(pos, phi, bridge) >= V_MIN (the cap: the posture's\n            measured V_MAX and the backswing's run_cap); the stroke at V = min(that cap, V_PLAY), no spin, the\n            template's elevation;\n  legal     pooltool (eightball.simulate) from the turn's table: the first ball the cue ball hits is one the player may\n            hit first (Game.targets; above the head string with ball in hand there: a ball on or below the head string,\n            or any after the cue ball crossed it, WPA 3.11), at phi and at phi +- AIM_TOL_DEG (the strict landing's\n            aim band: the robot's stroke lands within it);\n  kinds     a direct hit (the ball's centre and cuts across it) or a one-cushion kick (the mirror image in each\n            cushion, scanned +- 3 deg); then the scripted planner's own stroke of that turn (its search is wider:\n            cut angles, kicks and safeties at its speeds), at its speed within the cap;\n  in hand   with ball in hand, some legal placement (eightball.placement_error) gives such a stroke: the default spot,\n            then spots around each target ball (anywhere) or across the area above the head string (the kitchen);\n  break     the break turn: the cloth bridge at (W/2, BREAK_CUE_Y) towards the apex ball, reached at a speed >= V_MIN.\nThe share is over the turns after the break (the play); the break turns are counted apart (an illegal break\nre-racks the same seed: a rack still unbroken after MAX_BREAKS breaks is left, and \"racks\" counts the racks played).\nEach feasible turn's stroke is also planned with skill.plan (the whole-body IK on the real table): the record gives\nthe share the planner confirms.",
  "level": 2,
  "racks": 200,
  "racks_never_broken": 0,
@@ -8,145 +8,273 @@
   0,
   199
  ],
- "turns": 7135,
- "feasible": 6792,
- "share": 0.9519,
+ "turns": 8267,
+ "feasible": 7826,
+ "share": 0.9467,
  "ci95": [
-  0.9467,
-  0.9567
+  0.9416,
+  0.9513
  ],
  "by_situation": {
   "at the table": {
-   "turns": 6277,
-   "feasible": 5934
+   "turns": 7352,
+   "feasible": 6911
   },
   "in hand (anywhere)": {
-   "turns": 853,
-   "feasible": 853
+   "turns": 907,
+   "feasible": 907
   },
   "in hand (kitchen)": {
-   "turns": 5,
-   "feasible": 5
+   "turns": 8,
+   "feasible": 8
   }
  },
  "feasible_by_kind": {
-  "direct": 5954,
-  "kick": 838
+  "direct": 6764,
+  "kick": 1062
  },
  "breaks": {
   "turns": 200,
   "feasible": 200
  },
- "clean_share": 0.8786,
+ "clean_share": 0.8579,
  "planned": {
-  "turns": 6792,
-  "ok": 6685
+  "turns": 7826,
+  "ok": 6062
  },
  "infeasible": [
   {
    "seed": 0,
-   "k": 14,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "10",
-    "11",
-    "12",
-    "14",
-    "15"
-   ],
-   "why": {
-    "candidates": 51,
-    "robot_reaches": 9,
-    "legal_of_first_40": 32,
-    "cushion_m": 0.331
-   },
-   "cue": [
-    0.3594892834861596,
-    1.601693319972903
-   ]
-  },
-  {
-   "seed": 0,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "11"
-   ],
-   "why": {
-    "candidates": 11,
-    "robot_reaches": 0,
-    "legal_of_first_40": 4,
-    "cushion_m": 0.079
-   },
-   "cue": [
-    0.10714415320905973,
-    1.5862314960414254
-   ]
-  },
-  {
-   "seed": 0,
-   "k": 33,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "5"
-   ],
-   "why": {
-    "candidates": 29,
-    "robot_reaches": 0,
-    "legal_of_first_40": 8,
-    "cushion_m": 0.021
-   },
-   "cue": [
-    0.6365542850839617,
-    0.04975699081436074
-   ]
-  },
-  {
-   "seed": 0,
-   "k": 36,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "11"
-   ],
-   "why": {
-    "candidates": 11,
-    "robot_reaches": 5,
-    "legal_of_first_40": 2,
-    "cushion_m": 0.37
-   },
-   "cue": [
-    0.5923356822899748,
-    1.5433340652373992
-   ]
-  },
-  {
-   "seed": 2,
-   "k": 20,
+   "k": 6,
    "how": "at the table",
    "in_hand": null,
    "targets": [
     "1",
     "3",
-    "5"
+    "4",
+    "5",
+    "6",
+    "7"
    ],
    "why": {
-    "candidates": 54,
-    "robot_reaches": 12,
-    "legal_of_first_40": 20,
-    "cushion_m": 0.047
+    "candidates": 45,
+    "robot_reaches": 0,
+    "legal_of_first_40": 36,
+    "cushion_m": 0.266
    },
    "cue": [
-    0.1928562351331475,
-    0.07511583283476822
+    0.46548163499505063,
+    1.6866079099620388
    ]
   },
   {
-   "seed": 36,
+   "seed": 0,
    "k": 35,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "4"
+   ],
+   "why": {
+    "candidates": 11,
+    "robot_reaches": 0,
+    "legal_of_first_40": 6,
+    "cushion_m": 0.017
+   },
+   "cue": [
+    0.04516130721830304,
+    1.6482050807602648
+   ]
+  },
+  {
+   "seed": 1,
+   "k": 22,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "11",
+    "13"
+   ],
+   "why": {
+    "candidates": 24,
+    "robot_reaches": 1,
+    "legal_of_first_40": 4,
+    "cushion_m": 0.029
+   },
+   "cue": [
+    0.3392381458937379,
+    1.9234338240110689
+   ]
+  },
+  {
+   "seed": 1,
+   "k": 34,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "11",
+    "13"
+   ],
+   "why": {
+    "candidates": 67,
+    "robot_reaches": 0,
+    "legal_of_first_40": 14,
+    "cushion_m": -0.016
+   },
+   "cue": [
+    0.9780377913986305,
+    0.05110044800081045
+   ]
+  },
+  {
+   "seed": 2,
+   "k": 18,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "12"
+   ],
+   "why": {
+    "candidates": 14,
+    "robot_reaches": 0,
+    "legal_of_first_40": 6,
+    "cushion_m": 0.086
+   },
+   "cue": [
+    0.8764124423690334,
+    0.1390229878310445
+   ]
+  },
+  {
+   "seed": 3,
+   "k": 5,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "4",
+    "5",
+    "6",
+    "7"
+   ],
+   "why": {
+    "candidates": 68,
+    "robot_reaches": 0,
+    "legal_of_first_40": 25,
+    "cushion_m": -0.012
+   },
+   "cue": [
+    0.01698404592963071,
+    0.03515947815822931
+   ]
+  },
+  {
+   "seed": 3,
+   "k": 36,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "11"
+   ],
+   "why": {
+    "candidates": 62,
+    "robot_reaches": 0,
+    "legal_of_first_40": 16,
+    "cushion_m": 0.008
+   },
+   "cue": [
+    0.4664889253292957,
+    1.9449158780729605
+   ]
+  },
+  {
+   "seed": 4,
+   "k": 23,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "11",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 79,
+    "robot_reaches": 0,
+    "legal_of_first_40": 36,
+    "cushion_m": -0.009
+   },
+   "cue": [
+    0.9307340148810186,
+    1.9614049430391476
+   ]
+  },
+  {
+   "seed": 4,
+   "k": 28,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 0,
+    "legal_of_first_40": 30,
+    "cushion_m": 0.018
+   },
+   "cue": [
+    0.5351775588479901,
+    1.9346489137796035
+   ]
+  },
+  {
+   "seed": 4,
+   "k": 47,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 38,
+    "robot_reaches": 2,
+    "legal_of_first_40": 17,
+    "cushion_m": 0.005
+   },
+   "cue": [
+    0.08998873321656181,
+    0.03384111644339079
+   ]
+  },
+  {
+   "seed": 45,
+   "k": 20,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "11",
+    "13"
+   ],
+   "why": {
+    "candidates": 3,
+    "robot_reaches": 0,
+    "legal_of_first_40": 3,
+    "cushion_m": 0.014
+   },
+   "cue": [
+    0.04208438674400306,
+    1.6216026281339917
+   ]
+  },
+  {
+   "seed": 45,
+   "k": 29,
    "how": "at the table",
    "in_hand": null,
    "targets": [
@@ -155,586 +283,114 @@
     "6"
    ],
    "why": {
-    "candidates": 58,
-    "robot_reaches": 8,
-    "legal_of_first_40": 23,
-    "cushion_m": 0.008
-   },
-   "cue": [
-    0.9538084056151136,
-    1.9330135268155175
-   ]
-  },
-  {
-   "seed": 36,
-   "k": 42,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "14"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 7,
-    "cushion_m": -0.02
-   },
-   "cue": [
-    0.03441302944000435,
-    0.00866242339256909
-   ]
-  },
-  {
-   "seed": 37,
-   "k": 24,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "10",
-    "11"
-   ],
-   "why": {
-    "candidates": 24,
-    "robot_reaches": 1,
-    "legal_of_first_40": 23,
-    "cushion_m": 0.049
-   },
-   "cue": [
-    0.9134453319629755,
-    1.7309210739613972
-   ]
-  },
-  {
-   "seed": 37,
-   "k": 37,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "5"
-   ],
-   "why": {
-    "candidates": 11,
-    "robot_reaches": 11,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.067
-   },
-   "cue": [
-    0.8406323647453627,
-    1.885522358001904
-   ]
-  },
-  {
-   "seed": 38,
-   "k": 28,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "8"
-   ],
-   "why": {
-    "candidates": 29,
-    "robot_reaches": 0,
-    "legal_of_first_40": 20,
-    "cushion_m": 0.034
-   },
-   "cue": [
-    0.27964634493216034,
-    1.9186026285559492
-   ]
-  },
-  {
-   "seed": 40,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2",
-    "3"
-   ],
-   "why": {
-    "candidates": 66,
-    "robot_reaches": 0,
-    "legal_of_first_40": 25,
-    "cushion_m": 0.026
-   },
-   "cue": [
-    0.5776367363651261,
-    1.9267785548669358
-   ]
-  },
-  {
-   "seed": 40,
-   "k": 30,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "8"
-   ],
-   "why": {
-    "candidates": 12,
+    "candidates": 14,
     "robot_reaches": 0,
     "legal_of_first_40": 2,
-    "cushion_m": 0.009
-   },
-   "cue": [
-    0.18843712974883509,
-    1.9440051586128133
-   ]
-  },
-  {
-   "seed": 40,
-   "k": 34,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 18,
-    "cushion_m": -0.016
-   },
-   "cue": [
-    0.9365401392919025,
-    1.9681272954953992
-   ]
-  },
-  {
-   "seed": 41,
-   "k": 16,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "4",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 51,
-    "robot_reaches": 0,
-    "legal_of_first_40": 19,
-    "cushion_m": 0.022
-   },
-   "cue": [
-    0.18814856523071707,
-    1.9302348878049331
-   ]
-  },
-  {
-   "seed": 41,
-   "k": 24,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "10",
-    "11",
-    "12",
-    "13"
-   ],
-   "why": {
-    "candidates": 62,
-    "robot_reaches": 0,
-    "legal_of_first_40": 21,
-    "cushion_m": 0.061
-   },
-   "cue": [
-    0.8577838454207384,
-    1.8917961650416615
-   ]
-  },
-  {
-   "seed": 42,
-   "k": 12,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "1",
-    "2",
-    "3",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 33,
-    "robot_reaches": 0,
-    "legal_of_first_40": 21,
-    "cushion_m": 0.05
-   },
-   "cue": [
-    0.7064683967793702,
-    1.9027048066142946
-   ]
-  },
-  {
-   "seed": 43,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "4",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 97,
-    "robot_reaches": 2,
-    "legal_of_first_40": 32,
-    "cushion_m": 0.038
-   },
-   "cue": [
-    0.6202371780250154,
-    1.9147509956028916
-   ]
-  },
-  {
-   "seed": 43,
-   "k": 27,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "4",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 54,
-    "robot_reaches": 0,
-    "legal_of_first_40": 17,
-    "cushion_m": 0.005
-   },
-   "cue": [
-    0.03332845087634217,
-    1.9257877053068846
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 21,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "1",
-    "2"
-   ],
-   "why": {
-    "candidates": 54,
-    "robot_reaches": 0,
-    "legal_of_first_40": 27,
-    "cushion_m": 0.081
-   },
-   "cue": [
-    0.4164247267444665,
-    0.10925087549742456
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "10",
-    "11"
-   ],
-   "why": {
-    "candidates": 11,
-    "robot_reaches": 4,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.121
-   },
-   "cue": [
-    0.14937933321983562,
-    1.6217342353744002
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 29,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2"
-   ],
-   "why": {
-    "candidates": 40,
-    "robot_reaches": 0,
-    "legal_of_first_40": 13,
-    "cushion_m": 0.023
-   },
-   "cue": [
-    0.16059369252634945,
-    0.05120633244730298
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 33,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2"
-   ],
-   "why": {
-    "candidates": 33,
-    "robot_reaches": 9,
-    "legal_of_first_40": 10,
-    "cushion_m": 0.045
-   },
-   "cue": [
-    0.40587997630013267,
-    0.07399856619103967
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 36,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2"
-   ],
-   "why": {
-    "candidates": 35,
-    "robot_reaches": 0,
-    "legal_of_first_40": 14,
-    "cushion_m": 0.036
-   },
-   "cue": [
-    0.3063007051184317,
-    0.06482510869243564
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 42,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "8"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 12,
-    "cushion_m": -0.0
-   },
-   "cue": [
-    0.9245459487845741,
-    0.028362707290105447
-   ]
-  },
-  {
-   "seed": 44,
-   "k": 44,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "8"
-   ],
-   "why": {
-    "candidates": 29,
-    "robot_reaches": 0,
-    "legal_of_first_40": 9,
     "cushion_m": 0.039
    },
    "cue": [
-    0.31225686973721306,
-    0.06794119016507084
+    0.9231436970605081,
+    1.8718299552187112
    ]
   },
   {
    "seed": 45,
-   "k": 26,
+   "k": 34,
    "how": "at the table",
    "in_hand": null,
    "targets": [
-    "15"
+    "13"
    ],
    "why": {
-    "candidates": 11,
+    "candidates": 13,
     "robot_reaches": 0,
     "legal_of_first_40": 6,
+    "cushion_m": 0.011
+   },
+   "cue": [
+    0.7848814885846703,
+    1.9412385531786238
+   ]
+  },
+  {
+   "seed": 45,
+   "k": 37,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "13"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 5,
+    "legal_of_first_40": 9,
+    "cushion_m": 0.041
+   },
+   "cue": [
+    0.4720835754446123,
+    1.9114579591887546
+   ]
+  },
+  {
+   "seed": 45,
+   "k": 42,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "4"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 5,
+    "legal_of_first_40": 20,
     "cushion_m": 0.03
    },
    "cue": [
-    0.8287588452399675,
-    0.058229825811169096
+    0.05807548172839288,
+    0.7363007645732864
    ]
   },
   {
-   "seed": 46,
-   "k": 17,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "11",
-    "12",
-    "13",
-    "14",
-    "15"
-   ],
-   "why": {
-    "candidates": 98,
-    "robot_reaches": 2,
-    "legal_of_first_40": 28,
-    "cushion_m": 0.028
-   },
-   "cue": [
-    0.9343797159378253,
-    1.9240538109515013
-   ]
-  },
-  {
-   "seed": 46,
-   "k": 22,
+   "seed": 47,
+   "k": 29,
    "how": "at the table",
    "in_hand": null,
    "targets": [
     "8"
    ],
    "why": {
-    "candidates": 11,
-    "robot_reaches": 0,
-    "legal_of_first_40": 10,
-    "cushion_m": 0.057
+    "candidates": 29,
+    "robot_reaches": 10,
+    "legal_of_first_40": 15,
+    "cushion_m": 0.046
    },
    "cue": [
-    0.9052727500362057,
-    1.8487001115972583
-   ]
-  },
-  {
-   "seed": 46,
-   "k": 32,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "12",
-    "13"
-   ],
-   "why": {
-    "candidates": 65,
-    "robot_reaches": 0,
-    "legal_of_first_40": 34,
-    "cushion_m": 0.043
-   },
-   "cue": [
-    0.07133185136742065,
-    0.25378526552130065
+    0.9160173556697742,
+    0.9980737995065316
    ]
   },
   {
    "seed": 47,
-   "k": 14,
+   "k": 45,
    "how": "at the table",
    "in_hand": null,
    "targets": [
-    "2",
-    "3",
-    "4",
-    "7"
+    "8"
    ],
    "why": {
-    "candidates": 124,
+    "candidates": 40,
     "robot_reaches": 0,
-    "legal_of_first_40": 33,
-    "cushion_m": 0.001
+    "legal_of_first_40": 27,
+    "cushion_m": 0.025
    },
    "cue": [
-    0.7590521683070376,
-    1.9513168985945588
-   ]
-  },
-  {
-   "seed": 47,
-   "k": 16,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "15"
-   ],
-   "why": {
-    "candidates": 51,
-    "robot_reaches": 0,
-    "legal_of_first_40": 26,
-    "cushion_m": 0.028
-   },
-   "cue": [
-    0.913904721045129,
-    1.924864236344094
-   ]
-  },
-  {
-   "seed": 47,
-   "k": 21,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "3",
-    "7"
-   ],
-   "why": {
-    "candidates": 0,
-    "robot_reaches": 0,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.024
-   },
-   "cue": [
-    0.9375340119157145,
-    1.7389101228120611
+    0.7503148977488983,
+    1.9275683614383639
    ]
   },
   {
    "seed": 48,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "3"
-   ],
-   "why": {
-    "candidates": 7,
-    "robot_reaches": 0,
-    "legal_of_first_40": 7,
-    "cushion_m": 0.138
-   },
-   "cue": [
-    0.5631158608864101,
-    0.16645428687442387
-   ]
-  },
-  {
-   "seed": 49,
-   "k": 3,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "11",
-    "13",
-    "14",
-    "15"
-   ],
-   "why": {
-    "candidates": 48,
-    "robot_reaches": 0,
-    "legal_of_first_40": 30,
-    "cushion_m": 0.106
-   },
-   "cue": [
-    0.27231273841344894,
-    1.8464940112342774
-   ]
-  },
-  {
-   "seed": 50,
-   "k": 1,
+   "k": 2,
    "how": "at the table",
    "in_hand": null,
    "targets": [
@@ -754,18 +410,821 @@
     "15"
    ],
    "why": {
-    "candidates": 70,
+    "candidates": 71,
     "robot_reaches": 0,
-    "legal_of_first_40": 39,
-    "cushion_m": -0.014
+    "legal_of_first_40": 29,
+    "cushion_m": 0.324
    },
    "cue": [
-    0.01643882561678211,
-    1.9668344302115488
+    0.5238831423836142,
+    1.6290694896541205
    ]
   },
   {
-   "seed": 50,
+   "seed": 48,
+   "k": 10,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "2",
+    "3",
+    "5",
+    "7"
+   ],
+   "why": {
+    "candidates": 22,
+    "robot_reaches": 11,
+    "legal_of_first_40": 4,
+    "cushion_m": 0.339
+   },
+   "cue": [
+    0.3675942061320277,
+    1.5164619594280808
+   ]
+  },
+  {
+   "seed": 48,
+   "k": 50,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 0,
+    "legal_of_first_40": 17,
+    "cushion_m": 0.007
+   },
+   "cue": [
+    0.03574486309562791,
+    1.91469766220039
+   ]
+  },
+  {
+   "seed": 48,
+   "k": 53,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 0,
+    "legal_of_first_40": 22,
+    "cushion_m": 0.004
+   },
+   "cue": [
+    0.9579013797674458,
+    0.0351039984412005
+   ]
+  },
+  {
+   "seed": 49,
+   "k": 10,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "11",
+    "12",
+    "13",
+    "14"
+   ],
+   "why": {
+    "candidates": 51,
+    "robot_reaches": 1,
+    "legal_of_first_40": 25,
+    "cushion_m": 0.055
+   },
+   "cue": [
+    0.9068574684759882,
+    0.8848529429757679
+   ]
+  },
+  {
+   "seed": 49,
+   "k": 32,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "3"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 4,
+    "legal_of_first_40": 32,
+    "cushion_m": 0.024
+   },
+   "cue": [
+    0.05275046697410397,
+    0.6956011425029456
+   ]
+  },
+  {
+   "seed": 51,
+   "k": 4,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "2",
+    "3",
+    "5",
+    "6",
+    "7"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 0,
+    "legal_of_first_40": 22,
+    "cushion_m": 0.017
+   },
+   "cue": [
+    0.0458617234859357,
+    1.8967067665217698
+   ]
+  },
+  {
+   "seed": 51,
+   "k": 25,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "2",
+    "6"
+   ],
+   "why": {
+    "candidates": 39,
+    "robot_reaches": 0,
+    "legal_of_first_40": 21,
+    "cushion_m": 0.022
+   },
+   "cue": [
+    0.07791326466486424,
+    1.9306098323719678
+   ]
+  },
+  {
+   "seed": 52,
+   "k": 15,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 40,
+    "robot_reaches": 0,
+    "legal_of_first_40": 22,
+    "cushion_m": 0.031
+   },
+   "cue": [
+    0.05908330921767588,
+    0.6434506235617198
+   ]
+  },
+  {
+   "seed": 52,
+   "k": 34,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "11",
+    "15"
+   ],
+   "why": {
+    "candidates": 41,
+    "robot_reaches": 0,
+    "legal_of_first_40": 27,
+    "cushion_m": 0.007
+   },
+   "cue": [
+    0.10514525882843408,
+    0.03568588496564892
+   ]
+  },
+  {
+   "seed": 52,
+   "k": 37,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "7"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 11,
+    "legal_of_first_40": 19,
+    "cushion_m": 0.055
+   },
+   "cue": [
+    0.08352042223171738,
+    1.2655128892411092
+   ]
+  },
+  {
+   "seed": 52,
+   "k": 45,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "7"
+   ],
+   "why": {
+    "candidates": 11,
+    "robot_reaches": 11,
+    "legal_of_first_40": 0,
+    "cushion_m": 0.169
+   },
+   "cue": [
+    0.19785336343396526,
+    0.7177774654842525
+   ]
+  },
+  {
+   "seed": 53,
+   "k": 6,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "6",
+    "7",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 162,
+    "robot_reaches": 0,
+    "legal_of_first_40": 39,
+    "cushion_m": -0.004
+   },
+   "cue": [
+    0.024612769165792997,
+    1.9288164144534916
+   ]
+  },
+  {
+   "seed": 53,
+   "k": 40,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 26,
+    "robot_reaches": 0,
+    "legal_of_first_40": 5,
+    "cushion_m": 0.021
+   },
+   "cue": [
+    0.12714708928498272,
+    0.04984697355781282
+   ]
+  },
+  {
+   "seed": 53,
+   "k": 42,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 15,
+    "robot_reaches": 11,
+    "legal_of_first_40": 2,
+    "cushion_m": 0.15
+   },
+   "cue": [
+    0.8119805747929264,
+    1.0694519209544615
+   ]
+  },
+  {
+   "seed": 53,
+   "k": 44,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 0,
+    "legal_of_first_40": 15,
+    "cushion_m": 0.027
+   },
+   "cue": [
+    0.8522663544098572,
+    0.056071652055156504
+   ]
+  },
+  {
+   "seed": 54,
+   "k": 5,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14"
+   ],
+   "why": {
+    "candidates": 15,
+    "robot_reaches": 0,
+    "legal_of_first_40": 14,
+    "cushion_m": 0.007
+   },
+   "cue": [
+    0.21420272553296368,
+    1.9459722510982616
+   ]
+  },
+  {
+   "seed": 54,
+   "k": 14,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "3",
+    "6"
+   ],
+   "why": {
+    "candidates": 38,
+    "robot_reaches": 0,
+    "legal_of_first_40": 25,
+    "cushion_m": 0.009
+   },
+   "cue": [
+    0.09919878121268895,
+    0.03717122617691633
+   ]
+  },
+  {
+   "seed": 55,
+   "k": 15,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "why": {
+    "candidates": 15,
+    "robot_reaches": 0,
+    "legal_of_first_40": 8,
+    "cushion_m": -0.009
+   },
+   "cue": [
+    0.019378887361371836,
+    0.055244420457552214
+   ]
+  },
+  {
+   "seed": 55,
+   "k": 24,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "12",
+    "14"
+   ],
+   "why": {
+    "candidates": 80,
+    "robot_reaches": 0,
+    "legal_of_first_40": 27,
+    "cushion_m": 0.022
+   },
+   "cue": [
+    0.05099464025884103,
+    1.929349416006386
+   ]
+  },
+  {
+   "seed": 55,
+   "k": 29,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "14"
+   ],
+   "why": {
+    "candidates": 54,
+    "robot_reaches": 0,
+    "legal_of_first_40": 15,
+    "cushion_m": -0.022
+   },
+   "cue": [
+    0.006157948193259928,
+    1.9518434217397882
+   ]
+  },
+  {
+   "seed": 56,
+   "k": 18,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 52,
+    "robot_reaches": 0,
+    "legal_of_first_40": 19,
+    "cushion_m": -0.001
+   },
+   "cue": [
+    0.962911661557678,
+    1.9219627165134783
+   ]
+  },
+  {
+   "seed": 56,
+   "k": 25,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 96,
+    "robot_reaches": 0,
+    "legal_of_first_40": 20,
+    "cushion_m": 0.017
+   },
+   "cue": [
+    0.945284380591565,
+    1.9142342410879485
+   ]
+  },
+  {
+   "seed": 57,
+   "k": 46,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "5"
+   ],
+   "why": {
+    "candidates": 32,
+    "robot_reaches": 7,
+    "legal_of_first_40": 23,
+    "cushion_m": 0.051
+   },
+   "cue": [
+    0.9110298496694785,
+    1.412684622954213
+   ]
+  },
+  {
+   "seed": 57,
+   "k": 51,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "5"
+   ],
+   "why": {
+    "candidates": 77,
+    "robot_reaches": 12,
+    "legal_of_first_40": 25,
+    "cushion_m": 0.061
+   },
+   "cue": [
+    0.44199223703856805,
+    0.08985519896887925
+   ]
+  },
+  {
+   "seed": 57,
+   "k": 57,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "10",
+    "14"
+   ],
+   "why": {
+    "candidates": 25,
+    "robot_reaches": 0,
+    "legal_of_first_40": 13,
+    "cushion_m": 0.008
+   },
+   "cue": [
+    0.9054051220542075,
+    1.9443014263520189
+   ]
+  },
+  {
+   "seed": 59,
+   "k": 47,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "8"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 0,
+    "legal_of_first_40": 13,
+    "cushion_m": 0.014
+   },
+   "cue": [
+    0.9117042960611036,
+    1.9389836361312793
+   ]
+  },
+  {
+   "seed": 60,
+   "k": 25,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "2",
+    "5"
+   ],
+   "why": {
+    "candidates": 11,
+    "robot_reaches": 0,
+    "legal_of_first_40": 5,
+    "cushion_m": 0.041
+   },
+   "cue": [
+    0.06927020140336268,
+    1.8888028543832789
+   ]
+  },
+  {
+   "seed": 60,
+   "k": 56,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "5"
+   ],
+   "why": {
+    "candidates": 11,
+    "robot_reaches": 0,
+    "legal_of_first_40": 9,
+    "cushion_m": 0.035
+   },
+   "cue": [
+    0.9270015863688792,
+    0.6208482520831593
+   ]
+  },
+  {
+   "seed": 61,
+   "k": 20,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "3",
+    "5",
+    "6",
+    "7"
+   ],
+   "why": {
+    "candidates": 86,
+    "robot_reaches": 0,
+    "legal_of_first_40": 31,
+    "cushion_m": 0.018
+   },
+   "cue": [
+    0.04673771926839257,
+    1.6702630351260503
+   ]
+  },
+  {
+   "seed": 61,
+   "k": 32,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "3",
+    "7"
+   ],
+   "why": {
+    "candidates": 102,
+    "robot_reaches": 0,
+    "legal_of_first_40": 18,
+    "cushion_m": 0.003
+   },
+   "cue": [
+    0.055215652810762544,
+    1.9495364882605097
+   ]
+  },
+  {
+   "seed": 62,
+   "k": 22,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "2"
+   ],
+   "why": {
+    "candidates": 27,
+    "robot_reaches": 0,
+    "legal_of_first_40": 15,
+    "cushion_m": 0.031
+   },
+   "cue": [
+    0.770115165177918,
+    1.9217607183259693
+   ]
+  },
+  {
+   "seed": 63,
+   "k": 10,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15"
+   ],
+   "why": {
+    "candidates": 41,
+    "robot_reaches": 1,
+    "legal_of_first_40": 28,
+    "cushion_m": 0.258
+   },
+   "cue": [
+    0.2866116586732387,
+    1.409079072656319
+   ]
+  },
+  {
+   "seed": 64,
+   "k": 8,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "11",
+    "12",
+    "13"
+   ],
+   "why": {
+    "candidates": 64,
+    "robot_reaches": 0,
+    "legal_of_first_40": 36,
+    "cushion_m": 0.013
+   },
+   "cue": [
+    0.041628332149268754,
+    1.557266386743774
+   ]
+  },
+  {
+   "seed": 64,
+   "k": 14,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "1",
+    "2",
+    "6"
+   ],
+   "why": {
+    "candidates": 29,
+    "robot_reaches": 11,
+    "legal_of_first_40": 15,
+    "cushion_m": 0.032
+   },
+   "cue": [
+    0.9295818201283255,
+    1.0030388786987938
+   ]
+  },
+  {
+   "seed": 65,
+   "k": 22,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "10",
+    "12",
+    "13"
+   ],
+   "why": {
+    "candidates": 59,
+    "robot_reaches": 0,
+    "legal_of_first_40": 24,
+    "cushion_m": 0.002
+   },
+   "cue": [
+    0.030567434368910237,
+    1.9251019619131475
+   ]
+  },
+  {
+   "seed": 67,
+   "k": 15,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "10",
+    "11",
+    "13",
+    "15"
+   ],
+   "why": {
+    "candidates": 25,
+    "robot_reaches": 0,
+    "legal_of_first_40": 17,
+    "cushion_m": -0.01
+   },
+   "cue": [
+    0.0361704749246835,
+    1.9629667047134178
+   ]
+  },
+  {
+   "seed": 67,
+   "k": 19,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "10",
+    "11",
+    "13",
+    "15"
+   ],
+   "why": {
+    "candidates": 120,
+    "robot_reaches": 0,
+    "legal_of_first_40": 29,
+    "cushion_m": 0.01
+   },
+   "cue": [
+    0.9487827325191863,
+    0.03866605359315494
+   ]
+  },
+  {
+   "seed": 67,
+   "k": 27,
+   "how": "at the table",
+   "in_hand": null,
+   "targets": [
+    "9",
+    "10",
+    "11",
+    "13",
+    "15"
+   ],
+   "why": {
+    "candidates": 100,
+    "robot_reaches": 0,
+    "legal_of_first_40": 37,
+    "cushion_m": 0.019
+   },
+   "cue": [
+    0.04751305689228966,
+    1.9341234454647058
+   ]
+  },
+  {
+   "seed": 68,
    "k": 4,
    "how": "at the table",
    "in_hand": null,
@@ -779,49 +1238,22 @@
     "7"
    ],
    "why": {
-    "candidates": 44,
-    "robot_reaches": 4,
-    "legal_of_first_40": 16,
-    "cushion_m": 0.317
+    "candidates": 105,
+    "robot_reaches": 1,
+    "legal_of_first_40": 28,
+    "cushion_m": 0.018
    },
    "cue": [
-    0.38871685121403476,
-    1.635473025175316
+    0.04691438259643495,
+    1.2824605553171382
    ]
   },
   {
-   "seed": 50,
-   "k": 18,
+   "seed": 69,
+   "k": 4,
    "how": "at the table",
    "in_hand": null,
    "targets": [
-    "9",
-    "10"
-   ],
-   "why": {
-    "candidates": 40,
-    "robot_reaches": 0,
-    "legal_of_first_40": 23,
-    "cushion_m": 0.025
-   },
-   "cue": [
-    0.4300966616912198,
-    1.9271442059922153
-   ]
-  },
-  {
-   "seed": 51,
-   "k": 1,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "1",
-    "2",
-    "3",
-    "4",
-    "5",
-    "6",
-    "7",
     "9",
     "10",
     "11",
@@ -831,461 +1263,54 @@
     "15"
    ],
    "why": {
-    "candidates": 61,
+    "candidates": 22,
     "robot_reaches": 0,
-    "legal_of_first_40": 23,
-    "cushion_m": -0.028
+    "legal_of_first_40": 12,
+    "cushion_m": 0.04
    },
    "cue": [
-    0.038579723226907794,
-    1.9804727778198872
+    0.9148911001182536,
+    1.9126672402041562
    ]
   },
   {
-   "seed": 51,
+   "seed": 69,
    "k": 22,
    "how": "at the table",
    "in_hand": null,
    "targets": [
-    "9"
-   ],
-   "why": {
-    "candidates": 0,
-    "robot_reaches": 0,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.057
-   },
-   "cue": [
-    0.0856081699869548,
-    1.1695452936474187
-   ]
-  },
-  {
-   "seed": 51,
-   "k": 29,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 15,
-    "cushion_m": 0.0
-   },
-   "cue": [
-    0.18011075020598505,
-    0.029037275514522252
-   ]
-  },
-  {
-   "seed": 52,
-   "k": 23,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "4",
-    "7"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 15,
-    "cushion_m": 0.044
-   },
-   "cue": [
-    0.9181027523701153,
-    1.9078142488124692
-   ]
-  },
-  {
-   "seed": 52,
-   "k": 33,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "4"
-   ],
-   "why": {
-    "candidates": 40,
-    "robot_reaches": 0,
-    "legal_of_first_40": 13,
-    "cushion_m": -0.027
-   },
-   "cue": [
-    0.0011667010962540386,
-    0.9902086435378806
-   ]
-  },
-  {
-   "seed": 53,
-   "k": 25,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "13",
-    "15"
-   ],
-   "why": {
-    "candidates": 11,
-    "robot_reaches": 0,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.038
-   },
-   "cue": [
-    0.06652160087051814,
-    0.19537715693973623
-   ]
-  },
-  {
-   "seed": 53,
-   "k": 33,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "13"
-   ],
-   "why": {
-    "candidates": 0,
-    "robot_reaches": 0,
-    "legal_of_first_40": 0,
-    "cushion_m": 0.02
-   },
-   "cue": [
-    0.04844902826258703,
-    1.3344614563796278
-   ]
-  },
-  {
-   "seed": 54,
-   "k": 19,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "11",
-    "12"
-   ],
-   "why": {
-    "candidates": 18,
-    "robot_reaches": 0,
-    "legal_of_first_40": 7,
-    "cushion_m": 0.089
-   },
-   "cue": [
-    0.48650798160898207,
-    1.8638073714136436
-   ]
-  },
-  {
-   "seed": 54,
-   "k": 28,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "11"
-   ],
-   "why": {
-    "candidates": 51,
-    "robot_reaches": 0,
-    "legal_of_first_40": 35,
-    "cushion_m": 0.015
-   },
-   "cue": [
-    0.9469237109946885,
-    0.5681638990698107
-   ]
-  },
-  {
-   "seed": 55,
-   "k": 15,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "11",
-    "12",
-    "13",
-    "15"
-   ],
-   "why": {
-    "candidates": 117,
-    "robot_reaches": 0,
-    "legal_of_first_40": 23,
-    "cushion_m": 0.016
-   },
-   "cue": [
-    0.9443827610106585,
-    1.9368837554552152
-   ]
-  },
-  {
-   "seed": 55,
-   "k": 19,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "8"
+    "5"
    ],
    "why": {
     "candidates": 29,
     "robot_reaches": 0,
-    "legal_of_first_40": 16,
-    "cushion_m": 0.023
-   },
-   "cue": [
-    0.5677211491900603,
-    0.051089185777789536
-   ]
-  },
-  {
-   "seed": 56,
-   "k": 13,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2",
-    "4",
-    "5",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 29,
-    "robot_reaches": 0,
-    "legal_of_first_40": 18,
-    "cushion_m": 0.004
-   },
-   "cue": [
-    0.05352519006546619,
-    1.9486943952995508
-   ]
-  },
-  {
-   "seed": 56,
-   "k": 19,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "2",
-    "4",
-    "5",
-    "6",
-    "7"
-   ],
-   "why": {
-    "candidates": 65,
-    "robot_reaches": 0,
-    "legal_of_first_40": 34,
-    "cushion_m": 0.027
-   },
-   "cue": [
-    0.3651993876038948,
-    1.925372473523355
-   ]
-  },
-  {
-   "seed": 56,
-   "k": 29,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9"
-   ],
-   "why": {
-    "candidates": 6,
-    "robot_reaches": 0,
-    "legal_of_first_40": 6,
-    "cushion_m": 0.235
-   },
-   "cue": [
-    0.2630772692549112,
-    1.4556224577882806
-   ]
-  },
-  {
-   "seed": 57,
-   "k": 10,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "10",
-    "11",
-    "13",
-    "14"
-   ],
-   "why": {
-    "candidates": 96,
-    "robot_reaches": 0,
-    "legal_of_first_40": 40,
+    "legal_of_first_40": 19,
     "cushion_m": 0.015
    },
    "cue": [
-    0.043190169865127886,
-    1.573116366159635
+    0.18432639409454143,
+    1.9377583154961535
    ]
   },
   {
-   "seed": 57,
-   "k": 14,
+   "seed": 70,
+   "k": 17,
    "how": "at the table",
    "in_hand": null,
    "targets": [
+    "1",
+    "5",
     "6"
    ],
    "why": {
     "candidates": 11,
     "robot_reaches": 0,
-    "legal_of_first_40": 5,
-    "cushion_m": 0.257
-   },
-   "cue": [
-    0.3513936749018718,
-    1.6956846163129224
-   ]
-  },
-  {
-   "seed": 57,
-   "k": 20,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "13",
-    "14"
-   ],
-   "why": {
-    "candidates": 45,
-    "robot_reaches": 0,
-    "legal_of_first_40": 23,
-    "cushion_m": -0.012
-   },
-   "cue": [
-    0.9743577625235202,
-    1.946787178279029
-   ]
-  },
-  {
-   "seed": 58,
-   "k": 23,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "11",
-    "12",
-    "14"
-   ],
-   "why": {
-    "candidates": 56,
-    "robot_reaches": 0,
-    "legal_of_first_40": 26,
-    "cushion_m": 0.01
-   },
-   "cue": [
-    0.10730493591011353,
-    1.9427556401534551
-   ]
-  },
-  {
-   "seed": 58,
-   "k": 32,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "12",
-    "14"
-   ],
-   "why": {
-    "candidates": 105,
-    "robot_reaches": 10,
-    "legal_of_first_40": 29,
-    "cushion_m": 0.026
-   },
-   "cue": [
-    0.2832152533344849,
-    1.9268395152190763
-   ]
-  },
-  {
-   "seed": 58,
-   "k": 33,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "1",
-    "4"
-   ],
-   "why": {
-    "candidates": 24,
-    "robot_reaches": 0,
-    "legal_of_first_40": 13,
-    "cushion_m": 0.008
-   },
-   "cue": [
-    0.03635739867158321,
-    0.5576164029811345
-   ]
-  },
-  {
-   "seed": 58,
-   "k": 37,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "12",
-    "14"
-   ],
-   "why": {
-    "candidates": 52,
-    "robot_reaches": 6,
-    "legal_of_first_40": 21,
+    "legal_of_first_40": 1,
     "cushion_m": 0.037
    },
    "cue": [
-    0.6841435871130379,
-    1.9158919228111342
-   ]
-  },
-  {
-   "seed": 59,
-   "k": 14,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "1"
-   ],
-   "why": {
-    "candidates": 2,
-    "robot_reaches": 2,
-    "legal_of_first_40": 1,
-    "cushion_m": 0.209
-   },
-   "cue": [
-    0.23736960825260353,
-    0.365201694479798
-   ]
-  },
-  {
-   "seed": 60,
-   "k": 20,
-   "how": "at the table",
-   "in_hand": null,
-   "targets": [
-    "9",
-    "10",
-    "15"
-   ],
-   "why": {
-    "candidates": 69,
-    "robot_reaches": 6,
-    "legal_of_first_40": 29,
-    "cushion_m": 0.019
-   },
-   "cue": [
-    0.06316927025359852,
-    1.9339189804149408
+    0.07105459649737118,
+    1.9161078327740273
    ]
   }
  ],
@@ -1318,168 +1343,215 @@
    ],
    "pos": {
     "15": [
-     0.5389921375520498,
-     1.4832625986172292
+     0.5243896088434249,
+     1.476313139472448
     ],
     "10": [
-     0.46827288168412107,
-     1.5354616754231247
+     0.4687287120362042,
+     1.5352982137978957
     ],
     "7": [
-     0.5985973404492438,
-     1.5185408770456141
+     0.561264081770943,
+     1.523529525204655
     ],
     "4": [
-     0.43483107492489936,
-     1.5860271064592832
+     0.43529205127821796,
+     1.5857225607916605
     ],
     "8": [
-     0.49193371651399737,
-     1.5883839082579123
+     0.49263192164632713,
+     1.5876352537743397
     ],
     "9": [
-     0.6152869012413219,
-     1.5732000359941802
+     0.5825739959640983,
+     1.578736940004331
     ],
     "5": [
-     0.4042473074462478,
-     1.6380802068557945
+     0.40645969944643273,
+     1.6372264984301885
     ],
     "1": [
-     0.46241852523836835,
-     1.6404732731909613
+     0.4639864542845149,
+     1.6378981323232178
     ],
     "14": [
-     0.5236040472795798,
-     1.6688892306789938
+     0.5270229784158763,
+     1.66400028594442
     ],
     "3": [
-     0.6257936832951587,
-     1.69816398716536
+     0.6088948706209402,
+     1.6749074999998599
     ],
     "2": [
-     0.407538825289375,
-     0.9052603366562071
+     0.27227389546351066,
+     1.186703646186708
     ],
     "13": [
-     0.39845103828925194,
-     1.715791333978226
+     0.4150931797140687,
+     1.7029489299958325
     ],
     "11": [
-     0.4941416014672503,
-     1.75280619060986
+     0.49460462550895956,
+     1.7214264560639567
     ],
     "6": [
-     0.6070755928467209,
-     1.7875522661009222
+     0.585750452805029,
+     1.7470756671597527
     ],
     "12": [
-     0.7214800264922523,
-     1.8808356467559169
+     0.6709981701662404,
+     1.7917629624960687
     ],
     "cue": [
-     0.7745338123357648,
-     1.5550828736620663
+     0.8730343171633766,
+     1.770027035025419
     ]
    },
    "feasible": true,
    "how": "at the table",
    "stroke": {
-    "phi": 173.50949465794844,
-    "V": 1.2,
+    "phi": 173.8594890383727,
+    "V": 0.9380831519646858,
     "bridge": "hand",
     "kind": "direct",
-    "target": "9",
+    "target": "12",
     "clean": true
    },
    "plan": "ok",
-   "eval_s": 7.1,
+   "eval_s": 13.17,
    "shot": {
     "requested": {
      "type": "shoot",
      "spin_x": 0.0,
      "spin_y": 0.0,
-     "aim_deg": 130.1628,
-     "speed": 0.7831,
-     "call": "safety"
+     "aim_deg": 177.9219,
+     "speed": 1.4684,
+     "call": "12:lt"
     },
     "stroke": {
-     "bridge": "rest",
+     "bridge": "hand",
      "contact": true,
-     "V0": 0.7831,
-     "phi": 130.1628,
+     "V0": 0.9381,
+     "phi": 177.9219,
      "theta": 0.0,
      "a": 0.0,
      "b": 0.0
     },
-    "first_hit": "3",
-    "potted": [],
+    "first_hit": "12",
+    "potted": [
+     "12"
+    ],
     "foul": null,
-    "keeps_turn": false
+    "keeps_turn": true
    }
   },
   {
    "seed": 0,
-   "k": 32,
+   "k": 4,
    "player": 0,
    "break": false,
    "in_hand": null,
    "group": {
-    "0": "stripes",
-    "1": "solids"
+    "0": "solids",
+    "1": "stripes"
    },
    "targets": [
-    "11"
+    "1",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
    ],
    "pos": {
+    "15": [
+     0.2522920111819272,
+     0.22891663372709345
+    ],
+    "10": [
+     0.4687287120362042,
+     1.5352982137978957
+    ],
+    "7": [
+     0.6763007191636395,
+     1.4039939094276213
+    ],
+    "4": [
+     0.3563971470184958,
+     1.2054857248564044
+    ],
     "8": [
-     0.5894498801070038,
-     1.491877715884574
+     0.4911902919377759,
+     1.5894547403641495
+    ],
+    "9": [
+     0.5497439040530733,
+     1.6215911052795615
     ],
     "5": [
-     0.33419769151605955,
-     1.9141276481447111
+     0.2736929692113296,
+     1.8757597822622867
+    ],
+    "1": [
+     0.45413482777596986,
+     1.6498262945927487
+    ],
+    "14": [
+     0.5125259329792797,
+     1.6657955277579586
+    ],
+    "3": [
+     0.5790601954017742,
+     1.6822789976500694
+    ],
+    "13": [
+     0.4342166885827094,
+     1.7801250353784377
     ],
     "11": [
-     0.5957895327853435,
-     0.11975840076078488
+     0.49460462550895956,
+     1.7214264560639567
+    ],
+    "6": [
+     0.585750452805029,
+     1.7470756671597527
     ],
     "cue": [
-     0.06452468132045511,
-     1.4954893003533418
+     0.4241230006833277,
+     1.718305368505973
     ]
    },
    "feasible": true,
    "how": "at the table",
    "stroke": {
-    "phi": 246.32582514147916,
-    "V": 1.2,
-    "bridge": "rest",
-    "kind": "kick00",
-    "target": "11",
+    "phi": 297.69678100853724,
+    "V": 1.5,
+    "bridge": "cloth",
+    "kind": "planner",
+    "target": null,
     "clean": true
    },
-   "plan": "ok",
-   "eval_s": 14.41,
+   "plan": "refit: error 4.5 mm, feet 3.2 mm, clearance 6.2 mm",
+   "eval_s": 58.86,
    "shot": {
     "requested": {
      "type": "shoot",
      "spin_x": 0.0,
      "spin_y": 0.0,
-     "aim_deg": 228.1081,
-     "speed": 1.5338,
+     "aim_deg": 297.6968,
+     "speed": 1.5,
      "call": "safety"
     },
     "stroke": {
-     "bridge": "rest",
+     "bridge": "cloth",
      "contact": true,
-     "V0": 1.3,
-     "phi": 228.1081,
+     "V0": 1.5,
+     "phi": 297.6968,
      "theta": 0.0,
      "a": 0.0,
      "b": 0.0
     },
-    "first_hit": "11",
+    "first_hit": "1",
     "potted": [],
     "foul": null,
     "keeps_turn": false
@@ -1487,84 +1559,73 @@
   },
   {
    "seed": 0,
-   "k": 9,
+   "k": 7,
    "player": 1,
    "break": false,
    "in_hand": "anywhere",
    "group": {
-    "0": null,
-    "1": null
+    "0": "solids",
+    "1": "stripes"
    },
    "targets": [
-    "1",
-    "2",
-    "3",
-    "4",
-    "5",
-    "6",
-    "7",
+    "9",
     "10",
     "11",
-    "12",
-    "14",
+    "13",
     "15"
    ],
    "pos": {
     "15": [
-     0.036297729766422336,
-     1.071602749814267
+     0.2522920111819272,
+     0.22891663372709345
     ],
     "10": [
-     0.4331404795297684,
-     1.5291913989827497
+     0.17874244302619935,
+     0.9202858325972664
     ],
     "7": [
-     0.4629471787090536,
-     1.480076832571398
+     0.9651362317274689,
+     0.008502972576294196
     ],
     "4": [
-     0.4177489588702246,
-     1.5849644736941297
+     0.4376574657578234,
+     0.030451865111571337
     ],
     "8": [
-     0.4952193800025573,
-     1.581359672200669
+     0.15016839576374136,
+     1.4964614160443446
+    ],
+    "9": [
+     0.19244221208887446,
+     1.0460379067353291
     ],
     "5": [
-     0.4013083895252921,
-     1.639936472397973
+     0.2736929692113296,
+     1.8757597822622867
     ],
     "1": [
-     0.4588621722807213,
-     1.6264475042080453
-    ],
-    "14": [
-     0.5418420222580689,
-     1.8329278675600815
+     0.24415441062652188,
+     1.4332554669610613
     ],
     "3": [
-     0.11956411330802859,
-     1.922740815555695
+     0.6070067349049206,
+     1.697215393865172
     ],
-    "2": [
-     0.7404805732156184,
-     0.3811496408450777
+    "13": [
+     0.4342166885827094,
+     1.7801250353784377
     ],
     "11": [
-     0.325832570695788,
-     1.9405880973336485
+     0.89305316216214,
+     0.9472213680809141
     ],
     "6": [
-     0.6070755928467209,
-     1.7875522661009222
-    ],
-    "12": [
-     0.8370569323089132,
-     0.4019754079985056
+     0.8734062562107007,
+     1.544182894033044
     ],
     "cue": [
-     0.17576588953226488,
-     1.8717966890260067
+     0.5440259534772288,
+     1.67004126464636
     ]
    },
    "feasible": true,
@@ -1575,40 +1636,40 @@
    ],
    "placement_tries": 1,
    "stroke": {
-    "phi": 335.0344108550175,
+    "phi": 227.62739354553304,
     "V": 1.2,
     "bridge": "rest",
     "kind": "direct",
-    "target": "2",
+    "target": "15",
     "clean": true
    },
    "plan": "ok",
-   "eval_s": 9.58,
+   "eval_s": 15.24,
    "shot": {
     "requested": {
      "type": "shoot",
      "spin_x": 0.0,
      "spin_y": -0.35,
      "cue_xy": [
-      0.3566198330471987,
-      1.823087876617879
+      0.34495843637765683,
+      0.8590129507147546
      ],
-     "aim_deg": 157.4615,
-     "speed": 1.5522,
-     "call": "3:lt"
+     "aim_deg": 159.636,
+     "speed": 1.5,
+     "call": "10:lc"
     },
     "stroke": {
      "bridge": "rest",
      "contact": true,
      "V0": 1.3,
-     "phi": 157.4615,
+     "phi": 159.636,
      "theta": 0.0,
      "a": 0.0,
      "b": -0.35
     },
-    "first_hit": "3",
+    "first_hit": "10",
     "potted": [
-     "3"
+     "10"
     ],
     "foul": null,
     "keeps_turn": true
@@ -1616,105 +1677,116 @@
   },
   {
    "seed": 0,
-   "k": 14,
+   "k": 6,
    "player": 0,
    "break": false,
    "in_hand": null,
    "group": {
-    "0": "stripes",
-    "1": "solids"
+    "0": "solids",
+    "1": "stripes"
    },
    "targets": [
-    "10",
-    "11",
-    "12",
-    "14",
-    "15"
+    "1",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
    ],
    "pos": {
     "15": [
-     0.036297729766422336,
-     1.071602749814267
+     0.2522920111819272,
+     0.22891663372709345
     ],
     "10": [
-     0.4331404795297684,
-     1.5291913989827497
+     0.17874244302619935,
+     0.9202858325972664
     ],
     "7": [
-     0.4629471787090536,
-     1.480076832571398
+     0.9651362317274689,
+     0.008502972576294196
     ],
     "4": [
-     0.4177489588702246,
-     1.5849644736941297
+     0.4376574657578234,
+     0.030451865111571337
     ],
     "8": [
-     0.4952193800025573,
-     1.581359672200669
+     0.15016839576374136,
+     1.4964614160443446
+    ],
+    "9": [
+     0.19244221208887446,
+     1.0460379067353291
     ],
     "5": [
-     0.40241996243799827,
-     1.6411164575023833
+     0.2736929692113296,
+     1.8757597822622867
     ],
     "1": [
-     0.4588621722807213,
-     1.6264475042080453
+     0.24415441062652188,
+     1.4332554669610613
     ],
     "14": [
-     0.5418420222580689,
-     1.8329278675600815
+     0.5607378143627856,
+     1.6315345108649768
     ],
-    "2": [
-     0.17766890633568325,
-     0.4288892594329059
+    "3": [
+     0.6070067349049206,
+     1.697215393865172
+    ],
+    "13": [
+     0.4342166885827094,
+     1.7801250353784377
     ],
     "11": [
-     0.325832570695788,
-     1.9405880973336485
+     0.5313616001386913,
+     1.7316810614886817
     ],
-    "12": [
-     0.7065835693303419,
-     0.44239774985020613
+    "6": [
+     0.594430607687824,
+     1.8332166667220096
     ],
     "cue": [
-     0.3594892834861596,
-     1.601693319972903
+     0.46548163499505063,
+     1.6866079099620388
     ]
    },
    "feasible": false,
    "how": "at the table",
    "stroke": null,
    "why": {
-    "candidates": 51,
-    "robot_reaches": 9,
-    "legal_of_first_40": 32,
-    "cushion_m": 0.331
+    "candidates": 45,
+    "robot_reaches": 0,
+    "legal_of_first_40": 36,
+    "cushion_m": 0.266
    },
-   "eval_s": 27.15,
+   "eval_s": 79.44,
    "shot": {
     "requested": {
      "type": "shoot",
      "spin_x": 0.0,
      "spin_y": 0.0,
-     "aim_deg": 268.7019,
-     "speed": 1.5717,
+     "aim_deg": 2.3259,
+     "speed": 1.5,
      "call": "safety"
     },
     "stroke": {
-     "bridge": "rest",
+     "bridge": "cloth",
      "contact": true,
-     "V0": 1.3,
-     "phi": 268.7019,
+     "V0": 1.5,
+     "phi": 2.3259,
      "theta": 0.0,
      "a": 0.0,
      "b": 0.0
     },
-    "first_hit": null,
-    "potted": [],
-    "foul": "no ball hit",
+    "first_hit": "11",
+    "potted": [
+     "14"
+    ],
+    "foul": "the first ball hit (11) is not one of yours",
     "keeps_turn": false
    }
   }
  ],
- "date": "2026-10-22"
+ "date": "2026-10-28"
 }
