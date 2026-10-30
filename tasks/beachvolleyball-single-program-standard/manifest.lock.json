@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:94f9b57ca3703371178602c6f0b20b1f4f3bcf10a188a86c6d075b9a9c934167",
+   "digest": "sha256:f04821e25a9f814728fb642f761b5ca3bc4079412028251423117c0e1f933a56",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:26680e2146b5e0eb2317ede6f983412197622e26b2505880460091bfcda77213",
+   "digest": "sha256:bb729eb34876838d47dd02e2081c57cb8c5204730b5ceb9f32813424c917095d",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
