@@ -14,7 +14,7 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "3.2.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "3.2.1"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out; 3.0.0
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
@@ -22,7 +22,8 @@ version = "3.2.0"                            # 2.0.0 (2026-10-18): open robot co
                                              # practice client without serve; 3.1.0 (2026-10-22): the practice
                                              # client's opponents npc / self, first and per-seat acts; the toss from
                                              # the left palm (the two-hand service); 3.2.0 (2026-10-22): robot_sim's
-                                             # OpenArbiter as the match's (gains within the caps, feed-forward)
+                                             # OpenArbiter as the match's (gains within the caps, feed-forward); 3.2.1
+                                             # (2026-10-29): the text only (the gains and tau as OPEN_ARB, no toss act)
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"
@@ -37,12 +38,11 @@ api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row 
        "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd within the caps are sent)",
        "act walk_plan {entity, v: a walking command (held) or rows of them (one per 10 ms control step, then standing); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is; a goal is refused (no navigation at the low level)",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
-       "act toss {entity, height}: the server lets the ball go straight up from its left palm",
        "observe: your robots (pose, velocity, joints, IMU, arm targets and their rates, the walking command, the 29 targets in force, the groups' owners, the walker's state and its shadow leg targets, saturations, fallen, holding_ball), the referee's information (+ the cameras)"]
 rate = "commands take effect at the next 10 ms control step; rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
           "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON); refused otherwise",
-          "gains: the platform's (fixed): kp / kd / tau refused"]
+          "gains: the platform's unless kp / kd are sent, within [lowlevel] kp_max / kd_max (beyond: refused); tau feed-forward, saturated at the effort"]
 servo = "tau = kp (q_target - q) + kd (qd_target - qd) at the platform's gains (the legs: Unitree's walking PD, body.toml [walk]; the waist and arms: the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); FALCON's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
@@ -75,7 +75,7 @@ file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
 sha256 = "de3a02bc0f32643a3986e0c12d64ab72b83833c5c342184c9a09d76b1fa1c162"
 version = "1.0.0"
-api = ["RobotSim(x, y, yaw, walker='falcon_legs', legs='walk'): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps)", "command(q, walk, qd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
+api = ["RobotSim(x, y, yaw, walker='falcon_legs', legs='walk'): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps)", "command(q, walk, qd, tau, kp, kd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
 
 [[tools]]
 name = "sim_waiting"
@@ -172,7 +172,7 @@ file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
 sha256 = "2907528088986fefafe127654c8d3ea60cdc4e3e000b89cd12cf3563f5a5d283"
 version = "g1-4"
-api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
+api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control; the match's: gains='capped', feedforward=True, world.py OPEN_ARB): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
 name = "g1_package"
 kind = "library"
