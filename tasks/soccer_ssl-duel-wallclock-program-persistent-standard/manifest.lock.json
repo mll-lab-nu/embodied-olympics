@@ -1,56 +1,56 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2c84dfb34d39ce6702c88609c61fa0ea85444fdd0012714d0055615f7063e082",
+   "digest": "sha256:66fe88e024fd3d7ea18f2672953bf9ce054e01a925e22b67755e989b720d8ecd",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.2"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:fdcf061213c368e61a989e13c21970090723d43f6742592f1a84ac4d1de1f92b",
-   "ref": "soccer_ssl-judge@soccer_ssl-9"
+   "digest": "sha256:616bdbf54085e6bba4d4318c59fd84cffcfbe57d7b83e1f628ac4e49c4a33928",
+   "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:515666af7dba731c21b6d3ff5481060625c20ceac17d960de636b9505014f85c",
+   "digest": "sha256:97889abddfc49c7e77ad7fcb24aa7f8a63ff3558d289d90f70295d3cdc6d13b4",
    "in": "seat_runtime",
-   "ref": "soccer_ssl-practice@soccer_ssl-9"
+   "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
   "practice_player": {
    "digest": "sha256:e8c716b2533dab676f1fc3ec6c7b3275e37759aeed5d441842d97152d3e88a0d",
    "in": "official_runtime",
-   "ref": "soccer_ssl-practice-player@soccer_ssl-9"
+   "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.2"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:5235aafa9f3b3e5c87cfe5e9eb4222fd82f010f99d5d2d2866be4e2795e81077",
+   "digest": "sha256:c4b490e02e39128b92df91c983c0172ae3f527c417828db49cc39007273d3f86",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:bde0b1f918933170981ac7d881f4a38eb76de535676262ebcac7b7b7f91f45ba",
+   "digest": "sha256:50f581749c2777e01c136869f2cba48602c5106eac46a813b76ebf2efad2e406",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5f83b1813f05b01a9ee244c382736fb2b2496fba32b849415d837fc1bba55c62",
+   "digest": "sha256:6b487fd03abf4c1ea80d5ea754da0b95111256d5afcf26074f69294d0c7c7210",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0dda7212aee51e504813514a112b7dd476aed73243185de5de01d0227e28f372",
+   "digest": "sha256:fecb837f4ced05b4e4966c7eaeb508c58f784f1183a123fd7cbc596e4a14390f",
    "in": "official_runtime",
-   "ref": "soccer_ssl-world-decl@soccer_ssl-9"
+   "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:603842590e3eaad5edaeec3e55e8fb7b4b9f8fa2efbcc7713646cc4366304b3e",
+   "digest": "sha256:5d309d114d4c1b4c403365cc8302e6059070eb7aa5d1414b69a03c0fa248206c",
    "in": "official_runtime",
-   "ref": "soccer_ssl-world@soccer_ssl-9"
+   "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2b79f95f7edf3e75cd6d15040ea1c705bb59beb54e770468223d93c5a8108d81",
+  "digest": "sha256:6a710ef6e51bfd3e6aed2ab9d5760da916ff6c127b48a9debd96b5a7b7758c1c",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.2",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -122,12 +122,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer_ssl-9"
+  "sport_revision": "soccer_ssl-9a"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:ab0a26b8a5ea5db139b78f965a3ee483607e8cbaaf815668a50b2f3ac9082dfb",
+  "digest": "sha256:d5a8f8c57a265566e58f7e9d85b05c32623ee4b34201e836986d252103d1e919",
   "path": "taskspec.json"
  }
 }

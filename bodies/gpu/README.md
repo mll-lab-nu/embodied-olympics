@@ -12,8 +12,8 @@ here is required; use any of it, change it, or ignore it. Full guide: `docs/gpu_
 - This package (`/opt/robot/lib/bodies/gpu`; put `/opt/robot/lib` on `sys.path`):
   - `twin.py`: `GpuTwin(model, chain, num_envs)`, the official twin: your match robot batched on the GPU, rows executed
     exactly as the match executes them (the chain JSON next to the model: row limiter, action latency, PD at the
-    body's rate, the vendor's torque-speed curves and torque limits, gain caps, feed-forward and sensing where the
-    body has them);
+    body's rate, the vendor's torque-speed curves and torque limits, the simulator's gain stability bound
+    (bodies/gainbound.py; no sourced gain caps), feed-forward and sensing where the body has them);
   - `rl.py`: rsl_rl on the twin (`TwinEnv`, the `WalkTask` example, `runner`, `export`);
   - `mjlab_compat.py`: the same robot and chain for mjlab (`entity_cfg`, `sim_cfg`, `floor_spec_fn`,
     `ChainActuatorCfg`), to build your own mjlab environment;

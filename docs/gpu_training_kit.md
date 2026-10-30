@@ -73,7 +73,7 @@ library's own controller objects:
 |---|---|---|
 | 1. Row limiter | a non-finite value keeps the previous row's; then the joint ranges; then the body's rate limit (saturated and counted) | the model's ranges; the arbiter's speed limits |
 | 2. Latency | the row acts `latency_physics_steps` later (a queue) | JointPD's delay; the sport's D |
-| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains, caps, feed-forward |
+| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (agent gains clipped only at the simulator's stability bound, bodies/gainbound.py), feed-forward |
 | 4. Motors | torque-rate limit, the vendor's torque-speed envelope, the torque limit | `servo.Actuators` |
 
 Joints the rows do not command are held at `hold_q` with their gains, e.g. a walking policy's stance. The twin also

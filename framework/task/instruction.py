@@ -24,24 +24,19 @@ train_kit (the GPU training kit's facts, tools/generate.py kit_facts, or None).
 """
 from __future__ import annotations
 
+import re
+
 from . import bodyfacts
 from . import defaults
 from . import rules as rules_mod
 
 NUMBERS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
            10: "ten"}
-TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robot's model",
-             "robot_meshes": "its meshes", "ik_library": "an inverse-kinematics library",
-             "servo_model": "a model of your robot's servo", "kinematics": "a kinematics library",
-             "practice_cases": "practice cases", "robot_sim": "a one-robot simulator with the match's execution chain",
-             "motor_model": "the motor model", "walking_policy": "a released walking policy (optional)",
-             "walking_policy_weights": None, "motor_model_limits": None, "motor_model_sources": None,
-             "robot_limits": "the robot's limits",
-             # the GPU training kit (docs/gpu_training_kit.md): one phrase for the kit, the rest are its parts
-             "gpu_training_env": "the GPU training kit", "gpu_twin": "the official GPU twin of your robot",
-             "robot_sim_gpu": "the one-robot simulator's batched GPU twin", "gpu_twin_chain": None, "gpu_rl": None,
-             "gpu_mjlab": None, "gpu_parity": None, "execution_chain": None, "execution_chain_t1": None,
-             "execution_chain_t2": None, "twin_model": None}
+# High-frequency control (10-30): the measured wall time of one `game` call (a new process each time; CLIFAST's
+# figure; 0 = not measured yet, the instruction then states no number) and where the client library is documented.
+GAME_CALL_MS = float(defaults.get("seat.game_call_ms") or 0)
+GAME_LOOP_RATE = float(defaults.get("seat.game_loop_calls_per_s") or 0)
+CLIENT_DOC = str(defaults.get("seat.client_doc"))
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 # A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
@@ -157,8 +152,46 @@ def parity_sentence(ts, ctx) -> str:
     return text
 
 
-def win_sentence(ts) -> str:
-    return ts["termination"]["rule"]["text"]
+# A sport whose level match may end as a draw (core 0.5.2, sport.toml [tiebreaks] draw_after) writes its winner text
+# as "<how a match is won>; if level, in a fixture that allows a draw (...) the match is a draw (...), otherwise
+# <the tiebreaks>" and the TaskSpec's text adds DRAW_SUFFIX (framework/task/spec.py termination_text). The seat's
+# instruction states only what its fixture does: the tiebreaks (ad hoc, Arena, playoffs) or the draw (a round robin
+# whose fixtures allow one; compose() with the brief's "win" line).
+DRAW_CLAUSE = re.compile(r";?\s*if level, in a fixture that allows a draw\b.*?the match is a draw\b[^,;]*(?:\([^)]*\))?,\s*"
+                         r"otherwise\s+", re.I)
+DRAW_SUFFIX = "; a match ends as a draw only in a fixture that allows one"
+WIN_LEAD = {False: "How the result is decided", True: "How a match is won"}
+
+
+def draw_point(ts) -> str | None:
+    """The Task's draw point (TaskSpec scoring.draws.after, core 0.5.2): None when every match is decided."""
+    return (((ts or {}).get("scoring") or {}).get("draws") or {}).get("after")
+
+
+def win_sentence(ts, draws: bool = False) -> str:
+    """How a match is won, for the fixture: `draws` = this fixture allows a draw (a round robin of a Task with a draw
+    point). Without a draw point the TaskSpec's text as it is."""
+    text = ts["termination"]["rule"]["text"]
+    if not draw_point(ts):
+        return text
+    i = text.find(DRAW_SUFFIX)
+    if i >= 0:
+        text = text[:i]
+    text = re.sub(r";\s*there are no draws\W*$", "", text.strip()).rstrip(".;, ")
+    m = DRAW_CLAUSE.search(text)
+    if m:
+        head, tail = text[:m.start()].rstrip(";, "), text[m.end():]
+    else:                                   # a text without the fixture clause: up to its own "if level"
+        j = text.lower().find("; if level")
+        head, tail = (text[:j], text[j + len("; if level"):].lstrip(", ")) if j >= 0 else (text, "")
+    if draws:
+        return (f"{head}; if level, the match ends as a draw: this fixture allows draws, so no tiebreak is played "
+                "(`game spec` result).")
+    return f"{head}; if level, {tail}; there are no draws." if tail else f"{head}; there are no draws."
+
+
+def win_line(ts, solo: bool, draws: bool = False) -> str:
+    return f"- {WIN_LEAD[not solo]}: {win_sentence(ts, draws)}"
 
 
 def robot_bodies(ts) -> list[str]:
@@ -182,6 +215,29 @@ def match_duration(ts: dict, d: dict) -> str:
     bound = (ts.get("termination") or {}).get("wall_bound_s")
     prep = float((ts.get("timing") or {}).get("prepare_s") or 0.0)
     return "up to " + _hours(max(60.0, float(bound) - prep)) if bound else "as long as its rules take"
+
+
+def article(word: str) -> str:
+    return "an" if str(word)[:1].lower() in "aeiou" else "a"
+
+
+def robots_plural(body_text: str | None, n: int) -> str:
+    """"three Booster T1 robots (23 DoF each)" from the robot library's name "a Booster T1 (23 DoF)": a product name
+    gets "robots", a generic noun ("legged humanoid (Unitree G1, 29 DOF)", "RoboCup SSL robot") its plural."""
+    if not body_text:
+        return plural(n, "robot")
+    bare = re.sub(r"^(a|an) ", "", str(body_text).strip())
+    m = re.match(r"^(.*?)(?: \((.*)\))?( arm)?$", bare)
+    head, paren, arm = m.group(1), m.group(2), m.group(3)
+    if arm:
+        noun = f"{head} arms"
+    elif head[:1].islower() or head.lower().endswith(("robot", "humanoid", "arm")):
+        noun = f"{head}s"
+    else:
+        noun = f"{head} robots"
+    if paren and re.fullmatch(r"\d+ do[f]", paren.strip(), re.I):
+        paren = f"{paren.strip()} each"
+    return f"{num(n)} {noun}" + (f" ({paren})" if paren else "")
 
 
 def hm(s) -> str:
@@ -222,15 +278,119 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None) -> 
     return listing(text, "or")
 
 
+def skills_off(ctx) -> list[str]:
+    """The skills `game spec` names but marks unavailable for this match (the plugin facts' skills_available: a spec
+    section whose `available` list names which of its skills the seat's robots have; framework/task/facts.py)."""
+    off: list[str] = []
+    for row in ctx.get("skills_available") or []:
+        for s in row.get("among") or []:
+            if s not in (row.get("available") or []) and s not in off:
+                off.append(s)
+    return off
+
+
+def skills_on(ctx) -> list[str]:
+    off = set(skills_off(ctx))
+    return [s for s in ctx.get("skills") or [] if s not in off]
+
+
 def _skill_text(ctx) -> str:
-    """The Athlete's skills with the parameters the sport's shortcuts declare (sport.toml [actions.cli.<level>])."""
+    """The Athlete's available skills with the parameters the sport's shortcuts declare (sport.toml
+    [actions.cli.<level>])."""
     d, t = ctx.get("decl") or {}, ctx.get("task") or {}
     cli = ((d.get("actions") or {}).get("cli") or {}).get(t.get("action_level", "high")) or {}
     out = []
-    for s in ctx.get("skills") or []:
+    for s in skills_on(ctx):
         fields = [f for f in (cli.get(s) or []) if f != "entity"]
         out.append(f"`{s}`" + (f" ({', '.join(fields)})" if fields else ""))
     return listing(out)
+
+
+def engineer_commands(ctx) -> list[str]:
+    """The Engineer's command names as `game spec` gives them (the plugin facts' action types; never written here)."""
+    return [a for a in (ctx.get("actions") or []) if a not in ("none", "noop")]
+
+
+def camera_line(ts, f, ctx) -> str | None:
+    """The Engineer's movable camera (10-30): rendered only when the sport names the robot model's camera that its
+    robot cameras are (sport.toml [observation] robot_camera, or the format's [formats.<f>] robot_camera), the match
+    has cameras, and actuated joints of the seat's robot model move that camera (bodyfacts.camera_joints). The
+    Athlete's skills hold the head: nothing is said there."""
+    if ts["track"] != "engineer" or not (ts.get("sensors") or {}).get("cameras"):
+        return None
+    js = camera_joints_of(ctx)
+    if not js:
+        return None
+    names = ", ".join(f"`{j}`" for j in js)
+    whose = "Your robot's" if f["n_robots"] == 1 else "Each robot's"
+    if all(bodyfacts.part_of(j) == "head" for j in js):
+        return (f"- {whose} camera is in its head and moves with the head: the head joints ({names}) are yours to "
+                "command, so you can turn the camera to change the view.")
+    return (f"- {whose} camera moves with the link it is mounted on: the joints {names} move it, and they are yours "
+            "to command, so you can turn the camera to change the view.")
+
+
+def robot_camera(ctx) -> str | None:
+    d, t = ctx.get("decl") or {}, ctx.get("task") or {}
+    own = ((d.get("formats") or {}).get(t.get("format")) or {}).get("robot_camera")
+    return own or (d.get("observation") or {}).get("robot_camera")
+
+
+def camera_joints_of(ctx) -> list[str]:
+    cam = robot_camera(ctx)
+    src = ctx.get("robot_model_src")
+    if not cam or not src:
+        return []
+    return list(bodyfacts.camera_joints(src).get(cam) or [])
+
+
+# The Engineer's development tools by category (10-30: a few categories and the toolkit file, never every entry), from
+# the words of each tool's name and its kind in the toolkit manifest (framework/skilleval/toolkit.py). A tool matches
+# the first category (in this order) whose words it has; the text lists them in TOOL_ORDER; licences and the
+# interfaces are not categories.
+TOOL_CATEGORIES = (
+    ("gpu", ("gpu", "train", "training"), "a GPU training kit"),
+    ("sim", ("sim", "simulator", "chain"), None),                      # the text: tool_categories()
+    ("actuator", ("motor", "servo", "pd", "realism", "actuator"), "actuator and motor models"),
+    ("kinematics", ("ik", "kinematics"), "kinematics libraries"),
+    ("learned", ("policy", "weights", "skill", "runtime"), "learned controllers (policies and their weights)"),
+    ("model", ("model", "meshes", "mesh", "entry", "limits", "declaration", "body", "bodies", "spec", "assembly",
+               "selfcollision", "collision", "hands", "robot", "library", "package", "init", "sources"),
+     "robot models"),
+)
+TOOL_ORDER = ("model", "sim", "actuator", "kinematics", "learned", "gpu")
+TOOL_SKIP = ("license", "licenses")
+
+
+def tool_categories(tools, kinds: dict | None = None) -> list[tuple[str, str]]:
+    """[(category, text)] of the toolkit's tools (the interfaces and licences left out), in TOOL_CATEGORIES order;
+    tools no category names fall under "other libraries and data"."""
+    kinds = kinds or {}
+    found: dict = {}
+    for x in tools or []:
+        words = set(str(x).lower().split("_"))
+        if kinds.get(x) == "interface" or str(x).endswith("_interface") or words & set(TOOL_SKIP):
+            continue
+        cat = "learned" if kinds.get(x) == "policy" else None
+        for c, keys, _ in TOOL_CATEGORIES:
+            if cat is None and words & set(keys):
+                cat = c
+        found.setdefault(cat or "other", []).append(x)
+    out = []
+    for c, _, text in sorted(TOOL_CATEGORIES, key=lambda x: TOOL_ORDER.index(x[0])):
+        if c in found:
+            if c == "sim":
+                chain = any(x == "robot_sim" or "chain" in str(x) for x in found[c])
+                text = "a simulator of your robot" + (" with the match's execution chain" if chain else "")
+            out.append((c, text))
+    if "other" in found:
+        out.append(("other", "other libraries and data"))
+    return out
+
+
+def interface_names(tools, kinds: dict | None = None) -> list[str]:
+    kinds = kinds or {}
+    return [x for x in tools or [] if str(x).endswith("_interface")]
 
 
 def skill_ban_line(d: dict, t: dict) -> str | None:
@@ -345,6 +505,9 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "toolkit_path": ctx.get("toolkit_path"), "robot_model": ctx.get("robot_model"),
         "train_kit": ctx.get("train_kit") if ts["track"] == "engineer" else None,
         "rulebook": (d.get("rulebook") or {}).get("name"),
+        "draw_point": draw_point(ts), "skills_off": skills_off(ctx), "commands": engineer_commands(ctx),
+        "camera_joints": camera_joints_of(ctx) if ts["track"] == "engineer" else [],
+        "game_call_ms": GAME_CALL_MS or None, "game_loop_rate": GAME_LOOP_RATE or None, "client_doc": CLIENT_DOC,
     }
 
 
@@ -384,10 +547,14 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     elif platform:
         opp_sentence = f"Your opponent is {kind}."
     elif len(sides) > 2:
-        opp_sentence = f"You compete against {kind}."
+        opp_sentence = f"You compete against {kind}, each with the same {robot_s} as yours."
     else:
         opp_sentence = f"Your opponent is {kind}, with the same {robot_s} as yours."
-    goal = [f"You control {robots} in {d['sport']['title']} from {seat_txt}{team_clause}. {opp_sentence}"]
+    sport_t = d["sport"]["title"]
+    controlled = (body if (n_robots == 1 and body) else "one robot" if n_robots == 1 else
+                  f"a team of {robots_plural(body, n_robots)}")
+    where = f"{sport_t}" if solo else f"{article(sport_t)} {sport_t} match"
+    goal = [f"You control {controlled} in {where} from {seat_txt}{team_clause}. {opp_sentence}"]
     if solo:
         goal.append(f"Your goal is the best result you can reach by developing, operating and continuously improving "
                     f"your {robots_pos} control within the rules.")
@@ -402,20 +569,17 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     rules2 = [f"`game rules` is the authority: the complete rules of this match and every deviation from "
               f"{('the ' + rb) if rb else 'the rulebook'}. Read it before you plan your approach; this chapter does "
               "not replace it.",
-              f"- {'How the result is decided' if solo else 'How a match is won'}: {win_sentence(ts)}",
+              win_line(ts, solo),
               f"- {ADHOC_RULES}"]
 
     # 3 Match Setup & Procedure
     setup = [f"- {ADHOC_SETUP}"]
-    if kind is None:
-        setup.append("- There is no opponent.")
-    elif platform:
-        par = parity_sentence(ts, ctx) if (d.get("parity") or {}).get("checked") else ""
-        setup.append((f"- Your opponent is {kind}. " + par).rstrip())
-    else:
-        setup.append(f"- Your {opp_word} {'are' if many_opp else 'is'} {kind}, controlling the same {robot_s} as "
-                     f"yours; {its} pseudonym{'s' if many_opp else ''} for this match {'are' if many_opp else 'is'} "
-                     "in `game spec`.")
+    if platform and (d.get("parity") or {}).get("checked"):        # chapter 1 names the opponent: only its terms
+        setup.append("- " + parity_sentence(ts, ctx).replace("The platform runs it ", "The platform runs your "
+                                                                 "opponent ", 1))
+    elif kind is not None and not platform:
+        setup.append(f"- Your {opp_word}' pseudonyms for this match are in `game spec`." if many_opp else
+                     "- Your opponent's pseudonym for this match is in `game spec`.")
     if team:
         setup.append("- Talk to your teammates with `game say` (read with `game team`); only your side can read it.")
     lv = platform and ((platform[0].get("controller") or {}).get("params") or {}).get("levels")
@@ -509,21 +673,31 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                  "robot's limits (`game spec` lists them).")
     if not engineer:
         sk = _skill_text(ctx)
+        off = skills_off(ctx)
         robot.append("- You are the Athlete: you command your " + robot_s + " through the platform's skills"
                      + (f" ({sk})" if sk else "") + ", each with its own parameters. The platform executes each skill "
                      "within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives "
                      "every skill's parameters, units and valid ranges.")
+        if off:
+            robot.append(f"- Not enabled in this match: {listing([f'`{x}`' for x in off])} (`game spec` lists the "
+                         f"skills your {robot_s} have).")
     else:
-        acts = [a for a in (ctx.get("actions") or []) if a not in ("none", "noop")]
+        acts = f["commands"]
         kit = " (with what your toolkit provides)" if ctx.get("toolkit") else ""
         build = (f" Everything your {robot_s} {v('do')}, including balance, walking and getting up after a fall, is "
                  f"yours to build{kit}." if f["legged"] else f" Everything your {robot_s} {v('do')} is yours to "
                                                              f"build{kit}.")
+        what = listing(["fields", "units"] + (["the joint order"] if f["joints"] else []))
+        cmds = (f": {listing([f'`{a}`' for a in acts])} (`game spec` gives each command's {what})"
+                if acts else f" (`game spec` lists them with their {what})")
         robot.append("- You are the Engineer: the match takes no skill commands. You drive your " + robot_s +
-                     " with actuator-level" + (" (joint-level)" if f["joints"] else "") + " commands" + (f" ({', '.join(f'`{a}`' for a in acts)})"
-                                                                      if acts else "") + "." + build)
+                     " with actuator-level" + (" (joint-level)" if f["joints"] else "") + " commands" + cmds + "."
+                     + build)
     robot.append("- Send commands with `game act`" + ("; commands for several robots sent as one batch take effect at "
                                                        "the same control step." if n_robots > 1 and realtime else "."))
+    cam = camera_line(ts, f, ctx)
+    if cam:
+        robot.append(cam)
     cams = sens["cameras"]
     if cams:
         hist = cams[0].get("history") or 1
@@ -588,6 +762,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         ctl.append(f"- The world keeps moving while your program computes and communicates, so that time adds to how "
                    f"late your {robot_s} {v('respond')}. A command taking effect does not mean the motion is done: the "
                    "robot's motors and dynamics decide that.")
+        ctl.append(fast_line(f, tm, act, n_robots))
     else:
         ctl.append("- Control: one action at a time, on your turn.")
     ctl.append("- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.")
@@ -625,13 +800,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                     "available in practice.")
     tools = []
     if engineer:
-        tl = ctx.get("toolkit") or []
-        given = [TOOL_TEXT.get(x, x.replace("_", " ")) for x in tl if x != "joint_interface"]
-        given = [g for g in given if g]                    # (None: a tool another one's text covers)
-        tools.append("- Provided toolkit: " + ("the joint interface" + (", " + listing(given) if given else "")
-                                               + "; nothing else" if ts["tools"]["tier"] == "toolkit" else
-                                               "the joint interface and your robot's model; nothing else")
-                     + (f" (`{ctx['toolkit_path']}` lists every tool)." if ctx.get("toolkit_path") else "."))
+        tools.append(toolkit_line(ts, ctx))
     if ctx.get("robot_model"):
         tools.append(f"- Your robot's model: `{ctx['robot_model']}`.")
     res = ts["seat_resources"]
@@ -730,13 +899,51 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def toolkit_line(ts: dict, ctx: dict) -> str:
+    """The Engineer's toolkit as a few categories (10-30) and the file with the full list."""
+    tl = ctx.get("toolkit") or []
+    if ts["tools"]["tier"] != "toolkit":
+        return "- Provided toolkit: the joint interface and your robot's model; nothing else."
+    ifaces = [x.replace("_", " ") for x in interface_names(tl, ctx.get("toolkit_kinds"))] or ["joint interface"]
+    cats = [text for _, text in tool_categories(tl, ctx.get("toolkit_kinds"))]
+    line = "- Provided toolkit: " + "; ".join([listing([f"the {x}" for x in ifaces])] + cats) + "."
+    if ctx.get("toolkit_path"):
+        line += f" The full list is in `{ctx['toolkit_path']}`; nothing else is provided."
+    else:
+        line += " Nothing else is provided."
+    return line
+
+
+def fast_line(f: dict, tm: dict, act: dict, n_robots: int) -> str:
+    """High-frequency control, facts only (10-30): what one `game` call costs (the measured figure, config
+    [seat] game_call_ms), the control step in real time, and what acting at that rate needs (a long-running program on
+    the client library; batching; commands in flight per robot). No advice on strategy."""
+    dt, S = tm.get("control_dt_s"), tm.get("slowdown")
+    inflight = int(act.get("in_flight_per_robot") or 1)
+    cost = (f": one call takes about {f['game_call_ms']:g} ms of real time" if f.get("game_call_ms") else "")
+    if f.get("game_loop_rate"):
+        cost += (", and" if cost else ":") + f" a shell loop of `game` calls reaches about {f['game_loop_rate']:g} calls per second"
+    step = f" (a control step lasts {secs(dt * S)} of real time)" if dt and S else ""
+    batch = ("; it sends the commands for several robots as one batch (`Seat.act([...])`)" if n_robots > 1 else "")
+    flight = ("one command in flight per robot" if inflight == 1 else f"up to {inflight} commands in flight per robot")
+    return (f"- High-frequency control: each `game` command starts a new process{cost}. Commanding at the control-step "
+            f"rate{step} takes a long-running program that uses the client library `ro_client` (its documentation: "
+            f"`{f['client_doc']}`){batch}; the match accepts {flight}.")
+
+
 # ------------------------------------------------------------------ the competition's brief, at fixture time
 def compose(text: str, brief: dict | None) -> str:
     """The seat's instruction for a fixture: the frozen Task instruction with the competition brief
-    (framework/competition/brief.py: {"rules": [lines], "setup": [lines]}) in place of the two ad-hoc lines. No brief
+    (framework/competition/brief.py: {"rules": [lines], "setup": [lines], "win": [old, new] or absent}) in place of
+    the two ad-hoc lines, and, where the fixture allows a draw, the How-a-match-is-won line of the draw (win). No brief
     (an ad-hoc run): the text as it is."""
     if not brief:
         return text
+    if brief.get("win"):
+        old, new = brief["win"]
+        if text.count(old + "\n") != 1:
+            raise ValueError(f"the instruction has {text.count(old)} copies of its winner line, not one")
+        text = text.replace(old + "\n", new + "\n")
     for key, line in (("rules", ADHOC_RULES), ("setup", ADHOC_SETUP)):
         mark = f"- {line}"
         if text.count(mark) != 1:

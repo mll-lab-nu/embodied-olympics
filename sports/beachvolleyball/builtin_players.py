@@ -878,7 +878,7 @@ WIND_READS = 4                                   # head-camera views of the wind
 HALF_L, HALF_W = 3.0, 1.525                      # /spec court
 LET_GO = 0.3                                     # m: the opponents' ball coming down out by more: let it
 NET_CLEAR = 0.45                                 # m: no hit from a trunk closer to the net (its arms touch it)
-ARM_KP, ARM_KD = 400.0, 10.0                     # low level: an arm plan's gains (the arbiter's caps)
+ARM_KP, ARM_KD = 400.0, 10.0                     # low level: an arm plan's gains (within the arbiter's bound)
 SEND_S = 0.02                                    # wall s an act takes to reach the service
 TAKEN_STEPS = 1.0                                # control steps from an observation's state to the step its act is
                                                  # taken at, beyond the thinking (measured on the live service)

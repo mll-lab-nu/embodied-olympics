@@ -306,6 +306,10 @@ name = "robot-coding-bench/sim3d-match-program-standard"
 digest = "sha256:7946db32a241a1752c51ed2bb848f9ec120ee73547a0ff9740b33fdf5ed3885d"
 
 [[tasks]]
+name = "robot-coding-bench/sim3d-duel-program-persistent-standard"
+digest = "sha256:0deb017c75c74ba7134a4c183f125719a84861207424caee004728376613a44a"
+
+[[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
 digest = "sha256:e015ae9ed634a526781a0f565f2549a04792e49677448c8d08a5e17847944c29"
 

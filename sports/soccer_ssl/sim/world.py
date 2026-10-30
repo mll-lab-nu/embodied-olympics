@@ -236,7 +236,11 @@ class World:
         vision_delay_steps: int = VISION_DELAY_STEPS,
         vision_period: int = 1,
         ssl_vision: bool = False,
+        teams: tuple = TEAMS,
     ):
+        """teams: the teams whose robots are built (default both). A practice world of opponent none
+        (plugin.py SSLMatch) builds one team only: the other team's robots are not in the model at all (no bodies,
+        no rigs, no vision detections); the referee's actions for them are skipped (_act)."""
         import mujoco
 
         self.seed, self.level = int(seed), level
@@ -244,7 +248,11 @@ class World:
         self.division = F.DIVISION
         cfg = SimpleNamespace(sport=SPORT, seed=self.seed)
         self.cfg = cfg
-        poses = kickoff_formation(self.n, self.seed, half=1, kicking=first_kickoff)
+        self.teams = tuple(t for t in TEAMS if t in teams)
+        if not self.teams:
+            raise ValueError(f"teams must name at least one of {TEAMS}")
+        poses = {rid: p for rid, p in kickoff_formation(self.n, self.seed, half=1, kicking=first_kickoff).items()
+                 if rid[0] in self.teams}
         self.spec, self.handles = F.build_scene(self.n, self.seed, body=body, poses=poses, lod=lod)
         self.body = self.handles["body"]
         self.camera_names = []
@@ -712,6 +720,8 @@ class World:
 
     def _act(self, actions):
         for a in actions:
+            if a[0] != "place_ball" and a[1] not in self.rigs:
+                continue  # a robot of a team that is not built (a practice world of opponent none)
             if a[0] == "place_ball":
                 self.ball.place(a[1], a[2])
             elif a[0] == "move_robot":
