@@ -196,6 +196,10 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
         bad.append("an Engineer legged league competition without its gait score line")
     if gait_ok and not all(bodyfacts.legged(b) for b in f["bodies"]):
         bad.append("gait score for robots that do not walk")
+    walks = bool(f["bodies"]) and all(bodyfacts.legged(b) for b in f["bodies"])       # an independent reading
+    if competition and (competition.get("aggregate") or {}).get("rule") == "league_table@1" and \
+            season.league_task(ts) and f["track"] == "engineer" and walks and not gait_ok:
+        bad.append("an Engineer league task with walking robots but no gait score tiebreak (season.gait_tiebreak)")
     # opponent category
     kind = f["opponent"]
     if kind is None:

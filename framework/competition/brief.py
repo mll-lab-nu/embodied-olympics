@@ -89,8 +89,8 @@ def brief(comp: dict, ts: dict) -> dict:
     else:
         sched = SCHEDULE_TEXT.get(strategy)
         how = RULE_TEXT.get(rule, "results count as Part B of `game rules` states")
-        rules.append(f"This match is part of {title}" + (f", {sched}" if sched else "") + f": {how}. Each match's result is "
-                     "decided as stated above.")
+        rules.append(f"This match is part of {title}" + (f" ({sched})" if sched else "") + f": {how}. Each match's "
+                     "result is decided as stated above.")
         kind = rule or "competition"
     rules.append("Part B of `game rules` has the competition's complete rules.")
     setup = [f"You are playing a match of {title}, a "

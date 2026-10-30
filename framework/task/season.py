@@ -43,7 +43,7 @@ def has_legs(name: str) -> bool:
         text = (REPO / "bodies" / str(name) / "body.toml").read_text()
     except OSError:
         return False
-    return re.search(r"^\[limits\.leg\]\s*$", text, re.M) is not None
+    return re.search(r"^\[limits\.leg\]\s*(#.*)?$", text, re.M) is not None
 
 
 def legged(name: str) -> bool:
