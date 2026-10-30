@@ -17,6 +17,11 @@ ALLOWED = {
     "core/taskspec.py": "the loader itself",
     "core/npc_server.py": "the practice NPC container's standalone server (environment/practice_npc, no core/ next to "
                           "it): NPC_PLAYER, NPC_PORT",
+    "core/game.py": "the seat's `game` command (core 0.5.3): one call is one short process, so it reads the seat's "
+                    "settings (SIM_URL, SEAT, PRACTICE_URL, RO_AGENT_SHELLS, RO_PROGRAM_*, RO_RULES) with "
+                    "taskspec.seat_settings' rule and the defaults tools/generate.py takes from taskspec.ENV "
+                    "(seat_defaults) instead of importing the TaskSpec reader (~50 ms); core/tests/test_game_fast.py "
+                    "checks that both agree",
     "core/grading.py": "the verifier's standalone copy (tests/grade.py, no core/ next to it): RCB_DATA, RCB_LOG; "
                        "owned by IMPL-JUDGE (framework/judge), to move onto ro_taskspec or arguments",
 }

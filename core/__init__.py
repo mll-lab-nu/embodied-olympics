@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+VERSION = "0.5.3"   # 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
+# costs the interpreter's start plus ~3 ms (official CPU tier: p50 ~13-14 ms, was ~95-100 ms in a seat image and ~0.3 s
+# with the client modules on a shared file system): core/game.py imports only os and sys, sends the match calls over a
+# plain socket with the C parts of json and hands everything else (a bare 429, a failed or dropped connection, a proxy)
+# to ro_client.Seat with the same body and request_id; tools/generate.py ships it as ro_game, compiled in the image,
+# behind a `python3 -S` launcher (core/taskspec.seat_defaults: the seat settings' defaults it reads without importing
+# the TaskSpec reader). Same commands, output, exit status, identity headers and review rule (core/tests/
+# test_game_fast.py: golden text of 0.5.0); the world, the records and the replays are unchanged
+# 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
 # step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
 # reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
 # e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own
