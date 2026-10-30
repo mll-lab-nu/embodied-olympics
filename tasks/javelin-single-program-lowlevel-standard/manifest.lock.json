@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:76e52643deb710b13008b447916abf40a115bab480ab4b3fc89d23eec104b96c",
+   "digest": "sha256:35bb1ea571e0711550cf2ac6c237861eb8663cf577550783243083014a43c37a",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a7ba4fd3ee0c0007a4980b304ea502432f31f2e3360d0d4211b19b105c15a54d",
+   "digest": "sha256:9a6b4a90efed1a335b1aa1e72a82d0b4b3dcaeea1243a7df8ca69d8de2ce5a73",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:21491133546df6da54d6d5ce4638e1b827e2433acc14f328b319041edf0c11ef",
+   "digest": "sha256:3a90ff59104f66572eb1495afd27879e5fc6ef4ec373bedcadff67ffd7e6dfa4",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },

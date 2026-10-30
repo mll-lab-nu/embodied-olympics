@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:3ba65d5521a1c58a7ad8a617cdca13b4882bc0daad198f5e0137dfc6b849c614",
+   "digest": "sha256:74c34fb41486546c8b7f77d9f9211dc7083b7e8887d8223e3178831619e7e088",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1ea154ba3e12220cdc9e9b3915f6f38cddfc44c12b3e132cee33fde234f2a5a8",
+   "digest": "sha256:1ef3982e3b7e8bf8ce3130a2bf5df83e0dd76e20fde38abf7d8ceb96dbd0cc6b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6f57c48022eddfc41b4b3760bb5526d07b0c55279bec34143156d963ca9e99b1",
+   "digest": "sha256:109712bd5a27150bbac47c0c116fb099896250f094dedfc3b6d9fff50f80b51d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }
@@ -108,7 +108,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:a506855d8f299e31920248f00040d93058caf117e270c3855ef5f9f28833f81d",
+   "source": "sha256:056912ef3a6262da4bf6511b773ecca25aa579bd3bd12dd8be28ab78e05fa09e",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
