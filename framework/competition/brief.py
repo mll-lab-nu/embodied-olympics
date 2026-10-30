@@ -62,8 +62,9 @@ def standings_sentence(ts: dict) -> str:
     words = []
     for x in order:
         if x == "gait score":
-            words.append("a gait score measured on your robots' walking (defined in `game rules`; it never changes "
-                         "the result of any match)")
+            words.append("a gait score that measures how natural (human-like) your robots' walking is (defined in "
+                         "`game rules`; it never changes the result of any match, but it can decide your league "
+                         "ranking when the earlier criteria are level)")
         else:
             words.append(x)
     head, last = words[:-1], words[-1]

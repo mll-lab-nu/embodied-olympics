@@ -39,8 +39,9 @@ class Brief(unittest.TestCase):
         b = brief.brief(LEAGUE, ts)
         rules = " ".join(b["rules"])
         self.assertIn("a win scores 3 points in the standings, a draw 1, a loss 0", rules)
-        self.assertIn("then a gait score measured on your robots' walking (defined in `game rules`; it never changes "
-                      "the result of any match), then lots.", rules)
+        self.assertIn("then a gait score that measures how natural (human-like) your robots' walking is (defined in "
+                      "`game rules`; it never changes the result of any match, but it can decide your league ranking "
+                      "when the earlier criteria are level), then lots.", rules)
         self.assertIn("keep improving", " ".join(b["setup"]))
         out = instruction.compose(text, b)
         self.assertNotIn(instruction.ADHOC_RULES, out)
@@ -61,6 +62,9 @@ class Brief(unittest.TestCase):
         b = brief.brief(LEAGUE, ts)
         self.assertNotIn("shoot-out", " ".join(b["rules"]))            # the winner line states the draw (10-30)
         self.assertIn("ends there as a draw: no shoot-out", brief.part_b(LEAGUE, ts))
+        self.assertIn("level at full time (end of regular time) ends there as a draw", brief.part_b(LEAGUE, ts))
+        self.assertEqual(season.draw_point_text("goals"), "at full time (end of regular time)")
+        self.assertEqual(season.draw_point_text("extra_time"), "after extra time")
         old, new = b["win"]
         self.assertIn("ends as a draw", new)
         self.assertNotRegex(new, r"shoot-?out|penalt|sudden|coin toss|no draws")
