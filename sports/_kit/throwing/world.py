@@ -191,6 +191,7 @@ def world_xml(ev, dressing: tuple = ("", "", {})) -> str:
         if g.get("name") in imp.hits_robot:
             g.set("conaffinity", "5")                       # the hammer's head meets the robot's body
     BODY.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=None)
+    mount_cameras(root, ev.robot_cameras)
     r = ev.robot
     held_pairs(root, imp, r.hand)
     ET.SubElement(root, "equality").append(ET.fromstring(grip.weld_xml("grip", r.hand, "implement", r.grip_pos,
@@ -224,11 +225,31 @@ def held_pairs(root: ET.Element, imp, hand: str) -> SC.Plan:
     return plan
 
 
-def player_model(robot) -> str:
+def mount_cameras(root: ET.Element, cams) -> None:
+    """The robot cameras' optional mounts (ThrowEvent.robot_cameras: mount = {pos_m: where on the link its body is
+    fixed on, pitch_rad: down from the link's x axis, fovy_deg}): the camera's body moved there, the camera at its
+    origin with that field of view (e.g. the real G1's D435i colour camera for the library's head_left)."""
+    for c in cams:
+        mt = c.get("mount")
+        if not mt:
+            continue
+        cam = next(e for e in root.iter("camera") if e.get("name") == c["camera"])
+        body = next(b for b in root.iter("body") if any(e is cam for e in b))
+        p = float(mt.get("pitch_rad", 0.0))
+        body.set("pos", " ".join(repr(float(x)) for x in mt["pos_m"]))
+        body.set("quat", " ".join(repr(x) for x in (math.cos(p / 2), 0.0, math.sin(p / 2), 0.0)))
+        cam.set("pos", "0 0 0")
+        if "fovy_deg" in mt:
+            cam.set("fovy", repr(float(mt["fovy_deg"])))
+
+
+def player_model(robot, cams=()) -> str:
     """The robot alone, the model a low-level player gets (/spec robot.mjcf, the seat's robot_only.xml): the library's
     floating G1 without a hand (BODY.robot_only_xml; its mesh files from the seat's copy of the robot library,
-    SEAT_MESHES beside it) and a site `grip` where the implement is held."""
+    SEAT_MESHES beside it), its cameras' mounts (cams: ThrowEvent.robot_cameras) and a site `grip` where the implement
+    is held."""
     root = ET.fromstring(BODY.robot_only_xml(hand=None, fixed_base=False, meshdir=SEAT_MESHES))
+    mount_cameras(root, cams)
     hand = next(b for b in root.iter("body") if b.get("name") == robot.hand)
     ET.SubElement(hand, "site", name="grip", pos=" ".join(f"{x:g}" for x in robot.grip_pos),
                   quat=" ".join(f"{x:g}" for x in robot.grip_quat))
