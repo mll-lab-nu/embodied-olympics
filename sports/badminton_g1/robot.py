@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import math
 import os
+import threading
 import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -38,6 +39,9 @@ B.hands.setdefault(HAND, {"file": str(Path(__file__).resolve().parent / "racket.
                                   "0.20 m, head centre 0.54 m beyond the mount); face normal = the site's x"})
 SITE = "hand_center"                               # the racket head's centre (the tool site); its x = the face normal
 FALL_Z = 0.45
+UP_Z, UP_TILT = 0.60, 0.6                          # up on its feet (match.py: a joint-layer robot is placed for a point
+                                                   # only when up): the pelvis >= 0.60 m (0.79 standing; a crouch to
+                                                   # 0.6 is still up), the trunk within 0.6 rad (34 deg) of vertical
 D435_PITCH = 0.8307767239493009                    # rad: the real G1's head camera (Intel RealSense D435i) is pitched DOWN
                                                    # 47.6 deg (Unitree g1_29dof.urdf d435_joint rpy "0 0.8308 0", on the
                                                    # torso at (0.058, 0.018, 0.420)); 10-21..10-27 this sport tilted it UP
@@ -57,6 +61,59 @@ PALM_LEFT = (0.106, -0.010, 0.008)                 # beach volleyball's left pal
 WALKING = dict(vx_max_m_s=0.8, vy_max_m_s=float(os.environ.get("BMG1_WALK_VY", "0.5")), wz_max_rad_s=1.0,
                accel_m_s2=float(os.environ.get("BMG1_WALK_ACCEL", "2.0")), stand_trunk_m=0.78, vy_gain=0.76,
                min_speed_m_s=0.2, min_turn_rad_s=0.2, heading_gain_1_s=3.0)
+
+
+# ---------------------------------------------------------------------------------------------- the joint layer's robot
+class NoWalker:
+    """The Engineer track's G1 has no walking policy (Chi 10-30, "nothing given"): this stand-in takes the policy's
+    place in the library's rig and arbiter (bodies/unitree_g1/body.py G1Rig, bodies/control/arbiter.py) without a
+    network or weights: the stance the robot is placed in (FALCON's default joint angles, body.toml [walk.falcon]
+    default_angles: numbers of the body declaration, not of the policy's weights) and the legs' default gains (Unitree's
+    deployment PD, body.toml [walk] kp / kd, as bodies/control/opencontrol.py gives the agent's legs). It never steps."""
+
+    def __init__(self, decl, arm_actor=False):
+        F = decl["walk"]["falcon"]
+        self.default_all = np.array(F["default_angles"], float)
+        self.default = self.default_all[:12].copy()
+        self.kp = np.array(decl["walk"]["kp"], float)
+        self.kd = np.array(decl["walk"]["kd"], float)
+        self.arm_actor = False
+        self.reset()
+
+    def reset(self):
+        self.action = np.zeros(0)
+        self.history = np.zeros(0)
+        self.heading = None
+        self.targets = self.default.copy()
+
+    def state(self):
+        return np.zeros(0)
+
+    def step(self, *a, **k):
+        raise RuntimeError("the joint layer's robot has no walking policy")
+
+    def wrist_torque(self, kp):
+        return np.zeros(len(kp))
+
+
+_RIG_LOCK = threading.Lock()
+
+
+def rig(m, pre: str, rest, walker: str):
+    """The library's G1 rig of this sport's robot. walker "falcon_legs": FALCON on the legs (the Athlete track, the
+    platform's opponent, the practice partner); "none": no walking policy at all (the Engineer track: NoWalker in the
+    policy's place; FALCON's module is never asked for its weights, so a seat without them builds this robot)."""
+    if walker != "none":
+        return B.rig(m, pre, hand=HAND, walker=walker, rest=rest)
+    import bodies.unitree_g1.falcon as FM
+    with _RIG_LOCK:                                  # the rig builds FALCON's object by name: NoWalker for this one
+        real, FM.Falcon = FM.Falcon, NoWalker
+        try:
+            r = B.rig(m, pre, hand=HAND, walker="falcon_legs", rest=rest)
+        finally:
+            FM.Falcon = real
+    r.walker = "none"
+    return r
 
 
 def mount(root: ET.Element, pre: str = "r0_", accent=None) -> dict:

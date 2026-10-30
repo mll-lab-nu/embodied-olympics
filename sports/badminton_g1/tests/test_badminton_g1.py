@@ -63,7 +63,8 @@ def test_exploit_bad_commands_are_refused():
               {"type": "move", "base": [5, -1]}, {"type": "fly"}, {"type": "none", "x": 1}, "act"]
     for b in bad_hi:
         assert refused(lambda: hi.parse("A", b, m, None)), b
-    bad_lo = [{"type": "plan", "groups": ["legs"], "q": [[0] * 12]},
+    bad_lo = [{"type": "plan", "groups": ["legs"], "q": [[0] * 11]},
+              {"type": "plan", "groups": ["arms", "legs"], "q": [[0] * 26]},
               {"type": "plan", "groups": ["arms"], "q": [[0] * 13]},
               {"type": "plan", "groups": ["arms"], "q": [[float("inf")] * 14]},
               {"type": "plan", "groups": ["arms"], "q": [[0] * 14] * 301},
@@ -74,6 +75,9 @@ def test_exploit_bad_commands_are_refused():
 
 
 def test_exploit_joint_limits():
+    """The joint layer (nothing given, world.JointArbiter): rows beyond a joint's range or faster than its speed limit
+    are saturated, never executed as sent (the target stays in the range, moves at most speed x 10 ms a step) and
+    reported (joint_layer.saturated); gains beyond the drivers' caps are refused; there is no walking command."""
     m = SPORT.build(cfg("duel", level="low"))
     lo = SPORT.action_layer("low")
     w = m.g.worlds[0]
@@ -83,14 +87,29 @@ def test_exploit_joint_limits():
     far = q.copy()
     far[7] = a.hi[arms][7] + 0.5                           # the right shoulder pitch beyond its range
     c = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [far.tolist()]}, m, None)
-    assert "rejected" in m.apply("A", c)
-    jump = q.copy()
+    assert "rejected" not in m.apply("A", c)
+    m.step()
+    j = arms[7]
+    assert a.target()[j] <= a.hi[j] + 1e-12 and abs(a.target()[j] - q[7]) <= a.speed[j] * a.dt + 1e-9
+    assert any(x.startswith("right_shoulder_pitch_joint:") for x in w.joint_view()["saturated"]), w.joint_view()
+    jump = a.target()[arms].copy()
     jump[10] += 2.0                                        # the right elbow 2 rad in 10 ms: 200 rad/s
     c = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [jump.tolist()]}, m, None)
-    assert "rejected" in m.apply("A", c)
-    ok = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [q.tolist()] * 5}, m, None)
-    assert "rejected" not in m.apply("A", ok)
-    assert refused(lambda: lo.parse("A", {"type": "walk", "v": [0.9, 0.0, 0.0]}, m, None))
+    before = a.target()[arms[10]]
+    assert "rejected" not in m.apply("A", c)
+    m.step()
+    assert abs(a.target()[arms[10]] - before) <= a.speed[arms[10]] * a.dt + 1e-9
+    c = lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()], "kp": 5000}, m, None) \
+        if not refused(lambda: lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()],
+                                              "kp": 5000}, m, None)) else None
+    assert c is None or "rejected" in m.apply("A", c)
+    c = lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()], "kp": 900}, m, None)
+    assert "rejected" not in m.apply("A", c)              # within the legs' cap (1000)
+    c = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [a.target()[arms].tolist()], "kp": 900}, m, None)
+    assert "rejected" in m.apply("A", c)                  # beyond the arms' cap (400)
+    for b in ({"type": "walk", "v": [0.3, 0.0, 0.0]}, {"type": "walk_to", "goal": [0.0, -1.2]},
+              {"type": "release", "group": "arms"}):
+        assert refused(lambda: lo.parse("A", b, m, None)), b
 
 
 def test_exploit_no_shuttle_state_in_observation():
@@ -242,7 +261,8 @@ def test_joint_layer_through_the_host_hooks():
     missing snapshot (2026-10-21)."""
     lo = SPORT.action_layer("low")
     m = SPORT.build(cfg("match", level="low"))
-    cmd = lo.parse("A", {"type": "walk", "v": [0.2, 0.0, 0.0]}, m, None)
+    q = m.g.worlds[0].arb.target()[:12].tolist()
+    cmd = lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [q], "kp": 300, "kd": 6}, m, None)
     job = lo.snapshot("A", cmd, m, 1)
     low, info = lo.lower("A", cmd, lo.prepare(job), m)
     assert "rejected" not in m.apply("A", low)
@@ -325,3 +345,110 @@ def test_practice_partner_world():
     assert n.seats == ("A",) and n.level is None
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))
+
+
+# ---------------------------------------------------------------------------------------------- nothing given (10-30)
+def test_joint_layer_nothing_given():
+    """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
+    platform's robots (the reference opponent, the practice partner) keep FALCON; robot B of the practice machine at the
+    joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
+    import robot as RB
+    import bodies.unitree_g1.falcon as FM
+    m = SPORT.build(cfg("match", level="low"))
+    assert m.g.modes == ("joint", "falcon")
+    w = m.g.worlds[0]
+    assert isinstance(w.rig.policy, RB.NoWalker) and isinstance(w.arb, W.JointArbiter) and w.rig.walker == "none"
+    assert isinstance(m.g.worlds[1].rig.policy, FM.Falcon)
+    assert set(w.arb.owner.values()) == {"plan"}
+    for c in ({"type": "walk", "v": [0.3, 0.0, 0.0]}, {"type": "walk_to", "goal": [0.0, -1.2]},
+              {"type": "release", "group": "arms"}, {"type": "plan", "groups": ["legs"], "q": [[0.0] * 12],
+                                                       "goal": [0.0, -1.2, 0.5]}):
+        assert m.g.command(0, c), c
+    assert SPORT.build(cfg("match", level="high")).g.modes == ("falcon", "falcon")
+    assert SPORT.build(cfg("duel", level="low")).g.modes == ("joint", "joint")
+    pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
+    assert SPORT.build(pn).g.modes == ("joint", "frozen")
+    pp = SPORT.practice_config(cfg("match", level="low"), "A", "npc", 3, None)
+    assert SPORT.build(pp).g.modes == ("joint", "falcon")
+    real = FM.Falcon
+
+    class NoWeights:
+        def __init__(self, *a, **k):
+            raise AssertionError("FALCON's weights were asked for")
+    FM.Falcon = NoWeights
+    try:
+        W.World(M.robot_spec(), "joint")
+        W.World(M.robot_spec(), "frozen")
+        g = M.G1Match(modes=("joint", "joint"))
+        for _ in range(5):
+            g.step()
+    finally:
+        FM.Falcon = real
+    o = m.observe("A")
+    jl = o["robot"]["joint_layer"] if "joint_layer" in o["robot"] else o["joint_layer"]
+    assert len(jl["targets"]) == 29 and len(jl["imu"]["quat"]) == 4 and jl["placed"] >= 1 and jl["down"] is False
+
+
+def test_joint_robot_gets_up_by_itself():
+    """D10 at the joint layer: a robot that falls is not stood up; it is not placed for the next point while it is
+    down (the fall counted once); a robot that is up is placed. Side A sends nothing (it sinks and falls on the default
+    gains), side B holds itself up with one stiff row after every placement."""
+    import builtin_players as bp
+    m = SPORT.build(cfg("duel", level="low"))
+    g = m.g
+    placed_b = None
+    for _ in range(3000):
+        wb = g.worlds[1]
+        if wb.placed[0] != placed_b:
+            placed_b = wb.placed[0]
+            c = bp.stand_plan(wb.robot_state(0)["joints"])
+            assert "rejected" not in m.apply("B", SPORT.action_layer("low").parse("B", c, m, None))
+        m.step()
+        if m.phase().state == UNIT_OVER:
+            m.resume()
+        if len(g.points) >= 3:
+            break
+    assert g.falls[0] == 1 and g.down[0] and g.not_placed[0] >= 1, (g.falls, g.down, g.not_placed)
+    assert g.worlds[0].fallen(0) and g.worlds[0].placed[0] == 1
+    assert g.falls[1] == 0 and g.worlds[1].upright(0) and g.worlds[1].placed[0] == len(g.points) + 1
+    ff = m.final_fields()
+    assert ff["control"] == {"A": "joint", "B": "joint"} and ff["getting_up"]["A"]["down_s"] > 0
+
+
+def test_scripted_joint_program_stands_and_moves():
+    """A scripted joint-level program (no walking policy) keeps the G1 up for 6 s of play: a stiff hold, a squat of
+    6 cm and back (hips, knees, ankles together), the waist turned and the canned forehand swung."""
+    import builtin_players as bp
+    g = M.G1Match(modes=("joint", "falcon"))
+    g.leg["deadline"] = 10 ** 9                            # no undue delay in this drill: the point stays open
+    w = g.worlds[0]
+    a = w.arb
+    q0 = a.target().copy()
+    assert g.command(0, dict(bp.stand_plan(q0), k0=g.k)) is None
+    z0 = float(w.data.xpos[w.pelvis[0]][2])
+    rows = []
+    for k in range(200):                                   # a squat: down over 1 s, up over 1 s
+        s_ = 0.5 - 0.5 * math.cos(2 * math.pi * k / 200)
+        q = q0[:12].copy()
+        for leg in (0, 6):
+            q[leg + 0] -= 0.25 * s_                        # hip pitch
+            q[leg + 3] += 0.5 * s_                         # knee
+            q[leg + 4] -= 0.25 * s_                        # ankle pitch
+        rows.append(q.tolist())
+    zmin = z0
+    for k in range(600):
+        if k == 50:
+            assert g.command(0, {"type": "plan", "groups": ["legs"], "q": rows, "kp": bp.STAND_KP, "kd": bp.STAND_KD,
+                                 "k0": g.k}) is None
+        if k == 300:
+            wq = q0[12:15].copy()
+            assert g.command(0, {"type": "plan", "groups": ["waist"], "q": [[wq[0] + 0.004 * i, wq[1], wq[2]]
+                                                                             for i in range(60)], "k0": g.k}) is None
+        if k == 400:
+            assert g.command(0, {"type": "plan", "groups": ["arms"], "q": bp.CANNED["q"], "k0": g.k}) is None
+        g.step()
+        zmin = min(zmin, float(w.data.xpos[w.pelvis[0]][2]))
+        if g.leg.get("state") == "done":
+            break
+    assert w.upright(0) and not g.down[0] and g.falls[0] == 0, (w.robot_state(0)["z"], g.falls)
+    assert z0 - zmin > 0.04, (z0, zmin)                    # it did squat

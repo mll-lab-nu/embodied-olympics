@@ -8,8 +8,10 @@ flight, the launch solver and the impact's inverse below are the documented ones
              the act's lead plus the stroke's wind-up ahead), the aim (deep, away from the middle; short when the
              other robot stands back), the racket state from the impact law (contact.solve: no slip) and sends one act
              (the platform picks the stance); it serves high and deep from a forehand contact beside it (the act, then
-             the toss timed for it), and walks back to the middle after each shot. At the joint layer it walks to the
-             contact (walk_to) and plays canned joint swings (it is the low tasks' smoke oracle, not a strong player).
+             the toss timed for it), and walks back to the middle after each shot. At the joint layer (nothing given: no
+             walking policy) it stands where it is placed on a stiff whole-body hold of its own (STAND_KP / STAND_KD on
+             the legs) and plays canned joint swings when the shuttle passes its canned contact point (it is the low
+             tasks' smoke oracle, not a strong player: it never walks and never gets up).
   Idle       never acts (the generic tests: idle loses).
 """
 from __future__ import annotations
@@ -260,6 +262,27 @@ def reach_cells(n):
     return out
 
 
+# the joint layer's stand (nothing given): every joint held at where the robot was placed, the legs stiff enough that
+# the G1 stands on its feet as a rigid body (with Unitree's deployment PD alone, kp 100-150 / 40 at the ankles, it
+# sinks and falls in about 1.5 s); no balance feedback: enough for a smoke oracle that never walks
+STAND_KP, STAND_KD = 300.0, 6.0
+LEGS, WAIST, ARMS = 12, 3, 14
+
+
+def stand_plan(joints, upper_kp=None, upper_kd=None):
+    """One row holding every joint where it is (robot.joints: the 29 in Unitree's order), the legs at STAND_KP / KD and
+    the waist and arms at the given gains (default: the platform's)."""
+    q = [round(float(x), 5) for x in joints]
+    kp = [STAND_KP] * LEGS + list(upper_kp or [])
+    kd = [STAND_KD] * LEGS + list(upper_kd or [])
+    out = {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [q]}
+    if len(kp) == LEGS + WAIST + ARMS:
+        out.update(kp=kp, kd=kd)
+    else:
+        out.update(groups=["legs"], q=[q[:LEGS]], kp=STAND_KP, kd=STAND_KD)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- the players
 class Reference:
     WAIT = (0.0, -1.2)
@@ -282,6 +305,7 @@ class Reference:
         self.acts = []
         self.seen_frames = set()
         self.swing_at = None
+        self.placed = None                          # the joint layer: the placements its stand answered
 
     def review(self, reply):
         return "reference player: camera-only, scripted", "reference player: same policy"
@@ -318,6 +342,11 @@ class Reference:
         me = np.array([robot.get("x", 0.0), robot.get("y", -1.6)])
         serve = st.get("serve") or {}
         point = st.get("point")
+        if self.low:                                # nothing given: its own stand after every placement
+            jl = robot.get("joint_layer") or st.get("joint_layer") or {}
+            if jl.get("placed") is not None and jl.get("placed") != self.placed and not jl.get("down"):
+                self.placed = jl.get("placed")
+                return stand_plan(robot.get("joints") or [])
         if st.get("you_serve") and serve.get("phase") in ("waiting", "open"):
             return self.serve(st, me, serve, point, t_now)
         if self.low and self.swing_at is not None and t_now >= self.swing_at:
@@ -353,7 +382,6 @@ class Reference:
             self.moved = self.sent
             if not self.low:
                 return {"type": "move", "base": list(self.WAIT)}
-            return {"type": "walk_to", "goal": list(self.WAIT)}
         return None
 
     def serve(self, st, me, serve, point, t_now):
@@ -432,15 +460,18 @@ class Reference:
         return None
 
     def ret_low(self, p, v, me, t_now):
-        """The joint layer's smoke play: walk so that the canned forehand meets the shuttle, swing in time."""
-        c = self.court
+        """The joint layer's smoke play (it never walks): swing the canned forehand in time if the predicted flight
+        passes within 0.35 m of its contact point beside the robot."""
+        rel = np.array(CANNED["rel"], float)
         for t, q, qv in path(p, v):
-            if t < CANNED["contact_step"] * 0.01 or q[1] > -0.3 or not 1.0 <= q[2] <= 1.2:
+            if t < CANNED["contact_step"] * 0.01 or q[1] > -0.3:
+                continue
+            if np.linalg.norm(q - np.array([me[0] + rel[0], me[1] + rel[1], rel[2]])) > 0.35:
                 continue
             self.sent = (round(t_now, 2), round(t_now + float(t), 2))
             self.acts.append(t_now)
             self.swing_at = t_now + max(0.0, float(t) - CANNED["contact_step"] * 0.01)
-            return {"type": "walk_to", "goal": [float(q[0] - CANNED["rel"][0]), float(q[1] - CANNED["rel"][1])]}
+            return None
         return None
 
 

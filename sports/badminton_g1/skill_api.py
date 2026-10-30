@@ -119,29 +119,40 @@ CONTRACTS = {"act": ACT, "toss": TOSS, "move": MOVE}
 
 
 # ---------------------------------------------------------------------------------------------- the joint layer
+# The Engineer track (Chi 10-30, "nothing given"): every one of the G1's 29 joints is the program's; no walking policy,
+# walking service, hold service, get-up or stroke planner (world.JointArbiter).
+GROUP_WIDTH = {"legs": 12, "waist": 3, "arms": 14}
 _ROWS = {"type": "rows", "doc": "rows of joint values, one per 10 ms control step from the next step, the groups' joints "
-         "in order (waist: yaw, roll, pitch; arms: left 7, right 7: shoulder pitch, roll, yaw, elbow, wrist roll, "
-         "pitch, yaw)"}
+         "in Unitree's order (legs: left then right, each hip pitch, roll, yaw, knee, ankle pitch, roll; waist: yaw, "
+         "roll, pitch; arms: left 7 then right 7, each shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw)"}
 LOW_SCHEMA = {
-    "plan": {"groups": {"type": "list", "doc": "joint groups the rows drive: a subset of [waist, arms]"},
+    "plan": {"groups": {"type": "list", "doc": "the joint groups the rows drive, in this order: a subset of [legs, "
+                        "waist, arms] (12 + 3 + 14 joints); the other groups keep their last rows"},
              "q": dict(_ROWS, doc="joint targets (rad): " + _ROWS["doc"]),
-             "qd": dict(_ROWS, optional=True, doc="target velocities (rad/s), optional"),
-             "tau": dict(_ROWS, optional=True, doc="feed-forward torques (N m), optional, within Unitree's efforts"),
-             "kp": {"type": "number", "optional": True, "doc": "PD stiffness for these groups (default the body's)"},
-             "kd": {"type": "number", "optional": True, "doc": "PD damping (default the body's)"}},
-    "walk": {"v": {"type": "vector", "len": 3, "doc": "the walking policy's command [vx, vy, wz] in the robot's frame "
-                   f"(|vx| <= {WALK_MAX[0]}, |vy| <= {WALK_MAX[1]} m/s, |wz| <= {WALK_MAX[2]} rad/s)"}},
-    "walk_to": {"goal": {"type": "vector", "len": 2, "doc": "the walking service: walk the pelvis to this point facing "
-                         "the net and stand (navigate.py)"}},
-    "release": {"group": {"type": "string", "doc": "waist or arms: back to the body's hold of its current pose"}},
+             "qd": dict(_ROWS, optional=True, doc="target velocities (rad/s), optional (as many rows as q)"),
+             "tau": dict(_ROWS, optional=True, doc="feed-forward torques (N m), optional (as many rows as q)"),
+             "kp": {"type": "number or list", "optional": True, "doc": "PD stiffness: one number or one per joint of "
+                    "the groups, within the drivers' caps (legs 1000, waist 500, arms 400; default: legs Unitree's "
+                    "deployment PD, waist and arms the body's servo gains)"},
+             "kd": {"type": "number or list", "optional": True, "doc": "PD damping, the same way (caps legs 20, waist "
+                    "15, arms 10)"}},
     "toss": {"pos": {"type": "vector", "len": 3}, "height": {"type": "number", "optional": True}},
     "none": {},
 }
 
 
 def low_describe() -> dict:
-    return {"commands": LOW_SCHEMA, "rate_hz": 100, "max_rows": MAX_ROWS, "walk_max": list(WALK_MAX),
-            "checks": "the robot library's arbiter (bodies/control/arbiter.py) refuses rows outside a joint's range or "
-                      "faster than its speed limit, torques beyond Unitree's efforts and gains beyond the drivers' caps; "
-                      "every torque passes Unitree's motor torque-speed curves; at most one plan per 20 ms",
-            "legs": "the legs belong to the walking policy (FALCON): you command where it walks, not its legs"}
+    return {"commands": LOW_SCHEMA, "rate_hz": 100, "max_rows": MAX_ROWS, "groups": dict(GROUP_WIDTH),
+            "given": "nothing: no walking policy, walking service, hold service, get-up skill or stroke planner; "
+                     "every joint is your program's from the moment the robot is placed",
+            "execution": "each row is the robot's target from the next 10 ms control step (the last row stays the "
+                         "goal until your next plan); saturated, never refused, at the joint ranges and at each "
+                         "joint's speed limit from the previous step's target (qd at the speed limits, tau at "
+                         "Unitree's efforts); the PD tau = kp (q_target - q) + kd (qd_target - qd) + tau at every 2 ms "
+                         "physics step, no gravity compensation; every torque through Unitree's motor torque-speed "
+                         "curves; malformed plans are refused and change nothing",
+            "placed": "at the start of a point a robot that is up is placed standing at its spot, every joint held "
+                      "where it was put at the default gains (with them alone it sinks and falls in about 1.5 s: "
+                      "your program takes over); a robot that is down is not placed and nobody lifts it",
+            "chain": "the same chain as data: /opt/robot/g1_badminton_chain.json (bodies.gpu.chain: CpuChain on one "
+                     "robot, GpuTwin batched)"}

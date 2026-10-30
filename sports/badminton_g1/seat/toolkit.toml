@@ -5,24 +5,24 @@
 
 [toolkit]
 id = "badminton_g1-g1-racket-low"
-version = "1.0.0"   # 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+version = "2.0.0"   # 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
 sport = "badminton_g1"
 level = "low"
-configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand, FALCON walking the legs, the waist and the arms through the robot library's arbiter"
-definition = "Embodied Olympics Engineer track: the joint layer of the waist and the arms (plan rows), the walking service for the legs; every tool here is optional"
+configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
+definition = "Embodied Olympics Engineer track, nothing given (Chi 10-30): the joint layer of all 29 joints (plan rows); no learned skill (walking, get-up, strokes) in the simulator or in this toolkit: the player builds and trains its own controllers, on one GPU per seat with the GPU training kit; every tool here is optional"
 optional = true
 
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["{'type':'plan','groups':[waist|arms],'q':rows,'qd':rows?,'tau':rows?,'kp':K?,'kd':D?} (game spec lowlevel)", "{'type':'walk','v':[vx,vy,wz]}, {'type':'walk_to','goal':[x,y]}, {'type':'release','group':...}, toss, none"]
+api = ["{'type':'plan','groups':[legs|waist|arms],'q':rows,'qd':rows?,'tau':rows?,'kp':K?,'kd':D?} (game spec lowlevel)", "toss, none"]
 
 [[tools]]
 name = "court_library"
 kind = "library"
 file = "/opt/ro/lib/court.py"
 source = "court.py"
-sha256 = "328670d5e9d50f8ff63cdb314342208b992f0208a3ecddfed2964d605968b18f"
+sha256 = "e0e9403e15e60cf1da8ef254245ab1ed3db13fbf3e6061ac27d312d2a22d0185"
 version = "1.0.0"
 api = ["the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules (numpy; the simulator's own file)"]
 
@@ -40,7 +40,7 @@ name = "twin_model"
 kind = "model"
 file = "/opt/robot/g1_badminton_robot_only.xml"
 source = "seat/g1_badminton_robot_only.xml"
-sha256 = "de9044ac7d74c10c719af57ef3b58b6118c4ea56a26a8e9608a04052572ba312"
+sha256 = "7e6f49c0fc46590bd550f92f9410d83de63779df3a4d0b82e86cab747bb8d014"
 api = ["MJCF of your robot exactly as the match models it (world.scene_xml(): the G1 with the racket on the floor, the sport's self-collision pairs, 1 ms implicit-fast; names prefixed r0_), written by seat/make_twin.py"]
 license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie; bodies/unitree_g1/LICENSE)"
 
@@ -49,8 +49,8 @@ name = "execution_chain"
 kind = "data"
 file = "/opt/robot/g1_badminton_chain.json"
 source = "seat/g1_badminton_chain.json"
-sha256 = "fbb28bd5c26baa954a0f35d77a144423d6d50ddca4db42314048e84975cd9a5a"
-api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of the waist and the arms through bodies/control/arbiter.py (10 ms rows, ranges, speed limits, the plan gains and the drivers' caps, feed-forward), Unitree's torque-speed curves, the action delay D = 20 ms; the legs held at FALCON's stance; written by seat/make_twin.py"]
+sha256 = "26509ac7baf0987b60d6609c745b1fadff5c8b5671336dcbbdf1fa5b0bd97704"
+api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of all 29 joints through world.JointArbiter (10 ms rows saturated at the ranges and speed limits, the default gains and the drivers' caps, feed-forward), Unitree's torque-speed curves, no action delay; nothing held; written by seat/make_twin.py"]
 
 [[tools]]
 name = "gpu_twin"
@@ -70,7 +70,7 @@ file = "/opt/robot/lib/bodies/gpu/chain.py"
 source = "../../bodies/gpu/chain.py"
 sha256 = "6e8b2c02fb1af77c79ae058cab2d86961fb4c2c363db6be770645fba9b68c36c"
 version = "0.1.0"
-api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot"]
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the robot-only simulator: the same chain on MuJoCo C (the match's MuJoCo 3.3.7 with the system python3, float64) for one robot: reset / step / state"]
 
 [[tools]]
 name = "gpu_rl"
@@ -114,9 +114,12 @@ source = "bodies/unitree_g1/body.toml (Unitree's URDF ranges, speeds and efforts
 enforced_by = "bodies/control/arbiter.py (plan checks) and bodies/servo.py Actuators (the only writer of the motors)"
 
 [forbidden]
-skills = ["act: the Athlete track's strokes (the platform plans and executes them) - the joint layer does not take act"]
+skills = ["act: the Athlete track's strokes (the platform plans and executes them) - the joint layer does not take act",
+          "walk, walk_to, move: the Athlete track's walking policy (FALCON) and walking service - not given at this layer, not even as weights",
+          "stand, release: a hold service of the platform (gravity-compensated holds) - every joint holds your last row",
+          "get up: no platform lifting and no get-up skill (D10: your program gets the robot up)"]
 modules = ["opponent.py", "builtin_players.py"]
-develop = "the strokes and the serve from joint rows of the waist and the arms, perception of the shuttle from the head cameras, footwork with the walking service, the rally's tactics"
+develop = "the robot's whole-body control (open robot control, nothing given): standing and balance, walking and footwork, getting up after a fall, the strokes and the serve from joint rows of all 29 joints, perception of the shuttle from the head cameras, the rally's tactics"
 
 [boundary]
 none = "open robot control without a skill API test: the match result is the only score"

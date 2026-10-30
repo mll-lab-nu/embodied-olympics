@@ -76,6 +76,21 @@ def court_of(cfg) -> C.Court:
     return C.COURT
 
 
+def side_modes(cfg, duel: bool, practice: dict) -> tuple:
+    """Each side's control (world.MODES): the Engineer track's seats (the joint layer) "joint": every joint the
+    program's, no walking policy (Chi 10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
+    and the practice partner "falcon" (FALCON on the legs); robot B of the practice machine (opponent none) at the joint
+    layer "frozen" (a prop: the machine plays the shuttle; so a joint-layer practice world never needs FALCON)."""
+    if cfg.action_level != "low":
+        return ("falcon", "falcon")
+    if not duel:
+        return ("joint", "frozen" if practice.get("opponent") == "none" or cfg.level is None else "falcon")
+    if practice.get("opponent") == "npc":           # the practice partner plays the seat that is not yours
+        mine = practice.get("seat") or cfg.seats[0]
+        return tuple("joint" if seat == mine else "falcon" for seat in cfg.seats[:2])
+    return ("joint", "joint")
+
+
 # ---------------------------------------------------------------------------------------------- the match
 class BadmintonG1(MatchBase):
     def __init__(self, cfg):
@@ -95,7 +110,7 @@ class BadmintonG1(MatchBase):
             self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
             first = 0
         self.names = {v: k for k, v in self.side_of.items()}
-        self.g = M.G1Match(first=first, court=self.court)
+        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice))
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
@@ -283,6 +298,7 @@ class BadmintonG1(MatchBase):
                        "joints": r(st["joints"], 4), "joint_speeds": r(st["joint_speeds"], 3),
                        "arm_targets": r(st["arm_targets"], 4), "walk": r(st["walk"], 3), "fallen": st["fallen"]},
              "racket_pos": r(c), "racket_normal": r(n), "racket_vel": r(v),
+             **({"joint_layer": {**_clean(w.joint_view()), "down": bool(g.down[s])}} if g.modes[s] == "joint" else {}),
              "last_points": [{"winner": None if p["winner"] is None else ("you" if p["winner"] == s else "opponent"),
                               "how": p["how"], "score": [p["score"][s], p["score"][1 - s]]} for p in g.points[-3:]]}
         la = self.last_act[s]
@@ -326,6 +342,10 @@ class BadmintonG1(MatchBase):
                 "match_limit": bool(g.points and g.points[-1].get("cap")), "hits": int(g.hits),
                 "points": _clean(g.points), "shots": _clean(g.shots), "falls": {self.names[s]: g.falls[s] for s in (0, 1)},
                 "feet_moved_m": _clean(g.feet_moved), "rejected_acts": dict(self.rejected),
+                "control": {self.names[s]: g.modes[s] for s in (0, 1)},
+                **({"getting_up": {self.names[s]: {"got_up": g.getups[s], "down_s": round(g.down_steps[s] * DT, 2),
+                                                   "points_not_placed": g.not_placed[s]}
+                                   for s in (0, 1) if g.modes[s] == "joint"}} if "joint" in g.modes else {}),
                 "self_collision": sc, "court": self.court.describe(),
                 **({"opponent_decisions": _clean(self.opp.log)} if self.opp is not None else {}),
                 **({"toss_refused": _clean(g.toss_refused)} if g.toss_refused else {})}
@@ -507,8 +527,9 @@ class PlanCtx:
 
 
 class JointLayer:
-    """The joint layer (Engineer): the robot's own commands, at the next control step (no planning on the platform's
-    side; your program's computing time counts)."""
+    """The joint layer (Engineer; Chi 10-30 "nothing given"): plan rows for any of the robot's 29 joints (groups legs,
+    waist, arms), toss, none, at the next control step (no planning on the platform's side; your program's computing
+    time counts). No walking policy, walking service or hold service: walk, walk_to and release are not commands here."""
     level = "low"
     worker = None
     delay_steps = 0
@@ -532,24 +553,11 @@ class JointLayer:
             return {"type": "none"}
         if typ == "toss":
             return parse_toss(seat, body, match, 1)
-        if typ == "walk":
-            v = _vec(body, "v", 3)
-            lim = SA.WALK_MAX
-            if any(abs(a) > b + 1e-9 for a, b in zip(v, lim)):
-                raise Refused(f"v out of range: |vx| <= {lim[0]}, |vy| <= {lim[1]}, |wz| <= {lim[2]}")
-            return {"type": "walk", "v": v}
-        if typ == "walk_to":
-            return {"type": "walk_to", "goal": parse_base(body, "goal")}
-        if typ == "release":
-            g = body.get("group")
-            if g not in ("waist", "arms"):
-                raise Refused("group must be waist or arms")
-            return {"type": "release", "group": g}
         groups = body.get("groups")
-        if not isinstance(groups, list) or not groups or any(g not in ("waist", "arms") for g in groups) or \
-                len(set(groups)) != len(groups):
-            raise Refused("groups must be a list of distinct names among waist, arms")
-        width = sum({"waist": 3, "arms": 14}[g] for g in groups)
+        if not isinstance(groups, list) or not groups or any(g not in SA.GROUP_WIDTH for g in groups) or \
+                len(set(groups)) != len(groups) or groups != sorted(groups, key=list(SA.GROUP_WIDTH).index):
+            raise Refused("groups must be a list of distinct names among legs, waist, arms, in that order")
+        width = sum(SA.GROUP_WIDTH[g] for g in groups)
         out = {"type": "plan", "groups": groups}
         for key in ("q", "qd", "tau"):
             rows = body.get(key)
@@ -564,8 +572,17 @@ class JointLayer:
             if not np.all(np.isfinite(arr)):
                 raise Refused(f"{key} must hold finite numbers")
             out[key] = arr.round(6).tolist()
+        if "qd" in out and len(out["qd"]) != len(out["q"]) or "tau" in out and len(out["tau"]) != len(out["q"]):
+            raise Refused("qd and tau need as many rows as q")
         for key in ("kp", "kd"):
-            if body.get(key) is not None:
+            v = body.get(key)
+            if v is None:
+                continue
+            if isinstance(v, list):
+                if len(v) != width:
+                    raise Refused(f"{key} must be one number or {width} numbers (one per joint of the groups)")
+                out[key] = [_num({key: x}, key, 0.0, 1000.0) for x in v]
+            else:
                 out[key] = _num(body, key, 0.0, 1000.0)
         return out
 

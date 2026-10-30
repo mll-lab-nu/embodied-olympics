@@ -21,6 +21,7 @@ import mujoco
 import numpy as np
 
 from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import OpenArbiter
 import navigate as NV
 import waiting
 
@@ -37,6 +38,7 @@ PRE = "r0_"
 FACE = math.pi / 2                               # facing the net (+y)
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")
+OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # JointArbiter's (opencontrol.py) on top
 POLICY_STATE = ("action", "history", "heading", "targets")
 KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
               "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
@@ -92,13 +94,106 @@ def model() -> mujoco.MjModel:
     return _MODEL["m"]
 
 
+MODES = ("falcon", "joint", "frozen")             # a robot's control: FALCON on the legs (Athlete, the platform's
+                                                 # robots), the joint layer with nothing given (Engineer), or a prop
+                                                 # that never moves (robot B of the practice machine at the joint layer)
+
+
+class JointArbiter(OpenArbiter):
+    """The Engineer track's control chain (Chi 10-30, "nothing given"): every one of the 29 joints is the program's
+    from the placement on; no walking policy, no hold service, no gravity compensation, no skill. A plan's rows (any of
+    the groups legs, waist, arms, in that order) are the robot's targets from the next control step, one per 10 ms
+    (the last row stays the goal, as Unitree's LowCmd is held); each row is saturated, never refused, at the joint
+    ranges and at the joint speeds from the previous step's target, qd at the speeds, tau at Unitree's efforts
+    (bodies/control/opencontrol.py, the twin's row limiter: bodies/gpu/chain.py); kp / kd within the drivers' caps
+    (body.toml [lowlevel]); the PD at every physics step and the motors' torque-speed curves as for every robot of the
+    library. Malformed plans are refused and change nothing. Placed: every joint held at where it was put, at the
+    default gains (legs: Unitree's deployment PD; waist and arms: the body's servo gains), until the first plan."""
+
+    def __init__(self, rig):
+        super().__init__(rig, gains="capped", feedforward=True)
+
+    def reset(self, d, legs="agent"):
+        super().reset(d, legs="agent")
+        q = d.qpos[self.qadr].copy()
+        self.q_a[:] = self.q_b[:] = q
+        self.bias_mask[:] = False
+        for g, ix in self.GROUPS.items():
+            self.plans[g] = dict(Q=q[ix][None], QD=None, TAU=None, i=0, kp=self.open_kp[ix], kd=self.open_kd[ix],
+                                 clip=True, take=False)
+            self._set_owner(g, "plan", "placed")
+
+    def _walk_targets(self, d):                  # no walking policy: nothing runs, not even in the shadow
+        return None
+
+    def walk(self, d, cmd):
+        return "no walking policy at the joint layer: the legs are your program's (plan rows of the group legs)"
+
+    def release(self, d, group):
+        return "no hold service at the joint layer: every joint holds the last row of your last plan"
+
+    def plan(self, d, groups, Q, QD=None, TAU=None, kp=None, kd=None):
+        """Rows for some groups (in order legs, waist, arms; their joints side by side): taken from the next step,
+        saturated as the class says. None or the reason it was refused (malformed: nothing changes)."""
+        if isinstance(groups, str):
+            groups = [groups]
+        G = self.GROUPS
+        if not groups or any(g not in G for g in groups) or len(set(groups)) != len(groups):
+            return f"groups must be some of {list(G)}"
+        if list(groups) != sorted(groups, key=list(G).index):
+            return "groups must be in order (legs, waist, arms)"
+        ix = np.concatenate([G[g] for g in groups])
+        Q = np.atleast_2d(np.asarray(Q, float))
+        if Q.ndim != 2 or Q.shape[1] != len(ix):
+            return f"q needs {len(ix)} columns ({' + '.join(groups)})"
+        if not 1 <= len(Q) <= self.max_rows:
+            return f"a plan has 1..{self.max_rows} rows"
+        out = {}
+        for name, x in (("qd", QD), ("tau", TAU)):
+            if x is None:
+                out[name] = None
+                continue
+            a = np.atleast_2d(np.asarray(x, float))
+            if a.shape != Q.shape:
+                return f"{name} must have q's shape"
+            out[name] = a
+        for a in (Q, out["qd"], out["tau"]):
+            if a is not None and not np.all(np.isfinite(a)):
+                return "rows must be finite"
+        gains = []
+        for v, cap, name in ((kp, self.kp_max, "kp"), (kd, self.kd_max, "kd")):
+            if v is None:
+                gains.append(None)
+                continue
+            a = np.asarray(v, float)
+            if a.ndim > 1 or (a.ndim == 1 and len(a) != len(ix)) or not np.all(np.isfinite(a)):
+                return f"{name} must be one number or one per joint of the groups"
+            a = np.broadcast_to(a, (len(ix),)).copy()
+            if (a < 0).any() or (a > cap[ix] + 1e-9).any():
+                return f"{name} outside [0, {name}_max] (body.toml [lowlevel])"
+            gains.append(a)
+        for g in groups:
+            gi = G[g]
+            sel = np.isin(ix, gi)
+            self.plans[g] = dict(Q=Q[:, sel], QD=None if out["qd"] is None else out["qd"][:, sel],
+                                 TAU=None if out["tau"] is None else out["tau"][:, sel], i=0,
+                                 kp=self.open_kp[gi] if gains[0] is None else gains[0][sel],
+                                 kd=self.open_kd[gi] if gains[1] is None else gains[1][sel], clip=True, take=False)
+            self._set_owner(g, "plan", "plan")
+        self.last_plan_step = self.step_i
+        return None
+
+
 class World:
-    def __init__(self, spec):
+    def __init__(self, spec, mode: str = "falcon"):
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}")
         self.spec = spec
+        self.mode = mode
         self.model = m = model()
         self.data = mujoco.MjData(m)
-        self.rig = RB.B.rig(m, PRE, hand=RB.HAND, walker=WALKER, rest=[0.0, 0.0] + list(RB.READY))
-        self.arb = Arbiter(self.rig)
+        self.rig = RB.rig(m, PRE, [0.0, 0.0] + list(RB.READY), WALKER if mode == "falcon" else "none")
+        self.arb = Arbiter(self.rig) if mode == "falcon" else JointArbiter(self.rig)
         self.arm_rest = self.arb.rest[ARM].copy()
         self.pelvis = [self.rig.base_body]
         self.torso = [m.body(f"{PRE}torso_link").id]
@@ -161,6 +256,26 @@ class World:
     def fallen(self, i=0) -> bool:
         return bool(self.data.xpos[self.pelvis[0]][2] < RB.FALL_Z)
 
+    def upright(self, i=0) -> bool:
+        """Up on its feet (the joint layer's placement rule, match.py): the pelvis at least RB.UP_Z high and the trunk
+        within RB.UP_TILT of vertical."""
+        d = self.data
+        T = d.xmat[self.torso[0]].reshape(3, 3)
+        return bool(d.xpos[self.pelvis[0]][2] >= RB.UP_Z and T[2, 2] >= math.cos(RB.UP_TILT))
+
+    def joint_view(self) -> dict:
+        """What the joint layer's program reads of its robot beyond robot_state(): the pelvis IMU (orientation
+        quaternion w x y z, angular velocity and gravity in the pelvis frame), the 29 targets in force, the gains,
+        the placements so far and this step's saturated rows."""
+        d, a, r = self.data, self.arb, self.rig
+        j, v = r.fqadr, r.fvadr
+        R = d.xmat[self.pelvis[0]].reshape(3, 3)
+        return {"imu": {"quat": [float(x) for x in d.qpos[j + 3:j + 7]],
+                        "gyro": [float(x) for x in R.T @ d.qvel[v + 3:v + 6]],
+                        "gravity": [float(x) for x in R.T @ np.array([0.0, 0.0, -1.0])]},
+                "targets": [float(x) for x in a.q_b], "kp": [float(x) for x in a.kp], "kd": [float(x) for x in a.kd],
+                "placed": int(self.placed[0]), "saturated": sorted({f"{jn}:{k}" for jn, k in getattr(a, "saturated", [])})}
+
     def ground_xy(self, i=0) -> np.ndarray:
         return self.data.xpos[self.pelvis[0]][:2].copy()
 
@@ -207,6 +322,10 @@ class World:
 
     def take(self, i, cmd) -> str | None:
         arb, d = self.arb, self.data
+        if self.mode == "frozen":
+            return "this robot does not move"
+        if self.mode == "joint" and (cmd["type"] != "plan" or "goal" in cmd or "v" in cmd):
+            return "the joint layer takes plan rows only: no walking policy, walking service or hold service"
         if cmd["type"] == "walk":
             self.rows[0] = self.goals[0] = None
             return arb.walk(d, cmd["v"])
@@ -255,6 +374,8 @@ class World:
     def begin(self) -> None:
         """The control step's commands and the arbiter's step (before the SUB physics substeps)."""
         d, arb = self.data, self.arb
+        if self.mode == "frozen":
+            return
         for c in self.waiting[0].due(self.k):
             self.refused[0] = self.take(0, c)
         if self.pending[0] is not None:
@@ -270,6 +391,8 @@ class World:
         arb.begin_step(d)
 
     def substep(self, sub: int) -> None:
+        if self.mode == "frozen":
+            return
         self.arb.apply(self.data, sub)
         mujoco.mj_step(self.model, self.data)
         self.rig.selfcol.update(self.data)
@@ -346,7 +469,8 @@ class World:
         return {"k": self.k, "time": d.time, "qpos": d.qpos.copy(), "qvel": d.qvel.copy(), "act": d.act.copy(),
                 "qacc_warmstart": d.qacc_warmstart.copy(), "qfrc_bias": d.qfrc_bias.copy(),
                 "kin": {n: getattr(d, n).copy() for names in KINEMATICS.values() for n in names},
-                "arb": {k: copy.deepcopy(getattr(a, k)) for k in ARBITER_STATE}, "tau": a.act.tau.copy(),
+                "arb": {k: copy.deepcopy(getattr(a, k)) for k in ARBITER_STATE + OPEN_STATE if hasattr(a, k)},
+                "tau": a.act.tau.copy(),
                 "policy": {k: copy.deepcopy(getattr(a.rig.policy, k)) for k in POLICY_STATE},
                 "cmds": copy.deepcopy((self.rows, self.goals, self.pending, self.waiting, self.refused)),
                 "placed": list(self.placed), "selfcol": self.rig.selfcol.state() if hasattr(self.rig.selfcol, "state")

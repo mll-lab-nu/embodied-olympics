@@ -11,8 +11,10 @@ robots' feet stay within FOOT_TOL horizontally and FOOT_LIFT vertically of where
 9.1.4; both at once: a let). In a rally a racket meets the shuttle only on its own half and only on its turn (rally.py).
 A shot into the net (below its top between the posts), onto the hitter's own half or out loses the point for the
 hitter; a shot landing in is the hitter's point; LEG_STEPS without a hit after a serve or a shot: the side to hit
-loses (it let the shuttle hang). A robot that falls is stood up where it lies (D10). First to WIN_POINTS (from 10-10
-by two, at most CAP_POINTS); the match also ends after MAX_HITS hits or MAX_POINTS points played (lets included): the
+loses (it let the shuttle hang). Falls (D10): a FALCON robot (the Athlete track's, the platform's) that falls is stood
+up where it lies; a joint-layer robot (the Engineer track's: nothing given) gets up by itself: nobody lifts it, and it
+is placed at its spot for a point only when it is up (world.upright), else it stays where it lies (its side loses the
+points it cannot play). First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends after MAX_HITS hits or MAX_POINTS points played (lets included): the
 side ahead wins, level: the side that won the last point.
 """
 from __future__ import annotations
@@ -43,10 +45,11 @@ def robot_spec():
 
 
 class G1Match:
-    def __init__(self, first: int = 0, court: C.Court = C.COURT):
+    def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon")):
         self.court = court
         spec = robot_spec()
-        self.worlds = [W.World(spec), W.World(spec)]
+        self.modes = tuple(modes)                  # per side: world.MODES (falcon, joint, frozen)
+        self.worlds = [W.World(spec, self.modes[0]), W.World(spec, self.modes[1])]
         self.sh = RL.Shuttle(court)
         self.first = int(first)
         self.score = [0, 0]
@@ -56,6 +59,10 @@ class G1Match:
         self.hits = 0
         self.done, self.winner = False, None
         self.falls = [0, 0]
+        self.down = [False, False]                 # a joint-layer robot is down (fallen and not up again)
+        self.down_steps = [0, 0]                   # control steps spent down (joint layer)
+        self.getups = [0, 0]                       # times a joint-layer robot got up by itself
+        self.not_placed = [0, 0]                   # points a joint-layer robot started where it lay (not up)
         self.feet_moved: list[list] = []
         self.hist: deque = deque(maxlen=16)
         self.leg: dict = {}
@@ -83,6 +90,9 @@ class G1Match:
         server = self.next_server()
         right = self.score[server] % 2 == 0
         for s, w in enumerate(self.worlds):
+            if self.modes[s] == "joint" and (self.down[s] or not w.upright(0)):
+                self.not_placed[s] += 1            # nobody lifts it: it gets up by itself (D10)
+                continue
             x, y = self.court.spot(right)
             w.place(0, float(x), float(y), W.FACE)
         self.feet0 = None
@@ -149,6 +159,18 @@ class G1Match:
         RL.step_all(self.worlds, self.sh)
         out = []
         for s, w in enumerate(self.worlds):
+            if self.modes[s] == "joint":           # gets up by itself: a fall counted once, then up again (D10)
+                if not self.down[s] and w.fallen(0):
+                    self.down[s] = True
+                    self.falls[s] += 1
+                    out.append({"kind": "fall", "side": s, "k": self.k})
+                elif self.down[s] and w.upright(0):
+                    self.down[s] = False
+                    self.getups[s] += 1
+                    out.append({"kind": "get_up", "side": s, "k": self.k})
+                if self.down[s]:
+                    self.down_steps[s] += 1
+                continue
             if w.fallen(0):
                 self.falls[s] += 1
                 xy = w.ground_xy(0)

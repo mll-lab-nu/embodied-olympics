@@ -5,17 +5,17 @@
                                      self-contained file (bodies/gpu/model.py: collision meshes inline, visual meshes
                                      dropped; the same physics, checked)
   seat/g1_badminton_chain.json       the match's execution chain of the Engineer track's joint layer (bodies/gpu/chain.py
-                                     from_arbiter): plan rows for the waist and the arms through the robot library's
-                                     arbiter (zero-order hold over the 10 ms step, the joint ranges and speed limits,
-                                     the plan gains, Unitree's torque-speed curves and URDF torques), the seat's action
-                                     delay D (sport.toml [timing] reaction_delay_steps); the legs, which the walking
-                                     policy (FALCON) owns in the match, held at its stance on its gains
+                                     from_arbiter on world.JointArbiter, Chi 10-30 "nothing given"): plan rows for all
+                                     29 joints (zero-order hold over the 10 ms step, saturated at the joint ranges and
+                                     speed limits, the default gains, the drivers' gain caps, feed-forward), Unitree's
+                                     torque-speed curves and URDF torques, no action delay (the G1's is 0: Unitree's
+                                     training and deployment code adds none; sport.toml [timing] has no
+                                     reaction_delay_steps since core 0.5.0); no walking policy, nothing held
 
 Run from the sport directory with the match's MuJoCo: python3 seat/make_twin.py
 """
 import os
 import sys
-import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
@@ -46,16 +46,14 @@ def model_xml() -> str:
 def chain_of(xml: str | None = None):
     import robot as RB
     import world as W
-    from bodies.control.arbiter import Arbiter
     from bodies.gpu import chain as CH
     m = mujoco.MjModel.from_xml_string(xml or model_xml())
     d = mujoco.MjData(m)
-    rig = RB.B.rig(m, W.PRE, hand=RB.HAND, walker=W.WALKER, rest=[0.0, 0.0] + list(RB.READY))
-    arb = Arbiter(rig)
+    rig = RB.rig(m, W.PRE, [0.0, 0.0] + list(RB.READY), "none")
+    arb = W.JointArbiter(rig)
     rig.place(d, rig.rest, pos=(0.0, 0.0, RB.STAND_Z), yaw=0.0)
     arb.reset(d)
-    D = int(tomllib.loads(open(os.path.join(SPORT, "sport.toml"), "rb").read().decode())["timing"]["reaction_delay_steps"])
-    return CH.from_arbiter(arb, groups=("waist", "arms"), delay_control_steps=D, base_z=RB.STAND_Z)
+    return CH.from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps=0, base_z=RB.STAND_Z)
 
 
 def main():
