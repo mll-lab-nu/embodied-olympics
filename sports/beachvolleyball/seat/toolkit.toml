@@ -178,7 +178,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "22300aac846d5313c2af8a6c887a0c17ef9bbd4dc4967557db75d30c033be6d1"
+sha256 = "a17223ea87973653aefd46b7e58a1d7e4bd7c7a547180d8037c844a32a43f724"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]

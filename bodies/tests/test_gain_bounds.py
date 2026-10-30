@@ -135,6 +135,8 @@ def platform(name):
         legs = keys[:nl]
         up = keys[nl:]
         out["walking policy [walk]"] = dict(zip(legs, zip(D["walk"]["kp"], D["walk"]["kd"])))
+        if "legs" in D:                                                  # the body's deployment PD for an agent's legs
+            out["agent legs [legs]"] = dict(zip(legs, zip(D["legs"]["kp"], D["legs"]["kd"])))
         if "falcon" in D["walk"]:
             out["FALCON [walk.falcon]"] = dict(zip(legs, zip(D["walk"]["falcon"]["kp"], D["walk"]["falcon"]["kd"])))
         Df = LL["default"]

@@ -94,7 +94,8 @@ class OpenArbiter(Arbiter):
             sensing = 0 if (gains == "capped" or feedforward) else None   # passes its match seed (both sides alike)
         super().__init__(rig, sensing=sensing)
         nl = len(self.GROUPS["legs"])
-        W = self.D["walk"]                     # the platform's gains: the legs at the body's deployment PD, the
+        W = self.D.get("legs") or self.D["walk"]   # the platform's gains: the legs at the body's deployment PD
+                                               # ([legs] where the body declares it, else [walk]: the same values), the
         self.open_kp = np.r_[W["kp"], self.default_kp[nl:]].astype(float)   # waist and arms at [lowlevel.default]
         self.open_kd = np.r_[W["kd"], self.default_kd[nl:]].astype(float)   # (the vendor's walking deployment)
 
