@@ -337,6 +337,10 @@ test = "test_exploit_official_field_never_in_practice"
 id = "E13"
 text = "a push after the release: once the hand lets go, the robot and the javelin no longer touch (ThrowEvent.free_after_release), so the javelin flies by its state at the release alone; a swing after it changes neither the flight nor the landing (task 26's 4-hour run without FALCON: 7.5-7.8 m/s at the release, 16.9 m)"
 test = "test_exploit_push_after_release"
+[[exploits]]
+id = "E14"
+text = "a hit after the release by the trunk or the head (task 26's run: 69 ms after the release the head hit the javelin, 7.27 -> 14.12 m/s): the let-go javelin sent at the head goes through the trunk without force; its flight and landing are the same whatever the robot does"
+test = "test_exploit_head_hit_after_release"
 
 [players]
 reference = "reference"

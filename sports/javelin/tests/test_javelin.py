@@ -18,7 +18,7 @@ from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
-from kit.throwing import field, library, robot, seat, sport as throwing_sport, style, venue, world
+from kit.throwing import audit, field, library, robot, seat, sport as throwing_sport, style, venue, world
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -343,31 +343,27 @@ def test_exploit_push_after_release():
     (slow), then its swing on or the arm stopped: without the rule the swing pushes it (contacts after the release,
     another landing); with it the flight and the landing are the same, and nothing touches it."""
     assert SPORT.ev.free_after_release
-    rs = PLAN["release_s"] - 0.2
-    after = int(rs / world.BODY.dt) + 2                                   # the rows after the release
-
-    def trial(free, swing):
-        w = world.World(dataclasses.replace(SPORT.ev, free_after_release=free))
-        rows, qd = np.array(PLAN["rows"]), np.array(PLAN["qd"])
-        if not swing:
-            rows[after:], qd[after:] = rows[after], 0.0
-        held, path, touch = set(w.held), [], [0]
-
-        def on():
-            d = w.data
-            if w.out["release"] is None or w.out["landing"] is not None:
-                return
-            path.append(d.qpos[w.adr:w.adr + 7].copy())
-            touch[0] += sum(1 for c in d.contact[:d.ncon] if c.efc_address >= 0
-                            and {c.geom1, c.geom2} & held and {c.geom1, c.geom2} & w.robot_geoms)
-        w.on_step = on
-        out = w.throw(rows, rs, throwing_sport.start(STANCE), np.zeros(3), qd=qd)
-        return out["release"], out["landing"], np.array(path), touch[0]
+    trial = lambda free, swing: audit.after_release(SPORT.ev, STANCE, PLAN, 0.2, free, swing)   # noqa: E731
     swung, stopped = trial(False, True), trial(False, False)
-    assert swung[0] == stopped[0] and swung[3] > 0 and swung[1]["pos"] != stopped[1]["pos"]   # the hole
+    assert swung["release"] == stopped["release"] and swung["push"]                       # the hole
+    assert swung["landing"]["pos"] != stopped["landing"]["pos"]
     swung, stopped = trial(True, True), trial(True, False)
-    assert swung[0] == stopped[0] and swung[3] == stopped[3] == 0 and swung[1] == stopped[1]
-    assert np.array_equal(swung[2], stopped[2])                           # the whole flight
+    assert swung["release"] == stopped["release"] and not swung["push"] and not stopped["push"]
+    assert swung["landing"] == stopped["landing"]
+    assert np.array_equal(swung["path"][:-1], stopped["path"][:-1])     # the flight (the last step: the landing's)
+
+
+def test_exploit_head_hit_after_release():
+    """The hole as task 26's run used it (69 ms after the release the robot's head, one of torso_link's collision
+    geoms, hit the javelin: 7.27 -> 14.12 m/s, 16.9 m): let go 0.2 s early, the javelin sent at the head at 6 m/s.
+    Without the rule the trunk pushes it (another landing); with it the javelin goes through the trunk (overlapping
+    it, no force), and its flight and landing are the same whether the arm swings on or stops."""
+    hit = lambda free, swing: audit.after_release(SPORT.ev, STANCE, PLAN, 0.2, free, swing, at_head_m_s=6.0)  # noqa: E731
+    off, swung, stopped = hit(False, False), hit(True, True), hit(True, False)
+    assert off["push"].get("torso_link", 0) > 0 and off["landing"]["pos"] != stopped["landing"]["pos"]
+    assert not swung["push"] and not stopped["push"] and stopped["overlap"] > 0
+    assert swung["landing"] == stopped["landing"]
+    assert np.array_equal(swung["path"][:-1], stopped["path"][:-1])
 
 
 def test_kit_fist_hold_and_aligned_rule():
