@@ -55,7 +55,7 @@ DIVISION = "A"
 FORMAT_OF = {"match": "match", "duel": "duel"}
 
 
-def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
+def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None):
     fmt = FORMAT_OF.get(fmt, fmt)
     f = DECL["formats"][fmt]
     cfg = MatchConfig(
@@ -67,6 +67,7 @@ def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
         level=level,
         action_level=action_level,
         sides=f.get("sides"),
+        draws=draws,
     )
     return P.SPORT.build(cfg), P.SPORT.action_layer(action_level)
 
@@ -404,6 +405,30 @@ def test_exploit_no_draw_tiebreaks():
         assert out.decided_by == name, (out, how)
         assert out.winner == (want or "B")
         assert m.observe("A")["result"]["winner"] == ("us" if out.winner == "A" else "them")
+
+
+def test_round_robin_draw_and_playoff_shootout():
+    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
+    point, a round-robin fixture): a level full time ends the match, the core calls it a draw (no winner), the
+    observation's result has winner None. Not allowed (a playoff, the open board): the same level full time starts
+    the shoot-out."""
+    from core.outcome import decide
+
+    assert DECL["tiebreaks"]["draw_after"] == "goals"
+    for draws, stage in (("goals", "POST_GAME"), (None, "SHOOTOUT")):
+        m, _ = build("duel", draws=draws)
+        ref = m.w.referee
+        ref.stage, ref.half = "SECOND_HALF", 2
+        ref.score = {"blue": 1, "yellow": 1}
+        ref._end_half()
+        m.step()
+        assert ref.stage == stage, (draws, ref.stage)
+        if draws:
+            out = decide(m, sides=["A", "B"], side_of=m.cfg.side_of, draw_after=m.cfg.draws)
+            assert out.draw and out.winner is None and out.decided_by == "draw", out
+            assert m.observe("A")["result"]["winner"] is None and m.observe("A")["result"]["how"] == "DRAW"
+        else:
+            assert ref.shootout is not None and m.phase().state != "finished"
 
 
 def test_exploit_substitution_rules():

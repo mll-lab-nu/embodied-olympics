@@ -32,6 +32,7 @@ from .frames import TEAMS, attack_sign, other
 HALF_S = 300.0  # §4.4.1: two halves of 300 s of playing time
 STOP_SPEED = 1.5  # §5.1.1, §8.4.3.2
 STOP_BALL_DIST = 0.5  # §5.1.1: >= 0.5 m from the ball (robot's nearest side, §2.1.3)
+STOP_DIST_TOL = 0.05  # GC engine/common.go distanceThreshold: ready to continue with the robots' centres 0.54 m out
 DA_TOLERANCE = 0.015  # TIGERs AutoReferee AttackerToDefenseAreaDistanceDetector INACCURACY_TOLERANCE (15 mm)
 NONSTOP_COOLDOWN_S = 2.0  # TIGERs AutoReferee detectors' cool-down per robot (see Referee.nonstop)
 GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
@@ -69,6 +70,9 @@ CRASH_REARM_S = 0.1  # S1: a new collision needs 0.1 s without contact between t
 PUSH_DIST = 0.3  # S1: proposal §2.3 S1, both robots travel > 0.3 m towards the pushed one (ESTIMATE)
 PUSH_GAP_S = 0.1  # S1: contact gaps up to 0.1 s keep one pushing episode (ESTIMATE)
 HOLD_DIST, HOLD_S = 0.15, 1.0  # S1: ball holding: >= 2 robots of a team within 0.15 m of the ball for 1 s (ESTIMATE)
+STOP_MOVE_CLEAR = 0.1  # S1: a robot still too close to the ball when the stop ends is moved 0.1 m beyond the 0.5 m
+NO_PROGRESS_REPEAT = 2  # S21: the same team holding the ball at 2 no-progress stops in a row: free kick to the other team
+NO_PROGRESS_HOLD_DIST = F.ROBOT_R + F.BALL_R + 0.03  # S21: the holder's centre within 0.1415 m of the ball (S1 contact)
 PENALTY_BACK_TOL = 0.05  # S1: "the ball has to only move towards the goal": 5 cm back is a violation (ESTIMATE)
 HALF_GAME_LIMIT_S = 1500.0  # S18: half n ends at the latest at game time n x 1500 s (300 s playing + 1200 s of stops)
 MATCH_GAME_LIMIT_S = 3600.0  # S18: the shoot-out ends by a seeded coin toss at game time 3600 s at the latest
@@ -166,6 +170,7 @@ class Referee:
         self.on_field: dict = {}
         self.events: list = []
         self.winner = None
+        self.draws = False  # the fixture allows a draw (plugin: MatchConfig.draws): a level full time ends it
         # touches and the ball
         self.prev_touch: set = set()
         self.last_touch = None  # (rid, t, ball xy)
@@ -185,6 +190,7 @@ class Referee:
         self.da_grace_t0 = {t: 0.0 for t in TEAMS}
         self.ootp_last = {}  # fouls while ball out of play: (type, team) -> t
         self.progress_ref = None
+        self.np_streak = None  # S21: (team, half, count) of consecutive no-progress stops with that team on the ball
         self.keeper_hold = {t: None for t in TEAMS}
         self.crash_last = {}  # pair -> last t in contact
         self.push = {}  # (a, b) -> dict(t0, last, pa0, pb0)
@@ -243,8 +249,10 @@ class Referee:
         self.ready_since = None
         self.enforced_prepare = False
 
-    def stop(self, next_cmd, placement=None):
+    def stop(self, next_cmd, placement=None, keep_streak=False):
         """§5.1.1: stop the game; the ball is placed for the next command (S3)."""
+        if not keep_streak:
+            self.np_streak = None  # S21: any other stoppage ends a run of no-progress stops
         self.next_cmd = next_cmd
         if placement is not None:
             self.placement = tuple(float(v) for v in placement)
@@ -430,6 +438,8 @@ class Referee:
     def _touch(self, rid, x, y, z, new) -> bool:
         team = rid[0]
         self.team_touch_t[team] = self.t
+        if self.np_streak is not None and self.np_streak[0] != team:
+            self.np_streak = None  # S21: the other team got to the ball
         self.max_z_since[team] = z
         self.last_touch = (rid, self.t, (x, y))  # the latest contact: where the ball was kicked from
         self.crossed_half_since_touch = False
@@ -722,11 +732,12 @@ class Referee:
             return
         # GC readyToContinueFromStop: robots keep the stop distance (for a free kick, the defenders only), ball steady
         ready = math.hypot(self.ball[3], self.ball[4]) < BALL_STEADY
-        if ready:
-            for rid, r in self._robots_on(other(team) if cmd == "FREE_KICK" else None):
-                if math.hypot(r[0] - bx, r[1] - by) < STOP_BALL_DIST + F.ROBOT_R:
-                    ready = False
-                    break
+        close = [
+            rid
+            for rid, r in self._robots_on(other(team) if cmd == "FREE_KICK" else None)
+            if math.hypot(r[0] - bx, r[1] - by) < STOP_BALL_DIST + F.ROBOT_R - STOP_DIST_TOL
+        ]
+        ready = ready and not close
         if ready:
             if self.ready_since is None:
                 self.ready_since = self.t
@@ -739,11 +750,97 @@ class Referee:
         if go:
             if not self.robot_placed and math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_TOL:
                 self._place_ball(*self.placement)
+                bx, by = self.placement
+                close = [
+                    rid
+                    for rid, r in self._robots_on(other(team) if cmd == "FREE_KICK" else None)
+                    if math.hypot(r[0] - bx, r[1] - by) < STOP_BALL_DIST + F.ROBOT_R - STOP_DIST_TOL
+                ]
+            if close:
+                self._enforce_stop_distance(close, bx, by)
             if cmd == "FREE_KICK":
                 self._begin_restart("FREE_KICK", team)
             else:
                 self.event("FORCE_START")
                 self._begin_running()
+
+    def _enforce_stop_distance(self, close, bx, by):
+        """S1 (§5.1.1 stop: every robot 0.5 m from the ball): robots still too close to the ball when the stop ends
+        (STOP_MAX_S after the placement; the game controller would wait for the human referee, who may punish the
+        team for unsporting behaviour, §8.4.3.1 note) are moved by the robot handler 0.6 m from the ball (nearest
+        side), on their side of it, clear of the other robots and the defense areas, and each team counts one foul
+        (as the out-of-position robots of a kick-off, _enforce_positions). Before soccer_ssl-9 the game continued
+        with the robot on the ball: a robot holding the ball through the stop got it back at every force start."""
+        d_to = STOP_BALL_DIST + F.ROBOT_R + STOP_MOVE_CLEAR
+        moved = {rid for rid in close}
+        occupied = [(r[0], r[1]) for rid, r in self._robots_on() if rid not in moved]
+        for rid in close:
+            r = self.robots[rid]
+            a0 = math.atan2(r[1] - by, r[0] - bx) if math.hypot(r[0] - bx, r[1] - by) > 1e-3 else r[2] + math.pi
+            spot = None
+            for k in range(24):
+                a = a0 + math.radians(15.0) * ((k + 1) // 2) * (1 if k % 2 else -1)
+                x, y = bx + d_to * math.cos(a), by + d_to * math.sin(a)
+                if abs(x) > F.HALF_L - 0.05 or abs(y) > F.HALF_W - 0.05:
+                    continue
+                if any(F.dist_to_rect(x, y, F.defense_area(sg)) < F.ROBOT_R + DA_KEEPOUT for sg in (1, -1)):
+                    continue
+                if all(math.hypot(x - ox, y - oy) > 2 * F.ROBOT_R + 0.05 for ox, oy in occupied):
+                    spot = (x, y)
+                    break
+            if spot is None:
+                spot = (bx + d_to * math.cos(a0), by + d_to * math.sin(a0))
+            occupied.append(spot)
+            self.actions.append(("move_robot", rid, (float(spot[0]), float(spot[1]), float(r[2]))))
+            self.event("ROBOT_MOVED_BY_HANDLER", rid[0], rid, reason="STOP_BALL_DISTANCE")
+        for team in sorted({rid[0] for rid in close}):
+            self.foul("ROBOTS_OUT_OF_POSITION", team, None, procedure="stop",
+                      robots=[f"{q[0]}{q[1]}" for q in close if q[0] == team])
+
+    def _clear_spot(self, x, y):
+        """move every robot whose body would hold a ball put down at (x, y) (centre within ROBOT_R + BALL_R + 1 cm,
+        where the robots will be after the moves already decided this step) 0.2 m from the spot, on its side of it,
+        clear of the other robots."""
+        pos = {rid: (r[0], r[1], r[2]) for rid, r in self._robots_on()}
+        for a in self.actions:
+            if a[0] == "move_robot":
+                pos[a[1]] = tuple(a[2])
+        need = F.ROBOT_R + F.BALL_R + 0.01
+        for rid, (rx, ry, ryaw) in sorted(pos.items()):
+            d = math.hypot(rx - x, ry - y)
+            if d >= need:
+                continue
+            a0 = math.atan2(ry - y, rx - x) if d > 1e-3 else ryaw + math.pi
+            spot = None
+            for k in range(24):
+                a = a0 + math.radians(15.0) * ((k + 1) // 2) * (1 if k % 2 else -1)
+                qx, qy = x + 0.2 * math.cos(a), y + 0.2 * math.sin(a)
+                if abs(qx) > F.WALL_X - 0.1 or abs(qy) > F.WALL_Y - 0.1:
+                    continue
+                if all(math.hypot(qx - o[0], qy - o[1]) > 2 * F.ROBOT_R + 0.02 for q, o in pos.items() if q != rid):
+                    spot = (qx, qy)
+                    break
+            if spot is None:
+                spot = (x + 0.2 * math.cos(a0), y + 0.2 * math.sin(a0))
+            pos[rid] = (spot[0], spot[1], ryaw)
+            self.actions.append(("move_robot", rid, (float(spot[0]), float(spot[1]), float(ryaw))))
+            self.event("ROBOT_MOVED_BY_HANDLER", rid[0], rid, reason="BALL_PLACED_BY_REFEREE")
+
+    def _no_progress_holder(self, bx, by):
+        """S21: the team on the ball at a no-progress stop: its robot nearest to the ball touches it (centre within
+        NO_PROGRESS_HOLD_DIST), it touched the ball during the no-progress time and the other team did not."""
+        t0 = self.progress_ref[2] if self.progress_ref is not None else self.t
+        best = None
+        for rid, r in self._robots_on():
+            d = math.hypot(r[0] - bx, r[1] - by)
+            if best is None or d < best[0]:
+                best = (d, rid)
+        if best is None or best[0] > NO_PROGRESS_HOLD_DIST:
+            return None
+        team = best[1][0]
+        if self.team_touch_t[team] < t0 or self.team_touch_t[other(team)] >= t0:
+            return None
+        return team
 
     def _referee_places(self, reason=None):
         """the referee (or the assistant) places the ball by hand (Division B: S3; Division A: kick-offs, penalties,
@@ -939,6 +1036,12 @@ class Referee:
         self.da_fouls_in_stop[team] = 0
 
     def _place_ball(self, x, y):
+        """the referee (or its assistant) puts the ball down at (x, y). A robot standing there is first moved aside
+        by its robot handler (a person cannot put a ball inside a robot): up to soccer_ssl-8 the ball was put down
+        inside it, and a kicker standing on the centre spot while the kick-off was prepared ended with the ball stuck
+        inside its hull, hidden from the cameras and out of reach of its kicker, for most of a half (10-27, report
+        ssl_holding_1028_zh.md)."""
+        self._clear_spot(float(x), float(y))
         self.actions.append(("place_ball", float(x), float(y)))
         self.ball = np.array([x, y, F.BALL_R, 0, 0, 0], float)
         self.last_touch = None
@@ -997,8 +1100,20 @@ class Referee:
         ):
             self.progress_ref = (bx, by, self.t)
         elif self.t - self.progress_ref[2] > NO_PROGRESS_S:
-            self.event("NO_PROGRESS_IN_GAME", location=[round(bx, 3), round(by, 3)])
-            self.stop(("FORCE_START", None), F.valid_free_kick_pos(bx, by))
+            holder = self._no_progress_holder(bx, by)
+            st = self.np_streak
+            n = st[2] + 1 if st is not None and holder is not None and st[0] == holder and st[1] == self.half else 1
+            self.event("NO_PROGRESS_IN_GAME", location=[round(bx, 3), round(by, 3)], holder=holder,
+                       **({"in_a_row": n} if holder is not None else {}))
+            if holder is not None and n >= NO_PROGRESS_REPEAT:
+                # S21: the same team kept the ball without progress again right after the force start: the
+                # other team gets a free kick where the ball is (a declared deviation: the rulebook restarts every
+                # no-progress stop with a force start, §8.1)
+                self.event("REPEATED_NO_PROGRESS", holder, None, foul=False, in_a_row=n)
+                self.stop(("FREE_KICK", other(holder)), F.valid_free_kick_pos(bx, by))
+                return
+            self.stop(("FORCE_START", None), F.valid_free_kick_pos(bx, by), keep_streak=True)
+            self.np_streak = (holder, self.half, n) if holder is not None else None
             return
         # S1 ball holding (§8.4.1.3): >= 2 robots of one team within 0.15 m of the ball for 1 s
         for team in TEAMS:
@@ -1273,6 +1388,8 @@ class Referee:
             self.event("FULL_TIME", score=dict(self.score))
             if self.score["blue"] != self.score["yellow"]:
                 self._end_match("REGULAR_TIME")
+            elif self.draws:                # the fixture allows a draw (a round robin): no shoot-out
+                self._end_match("DRAW")
             else:
                 self._start_shootout()
 
@@ -1284,6 +1401,8 @@ class Referee:
         if a == b and so is not None:
             sa, sb = so["goals"]["blue"], so["goals"]["yellow"]
             self.winner = "blue" if sa > sb else "yellow" if sb > sa else so.get("coin")
+        elif a == b and how == "DRAW":
+            self.winner = None                  # a draw (the fixture allows one)
         else:
             self.winner = "blue" if a > b else "yellow"
         self.event(

@@ -470,6 +470,25 @@ def test_level_after_full_time_goes_to_shootout_and_penalty_goal():
     assert R.shootout["goals"]["blue"] == 1
 
 
+def test_level_full_time_is_a_draw_where_the_fixture_allows_one():
+    """core 0.5.2 (Chi 10-28 / 10-30): in a fixture that allows a draw (the Championship round robin) a level full time
+    ends the match as a draw (no shoot-out, no winner); a decided score keeps its winner; without the fixture's
+    permission the same level score goes to the shoot-out (S5)."""
+    for draws, score, stage, winner, how in ((True, (1, 1), "POST_GAME", None, "DRAW"),
+                                             (True, (2, 1), "POST_GAME", "blue", "REGULAR_TIME"),
+                                             (False, (1, 1), "SHOOTOUT", None, None)):
+        w = world()
+        R = w.referee
+        R.draws = draws
+        R.stage, R.half = "SECOND_HALF", 2
+        R.score = {"blue": score[0], "yellow": score[1]}
+        R._end_half()
+        assert R.stage == stage and R.winner == winner, (draws, score, R.stage, R.winner)
+        end = events(w, "MATCH_END")
+        assert (end[-1]["how"] if end else None) == how, end
+        assert R.shootout is None or not draws
+
+
 def test_shootout_decision_and_coin_toss():
     """§10: 5 kicks each, stops when a team cannot catch up; sudden death; S5: after 10 rounds a seeded coin toss."""
     w = world()

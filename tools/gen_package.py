@@ -20,6 +20,10 @@ sport.toml:
                                     # a public group: the practice world has them all; an Engineer seat's sandbox only
                                     # those its toolkit declares by sha256 (weights isolation, Chi 10-30)
     not_weights = ["sim/instance.npz"]   # files of a weight type (*.npz, ...) that hold data, not learned weights
+    skill_code = ["skills.py", "../../bodies/<robot>/walker.py"]   # the platform's skill implementation (code that
+                                    # runs, loads or lays out its trained skills and policies; a path may name the
+                                    # robot library's file): an Engineer seat holds none of it unless its toolkit
+                                    # declares it by sha256 (Chi 10-30); the practice world keeps it
 
 Rules (check_boundary):
   - every file of sports/<sport>/ is in exactly one group, outside tests/, golden/, screen/, diag* and the other parts
@@ -72,7 +76,8 @@ import sportlib  # noqa: E402
 
 GROUPS = ("shared_physics", "public_practice", "private_official")
 PUBLIC = ("shared_physics", "public_practice")
-KEYS = (*GROUPS, "lazy_private", "transitional_cut", "learned", "not_weights")
+KEYS = (*GROUPS, "lazy_private", "transitional_cut", "learned", "not_weights", "skill_code")
+OPTIONAL_KEYS = ("learned", "not_weights", "skill_code")      # in the package hash only when declared
 WEIGHT_SUFFIXES = (".npz", ".pt", ".pth", ".onnx", ".safetensors", ".ckpt")   # learned weights by their file type
 EXEMPT = {"tests", "golden", "screen", "__pycache__", *sportlib.NOT_IN_SIM}   # top-level names under sports/<sport>/
 PLATFORM_EXCLUDE = ("metering", "spectator", "core/tests", "skilleval/tests")  # under the sim directory
@@ -173,7 +178,7 @@ def package_sha256(decl: dict) -> str | None:
     pk = package_decl(decl)
     if pk is None:
         return None
-    return hashlib.sha256(json.dumps({k: pk.get(k, []) for k in KEYS if k not in ("learned", "not_weights") or k in pk},
+    return hashlib.sha256(json.dumps({k: pk.get(k, []) for k in KEYS if k not in OPTIONAL_KEYS or k in pk},
                                      sort_keys=True).encode()).hexdigest()
 
 
@@ -231,6 +236,10 @@ def load_manifest(sport_dir, decl: dict, files: list[str] | None = None) -> dict
             errs.append(f"{name}: lazy_private {e!r} must be FILE:MODULE (e.g. plugin.py:scripted)")
             continue
         lazy.add((f.strip(), mod.strip()))
+    for lp in pk.get("skill_code", []):                 # the platform's skill code: an existing file or directory
+        q = (sport_dir / lp.strip()).resolve()
+        if repo and not q.exists():
+            errs.append(f"{name}: skill_code {lp}: no such file or directory")
     for lp in [*pk.get("learned", []), *pk.get("not_weights", [])]:   # weights isolation: public files of the sport
         lp = lp.strip().strip("/")
         hit = [f for f in files if f == lp or f.startswith(lp + "/")]
@@ -441,6 +450,22 @@ def is_weight(rel: str, learned=(), not_weights=()) -> bool:
     return rel.lower().endswith(WEIGHT_SUFFIXES) or _under(rel, learned)
 
 
+def skill_hashes(sport_dir, decl: dict) -> set:
+    """sha256 of the files of the sport's [package] skill_code paths (a path relative to the sport directory; "../../"
+    reaches the repository, e.g. the robot library's walking-policy code)."""
+    sport_dir = Path(sport_dir).resolve()
+    repo = sport_dir.parents[1]
+    out = set()
+    for lp in learned_paths(decl, "skill_code"):
+        p = (sport_dir / lp).resolve()
+        if repo not in p.parents and p != repo:
+            continue
+        for f in ([p] if p.is_file() else sorted(p.rglob("*")) if p.is_dir() else []):
+            if f.is_file() and "__pycache__" not in f.parts and not f.name.endswith(".pyc"):
+                out.add(hashlib.sha256(f.read_bytes()).hexdigest())
+    return out
+
+
 def weight_hashes(sport_dir, decl: dict) -> tuple[set, set]:
     """(sha256 of the files of the sport's learned paths, sha256 of its not_weights files): the weights check
     (framework/task/practice.py, kind "weights") tells weights from data by content."""
@@ -457,11 +482,13 @@ def weight_hashes(sport_dir, decl: dict) -> tuple[set, set]:
     return out[0], out[1]
 
 
-def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None) -> dict:
+def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None, skill_sha: set | None = None) -> dict:
     """The practice sandbox of a task: `out` (replaced) = the task's simulator directory `sim_dir` without
     PLATFORM_EXCLUDE and the sport's private_official files, the transitional cuts applied, plus MANIFEST.json.
     keep_weights (a set of sha256; None: no filter): only the learned weights with one of these contents stay (an
-    Engineer seat's sandbox: its toolkit's declared weights); the others are listed in "withheld_weights".
+    Engineer seat's sandbox: its toolkit's declared weights); the others are listed in "withheld_weights". With it,
+    skill_sha (the sport's skill_code contents, skill_hashes): a file with one of these contents stays only when
+    keep_weights has it too ("withheld_skills").
     -> the manifest. Raises ManifestError when a file of the simulator's sport/ is in no group (or several)."""
     sim_dir, out = Path(sim_dir), Path(out)
     sport = sim_dir / "sport"
@@ -472,7 +499,7 @@ def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None) -> 
     man = load_manifest(sport, decl, [f for f in sfiles if f not in render and f not in skip])
     if out.exists():
         shutil.rmtree(out)
-    files, withheld, held_weights = {}, [], []
+    files, withheld, held_weights, held_skills = {}, [], [], []
     learned, not_weights = learned_paths(decl), learned_paths(decl, "not_weights")
     for p in sorted(sim_dir.rglob("*")):
         rel = p.relative_to(sim_dir).as_posix()
@@ -490,10 +517,15 @@ def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None) -> 
             if _platform_skip(rel):
                 continue
             srel, group = None, "platform"
-        if keep_weights is not None and (is_weight(srel, learned, not_weights) if srel is not None else is_weight(rel)) \
-                and hashlib.sha256(p.read_bytes()).hexdigest() not in keep_weights:
-            held_weights.append(rel)                # weights isolation: not declared by the seat's toolkit
-            continue
+        if keep_weights is not None:
+            h = hashlib.sha256(p.read_bytes()).hexdigest()
+            if h not in keep_weights:
+                if is_weight(srel, learned, not_weights) if srel is not None else is_weight(rel):
+                    held_weights.append(rel)        # weights isolation: not declared by the seat's toolkit
+                    continue
+                if skill_sha and h in skill_sha:
+                    held_skills.append(rel)         # the platform's skill code: not declared by the seat's toolkit
+                    continue
         dst = out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         row = {"group": group}
@@ -510,6 +542,7 @@ def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None) -> 
                 "withheld": withheld, "transitional_cut": [f"sport/{c}" for c in man["cut"]]}
     if keep_weights is not None:
         manifest["withheld_weights"] = held_weights
+        manifest["withheld_skills"] = held_skills
     (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     return manifest
 

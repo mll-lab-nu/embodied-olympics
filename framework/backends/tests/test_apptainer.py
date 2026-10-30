@@ -133,14 +133,15 @@ class SiteFile(unittest.TestCase):
 
 
 class JobPlan(unittest.TestCase):
-    def make(self, kinds=None, adapters=None, egress=None):
+    def make(self, kinds=None, adapters=None, egress=None, options=None):
         tv = tt_view()
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         kinds = kinds or {s: "oracle" for s in tv.seats}
         plan = SimpleNamespace(world_env={"DUEL_SEED": "4242", "RCB_SEED": "4242", "RO_SEAT_CODES": "A=x,B=y",
                                           "FIRST_PLAYER": "A"},
                                seat_env={s: entries.seat_env(ents[s], s) for s in tv.seats}, entries=ents,
-                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={})
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1",
+                               options=dict(options or {}))
         s = site_mod.Site(name="t", scheduler="slurm", workdir="/shared")
         sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "driver": "/i/d.sif",
                 **{f"seat:{x}": "/i/s.sif" for x in tv.seats}}
@@ -177,6 +178,19 @@ class JobPlan(unittest.TestCase):
         self.assertIn(sb, b.probes["A"]["others"])
         self.assertEqual(b.job["egress"], [])                          # oracle seats: no egress at all
         self.assertNotIn("HTTPS_PROXY", b.world_env)
+
+    def test_competition_rules_in_every_seat(self):
+        """A competition's fixture (the Runner's option `competition`, the unified instruction of 10-30): every seat's
+        `game rules` file is the Task's RULES.md (Part A) + the competition's Part B, bound read-only over the image's."""
+        comp = {"competition_id": "c", "title": "the Open Arena", "continuity": {"mode": "fresh"},
+                "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "pairwise_matrix+bradley_terry@1"}}
+        tv, b = self.make(options={"competition": comp})
+        for seat in tv.seats:
+            text = b.files[f"seats/{seat}/rules/RULES.md"]
+            self.assertLess(text.index("# Part A: the match rules"), text.index("# Part B: the competition rules"))
+            self.assertIn("/opt/rules/RULES.md", b.files[f"steps/seat_{seat}.sh"])
+        _, b = self.make()
+        self.assertFalse(any(k.endswith("rules/RULES.md") for k in b.files))     # ad hoc: the image's file
 
     def test_steps_wait_only_for_earlier_servers(self):
         _, b = self.make()
