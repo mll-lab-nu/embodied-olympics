@@ -115,4 +115,8 @@ class ThrowEvent:
                                       # (world.PowerMeter) and recorded with the cap (final.json power), not enforced
     robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
                                       # [observation] robot_cameras, each {camera = a camera of the robot library's
-                                      # model, name, width, height}; set by sport.ThrowSport); none by default
+                                      # model, name, width, height, optional mount = {pos_m, pitch_rad, fovy_deg}: the
+                                      # camera moved on its link, world.mount_cameras}; set by sport.ThrowSport); none
+                                      # by default
+    venue_cameras: bool = True        # the venue's two views (scene.cameras) beside them (opt-out: sport.toml
+                                      # [observation] venue_cameras = false)

@@ -21,9 +21,10 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                released), the robot's own sensors during your trial (World.sensors: encoders, IMU, fallen, holding,
                who controls each joint group), your last release;
                cameras: two views for the athlete on turn while its robot stands ready, on request (query
-               {"images": true}) once it moves; windsocks in view, a peg at its last landing; and the robot's own
-               cameras the event declares (opt-in, sport.toml [observation] robot_cameras: e.g. the G1's head camera,
-               where the robot's head is in the state drawn). No wind number, no coordinate of a landing. /spec: the
+               {"images": true}) once it moves; windsocks in view, a peg at its last landing (opt-out: [observation]
+               venue_cameras = false); and the robot's own cameras the event declares (opt-in, sport.toml
+               [observation] robot_cameras: e.g. the G1's head camera, optionally moved on its link: mount, where the
+               robot's head is in the state drawn). No wind number, no coordinate of a landing. /spec: the
                robot (joints, limits, MJCF), the cameras (a robot camera: its mount on its link, it moves with it).
 Formats: single = the player + 7 scripted athletes (field.py, its levels; a boss level: the sport's own BOSS,
 ThrowEvent.boss; success = winning the final), duel and multi = players only (multi ranks every side).
@@ -327,13 +328,14 @@ class Throws(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        """The athlete on turn: its two views while its robot stands ready (to read the wind), on request once it
-        moves (query {"images": true}: a program reading the sensors every step needs no images); then its robot's
-        own cameras, if the event declares any (ThrowEvent.robot_cameras), where the robot is now."""
+        """The athlete on turn: its two views (unless the event leaves them out: ThrowEvent.venue_cameras) and its
+        robot's own cameras, if the event declares any (ThrowEvent.robot_cameras), where the robot is now: while its
+        robot stands ready (to read the wind), on request once it moves (query {"images": true}: a program reading the
+        sensors every step needs no images)."""
         wanted = not self.W.moving or (query or {}).get("images")
         if not (self.on_turn(seat) and wanted):
             return []
-        return scene.cameras(self.ev.venue) + [robot_camera(self.W, c) for c in self.ev.robot_cameras]
+        return venue_cameras(self.ev) + [robot_camera(self.W, c) for c in self.ev.robot_cameras]
 
     def render_state(self):
         nx = self.series.next()
@@ -649,7 +651,8 @@ class ThrowSport:
     def __init__(self, here: str, ev, decl: dict):
         obs = decl.get("observation") or {}
         ev = dataclasses.replace(ev, scene=obs.get("scene", ev.scene),                      # its venue's look and its
-                                 robot_cameras=tuple(obs.get("robot_cameras", ev.robot_cameras)))   # robot's cameras
+                                 robot_cameras=tuple(obs.get("robot_cameras", ev.robot_cameras)),   # robot's cameras
+                                 venue_cameras=bool(obs.get("venue_cameras", ev.venue_cameras)))
         self.ev, self.here, self.decl = ev, here, decl
         self.name, self.revision = decl["sport"]["name"], decl["sport"]["revision"]
         self.source_dirs = [here, KIT]
@@ -726,7 +729,7 @@ class ThrowSport:
         level's throws (each with the stance it was measured from), the skill API's contract (skill_contract: at the low
         level with the deliverable and the practice requests)."""
         from renderers.base import CameraDef
-        cams = scene.cameras(self.ev.venue)
+        cams = venue_cameras(self.ev)
         lo = self.decl["modes"]["low"]
         low = cfg.action_level == "low"
         contract = self.ev.contract.describe(lo["deliverable"] if low else None)   # the skill API (both levels)
@@ -734,7 +737,7 @@ class ThrowSport:
             contract["practice_requests"] = lo["cases"]["practice_path"]
         return {"cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
                            + [robot_camera_spec(match.W, c) for c in self.ev.robot_cameras],
-                "windsocks": scene.poles(self.ev.venue), "robot": robot_spec(self.ev.robot),
+                "windsocks": scene.poles(self.ev.venue), "robot": robot_spec(self.ev.robot, self.ev.robot_cameras),
                 "venue": self.ev.venue.spec(), "skill_contract": contract,
                 "throws": [dict(e, stance=library.own_stance(self.ev.techniques[e["technique"]]))
                            for e in self.ev.throws]}
@@ -756,6 +759,11 @@ PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); eve
 def inside(lo: float, hi: float) -> list[float]:
     """A joint's range on the 4-digit grid, rounded inwards: every target within it is accepted."""
     return [float(np.ceil(lo * 1e4) / 1e4), float(np.floor(hi * 1e4) / 1e4)]
+
+
+def venue_cameras(ev) -> list[dict]:
+    """The venue's two views (scene.cameras), unless the event leaves them out (ThrowEvent.venue_cameras)."""
+    return scene.cameras(ev.venue) if ev.venue_cameras else []
 
 
 def robot_camera(W, c: dict) -> dict:
@@ -782,7 +790,7 @@ def robot_camera_spec(W, c: dict) -> dict:
                      f"link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up"}
 
 
-def robot_spec(robot) -> dict:
+def robot_spec(robot, cams=()) -> dict:
     """The robot as its maker would document it, from the robot library (bodies/unitree_g1): its joints in the
     arbiter's order (range, speed limit, peak torque, the motor's torque-speed curve), the joint groups (columns),
     the servo (the plan's law, the gains a plan runs at by default, their caps, the plan limits), the walking policy's
@@ -803,7 +811,7 @@ def robot_spec(robot) -> dict:
                                                  "first (0.3 s blend, then it holds still until the robot is stable)"},
             "stand": r4(robot.home), "hold": {"hand": robot.hand, "pos": list(robot.grip_pos),
                                               "quat": list(robot.grip_quat)},
-            "fall_z_m": R.FALL_Z, "mjcf": player_model(robot)}
+            "fall_z_m": R.FALL_Z, "mjcf": player_model(robot, cams)}
 
 
 def make_sport(here: str, ev, match=Throws):
