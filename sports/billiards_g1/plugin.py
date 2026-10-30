@@ -83,7 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-6"             # -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-7"             # -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -1075,8 +1075,9 @@ class Billiards:
                        "execution_scatter_on": "the cue's measured state where its tip meets the cue ball (D18)"},
             "table": table_spec(),
             "cameras": [{"name": "head",
-                         "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, "
-                                 "looking straight ahead of the torso)",
+                         "body": "the G1's head camera (bodies/unitree_g1 head_left) as the real G1's: its RealSense "
+                                 "D435i colour stream (69.4 x 42.5 deg), fixed in torso_link at (0.0576, 0.0175, 0.4199) m, "
+                                 "tilted 47.6 deg down (Unitree's g1 URDF, d435_joint)",
                          "width": HC.SIZE[0], "height": HC.SIZE[1], "fovy_deg": HC.FOVY_DEG,
                          "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot "
                                  "(kinematically: nothing moves in the match) upright in its carry posture with its "

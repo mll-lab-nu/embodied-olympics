@@ -1,5 +1,6 @@
-"""The players' camera (billiards_g1-3): the G1's head camera `head_left` (bodies/unitree_g1: a RealSense D435i's colour
-stream, vertical field of view 58 degrees, looking straight ahead of the torso), drawn by MuJoCo at SIZE.
+"""The players' camera (billiards_g1-7): the G1's head camera `head_left` as the real G1's (its RealSense D435i colour
+stream: 69.4 x 42.5 degrees, fixed in torso_link where Unitree's g1 URDF has it, d435_joint, tilted 47.6 degrees
+down; MOUNT), drawn by MuJoCo at SIZE.
 
 The scene is the stroke stage's own world (stage.world_xml: the robot, the cue, the bridge, the balls) dressed as a
 light arena: the table of the match drawn as a tournament table (cloth, cushions with their pocket jaws, walnut rails
@@ -33,9 +34,10 @@ import numpy as np
 
 import stage as ST
 
-SIZE = (1280, 720)                        # the image (width, height)
+SIZE = (1280, 720)                        # the image (width, height): one of the D435i's colour modes
 CAMERA = "head_left"
-FOVY_DEG = 58.0                           # its vertical field of view (the model's, checked)
+FOVY_DEG = 42.5                           # its vertical field of view (checked; 69.4 degrees across at 16:9)
+MOUNT = ((0.0576235, 0.01753, 0.41987), 0.8308)   # its place in torso_link (m) and its tilt down (rad): the real G1's
 STAND_OFF = 0.55                          # m: HOME (and the peers' looks) this far out from the cushion noses
 FEET = ("left_ankle_roll_link", "right_ankle_roll_link")
 W, L, Z, TOP, RW = ST.W, ST.L, ST.CLOTH_Z, ST.RAIL_TOP, ST.RAIL_W
@@ -331,10 +333,23 @@ RESTYLE = {     # the stroke stage's own materials: new appearance (the same nam
 HIDE = ("table_bed", "rail_l", "rail_r", "rail_b", "rail_t")      # under the dressed table (group 3: not drawn)
 
 
+def mount_d435i(root: ET.Element) -> None:
+    """The head camera moved to MOUNT with the D435i's field of view (its body is massless: nothing else changes)."""
+    b = next(b for b in root.iter("body") if b.get("name") == "head_cam")
+    (x, y, z), pitch = MOUNT
+    b.set("pos", f"{x!r} {y!r} {z!r}")
+    b.set("quat", f"{math.cos(pitch / 2)!r} 0 {math.sin(pitch / 2)!r} 0")
+    c = next(c for c in b.iter("camera") if c.get("name") == CAMERA)
+    c.set("pos", "0 0 0")
+    c.set("fovy", repr(FOVY_DEG))
+
+
 def scene_xml(bridge: str) -> tuple[str, dict]:
     """The head camera's scene for one bridge: (xml, assets) for mujoco.MjModel.from_xml_string. The stroke stage's
-    world (stage.world_xml) with appearance only added: the same bodies, joints and cameras."""
+    world (stage.world_xml) with appearance only added: the same bodies, joints and cameras (the head camera mounted
+    as the real G1's)."""
     root = ET.fromstring(ST.world_xml(bridge))
+    mount_d435i(root)
     geoms = {g.get("name"): g for g in root.iter("geom") if g.get("name")}
     for n in HIDE:
         geoms[n].set("group", "3")

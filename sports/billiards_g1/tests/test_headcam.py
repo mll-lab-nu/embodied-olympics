@@ -105,6 +105,20 @@ def test_detector_accuracy():
     assert float(np.median(errs)) < 0.0015 and max(errs) < 0.01, (np.median(errs), max(errs))
 
 
+def test_head_camera_is_the_real_g1s():
+    """The head camera is the real G1's (billiards_g1-7; the user, 10-29): the D435i colour stream (42.5 degrees
+    vertical, 69.4 across at 1280 x 720) where Unitree's g1 URDF mounts it in torso_link, tilted 47.6 degrees down."""
+    H = HC.head("rest")
+    H.set(H.pose(HC.HOME[0], HC.HOME[1], math.radians(HC.HOME[2])), {})
+    t = H.m.body("torso_link").id
+    R = H.d.xmat[t].reshape(3, 3)
+    assert np.allclose(R.T @ (H.d.cam_xpos[H.cam] - H.d.xpos[t]), HC.MOUNT[0], atol=1e-9)
+    fwd = R.T @ -H.d.cam_xmat[H.cam].reshape(3, 3)[:, 2]
+    assert abs(math.degrees(math.atan2(-fwd[2], fwd[0])) - 47.6) < 0.05 and abs(fwd[1]) < 1e-9, fwd
+    cam = H.camera()
+    assert cam["image_px"] == [1280, 720] and abs(math.degrees(2 * math.atan(640 / cam["fx"])) - 69.4) < 0.2
+
+
 def _stroke() -> dict:
     """One of the platform's strokes in the stroke stage, as JSON (bit for bit: floats round-trip)."""
     import skill
