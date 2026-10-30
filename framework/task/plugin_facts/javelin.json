@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:14c11e732dcfb64bfca4a36e44bd2d37a1dd81d3167a2b464b61d62340107e58",
+ "source": "sha256:ecdc58ffe5a0cee37405d46330121f3eb4547d6372ee103435302b323a6c3480",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-standard": {

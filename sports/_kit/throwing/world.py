@@ -304,7 +304,8 @@ class World:
                             and (m.geom_contype[g] or m.geom_conaffinity[g])}
         self.feet = {g for g in self.robot_geoms if m.geom_contype[g] & 1}    # the feet's contact spheres
         imp = {m.body_rootid[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b)] for b in ("implement", ev.implement.flies)}
-        self.held = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] in imp]   # the implement's geoms
+        self.held = [g for g in range(m.ngeom) if m.body_rootid[m.geom_bodyid[g]] in imp
+                     and (m.geom_contype[g] or m.geom_conaffinity[g])]          # the implement's collision geoms
         self.held_pairs = [i for i in range(m.npair) if SC.is_tag(mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_PAIR, i), HELD)]
         self.held_as = (m.geom_contype[self.held].copy(), m.geom_conaffinity[self.held].copy(),
                         m.pair_gap[self.held_pairs].copy())             # how it touches the robot while held
