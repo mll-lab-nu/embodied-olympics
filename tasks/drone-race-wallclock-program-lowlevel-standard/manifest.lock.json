@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f96d5e701529055bed07710a4c3ec830b70861d2a395541f243cdf7aae17eba2",
+   "digest": "sha256:30242d58f45b8ad0a6fc74cbf694f4862e7de36f912dc41edb83f154773cf1de",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:893d3e4ffa2e04f82e75a2482d8baf6bbd11c1005a14fe36d45fe0e8daf8631d",
+   "digest": "sha256:0399f1124bae2a086fee7c36afb17202f1100ca62df5af14d7e4b5cfb2c305e8",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,12 +29,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:0289fb497a8e61d58e5af80b45c1b6ee4d0561264fdd02a4b9342f43fdaae299",
+   "digest": "sha256:f77206f188e707842f4049c5ce3f5a39449cfa261043d1387b84d4cbb5bbb8a6",
    "in": "seat_runtime",
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d18cf45bed84c9dcbf154c2aca0aabdefaeeee5b6f6fcec2f4c013413a7c25f5",
+   "digest": "sha256:d6fde14cf13131d3e256768c34281535a60e3c56d200a688267103ee28133054",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9759ab31873a0c31330bc88afa4c7a6e2c451f26fb04c805cc30efbecf4633ae",
+  "digest": "sha256:034acfd83e72e3dd6b0ed94314bc329cda98bb11db8253b2e04121fc889b969e",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",

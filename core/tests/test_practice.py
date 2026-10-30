@@ -337,6 +337,19 @@ def test_idle_worlds_close():
     assert worlds.call("step", {"id": w["id"]})[0] == 404
 
 
+def test_practice_seats_hook_gets_the_opponent():
+    """A sport's practice_seats hook that takes opponent= is told the opponent (a "self" world: every seat yours); an
+    older two-argument hook is called as before."""
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(seats=("A", "B"))
+    new = lambda c, seat, opponent=None: tuple(c.seats) if opponent == "self" else (seat,)   # noqa: E731
+    old = lambda c, seat: (seat,)   # noqa: E731
+    assert practice.seats_of(new, cfg, "A", "self") == ("A", "B")
+    assert practice.seats_of(new, cfg, "A", "none") == ("A",)
+    assert practice.seats_of(old, cfg, "B", "self") == ("B",)
+    assert practice.seats_of(None, cfg, "A", "self") == ("A", "B")
+
+
 def main():
     tests = [(k, v) for k, v in globals().items() if k.startswith("test_") and callable(v)]
     bad = 0

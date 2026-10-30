@@ -148,7 +148,8 @@ def cmd_run(a) -> int:
         rerun["max_runs"] = a.max_runs
     try:
         fixture = fx.make(task, ents, seed=a.seed, first=a.first, continuity=continuity, carry_in=carry_in,
-                          rerun=rerun, created_by="cli", overrides=overrides or None)
+                          rerun=rerun, created_by="cli", overrides=overrides or None,
+                          draws=bool(getattr(a, "draws", False)))
     except fx.FixtureError as e:
         raise SystemExit(f"eo run: {e}") from e
     return _execute(a, fixture, task, ents)
@@ -341,6 +342,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=None, help="a public dev seed of the task (default: its first)")
     p.add_argument("--first", default=None)
     p.add_argument("--persistent", action="store_true")
+    p.add_argument("--draws", action="store_true", help="the fixture allows a draw (as a round-robin fixture of a "
+                   "Task with a draw point: a level match ends at full time; core 0.5.2)")
     p.add_argument("--carry-from", default=None, help="persistent: carry each seat's snapshot of this valid Run")
     p.add_argument("--series-of", type=int, default=None, help="persistent: the line's planned number of matches")
     p.add_argument("--max-runs", type=int, default=None)
