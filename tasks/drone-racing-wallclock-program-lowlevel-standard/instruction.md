@@ -12,7 +12,6 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- There is no opponent.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
@@ -46,7 +45,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`acro`). Everything your robot does is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `acro` (`game spec` gives each command's fields and units). Everything your robot does is yours to build (with what your toolkit provides).
 - Send commands with `game act`.
 
 ### Observations
@@ -58,6 +57,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Control step: 10 ms of game time (0.1 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -66,7 +66,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, acro interface and vehicle model; nothing else (`/opt/drone/toolkit.toml` lists every tool).
+- Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`; nothing else is provided.
 
 ### Compute and workspace
 - Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).

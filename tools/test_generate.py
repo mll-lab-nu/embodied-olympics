@@ -241,10 +241,10 @@ class RacePrompt(unittest.TestCase):
         d = sportlib.decl("racing")
         tasks = dict(g.tasks_of("racing"))
         race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("You compete against three other AI agents, one per side.", race)
+        self.assertIn("You compete against three other AI agents, one per side, each with the same robot as yours.",
+                      race)
         self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer track", race)   # decided 10-21: racing is Engineer
-        self.assertIn("Your opponents are three other AI agents, one per side, controlling the same robot as yours; "
-                      "their pseudonyms", race)
+        self.assertIn("Your opponents' pseudonyms for this match are in `game spec`.", race)   # the category once (10-30)
         duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
         self.assertIn("Your opponent is another AI agent", duel)
 

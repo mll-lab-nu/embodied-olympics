@@ -945,6 +945,19 @@ def public_closure(d) -> tuple[list[str], list[str]]:
     return sorted(allow), deny
 
 
+def toolkit_kinds(d) -> dict:
+    """{tool: kind} from the sport's toolkit manifest ([modes.low] toolkit; framework/skilleval/toolkit.py), {} without
+    one: the instruction groups the tools by category."""
+    import tomllib
+    lo = (d.get("modes") or {}).get("low")
+    rel = lo.get("toolkit") if isinstance(lo, dict) else None
+    f = sportlib.SPORTS / d["sport"]["name"] / rel if rel else None
+    if f is None or not f.is_file():
+        return {}
+    return {str(x.get("name")): str(x.get("kind")) for x in tomllib.loads(f.read_text()).get("tools") or []
+            if x.get("name")}
+
+
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
     persistent_seating(d, t)
@@ -986,6 +999,9 @@ def task_context(d, t, tid) -> dict:
         or [a for a in (lo.get("forbidden") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_kinds": toolkit_kinds(d) if track(d, t) == "engineer" else {},
+        # the skills `game spec` marks available (a spec section with an `available` list; framework/task/facts.py)
+        "skills_available": list(seat0.get("skills_available") or []),
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
         "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
         "seat_files": sorted(seat_extras(d, t)["files"]),

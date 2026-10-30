@@ -148,7 +148,13 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
               + (f"; levels {', '.join(str(x) for x in f['levels'])}" if f.get("levels") else "") + "."]
     lines.append(f"- End of the match: {ts['termination']['rule']['text']}")
     tb = d.get("tiebreaks") or {}
-    if tb.get("text"):
+    if tb.get("text") and tb.get("draw_after") and not (ts.get("scoring") or {}).get("draws"):
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+    elif tb.get("text") and (ts.get("scoring") or {}).get("draws"):    # core 0.5.2: a draw where the fixture allows
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+        lines.append("- Draws: a match ends as a draw only in a fixture that allows one (a round-robin match; `game "
+                     "spec` result says whether this one does); every other match is decided by the tiebreaks above.")
+    elif tb.get("text"):
         lines.append(f"- Winner: {tb['text'].rstrip('.')}. There are no draws.")
     sc = d.get("score") or {}
     if sc:

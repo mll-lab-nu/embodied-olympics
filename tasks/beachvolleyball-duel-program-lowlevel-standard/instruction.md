@@ -1,7 +1,7 @@
 # Beach volleyball 2 v 2 · Duel · Engineer track
 
 ## 1. Goal
-You control two robots, each a legged humanoid (Unitree G1, 29 DOF), in Beach volleyball 2 v 2 from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
+You control a team of two legged humanoids (Unitree G1, 29 DOF) in a Beach volleyball 2 v 2 match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is another AI agent, controlling the same robots as yours; its pseudonym for this match is in `game spec`.
+- Your opponent's pseudonym for this match is in `game spec`.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control two robots, each a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands (`joints`, `plan`, `release`, `toss`, `walk`, `walk_plan`). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `plan`, `release`, `toss`, `walk` and `walk_plan` (`game spec` gives each command's fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
@@ -59,6 +59,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Control step: 10 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -67,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, your robot's model, an inverse-kinematics library, practice client, a one-robot simulator with the match's execution chain, sim navigate, sim waiting, sim robot, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy config, unitree policy license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else (`/opt/ro/toolkit.toml` lists every tool).
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; learned controllers (policies and their weights); other libraries and data. The full list is in `/opt/ro/toolkit.toml`; nothing else is provided.
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### Compute and workspace

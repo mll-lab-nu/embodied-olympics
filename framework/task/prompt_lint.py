@@ -19,6 +19,15 @@ Checks (each problem names what is wrong):
                 as it did"), the GPU sentence exactly when the seat has a GPU, the expected duration and the safety cap
   competition   ad hoc: both ad-hoc lines and Part A only; composed: no ad-hoc line, the competition named, the
                 opponents' continuity in a persistent competition with agent opponents, Part B in `game rules`
+  fixture       the winner line is the fixture's: a Task with a draw point says "ends as a draw" (and names no
+                shoot-out, penalty, sudden death or coin toss, nor "no draws") exactly in a fixture that allows a draw;
+                every other fixture keeps the tiebreaks
+  10-30 lines   each only where it applies, from config and `game spec`: the movable camera (Engineer, the sport's
+                robot camera on a link actuated joints move; those joints named), the Engineer's command names (the
+                action types `game spec` gives), the Athlete's skills (available ones listed, the others marked not
+                enabled), the high-frequency control line (real-time tasks; the measured `game` call cost from config,
+                the commands in flight, batching only with several robots), the toolkit as categories with the file
+                of the full list (no tool ids), the opponent stated once (chapter 1), the learned-skills ban never
 """
 from __future__ import annotations
 
@@ -71,7 +80,8 @@ def _numbers(s: str) -> set:
 def _sources(ts, d, t, ctx, f, competition) -> str:
     """Every text the template injects (their numbers are the Task's own)."""
     from framework.competition import brief as brief_mod  # noqa: PLC0415
-    parts = [ts.get("title", ""), d["sport"]["title"], ins.win_sentence(ts), f.get("body_text") or "",
+    parts = [ts.get("title", ""), d["sport"]["title"], ins.win_sentence(ts), ins.win_sentence(ts, True),
+             f.get("body_text") or "", f"{f['game_call_ms']:g}" if f.get("game_call_ms") else "",
              f.get("joint_text") or "", f.get("duration") or "", ins.opponent_kind(ts) or "",
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
@@ -250,6 +260,91 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
         bad.append("Part A missing from `game rules`")
     if rules_text is not None and re.search(r"\bnatural", rules_text, re.I):
         bad.append("'natural' in `game rules`")
+    bad += lint_1030(text, ts, d, t, ctx, f, competition)
+    return bad
+
+
+TIEBREAK_WORDS = re.compile(r"shoot-?out|penalt|sudden|coin toss|no draws", re.I)
+
+
+def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competition: dict | None) -> list[str]:
+    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each sentence only where it applies."""
+    from framework.competition import brief as brief_mod  # noqa: PLC0415
+    bad: list[str] = []
+    lines = text.splitlines()
+    solo = f["opponent"] is None
+    # the winner line of the fixture
+    draws = brief_mod.fixture_draws(competition, ts) if competition else False
+    want = ins.win_line(ts, solo, draws)
+    win = [x for x in lines if x.startswith("- " + ins.WIN_LEAD[not solo] + ":")]
+    if win != [want]:
+        bad.append(f"winner line is not the fixture's ({'draws allowed' if draws else 'decided'})")
+    elif f["draw_point"]:
+        if draws and (TIEBREAK_WORDS.search(win[0]) or "ends as a draw" not in win[0]):
+            bad.append("a fixture that allows draws names a tiebreak or no draw in its winner line")
+        if not draws and "ends as a draw" in win[0]:
+            bad.append("a decided fixture's winner line states a draw")
+    # the opponent once (chapter 1; chapter 3 keeps only the pseudonym or the platform's terms)
+    if f["opponent"] and text.count(f["opponent"]) != 1:
+        bad.append(f"the opponent's category stated {text.count(f['opponent'])} times, not once")
+    # the movable camera
+    cam = [x for x in lines if "change the view" in x]
+    js = f["camera_joints"]
+    if js and f["track"] == "engineer" and ts["sensors"].get("cameras"):
+        driven = set(bodyfacts.joints(ctx.get("robot_model_src")))
+        if len(cam) != 1 or any(f"`{j}`" not in cam[0] for j in js) or not set(js) <= driven:
+            bad.append("the movable-camera line does not name the joints that move the camera")
+    elif cam:
+        bad.append("a movable-camera line where the camera does not move with actuated joints (or not Engineer)")
+    # the Engineer's command names come from `game spec`; the Athlete's skills from what is available
+    eng = [x for x in lines if x.startswith("- You are the Engineer")]
+    if f["track"] == "engineer":
+        named = re.findall(r"`([a-z_]+)`", eng[0].split("(`game spec`")[0]) if eng else []
+        if eng and sorted(named) != sorted(f["commands"]):
+            bad.append(f"Engineer commands {named} are not `game spec`'s {f['commands']}")
+        if eng and "`game spec`" not in eng[0]:
+            bad.append("the Engineer's commands without the pointer to `game spec`")
+    ath = [x for x in lines if x.startswith("- You are the Athlete")]
+    off = f["skills_off"]
+    if ath:
+        listed = set(re.findall(r"`([a-z_]+)`", ath[0].split("`game spec`")[0]))
+        if listed & set(off):
+            bad.append(f"skills not enabled in this match listed as available: {sorted(listed & set(off))}")
+        mark = [x for x in lines if x.startswith("- Not enabled in this match:")]
+        if bool(off) != bool(mark) or (mark and any(f"`{x}`" not in mark[0] for x in off)):
+            bad.append("the skills that are not enabled are not marked (or marked without cause)")
+    # high-frequency control
+    fast = [x for x in lines if x.startswith("- High-frequency control:")]
+    if f["realtime"] != bool(fast):
+        bad.append("high-frequency control line " + ("missing" if f["realtime"] else "in a turn-based task"))
+    if fast:
+        x = fast[0]
+        ms = f.get("game_call_ms")
+        if ms and f"about {ms:g} ms" not in x:
+            bad.append("the `game` call cost differs from config [seat] game_call_ms")
+        if not ms and re.search(r"\d+(\.\d+)? ms", x):
+            bad.append("a `game` call cost stated while config has none")
+        inflight = int(ts["action"].get("in_flight_per_robot") or 1)
+        if ("one command in flight per robot" in x) != (inflight == 1):
+            bad.append("commands in flight per robot differ from the TaskSpec")
+        if ("as one batch" in x) != (f["n_robots"] > 1):
+            bad.append("batching named without several robots (or missing with them)")
+        if f["client_doc"] not in x or "`ro_client`" not in x:
+            bad.append("the client library's documentation is not named")
+    # the toolkit by category
+    kit = [x for x in lines if x.startswith("- Provided toolkit:")]
+    if f["track"] == "engineer" and ctx.get("toolkit"):
+        if kit != [ins.toolkit_line(ts, ctx)]:
+            bad.append("the toolkit line is not the categories of the manifest")
+        if kit and ctx.get("toolkit_path") and ts["tools"]["tier"] == "toolkit" and \
+                f"The full list is in `{ctx['toolkit_path']}`" not in kit[0]:
+            bad.append("the toolkit line does not point to the full list")
+        ids = [x for x in ctx.get("toolkit") or [] if "_" in x and x != "joint_interface" and kit and x in kit[0]]
+        if ids:
+            bad.append(f"tool ids in the toolkit line: {ids}")
+    # the learned-skills ban stays off (Chi 10-30: no skill weights or code in Engineer seats)
+    if "Running the platform's learned skills" in text:
+        bad.append("the learned-skills ban is rendered (Chi 10-30: off)")
     return bad
 
 

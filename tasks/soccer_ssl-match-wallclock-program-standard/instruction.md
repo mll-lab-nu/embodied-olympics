@@ -1,7 +1,7 @@
 # Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Fixed opponent · Athlete track
 
 ## 1. Goal
-You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020), in Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a team of 11 RoboCup SSL robots (after TIGERs Mannheim v2020) in a Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). The platform runs it under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -59,6 +59,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Physics step: 1 ms of game time.
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.05 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process. Commanding at the control-step rate (a control step lasts 0.05 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice

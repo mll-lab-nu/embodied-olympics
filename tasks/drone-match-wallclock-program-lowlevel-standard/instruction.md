@@ -1,7 +1,7 @@
 # Drone racing · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control one robot in Drone racing from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control one robot in a Drone racing match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it). The platform runs it under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L2: it knows the true course (the gates, the panels and each heat's shutter timing) instead of mapping it from its camera; it still sees the other drone only through its camera (D11); L3: the RL racing policy reads the true world state instead of a camera: its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity (D11).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L2: it knows the true course (the gates, the panels and each heat's shutter timing) instead of mapping it from its camera; it still sees the other drone only through its camera (D11); L3: the RL racing policy reads the true world state instead of a camera: its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity (D11).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`acro`). Everything your robot does is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `acro` (`game spec` gives each command's fields and units). Everything your robot does is yours to build (with what your toolkit provides).
 - Send commands with `game act`.
 
 ### Observations
@@ -60,6 +60,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Control step: 10 ms of game time (0.1 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -68,7 +69,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, acro interface and vehicle model; nothing else (`/opt/drone/toolkit.toml` lists every tool).
+- Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`; nothing else is provided.
 
 ### Compute and workspace
 - Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).

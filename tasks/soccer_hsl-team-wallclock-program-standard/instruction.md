@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Athlete track
 
 ## 1. Goal
-You control one robot, a Booster T1 (lower body), in Robot soccer 3 v 3 (RoboCup HSL) from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a team of three AI agents, one per robot, with the same robot as yours.
+You control a Booster T1 (lower body) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a team of three AI agents, one per robot, with the same robot as yours.
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponents: observe how they play, find their patterns and weaknesses, anticipate what they will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponents are a team of three AI agents, one per robot, controlling the same robot as yours; their pseudonyms for this match are in `game spec`.
+- Your opponents' pseudonyms for this match are in `game spec`.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 - `game spec` gives this match's details (your side and your robots).
 
@@ -61,6 +61,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Control step: 20 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice

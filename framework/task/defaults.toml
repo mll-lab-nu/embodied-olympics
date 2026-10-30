@@ -60,6 +60,10 @@ user = "player"                    # design review D5: the seat runs as this non
 uid = 1000
 disk = "40GiB"                     # the draft's seat disk; no quota is enforced today (always a gap)
 gpu_class = "rtx4090"              # the platform's one GPU tier
+game_call_ms = 0                   # the measured wall time of one `game` command (a new process each call; the
+                                   # instruction's high-frequency control line, 10-30). 0 = not measured yet: the line
+                                   # states no number. The figure comes from the CLI speed work (CLIFAST)
+client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
 [safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
 realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force
