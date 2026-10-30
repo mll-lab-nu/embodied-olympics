@@ -1,6 +1,9 @@
 """skill_walk: the platform's learned walking skill (the Athlete track's loco skill, skills.py + rl/skills/<body>/
-loco.npz) as an optional Engineer tool: your program turns a velocity command into the robot's joint targets with it,
-from the robot's own joint-level state (no ball, no field, no opponent). Use it, wrap it, change it or replace it.
+loco.npz) at the joint level: a velocity command turned into the robot's joint targets from the robot's own
+joint-level state (no ball, no field, no opponent). The platform's own (sport.toml [package] private_official): the
+Engineer oracle (builtin_players.JointReference, [modes.low] oracle_files) and the tests use it; since soccer-rc-9a it
+is not an Engineer tool and no seat holds it or its weights (up to soccer-rc-9 it was the toolkit's seat/lib/
+skill_walk.py).
 
     from skill_walk import SkillWalk
     w = SkillWalk("booster_t1_23dof", ranges)      # ranges: game spec robot.joint_level.range_rad
@@ -17,13 +20,10 @@ import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in (HERE, os.path.abspath(os.path.join(HERE, "..", ".."))):   # the seat (/opt/robot/lib); the sport's checkout
-    if os.path.isfile(os.path.join(_p, "skills.py")):
-        if _p not in sys.path:
-            sys.path.insert(0, _p)
-        break
-import skills as SKL  # noqa: E402  (/opt/robot/lib/skills.py: the platform's skill runtime)
+HERE = os.path.dirname(os.path.abspath(__file__))     # the sport's checkout, or the oracle's solution/: skills.py and
+if HERE not in sys.path:                              # rl/skills/<body>/ next to this file
+    sys.path.insert(0, HERE)
+import skills as SKL  # noqa: E402  (skills.py: the platform's skill runtime)
 
 HEAD = (0.0, 0.30)                  # the Athlete track holds the head here (the camera 25 degrees below the horizon)
 

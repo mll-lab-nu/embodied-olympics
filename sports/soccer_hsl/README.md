@@ -33,6 +33,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `npc/team.py` | the practice NPC (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.npc]`; never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
 | `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused (Chi 10-27: no L4 on soccer-rc-9; one qualified reference opponent per event instead) |
+| `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
 | `tests/test_soccer.py` | exploit list | one test per `[[exploits]]` entry |
@@ -120,13 +121,15 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   interface fell where the skill layer walked. The realism rule A + B leaves rate limits out on legged bodies, and
   the motor curves bound the speeds. Chi confirmed this on 10-27 for the leg joints; arm joints keep vendor
   controller limits where a body declares them (none for the T1 / T2).
-- **Engineer toolkit 2.0.0** (`seat/toolkit.toml`):
+- **Engineer toolkit 3.0.0** (`seat/toolkit.toml`; soccer-rc-9a, the Engineer standard task: nothing given, one GPU
+  per seat, 2 h of preparation):
   - the robot-only models (`seat/<body>_robot_only.xml`, from `seat/make_robot_only.py`);
   - `seat/lib/robot_sim.py` (RobotSim: the match's execution chain with the library's JointPD);
-  - `seat/lib/skill_walk.py` (SkillWalk / SkillGetup over `skills.py` and its weights);
+  - `seat/lib/robot_sim_gpu.py` and the GPU training kit (`/opt/train`, `bodies/gpu`);
   - the robot library's files.
 
-  No ball skill is in the toolkit.
+  No learned skill is in the toolkit: no walking or get-up skill, no skill runtime, no weights (up to 2.1.0 the
+  walking skill `skill_walk.py`, `skills.py` and the T1 / T2 loco and T1 get-up weights were optional tools).
 - **Opponents** (Chi 10-27): each event gets one qualified reference opponent (a Go-style anchor) and the Arena uses
   Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 stay as they are (not recalibrated)
   and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
@@ -230,18 +233,24 @@ and the player is free to train its own gaits; the observation is the cameras, t
   walking skill's own targets.
   The platform's PD then acts every 5 ms on the row of 20 ms before, through the vendor's motor curves. After every
   placement the referee holds the trunk 1 s while the rows already act. A fallen robot is never held or lifted.
-- **Toolkit** (`seat/toolkit.toml` 2.0.0, at `/opt/robot` in the seat; exploit E25):
+- **Toolkit** (`seat/toolkit.toml` 3.0.0, at `/opt/robot` in the seat; exploit E25):
   - `<body>_robot_only.xml`: the match robot without visual meshes (`seat/make_robot_only.py`);
   - `lib/robot_sim.py`: one robot under the match's execution chain; rows run open loop here and in the match world
     end within 2 mm;
   - `lib/bodies`: the robot library's own vendor_body.py, realism.py, selfcollision.py, servo.py, limits.py,
     sources.py and the two entries' body.toml and model.xml;
-  - `lib/skill_walk.py`, `lib/skills.py`, `lib/rl/skills/<body>/loco.npz`: the platform's walking skill, optional.
+  - `lib/robot_sim_gpu.py`, `lib/bodies/gpu`, `/opt/train`: the GPU training kit (one GPU per seat).
 
-  No walk / stand / get-up / kick skill runs in the simulator for the Engineer's robots.
+  No walk / stand / get-up / kick skill runs in the simulator for the Engineer's robots, and the seat holds no learned
+  skill or weights.
+- **Engineer tasks** (`[[tasks]]` `match`, `duel`): one GPU per seat (`pool.gpus = 1`, the platform's class
+  `framework/task/defaults.toml [seat] gpu_class`: one RTX 4090; a duel uses two), 2 h of preparation (the entry's
+  `timing.start_timeout_s = 7200`; the Athlete tasks keep `[timing]`'s 30 min), an agent budget of 6.5 h. The
+  `team` preview keeps no GPU and 30 min.
 - **Reference program** (`builtin_players.JointReference`, the oracle of the low tasks, `[modes.low] oracle_class`):
-  the camera reference's decisions executed at the joint level with the toolkit. The walking skill runs every control
-  step; a kick walks the robot through the ball (`JointPush`); a fallen robot gets up with `SkillGetup` when the
+  the camera reference's decisions executed at the joint level with the platform's own walking skill
+  (`skill_walk.py`, `skills.py`, the loco weights and the T1's get-up weights: `[modes.low] oracle_files`, copied into
+  the task's `solution/` only, never the seat). The walking skill runs every control step; a kick walks the robot through the ball (`JointPush`); a fallen robot gets up with `SkillGetup` when the
   platform has get-up weights. Over HTTP it runs its own loop (`play`: `status` every control step, `observe` in a
   second thread; core/client.py calls a player's `play` when it has one).
 - **Evidence**: `tests/test_soccer_hsl.py` `test_b9_joint_level_feasibility` (a T1 at the joint level drives the ball
@@ -251,7 +260,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 - **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 53 units, 951 s per unit, 2741 s of
   simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`; soccer-rc-6: up to 5 min of added
   time a period, before 41 / 651 / 2141); wall bound 35 570 s (before 28 130 s) at x10 with
-  120 s reviews (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a robot left alone may fall and is then removed after 20 s without an attempt to get up).
+  30 min of preparation and 120 s reviews (the Engineer match and duel with 2 h of preparation: 40 970 s, cap 43 019 s) (Chi 2026-10-22; the shoot-out's kicks have no review). On silence a robot holds its last row (a robot left alone may fall and is then removed after 20 s without an attempt to get up).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 

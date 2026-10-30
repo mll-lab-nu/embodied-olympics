@@ -5,17 +5,17 @@
 # the ball's and the opponents' state) is not available. The seat has this file as /opt/robot/toolkit.toml; /spec
 # (toolkit) and the task's instructions name it. Changing it changes the task: bump [toolkit] version and sport.toml
 # [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check sports/soccer_hsl/seat/toolkit.toml --fix).
-# tests/test_soccer_hsl.py (test_exploit_toolkit_is_the_manifest) checks it. New skill weights of the platform (a
-# better loco.npz, getup.npz, the T2's) change the sha256 here: refresh it and add an entry for a new file.
+# tests/test_soccer_hsl.py (test_exploit_toolkit_is_the_manifest) checks it. Since 3.0.0 (soccer-rc-9a) no learned
+# skill of the platform (skill code or weights) is in this toolkit: the Engineer seat builds its own.
 
 [toolkit]
 id = "soccer_hsl-booster_full-low"
-version = "2.1.0"   # 2.1.0: the GPU training kit (/opt/train, bodies/gpu, robot_sim_gpu.py, the chains); 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
+version = "3.0.0"   # 3.0.0 (soccer-rc-9a, Chi 2026-10-29 / 10-30, the Engineer standard task "nothing given"): no learned skill (the walking skill skill_walk.py, the skill runtime skills.py and the loco / get-up weights removed; the seat has one GPU and the GPU training kit for training its own); 2.1.0: the GPU training kit (/opt/train, bodies/gpu, robot_sim_gpu.py, the chains); 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
 sport = "soccer_hsl"
 level = "low"
 configuration = "the full Booster T1 (bodies/booster_t1_23dof revision t1f-1: head 2, arms 2 x 4, waist 1, legs 2 x 6 joints) or Booster T2 (bodies/booster_t2: 31 joints), the vendor's official model, joint ranges, armature and torque-speed curves, the platform's PD from the armature at 5 ms with a 20 ms action latency (bodies/realism.py rule A + B); three per team on the HSL M-Field, world revision soccer-rc-9"
-definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of every joint of each robot with its real limits and self-collision, no platform skill in the simulator; the platform's learned walking skill is offered as a tool, the player is free to train its own controllers (gaits, get-ups, kicks)"
-decision = "Chi 2026-10-21: ENGINEER MODE FIRST for soccer_hsl (the joint interface, real limits, self-collision on, no platform skills; a walking policy may be offered as a tool); Chi 2026-10-27: match real HSL completely: the full robots, robots get up by themselves (no referee lifting)"
+definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of every joint of each robot with its real limits and self-collision, no platform skill in the simulator and no learned skill in the seat (since 3.0.0): the player builds and trains its own controllers (gaits, get-ups, kicks), on one GPU per seat with the GPU training kit"
+decision = "Chi 2026-10-21: ENGINEER MODE FIRST for soccer_hsl (the joint interface, real limits, self-collision on, no platform skills; a walking policy may be offered as a tool); Chi 2026-10-27: match real HSL completely: the full robots, robots get up by themselves (no referee lifting); Chi 2026-10-29 / 10-30: the Engineer standard task is nothing given (no walking or get-up skill) + one GPU per seat + 2 h of preparation"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
@@ -66,62 +66,6 @@ class = "RobotSim"
 needs = ["numpy", "mujoco==3.3.7", "/opt/robot/lib/bodies (the robot library's PD and motor model)"]
 algorithm = "the match's execution chain on the robot-only model: row limiter, bodies/vendor_body.py JointPD (the entry's gains from the armature, the 20 ms action latency queue, servo.Actuators with the vendor's torque-speed curves), MuJoCo 3.3.7 implicit-fast at 5 ms; the referee's 1 s hold after a placement"
 deterministic = "float64 numpy and MuJoCo's integrator; no randomness, no threads"
-license = "the repository's"
-
-[[tools]]
-name = "walking_skill"
-kind = "policy"
-file = "/opt/robot/lib/skill_walk.py"
-source = "seat/lib/skill_walk.py"
-sha256 = "6b5cbb7ea8c52dfc80281c971c5c2fba5decdc1abd7bcdbb9b99cd3de57292d7"
-version = "1.0.0"
-api = ["SkillWalk(body, ranges).step(robot_state, [vx, vy, wz] in [-1, 1]) -> the joint targets of every joint for the next control step", "SkillWalk.reset() after every placement by the referee", "SkillGetup(body, ranges).step(robot_state) when the platform has get-up weights for the body (rl/skills/<body>/getup.npz)"]
-module = "skill_walk"
-class = "SkillWalk"
-needs = ["numpy", "/opt/robot/lib/skills.py", "/opt/robot/lib/rl/skills/<body>/loco.npz"]
-algorithm = "the Athlete track's learned walking skill (skills.py Loco over rl/skills/<body>/loco.npz: an MLP over every joint, NumPy float64), the walk command scaled as the match scales it (game spec robot.walk), the head held at the Athlete's camera pose"
-reads = "only the robot's own joint-level state and your command: no ball, no field, no opponent"
-deterministic = "float64 numpy; no randomness, no threads"
-license = "the repository's"
-notes = "optional: use it, change it, wrap it or replace it (for example a gait or a get-up you train yourself with robot_sim); it is not a soccer skill (no kick, no ball handling)"
-
-[[tools]]
-name = "skill_runtime"
-kind = "library"
-file = "/opt/robot/lib/skills.py"
-source = "skills.py"
-sha256 = "9395051d3fe7fa865d78a16b3c38c82142212bcec9d44e623461bf41b94741ee"
-version = "soccer-rc-9"
-api = ["the platform's skill runtime (Net, gravity_body, Loco, Getup; skill_path, load): the Athlete track's own code, imported by skill_walk.py"]
-module = "skills"
-license = "the repository's"
-notes = "it also holds the classes of the Athlete track's ball skills; their weights are not in this toolkit"
-
-[[tools]]
-name = "walking_skill_weights_t1"
-kind = "data"
-file = "/opt/robot/lib/rl/skills/booster_t1_23dof/loco.npz"
-source = "rl/skills/booster_t1_23dof/loco.npz"
-sha256 = "0b86b711c907b36da4c020bb6e84dec399d12e146c5d686352f8161153f45acf"
-api = ["the T1's walking skill (float arrays: the observation normaliser, the MLP's weights, the joint order, the default pose and action scale, the command range cmd_lo / cmd_hi)"]
-license = "the repository's"
-
-[[tools]]
-name = "walking_skill_weights_t2"
-kind = "data"
-file = "/opt/robot/lib/rl/skills/booster_t2/loco.npz"
-source = "rl/skills/booster_t2/loco.npz"
-sha256 = "237198c341dfa812d8b0eaa3530e42d25297d0f112dd28d085ca61e987a760d5"
-api = ["the T2's walking skill (the same layout as the T1's)"]
-license = "the repository's"
-
-[[tools]]
-name = "getup_skill_weights_t1"
-kind = "data"
-file = "/opt/robot/lib/rl/skills/booster_t1_23dof/getup.npz"
-source = "rl/skills/booster_t1_23dof/getup.npz"
-sha256 = "ea727d95fee6c5a0f910d7337e7a321dc25602c242cbb65e49467d87c49faa25"
-api = ["the T1's get-up skill (SkillGetup: the observation normaliser, the MLP's weights, the joint order, the default pose and action scale, stand_z)"]
 license = "the repository's"
 
 [[tools]]
@@ -240,14 +184,14 @@ source = "bodies/booster_t1_23dof/body.toml, bodies/booster_t2/body.toml (the ve
 enforced_by = "soccer.World joint level: the row limiter (ranges) and bodies/vendor_body.py JointPD with bodies/servo.py Actuators (the only writer of the motors)"
 
 [forbidden]
-skills = ["walk: the Athlete track's skill layer inside the simulator (velocity commands executed for you) - not given at this level; its walking skill is in this toolkit only as a tool your own program runs",
+skills = ["walk: the Athlete track's skill layer inside the simulator (velocity commands executed for you) and its learned walking skill - not given at this level, not even as weights",
           "stand: the Athlete track's standing (the walking skill at a zero command)",
-          "get up: the Athlete track's automatic get-up (your program gets its robots up; the toolkit has the get-up skill only as a tool when the platform has one)",
+          "get up: the Athlete track's automatic get-up and its learned get-up skill (your program gets its robots up)",
           "kick: the Athlete track's kicks (the interim walk-through kick and the learned kick)",
           "receive: the Athlete track's learned receive (trapping a rolling ball)",
           "dribble: the Athlete track's learned dribble"]
-modules = ["soccer.py", "builtin_players.py"]   # not in the seat image
-develop = "the robots' control in the match (open robot control): balance and walking (with the platform's walking skill, your own controller or a gait you train), getting up after a fall, kicking and dribbling, getting to the ball first, perception of the ball and the robots from the head cameras (aiming the head), positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
+modules = ["builtin_players.py", "coach.py", "skill_walk.py"]   # not in the seat image (soccer.py, the world, is in the practice sandbox)
+develop = "the robots' control in the match (open robot control): balance and walking (your own controller or a gait you train), getting up after a fall, kicking and dribbling, getting to the ball first, perception of the ball and the robots from the head cameras (aiming the head), positioning under the HSL rules (ready / set positions, kick-offs, free kicks, penalties), the team's play"
 privileged = "no simulator handle, no ball or opponent state: the ball and the other robots only from the cameras"
 
 [versions]

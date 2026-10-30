@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:a506855d8f299e31920248f00040d93058caf117e270c3855ef5f9f28833f81d",
+ "source": "sha256:5df3f2a22f13f509c18e36e2382778cfbf8bfc6c7fded53959350373f6c63a43",
  "sport": "soccer_hsl",
  "tasks": {
   "soccer_hsl-duel-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -154,7 +154,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -295,7 +295,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -372,7 +372,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -448,7 +448,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A1": {
      "actions": null,
@@ -606,7 +606,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A1": {
      "actions": null,
@@ -917,7 +917,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-8+core-0.2",
+   "revision": "soccer-rc-9a+core-0.2",
    "seats": {
     "A1": {
      "actions": null,
