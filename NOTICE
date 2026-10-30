@@ -34,6 +34,14 @@ holds derived works of its upstream meshes, decimated and committed under the sa
     dimensions, ranges, speeds) and Google DeepMind's published description of its table-tennis robot; no ABB CAD
     data and no third-party model are included (bodies/abb_irb1100/LICENSE). "ABB" and "IRB" name the real robot the
     approximation stands for.
+- bodies/booster_t1_23dof and bodies/booster_t2: the Booster T1 (T1_23dof.xml) and T2 (T2_31dof/T2_31dof.xml) models
+  and meshes of Booster Robotics' booster_assets (https://github.com/BoosterRobotics/booster_assets, commit
+  12a97516f57469078707afb587a5f84c1cb110d1), BSD 3-Clause License, Copyright (c) 2025 BoosterRobotics
+  (bodies/booster_t1_23dof/LICENSE, bodies/booster_t2/LICENSE). model.xml is modified (bodies/vendor_body.py
+  make_model: lights, floor, sensors, actuators and options dropped; collision geoms re-flagged); meshes/ are
+  decimated copies of the vendor meshes. The motor numbers in body.toml are facts from Booster Robotics'
+  booster_train (Apache License 2.0, commit 8bb5b53824e0fbcfe69a5cb78a81f4bddb3e2a6e); no booster_train code is
+  included.
 - bodies/wheeled_humanoid: the Rainbow Robotics RB-Y1 M model and meshes of MuJoCo Menagerie
   (https://github.com/google-deepmind/mujoco_menagerie/tree/main/rainbow_robotics_rby1, commit
   f054586a8e90465d49ee5be15335c4a0c7f57caf), Apache License 2.0 (bodies/wheeled_humanoid/LICENSE), derived by
