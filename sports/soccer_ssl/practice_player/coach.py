@@ -1,9 +1,9 @@
-"""Wheeled robot soccer's practice NPC: the black-box practice coach (decided 10-21; sport.toml [devworld.npc]).
+"""Wheeled robot soccer's practice player: the black-box practice coach (decided 10-21; sport.toml [devworld.practice_player]).
 
 A player program of its own, written for practice only. It is none of the official scripted levels L1-L3 and not the
 reference player (builtin_players.py, opponents/: truth views, Hungarian role assignment, man marking, double press,
 ball paths); it shares no code or parameters with them. It runs in its own container next to a seat's practice
-service (core/npc.py serves it) and coaches one whole team of a practice world (opponent "npc"; eleven robots in
+service (core/practice_player.py serves it) and coaches one whole team of a practice world (opponent "practice_player"; eleven robots in
 Division A, five in B) through the player's interface only: the seat's observation (its robots' own state, the
 referee, its events, SSL-Vision's detections or, in the camera previews, the four overhead tiles) and /spec; it acts at the skill level (move, kick, dribble,
 substitute, one batch per decision). No ground truth, no simulator import: numpy and Pillow only.
@@ -33,7 +33,7 @@ substitute, one batch per decision). No ground truth, no simulator import: numpy
 
     Coach(spec, seat, seed=0).act(view) -> an act body (a batch) or None     (core/local.py's player interface)
 
-Strength (sport.toml [devworld.npc] strength; screen/npcrun.py, SSL-Vision packets, 2 x 120 s): about the warm-up level
+Strength (sport.toml [devworld.practice_player] strength; screen/practice_player_run.py, SSL-Vision packets, 2 x 120 s): about the warm-up level
 L1 (3-2-3, goals 4-7 in 8 matches), below the official L2 (0-1-7, goals 3-20).
 """
 from __future__ import annotations

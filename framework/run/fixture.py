@@ -11,6 +11,10 @@ Two kinds:
   adhoc     made by `eo run` / the SDK; the seed is a PUBLIC dev seed of the Task (TaskSpec seeds.dev; a gen-1 task:
             its tests/contract.json official.seeds), results are unofficial, and the hidden pool is never touched.
 
+Draws (core 0.5.2; Chi 10-28 / 10-30): `draws: true` lets a level match end as a draw (a football round-robin
+fixture); only for a Task with a draw point (TaskSpec scoring.draws.after). Absent (the default): the match is decided
+(a playoff, the open board: the shoot-out). The Runner passes it to the world as RO_DRAWS=1.
+
 Extension beyond the draft schema (noted in the IMPL-RUN handoff): `overrides`, run-time variables of a gen-1 task that
 the Task does not fix yet (RCB_LEVEL of a format with levels, RCB_SLOWDOWN). They are part of the Fixture, so every Run of
 it uses the same ones, and they make the result unofficial (verdict blocker runtime_override). An eo-taskspec/1 Task
@@ -64,7 +68,7 @@ def carry_none(seats) -> dict:
 def make(task, seats: dict, *, kind: str = "adhoc", seed=None, first: str | None = None, competition=None,
          continuity: str = "fresh", carry_in: dict | None = None, codes: dict | None = None,
          rerun: dict | None = None, labels: dict | None = None, fixture_id: str | None = None,
-         created_by: str = "cli", depends_on=None, overrides: dict | None = None) -> dict:
+         created_by: str = "cli", depends_on=None, overrides: dict | None = None, draws: bool = False) -> dict:
     """A sealed Fixture. `task` is a TaskView; `seats` {seat: EntryView or EntryRef}; `seed` an int (adhoc: a dev
     seed; default the Task's first) or {"kind": "hidden", "ref": ...} (official)."""
     refs = {s: (e.ref if hasattr(e, "ref") else dict(e)) for s, e in seats.items()}
@@ -98,6 +102,8 @@ def make(task, seats: dict, *, kind: str = "adhoc", seed=None, first: str | None
           "created": {"by": created_by, "at": ids.utc_now()}}
     if depends_on:
         fx["depends_on"] = list(depends_on)
+    if draws:                       # core 0.5.2: a level match may end as a draw (a round-robin fixture)
+        fx["draws"] = True
     if overrides:                   # gen-1 tasks only: a run-time level / slowdown (unofficial; see the module text)
         fx["overrides"] = {str(k): str(v) for k, v in overrides.items()}
     fx = seal(fx)
@@ -159,6 +165,11 @@ def validate(fx: dict, task=None) -> list[str]:
                 bad.append(f"seat {s}: an empty snapshot has no from_run, a snapshot has one")
             elif c["snapshot"] == "empty" and c["position"] != 1:
                 bad.append(f"seat {s}: only the first match of a line starts empty")
+    if "draws" in fx and not isinstance(fx["draws"], bool):
+        bad.append("draws is true or false")
+    if fx.get("draws") and task is not None and not getattr(task, "draw_after", None):
+        bad.append(f"the fixture allows a draw but Task {getattr(task, 'key', '?')} cannot end in one (its TaskSpec "
+                   "declares no scoring.draws: the sport has no draw point)")
     if fx.get("overrides") and not all(isinstance(v, str) for v in fx["overrides"].values()):
         bad.append("overrides are strings (environment values)")
     if kind == "official" and set(fx.get("overrides") or {}) & set(SEED_ENV):

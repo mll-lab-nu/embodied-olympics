@@ -1,4 +1,4 @@
-"""The scripted pilot of the match format (seat race.NPC, "opponent"): an NPC flown inside the simulator, part of the
+"""The scripted pilot of the match format (seat race.OPP, "opponent"): a pilot flown inside the simulator, part of the
 world like the scripted car of the racing sport. It knows the true course (gates, panels, this heat's shutter periods
 and phases) and where the other drones are, flies the reference's racing line (builtin_players.Pilot with the truth)
 through the platform's fly controller (flyskill.FlyController: a fly every 0.1 s, the controller's acro command every
@@ -47,7 +47,7 @@ class ScriptedPilot:
 
     def start(self, world):
         """A new heat: a new pilot with this heat's true course, a new controller."""
-        sp = world.spec(R.NPC)
+        sp = world.spec(R.OPP)
         sp["race_timing"] = sp.pop("timing")
         truth = {"gates": [(g.center, g.normal) for g in world.gates],
                  "panels": [{"center": p.center, "dir": np.array([math.cos(p.yaw), math.sin(p.yaw), 0.0])}
@@ -60,13 +60,13 @@ class ScriptedPilot:
         self.pilot.plan.vmax = self.pilot.vmax = VMAX[self.level]
         self.ctl = flyskill.FlyController(_skill_spec())
         self.next_k = 0
-        lane, delay = bp.start_lane(world.slot_of[R.NPC], len(world.seats), exact=False)   # its slot's half, 0.2 m off
+        lane, delay = bp.start_lane(world.slot_of[R.OPP], len(world.seats), exact=False)   # its slot's half, 0.2 m off
         self.pilot.plan.cross_off[1] = lane
         delay = max(delay, GIVE_START_S.get(self.level, 0.0))   # L1, L2: the player gets a clean start
         self.go_k = round(delay / R.DT)
 
     def control(self, world):
-        me = world.crafts[R.NPC]
+        me = world.crafts[R.OPP]
         k = world.tick
         st = me.status()
         st.update(step=k, heat=world.round_no, world="running", flight_over=me.done)
@@ -236,7 +236,7 @@ def _peer_player(spec, level, action_level, seed, lv=None):
                     self.pilot.plan.cross_off[1] = lane
             return super().act(view)
 
-    return PeerReference(spec, R.NPC, seed, truth=truth)
+    return PeerReference(spec, R.OPP, seed, truth=truth)
 
 
 def _png_view(worker, render) -> dict:
@@ -281,7 +281,7 @@ def peer_cpus() -> list[int]:
     planner's reserved cores; the world's thread keeps off them): RO_PEER_opponent_CPUS (core/taskspec.py
     RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the last two of this process's cores when it has
     four or more (the last one with two or three; none with one: unpinned)."""
-    v = os.environ.get(f"RO_PEER_{R.NPC}_CPUS", "")
+    v = os.environ.get(f"RO_PEER_{R.OPP}_CPUS", "")
     if v:
         out = set()
         for part in v.split(","):
@@ -302,7 +302,7 @@ def gpu_present() -> bool:
 
 
 class _PeerProcess:
-    """Its brain in `python3 npc.py peer` (a pipe of pickles, as table tennis' opponent planner), pinned to reserved
+    """Its brain in `python3 opponent_pilot.py peer` (a pipe of pickles, as table tennis' opponent planner), pinned to reserved
     cores (peer_cpus), its FPV image drawn with EGL when the container has a GPU and EGL works, else with osmesa, with
     LP_NUM_THREADS set to its cores."""
 
@@ -482,7 +482,7 @@ class PeerPilot:
         gives a high-level player's drone)."""
         if self.ctl is None or world.tick % 2:
             return
-        me = world.crafts[R.NPC]
+        me = world.crafts[R.OPP]
         cmd = self.ctl.step(self._state(world, me))
         if cmd and cmd.get("type") == "acro":
             me.act({x: cmd[x] for x in ("throttle", "rates", "duration")})
@@ -495,7 +495,7 @@ class PeerPilot:
 
     def apply(self, world, cmd):
         """One of its commands at its effect step (live or replayed): acro to its drone, fly to its controller."""
-        me = world.crafts[R.NPC]
+        me = world.crafts[R.OPP]
         if me.done:
             return {"ignored": "its flight of this unit is over"}
         if cmd.get("type") == "acro":
@@ -539,26 +539,26 @@ class PeerPilot:
                 continue
             lat = int(k - job["decided"])                # its program latency so far (the core adds L)
             self.timing["latency_steps_max"] = max(self.timing["latency_steps_max"], lat)
-            out.append((R.NPC, {**body, "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.7
+            out.append((R.OPP, {**body, "decided_step": job["decided"], "info_steps": job["info"]}))   # core 0.4.7
         # core 0.4.7 (Chi 10-24, core/parity.py): its camera image is the one a player's observe delivers, taken
         # camera_latency_steps before the decision (the seat's frame of step c arrives at c + L_cam); before, it drew
         # the image of the decision step itself, 20 ms fresher than a player's
         lat = int(getattr(match, "cam_latency", 0) or 0)
-        if not self.rl and match.flying(R.NPC):
+        if not self.rl and match.flying(R.OPP):
             if self.views_heat != heat.number:
                 self.views, self.views_heat = [], heat.number
-            self.views.append((int(k), {"state": match.render_state(), "cams": match.cameras(R.NPC)}))
+            self.views.append((int(k), {"state": match.render_state(), "cams": match.cameras(R.OPP)}))
             while len(self.views) > 1 and self.views[1][0] <= int(k) - lat:
                 self.views.pop(0)
-        if not self.jobs and k % PEER_EVERY == 0 and match.flying(R.NPC):
+        if not self.jobs and k % PEER_EVERY == 0 and match.flying(R.OPP):
             view = None if self.rl else next((v for kk, v in self.views if kk <= int(k) - lat), None)
             k_view = None if self.rl or view is None else self.views[0][0]
             if not self.rl and view is None:             # no image delivered yet (the heat's first steps)
                 return out
             if self.brain is None:
                 self.brain = self._start(match)
-            st = match.observe(R.NPC)
-            st.update(step=int(k), world="running", seat=R.NPC)
+            st = match.observe(R.OPP)
+            st.update(step=int(k), world="running", seat=R.OPP)
             if self.rl:                                  # the RL level: the true world state, no image
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}
                 info = {"state": int(k), "truth": int(k)}
@@ -577,7 +577,7 @@ class PeerPilot:
     @staticmethod
     def _truth(world):
         """The RL level's privileged facts at this step: the other drone's true position and velocity while it flies."""
-        others = [c for s, c in world.crafts.items() if s != R.NPC and not c.done]
+        others = [c for s, c in world.crafts.items() if s != R.OPP and not c.done]
         if not others:
             return {"other": None}
         o = others[0]

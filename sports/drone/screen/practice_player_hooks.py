@@ -1,14 +1,14 @@
-"""The practice partner's strength check (sport.toml [devworld.npc] strength): tools/screen/play.py with these hooks,
+"""The practice player's strength check (sport.toml [devworld.practice_player] strength): tools/screen/play.py with these hooks,
 high level (the partner's own level).
 
-  npc         the practice partner (npc/partner.py), the black-box practice NPC
+  practice_player the practice player (practice_player/partner.py), a black box
   reference   the camera-only reference unchanged (screen/hooks.py)
   hover       never acts (a simple baseline)
 
     format racing (default), --level 1-3:    the partner alone (rounds finished, times)
-    format match, --level 1-3:               the partner against the official scripted pilot (npc vs L1 / L2 / L3)
-    format duel:                             --variant reference --opp-variant npc (the reference on A, the partner
-                                             on B); --variant npc --opp-variant hover (the partner against a drone
+    format match, --level 1-3:               the partner against the official scripted pilot (practice_player vs L1 / L2 / L3)
+    format duel:                             --variant reference --opp-variant practice_player (the reference on A, the partner
+                                             on B); --variant practice_player --opp-variant hover (the partner against a drone
                                              that never leaves the start line)
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "npc"))
+sys.path.insert(0, str(HERE.parent / "practice_player"))
 sys.path.insert(0, str(HERE))
 
 import partner  # noqa: E402
@@ -40,7 +40,7 @@ def _base():
 
 
 class Paced:
-    """The partner as the practice service runs it: it observes every EVERY control steps (sport.toml [devworld.npc]
+    """The partner as the practice service runs it: it observes every EVERY control steps (sport.toml [devworld.practice_player]
     every) when nothing of it is in flight; play.py offers a decision at its own period, so it skips the ones in between."""
 
     EVERY = 10
@@ -68,7 +68,7 @@ class Hover:
 
 
 def make_player(variant, spec, seat, seed, delay, opts):
-    if variant == "npc":
+    if variant == "practice_player":
         return Paced(partner.Partner(spec, seat, seed))
     if variant == "hover":
         return Hover()

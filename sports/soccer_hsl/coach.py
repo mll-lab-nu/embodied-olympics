@@ -2,7 +2,7 @@
 (Coach, plan_robot, the ready-state formations, the pass / shot helpers) and the truth reference (level "reference").
 Split from soccer.py (the world) on 2026-10-21 so that the world can be built without the official opponent: soccer.py is
 shared physics (the simulator, the practice sandbox), this file is private_official (sport.toml [package]): it is never
-in a seat, the practice sandbox or the practice NPC's container. The world imports it lazily, only for a scripted team
+in a seat, the practice sandbox or the practice player's container. The world imports it lazily, only for a scripted team
 (World(scripted=...)); the code moved unchanged (the goldens replay to the same state hashes).
 
 It reads the world only through its public state (World.truth: the true state, the scripted opponent's privilege).

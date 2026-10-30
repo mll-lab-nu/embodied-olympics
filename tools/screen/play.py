@@ -94,6 +94,34 @@ def load_dist(path) -> tuple[list[int], list[float] | None]:
     return out, weights
 
 
+def quantiles(steps, weights=None) -> dict:
+    """The median, p90 (nearest rank) and max of a program-latency distribution; with weights, of the weighted one
+    (a list of distinct step counts with their counts: the median is the weighted median, not the middle value)."""
+    w = [1.0] * len(steps) if weights is None else [float(v) for v in weights]
+    pairs = sorted((int(s), v) for s, v in zip(steps, w) if v > 0)
+    tot = sum(v for _, v in pairs)
+
+    def rank(q):
+        cum = 0.0
+        for s, v in pairs:
+            cum += v
+            if cum >= q * tot - 1e-9:
+                return s
+        return pairs[-1][0]
+    if weights is None:
+        x = sorted(int(s) for s in steps)
+        return {"median": float(np.median(x)), "p90": x[int(np.ceil(0.9 * len(x))) - 1], "max": x[-1]}
+    lo, hi = rank(0.5), None
+    cum = 0.0                                      # the weighted median: the mean of the two middle ranks when the
+    for s, v in pairs:                             # cumulative weight hits exactly one half
+        cum += v
+        if cum > 0.5 * tot + 1e-9:
+            hi = s
+            break
+    med = float(lo) if hi is None or abs(sum(v for s, v in pairs if s <= lo) - 0.5 * tot) > 1e-9 else (lo + hi) / 2
+    return {"median": med, "p90": rank(0.9), "max": pairs[-1][0]}
+
+
 def program_latency(fixed, dist, hooks_delay, sport_delay) -> dict:
     """The simulated program latency of a screening match (a tool option, off by default) and where it came from:
     --program-latency (or the deprecated --delay) / --program-latency-dist (an experiment), else --sport-delay (the
@@ -103,10 +131,9 @@ def program_latency(fixed, dist, hooks_delay, sport_delay) -> dict:
         raise SystemExit("give --program-latency or --program-latency-dist, not both")
     if dist is not None:
         steps, weights = load_dist(dist)
-        x = sorted(steps)
         return {"mode": "dist", "source": "--program-latency-dist", "_steps": steps, "_weights": weights,
-                "dist": {"file": Path(dist).name, "n": len(x), "median": float(np.median(x)),
-                         "p90": x[int(np.ceil(0.9 * len(x))) - 1], "max": x[-1], "weighted": weights is not None}}
+                "dist": {"file": Path(dist).name, "n": len(steps), **quantiles(steps, weights),
+                         "weighted": weights is not None}}
     for v, src in ((fixed, "--program-latency"), (sport_delay, "--sport-delay"), (hooks_delay, "hooks DELAY")):
         if v is not None:
             v = int(v)
@@ -139,6 +166,60 @@ def public(pl: dict) -> dict:
     return {k: v for k, v in pl.items() if not k.startswith("_")}
 
 
+def platform_latency(fixed, dist, mode: str, seed: int):
+    """A simulated program latency for the in-world platform side (an experiment, off by default; Chi 10-29 open item:
+    a side inside the world, core/parity.PlatformLink, decides and acts in the same step, a seat's program does
+    not). Installs it on core.parity.PlatformLink.submit in this process and returns its record (None when off):
+    busy (default): the side's program is busy for P steps after a decision, decisions meanwhile are dropped (as a seat
+    observes only when free); pipe: every decision is delayed by P, in order. A decision at k takes effect at k + L + P.
+    P is fixed or sampled per decision from a measured distribution (seeded from the match seed and the side)."""
+    if fixed is None and dist is None:
+        return None
+    if fixed is not None and dist is not None:
+        raise SystemExit("give --platform-latency or --platform-latency-dist, not both")
+    if mode not in ("busy", "pipe"):
+        raise SystemExit(f"--platform-latency-mode busy or pipe, not {mode!r}")
+    import zlib
+    from core import parity
+    if dist is not None:
+        steps, weights = load_dist(dist)
+        rec = {"mode": mode, "source": "--platform-latency-dist",
+               "dist": {"file": Path(dist).name, "n": len(steps), **quantiles(steps, weights)}}
+    else:
+        if int(fixed) < 0:
+            raise SystemExit("--platform-latency: >= 0 control steps")
+        steps, weights = [int(fixed)], None
+        rec = {"mode": mode, "source": "--platform-latency", "steps": int(fixed)}
+    p = None if weights is None else np.asarray(weights, float) / float(np.sum(weights))
+    rec["sides"] = {}
+
+    def submit(self, k, cmds, info=None):
+        st = self.__dict__.get("_screen_lat")
+        if st is None:
+            st = self._screen_lat = {"free": None, "last": None, "rng": np.random.default_rng(
+                [int(seed), zlib.crc32(str(self.side).encode()), 0x0FF1A7])}
+            rec["sides"][str(self.side)] = {"decisions": 0, "accepted": 0, "latency": {}}
+        r = rec["sides"][str(self.side)]
+        r["decisions"] += 1
+        k = int(k)
+        if mode == "busy" and st["free"] is not None and k < st["free"]:
+            return                                  # its program is still busy: this decision never happens
+        lat = int(st["rng"].choice(steps, p=p)) if len(steps) > 1 else int(steps[0])
+        st["free"] = k + max(1, lat)
+        r["accepted"] += 1
+        r["latency"][str(lat)] = r["latency"].get(str(lat), 0) + 1
+        self.stats.decision(k, dict(self.last) if info is None else info)
+        eff = k + self.lead + lat if st["last"] is None else max(k + self.lead + lat, st["last"])
+        st["last"] = eff
+        for c in cmds or ():
+            self.seq += 1
+            self.pending.append([eff, self.seq, c, k])
+        self.pending.sort(key=lambda x: (x[0], x[1]))
+
+    parity.PlatformLink.submit = submit
+    return rec
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--hooks", required=True)
@@ -156,6 +237,11 @@ def main(argv=None):
     ap.add_argument("--delay", type=int, default=None, help="deprecated alias of --program-latency")
     ap.add_argument("--sport-delay", type=int, default=None,
                     help="the hooks' default program latency from its caller (the [reference] hook's delay=)")
+    ap.add_argument("--platform-latency", type=int, default=None,
+                    help="experiment: a simulated program latency (steps) for the in-world platform side (PlatformLink)")
+    ap.add_argument("--platform-latency-dist", default=None,
+                    help="experiment: the platform side's program latency sampled from a measured distribution (JSON)")
+    ap.add_argument("--platform-latency-mode", default="busy", help="busy (default) or pipe (platform_latency())")
     ap.add_argument("--every", type=int, default=5,
                     help="observation period (steps) without a program latency (core/local.py's loop)")
     ap.add_argument("--action-level", default=None)
@@ -203,6 +289,7 @@ def main(argv=None):
     plat_lead, plat_hold, plat_n = parity_mod.seat_timing(cfg, decl).lead(), [], [0]
     if hasattr(H, "prepare"):                     # process-wide settings of a variant (before the world is built)
         H.prepare(a.variant, opts)
+    plat_lat = platform_latency(a.platform_latency, a.platform_latency_dist, a.platform_latency_mode, a.seed)
     m = sport.build(cfg)
     if hasattr(H, "patch_match"):                 # an opponent change of a variant (e.g. a planted weakness)
         H.patch_match(m, a.variant, opts)
@@ -326,7 +413,7 @@ def main(argv=None):
     res = {"sport": sport.name, "revision": sport.revision, "variant": a.variant, "opp_variant": variants.get("B"),
            "format": fmt, "level": level, "seed": a.seed, "first": a.first,
            "program_latency": public(pl), "delay": delay, "delay_source": pl["source"], "action_level": alevel,
-           "opts": opts, "finished": finished, "k": int(m.k), "wall_s": round(time.time() - t0, 1),
+           "platform_latency": plat_lat, "opts": opts, "finished": finished, "k": int(m.k), "wall_s": round(time.time() - t0, 1),
            "scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "refused": refused,
            "rejected": rejected, "acts": n_act, "final_fields": ff}
     if hasattr(H, "summary"):
