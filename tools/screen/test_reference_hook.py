@@ -203,5 +203,37 @@ class Stage5(unittest.TestCase):
         self.assertEqual([(r["won"], r.get("played")) for r in rows], [(True, "camera"), (False, "camera")])
 
 
+class ProgramLatencyDist(unittest.TestCase):
+    """play.py's summary of a measured program-latency distribution (median, p90, max; the median is what a hooks'
+    make_player gets as `delay`): with weights it is the weighted distribution's (a measured file lists the distinct
+    step counts with their counts), not the middle of the distinct values."""
+
+    def setUp(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy")
+        spec = importlib.util.spec_from_file_location("screen_play", HERE / "play.py")
+        self.play = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.play)
+
+    def test_weighted(self):
+        q = self.play.quantiles
+        self.assertEqual(q([0, 1, 2, 3, 49], [600, 300, 50, 40, 10]), {"median": 0.0, "p90": 1, "max": 49})
+        self.assertEqual(q([0, 1], [1, 1])["median"], 0.5)
+        self.assertEqual(q([3, 0], [1, 3]), {"median": 0.0, "p90": 3, "max": 3})
+
+    def test_plain_list(self):
+        self.assertEqual(self.play.quantiles([0, 1, 2, 3]), {"median": 1.5, "p90": 3, "max": 3})
+
+    def test_summary_and_nominal(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "m.json"
+            f.write_text(json.dumps({"steps": [0, 1, 2, 12, 49], "weights": [510, 440, 30, 15, 5]}))
+            pl = self.play.program_latency(None, str(f), None, None)
+        self.assertEqual((pl["dist"]["median"], pl["dist"]["p90"], pl["dist"]["max"]), (0.0, 1, 49))
+        self.assertEqual(self.play.nominal_steps(pl), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

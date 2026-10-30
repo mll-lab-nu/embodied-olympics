@@ -299,7 +299,7 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat
-opponents = ["none"]                  # solo events: no opponent, no practice NPC
+opponents = ["none"]                  # solo events: no opponent, no practice player
 set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
 max_worlds = 4
 formats = ["trick", "distanceflight", "trickopen"]

@@ -86,6 +86,11 @@ class MatchConfig:
     # before it builds the match, so a replay builds the same platform side; None: the sport's declarations,
     # parity.seat_timing)
     timing: dict | None = None
+    # core 0.5.2 (core/outcome.py, draws): the last tiebreak that applies when the Run's fixture allows a draw (the
+    # sport's sport.toml [tiebreaks] draw_after, e.g. "goals"); the world does not play the later ones (no shoot-out)
+    # and a match level after it is a draw. None (the default): every match is decided. Set by the Host from the
+    # fixture (outcome.with_draws), recorded in the episode header, so a replay builds the same world
+    draws: str | None = None
 
     def side_of(self, seat: str) -> str:
         return (self.sides or {}).get(seat, seat)
@@ -103,7 +108,7 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
-        for k in ("robots", "platform", "track", "timing"):   # core 0.4.0 / 0.4.7 fields: only when set
+        for k in ("robots", "platform", "track", "timing", "draws"):   # core 0.4.0 / 0.4.7 / 0.5.2: only when set
             if d.get(k) is None:
                 d.pop(k)
         if d.get("robots") is not None:

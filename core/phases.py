@@ -22,7 +22,8 @@ Seat status (final.json seat_status; an episode row `seat_status` at every chang
     sees one session end: abandoned, collected); retired: the side retired (more than two sides); infra_failure: a
     technical failure, or no session ever arrived from the seat.
 Side outcome (final.json side_outcome, derived from core/outcome.py's decision once the match is over):
-    {side: {"result": "won" | "lost" | "ranked" | "forfeit" | "dnf" | "void" | "solo", "place", "why"}}
+    {side: {"result": "won" | "lost" | "drew" | "ranked" | "forfeit" | "dnf" | "void" | "solo", "place", "why"}}
+    (drew, core 0.5.2: a draw the fixture allows; place 1 for every side)
 failure_hint (final.json): the core's own reading {"class": "none" | "agent" | "infrastructure" |
 "external_provider", "reason"}; the verifier (core/grading.py, verdict.json) decides.
 
@@ -55,7 +56,7 @@ TERMINATION = {"match_over": "completed", "clock": "completed", "ready_timeout":
 EXIT_KINDS = ("resigned", "no_show")
 T0_SOURCES = ("barrier", "barrier_timeout", "service_start")
 SEAT_STATES = ("playing", "finished", "timed_out", "session_ended", "retired", "infra_failure")
-SIDE_RESULTS = ("won", "lost", "ranked", "forfeit", "dnf", "void", "solo")
+SIDE_RESULTS = ("won", "lost", "drew", "ranked", "forfeit", "dnf", "void", "solo")
 FAILURE_CLASSES = ("none", "agent", "infrastructure", "external_provider")
 BEFORE_T0 = "the match opens when every seat's session has started"
 
@@ -517,6 +518,8 @@ class PhaseRules:
                 res, why = "dnf", self.retire_why.get(d)
             elif d == lost:
                 res, why = "forfeit", self.reason
+            elif o.draw:                         # core 0.5.2: a draw (the fixture allows one)
+                res, why, place = "drew", o.decided_by, 1
             elif len(sides) <= 2:
                 res, why = ("won" if o.winner == d else "lost"), o.decided_by
             else:

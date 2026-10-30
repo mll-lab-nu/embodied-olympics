@@ -46,7 +46,7 @@ NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/:
               "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
-              "npc"}                                       # the black-box practice NPC: only its own container mounts it
+              "practice_player"}                                       # the black-box practice player: only its own container mounts it
                                                            # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
 
@@ -145,7 +145,7 @@ def hidden_cases(d: dict) -> str | None:
 
 def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
     """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ and its
-    black-box practice NPC directory (sport.toml [devworld.npc] dir: the tests play against it in-process; checks
+    black-box practice player directory (sport.toml [devworld.practice_player] dir: the tests play against it in-process; checks
     only, never in a generated task, and gen_package.build_sandbox skips it as it skips the tests);
     hidden: also the API test's hidden requests (default: with the tests; never in a generated task)."""
     out = Path(out)
@@ -186,17 +186,16 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         shutil.copytree(REPO / "sports" / "_kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
-    nd = npc_dir(d)
+    nd = practice_player_dir(d)
     if with_tests and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
         shutil.copytree(src / nd, dst / nd, ignore=IGNORE)
     return out
 
 
-def npc_dir(d: dict) -> str | None:
-    """The directory of the sport's black-box practice NPC (sport.toml [devworld.npc] dir, default "npc"), None
+def practice_player_dir(d: dict) -> str | None:
+    """The directory of the sport's black-box practice player (sport.toml [devworld.practice_player] dir, default "practice_player"), None
     without one."""
-    n = (d.get("devworld") or {}).get("npc")
-    return str(n.get("dir", "npc")) if isinstance(n, dict) else None
+    return "practice_player" if isinstance((d.get("devworld") or {}).get("practice_player"), dict) else None
 
 
 def uses_servo(src: Path) -> bool:

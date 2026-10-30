@@ -1,5 +1,5 @@
-"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L3 and of the
-practice NPC, private like the coach (sport.toml [package] private_official; the world imports it only for those
+"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L3 (the
+practice player stays on Loco, Chi 10-30), private like the coach (sport.toml [package] private_official; the world imports it only for those
 teams: soccer.World.use_nat_gait). The Athlete track's skill layer (skills.py) is unchanged.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import numpy as np
 from skills import CMD_ACC, CTRL_DT, gravity_body
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# # soccer-rc-9 (L3GAIT 10-30, Chi): the scripted levels L1-L3 and the practice NPC walk on a more natural gait than the
+# # soccer-rc-9 (L3GAIT 10-30, Chi): the scripted levels L1-L3 walk on a more natural gait than the
 # platform's learned loco (v1: short fast steps, 46 mm foot slip per step, 5.3 deg trunk roll; review docs gaitnat,
 # l3gait). The gait is the GAITNAT P2M0 controller (rl/scripted/<body>/loco_nat.npz, its "source" field): a velocity
 # policy over all 23 joints, trained with PPO in the match's execution chain. Observation (its trainer's): 0.25 w_b,
@@ -86,7 +86,7 @@ class NatGait:
 
 
 class NatSwitch:
-    """A scripted / NPC robot's walking skill: NatGait walks; the robot's own Loco (v1, which its ball skills were
+    """A scripted robot's walking skill: NatGait walks; the robot's own Loco (v1, which its ball skills were
     trained over) runs every step on the same state (its last action and clock stay warm) and takes the joints while
     .use_v1 (set by the world: a kick, the first NAT_GETUP_V1_S after a get-up)."""
     name = "loco"
