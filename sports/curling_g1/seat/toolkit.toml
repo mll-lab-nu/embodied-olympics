@@ -45,7 +45,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/robot/robot_only.xml"
 source = "seat/robot_only.xml"               # lowlevel/seat.py: the library's floating G1 + a site grip
-sha256 = "cfc626d8d5ec21f6ca8bb154efd4b0f134a9b5a0919c3f40c14c961e352b5f5f"
+sha256 = "e44a981cbc297830f3b3b9befc0143823c80b3caa289fe9496d5a263419cda12"
 api = ["MJCF of the robot alone (the library's floating-base G1, no hand; its 29 joints in /spec robot.joints order; a site grip where the right hand holds the stone's handle, the hold's relpose): the IK library's model; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 license = "BSD-3-Clause for the G1 (MuJoCo Menagerie unitree_g1: bodies/unitree_g1/LICENSE); the grip site MIT (the repository's)"
 

@@ -32,6 +32,7 @@ for p in (SPORT_DIR, *(q for q in SPORT_DIR.parents if (q / "bodies").is_dir()))
         sys.path.insert(0, str(p))
 
 import delivery as D  # noqa: E402
+import render as R  # noqa: E402  (the head camera: the same pose and field of view as the players' images)
 
 SEAT = SPORT_DIR / "seat"
 SEAT_MESHES = "bodies/unitree_g1/meshes"   # the models load their meshes from the seat's copy of the robot library
@@ -61,8 +62,16 @@ def delivery_xml(dl) -> str:
     return ET.tostring(root, encoding="unicode") + "\n"
 
 
+def _head_camera(root: ET.Element) -> None:
+    """The head camera as the players' images have it: the real G1's D435i, tilted R.HEAD_PITCH down (render.py)."""
+    b = next(b for b in root.iter("body") if b.get("name") == "head_cam")
+    b.set("quat", _fmt((math.cos(R.HEAD_PITCH / 2), 0.0, math.sin(R.HEAD_PITCH / 2), 0.0)))
+    R._d435i(root)
+
+
 def robot_only_xml(dl) -> str:
     root = ET.fromstring(D.BODY.robot_only_xml(hand=None, arm="right", fixed_base=False, meshdir=SEAT_MESHES))
+    _head_camera(root)
     root.insert(0, ET.Comment(HEADER))
     rel = dl.pose["settled"]["relpose"]
     mount = next(b for b in root.iter("body") if b.get("name") == "right_mount")
