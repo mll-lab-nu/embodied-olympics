@@ -628,6 +628,7 @@ class CompetitionRules(unittest.TestCase):
             (t / "environment" / "seat").mkdir(parents=True)
             src = repo / "tasks" / "tabletennis-duel-wallclock-program-lowlevel-standard"
             (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
+            (t / "instruction.md").write_text((src / "instruction.md").read_text())
             (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")
             calls = []
             proj = types.SimpleNamespace(cp_in=lambda f, svc, dst: calls.append(("cp", Path(f).read_text(), svc, dst)),
