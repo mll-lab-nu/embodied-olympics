@@ -49,7 +49,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands (`game spec` lists them with their fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `walk`, `plan`, `release` and `grip` (`game spec` gives each command's fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`.
 
 ### Observations

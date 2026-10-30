@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:59f07863903904aa534a4c1aafcb2d87672625db60894e1cbbea64b1267126fa",
+   "digest": "sha256:13a8345ffcb658d3a507f27727d927a4c19ab8c69e73d9f7ecae18f00884cfc5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b4d17c53ba22bf198be31d77ee8af6bcf3f63ccf1fc800042af971bae5a5b465",
+  "digest": "sha256:4d7154d59275c631196ff82b207969a7be97494316049cd741ff7ca78848d320",
   "path": "instruction.md"
  },
  "private": {
@@ -105,8 +105,8 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:5b48594934230b9ebcca108f9d711aad38f6c550f112b200c5e1c9f08366f90c",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-6a+core-0.2"

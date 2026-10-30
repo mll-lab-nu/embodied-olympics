@@ -43,7 +43,7 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:5c30045f6a21bc7ad4c4f656945260bba668866f7629cdc671d285c00145013f",
+   "digest": "sha256:643a4a48266ee1f4010116d64aa83df4b50462b373f6034ea5edbf11904f8422",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-6"
   },

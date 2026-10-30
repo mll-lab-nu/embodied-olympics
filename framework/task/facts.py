@@ -5,7 +5,8 @@ network, bounded) exactly as the match service does (core.serve.config_from_env 
 Sport.build, core.local.seat_spec = what `game spec` tells the seat) and records:
 
     control_dt (realtime), the action layer's delay_steps and level, per seat: side, entities (the robots it
-    commands), cameras (name, size, field of view and any scalar keys the plugin adds), the action types, the skills
+    commands), cameras (name, size, field of view and any scalar keys the plugin adds), the action types (the action
+    layer's schema, which `game spec` describes; its `actions` key may hold the sport's text instead), the skills
     the spec marks available (skills_available: every section {"available": [...], <action type>: ...} of the
     seat's spec, with its path, its list and the action types it names); whether
     the match has reply views, a team channel; the plugin's revision
@@ -68,6 +69,12 @@ try:
         except Exception:
             ents = []
         acts = sp.get("actions")
+        try:        # the action layer's commands (a sport's [spec] actions text may stand in their place in /spec)
+            sch = layer.schema(m, seat) if hasattr(layer, "schema") else None
+        except Exception:
+            sch = None
+        if isinstance(sch, dict) and sch:
+            acts = sch
         names = set(acts) if isinstance(acts, dict) else set()
 
         def available(x, path=""):
@@ -81,7 +88,7 @@ try:
                     found += available(v, f"{path}.{k}" if path else str(k))
             return found
         out["seats"][seat] = {"side": cfg.side_of(seat), "entities": ents, "cameras": cams,
-                              "actions": sorted(acts) if isinstance(acts, dict) else None,
+                              "actions": list(acts) if isinstance(acts, dict) else None,      # the schema order
                               "skills_available": available(sp) if names else [],
                               "spec_keys": sorted(sp)}
     # a sport that draws its own images (camera_job): the frames of one observation and the tile size of a real drawing

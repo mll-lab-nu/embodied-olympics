@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control three robots, each a Booster T1 (lower body) with 12 actuated joints (legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands (`game spec` lists them with their fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
