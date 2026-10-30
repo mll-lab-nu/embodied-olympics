@@ -4,7 +4,18 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.0"   # 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30; 0.5.1 is #439's): (1) draws by fixture: a Run's fixture may
+# allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
+# fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
+# MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world
+# does not play the later tiebreaks (no shoot-out) and a match level after it ends as a draw (core/outcome.py: winner
+# None, decided_by "draw", Outcome.draw; final.json side_outcome "drew", result ranks 1 for both sides; grading counts
+# it complete, reward `draw` 1); /spec `result` says whether this match may end in a draw; every other fixture of the
+# same Task is decided as before (a playoff, an open board: the shoot-out); the episode header carries cfg.draws, so a
+# replay decides the same; testkit t_draws. (2) review windows by unit end reason: eo-taskspec/1 review.windows_s
+# {reason: seconds} (e.g. half_time 600) over review.window_s for a unit that ends for that Phase.reason (/spec
+# ready.review_timeout_by_reason_s); a Task without it is unchanged
+# 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
 # step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
 # reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
 # e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own

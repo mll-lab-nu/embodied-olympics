@@ -267,8 +267,12 @@ class RealtimeService(Service):
                                     "wait, which while the world is frozen returns when it runs again, when the match "
                                     "is over, or at once if a ready is due from you",
                           "review_timeout_s": self.review_window(),
+                          **({"review_timeout_by_reason_s": {str(k): float(v) for k, v in
+                                                             (self.ts.review.get("windows_s") or {}).items()}}
+                             if self.ts.review.get("windows_s") else {}),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
-                                         "review_timeout_s of the freeze (the end of the unit, the same moment for "
+                                         "review_timeout_s (review_timeout_by_reason_s[the unit's end reason] where "
+                                         "given) of the freeze (the end of the unit, the same moment for "
                                          "every seat; no seat's ready moves it); " + self.review_authorship() +
                                          "; the world runs again as soon as every seat due is ready, and at the "
                                          "window's end in any case: a missing review never loses the match, it is "
@@ -287,9 +291,12 @@ class RealtimeService(Service):
         """The preparation window when the task sets none: the review window (as before core 0.3.0)."""
         return self.review_window()
 
-    def review_window(self) -> float:
-        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze."""
-        return float(self.ts.timing["review_s"])
+    def review_window(self, reason: str | None = None) -> float:
+        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze; core 0.5.2: a
+        unit that ends for `reason` (Phase.reason, e.g. half_time) takes the TaskSpec's review.windows_s[reason] when
+        the Task declares one (eo-taskspec/1 review.windows_s; the sport's [timing] review_windows_s)."""
+        own = (self.ts.review.get("windows_s") or {}).get(reason) if reason else None
+        return float(own) if own is not None else float(self.ts.timing["review_s"])
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None, since=None):
@@ -826,7 +833,7 @@ class RealtimeService(Service):
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
-                            self.ready_deadline = time.monotonic() + self.review_window()
+                            self.ready_deadline = time.monotonic() + self.review_window(ph.reason)
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()

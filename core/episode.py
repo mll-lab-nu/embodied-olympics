@@ -320,7 +320,7 @@ def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | Non
             raise ValueError(f"rows after the end of the match at steps {sorted(at)[:5]}")
     fo = forfeits[0] if forfeits else None
     out = decide(match, fo["seat"] if fo else None, fo["why"] if fo else None, cfg.side_list(), cfg.side_of,
-                 retired)
+                 retired, draw_after=cfg.draws)
     return {"state_sha": match.state_digest(), "scores": match.scores(), "winner": out.winner,
             "ranking": out.ranking, "decided_by": out.decided_by, "k": match.k,
             "finished": match.phase().state == FINISHED,
