@@ -18,11 +18,15 @@ declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
                   vendor publishes one ([motors]: Unitree for the G1, booster_train for the Booster T1 / T2); a body
                   without a vendor curve is limited by its torque limit and speed limit only (no estimated curve);
                   where the body's real low-level command accepts gains and torques (body.toml [lowlevel] interface:
-                  Unitree's LowCmd, Booster's LowCmd), the Engineer track may set kp / kd within caps sourced from
-                  real-robot use ([lowlevel] kp_max / kd_max + [lowlevel.source]) and send a feed-forward torque; every
-                  torque, feed-forward included, goes through the vendor curves and torque limits; joint sensing at the
-                  real robot's level (body.toml [sensing], bodies/sensing.py: encoder quantisation, velocity-estimate
-                  noise), seen by the PD and the seat alike, seeded, the same for both sides (issue #416)
+                  Unitree's LowCmd, Booster's LowCmd), the Engineer track may send any non-negative kp / kd per joint
+                  and a feed-forward torque, as the real command takes them (#417 option 4'); without gains the PD
+                  runs at the vendor's real deployment gains ([walk], [lowlevel.default], [controller]); every torque,
+                  feed-forward included, goes through the vendor curves and torque limits, so no gain gives more torque
+                  than the motor has; the only gain bound is the simulator's numerical-stability bound (body.toml
+                  [lowlevel.stability], bodies/gainbound.py: the explicit PD at the physics step h is stable while
+                  h^2 kp + 2 h kd < 4 I), not a realism value, gains above it clipped and reported; joint sensing at
+                  the real robot's level (body.toml [sensing], bodies/sensing.py: encoder quantisation, velocity-
+                  estimate noise), seen by the PD and the seat alike, seeded, the same for both sides (issue #416)
   C  objects and  (1) general calibration, every sport: the ball, the equipment, the field surface and the contacts
      contact      between objects calibrated to real measurements, each with a source; (2) seeded execution error, per
                   sport, where real robots scatter: declared by the sport (sport.toml), not by the body
@@ -48,7 +52,9 @@ LAYERS = {
     "A": ("official model", "joint ranges", "vendor torque limits", "vendor armature", "vendor joint speed limits",
           "the platform's PD law and default gains at the vendor's control rate", "self-collision"),
     "B": ("action latency per the vendor's code (Booster 20 ms; Unitree 0)", "vendor torque-speed curves only",
-          "agent gains within sourced real-robot caps + feed-forward, only where the real low-level command takes them",
+          "agent gains (any non-negative kp / kd, the vendor's deployment gains by default) + feed-forward, only where "
+          "the real low-level command takes them; torque always through the vendor curves and limits; a simulator "
+          "stability bound only (not realism)",
           "real-level joint sensing (encoder quantisation, velocity noise), seeded, both sides alike"),
     "C": ("(1) general calibration: ball, equipment, surface and object-object contact to real values (sport.toml)",
           "(2) seeded execution error where real robots scatter (sport.toml)"),
@@ -139,7 +145,10 @@ def _sourced(decl: dict, text, what: str) -> list[str]:
 
 def _lowlevel_problems(decl: dict) -> list[str]:
     """[lowlevel] (B): interface says what the real low-level command takes ("position", or "gains+torque" with a
-    source); capped gains (kp_max / kd_max) only with "gains+torque", each with a real-robot source."""
+    source). No gain caps (#417 option 4': the real command takes any gain); a "gains+torque" body declares the
+    simulator's numerical-stability bound, [lowlevel.stability] inertia_kg_m2 for every [motors.assign] key (source
+    "DERIVED: bodies/gainbound.py ..."), and [lowlevel.default] (the gains without a command's own), when it has
+    one, with its source (S<k>)."""
     LL = decl.get("lowlevel")
     if not isinstance(LL, dict):
         return []
@@ -149,11 +158,29 @@ def _lowlevel_problems(decl: dict) -> list[str]:
     if iface not in INTERFACES:
         return [f"[lowlevel] interface {iface!r}: one of {INTERFACES} (what the real low-level command takes)"]
     out += _sourced(decl, src.get("interface"), "[lowlevel.source] interface")
-    caps = [k for k in ("kp_max", "kd_max") if k in LL]
-    if caps and iface != "gains+torque":
-        out.append("[lowlevel] kp_max / kd_max on a body whose real low-level command takes no gains")
-    for k in caps:
-        out += _sourced(decl, src.get(k), f"[lowlevel.source] {k}")
+    for k in ("kp_max", "kd_max"):
+        if k in LL:
+            out.append(f"[lowlevel] {k}: no gain caps (#417 option 4'); the simulator's bound is [lowlevel.stability]")
+    S = LL.get("stability")
+    if iface == "gains+torque":
+        I = (S or {}).get("inertia_kg_m2") if isinstance(S, dict) else None
+        keys = list(((decl.get("motors") or {}).get("assign") or {}))
+        if not isinstance(I, dict):
+            out.append("[lowlevel.stability] inertia_kg_m2 missing (the simulator's gain bound, bodies/gainbound.py)")
+        else:
+            miss = [k for k in keys if k not in I]
+            if miss:
+                out.append(f"[lowlevel.stability] inertia_kg_m2 has no {miss}")
+            bad = [k for k, v in I.items() if not (isinstance(v, (int, float)) and v > 0)]
+            if bad:
+                out.append(f"[lowlevel.stability] inertia_kg_m2 not > 0: {bad}")
+        if not str(src.get("stability", "")).startswith("DERIVED"):
+            out.append("[lowlevel.source] stability: 'DERIVED (bodies/gainbound.py ...)' (a numerical bound, not a "
+                       "real-robot value)")
+    elif S is not None:
+        out.append("[lowlevel.stability] on a body whose real low-level command takes no gains")
+    if "default" in LL:
+        out += _sourced(decl, src.get("default"), "[lowlevel.source] default")
     return out
 
 

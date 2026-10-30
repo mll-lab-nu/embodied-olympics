@@ -67,7 +67,7 @@ def test_exploit_bad_actions_are_refused():
     reach[0][1] = 4.0                                                    # an arm target beyond its joint's range
     jump = [list(r) for r in ok["q"]]
     jump[3][3] += 1.0                                                    # a joint faster than its speed limit
-    for body in ({**ok, "q": reach}, {**ok, "q": jump}, {**ok, "kp": 5000.0}, {**ok, "q": [r[:13] for r in ok["q"]]},
+    for body in ({**ok, "q": reach}, {**ok, "q": jump}, {**ok, "kp": -1.0}, {**ok, "q": [r[:13] for r in ok["q"]]},
                  {**ok, "groups": ["waist", "arms"]}):                   # (checked by the arbiter: refused, no effect)
         assert act(m, "A", body)["refused"], str(body)[:90]
     assert m.state_digest() == d0 and m.k == 0

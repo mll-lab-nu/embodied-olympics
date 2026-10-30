@@ -11,8 +11,9 @@ revision = "h1-6"                      # bump on any change that alters play (mo
                                        # h1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
                                        # h1-5: the estimated motor curves dropped (body-realism rule B: a curve only
                                        # where the vendor publishes one): the torque limit and the speed limit only
-                                       # h1-6: [lowlevel] gain caps from the real robot (sourced), [sensing]: the
-                                       # joint sensing model (bodies/sensing.py; issue #416)
+                                       # h1-6: [lowlevel] gains+torque with the simulator's stability bound
+                                       # and Unitree's deployment gains as the default, [sensing]: the joint
+                                       # sensing model (bodies/sensing.py; #416 / #417 option 4')
 model = "model.xml"                    # tools/make_model.py from Unitree's h1_2.xml (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 58 k faces (2.9 MB); fine: Unitree's meshes
                                        # (787 k faces, 38 MB: not in git, tools/make_model.py regenerates them)
@@ -158,18 +159,23 @@ row_dt_s = 0.01
 max_rows = 300
 min_plan_interval_steps = 2
 interface = "gains+torque"             # Unitree's LowCmd (unitree_hg, as the G1's) takes q, dq, kp, kd, tau per motor
-                                       # (S9); the Engineer track may send kp / kd within the caps and tau (issue #416)
-# The caps: the highest gains documented on the real H1-2 (h1-6; were 1500 / 800 / 400 and kd 30 / 20 / 10, an
-# estimate). xr_teleoperate's whole-body lock (kp_high 300 on the legs and the torso, kp_low 140 on the ankle pitch,
-# the shoulders and the elbow pitch) and unitree_rl_gym's real deployment (the forearm / wrist joints 80); the
-# damping mode's kd 8 on every joint. Not used: unitree_rl_lab's H1-2 FixStand gains (knee 400, torso 600,
-# shoulder roll 400): vendor deploy code with no H1-2 hardware run we could tie to it (its README lists H1 and G1 only).
-kp_max = { legs = 300.0, waist = 300.0, arms = 140.0, ankle_pitch = 140.0, elbow_roll = 80.0, wrist_pitch = 80.0, wrist_yaw = 80.0 }
-kd_max = { legs = 8.0, waist = 8.0, arms = 8.0 }
+                                       # (S9); the Engineer track may send any non-negative kp / kd and tau (#417 4')
+[lowlevel.default]                     # the gains of a command that carries none, on the agent's torso and arms (the
+                                       # legs: [walk] kp / kd): Unitree's real walking deployment (S7, configs/h1_2.yaml
+                                       # arm_waist_kps / arm_waist_kds); the body's hold ([controller]) keeps its own
+waist_kp = [300.0]
+waist_kd = [3.0]
+arm_kp = [120.0, 120.0, 120.0, 80.0, 80.0, 80.0, 80.0]
+arm_kd = [2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+[lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
+                                       # (bodies/gainbound.py): kp_max = 4 I / h^2, kd_max = 2 I / h at the physics step
+                                       # h (1 ms: the elbow roll's kd_max 21.2); I: the lowest effective inertia
+inertia_kg_m2 = { hip_yaw = 0.0381, hip_pitch = 0.0318, hip_roll = 0.0372, knee = 0.0655, ankle_pitch = 0.0137, ankle_roll = 0.0107, torso = 0.131, shoulder_pitch = 0.0131, shoulder_roll = 0.0624, shoulder_yaw = 0.0117, elbow_pitch = 0.0212, elbow_roll = 0.0106, wrist_pitch = 0.0108, wrist_yaw = 0.0125 }
 [lowlevel.source]
 interface = "S9 (unitree_hg MotorCmd_ / LowCmd_; example/h1/low_level/h1_27dof_example.cpp publishes unitree_hg::LowCmd_ and sets tau)"
-kp_max = "S10 (xr_teleoperate robot_arm.py L943-950, L1117-1143: kp_high 300 on the legs and torso, kp_low 140 on the ankle pitch, shoulders and elbow pitch; real teleoperation), S7 (unitree_rl_gym deploy/deploy_real/configs/h1_2.yaml L25-31: torso 300, the forearm and wrist joints 80, real deployment)"
-kd_max = "S11 (unitree_rl_gym deploy/deploy_real/common/command_helper.py L11-17: the damping mode, kd 8 on every joint), S10 (kd_high 5, kd_low 3)"
+default = "S7 (unitree_rl_gym 276801e deploy/deploy_real/configs/h1_2.yaml: arm_waist_kps 300, 120 / 120 / 120 / 80 / 80 / 80 / 80 per arm; arm_waist_kds 3, 2 / 2 / 2 / 1 / 1 / 1 / 1; the real walking deployment)"
+stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound unitree_h1)"
+real_gains = "S7, S10, S11: the gains documented on the real H1-2 (Unitree's walking deployment, xr_teleoperate's lock 300 / 140 / 50, the damping mode's kd 8); none is a cap; all within the stability bound (bodies/tests/test_gain_bounds.py)"
 [lowlevel.handover]
 blend_steps = 30
 blend_steps_after_skill = 0

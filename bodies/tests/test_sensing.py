@@ -1,4 +1,4 @@
-"""Joint sensing (bodies/sensing.py, body.toml [sensing]) and the gain caps of the real low-level interfaces (issue #416).
+"""Joint sensing (bodies/sensing.py, body.toml [sensing]) and the real low-level interfaces' gains (issue #416, #417).
 
   python bodies/tests/test_sensing.py
 
@@ -7,9 +7,10 @@
                 state (parity: two robots in different states with the same seed / stream see the same noise)
   arbiter       OpenArbiter with capped gains measures by default; the PD and observe() see the same sample; observe()
                 draws nothing; sensing off is bit-identical to the exact state; two runs with one seed are identical
-  jointpd       the vendor entries' JointPD: sensing on / off, capped gains refused on a body whose caps are absent or
-                exceeded, feed-forward only with the "gains+torque" interface
-  caps          every body with [lowlevel] kp_max / kd_max declares interface "gains+torque" and a source per cap
+  jointpd       the vendor entries' JointPD: sensing on / off, the agent's gains (negative refused, above the
+                simulator's stability bound clipped), feed-forward only with the "gains+torque" interface
+  lowlevel      no body declares gain caps (#417 option 4'); a "gains+torque" body declares the stability bound
+                ([lowlevel.stability], bodies/tests/test_gain_bounds.py)
 """
 from __future__ import annotations
 
@@ -62,15 +63,16 @@ def test_determinism_and_parity():
     assert np.array_equal(a.measure(qa, qa)[1], a2.measure(qa, qa)[1])
 
 
-def test_every_legged_body_declares_sensing_and_caps():
+def test_every_legged_body_declares_sensing_and_lowlevel():
     for name in LEGGED:
         D = decl(name)
         assert not RL.problems(D), (name, RL.problems(D))
         LL = D.get("lowlevel") or {}
         assert LL.get("interface") in RL.INTERFACES, name
-        if "kp_max" in LL:
-            assert LL["interface"] == "gains+torque", name
-            assert {"kp_max", "kd_max", "interface"} <= set(LL.get("source") or {}), name
+        assert "kp_max" not in LL and "kd_max" not in LL, name
+        if LL["interface"] == "gains+torque":
+            assert "inertia_kg_m2" in LL["stability"], name
+            assert {"stability", "interface"} <= set(LL.get("source") or {}), name
 
 
 def _g1(gains="capped", feedforward=True, sensing="auto"):
@@ -129,7 +131,7 @@ def test_arbiter_sensing():
     assert np.array_equal(o, np.r_[d.qpos[arb.qadr], d.qvel[arb.vadr]])
     mujoco, m, d, arb = _g1(gains="fixed", feedforward=False)
     assert arb.sense is None                           # fixed gains: off unless the sport passes a seed
-    assert arb.spec()["pd"]["caps_source"]["kp_max"].startswith("S")
+    assert "stability" in arb.spec()["pd"]["bound"] and arb.spec()["pd"]["default_source"].startswith("S")
 
 
 def test_jointpd():
@@ -140,7 +142,7 @@ def test_jointpd():
         m = mujoco.MjModel.from_xml_string(B.robot_only_xml(fixed_base=True))
         d = mujoco.MjData(m)
         d.qpos[:] = B.rest_qpos(m)
-        caps = B.gain_caps()
+        caps = B.gain_bounds()
         iface = B.decl["lowlevel"]["interface"]
         runs = []
         for sens in (None, (5, 0), (5, 0)):
@@ -152,15 +154,15 @@ def test_jointpd():
             pd.reset(d.qpos[pd.qadr])
             q0 = d.qpos[pd.qadr].copy()
             for _ in range(40):
-                kp = None if caps is None else 0.5 * caps[0]
-                kd = None if caps is None else 0.5 * caps[1]
+                kp = None if caps is None else 0.25 * caps[0]
+                kd = None if caps is None else 0.25 * caps[1]
                 pd.write(d, q0, kp=kp, kd=kd)
                 mujoco.mj_step(m, d)
             runs.append(np.r_[d.qpos, d.qvel, pd.measured(d)[1]])
         assert np.array_equal(runs[1], runs[2]) and not np.array_equal(runs[0], runs[1]), name
         if caps is not None:
-            assert pd.check(kp=caps[0] * 1.01) is not None
-            assert pd.check(kp=caps[0], kd=caps[1]) is None
+            assert pd.check(kp=-caps[0]) is not None
+            assert pd.check(kp=caps[0] * 2, kd=caps[1] * 2) is None     # taken (write() clips it)
         pdf = B.pd(m)
         assert pdf.check(kp=1.0) is not None and pdf.check(tau=np.zeros(len(pdf.qadr))) is not None
 

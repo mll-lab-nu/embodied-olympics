@@ -12,8 +12,10 @@ revision = "g1-6"                      # bump on any change that alters play (mo
                                        # g1-5: Unitree's armature per motor ([motors] armature; the body-realism
                                        # rule, bodies/realism.py; model.xml's uniform 0.01 is overridden at mount)
                                        # and no walking-command rate limit ([limits.walk]: Unitree's deployment has none)
-                                       # g1-6: [lowlevel] gain caps from the real robot (sourced), [sensing]: the
-                                       # joint sensing model (bodies/sensing.py; issue #416)
+                                       # g1-6: [lowlevel] interface gains+torque with the simulator's stability bound
+                                       # ([lowlevel.stability]) and Unitree's deployment gains as the default
+                                       # ([lowlevel.default]), [sensing]: the joint sensing model (bodies/sensing.py;
+                                       # #416 / #417 option 4'), Unitree's action latency 0
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -123,6 +125,10 @@ torque_nm = "S2 (with the motor curves, S6)"
 [limits.leg]                           # hip pitch, roll, yaw, knee, ankle pitch, roll of either leg (S2; the datasheet
 speed_rad_s = [32.0, 20.0, 32.0, 20.0, 37.0, 37.0]          # gives the knee 90 N m for the 23-DOF base model, S1)
 torque_nm = [88.0, 139.0, 88.0, 139.0, 50.0, 50.0]
+# The hip roll's 139 N m: Unitree's own files disagree (88 in unitree_mujoco 1eb6642 g1_29dof.xml; 139 in the
+# rev_1_0 URDF, S2, and unitree_rl_lab's N7520-22.5 actuator, S6; the ankle and waist roll / pitch 25 / 35 / 50 across
+# them). We follow the rev_1_0 URDF: the revision unitree_mujoco's own bridge reports (mode_machine 5), although its
+# MJCF carries the older 88 (review gainsurvey, 10-30).
 [limits.leg.source]
 speed_rad_s = "S2"
 accel_rad_s2 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S7); the motors' torque-speed curves ([motors], S6) bound what the joint can do"
@@ -234,19 +240,28 @@ row_dt_s = 0.01                        # one plan row per control step; the PD i
 max_rows = 300                         # a plan covers at most 3 s
 min_plan_interval_steps = 2            # a new plan at most every 20 ms (50 Hz): the agent's loop runs outside the sim
 interface = "gains+torque"             # what Unitree's LowCmd takes per motor: q, dq, kp, kd, tau (S11). The Engineer
-                                       # track may send kp / kd within the caps below and tau (the sport enables them:
-                                       # bodies/control/opencontrol.py gains="capped", feedforward=True); every torque
-                                       # still goes through [motors] and the URDF effort (issue #416)
-# The caps: the highest gains documented on the real G1, per joint group with joint-key overrides (g1-6; were
-# 1000 / 500 / 400 and kd 20 / 15 / 10, an estimate that kept the 1 kHz PD stable). Several are hold / stand gains
-# (xr_teleoperate locks the legs at kp_high while the arms are teleoperated; the damping mode's kd 8 on every joint);
-# the highest gains used while walking are lower (knee 300 / 4, HOMIE; waist 400 / 5, ASAP).
-kp_max = { legs = 300.0, waist = 400.0, arms = 150.0, ankle_pitch = 80.0, elbow = 100.0, wrist_roll = 40.0, wrist_pitch = 40.0, wrist_yaw = 40.0 }
-kd_max = { legs = 8.0, waist = 8.0, arms = 10.0 }
+                                       # track may send any non-negative kp / kd, as LowCmd, and tau (the sport enables
+                                       # them: bodies/control/opencontrol.py gains="capped", feedforward=True); every
+                                       # torque still goes through [motors] and the URDF effort (#417 option 4')
+[lowlevel.default]                     # the gains of a command that carries none, on the agent's waist and arms (the
+                                       # legs: [walk] kp / kd): Unitree's real walking deployment, S5 (deploy_real
+                                       # configs/g1.yaml arm_waist_kps / arm_waist_kds). The body's hold ([controller])
+                                       # and the platform's skills keep their own gains
+waist_kp = [300.0, 300.0, 300.0]
+waist_kd = [3.0, 3.0, 3.0]
+arm_kp = [100.0, 100.0, 50.0, 50.0, 20.0, 20.0, 20.0]
+arm_kd = [2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0]
+[lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
+                                       # (bodies/gainbound.py): the PD is explicit at the physics step h, stable while
+                                       # h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint (at 1 ms:
+                                       # the wrist roll's kd_max 7.88, the knee's kp_max 216800); I: the lowest effective
+                                       # inertia 1 / (M^-1)_jj (armature included) over the rest pose and 200 seeded poses
+inertia_kg_m2 = { hip_pitch = 0.0184, hip_roll = 0.0595, hip_yaw = 0.015, knee = 0.0542, ankle_pitch = 0.00918, ankle_roll = 0.0075, waist_yaw = 0.0502, waist_roll = 0.0433, waist_pitch = 0.0342, shoulder_pitch = 0.0057, shoulder_roll = 0.0187, shoulder_yaw = 0.00481, elbow = 0.00793, wrist_roll = 0.00394, wrist_pitch = 0.00491, wrist_yaw = 0.00498 }
 [lowlevel.source]
 interface = "S11 (unitree_hg MotorCmd_: mode, q, dq, tau, kp, kd; LowCmd_ 35 motor slots; the dual-arm example sends tau)"
-kp_max = "S12 (xr_teleoperate robot_arm.py: kp_high 300 on the legs and waist, kp_low 80 on the ankle pitch, kp_wrist 40 on the wrists, real teleoperation), S13 (ASAP g1_29dof_hist.yaml: waist 400 / 5, real deployment), S14 (OpenHomie g1_control.cpp: shoulders 150, elbows 100, knee 300 / 4, real deployment)"
-kd_max = "S5 (unitree_rl_gym deploy/deploy_real/common/command_helper.py: the damping mode, kd 8 on every joint, deploy_real.py at exit), S15 (unitree_rl_lab G1 velocity deploy.yaml: the arms at kd 10), S13 (waist 5), S14 (knee 4)"
+default = "S5 (unitree_rl_gym 276801e deploy/deploy_real/configs/g1.yaml: arm_waist_kps 300 x 3, 100 / 100 / 50 / 50 / 20 / 20 / 20 per arm; arm_waist_kds 3 x 3, 2 / 2 / 2 / 2 / 1 / 1 / 1; the real walking deployment; its legs' kps / kds are [walk])"
+stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound unitree_g1)"
+real_gains = "S5, S12, S13, S14, S15: the gains documented on the real G1 (Unitree's walking deployment and damping mode kd 8, xr_teleoperate's lock 300 / 80 / 40, ASAP, HOMIE, unitree_rl_lab's arms 40 / 10); none is a cap. bodies/tests/test_gain_bounds.py checks them against the stability bound: at the 1 ms step two exceed it on the distal arm joints (unitree_rl_lab's kd 10 on the shoulder yaw and wrists, the damping mode's kd 8 on the wrist roll), where the real driver's faster PD loop stays stable"
 [lowlevel.handover]                    # a group handed back to the walking policy (legs) or to the body's hold
 blend_steps = 30                       # legs: targets blended to the policy's stance (0.3 s), at the stand gains
 blend_steps_after_skill = 0            # the kick ends in the stance itself: the policy takes over at once (as kick.py)

@@ -9,8 +9,8 @@
 name = "booster_t1_23dof"
 title = "Booster T1 (23 DoF)"
 revision = "t1f-2"                     # bump on any change that alters behaviour (model.xml, limits, motors, PD)
-                                       # t1f-2: [lowlevel] the real low-level command (gains + torque) with sourced gain
-                                       # caps, [sensing] the joint sensing model (bodies/sensing.py; issue #416)
+                                       # t1f-2: [lowlevel] the real low-level command (gains + torque) with the simulator's
+                                       # stability bound (#417 option 4'), [sensing] the joint sensing model (bodies/sensing.py; issue #416)
 kind = "model"                         # a full vendor model entry (bodies/vendor_body.py): no rig, no walking policy yet
 status = "training"                    # not used by a sport yet
 model = "model.xml"                    # tools/make_model.py from S1 (bodies/vendor_body.py make_model: what changed)
@@ -107,15 +107,18 @@ policy_dt_s = "S3 (decimation 4)"
 
 [lowlevel]                             # the real low-level command (issue #416; bodies/vendor_body.py JointPD gains /
                                        # feedforward, which a sport enables): Booster's LowCmd takes q, dq, tau, kp, kd
-interface = "gains+torque"             # per motor in custom mode (S5); SERIAL commands address the joints (the caps)
-# The caps: the highest gains Booster's own code sends to the real T1 (joint space, SERIAL), per [limits.<group>]
-# with joint-key overrides. Most are the prepare (stand-up / hold) state's; walking uses at most 200 / 5 (S6, S7).
-kp_max = { head = 40.0, arm = 50.0, waist = 350.0, leg = 350.0, hip_yaw = 180.0, ankle_pitch = 450.0, ankle_roll = 450.0 }
-kd_max = { head = 1.0, arm = 2.13, waist = 5.0, leg = 7.5 }
+interface = "gains+torque"             # per motor in custom mode (S5); SERIAL commands address the joints. The Engineer
+                                       # track may send any non-negative kp / kd and tau (JointPD gains="capped",
+                                       # feedforward=True; #417 option 4'); without them: [controller]'s armature PD
+[lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
+                                       # (bodies/gainbound.py): the PD is explicit at the physics step h, stable while
+                                       # h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint
+                                       # (5 ms: the head yaw's kd_max 1.47, kp_max 589); I: the lowest effective inertia
+inertia_kg_m2 = { aahead_yaw = 0.00368, aahead_pitch = 0.00881, shoulder_pitch = 0.0297, shoulder_roll = 0.0563, elbow_pitch = 0.029, elbow_yaw = 0.0366, waist_yaw = 0.1, hip_pitch = 0.0642, hip_roll = 0.0918, hip_yaw = 0.0547, knee_pitch = 0.104, ankle_pitch = 0.0703, ankle_roll = 0.022 }
 [lowlevel.source]
 interface = "S5 (MotorCmd q, dq, tau, kp, kd, weight; rt/joint_ctrl supports T1; S7 deploy.py L182-190 sends the ankles as tau with kp 0 on the real T1)"
-kp_max = "S6 (booster_deploy robots/t1.py L135-150, prepare state: head 40, shoulders 40 / 50, waist 350, hips 350 / 350 / 180, knee 350; tasks/locomotion/robots/t1/__init__.py L23-37, the walking policy: arms 50), S7 (booster_gym deploy/configs/T1.yaml L57-73, prepare: ankles 450)"
-kd_max = "S6 (prepare: hips 7.5, knee 5.5, waist 5; robots/t1.py L45-61, the motion-tracking PD (4 Hz, 1.5): arms 2.13; locomotion __init__.py L32: head 1.0)"
+stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound booster_t1_23dof)"
+real_gains = "S6, S7: the gains Booster's code sends to the real T1 (booster_deploy's walking policy: head 4 / 1, arms 50 / 1, waist and legs 200 / 5, ankles 50 / 2; the prepare state: up to 350 / 7.5, ankles 350 (booster_gym 450)); none is a cap; all within the stability bound at the 5 ms step (bodies/tests/test_gain_bounds.py)"
 
 [sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416). Booster
                                        # publishes no encoder resolution or velocity noise: proxies ([sensing.source])

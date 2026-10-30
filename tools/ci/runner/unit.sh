@@ -23,7 +23,7 @@ for t in tools/olympiad/test_sol_route.py tools/olympiad/test_codex_sub.py tools
          tools/olympiad/test_run_plan.py tools/ci/test_robot_limits.py tools/ci/test_hidden_seeds.py \
          tools/test_check.py tools/test_seed_count.py tools/test_docker_limits.py tools/olympiad/test_live_queue_resume.py \
          players/metering/test_think_proxy.py players/harnesses/test_model_guard.py bodies/tests/test_limits.py \
-         bodies/tests/test_opencontrol.py bodies/tests/test_booster_models.py bodies/tests/test_sensing.py framework/skilleval/tests/test_skilleval.py tools/test_generate.py \
+         bodies/tests/test_opencontrol.py bodies/tests/test_booster_models.py bodies/tests/test_sensing.py bodies/tests/test_gain_bounds.py framework/skilleval/tests/test_skilleval.py tools/test_generate.py \
          tools/test_conformance.py tools/test_pool.py tools/olympiad/test_matchrun.py tools/test_collect.py \
          players/harnesses/test_seat_session.py players/harnesses/test_stub_wake.py players/harnesses/test_minish.py players/harnesses/test_persistence.py; do
   run python3 "$t"

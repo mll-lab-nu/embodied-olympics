@@ -27,7 +27,7 @@ api = ["act stance {x, y, facing}: where the robot stands ready, before it moves
        "observe: body (joints, joint_speeds, pelvis_quat, pelvis_gyro, fallen, holding, control, last_release), trial (t_s, moving, released), the series (+ two camera tiles while the robot stands ready, on request once it moves)"]
 rate = "100 Hz: one row per 10 ms control step; at most one plan per 20 ms, at most 300 rows (with the rows still to come before k0)"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, and the first row from the target in force (or from where the joints are when the plan takes them over from the walking policy)",
-          "qd within the speed limits, tau within the peak torques, kp and kd within the caps (body.toml [lowlevel])", "<= 300 rows, finite numbers, an integer k0 >= 0"]
+          "qd within the speed limits, tau within the peak torques, kp and kd >= 0 (above the simulator's numerical-stability bound, body.toml [lowlevel.stability], clipped)", "<= 300 rows, finite numbers, an integer k0 >= 0"]
 servo = "every 1 ms a planned joint's motor torque is kp (q_row - q) + kd (qd_row - qd) + tau_row, within its motor's torque-speed curve and peak torque (bodies/servo.py: Unitree's actuator model); no gravity compensation for planned joints; /spec robot.servo"
 
 [[tools]]
@@ -72,8 +72,8 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "f4403382e7ae96adbf432e5b05ec826d3196567ad2d09a771846421d96ff262e"
-api = ["the G1's declaration: limits with sources, motor curves, gain caps, the walking policies' parameters"]
+sha256 = "39a64e4c5616033d3197f9c413238603f1fba1b7229b185a79dd9163266ab5db"
+api = ["the G1's declaration: limits with sources, motor curves, the simulator's numerical-stability bound on the gains, the walking policies' parameters"]
 
 [[tools]]
 name = "g1_falcon"
@@ -240,7 +240,7 @@ name = "realism"
 kind = "library"
 file = "/opt/robot/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "173482b1edeb55de0dcf5f3f36b5aee79e4657454c6a2f61448390446d89e759"
+sha256 = "baa3a671159dd3d9205eb0da7e2e82fede3dcdba40e880ff124abc5ed527d85e"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 
@@ -275,7 +275,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "42ddb2bcd2390b11da7f088b6cbd08b1d9ca8e6c4bd23db0d5bb34376aa5b118"
+sha256 = "e3e0434d3868145630de7876398cfcc787d9683b3194332f586d7300f573a7f3"
 version = "g1-4"
 api = ["Arbiter(rig): the joint arbiter of the match: plan(d, groups, Q, QD, TAU, kp, kd), walk(d, cmd), release(d, group), begin_step(d) then apply(d, j) for j = 1..10 and mj_step every 10 ms control step"]
 
@@ -297,7 +297,7 @@ license = "the repository's"
 
 [limits]                                     # /spec robot; the same checks for the platform's throw and the player's commands
 source = "bodies/unitree_g1/body.toml [limits], [motors], [lowlevel] (Unitree SDK and URDF g1_29dof_rev_1_0, the actuator model of unitree_rl_lab)"
-enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and the peak torque) and bodies/control/arbiter.py (plans: ranges, speed limits, continuity, gain caps), through the sport's action layer; a plan they refuse is refused with the reason"
+enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and the peak torque) and bodies/control/arbiter.py (plans: ranges, speed limits, continuity; gains clipped at the stability bound), through the sport's action layer; a plan they refuse is refused with the reason"
 
 [forbidden]                                  # the event's core skill: the player develops it
 skills = ["throw: our implementation, the high level's act {speed, angle, heading} (kit.throwing.sport.HighLayer) - the player implements throw itself",
