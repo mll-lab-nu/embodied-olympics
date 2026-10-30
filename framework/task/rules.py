@@ -22,6 +22,7 @@ MAX_BULLETS = 7                      # + the closing `game rules` line: at most 
 MAX_BULLET_CHARS = 420
 RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
              "game", "match", "heat", "race", "points")    # [spec] keys whose text states rules, in this order
+FUNCTION_WORDS = ("of", "the", "a", "an", "its", "their", "this", "that", "these", "those")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 
 
@@ -43,9 +44,10 @@ def unit_noun(d: dict) -> str | None:
                 d.get("deviations") or []]
     for sec in sections:                          # the rule texts, the rest of the declaration, the deviations
         for v in _texts(sec):
-            m = pat.search(v)
-            if m:
-                return (m.group(1) or m.group(2)).strip()
+            for m in pat.finditer(v):
+                noun = (m.group(1) or m.group(2)).strip()
+                if noun.split()[0] not in FUNCTION_WORDS:      # "freezes after each of ..." names no unit
+                    return noun
     return None
 
 

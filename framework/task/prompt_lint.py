@@ -273,6 +273,10 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
     bad: list[str] = []
     lines = text.splitlines()
     solo = f["opponent"] is None
+    # the scoring unit is a noun (a sport text "freezes after each of ..." once gave "After every of the world")
+    from framework.task import rules as task_rules  # noqa: PLC0415
+    if f["realtime"] and str(f["unit"]).split()[0] in task_rules.FUNCTION_WORDS:
+        bad.append(f"scoring unit {f['unit']!r} is not a noun")
     # the winner line of the fixture
     draws = brief_mod.fixture_draws(competition, ts) if competition else False
     want = ins.win_line(ts, solo, draws)
