@@ -19,7 +19,7 @@ Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spe
 
 ## Practice and resources
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none, the practice partner `npc` (a program of its own, not the official opponent; in the practice service `game practice` only) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
-- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 CPU cores and 16 GB memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
