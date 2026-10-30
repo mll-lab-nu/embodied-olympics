@@ -27,7 +27,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 
 ## Rules
 - Before each rally the server stands 0.6 m behind its end line, its left palm forward and facing up, the ball resting on it (its centre r above the middle of the palm's face), its right arm at rest (/spec server: the pose's numbers); players toss with the left arm and strike with the right.
-- The server must toss and hit the ball within 5 s of the whistle (12.4.4); the robots settle on their feet in the first 0.3 s after their placement (a palm then shakes), standing in the service zone (behind the end line, between the sidelines' extensions) at the hit (12.4.3); the service rises at least 4 m and comes down beyond the receiving side's service line, 3 m from the net (D12)
+- The server must toss and hit the ball within 5 s of the whistle (12.4.4); the robots settle on their feet in the first 0.3 s after their placement (a palm then shakes), standing in the service zone (behind the end line, between the sidelines' extensions) at the hit (12.4.3); a service is legal when it crosses the net inside the crossing space and lands in the receiving court: no apex minimum, no service line (D12)
 - Winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner.
 - A robot cannot pass the net (its body collides with it), so penetration into the opponent's court is not judged.
 - A rally longer than 15 s from the whistle goes against the side holding the ball (anti-stalling, not from the rulebook)
