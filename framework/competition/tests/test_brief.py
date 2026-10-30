@@ -61,6 +61,9 @@ class Brief(unittest.TestCase):
         b = brief.brief(LEAGUE, ts)
         self.assertNotIn("shoot-out", " ".join(b["rules"]))            # the winner line states the draw (10-30)
         self.assertIn("ends there as a draw: no shoot-out", brief.part_b(LEAGUE, ts))
+        self.assertIn("level at full time (end of regular time) ends there as a draw", brief.part_b(LEAGUE, ts))
+        self.assertEqual(season.draw_point_text("goals"), "at full time (end of regular time)")
+        self.assertEqual(season.draw_point_text("extra_time"), "after extra time")
         old, new = b["win"]
         self.assertIn("ends as a draw", new)
         self.assertNotRegex(new, r"shoot-?out|penalt|sudden|coin toss|no draws")
