@@ -63,7 +63,9 @@
    "pinned_on": "host-1",
    "recipe": "tools/images/train-kit",
    "ref": "ghcr.io/mll-lab-nu/eai-train-kit",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-train-kit@sha256:f19f2f56ccaf9ca3c03cb7d243824d468991687c6dc4c275967add5edcdd3f19"
+   ]
   }
  },
  "schema": "eo-image-pins/1"
