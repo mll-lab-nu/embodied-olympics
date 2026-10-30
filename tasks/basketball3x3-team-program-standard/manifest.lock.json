@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:e77689e2562cdba8a4df7b8d1558183ed444d931586ac9f4fda7e16ccb6247ef",
+   "digest": "sha256:732cc6e139c36c4dd42584aa45a76f041c84b6d482fc633b148887f7d83ed8ab",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
