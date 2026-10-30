@@ -70,6 +70,8 @@ class Brief(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             (t / "environment" / "seat").mkdir(parents=True)
+            (t / "environment" / "sim").mkdir(parents=True)          # the core's options record: not the TaskSpec
+            (t / "environment" / "sim" / "taskspec.json").write_text(json.dumps({"schema": "ro-taskspec/1"}))
             (t / "taskspec.json").write_text(json.dumps(ts))
             (t / "instruction.md").write_text(text)
             (t / "environment" / "seat" / "RULES.md").write_text(task_rules.PART_A + "\n\nrules\n")

@@ -105,10 +105,14 @@ def strip_canary(text: str) -> str:
 
 
 def _taskspec(task_dir: Path) -> dict:
-    for p in (Path(task_dir) / "environment" / "sim" / "taskspec.json", Path(task_dir) / "taskspec.json"):
+    """The Task's TaskSpec (eo-taskspec/1, the slots the brief reads): the Task's own taskspec.json; the package's
+    environment/sim/taskspec.json is the core's options record, a different schema."""
+    for p in (Path(task_dir) / "taskspec.json", Path(task_dir) / "tests" / "task" / "taskspec.json"):
         if p.is_file():
-            return json.loads(p.read_text())
-    raise FileNotFoundError(f"{task_dir}: no taskspec.json")
+            doc = json.loads(p.read_text())
+            if doc.get("schema") == "eo-taskspec/1":
+                return doc
+    raise FileNotFoundError(f"{task_dir}: no eo-taskspec/1 taskspec.json")
 
 
 def instruction(task_dir: Path, seat_spec: dict, competition: dict | None = None) -> str:
