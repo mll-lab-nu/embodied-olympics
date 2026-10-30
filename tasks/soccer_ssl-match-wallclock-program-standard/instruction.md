@@ -2,7 +2,7 @@
 
 ## Goal
 You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020), from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
-The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
+The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided.
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
@@ -27,10 +27,8 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 - The platform runs it under your timing and information: its commands always take effect at the next control step after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets.
 
 ## Rules
-- Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.
+- Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.
 - Division A: 11 v 11, the rulebook's number (its group-phase option of 8 robots is not used)
-- The world runs at 1/5 of real speed (game time is real SSL time; the players' wall clock is 5 x slower; soccer_ssl-1: 1/10) and freezes after each of the first 8 goals, at half time and before the shoot-out for the players' reviews (at most 300 s each; soccer_ssl-1 also reviewed every goal and every shoot-out kick for up to 600 s): the cost of an 11 v 11 match (report: review-notes/handoff/ssl_a_1021.md)
-- No overtime: level after two halves goes straight to the shoot-out (5 penalty kicks each, then sudden death); each team shoots at the goal it attacked in the second half and the team that kicked off first shoots first (the rulebook does not say); robot 1 kicks and robot 0 keeps; after 10 rounds without a winner a coin toss drawn from the seed decides (the rulebook's note gives the human referee time instead)
 - Full rules and every deviation from the Rules of the RoboCup Small Size League (Division A): `game rules`.
 
 ## Not allowed

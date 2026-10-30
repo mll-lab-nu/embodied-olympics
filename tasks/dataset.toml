@@ -307,33 +307,33 @@ digest = "sha256:7b505e9ebdadd677c29d47f464e10255193ecdc025e596a0a06fb411850531d
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:6b419896544e169a488612f4b245bba3645c9b33635ce936a546119757d5d2ba"
+digest = "sha256:848889648b21d5291fdca34a6fb6846598bc48b1e7f3e2782391cab6723f4466"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:ea2a0a9b8c1c16c76b8422b7ebb2a4fb2c95c02d47f1c11bfc8acc7f2ec486a1"
+digest = "sha256:50469708ded647cc11f65bbbf74903dd45216c261eec77a8317eb33b93e4fad6"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-persistent-standard"
-digest = "sha256:c2dc6dfb7f16517207137434964a9ec5a3a479d7a09885bfa82fced236e9ea44"
+digest = "sha256:a4e6966dcba4b056c4357d7b94a14531bc327cc25f9e598fa3f511b6a735beca"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
-digest = "sha256:ec0dad46934b32fba08539eb0944e1c3c6954f16e70fd44faabee949594652b3"
+digest = "sha256:86ecb493199913c10ca80de3fbfe78eb31f19d95c837bd332bd8d38d5665c194"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:22b60557601f3ffdf980447d4fa3fefdac6aa8afc05047eaba284af0e498c0ac"
+digest = "sha256:fce1e3c7e6aa2e131f7a54a558b53f5e89197667db5de6d07a187327a309ad11"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-lowlevel-standard"
-digest = "sha256:eb6cdf61e9b7b51de3f84e6d6de52140804874da62d7221f41b6254a39778cfd"
+digest = "sha256:6c77b63a479bc12eb30f59565affa2fb4cd28b5a7ba958794508e002ce7a1bf5"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-persistent-standard"
-digest = "sha256:dfd9c1de896373fdb8f5bf9f5c07dd4ae1be650b25adb322acecb375cafff951"
+digest = "sha256:ca56f0254866f6345f6bdcca9a2b1c7d30f62a1a7a4356ef2743179fb0732c28"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
-digest = "sha256:e2890154b9c12a3cac561ffe2c30e4bfccfb5a2cba41c00b98b061cd18528e91"
+digest = "sha256:a83ec95bb08f9d2ad1ad457df2ad9540c04be1da9f0dff55e7b11f541f1f4b00"
 
