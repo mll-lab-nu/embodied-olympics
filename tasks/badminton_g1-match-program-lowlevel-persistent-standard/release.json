@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "badminton-g1-match-engineer-persistent-arm-gpu/5f6c13f01242",
+  "class": "badminton-g1-match-engineer-persistent-arm-gpu/5996ecfe9bbb",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:0c259b531bc6e44334a2173d86f1860aeadf4b37b322ff82d73231c44c09e25e",
-  "lock": "sha256:ca3502948c8b7a0dc34125da4ecb14c6ca1c38e0efcee688a9082b74e597c3be",
+  "lock": "sha256:5a0c613008f09af87786064558d04c7aff28fedc06fd40d413a7dcc4145844da",
   "taskspec": "sha256:39d66f1feb09c4bec32bc2cae48fc60cd1007c4ae06f75fb61b3f952ce7eadbc"
  },
- "release": "sha256:5f6c13f01242edce8e6786b7cf6bdd24ea989edc313b866292b2a4b209015fc0",
+ "release": "sha256:5996ecfe9bbb7ddbc9b1ffdf9185245e07ccf8bda878a4794aff3897c71faea3",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

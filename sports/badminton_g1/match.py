@@ -90,7 +90,7 @@ class G1Match:
         server = self.next_server()
         right = self.score[server] % 2 == 0
         for s, w in enumerate(self.worlds):
-            if self.modes[s] == "joint" and (self.down[s] or not w.upright(0)):
+            if self.modes[s] == "joint" and w.placed[0] and (self.down[s] or not w.upright(0)):
                 self.not_placed[s] += 1            # nobody lifts it: it gets up by itself (D10)
                 continue
             x, y = self.court.spot(right)
