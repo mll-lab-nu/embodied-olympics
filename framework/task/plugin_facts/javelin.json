@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:ac921853917ac0885164de37f2e9a96b7b4bf56c9db3379032a1924d3c6f7000",
+ "source": "sha256:14c11e732dcfb64bfca4a36e44bd2d37a1dd81d3167a2b464b61d62340107e58",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-19",
+   "revision": "javelin-20",
    "seats": {
     "A": {
      "actions": [
