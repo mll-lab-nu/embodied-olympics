@@ -8,7 +8,7 @@ tiers. On a CPU-only seat the same code runs on the CPU.
           tools/images/train-kit                       bodies/gpu (robot library)                 a sport
    ┌────────────────────────────────┐      ┌───────────────────────────────────────┐   ┌──────────────────────────┐
    │ /opt/train (pinned venv)        │      │ chain.py   the match's execution chain │   │ seat/<robot>_robot_only  │
-   │  torch 2.14.1+cu126             │      │            read from JointPD/Arbiter   │◄──│ seat/<robot>_chain.json  │
+   │  torch 2.14.1+cu130             │      │            read from JointPD/Arbiter   │◄──│ seat/<robot>_chain.json  │
    │  warp-lang 1.17.0+cu12          │─────►│ twin.py    GpuTwin: MuJoCo Warp batch  │   │ sport.toml               │
    │  mujoco 3.11 / mujoco-warp 3.11 │      │ rl.py      rsl_rl VecEnv + example     │   │  [seat.low.train_kit]    │
    │  mjlab 1.6.0, rsl_rl 5.4.2      │      │ mjlab_compat.py  actuator + entity     │   │ tests/test_gpu_kit.py    │
@@ -21,7 +21,7 @@ tiers. On a CPU-only seat the same code runs on the CPU.
 | Package | Version | License |
 |---|---|---|
 | Python | 3.12.14 (the seat images' base, `python:3.12.14-slim` by digest) | PSF |
-| PyTorch | 2.14.1+cu126 (CUDA 12.6 build) | BSD-3-Clause style, bundled third-party licenses |
+| PyTorch | 2.14.1+cu130 (CUDA 13.0 build) | BSD-3-Clause style, bundled third-party licenses |
 | NVIDIA Warp | 1.17.0+cu12 (NVIDIA's release wheel, sha256 in the lock) | Apache-2.0 |
 | MuJoCo | 3.11.0 | Apache-2.0 |
 | MuJoCo Warp | 3.11.0 | Apache-2.0 |
@@ -30,7 +30,7 @@ tiers. On a CPU-only seat the same code runs on the CPU.
 
 The full lock (144 distributions) is `tools/images/train-kit/requirements.txt`. The image writes a license inventory
 of every distribution to `/opt/train/LICENSES.md`. The nvidia-* CUDA libraries are NVIDIA's and come as PyPI wheels
-with PyTorch. Image: `ghcr.io/mll-lab-nu/eai-train-kit:0.1.0` (pinned in `tools/images/digests.json`; build with
+with PyTorch. Image: `ghcr.io/mll-lab-nu/eai-train-kit:0.2.0` (pinned in `tools/images/digests.json`; build with
 `tools/build_images.sh train-kit`).
 
 Why these versions:
@@ -43,8 +43,13 @@ Why these versions:
 - **NVIDIA Warp 1.17.0, not 1.18.0.** The CUDA 12 build of 1.18.0 cannot link MuJoCo Warp's blocked Cholesky
   kernels, which are used when a model has more than 32 degrees of freedom (e.g. the Booster T2). It fails with
   "nvvmAddNVVMContainerToProgram, may need newer version of nvJitLink" against nvJitLink 12.9. 1.16 and 1.17 work.
-- **CUDA 12 builds.** They work with NVIDIA driver ≥ 525 and were tested on 570 and 580. The PyPI default builds are
-  CUDA 13 and need driver ≥ 580 (one lab host has 570).
+- **PyTorch's CUDA 13.0 build.** It has kernels for sm_75 through sm_120, so one image runs on the RTX 4090
+  (sm_89, through the sm_86 kernels), the A100 / A40 and Blackwell (RTX PRO 6000, sm_120). The CUDA 12.6 build has
+  no sm_120 kernels ("no kernel image is available" on Blackwell), and PyTorch 2.14.1 has no CUDA 12.8 build. The
+  cost: **NVIDIA driver ≥ 580** (CUDA 13). A host with an older driver (570) cannot run the kit's torch on the GPU.
+- **Warp stays on its CUDA 12 build.** Warp compiles its own kernels with its bundled NVRTC (targets up to sm_120)
+  and does not use torch's CUDA libraries; 1.17.0+cu12 next to torch's CUDA 13 libraries passes the parity test on
+  both the T1 and the T2 (the blocked Cholesky path).
 
 ## 2. The import-order rule
 
@@ -155,6 +160,11 @@ Results on an RTX 4090 (largest deviation within the strict window):
 The same tests on cluster B passed on both GPU types: an A100-SXM4-40GB and an A40, driver 595, run in the kit image
 plus the match's MuJoCo under apptainer. The A100 numbers were within 2× of the 4090's above (G1 open loop by 2 s:
 0.022 rad).
+
+The CUDA 13.0 build (kit 0.2.0) gives the same numbers on the RTX 4090 (driver 580), against CpuChain: T1 open
+1.0e-3 rad / 7.5 µm, held 4.3e-7 rad, closed 4.7e-3 rad / 0.11 mm (4 s); T2 open 4.3e-3 rad / 0.14 mm, held
+2.1e-6 rad, closed 1.4e-5 rad / 2 µm (2.16 s, to the first self-contact); G1 (`tests/test_twin_gpu.py`) open
+9.5e-7 rad.
 
 ### Throughput
 

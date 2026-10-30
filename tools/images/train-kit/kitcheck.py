@@ -12,7 +12,7 @@ import sys
 import torch  # noqa: F401  (the kit's import-order rule: torch and torch._dynamo first)
 import torch._dynamo  # noqa: F401
 
-PINNED = {"torch": "2.14.1+cu126", "warp-lang": "1.17.0+cu12", "mujoco": "3.11.0", "mujoco-warp": "3.11.0",
+PINNED = {"torch": "2.14.1+cu130", "warp-lang": "1.17.0+cu12", "mujoco": "3.11.0", "mujoco-warp": "3.11.0",
           "mjlab": "1.6.0", "rsl-rl-lib": "5.4.2"}
 
 
