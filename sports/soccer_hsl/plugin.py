@@ -234,10 +234,8 @@ class SoccerMatch(MatchBase):
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
-        # the practice NPC walks on the scripted teams' gait with the camera head hold its camera geometry assumes
-        nat = None if pr.get("opponent") != "npc" or S.SCRIPTED_GAIT != "nat" else {"B": "camera"}
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat)
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
         # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
