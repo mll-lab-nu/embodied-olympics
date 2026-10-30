@@ -491,18 +491,21 @@ id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
+pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
+pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -510,6 +513,7 @@ id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 
 [[tasks]]                             # the Engineer track (Chi 2026-10-21): coach format (one seat, the three robots of team A) against the scripted team, joint level

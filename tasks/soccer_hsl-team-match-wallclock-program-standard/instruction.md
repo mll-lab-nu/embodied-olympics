@@ -19,7 +19,7 @@ Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spe
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
-- Your seat has 2 CPU cores and 4 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+- Your seat has 4 CPU cores and 8 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.

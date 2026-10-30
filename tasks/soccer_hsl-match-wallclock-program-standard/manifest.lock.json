@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b6032ceed7caaacc258f231af2ee01aa161c2da6c4af6783cf4467d6fd13be1d",
+   "digest": "sha256:25d92590b5a91160c49baabbd24ee5275d44f6cb0c26fea9ef70a9164f952f91",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:2a8245795bcfd8b1d655b2d74f1cad3a01de58d7fd7becec1b5267cbc1400206",
+   "digest": "sha256:72eb21f6c93032772fac1b281d062b75734ca7be02cff83318be0b57ca53da4b",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a81424bedc9b665f73cae36a753a662715936778498533afeb5991432d0b8e28",
+   "digest": "sha256:4931e9ff29246945f1c70e9a4dbc4ea0438fa9b0b468db58d16e3778129fe790",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:7ec13f11dd48981008ca4d24f7182e748d66ae64b7efbae577b33cd53043d7ca",
+   "digest": "sha256:b1ea1acfecd854792c35b49e47b67b6a5378e049a5374f0aa80672b10b2bebfc",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:4181a4ccd83e9ed033bdb6491a4587f72ad53d974bca644b4416acf8c2930468",
+   "digest": "sha256:9a66cba8dc321804da7be06c42faac465737d9208b5f28104ab823e156be54a6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8f28e84a095e503ce7442805635e520a8a11637978fc456f9c92da35a9253b2c",
+  "digest": "sha256:4734b4490284e3230db833de09ecd5abece06cd9ae993d322b8628d1cf52bbe1",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:ac4fe6e177c70cc89972814e2f0caed671ea307414ad294a91b65c3a588d3d72",
+   "digest": "sha256:c9a45eaf0ea5d4ec1366af263f4ad0ca04fe60c24a93b11330b1bbd52d251427",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -97,10 +97,6 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
@@ -125,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-athlete",
  "taskspec": {
-  "digest": "sha256:9fcc24aa33ec35a5b19efa5544ef0d2d6c2f873ea6856bcb1c02d6011be40fde",
+  "digest": "sha256:ba1ffcff38e99efb3759a4f0701db55d1e882f97593acadf159816c509f140d4",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ffc0f9c32f6380c22e3bb1607dd2059661d6c530342b0fb1631b20842938d136",
+   "digest": "sha256:e5039fa3a2512885b5b771b238986f1bbb1c71e50ece17e6c939583ddfd1a70f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:5bbb826910518c2b7bf96448eb97c9ad02e14aff02eaacf33e2f3d45d2bf9b1e",
+   "digest": "sha256:c86ee081842e26e9ccf08ca4ef45f150b19874e018e5980cf0088fe1fda9d700",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81ad5f0d4b0da86186c57f9c00e5e13176518f33780ae34a725006aaaff68429",
+   "digest": "sha256:f4ac73030173dd87108421dc41a17ad5f11e86ece615fbac2f0573f4cb894241",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:07498329f10c50fea3f9761ca7430c182b9b990d1abe2a383f7d5728d1803fa9",
+   "digest": "sha256:59ff6f99922505c491bab96e73093eb44af829a884ef235d2b5d6ec830a9a087",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:4181a4ccd83e9ed033bdb6491a4587f72ad53d974bca644b4416acf8c2930468",
+   "digest": "sha256:9a66cba8dc321804da7be06c42faac465737d9208b5f28104ab823e156be54a6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:cb482eaa9edc22f52fa3d8c746eacfd5c3a6250cefb0f0996497cbb55728a1db",
+  "digest": "sha256:136f6fb0665bf1cb487a9d89e2b46b5da68fb50c4273ed044d94d02437b834a3",
   "path": "instruction.md"
  },
  "private": {
@@ -89,10 +89,6 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
@@ -117,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:56bed922f6d94a2173c9e99f9f716e49955571b0477b786f9e2a98ddba0d24ca",
+  "digest": "sha256:da7d65a71e515004b1f51ceb9b56321e8f1b2e42be60b94871a31107aba8ee14",
   "path": "taskspec.json"
  }
 }
