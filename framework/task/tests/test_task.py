@@ -511,6 +511,37 @@ class WeightsIsolation(unittest.TestCase):
                            'sport/skills.onnx"\nsource = "x"\nsha256 = "' + canon_sha(leak) + '"\n')
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
 
+    def test_skill_code_withheld_and_refused(self):
+        """[package] skill_code (Chi 10-30): an Engineer seat holds none of the platform's skill code its toolkit does
+        not declare; a planted copy is refused (kind "skills"); the practice world keeps it."""
+        import gen_package
+        from framework.task import practice
+        d = copy.deepcopy(sportlib.decl(TT))
+        d["package"]["skill_code"] = ["sim/serve.py"]          # (a stand-in: any public file of the sport)
+        code = gen_package.skill_hashes(sportlib.SPORTS / TT, d)
+        self.assertEqual(len(code), 1)
+        self.assertEqual(gen_package.load_manifest(sportlib.SPORTS / TT, d)["groups"]["sim/serve.py"], "shared_physics")
+        bad = copy.deepcopy(d)
+        bad["package"]["skill_code"] = ["no_such_skill.py"]
+        with self.assertRaises(gen_package.ManifestError):
+            gen_package.load_manifest(sportlib.SPORTS / TT, bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = Path(tmp) / "sim"
+            sportlib.assemble_sim(TT, sim)
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "seat", keep_weights=set(), skill_sha=code)
+            self.assertEqual(m["withheld_skills"], ["sport/sim/serve.py"])
+            self.assertFalse((Path(tmp) / "seat" / "sport" / "sim" / "serve.py").exists())
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "kept", keep_weights=set(code), skill_sha=code)
+            self.assertEqual(m["withheld_skills"], [])              # declared by the toolkit: it stays
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "world")   # the practice world: everything
+            self.assertIn("sport/sim/serve.py", m["files"])
+            # the check: the task (generated without the declaration) holds the file in its seat sandbox
+            _, t = tt()
+            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "tasks")
+            hits = [v for v in practice.violations(out, d) if v["kind"] == "skills"]
+            self.assertEqual([v["where"] for v in hits], ["seat image practice_sandbox/sport/sim/serve.py"], hits)
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] == "skills"], [])   # undeclared: fine
+
     def test_athlete_seat_unfiltered(self):
         from framework.task import practice
         t = dict(dict(g.tasks_of(TT))[TT_HIGH])

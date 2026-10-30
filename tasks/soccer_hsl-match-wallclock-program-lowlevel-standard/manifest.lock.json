@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:cd0fef1c2b582cebd4037dec354e490268d4800c3229b01c41b2b6457a3fb479",
+   "digest": "sha256:1f8ec713fc7b09e3282dbea8dece776f6ac5488458fcb785bd722c562078e7ef",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:80b551703482e61e4224a8f101bfb9ba89608f7e7723805e77c1388e50856c64",
+   "digest": "sha256:cefc801aeb98ba35e2d07760d7c49dde685c4bf4ae2f5ec08baba8e73666f9fe",
    "ref": "build:environment"
   },
   "toolkit": {

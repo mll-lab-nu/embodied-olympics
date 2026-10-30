@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e2b772ee94c3c18e584c8bc8e5f2a205223726e2574b55e213efb3936da993ae",
+   "digest": "sha256:e21412bd2952361ecc056e8ee525160684c97caf467ea6dfbb19b449bce2c3ee",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:22f5f5895246d6a56fb7aaf44e1992673dd5c1a3b89e655712d9e2bd05ba7c86",
+   "digest": "sha256:c30d89bf9598b67e7f8a76eca3df678f72ad3aa5ab0eb73803d28f36dda3eac8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
