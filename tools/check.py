@@ -82,7 +82,8 @@ FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering"
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__",
-                       "threading"}   # threading: a player with its own loop (control and perception apart)
+                       "threading", "concurrent"}   # threading / concurrent.futures: a player with its own loop (control and
+                                                    # perception apart; soccer_hsl's x1 camera reference draws its tiles in a pool)
 
 
 def registry() -> dict:
