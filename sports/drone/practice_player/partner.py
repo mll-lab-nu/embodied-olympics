@@ -1,9 +1,9 @@
-"""Drone racing's practice partner: the black-box practice NPC (decided 10-21; sport.toml [devworld.npc]).
+"""Drone racing's practice player, a black box (decided 10-21; sport.toml [devworld.practice_player]).
 
-A player program of its own, written for practice only: it is none of the official opponent's levels (npc.py, the
+A player program of its own, written for practice only: it is none of the official opponent's levels (opponent_pilot.py, the
 match's scripted pilot: the true course and every drone's position) and not the reference player
 (builtin_players.py: a mapping pilot with a racing line); it shares no code with either. It runs in its own container
-next to a seat's practice service (core/npc.py serves it) and flies one drone of a practice world (opponent "npc")
+next to a seat's practice service (core/practice_player.py serves it) and flies one drone of a practice world (opponent "practice_player")
 through the player's interface only: that drone's observation (the telemetry fields + the FPV PNG, the same
 whitelist) and /spec, acts at the high action level (fly: a world-frame velocity and a yaw rate). No ground truth, no
 simulator import.

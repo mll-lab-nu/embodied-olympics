@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import PROTOCOLS, VERSION
+from . import floatmode
 from . import score as score_mod
 from . import parity as parity_mod
 from . import spec as spec_mod
@@ -80,7 +81,8 @@ class Views:
 def _header(ep, sport, cfg):
     if ep is not None:
         ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=sport.protocol,
-                 source_sha=None, versions={"core": VERSION, "sport": sport.revision}, local=True)
+                 source_sha=None, versions={"core": VERSION, "sport": sport.revision}, numeric=floatmode.current(),
+                 local=True)
 
 
 def seat_spec(sport, cfg, seat, m=None, plugin=None) -> dict:
@@ -236,9 +238,10 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
         queue.drop_all("match_over")                    # never took effect: the match ended first
     finished = m.phase().state == FINISHED
     log("end", k=m.k, reason="match_over" if finished else "unfinished")
-    out = decide(m, None, None, cfg.side_list(), cfg.side_of)
+    out = decide(m, None, None, cfg.side_list(), cfg.side_of, draw_after=cfg.draws)
     res = {"scores": m.scores(), "winner": out.winner, "decided_by": out.decided_by, "ranking": out.ranking,
-           "solo": out.solo, "k": m.k, "digest": m.state_digest(), "finished": finished,
+           "solo": out.solo, **({"draw": True} if out.draw else {}),   # core 0.5.2: named only for a draw
+           "k": m.k, "digest": m.state_digest(), "finished": finished,
            "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
            "continuous": score_mod.compute(m, decl, cfg.side_list())}
     pp = platform_parity(m, queue)

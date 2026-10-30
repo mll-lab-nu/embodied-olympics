@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:86cf8691e9c7c21784b71f39036ce657f8491736e38a3093670bdd275a4646bf",
+   "digest": "sha256:ebbed83bb215c59150dbe197b193983973b3f9b4799229491977f0dd1da80f0f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:241f72587c97e14251e59828f0743b2a5fd21da85a4a7b34b97de74be177d1f2",
+   "digest": "sha256:490f53f876431eb966c0b5a29d341176b4ab277eb4f6a2404092c29357f1536b",
    "ref": "soccer_hsl-judge@soccer-rc-9+core-0.2"
   },
   "official_runtime": {
@@ -14,46 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:4985bc8a254d0347211769920643173228ec9f83c03a00db75fbf6889d4247ce",
+   "digest": "sha256:cbe18cda788006b9e79cea10039ab5c5d0d20f70a8e844c491b083777cb748f0",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-9+core-0.2"
   },
-  "practice_npc": {
-   "digest": "sha256:7c367b72551a445ee8dba2f0d4d8957dc367d19b0e1af09df12cd070a1bdfdcc",
+  "practice_player": {
+   "digest": "sha256:7d3bf64897f65fc2afca515f5219eed91b1d04c342eae98ef3b2ceb53588ed7d",
    "in": "official_runtime",
-   "ref": "soccer_hsl-practice-npc@soccer-rc-9+core-0.2"
+   "ref": "soccer_hsl-practice-player@soccer-rc-9+core-0.2"
+  },
+  "practice_world": {
+   "digest": "sha256:e9b4c7c3176e55437ac1dc5d3662c46aed2a58d58b35ff60dc08d1d649af6632",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-practice-world@soccer-rc-9+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
-   "digest": "sha256:74c34fb41486546c8b7f77d9f9211dc7083b7e8887d8223e3178831619e7e088",
+   "digest": "sha256:f7f5c302326ec77ae9929da3d8d5e71732ef3d850c904686aa9e9b732b0b21b0",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:04c540e27a059cbad3b4118ab4177cf2de96f0d94d9468211a230e4f4f89a031",
+   "digest": "sha256:b0570395e3acbffd4b5cbbbe6bab5a76c5e9c63fd5778a5375ff5ed6dc37e246",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2b722fed8426ffd39383a7d81850f320806a6c5a2a62c8aa6ecfdd3ccdafbc3e",
+   "digest": "sha256:57368758cb707993996f83b336d934daa989f7b5acaf120787ffd21203c3f06a",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:8e5da16a403e6e75c6c32bee28d7c33cf22b525c978108573b4cff1eed7b7ece",
+   "digest": "sha256:e3f7b312391724af6311435342d93bbcb6427b2a9f7b9d68cb652c99f100194d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:b0af9ffe1019b2b1fd9be931a19a12f19dde870ca10752cb6c1d92288f6d9074",
+   "digest": "sha256:f17e639c1e939879567b2f80a4d99e6e7de01ce665d13fbb08d6f5d183bdec1e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:109712bd5a27150bbac47c0c116fb099896250f094dedfc3b6d9fff50f80b51d",
+   "digest": "sha256:a0c0d03ace344f8fb8790a20b23aa7e47c798955b0cad39ca274f8ee33442689",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }
@@ -64,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:da5f95bf48b886dc5027a69e5ab3800fb77f924e667d3d5553c78909848e1cf6",
+  "digest": "sha256:345a2e769ce7049b4e7d41ca8a43c1cd93f269b599b9a5d0e6415e78a2e29c4b",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1c8b4b2445e4a4539b663fe15954927b6b7795a5a6960930bcef4358a7a9ff30",
+   "digest": "sha256:b1488f47ef6cc65529b1b0bfbcee55bb93599b32f642309be7a8f68a5e6fb3cf",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -84,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -118,7 +123,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:056912ef3a6262da4bf6511b773ecca25aa579bd3bd12dd8be28ab78e05fa09e",
+   "source": "sha256:a2bb5c1772488ca83b419e07ccf1bcec78ca0948bf46bcf8aeb0c8d486f85e7a",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -127,7 +132,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:b4aa8c1d195b9366adfdc5eedb317bb61bee71e2b17d945905037529b2c04909",
+  "digest": "sha256:08cf9f4231c3660c757362738c36d70a8c50386f6e8cc2945611ab63d891ee11",
   "path": "taskspec.json"
  }
 }

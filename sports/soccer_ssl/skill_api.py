@@ -89,7 +89,7 @@ from skilleval.contract import SkillContract, Tolerance
 
 # ------------------------------------------------------------------------------------- ranges (single source)
 # bodies/ssl_robot/body.toml [limits.*] (tests/test_plugin.py checks they are equal)
-BASE_SPEED, BASE_ACCEL, YAW_RATE = 3.0, 3.0, 20.0
+BASE_SPEED, BASE_ACCEL, YAW_RATE = 3.0, 4.7, 20.0
 FLAT_MAX, CHIP_MAX, CHIP_ANGLE_DEG = 8.5, 5.5, 45.0
 RPM_MAX = 17000.0
 # sim/field.py: the walls' inner faces at |x| = 6.6, |y| = 4.8 (Division A; B: 4.8, 3.3); a robot's centre stays
@@ -246,7 +246,7 @@ def _build():
                 "speed_m_s": BASE_SPEED,
                 "accel_m_s2": BASE_ACCEL,
                 "braking_m_s2": BASE_ACCEL,
-                "jerk_m_s3": 150.0,
+                "jerk_m_s3": 235.0,
                 "yaw_rate_rad_s": YAW_RATE,
                 "yaw_accel_rad_s2": 50.0,
                 "source": "bodies/ssl_robot/body.toml [limits.base] (TIGERs 2026 ETDP 3.2; Sumatra [config])",

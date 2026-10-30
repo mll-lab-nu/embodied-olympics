@@ -1,11 +1,11 @@
-"""The practice NPC's strength check (sport.toml [devworld.npc] strength): in-process matches of the black-box practice
-NPC (npc/team.py) against the official scripted levels and the camera reference players, with the act timing of the
+"""The practice player's strength check (sport.toml [devworld.practice_player] strength): in-process matches of the black-box practice
+practice player (practice_player/team.py) against the official scripted levels and the camera reference players, with the act timing of the
 practice service (a high-level seat observes every 5 control steps and sends one act; a joint-level seat reads its
 state every step and its camera images every 5 steps, delivered 5 steps late; D = 0).
 
-    python3 screen/npc_strength.py --vs L1 --seed 1 [--half-s 180]       NPC (team A, high level) vs the scripted L1
-    python3 screen/npc_strength.py --vs reference --seed 1                 the camera Reference (A) vs the NPC (B)
-    python3 screen/npc_strength.py --vs joint_reference --seed 1           JointReference (A, joint level) vs the NPC
+    python3 screen/practice_player_strength.py --vs L1 --seed 1 [--half-s 180]       practice player (team A, high level) vs the scripted L1
+    python3 screen/practice_player_strength.py --vs reference --seed 1                 the camera Reference (A) vs the practice player (B)
+    python3 screen/practice_player_strength.py --vs joint_reference --seed 1           JointReference (A, joint level) vs the practice player
                                                                            (B, high level): the Engineer practice world
 Run in the simulator image from the sport directory (PYTHONPATH=.:<repo>). Prints one JSON line.
 """
@@ -21,7 +21,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT_DIR = os.path.dirname(HERE)
-for p in (SPORT_DIR, os.path.dirname(os.path.dirname(SPORT_DIR)), os.path.join(SPORT_DIR, "npc")):
+for p in (SPORT_DIR, os.path.dirname(os.path.dirname(SPORT_DIR)), os.path.join(SPORT_DIR, "practice_player")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -44,7 +44,7 @@ def main(argv=None):
     from core.sport import FINISHED, UNIT_OVER, MatchConfig, Refused, parse_action
     import builtin_players as bp
     import plugin as P
-    import team as npc_team
+    import team as pp_team
 
     sport = P.SPORT
     plugin_path = os.path.join(SPORT_DIR, "plugin.py")
@@ -56,7 +56,7 @@ def main(argv=None):
         low = a.vs == "joint_reference"
         cfg = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=a.seed, first=a.first,
                           action_level="low" if low else "high",
-                          params={"practice": {"opponent": "npc", "seat": "A", "levels": {"B": "high"}}} if low else {})
+                          params={"practice": {"opponent": "practice_player", "seat": "A", "levels": {"B": "high"}}} if low else {})
         levels = {"A": "low" if low else "high", "B": "high"}
     decl = spec_mod.load(plugin_path)
     m = sport.build(cfg)
@@ -69,10 +69,10 @@ def main(argv=None):
 
     players = {}
     if a.vs.startswith("L"):
-        players["A"] = npc_team.Practice(spec_for("A"), "A", a.seed)
+        players["A"] = pp_team.Practice(spec_for("A"), "A", a.seed)
     else:
         players["A"] = (bp.JointReference if a.vs == "joint_reference" else bp.Reference)(spec_for("A"), "A", a.seed)
-        players["B"] = npc_team.Practice(spec_for("B"), "B", a.seed)
+        players["B"] = pp_team.Practice(spec_for("B"), "B", a.seed)
     pending = {s: [] for s in players}
     refused = {s: 0 for s in players}
     t0 = time.time()
@@ -107,8 +107,8 @@ def main(argv=None):
                 body = pl.act({"state": {"seat": s, **core, **state}, "observation": obs})
             elif k % a.every == 0:
                 body = pl.act(views.view(s, core))
-                if isinstance(pl, npc_team.Practice) and pl.ball is not None and abs(pl.ball[1] - k * m.dt) < 1e-6:
-                    import soccer as S_                      # the NPC's fresh ball estimate against the truth
+                if isinstance(pl, pp_team.Practice) and pl.ball is not None and abs(pl.ball[1] - k * m.dt) < 1e-6:
+                    import soccer as S_                      # the practice player's fresh ball estimate against the truth
                     tb = S_.to_team(s[0], m.w.ball_xy())
                     ball_err.append(float(np.hypot(*(np.asarray(pl.ball[0]) - tb))))
             else:
@@ -120,14 +120,14 @@ def main(argv=None):
     st = w.stats
     out = {"vs": a.vs, "seed": a.seed, "first": a.first, "half_s": float(os.environ.get("SOCCER_HALF_S", 600)),
            "scores": dict(w.score), "winner": w.winner, "end": w.end_reason, "k": m.k,
-           "npc_team": "A" if a.vs.startswith("L") else "B", "refused": refused, "wall_s": round(time.time() - t0, 1),
+           "pp_team": "A" if a.vs.startswith("L") else "B", "refused": refused, "wall_s": round(time.time() - t0, 1),
            "falls": {t: sum(int(v.get("falls", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "penalties": {t: sum(int(v.get("penalties", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "offenses": {r: list(v.get("offenses", [])) for r, v in st.items()},
-           "npc_stats": next((p.stats for p in players.values() if isinstance(p, npc_team.Practice)), None),
-           "npc_ball_err_m": None if not ball_err else {q: round(float(np.percentile(ball_err, q)), 3) for q in (50, 90)}}
+           "pp_stats": next((p.stats for p in players.values() if isinstance(p, pp_team.Practice)), None),
+           "pp_ball_err_m": None if not ball_err else {q: round(float(np.percentile(ball_err, q)), 3) for q in (50, 90)}}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:

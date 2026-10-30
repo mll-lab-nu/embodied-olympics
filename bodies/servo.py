@@ -300,18 +300,21 @@ class BaseLimits:
     yaw_accel: float
     yaw_jerk: float
     mode: str = "axes"
+    brake: float | None = None   # norm mode: a braking deceleration above `accel` (body.toml brake_m_s2; None: = accel)
 
     @classmethod
     def of(cls, L: dict) -> "BaseLimits":
         mode = L.get("mode", "norm")
         f = (lambda k: np.asarray(L[k], float)) if mode == "axes" else (lambda k: float(np.max(L[k])))
         return cls(f("speed_m_s"), f("accel_m_s2"), f("jerk_m_s3"), float(L["yaw_rate_rad_s"]),
-                   float(L["yaw_accel_rad_s2"]), float(L["yaw_jerk_rad_s3"]), mode)
+                   float(L["yaw_accel_rad_s2"]), float(L["yaw_jerk_rad_s3"]), mode,
+                   float(L["brake_m_s2"]) if "brake_m_s2" in L else None)
 
     def table(self) -> dict:
         r = lambda x: np.round(np.asarray(x, float), 4).tolist()
         return dict(mode=self.mode, speed_m_s=r(self.speed), accel_m_s2=r(self.accel), jerk_m_s3=r(self.jerk),
-                    yaw_rate_rad_s=self.yaw_rate, yaw_accel_rad_s2=self.yaw_accel, yaw_jerk_rad_s3=self.yaw_jerk)
+                    yaw_rate_rad_s=self.yaw_rate, yaw_accel_rad_s2=self.yaw_accel, yaw_jerk_rad_s3=self.yaw_jerk,
+                    **({"brake_m_s2": self.brake} if self.brake is not None else {}))
 
 
 def _clipn(v, lim, norm):
@@ -379,7 +382,18 @@ class PlanarBase:
         else:
             v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
         v_cmd = _clipn(rd + v_pos, Vg, norm)
-        a_cmd = _clipn(_sqrtn(v_cmd - v, self.KV, J, norm), A, norm)
+        a_raw = _sqrtn(v_cmd - v, self.KV, J, norm)
+        a_cmd = _clipn(a_raw, A, norm)
+        B = getattr(self.lim, "brake", None)
+        if B is not None and norm:
+            sp0 = float(np.linalg.norm(v))
+            if sp0 > 1e-6:                        # braking (the part against the motion) up to `brake`
+                u = v / sp0
+                ap = float(a_raw @ u)
+                if ap < 0.0:                       # one grip: the whole vector within `brake`, the side part
+                    ab = max(ap, -B)                   # within `accel` as well (before soccer_ssl-9 the two parts
+                    side = min(A, math.sqrt(max(0.0, B * B - ab * ab)))   # added up to 7.5 m/s^2)
+                    a_cmd = ab * u + _clipn(a_raw - ap * u, side, norm)
         if norm:                                   # the velocity guard along the motion
             sp = float(np.linalg.norm(v))
             if sp > 0.0:

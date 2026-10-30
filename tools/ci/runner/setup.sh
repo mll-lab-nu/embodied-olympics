@@ -4,7 +4,9 @@
 # own steps (limit.sh, docker --cpus/--memory/--pids-limit) and wait for a quiet host (wait_load.sh). Labels:
 # self-hosted, linux, x64, eo-ci, and the runner's own name. fw-ci.yml (every PR into main / fw-v2, every push to them)
 # runs on any eo-ci runner; fw-nightly.yml stays on eo-host-1. A runner's .env may set EO_GOLDEN_JOBS (golden.sh).
-# A new host needs the pinned sim images of tools/images/digests.json (docker save IMAGE_ID | ssh HOST docker load).
+# A new host needs the pinned sim images of tools/images/digests.json (docker save IMAGE_ID | ssh HOST docker load);
+# tools/ci/runner/pin_images.sh pulls the missing ones it can and tags and anchors every pin against the shared
+# daemon's prunes (run it on each runner host after a cleanup; --check reports only).
 #
 #   tools/ci/runner/setup.sh install   download the pinned runner (sha256 checked), register it with a registration
 #                                       token fetched through the gh CLI's own login (repository admin; valid 1 h),

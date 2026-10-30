@@ -105,6 +105,19 @@ Definitions in `competitions/<id>.yaml`, state in `competitions/<id>/` ([competi
 ./eo comp dryrun OUT --check                  # six demo competitions, no model, no simulator
 ```
 
+The football round robin (`aggregate.rule: league_table@1`, framework/competition/league.py) ranks by points (win 3,
+draw 1 after regular time, loss 0), then goal difference, goals scored, head-to-head, fewest fouls, fewest card points,
+the gait score (only the Engineer track's legged events: framework/task/season.py) and lots. Fouls, cards and gait
+records come from the match records, collected before `aggregate`:
+
+```bash
+./eo comp league-stats <id> --runs RUNS [--gait-replay --repo CODE]   # writes competitions/<id>/league_stats.json
+python3 framework/competition/gait_replay.py docker soccer_hsl RUNS/<fixture>/run-1/world [--repo CODE]   # one gait.json
+```
+
+The gait score (framework/competition/gait.py, `gaitnat12-match@1`) replays each match in the sport's image under the
+match's own float settings (the Run's fingerprint.json) and checks the replay's state_sha against the match's.
+
 ## 4. Judge again
 
 The verdict is a pure function of the sealed evidence and the Judge.
