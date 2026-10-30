@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One kind of change touches one part (docs/framework_zh.md §8, five contribution paths): a pull request changes ONE
-# of core/, players/, renderers/, tools/, competitions/, sports/<one sport>/ (with its generated tasks/<sport>-* and
-# tasks/dataset.toml), or the legacy tree (tools/olympiad/, tools/eai_standard/, tools/images/, tools/ci/, tasks/, ...). Documentation
+# of core/, players/, renderers/, tools/, competitions/, sports/<one sport>/ (with its generated tasks/<sport>-*, its
+# probed framework/task/plugin_facts/<sport>.json and tasks/dataset.toml), or the legacy tree (tools/olympiad/, tools/eai_standard/, tools/images/, tools/ci/, tasks/, ...). Documentation
 # (docs/, README.md, CONTRIBUTING.md) may come with any part. The base is $RO_PR_BASE (the PR's target, e.g.
 # origin/main); without it the check is skipped (integration branches touch many parts on purpose). A migration PR
 # (one sports/<s>/ part) may also DELETE that sport's legacy code under tools/olympiad/ (docs §10 step 6).
@@ -28,8 +28,10 @@ for line in (l.rstrip("\n") for l in sys.stdin if l.strip()):
     elif top in ("core", "players", "renderers", "tools", "competitions"):
         key = top
     elif top == "tasks":
-        m = re.match(r"tasks/([a-z0-9]+)-", f)
+        m = re.match(r"tasks/([a-z0-9_]+)-", f)       # sport names may hold "_" (soccer_hsl, tabletennis_g1)
         key = "sports/" + m.group(1) if m else "legacy"
+    elif re.match(r"framework/task/plugin_facts/[a-z0-9_]+\.json$", f):   # a sport: its probed facts
+        key = "sports/" + f.rsplit("/", 1)[1][:-len(".json")]
     else:
         key = "legacy"
     parts.setdefault(key, []).append(f)
