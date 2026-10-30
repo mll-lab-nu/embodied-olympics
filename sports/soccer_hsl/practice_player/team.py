@@ -1,6 +1,6 @@
-"""soccer_hsl's black-box practice NPC (sport.toml [devworld.npc]): a camera-only practice team, a player program of
-its own that plays the other team of a practice world (opponent "npc") in its own container (core/npc.py,
-core/npc_server.py). It is declared non-official: none of the scripted levels L1-L3 (coach.py) and not the reference
+"""soccer_hsl's black-box practice player (sport.toml [devworld.practice_player]): a camera-only practice team, a player program of
+its own that plays the other team of a practice world (opponent "practice_player") in its own container (core/practice_player.py,
+core/practice_player_server.py). It is declared non-official: none of the scripted levels L1-L3 (coach.py) and not the reference
 player (builtin_players.py); it imports none of the sport's files and shares no code with them (its own perception,
 geometry and plan, written for it). It sees only what a player of its seat sees: the head-camera tiles of its three
 robots, their own state (pose, IMU, trunk height, command, fallen, penalized) and the referee's information, through
@@ -47,7 +47,7 @@ KICK_TOL = (0.25, 0.3)                      # how close to its kick spot (m, rad
                                             # itself waits for a step that reaches the ball: a loose line-up kicks more)
 ATT_KEEP_M = 0.5                            # the attacker keeps its role until a teammate is this much nearer the ball
 APPROACH_V = 0.5                            # the speed of the last 0.4 m to the kick spot
-_TUNE = __import__("os").environ.get("RO_NPC_TUNE")   # screening only (screen/npc_strength.py variants): JSON constants
+_TUNE = __import__("os").environ.get("RO_PP_TUNE")   # screening only (screen/practice_player_strength.py variants): JSON constants
 if _TUNE:
     globals().update({k: (tuple(v) if isinstance(v, list) else v) for k, v in __import__("json").loads(_TUNE).items()})
 COLOURS = {"A": "blue", "B": "red"}
@@ -377,4 +377,4 @@ class Practice:
         return {**want[r], "entity": r}
 
     def review(self, reply):
-        return "practice NPC", "same plan"
+        return "practice player", "same plan"

@@ -193,7 +193,7 @@ def _hours(s: float) -> str:
     return f"{h:g} hours"
 
 
-def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -205,7 +205,7 @@ def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) ->
             text.append("none (no opponent plays)")
         elif x == "self":
             text.append("your own program")
-        elif npc is not None and x == npc:      # the sport's black-box practice NPC (decided 10-21)
+        elif pp is not None and x == pp:        # the sport's black-box practice player (decided 10-21)
             text.append("the practice player (a program of the platform's, not the official opponent; in the "
                         "practice service `game practice` only, which names its opponent id)")
         elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
@@ -551,8 +551,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     prac = []
     sb_opp = ctx.get("sandbox_opponents") or []
     sc_opp = ctx.get("sidecar_opponents") or []
-    npc = ((ctx.get("decl") or {}).get("devworld") or {}).get("npc")
-    opp_names = _practice_opponents(sb_opp, sc_opp, (npc or {}).get("name", "npc") if isinstance(npc, dict) else None)
+    pp = ((ctx.get("decl") or {}).get("devworld") or {}).get("practice_player")
+    opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "

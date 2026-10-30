@@ -9,7 +9,7 @@ DIR/sim          the simulator directory (tools/sportlib.assemble_sim, as a gene
                  (DIR/sim/STAMP holds the commit it came from; --fresh-sim re-assembles it). Every match of a batch
                  runs the same frozen copy, so editing the checkout while a batch runs changes nothing.
 DIR/code         a copy of tools/screen/play.py and sports/SPORT/screen/ (the hooks; --hooks picks the file, default
-                 hooks.py), and sports/SPORT/npc/ (the practice NPC, for its strength hooks) when the sport has one;
+                 hooks.py), and sports/SPORT/practice_player/ (the practice player, for its strength hooks) when the sport has one;
                  with --program-latency-dist also DIR/code/latency/<FILE's name>
 --program-latency / --program-latency-dist   play.py's simulated program latency (a tool option, off by default:
                  the hooks' DELAY); --delay is a deprecated alias of --program-latency
@@ -70,8 +70,8 @@ def stage(sport: str, data: Path, fresh: bool) -> None:
     code.mkdir(parents=True)
     shutil.copy2(REPO / "tools" / "screen" / "play.py", code / "play.py")
     shutil.copytree(REPO / "sports" / sport / "screen", code / "hooks", ignore=sportlib.IGNORE)
-    if (REPO / "sports" / sport / "npc").is_dir():       # the practice NPC (never in the sim): its strength hooks
-        shutil.copytree(REPO / "sports" / sport / "npc", code / "npc", ignore=sportlib.IGNORE)   # import ../npc
+    if (REPO / "sports" / sport / "practice_player").is_dir():       # the practice player (never in the sim): its strength hooks
+        shutil.copytree(REPO / "sports" / sport / "practice_player", code / "practice_player", ignore=sportlib.IGNORE)   # import ../practice_player
 
 
 def load1() -> float:

@@ -68,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, the motor model, the robot's limits and a released walking policy (optional); nothing else (`/opt/robot/toolkit.toml` lists every tool).
+- Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, the motor model, the robot's limits, a released walking policy (optional) and walking policy torchscript; nothing else (`/opt/robot/toolkit.toml` lists every tool).
 - Your robot's model: `/opt/robot/t1_robot_only.xml`.
 
 ### Compute and workspace

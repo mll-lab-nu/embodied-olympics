@@ -724,14 +724,14 @@ def _rush(m, layer, max_speed, passes=3):
 
 
 def test_practice_worlds_call_fouls_and_cards():
-    """The practice worlds (opponent none: the other team stands; npc: the duel's world the practice coach plays in)
+    """The practice worlds (opponent none: the other team stands; pp: the duel's world the practice coach plays in)
     are the match's world with its referee: robots driven through the opponents at the default (full) speed collect
     crash fouls and a card there as in the match, shown in the observation (referee); with max_speed 1.4 the same
     drill has no crash."""
     f = DECL["formats"][FORMAT_OF["match"]]
     cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["match"], seats=tuple(f["seats"]), seed=3, first="A",
                       level=None, action_level="high", sides=f.get("sides"))
-    for opponent in ("none", P.NPC):
+    for opponent in ("none", P.PRACTICE_PLAYER):
         cfg_p = P.SPORT.practice_config(cfg, "A", opponent, 3, None)
         m = P.SPORT.build(cfg_p)
         layer = P.SPORT.action_layer("high")
