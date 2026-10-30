@@ -332,5 +332,32 @@ class Draws(unittest.TestCase):
         self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
 
 
+class KitBase(unittest.TestCase):
+    """A seat with the GPU training kit starts FROM eai-train-base (the python base + the kit's /opt/train as one
+    shared layer) instead of copying /opt/train in every seat build."""
+
+    def test_seat_base(self):
+        self.assertEqual(g.seat_base({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}), g.kit_base_image())
+        self.assertEqual(g.seat_base({"seat": {"low": {}}}, {"action_level": "low"}), g.PY_IMAGE)
+        self.assertEqual(g.seat_base({}, {"action_level": "high"}), g.PY_IMAGE)
+
+    def test_base_image_recipe(self):
+        d = g.REPO / "tools" / "images"
+        self.assertEqual((d / "train-base" / "VERSION").read_text().strip(),
+                         (d / "train-kit" / "VERSION").read_text().strip())
+        froms = re.findall(r"^FROM\s+(\S+)", (d / "train-base" / "Dockerfile").read_text(), re.M)
+        self.assertEqual(froms, [g.kit_image(), g.PY_IMAGE])
+
+    def test_no_copy_of_opt_train_in_the_seat(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = g.REPO / "sports" / TT
+            d, tk = tt(TT_LOW)
+            d = copy.deepcopy(d)
+            d.setdefault("seat", {}).setdefault("low", {})["train_kit"] = True
+            out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
+            self.assertNotIn("/opt/train /opt/train", out)
+            self.assertIn("/opt/train/kitcheck.py", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -241,6 +241,18 @@ def kit_image() -> str:
     return f"ghcr.io/mll-lab-nu/eai-train-kit:{v}"
 
 
+def kit_base_image() -> str:
+    """The base of a seat image with the kit: PY_IMAGE plus the kit's /opt/train as one layer (tools/images/train-base,
+    the same VERSION as the kit), so every kit seat image shares that layer instead of copying ~8 GB per build."""
+    v = (REPO / "tools" / "images" / "train-base" / "VERSION").read_text().strip()
+    return f"ghcr.io/mll-lab-nu/eai-train-base:{v}"
+
+
+def seat_base(d, t) -> str:
+    """The FROM of the task's player image: the kit base when the seat has the GPU training kit, else PY_IMAGE."""
+    return kit_base_image() if train_kit(d, t) is not None else PY_IMAGE
+
+
 def kit_facts(d, t) -> dict | None:
     """The GPU training kit's facts for the instruction's chapter 5 (framework/task/instruction.py kit_lines), None
     when the task's seat has no kit: the kit's Python and pinned versions, the match's MuJoCo, the seat paths, the
@@ -1667,7 +1679,7 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
             (player / ctx).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(lib / "gpu" / f, player / ctx)
             out.append(f"COPY {ctx.as_posix()} /opt/robot/lib/bodies/gpu/{f}\n")
-        out.append(f"COPY --from={kit_image()} /opt/train /opt/train\n")
+        # /opt/train itself comes with the image's base (seat_base(): FROM eai-train-base)
         out.append('ENV WARP_CACHE_PATH="/tmp/warp-cache" GIT_PYTHON_REFRESH="quiet"\n')
         out.append("RUN /opt/train/bin/python /opt/train/kitcheck.py && cd /opt/robot/lib && /opt/train/bin/python -c "
                    "\"import bodies.gpu.twin, bodies.gpu.rl, bodies.gpu.mjlab_compat\"\n")
@@ -1718,7 +1730,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py), the rules\n"
         "# (RULES.md, `game rules`) and the task's public list (toolkit, practice sandbox); it runs as the non-root\n"
         f"# user {SEAT_USER} (gen-2, design review D5).\n"
-        f"FROM {PY_IMAGE}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
+        f"FROM {seat_base(d, t)}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "COPY RULES.md /opt/rules/RULES.md\n"
