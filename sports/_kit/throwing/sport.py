@@ -597,7 +597,7 @@ def robot_spec(robot) -> dict:
             "servo": {"law": PLAN_LAW, "kp": r4(READY_GAINS[0]), "kd": r4(READY_GAINS[1]),
                       "kp_max": LL["kp_max"], "kd_max": LL["kd_max"], "max_rows": MAX_ROWS,
                       "plan_interval_steps": LL["min_plan_interval_steps"], "control_dt_s": 1.0 / RATE_HZ},
-            "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"]["command_accel"],
+            "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"].get("command_accel"),
                      "walker": WALKER, "policy": f"{WALKERS[WALKER]}; a walk command hands planned legs back to it "
                                                  "first (0.3 s blend, then it holds still until the robot is stable)"},
             "stand": r4(robot.home), "hold": {"hand": robot.hand, "pos": list(robot.grip_pos),
