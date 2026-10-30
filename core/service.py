@@ -24,7 +24,7 @@ from . import taskspec as taskspec_mod
 from .channel import TeamChannel
 from .diaglog import Acts, safe
 from .episode import Episode, source_sha
-from .observe import CameraWorker, filter_fields, players_scene, reply_job
+from .observe import CameraWorker, camera_opts, camera_scene, filter_fields, players_scene, reply_job
 from .outcome import decide
 from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
 from .sport import PluginFault, Refused, layer_for
@@ -134,6 +134,24 @@ def camera_latency(ts, decl) -> int | None:
     return None if lat is None else int(lat)
 
 
+CAMERA_MODELS = ("request", "stream")
+
+
+def camera_model(ts, decl, environ=None) -> str:
+    """core 0.5.0: the cameras' delivery model: "stream" (every control step drawn in the background, an observation
+    returns the frame taken L steps before at once; core/stream.py) when the TaskSpec says sensors.delivery =
+    every_step (a gen-1 task: sport.toml [observation] camera_model = "stream"), else "request" (an observation draws
+    the world as it is and holds the image until its available step, core 0.4.0)."""
+    sens = getattr(ts, "sensors", None) or {}
+    d = sens.get("delivery") if isinstance(sens, dict) else None
+    if d is not None:
+        return "stream" if d == "every_step" else "request"
+    m = (decl.get("observation") or {}).get("camera_model", "request")
+    if m not in CAMERA_MODELS:
+        raise ValueError(f"sport.toml [observation] camera_model must be one of {CAMERA_MODELS}, not {m!r}")
+    return m
+
+
 def camera_ids(ts) -> list:
     """The task's declared camera names in order (eo-taskspec/1 sensors.cameras), else [None]."""
     return [c.get("id") for c in ((getattr(ts, "sensors", None) or {}).get("cameras") or [])
@@ -207,9 +225,10 @@ class Views:
                 raise
         with self.render_lock:
             if self.cameras:
-                if self.camera is None:
-                    self.camera = CameraWorker(players_scene(self.sport, self.plugin, self.cfg),
-                                               self.renderer_name)
+                if self.camera is None:                 # core 0.5.0: the camera-only simplification as well
+                    self.camera = CameraWorker(camera_scene(players_scene(self.sport, self.plugin, self.cfg),
+                                                            self.plugin, self.decl),
+                                               self.renderer_name, opts=camera_opts(self.decl))
                 t = time.monotonic()
                 out = self.camera.draw_job(job)
                 out["worker_s"] = time.monotonic() - t

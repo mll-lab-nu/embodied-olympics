@@ -310,8 +310,8 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
                 while b"\r\n\r\n" not in data:
                     data += conn.recv(65536)
                 head, _, rest = data.partition(b"\r\n\r\n")
-                n = int([x.split(b":")[1] for x in head.split(b"\r\n") if x.lower().startswith(b"content-length")]
-                        [0] if b"ontent-" in head else 0)
+                n = int(([x.split(b":")[1] for x in head.split(b"\r\n") if x.lower().startswith(b"content-length")]
+                         or [b"0"])[0])                    # a GET (core 0.5.0: the client reads /spec first) has none
                 while len(rest) < n:
                     rest += conn.recv(65536)
                 with socket.create_connection(("127.0.0.1", up)) as u:

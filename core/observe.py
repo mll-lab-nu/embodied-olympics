@@ -36,8 +36,19 @@ def filter_fields(obs: dict, allowed: set[str] | None) -> tuple[dict, list[str]]
     return {k: v for k, v in obs.items() if k in allowed}, bad
 
 
-def png(img: np.ndarray) -> bytes:
+def png_level() -> int:
+    """zlib level of the players' PNG images (RO_PNG_LEVEL, sport.toml [observation] png_level; default 6): lossless
+    at every level, a lower one encodes faster (an every-step camera's delivery latency) into larger files."""
+    from . import taskspec
+    try:
+        return min(9, max(0, int(taskspec.setting("RO_PNG_LEVEL") or 6)))
+    except ValueError:
+        return 6
+
+
+def png(img: np.ndarray, level: int | None = None) -> bytes:
     """A minimal RGB8 PNG encoder (no imaging library needed in the sim)."""
+    level = png_level() if level is None else int(level)
     img = np.ascontiguousarray(img, dtype=np.uint8)
     h, w = img.shape[:2]
     raw = b"".join(b"\x00" + img[y].tobytes() for y in range(h))
@@ -46,7 +57,7 @@ def png(img: np.ndarray) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))
 
 
 def reply_job(m, spec: dict | None, columns: int) -> dict | None:
@@ -99,6 +110,43 @@ def players_scene(sport, plugin: str, cfg):
         return scene
     from renderers import presentation
     return presentation.players_scene(d, scene)
+
+
+def camera_lod(decl: dict) -> dict:
+    """sport.toml [observation.camera_lod] (core 0.5.0): a camera-only simplification of the players' scene, never
+    of the physics: `meshes` (a directory under the sport's: mesh files that replace the scene's assets of the same
+    names, e.g. decimated robot meshes), `plane_grid` ({plane geom name: the render grid spacing in m}: MuJoCo draws a
+    plane as squares of its third size; contact ignores it) and `msaa` (the offscreen multisampling, the scene's
+    visual/quality offsamples; 0 = off). {} = the players' scene as it is."""
+    return dict((decl.get("observation") or {}).get("camera_lod") or {})
+
+
+def camera_scene(scene, plugin: str, decl: dict):
+    """The players' scene with the camera-only mesh replacements of camera_lod(decl) (same names; at least one must
+    match). The drawing options (plane_grid, msaa) go to the renderer (camera_opts)."""
+    lod = camera_lod(decl)
+    if not lod.get("meshes"):
+        return scene
+    import dataclasses
+    d = Path(plugin).resolve().parent / str(lod["meshes"])
+    assets = dict(scene.assets or {})
+    n = 0
+    for f in sorted(d.iterdir()):
+        if f.name in assets:
+            assets[f.name] = f.read_bytes()
+            n += 1
+    if not n:                                   # e.g. another robot body than the meshes were made for: as it is
+        import sys
+        print(f"camera_lod: no file in {d} names a mesh of this scene; the players' scene is drawn as it is",
+              file=sys.stderr, flush=True)
+        return scene
+    return dataclasses.replace(scene, assets=assets)
+
+
+def camera_opts(decl: dict) -> dict:
+    """The renderer options of camera_lod(decl): plane_grid and msaa (renderers/mujoco)."""
+    lod = camera_lod(decl)
+    return {k: lod[k] for k in ("plane_grid", "msaa") if lod.get(k) is not None}
 
 
 def _tile_proc(conn, scene, renderer_name, opts):

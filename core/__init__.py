@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+VERSION = "0.5.0"   # 0.5.0 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+# every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
+# of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
+# (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the
+# reply waits for it, a render miss; no frame of an earlier unit); final.json integrity.camera_stream (per seat: frames
+# taken / drawn / dropped, ready_steps, miss_fraction) and observe_wall_s. The camera-only simplification
+# [observation.camera_lod] (replacement meshes, floor-plane render grid, MSAA) for the players' images only; the PNG
+# level (RO_PNG_LEVEL). The world, its steps, the records and the replay are unchanged.
+# 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
 # new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
 # (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
 # nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command

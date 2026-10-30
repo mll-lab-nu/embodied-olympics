@@ -105,7 +105,8 @@ def ident_headers():
 def call(ep, body=None, base=None):
     if base is None:                     # the match, through the client module (core 0.3.0): the identity headers
         cache = _cache()                 # (act, ready: the review from your shell), a request_id on every act (sent
-        seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=Ident("game", os.getppid(), cache=cache))   # again
+        seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=Ident("game", os.getppid(), cache=cache),   # again
+                              learn_limits=False)    # one call per process: no pacing to learn (core 0.5.0)
         try:                             # with the same id when the connection drops), retries of refused requests
             return seat.call(ep, body)
         finally:

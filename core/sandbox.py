@@ -12,6 +12,18 @@ full control. In the seat: `import ro_practice` (a thin module that puts this tr
     w.reset(); w.close()
     w.match                                 # the sport's world object itself (its MuJoCo model / data, its referee):
                                             # read or change anything in YOUR practice world
+    r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # core 0.5.0, real-time sports: a world that runs by itself
+                                            # on the wall clock at the pace you choose (slowdown 1 = real time, 2 = half
+                                            # speed, ...), the match's own service code; point your program at r.url
+                                            # (SIM_URL=r.url SEAT=r.seat) and send start; cameras=False draws no images
+                                            # (the state only) so that real time fits in your CPUs; r.set(), r.truth(),
+                                            # r.close()
+
+Speeds (core 0.5.0): w.step() runs as fast as your CPUs allow (images only when you observe, ground truth any time);
+a rehearsal runs at the slowdown you give it. The match's cameras deliver a frame of every control step, which at real
+time takes more CPUs than a seat has: rehearse at real time with cameras=False, or with cameras at a slowdown your
+CPUs keep up with (the observation's frames say `late` when they do not); a real-time rehearsal with cameras runs in
+the practice service (game practice new '{"seed": S, "realtime": true}').
 
 It is PracticeWorld of core/practice.py run in this process (the same code as the practice service at
 http://practice:8100/), so a practice world here is the match's world: the same build, action layer, observation path
@@ -162,6 +174,91 @@ def new(seed: int = 0, opponent: str = "none", scene: dict | None = None, first:
     return World(seed, opponent, scene, first)
 
 
+class Rehearsal:
+    """A real-time practice world in this container (core 0.5.0): core/practice.py's realtime world (the match's
+    RealtimeService on the practice config, its own HTTP server on a loopback port) at the slowdown you choose, with or
+    without cameras. Your program plays it as the match: SIM_URL=self.url, SEAT=self.seat (status, observe, act, wait,
+    start, ready); reviews are answered for you."""
+
+    def __init__(self, seed: int = 0, opponent: str = "none", slowdown: float | None = None, cameras: bool = True,
+                 scene: dict | None = None, first: str | None = None):
+        import socket
+        import subprocess
+        from multiprocessing.connection import Connection
+        from core.practice import rt_speed
+        from core.sport import Refused
+        if opponent not in opponents():
+            raise Refused(f"opponent {opponent!r} is not in your sandbox (here: {opponents()})")
+        plugin, cfg = _cfg()
+        seat = taskspec.setting("SEAT", None) or cfg.seats[0]
+        if seat not in cfg.seats:
+            seat = cfg.seats[0]
+        speed = rt_speed({"slowdown": cfg.slowdown if slowdown is None else slowdown, "cameras": cameras}, cfg)
+        # a process of its own (python -m core.sandbox), not a multiprocessing child: a spawned child re-imports the
+        # caller's main script, so a program that calls rehearsal() at its top level would start itself again
+        a, b = socket.socketpair()
+        args = [plugin, cfg.to_json(), seat, opponent, int(seed), scene, first, speed]
+        self.proc = subprocess.Popen([sys.executable, "-m", "core.sandbox", str(b.fileno()), json.dumps(args)],
+                                     pass_fds=[b.fileno()], cwd=str(HERE))
+        b.close()
+        self.conn = Connection(a.detach())
+        if not self.conn.poll(300):
+            self.close()
+            raise RuntimeError("the rehearsal world did not start in 300 s")
+        code, out = self.conn.recv()
+        if code != 200:
+            self.close()
+            raise Refused(out.get("error", "the rehearsal world did not start"), code)
+        self.seat, self.port = out["seats"][0], out["port"]
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.slowdown, self.cameras = out.get("slowdown"), out.get("cameras")
+        _log("rehearsal", slowdown=self.slowdown, cameras=self.cameras, seed=int(seed), opponent=opponent)
+
+    def _call(self, op, body):
+        self.conn.send((op, body))
+        code, out = self.conn.recv()
+        if code != 200:
+            from core.sport import Refused
+            raise Refused(out.get("error", op), code)
+        return out
+
+    def set(self, body: dict | None = None, **fields) -> dict:
+        return self._call("set", {**(body or {}), **fields})
+
+    def truth(self) -> dict:
+        _log("truth", world="rehearsal", truth=True)
+        return self._call("truth", {})
+
+    def close(self):
+        try:
+            self.conn.send(None)
+        except (OSError, AttributeError):
+            pass
+        if getattr(self, "proc", None) is not None:
+            try:
+                self.proc.wait(5)
+            except Exception:  # noqa: BLE001
+                self.proc.kill()
+            self.proc = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def rehearsal(seed: int = 0, opponent: str = "none", slowdown: float | None = None, cameras: bool = True,
+              scene: dict | None = None, first: str | None = None) -> Rehearsal:
+    return Rehearsal(seed, opponent, slowdown, cameras, scene, first)
+
+
 if str(HOME) not in sys.path:
     sys.path.insert(0, str(HOME))
+if __name__ == "__main__":                       # a rehearsal world's process (Rehearsal): FD ARGS_JSON
+    from multiprocessing.connection import Connection
+    from core.practice import _rt_world_proc
+    _a = json.loads(sys.argv[2])
+    _rt_world_proc(Connection(int(sys.argv[1])), *_a)
+    sys.exit(0)
 _log("import", argv=[os.path.basename(a) for a in sys.argv[:2]])
