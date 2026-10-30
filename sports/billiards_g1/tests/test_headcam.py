@@ -20,7 +20,7 @@ SPORT = load_plugin(PLUGIN)
 G = type(SPORT).build.__globals__                                  # the loaded plugin module's namespace
 SINGLE = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=2, first="A", action_level="high",
                      level=1)                                      # seed 2's toss falls 0: the player breaks
-BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.75, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
+BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.5, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
 
 import builtin_players as BP  # noqa: E402  (the plugin's directory is on sys.path now)
 import eightball as E8  # noqa: E402

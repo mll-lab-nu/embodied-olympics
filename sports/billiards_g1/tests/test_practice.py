@@ -45,7 +45,7 @@ def test_exploit_practice_world_public_only():
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
     assert pk["transitional_cut"] == ["eightball.py"] and {"LEVELS", "Match", "opponent_decision"} <= set(cut_names())
     facts = {"bridges": list(skill.BRIDGES), "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
-             "reach": skill.reach_table()}
+             "break": {"bridge": "cloth", "speed_cap_m_s": skill.BREAK_V}, "reach": skill.reach_table()}
     assert json.loads(json.dumps(facts)) == json.loads((HERE / "robot_facts.json").read_text()), \
         "robot_facts.json is stale: python3 sports/billiards_g1/lowlevel/evaluator.py make-facts"
     match = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=4021, first="A",
@@ -77,9 +77,10 @@ def test_exploit_practice_world_public_only():
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None, first=first))\n"
             "    lay = S.action_layer('low')\n"
             "    s = m.to_move()\n"
-            "    info = m.apply(s, lay.lower(s, lay.parse(s, %r, m, {'clock_left_s': {}}), None, m)[0])\n"
+            "    cmd = lay.parse(s, %r, m, {'clock_left_s': {}})\n"
+            "    info = m.apply(s, lay.lower(s, cmd, None, m)[0])\n"
             "    out[opp] = [s, m.to_move(), info['rec']['foul'] is not None, [('pass' in r) for r in info['opp']],\n"
-            "                m.observe(m.to_move())['ball_in_hand']]\n"
+            "                m.observe(m.to_move())['ball_in_hand'], lay.reply(s, cmd, info, m).get('opponent_shots')]\n"
             "print(json.dumps(out))\n"
             "print(sorted(x for x in sys.modules if x in ('skill', 'builtin_players')))\n"
             % ([str(HERE.parents[1]), str(HERE)], cut_names(), PLUGIN, hold))
@@ -87,6 +88,7 @@ def test_exploit_practice_world_public_only():
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "[]", (r.stdout[-800:], r.stderr[-2000:])
     out = json.loads(r.stdout.strip().splitlines()[-2])
     assert out["none"][:4] == ["A", "A", True, [True]] and out["none"][4], out   # you break, foul (the carry
+    assert out["none"][5] == [{"pass": "no opponent in this practice world: its turn passes"}], out  # (the reply)
     assert out["self"][:3] == ["B", "A", True] and out["self"][4], out   # held); the opponent's turn passes: ball in
                                                                          # hand is yours. self: B breaks (first), A next
     # /set: {ok} only, no coordinates anywhere; refusals change nothing; none worlds only

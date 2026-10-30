@@ -2,7 +2,7 @@
 cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then plays (eightball.simulate).
 
     import stage as ST
-    out = ST.run(pos, "rest", stance, rows, qd=None, kp=None, kd=None, cap_s=10.0, record=False, tau=None,
+    out = ST.run(pos, "rest", stance, rows, qd=None, kp=None, kd=None, cap_s=15.0, record=False, tau=None,
                  grip_m=None, ext_m=0.0, controller=None)
     ST.legal_stance(stance, "hand")        # None, or why the robot may not stand there
 
@@ -10,7 +10,7 @@ pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
 it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the cue once
 the cue lies in it: LOOP_GAP above it; on the rail top), "cloth" (the same block on a taller base, standing on the
-cloth: a player's closed bridge; with either hand bridge the robot stands as a player does, CARRY_LEGS) or "rest" (a
+cloth: a player's closed bridge) or "rest" (a
 mechanical bridge held at its butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the
 notch); grip_m: where the right hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's
 choice per stroke: the weld's pose is
@@ -339,6 +339,16 @@ WELD_SOLIMP = "0.99 0.999 0.001 0.5 2"
 # pivot; the bridge sets the line. A weld would hold the cue level in the hand alone and leave the bridge nothing to
 # do; the pivot carries no moment, so the cue's direction is the line from the grip point to the groove.
 PIVOT = "cue_pivot"
+# The sleeve (10-27, the user's: a sleeve a little wider than the cue, so that a cue no bridge holds wobbles): until
+# the cue lies in a bridge the right hand holds it by the pivot (the grip point fixed: the hand still pushes and
+# carries it) inside a sleeve SLEEVE_GAP wider than the shaft all round and 2 SLEEVE_HALF long (clamp_xml), in which
+# the cue turns by up to atan(SLEEVE_GAP / SLEEVE_HALF) (1.4 deg at 1 mm, 2.9 at 2 mm): a ring of SLEEVE_N capsules at
+# the sleeve's front end, explicit pairs with the cue. Once the cue lies in the bridge the ring opens (the loose grip).
+# None: the weld until then (billiards_g1-6).
+SLEEVE_GAP = 0.001
+SLEEVE_HALF = 0.04
+SLEEVE_N, SLEEVE_R = 12, 0.003
+SLEEVE_OFF = (0.0, 0.0, -20.0)                    # where the open ring's capsules wait (the hand's frame)
 BALL_RGBA = {"cue": "0.97 0.96 0.9 1", "8": "0.05 0.05 0.05 1"}
 _COLORS = ["0.95 0.8 0.1", "0.1 0.25 0.8", "0.85 0.1 0.1", "0.4 0.15 0.55", "0.95 0.45 0.1", "0.1 0.5 0.2",
            "0.5 0.1 0.1"]
@@ -409,7 +419,7 @@ def world_xml(bridge: str, ext_m: float = 0.0) -> str:
     <geom name="floor" type="plane" size="20 20 0.1" material="floor" {GROUND}/>
     {table_xml()}
     {balls_xml()}
-    <body name="cue" pos="0 0 -5"><freejoint name="cue"/>{cue_inner}</body>
+    <body name="cue" pos="0 0 -5"><freejoint name="cue"/>{cue_inner}{sleeve_xml(bridge)}</body>
     <body name="bridge" pos="0 0 -6"><freejoint name="bridge"/>{bridge_xml(bridge)}</body>
   </worldbody>
   <contact/>
@@ -439,7 +449,39 @@ def world_xml(bridge: str, ext_m: float = 0.0) -> str:
                 parent.remove(g)
     for name, tool in (("bridge", cradle_xml(bridge)), ("right_wrist_yaw_link", clamp_xml(bridge))):
         next(b for b in root.iter("body") if b.get("name") == name).extend(ET.fromstring(f"<a>{tool}</a>"))
+    if SLEEVE_GAP is not None:
+        hand = next(b for b in root.iter("body") if b.get("name") == "right_wrist_yaw_link")
+        for k, (p, t) in enumerate(zip(sleeve_ring(GRIP[bridge]), _ring_tangents())):
+            h = 0.03 * math.tan(math.pi / SLEEVE_N) + 0.001        # long enough to close the ring at the butt's radius
+            hand.append(ET.fromstring(f'<geom name="sleeve_{k}" type="capsule" fromto="{_fmt(p - h * t)} '
+                                      f'{_fmt(p + h * t)}" size="{SLEEVE_R}" contype="0" conaffinity="0" group="4" '
+                                      f'mass="0" rgba="0 0 0 0"/>'))
+            for a in cue_geoms:
+                con.append(ET.fromstring(f'<pair name="sleeve_{k}_{a}" geom1="sleeve_{k}" geom2="{a}" {GROOVE}/>'))
     return ET.tostring(root, encoding="unicode")
+
+
+def _ring_axes():
+    """Two unit axes across the cue in the hand's frame."""
+    d = np.asarray(CUE_IN_HAND, float)
+    e1 = np.cross(d, (0.0, 0.0, 1.0) if abs(d[2]) < 0.9 else (1.0, 0.0, 0.0))
+    e1 /= np.linalg.norm(e1)
+    return e1, np.cross(d, e1)
+
+
+def _ring_tangents() -> list:
+    e1, e2 = _ring_axes()
+    return [-math.sin(a) * e1 + math.cos(a) * e2 for a in 2 * math.pi * np.arange(SLEEVE_N) / SLEEVE_N]
+
+
+def sleeve_ring(grip_m: float) -> np.ndarray:
+    """The ring's capsule centres (SLEEVE_N x 3, the hand's frame) for the cue held grip_m behind the dome centre:
+    round the sleeve's front end, the shaft's surface SLEEVE_GAP inside the capsules (the shaft's radius there)."""
+    e1, e2 = _ring_axes()
+    c = np.asarray(PALM) + SLEEVE_HALF * np.asarray(CUE_IN_HAND)
+    a = float(cue_radius(grip_m + TIP_R - SLEEVE_HALF)) + SLEEVE_GAP + SLEEVE_R
+    return np.array([c + a * (math.cos(t) * e1 + math.sin(t) * e2)
+                     for t in 2 * math.pi * np.arange(SLEEVE_N) / SLEEVE_N])
 
 
 TOOL_VIS = 'contype="0" conaffinity="0" group="1" mass="0" rgba="0.18 0.18 0.2 1"'   # the wrist tools: looks only
@@ -469,18 +511,45 @@ def cradle_xml(bridge: str) -> str:
     return "\n".join(out)
 
 
+def sleeve_radius(grip_m: float) -> float:
+    """The drawn sleeve's radius: 4 mm over the shaft's at the grip."""
+    return float(cue_radius(grip_m + TIP_R)) + 0.004
+
+
 def clamp_xml(bridge: str) -> str:
     """The clamp that replaces the right hand (visual geoms in right_wrist_yaw_link's frame): a disk on the wrist's
-    flange and a sleeve closed round the cue at the grip point (PALM, along CUE_IN_HAND), 8 cm long."""
-    r = float(cue_radius(GRIP[bridge] + TIP_R)) + 0.004
-    c, d = np.asarray(PALM), np.asarray(CUE_IN_HAND)
+    flange and the ball of a ball joint at the grip point (PALM), round the sleeve (sleeve_xml, on the cue): the pivot
+    (a ball joint) holds the cue there and lets it turn in the hand once it lies in a bridge (10-28, the user's: the
+    sleeve drawn on the wrist cut through the cue as the wrist swung)."""
     return (f'<geom name="clamp_disk" type="cylinder" fromto="0.042 0 0 0.054 0 0" size="0.03" {TOOL_VIS}/>\n'
-            f'<geom name="clamp_sleeve" type="cylinder" fromto="{_fmt(c - 0.04 * d)} {_fmt(c + 0.04 * d)}" '
-            f'size="{r:.4g}" {TOOL_VIS}/>')
+            f'<geom name="clamp_ball" type="sphere" pos="{_fmt(PALM)}" size="{sleeve_radius(GRIP[bridge]) + 0.004:.4g}" '
+            f'{TOOL_VIS}/>')
+
+
+def sleeve_xml(bridge: str) -> str:
+    """The sleeve round the cue at the grip point, 8 cm long (a visual geom in the cue's frame, x to the tip: the grip
+    GRIP[bridge] behind the dome centre; World.set_grip and sleeve_follow move it to the shot's grip). It turns with
+    the cue in the clamp's ball."""
+    g = GRIP[bridge]
+    return (f'<geom name="cue_sleeve" type="cylinder" fromto="{-g - 0.04:.6g} 0 0 {-g + 0.04:.6g} 0 0" '
+            f'size="{sleeve_radius(g):.4g}" {TOOL_VIS}/>')
+
+
+def sleeve_follow(m, d) -> None:
+    """For a renderer of recorded frames (its model does not know the shot's grip): the drawn sleeve at the point of
+    the cue's axis the right hand holds now (PALM); after mj_kinematics or mj_forward."""
+    g, h, c = m.geom("cue_sleeve").id, m.body("right_wrist_yaw_link").id, m.body("cue").id
+    Rc = d.xmat[c].reshape(3, 3)
+    x = float((Rc.T @ (d.xpos[h] + d.xmat[h].reshape(3, 3) @ np.asarray(PALM) - d.xpos[c]))[0])
+    m.geom_pos[g] = (x, 0.0, 0.0)
+    m.geom_size[g, 0] = sleeve_radius(-x)
+    d.geom_xpos[g] = d.xpos[c] + Rc @ m.geom_pos[g]
 
 
 # ---------------------------------------------------------------- the robot standing ready (CARRY)
-# CARRY: the walking policy's stance legs (a player's feet with the hand bridges: CARRY_LEGS), the waist straight; the
+# CARRY: the walking policy's stance legs (the feet side by side: where the teleport puts the robot down, whatever
+# the bridge; a player's stance, e.g. the left foot ahead, is the player's own to step into with its joints: 10-27,
+# the user's), the waist straight; the
 # right forearm pointing back and out with the cue upright across the palm behind the right hip; the left arm at the
 # body's rest pose with the V block (hand), or the rest upright behind the left hip, held at its butt end; nothing in
 # front of or beside the robot, so it may stand at the rail in a turned stance; the wrists set (by IK) so that both
@@ -491,23 +560,13 @@ CARRY_ARMS = {"hand": ((-1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0), _RIGHT),   # the ha
                                                                      # top: the way to the rail never cuts the table)
               "rest": ((0.0, 0.2, 2.3002, 0.0706, 1.6894, 0.0004, -0.0621), _RIGHT)}
 CARRY_ARMS["cloth"] = CARRY_ARMS["hand"]
-# A player's feet (the hand bridges): the left foot 22 cm ahead of the right and both 5 cm further out, soles flat,
-# the pelvis upright over their midpoint, the knees bent (0.37 and 0.54 rad: a straight knee is at its
-# range's end, where the legs' IK along the way to the address jumps; IK from CARRY's legs; settled, it stands), so the
-# teleport puts the robot down in the stance it strokes from (the feet do not step). The rest keeps the walking
-# stance: on these feet (its arms' centre of mass over their midpoint) its strokes landed 35-65 % at 0.8-1.5 m/s (the
-# left wrist gives, the rest turns about the left hand and its head slides 10-16 mm on the cloth; bent knees or the
-# arbiter's highest arm gains did not help), on the walking stance 20/23 at 1.3 m/s.
-CARRY_LEGS = {"cloth": (-0.4178, 0.0548, -0.0357, 0.3724, 0.046, -0.065, -0.1412, -0.0943, 0.0321, 0.5422, -0.4012,
-                        0.0998)}
-CARRY_LEGS["hand"] = CARRY_LEGS["cloth"]
 SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
 
 
 def carry(bridge: str) -> np.ndarray:
     """The CARRY joint targets (29, the arbiter's order)."""
     left, right = CARRY_ARMS[bridge]
-    return np.array(CARRY_LEGS.get(bridge, _LEGS) + (0.0, 0.0, 0.0) + left + right, float)
+    return np.array(_LEGS + (0.0, 0.0, 0.0) + left + right, float)
 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
@@ -575,7 +634,9 @@ class World:
         self.loop = m.geom("bridge_loop").id if bridge in HANDS else None    # the closed bridge's finger
         self.bridge_id = m.body("bridge").id
         self.carry = carry(bridge)
+        self.sleeve = None if SLEEVE_GAP is None else np.array([m.geom(f"sleeve_{k}").id for k in range(SLEEVE_N)])
         self.grip, self._ready = None, {}
+        self.cue_sleeve = m.geom("cue_sleeve").id
         self.set_grip(GRIP[bridge])
 
     def set_grip(self, grip_m: float | None) -> None:
@@ -587,7 +648,11 @@ class World:
         p, q = cue_hold(self.bridge, g)
         self.m.eq_data[self.eqs[0], 3:6] = p
         self.m.eq_data[self.eqs[0], 6:10] = q
+        self.m.geom_pos[self.cue_sleeve] = (-g, 0.0, 0.0)          # the drawn sleeve at the grip (looks only)
+        self.m.geom_size[self.cue_sleeve, 0] = sleeve_radius(g)
         self.grip = g
+        if self.sleeve is not None:
+            self.sleeve_at = sleeve_ring(g)
         if g not in self._ready:
             self._ready[g] = self._settle()
         self.ready = self._ready[g]
@@ -615,9 +680,13 @@ class World:
             mujoco.mj_step(self.m, self.d)
 
     def _settle(self) -> np.ndarray:
-        """The qpos of the robot standing still in CARRY at SETTLE_AT facing +x, after READY_S."""
+        """The qpos of the robot standing still in CARRY at SETTLE_AT facing +x, after READY_S; the hand's finger open
+        and the sleeve's ring at this grip whatever the last stroke left (the same pose however the world was used)."""
         m, d = self.m, self.d
         mujoco.mj_resetData(m, d)
+        self.close_loop(False)
+        if self.sleeve is not None:
+            m.geom_pos[self.sleeve] = self.sleeve_at
         d.qpos[self.root:self.root + 2] = SETTLE_AT
         d.qpos[self.arb.qadr] = self.carry
         self._hold()
@@ -643,6 +712,9 @@ class World:
         d.qpos[r + 3:r + 7] = q
         self._hold()
         self.close_loop(False)
+        if self.sleeve is not None:                  # the cue in the sleeve: the pivot at the grip, the ring round it
+            self.loosen()
+            m.geom_pos[self.sleeve] = self.sleeve_at
         for b in BALLS:
             xy = (pos or {}).get(b)
             d.mocap_pos[self.mocap[b]] = PARK if xy is None else (float(xy[0]), float(xy[1]), BALL_Z)
@@ -655,8 +727,12 @@ class World:
             self.loop_closed = closed
 
     def loosen(self) -> None:
-        """The right hand's grip from the weld to the pivot, at the grip point where it is now (no jump)."""
+        """The right hand's grip from the weld to the pivot, at the grip point where it is now (no jump); with the
+        pivot on already (the sleeve), the sleeve's ring opens."""
         m, d = self.m, self.d
+        if d.eq_active[self.pivot]:
+            m.geom_pos[self.sleeve] = SLEEVE_OFF
+            return
         hand, cue = m.eq_obj1id[self.pivot], m.eq_obj2id[self.pivot]
         a = d.xpos[hand] + d.xmat[hand].reshape(3, 3) @ np.asarray(PALM)
         m.eq_data[self.pivot, 3:6] = d.xmat[cue].reshape(3, 3).T @ (a - d.xpos[cue])
@@ -684,7 +760,7 @@ class World:
                 "imu_quat": d.qpos[self.root + 3:self.root + 7].tolist(),
                 "imu_gyro": d.qvel[self.rig.fvadr + 3:self.rig.fvadr + 6].tolist()}
 
-    def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=10.0, record=False, tau=None, grip_m=None,
+    def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=15.0, record=False, tau=None, grip_m=None,
             lead=10, controller=None) -> dict:
         m, d, arb = self.m, self.d, self.arb
         self.place(stance, pos, grip_m)
@@ -756,6 +832,7 @@ class World:
                     if np.linalg.norm(c1 - cue_ball) <= rr:
                         self._measure(out, c0, c1, v0, d.qvel[self.cv:self.cv + 3], q0, d.qpos[self.cq + 3:self.cq + 7],
                                       cue_ball, t)
+                        out["grip_to_ball_m"] = self.grip + TIP_R + R    # the hand's lever (eightball.one_hand_turn)
                         if record:
                             frames.append(d.qpos.copy())
                         out["touched"] = sorted(out["touched"], key=lambda e: (e["t"], e["by"], e["ball"]))
@@ -847,7 +924,7 @@ def world(bridge: str, ext_m: float = 0.0) -> World:
     return World(bridge, ext_m)
 
 
-def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 10.0, record: bool = False,
+def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 15.0, record: bool = False,
         tau=None, grip_m: float | None = None, ext_m: float = 0.0, controller=None) -> dict:
     """One stroke from CARRY at stance (see the module docstring)."""
     return world(bridge, ext_m).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, controller=controller)

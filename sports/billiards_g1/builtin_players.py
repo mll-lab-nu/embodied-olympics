@@ -273,7 +273,7 @@ def targets_for(table: dict, group: str) -> list:
     return [b for b, k in kind.items() if k in ("solid", "stripe")]
 
 
-BREAK_SPOT = (W / 2, 0.30)        # billiards_g1: the break with its bridge at its cap (/spec robot.bridges.break)
+BREAK_SPOT = (W / 2, 0.35)        # billiards_g1: the break with its bridge at its cap (/spec robot.bridges.break)
 
 
 def decide(table: dict, state: dict) -> dict:

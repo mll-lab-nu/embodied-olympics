@@ -18,7 +18,7 @@ DUEL = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1
 # (the coin toss of seed 1 falls 0: FIRST_PLAYER, A, breaks; the toss stream is keyed on the sport name)
 SINGLE = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=2, first="A", action_level="high",
                      level=1)                                      # seed 2's toss falls 0: the player breaks
-BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.75, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
+BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.5, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
 # (billiards_g1: the robot's break, the hand on the head rail at its cap; sport.toml D17)
 REVIEW = {"why": "w", "plan": "p"}
 
@@ -159,11 +159,12 @@ def test_exploit_out_of_turn():
 
 
 def public(o):
-    """The observation without the echo of the player's own requested shots (your_shot: its own request, public by
-    design), whose numbers could match a ball coordinate by chance at two decimals."""
+    """The observation without the echo of the player's own requests (your_shot: its own requested shot; stance: where
+    its own robot stood, the stance it sent), public by design, whose numbers could match a ball coordinate by chance
+    (a stance 1.5553 holds the "1.55" of a ball at y 1.5453)."""
     if isinstance(o, dict):
         assert "cue_placed_at" not in o, o                       # a placement is reported as cue_placed, not where
-        return {k: public(v) for k, v in o.items() if k != "your_shot"}
+        return {k: public(v) for k, v in o.items() if k not in ("your_shot", "stance")}
     if isinstance(o, list):
         return [public(v) for v in o]
     return o

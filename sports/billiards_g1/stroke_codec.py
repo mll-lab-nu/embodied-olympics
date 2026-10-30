@@ -1,7 +1,7 @@
 """The compact form of a stroke command's columns (billiards_g1's low level; public: the simulator decodes with it,
 the seat's toolkit has it at /opt/robot/stroke_codec.py). A request to the match or the practice service is at most
 64 KiB and a JSON string at most 8192 characters (core/http.py, core/sport.py check_body), so a whole stroke (up to
-1000 rows of 29 joints for rows, qd, tau, kp and kd) goes as integers on a fixed grid, coded along time:
+1500 rows of 29 joints for rows, qd, tau, kp and kd) goes as integers on a fixed grid, coded along time:
 
     rows_z = encode(rows, SCALES["rows"])      # -> a list of base64 strings (chunks of at most CHUNK characters)
     rows   = decode(rows_z, SCALES["rows"])    # -> an n x 29 float array, exactly (integer x scale)
@@ -21,7 +21,7 @@ import numpy as np
 SCALES = {"rows": 1e-4, "qd": 1e-3, "tau": 1e-2, "kp": 0.1, "kd": 0.1}
 CHUNK = 8000                       # base64 characters per string (a JSON string of a request: at most 8192)
 MAGIC, MAGIC32 = b"RZ1", b"RZ2"     # steps as int16 / int32
-MAX_ROWS, MAX_COLS = 1000, 64
+MAX_ROWS, MAX_COLS = 1500, 64       # rows: the stroke's 15 s (plugin.MAX_STROKE_ROWS)
 
 
 def quantize(a, scale: float) -> np.ndarray:

@@ -705,7 +705,7 @@ def shoot(d, log=print):
     if p is not None:
         t = time.perf_counter()
         o = ST.run(pos, br, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
-                   grip_m=p["grip_m"], ext_m=p["ext_m"], controller=p["controller"])
+                   grip_m=p["grip_m"], ext_m=p["ext_m"], cap_s=p["t_contact_s"] + 0.5, controller=p["controller"])
         r.update(run_s=round(time.perf_counter() - t, 3), posture=p["posture"], template=p["template"],
                  xi_b=p["controller"].ctx["xi"][2],
                  contact=o["contact"], fell=o["fell"], touched=[f"{e['by']}:{e['ball']}" for e in o["touched"]],
@@ -765,12 +765,17 @@ def robust_mean(y):
     return round(float(y[keep].mean()), 4)
 
 
+TEMPLATE_MIN = 3                                   # shots: a template's own b offset fitted from this many
+
+
 def calibrate_y(n_per=20, seed=5, log=print, caps=CAPS_Y):
     """The speed and b calibration per posture (stroke_calibration.json) from n_per match-like draws per posture
     (another seed than the measurement's), planned uncalibrated (V as commanded, b as aimed): measured V0 =
     k1 V + k2 V^2 (least squares through 0) tabulated, the offset of b as c0 + c1 V (robust_line: the tip rises
-    with the stroke's speed) and of phi (deg) as a constant (robust_mean: its slope on 20 shots is noise), as
-    skill.aim_bias reads them; v_max = caps (the draws' speeds reach them)."""
+    with the stroke's speed) and of phi (deg) as a constant (robust_mean: its slope on 20 shots is noise); a player's
+    also of a as a constant (its step's slip moves the body ~3 mm one way) and of b per template with TEMPLATE_MIN
+    shots or more (the median of what the line leaves: its templates strike up to 0.15 R high or low, each its own
+    way) (fit_calibration), as skill.aim_bias reads them; v_max = caps (the draws' speeds reach them)."""
     ds = calibration_draws(n_per, seed, caps)
     with uncalibrated(caps):
         rows = [shoot(d, log) for d in ds]
@@ -805,7 +810,9 @@ class uncalibrated:
 
 
 def fit_calibration(rows, caps, seed) -> dict:
-    """calibrate_y's fit of its shots: per posture the speed table, the b and phi offsets, v_max = caps."""
+    """calibrate_y's fit of its shots: per posture the speed table, the b and phi offsets, v_max = caps; a player's
+    (skill.PLAYER: it steps into its stance) also the a offset and b's per template (the rest stands where it is
+    put: its 18 shots' a scatter 0.3, and these moved it off 10 of its 68 landings)."""
     cal = {}
     for post, cap in caps.items():
         hit = [r for r in rows if r["posture"] == post and r.get("contact")]
@@ -816,6 +823,15 @@ def fit_calibration(rows, caps, seed) -> dict:
                      "v_max": cap, "b_bias": robust_line(V, np.array([r["db"] for r in hit])),
                      "phi_bias": [robust_mean(np.array([r["dphi_deg"] for r in hit])), 0.0], "n": len(hit),
                      "seed": seed}
+        if post not in SK.PLAYER:
+            continue
+        cal[post]["a_bias"] = [robust_mean(np.array([r["da"] for r in hit])), 0.0]
+        c0, c1 = cal[post]["b_bias"]
+        res = {}
+        for r in hit:
+            res.setdefault(r["template"].get("id"), []).append(r["db"] - c0 - c1 * r["V"])
+        cal[post]["b_template"] = {str(i): round(float(np.median(v)), 4) for i, v in sorted(res.items(), key=str)
+                                   if i is not None and len(v) >= TEMPLATE_MIN}
     return cal
 
 
@@ -936,8 +952,10 @@ def summary_y(res):
          f"V0 {fmt(res['break'].get('V0'), 3)}.\n",
          f"## Determinism\n\n{res['determinism']}\n",
          "## Calibration (seed 5)\n",
-         "| posture | b_bias c0, c1 | phi_bias c0, c1 (deg) | measured at commanded |", "|---|---|---|---|",
-         *(f"| {k} | {v['b_bias']} | {v['phi_bias']} | {dict(zip(v['commanded'], v['measured']))} |"
+         "| posture | b_bias c0, c1 | phi_bias c0, c1 (deg) | a_bias c0, c1 | measured at commanded |",
+         "|---|---|---|---|---|",
+         *(f"| {k} | {v['b_bias']} | {v['phi_bias']} | {v.get('a_bias', '-')} | "
+           f"{dict(zip(v['commanded'], v['measured']))} |"
            for k, v in cal.items())]
     seeds = OUT_Y / "seeds.json"
     if seeds.exists():

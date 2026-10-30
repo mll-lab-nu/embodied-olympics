@@ -52,8 +52,9 @@ for _k in POCKETS:
         POCKET_AIM[_k] = _c + 0.02 * np.array([1.0 if _k[0] == "l" else -1.0, 1.0 if _k[1] == "b" else -1.0]) / math.sqrt(2)
 
 EXEC_SIGMA = {"phi_deg": 0.06, "speed_rel": 0.02, "spin": 0.01}     # every shot, both players
+ONE_HAND_DEG = 0.42                  # D21: a stroke whose cue never lay in a bridge turns with the hand (one_hand_turn)
 V_RANGE = (0.3, 7.0)                 # billiards_g1: plugin.py lowers the top to the robot's fastest stroke (skill.speed_cap)
-BREAK_CUE_Y = 0.30                   # billiards_g1: the scripted opponent breaks from (W/2, 0.30) with the closed bridge
+BREAK_CUE_Y = 0.35                   # billiards_g1: the scripted opponent breaks from (W/2, 0.35) with the closed bridge
                                      # on the cloth at its break cap (1.75 m/s, skill.BREAK_V; nearer the rail only the hand)
 SPIN_MAX = 0.5
 MAX_SHOTS = 60                       # per player; then the game is decided on the balls left (see _check_cap)
@@ -447,10 +448,17 @@ class Game:
             ap = (st["phi"] + rng.normal(0.0, S["phi_deg"])) % 360.0
             aV = float(np.clip(st["V0"] * (1.0 + rng.normal(0.0, S["speed_rel"])), 0.01, V_RANGE[1]))
             aa, ab = st["a"] + rng.normal(0.0, S["spin"]), st["b"] + rng.normal(0.0, S["spin"])
+            th = float(st["theta"])
+            if "loose_s" in st and st["loose_s"] is None:               # D21: no bridge held the cue (one hand)
+                from core.rng import stream                              # the sport's named streams (rule 4)
+                turn = one_hand_turn(st, stream(self.seed, f"billiards_g1/one_hand/{self.k}"))
+                st = dict(st, one_hand_deg=[round(turn[0], 4), round(-turn[1], 4)])   # its yaw and pitch, recorded
+                ap, th, aa, ab = (ap + turn[0]) % 360.0, max(0.0, th + turn[1]), aa + turn[2], ab + turn[3]
+                miscue = miscue or math.hypot(aa, ab) > SPIN_MAX
             r = math.hypot(aa, ab)
             if r > SPIN_MAX:
                 aa, ab = aa * SPIN_MAX / r, ab * SPIN_MAX / r
-            s, out, retry = simulate_guarded(self.pos, ap, aV, float(aa), float(ab), float(st["theta"]),
+            s, out, retry = simulate_guarded(self.pos, ap, aV, float(aa), float(ab), th,
                                              continuous=self.keep_systems, head_check=from_kitchen)
             if s is None:
                 self.__dict__.update(snap)
@@ -602,9 +610,24 @@ def stroke_fault(st: dict) -> str | None:
     return None
 
 
+def one_hand_turn(st: dict, rng) -> tuple[float, float, float, float]:
+    """D21: (d_phi, d_theta in degrees, d_a, d_b in ball radii) of a stroke whose cue never lay in a bridge (stage.run's
+    loose_s None: only the grip's sleeve held it). The hand turns the cue about the grip point by a yaw and a pitch, each
+    N(0, ONE_HAND_DEG): the direction turns by the yaw, the elevation by minus the pitch (the tip up), and the tip moves
+    on the cue ball by the grip-to-ball distance times the turn. ONE_HAND_DEG (sport.toml D21): a bridged stroke's aim
+    error of 0.075 deg (the middle of 0.05-0.1: what cut shots allow, Alciatore TP 3.4 and TP A.2) is 0.59 mm at the
+    grip over the hand bridge's 0.45 m from the grip to the bridge; the same hand over the sleeve's 8 cm turns 0.42 deg."""
+    yaw, pitch = (float(x) for x in rng.normal(0.0, ONE_HAND_DEG, 2))
+    lever = st["grip_to_ball_m"] / R
+    return yaw, -pitch, -math.radians(yaw) * lever, math.radians(pitch) * lever
+
+
 def stroke_record(st: dict, miscue: bool) -> dict:
-    """What the shot record keeps of the stroke: the measured cue at contact (before the scatter) and how it went."""
-    keys = ("bridge", "stance", "contact", "t_contact_s", "V0", "phi", "theta", "a", "b", "v_lateral", "fell")
+    """What the shot record keeps of the stroke: the measured cue at contact (before the scatter) and how it went;
+    loose_s (when the cue came to lie in the bridge, None: never) and a one-hand stroke's turn (one_hand_deg: yaw,
+    pitch)."""
+    keys = ("bridge", "stance", "contact", "t_contact_s", "V0", "phi", "theta", "a", "b", "v_lateral", "fell",
+            "loose_s", "one_hand_deg")
     out = {k: (round(st[k], 4) if isinstance(st[k], float) else st[k]) for k in keys if k in st}
     if st.get("touched"):
         out["touched"] = st["touched"][:3]

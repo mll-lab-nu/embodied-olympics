@@ -97,7 +97,8 @@ CALLS = skill_api.CALLS
 SCHEMA = {"shoot": dict(skill_api.FIELDS)}      # the high level's act = the skill API's request (skill_api.py)
 BRIDGE = SCHEMA["shoot"]["bridge"]
 PLACE_AND_CALL = {k: SCHEMA["shoot"][k] for k in ("cue_x", "cue_y", "call")}
-STROKE_S = 10.0                                 # the stroke's time (stage.run's cap_s): no contact by then is a foul
+STROKE_S = 15.0                                 # the stroke's time (stage.run's cap_s): no contact by then is a foul
+                                                # (15 s: room for a ~5 s step into a player's stance after the teleport)
 MAX_STROKE_ROWS = int(STROKE_S * 100)           # a plan's rows (10 ms each) are at most the stroke's time
 MAX_STROKE_BYTES = 60 * 1024                    # a stroke command's JSON (compact) at most: a request is at most 64 KiB
 GRIP_RANGE = (0.1, round(stage.CUE_LEN - stage.TIP_R - 0.02, 4))   # m behind the dome centre: the hand on the cue
@@ -105,7 +106,8 @@ LOW_SCHEMA = {"stroke": {
     "stance": {"type": "vector", "len": 3, "unit": "m, m, deg",
                "doc": "where the robot stands: its pelvis x, y on the floor (the table's frame) and its facing (deg, "
                       "counter-clockwise from +x); outside the table (/spec robot.stance); the platform teleports the "
-                      "robot there in its carry posture before the stroke"},
+                      "robot there in its carry posture (the feet side by side) before the stroke; a staggered stance is "
+                      "the robot's own step, in its rows"},
     "bridge": BRIDGE,
     "rows": {"type": "matrix", "unit": "rad",
              "doc": f"the robot's joint targets, one row of {stage.NJ} (/spec robot.joints order) per 10 ms control "
@@ -697,7 +699,8 @@ class ShootLayer(SchemaLayer):
                             if k != "clock_left_s"},
                "your_shot": match.shot_text(info["rec"], seat)}
         if match.single:
-            out["opponent_shots"] = [match.shot_text(r, seat) for r in info["opp"]]
+            # a pass (practice without an opponent: its turn passes) is told as it is
+            out["opponent_shots"] = [r if "pass" in r else match.shot_text(r, seat) for r in info["opp"]]
         return out
 
 
@@ -946,9 +949,10 @@ def robot_spec() -> dict:
         "cue": {"length_m": stage.CUE_LEN, "mass_kg": stage.CUE_M, "tip_dome_radius_m": stage.TIP_R,
                 "extenders_m": list(stage.EXTENDERS), "grip_m": dict(stage.GRIP)},
         "hands": "no hands (D19): a grip sleeve on the right wrist holds the cue, a bridge cradle on the left wrist "
-                 "holds the bridge (drawn only); the bridge is welded to the left wrist; the cue is welded to the right wrist "
-                 "until it lies in the bridge's V, then held by a pivot at the grip point (a ball joint: the hand "
-                 "pushes and carries it but does not turn it, the bridge aims it; without the bridge it falls)",
+                 "holds the bridge (drawn only); the bridge is welded to the left wrist; the cue is held by a pivot at the "
+                 "grip point (a ball joint: the hand pushes and carries it but does not turn it), inside a ring 1 mm "
+                 "wider than the shaft until it lies in the bridge's V (it wobbles up to 1.4 deg), then by the pivot "
+                 "alone (the bridge aims it; without the bridge it falls)",
         "bridges": {"rest": "a mechanical bridge (WPA 1.4(c): 1.2 m, 0.25 kg) held by the left wrist's cradle, its "
                             "head on the cloth behind the cue ball; the robot keeps the walking policy's stance and "
                             "strokes by pushing with its arm",
@@ -956,8 +960,9 @@ def robot_spec() -> dict:
                             "a finger (a closed rail bridge): for a cue ball near the cushion behind the shot; the "
                             "robot stands and strokes as with the cloth",
                     "cloth": "the same V-guide on a taller block on the cloth (a player's closed bridge, the cue ~5 cm "
-                             "up): for a cue ball 0.35-0.55 m from the cushion behind the shot; the robot stands as a "
-                             "player does (the left foot 22 cm ahead of the right, both 5 cm further out, the knees "
+                             "up): for a cue ball 0.35-0.55 m from the cushion behind the shot; the platform's skill "
+                             "steps from the carry posture into a player's stance (the right foot stays, the left "
+                             "comes down 22 cm ahead of it, the feet 24 cm apart side to side; ~5 s), the knees "
                              "bent, the trunk leaning at most 55 deg from vertical, the grip under the elbow) and "
                              "strokes by its right elbow alone (a pendulum)",
                     "speed_note": "a stroke's speed is at most its bridge's cap and lower when the cue ball is near the "
@@ -969,7 +974,9 @@ def robot_spec() -> dict:
                                                          "least"},
                     "reach": FACTS["reach"]},
         "stance": "on the floor outside the table's body, both feet down; teleported there in the carry posture "
-                  "before the stroke (high level: the platform's skill chooses it)",
+                  "(the feet side by side) before the stroke (high level: the platform's skill chooses it); any "
+                  "other stance, such as a player's staggered feet, the robot steps into with its joints inside "
+                  "the stroke's time limit",
         "head_camera": "head_left (bodies/unitree_g1: a RealSense D435i's colour stream): your only view of the table "
                        "(/spec cameras: the view from where the robot stands, or a look)",
         "joints": list(stage.JOINTS),

@@ -14,7 +14,7 @@ import sys
 import numpy as np
 
 COLUMNS = ("rows", "qd", "tau", "kp", "kd")
-STROKE_S = 10.0                                   # the stroke's time (the low level's shot clock)
+STROKE_S = 15.0                                   # the stroke's time (the low level's shot clock: plugin.STROKE_S)
 AFTER = 3                                         # rows sent past the rehearsal's contact step
 HOLD_STANCE = [-0.8, 1.0, 0.0]                    # a legal stance for either bridge, clear of the table (the fallback)
 

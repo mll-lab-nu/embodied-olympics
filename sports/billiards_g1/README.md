@@ -15,7 +15,7 @@ A ball the robot, its cue or its bridge touches first is a foul (WPA 3.6, D15); 
 foul (WPA 3.14, D16).
 
 **The player's stroke (open joint control).** One act per turn, `stroke`: the stance (teleported), the bridge, and
-the stroke as joint commands for the arbiter, at most 1000 rows at 10 ms (q targets, and optionally qd, tau, kp, kd),
+the stroke as joint commands for the arbiter, at most 1500 rows at 10 ms (15 s) (q targets, and optionally qd, tau, kp, kd),
 in compact columns (`stroke_codec.py`, at most 60 KiB per request). It is played whole, open loop, in the same stroke
 stage the seat's toolkit has (`/opt/robot/stage.py`, bit for bit); the platform's stroke skill (`skill.py`, the reach
 models, the calibration) is private. The practice world (opponent none or self) runs on the platform side
@@ -47,7 +47,7 @@ with the true positions wins 80 % against level 1, 57 % level 2, 28 % level 3 (s
 | bridges (the player's choice) | `cloth`: a closed bridge on the cloth (a V-guide on a taller block); `hand`: the same V-guide on the rail top; both close over the cue like the finger of a closed bridge and are played in a player's stance (the left foot 22 cm ahead of the right, both 5 cm further out, knees bent, the trunk leaning at most 55 deg from vertical, the grip point under the elbow) with a pendulum stroke (the right elbow alone swings); `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth) in the walking policy's stance with its arm-push stroke; all held by a cradle on the left wrist (no hands, D19) |
 | reach | share of (cue-ball position, direction) pairs (5 cm cells x 5 deg) a bridge plays on the empty table: the cloth 15.6 %, the hand 12.5 % (near the cushion behind), the rest 54.1 %; `/spec robot.bridges.reach` is the table |
 | speed | 0.3-1.75 m/s. A bridge's cap is its fastest stroke with >= 90 % of planned strokes landing: cloth 1.5, hand 1.5 (1.3: 23/23, 1.5: 16/16, 1.75: 16/18), rest 1.3 (20/23 at 1.3 and 1.5: one short of 90 %); lower with a short backswing; only the break is faster (D17); billiards: 0.3-7 |
-| break | on a full rack the cloth may stroke up to 1.75 m/s (the hardest stroke, the one whose aim matters least); the opponents and built-in players break from (W/2, 0.30) with the cloth at 1.75: 24/40 racks break legally, 0/40 pot a ball (at 1.5: 17/40 legal); from (W/2, 0.25) only the hand reaches (1.5 m/s, 7/40 legal) (billiards at 6 m/s: 40/40, 26/40) |
+| break | on a full rack the cloth may stroke up to 1.75 m/s (the hardest stroke, the one whose aim matters least); the opponents and built-in players break from (W/2, 0.35) with the cloth at 1.75: 19/40 racks break legally, 0/40 pot a ball (from 0.30 the bridge's base lands on the rail after the step and the robot falls); the hand from (W/2, 0.15) at 1.48 m/s: 6/40 legal (billiards at 6 m/s: 40/40, 26/40) |
 | accuracy | 138/180 random shots (3 seeds x 60) land within 0.5 deg, 5 % speed, 0.15 tip offset (the platform's stroke): 138 of 156 planned (88 %; cloth 31/35, hand 32/35, rest 75/86), 24 refused (mostly no way to the pre-address) |
 | feasibility | 95.2 % of 7135 turns in play have a playable legal first hit (CI 94.7-95.7 %; `screen/b9.py`, `tests/b9_record.json`) |
 
