@@ -21,6 +21,8 @@ Standard library only.
 """
 from __future__ import annotations
 
+import json
+
 import os
 import re
 import shutil
@@ -37,6 +39,7 @@ from .base import BackendError
 REPO = Path(__file__).resolve().parents[2]
 ADAPTER_MODULES = ("players.harnesses.",)
 ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
+STUB_SEAT = "players.harnesses.stub_wake:StubWake"     # the re-wake test seat: the reference program too
 # the platform's own settings of the adapters an operator may set (none is a credential): the model guard's limits,
 # the request-repair proxy, the driver's log level. Nothing harness-specific comes from the operator's shell: what
 # configures a harness is the Entry's (players.toml agent_kwargs), frozen with it
@@ -108,14 +111,31 @@ def instruction(task_dir: Path, seat_spec: dict) -> str:
     return strip_canary((Path(task_dir) / "instruction.md").read_text())
 
 
+def task_wake(task_dir: Path) -> dict | None:
+    """The TaskSpec's review.wake (framework/task/spec.py; the re-wake of an exited seat, players/harnesses/wake.py),
+    from the built task (environment/sim/taskspec.json) or the task's own taskspec.json; None when it has none."""
+    for p in (Path(task_dir) / "environment" / "sim" / "taskspec.json", Path(task_dir) / "taskspec.json"):
+        try:
+            w = (json.loads(p.read_text()).get("review") or {}).get("wake")
+        except (OSError, ValueError):
+            continue
+        if isinstance(w, dict):
+            return w
+    return None
+
+
 def adapter_kwargs(ev, seat_spec: dict, task_dir: Path, extra: dict | None = None) -> dict:
     """The adapter's constructor kwargs as Harbor's multi-seat trial builds them: the task's seat agent_kwargs (the
     metering proxy URL), overridden by the entry's (players.toml agent_kwargs, Harbor's --seat-kwarg), then test
     kwargs; the reference player as an adapter gets the task's solution directory (as HarborBackend passes it)."""
     kw = dict(seat_spec.get("agent_kwargs") or {})
     kw.update(dict(ev.player.get("agent_kwargs") or {}))
-    if import_path(ev) == ORACLE_SEAT:
+    if import_path(ev) in (ORACLE_SEAT, STUB_SEAT):
         kw.setdefault("solution_dir", str(Path(task_dir) / "solution"))
+    if import_path(ev) != ORACLE_SEAT:
+        w = task_wake(task_dir)
+        if w is not None:                              # the re-wake settings of the task (players/harnesses/wake.py)
+            kw.setdefault("wake", w)
     kw.update(dict(extra or {}))
     return kw
 
@@ -168,6 +188,66 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
     return out
 
 
+# The variables a seat's gateway (players/metering/think_proxy.py, the seat's sidecar in the world) reads for the model
+# API the seat's Entry calls are listed by the players list (players/players.py GATEWAY_CREDENTIALS, per route): with one
+# of them empty the gateway answers every model call with 500 "<VAR> ... not set in the sidecar" (GPUPROMPT 10-29: a
+# mistyped --credential source, 11 failed calls per seat, the match voided by hand after 34 min). The pre-start check
+# refuses the match unless each of them resolves to a non-empty value; the Entry's other declared variables are
+# optional (a second account the legacy run scripts select, a failover pool).
+
+
+def seat_route(ev) -> str:
+    """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
+    provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
+    m = ev.record.get("model") or {}
+    route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
+    if route == "default":
+        return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
+            else "openrouter"
+    return route
+
+
+def required_credentials(ev) -> list[str]:
+    """The credential variables a model seat cannot play without: those its gateway reads on the seat's route
+    (players.py GATEWAY_CREDENTIALS), every declared one on a route the table does not know, none when the Entry declares none
+    (the built-in players, the test seats)."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    if not refs:
+        return []
+    from framework.run.entries import pl  # noqa: PLC0415
+    need = pl().GATEWAY_CREDENTIALS.get(seat_route(ev))
+    return list(refs if need is None else need)
+
+
+def missing_credentials(seat: str, ev, rows: list, found: dict) -> list[str]:
+    """The required variables of `seat` (required_credentials) that no source gave a non-empty value. `rows`: its
+    credential_sources; `found`: {exported <VAR>_<seat>: bool} (docker.probe_secrets, the loader's report)."""
+    have = {c["var"] for c in rows if found.get(c["to"])}
+    return [v for v in required_credentials(ev) if v not in have]
+
+
+def missing_text(seat: str, missing: list, rows: list) -> str:
+    """'seat A: credential not set: VAR (SOURCE in FILE)': variable names and files only, never a value, a length or
+    a prefix."""
+    src = {c["var"]: c for c in rows}
+    parts = []
+    for v in missing:
+        c = src.get(v)
+        where = "no source: not declared, no --credential" if c is None else \
+            (f"{c['from']} in {c['file']}" if c["from"] != v else f"in {c['file']}")
+        parts.append(f"{v} ({where})")
+    return f"seat {seat}: credential not set: " + ", ".join(parts)
+
+
+def check_found(sources: dict, found: dict, entries: dict) -> None:
+    """After the values were loaded (compose `up`, the apptainer world's env file, the node's report): BackendError
+    naming each seat and variable its gateway would lack, so the match never starts. Names only."""
+    bad = [missing_text(s, m, rows) for s, rows in sorted(sources.items())
+           if s in entries and (m := missing_credentials(s, entries[s], rows, found))]
+    if bad:
+        raise BackendError("; ".join(bad))
+
+
 def secrets_of(sources: dict) -> list:
     """[(file, variable, exported name)] for docker.CRED_LOADER, every seat's."""
     return [(c["file"], c["from"], c["to"]) for rows in sources.values() for c in rows]
@@ -191,10 +271,20 @@ def credential_row(seat: str, ev, compose_text: str, rows: list) -> dict:
         return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",
                 "ok": False}
     found = dk.probe_secrets([(c["file"], c["from"], c["to"]) for c in rows])
-    have = [c["var"] for c in rows if found.get(c["to"])]
+    return found_row(seat, ev, rows, found)
+
+
+def found_row(seat: str, ev, rows: list, found: dict) -> dict:
+    """The credentials row once every source was probed: ok when each required variable (required_credentials) has a
+    non-empty value; else the offer names the seat and the missing variables first. Names and files only."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    missing = missing_credentials(seat, ev, rows, found)
     offer = "; ".join(f"{c['var']} from {c['file']}{'' if c['from'] == c['var'] else ' (' + c['from'] + ')'}: "
-                      f"{'found' if found.get(c['to']) else 'absent'}" for c in rows)
-    return {"name": name, "need": need, "offer": offer[:400], "ok": bool(have)}
+                      f"{'found' if found.get(c['to']) else 'absent'}" for c in rows if c["var"] not in missing)
+    if missing:
+        offer = missing_text(seat, missing, rows) + (f"; {offer}" if offer else "")
+    return {"name": f"credentials.{seat}", "need": f"seat-scoped: {', '.join(refs) or 'none'}; required: "
+            f"{', '.join(required_credentials(ev)) or 'none'}", "offer": offer[:400], "ok": not missing}
 
 
 def credentials_record(sources: dict, found: dict) -> dict:

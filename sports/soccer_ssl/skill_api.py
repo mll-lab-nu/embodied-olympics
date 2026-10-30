@@ -13,9 +13,8 @@ them against bodies/ssl_robot/body.toml and sim/field.py), the timing, the feedb
 may correct, the failure handling. Standard library only: the simulator, the plugin, the checks, the generator and the
 built-in players all read it.
 
-Who is commanded (one command = one robot; the `entity` field is the robot's number as a string, "0" .. "10" in
-Division A, "0" .. "4" in Division B; robot 0 is the keeper). A team seat (formats `match`, `duel`) commands its
-eleven (five) robots, a robot seat (format `team_b`) its one.
+Who is commanded (one command = one robot; the `entity` field is the robot's number as a string, "0" .. "10";
+robot 0 is the keeper). A team seat (formats `match`, `duel`) commands its eleven robots.
 
 Frames (sim/frames.py): every command and every coordinate of the observation is in YOUR TEAM'S FRAME: metres,
 seconds, radians; origin at the field centre; you attack +x (the goal at x = +6 / +4.5) in both halves; y to the left when

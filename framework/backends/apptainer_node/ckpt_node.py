@@ -10,6 +10,11 @@ RUN_DIR/seats/<S>/..., EO_NT/work/<service>/tmp) and its processes in /proc (the
 found by its entry's command line and its own mounts). It writes only RUN_DIR/ckpt/ (no container mounts it): the
 seats' index.jsonl and snap_NNN.json, the blobs in RUN_DIR/ckpt/store/; ApptainerBackend.collect copies them back.
 It stops on its own once the world's final.json says the match is over (each seat's `end` snapshot).
+
+Next to the snapshots, in a thread of its own, the seats' GPU use (framework/ckpt/gpu.py, copied as ckpt_gpu.py):
+every few seconds the processes holding a GPU context on this node, a seat's being those in the PID namespace (or the
+process tree) of its containers' entries (the seat container and the sidecars of its step), written to
+RUN_DIR/ckpt/<seat>/gpu_usage.jsonl.
 Standard library only, Python >= 3.6.
 """
 import json
@@ -109,6 +114,58 @@ class SeatProcs(object):
         return sorted(kids)
 
 
+def entry_pid(svc):
+    """fn() -> the pid of this Run's container entry of service svc (seat_entry.sh / entry.sh <svc>, its own mounts
+    holding this Run's logs/<svc>), or None."""
+    mark = "/%s/logs/%s" % (os.path.basename(R), svc)
+
+    def find():
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                with open("/proc/%s/cmdline" % d, "rb") as f:
+                    args = f.read().split(b"\0")
+            except (OSError, IOError):
+                continue
+            for i, a in enumerate(args[:-1]):
+                if (a.endswith(b"/eo/ctl/seat_entry.sh") or a.endswith(b"/eo/ctl/entry.sh")) \
+                        and args[i + 1].decode("utf-8", "replace") == svc:
+                    try:
+                        with open("/proc/%s/mountinfo" % d) as f:
+                            if mark not in f.read():
+                                break
+                    except (OSError, IOError):
+                        break
+                    return int(d)
+        return None
+    return find
+
+
+def gpu_meter(seat_names):
+    """The seats' GPU usage sampler (ckpt_gpu.Meter), started; None when it cannot run at all."""
+    try:
+        import ckpt_gpu as gpu
+    except ImportError as e:
+        log("gpu usage sampler off:", repr(e))
+        return None
+    anchors, assigned = {}, {}
+    for s in seat_names:
+        svc = (CK.get("seats") or {}).get(s, {}).get("svc")
+        members, devs = [svc] if svc else [], []
+        for st in PLAN.get("steps") or []:
+            if st.get("seat") == s:
+                members += [m for m in st.get("members") or [] if m not in members]
+                devs += [x for x in str(st.get("gpu_devices") or "").split(",") if x]
+        anchors[s] = [entry_pid(m) for m in members]
+        assigned[s] = devs or None
+    try:
+        return gpu.Meter(OUT, list(seat_names), gpu.tree_owner(anchors), assigned=assigned, log=log).start()
+    except Exception as e:  # noqa: BLE001  (a diagnostic: never in the match's way)
+        log("gpu usage sampler off:", repr(e))
+        return None
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *a: STOP.append("reclaimed"))
     if not os.path.isdir(OUT):
@@ -127,8 +184,11 @@ def main():
                                     clock=clock, image=c.get("image"), log=log,
                                     poll_s=CK.get("poll_s") or snap.POLL_S)
     log("watching", sorted(seats))
+    meter = gpu_meter(sorted(seats))
     poll = float(CK.get("poll_s") or snap.POLL_S)
     why = "end"
+    after_end = float(CK.get("after_end_s") or 0)   # the post-match window: files the agent writes in it are kept
+    graded_at = None
     while True:
         if STOP:
             why = STOP[0]
@@ -142,7 +202,9 @@ def main():
                 log("seat", sn.seat, "poll failed:", repr(e))
         fin = world_final()
         if fin.get("graded_ready") and fin.get("reason"):
-            break
+            graded_at = graded_at or time.time()
+            if time.time() - graded_at >= after_end:
+                break
         t = time.time()
         while time.time() - t < poll and not STOP:
             time.sleep(0.2)
@@ -151,6 +213,11 @@ def main():
             sn.end(why)
         except Exception as e:  # noqa: BLE001
             log("seat", sn.seat, "end failed:", repr(e))
+    if meter is not None:
+        try:
+            meter.stop()
+        except Exception as e:  # noqa: BLE001
+            log("gpu usage sampler: stop failed:", repr(e))
     with open(os.path.join(OUT, "done.json"), "w") as f:
         json.dump({"t": round(time.time(), 3), "why": why,
                    "seats": dict((s, sn.n) for s, sn in seats.items())}, f, sort_keys=True)

@@ -308,6 +308,21 @@ class Seeds(unittest.TestCase):
         with self.assertRaises(seeds.SeedError):
             seeds.parse(["not-a-ref"])
 
+    def test_draw_and_bounds_are_zero_based(self):
+        """core.seeds.resolve reads index i of a cell of n seeds as 0..n-1: the committed draw covers exactly those,
+        and an index == pool_size is refused at planning (it would fail only at run time)."""
+        import types  # noqa: PLC0415
+        self.assertEqual(sorted(seeds.ranked_indices("x", 20, "r1")), list(range(20)))
+        whole = seeds.parse({"pool": "hidden", "cell": "x", "pool_size": 20, "distinct": 20,
+                             "draw": {"method": "sha256-rank", "reveal": "r1"}})
+        self.assertIn("hidden-pool/x/0", {s["ref"] for s in whole})
+        self.assertNotIn("hidden-pool/x/20", {s["ref"] for s in whole})
+        task = types.SimpleNamespace(seed_cell="x", pool_size=20, key="t", dev_seeds=[1, 2, 3])
+        self.assertEqual(seeds.problems(seeds.parse(["hidden-pool/x/0", "hidden-pool/x/19"]), official=True,
+                                        task=task), [])
+        bad = seeds.problems(seeds.parse(["hidden-pool/x/20"]), official=True, task=task)
+        self.assertTrue(any("indices 0..19" in p for p in bad), bad)
+
     def test_official_and_unofficial_seed_rules(self):
         s = seeds.parse(["hidden-pool/x/1", 2])
         self.assertTrue(any("public dev seeds" in p for p in seeds.problems(s, official=False)))

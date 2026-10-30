@@ -74,6 +74,7 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
     """A model and one `bash` tool in a loop; see minish_agent.py."""
 
     def __init__(self, *args, think_proxy_url: str | None = None, reasoning_effort: str | None = "medium", **kwargs):
+        kwargs.pop("wake", None)                  # the re-wake settings: not used by this seat
         self._carry = carry_kwargs(kwargs)             # the persistent format's kwargs (HarborBackend)
         self._policy = pop_policy(kwargs)              # persistent: the Entry's resume policy (none | last)
         self._think_proxy_url = think_proxy_url        # this seat's metering proxy (task.toml [[seats]] agent_kwargs)

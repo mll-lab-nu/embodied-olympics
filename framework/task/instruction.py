@@ -96,7 +96,7 @@ def parity_sentence(ts, ctx) -> str:
     sport's declared exceptions for this format and track (sport.toml [[asymmetry]]), by level."""
     act, tm, sens = ts["action"], ts["timing"], ts["sensors"]
     if ts["protocol"] == "realtime":
-        lead = int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0)
+        lead = int(act.get("layer_delay_steps") or 0)       # core 0.5.0: e = r + L (no reaction delay)
         dt = tm.get("control_dt_s")
         when = ((f"{plural(lead, 'control step')}" + (f" ({ms(lead * dt)})" if dt else "")
                  + " after the world state they answer, as yours do") if lead else
@@ -170,8 +170,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             + (" If you have not started when preparation ends, you lose (no-show)." if solo else
                " If you have not started when preparation ends, your side loses (no-show)."))
     if realtime:
-        dt, S, D = tm["control_dt_s"], tm["slowdown"], act["reaction_delay_steps"]
-        delay = act["reaction_delay_steps"] + act["layer_delay_steps"]
+        dt, S = tm["control_dt_s"], tm["slowdown"]
+        delay = act["layer_delay_steps"]                    # core 0.5.0: e = r + L
         if dt:
             when = (f"at the next {ms(dt)} control step after it arrives" if delay == 0 else
                     f"a fixed {plural(delay, 'control step')} ({ms(delay * dt)}) after the step at which it arrives")
@@ -193,17 +193,32 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                   "recorded, and your clock runs until then.")
     end = (f"- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may "
            "resign with `game resign` (your side loses).")
-    stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A program "
-            "keeps playing after your session ends when you start it in a session of its own: `game program start "
-            "\"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program restart "
-            "\"NEW_COMMAND\"` replaces it: it stops the running program's process group, never your own shell, and "
-            "starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several "
-            "apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end "
-            "your session. By hand, the same start is "
-            f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
-            "holds (a command it is still running, or one put in the background with `&` alone) can end with it. "
-            "The platform saves each program you deploy (its files, weights and command line) and may rerun it "
-            "offline for diagnostics; that never changes your result, and you need not package anything.")
+    if (ts.get("deliverables") or {}).get("post_match"):    # decided 10-24: the step itself comes after the whistle
+        end += (" When it has ended, `game status` gives one short post-match step; it never changes your result.")
+    wake_on = list(((ts.get("review") or {}).get("wake") or {}).get("on") or [])
+    program = ("a program keeps playing after your session ends when you start it in a session of its own: `game "
+               "program start \"YOUR_COMMAND\"` does that (output in `/app/output/program.log`), and `game program "
+               "restart \"NEW_COMMAND\"` replaces it: it stops the running program's process group, never your own "
+               "shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps "
+               "several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell "
+               "and end your session. By hand, the same start is "
+               f"`{DETACH.format(command='YOUR_COMMAND', log='/app/output/program.log')}`. A process your session still "
+               "holds (a command it is still running, or one put in the background with `&` alone) can end with it.")
+    saved = (" The platform saves each program you deploy (its files, weights and command line) and may rerun it "
+             "offline for diagnostics; that never changes your result, and you need not package anything.")
+    if realtime:                          # decided 10-24 (sol_early_exit_1024_zh.md): stay; the re-wake if you leave
+        stay = (f"- Stay in your session until full time: the match takes {match_duration(ts, d)} of real time. "
+                "Only you can write a review (a review sent by a program is refused), and a review you do not send "
+                "is recorded as missed."
+                + (" If your session ends before full time, the platform wakes it at each review window"
+                   + (" and once at full time" if "full_time" in wake_on and (ts.get("deliverables") or {}).get("post_match")
+                      else "")
+                   + ", with a short summary of the match since then." if "review" in wake_on else
+                   " If your session ends before full time, nobody writes your reviews.")
+                + " Your seat and your programs stay in the match either way: " + program + saved)
+    else:
+        stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running. A "
+                + program[2:] + saved)
 
     # Your robot and interface
     robot = (f"Your robot{', ' + body + ',' if body else ''} is held to the real robot's limits; `game spec` lists "
@@ -229,7 +244,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         if n_robots > 1:
             control += "; send your robots' actions as one batch to have them take effect at the same step"
         control += ". Exact command formats: `game spec`."
-        lead = act["reaction_delay_steps"] + act["layer_delay_steps"]
+        lead = act["layer_delay_steps"]
         if tm["control_dt_s"] and tm["slowdown"]:          # core 0.4.5: an act's reply waits for its effect
             wall = round((lead + 1) * tm["control_dt_s"] * tm["slowdown"], 3)
             control += (f" An act's reply comes once it has taken effect, up to {plural(lead + 1, 'control step')} "
@@ -368,6 +383,49 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def post_match_text(pm: dict) -> str:
+    """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
+    deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
+    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget}."""
+    budget = int(pm["token_budget"])
+    budget_txt = f"{budget // 1000}k" if budget >= 1000 and budget % 1000 == 0 else str(budget)
+    f = pm["file"]
+    return (f"The match is over and its result is final: nothing you do now changes it. One last short step, never "
+            f"scored (within {minutes(pm['window_s'])} and about {budget_txt} output tokens; skip it if you cannot): "
+            f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a clean "
+            "seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
+            "working directory, `deps` = what it needs (its own program and data files, and the pip packages it "
+            "imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", "
+            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not "
+            "change or restart the program. The platform restarts it from this file to check that it joins and acts; "
+            "without the file, or if that fails, it restarts the process of your last deploy instead. Then end your "
+            "session.")
+
+
+def match_duration(ts: dict, d: dict) -> str:
+    """The real time a match takes, for the instructions: the sport's typical simulated length (sport.toml
+    [termination] typical_sim_s, a [termination.<format>] table overriding it) at the slowdown, plus a minute per
+    review window it typically has; without that declaration, the TaskSpec's worst case ("up to ...")."""
+    term = dict(d.get("termination") or {})
+    own = term.get(ts.get("format")) if isinstance(term.get(ts.get("format")), dict) else {}
+    typ = (own or {}).get("typical_sim_s", term.get("typical_sim_s"))
+    slow = float((ts.get("timing") or {}).get("slowdown") or 1.0)
+    if typ is not None:
+        units = (own or {}).get("typical_units", term.get("typical_units")) or 0
+        return "about " + _hours(float(typ) * slow + 60.0 * float(units))
+    bound = (ts.get("termination") or {}).get("wall_bound_s")
+    prep = float((ts.get("timing") or {}).get("prepare_s") or 0.0)
+    return "up to " + _hours(max(60.0, float(bound) - prep)) if bound else "as long as its rules take"
+
+
+def _hours(s: float) -> str:
+    if s < 5400:
+        m = max(5, int(round(s / 300.0)) * 5)
+        return f"{m} minutes"
+    h = round(s / 1800.0) / 2
+    return f"{h:g} hours"
+
+
 def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
@@ -393,4 +451,4 @@ def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) ->
     return "".join(text)
 
 
-__all__ = ["render", "opponent_kind", "SERIES_CAP_GB"]
+__all__ = ["render", "opponent_kind", "post_match_text", "match_duration", "SERIES_CAP_GB"]

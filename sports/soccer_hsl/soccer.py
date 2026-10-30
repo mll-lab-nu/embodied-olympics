@@ -1432,7 +1432,7 @@ class World:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
             got = c.decide(self)
-            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + D + L)
+            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + L)
             if link is None:
                 pairs = got.items()
             else:

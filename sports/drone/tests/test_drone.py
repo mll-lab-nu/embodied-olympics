@@ -769,8 +769,9 @@ def test_practice_partner_flies_from_its_own_view():
 
 def test_peer_pilot_sees_what_a_player_sees():
     """Format match (revision 9): the opponent is a peer (npc.PeerPilot): its process gets only its own drone's
-    observation (the match's whitelisted fields) and its camera's render job, decides at most every D steps with
-    nothing in flight, and its command takes effect D steps after the state it answers (Match.platform_commands)."""
+    observation (the match's whitelisted fields) and its camera's render job, decides at most every PEER_EVERY steps
+    with nothing in flight, and its command takes effect when its plan is handed over (core 0.5.0: e = r + L, L = 0;
+    without a wall clock at the next boundary after its decision; Match.platform_commands)."""
     import npc
     from core.sport import MatchConfig as MC
     old = npc.PEER_PROCESS
@@ -800,18 +801,19 @@ def test_peer_pilot_sees_what_a_player_sees():
         npc.PEER_PROCESS = old
     fields = set(_toml()["observation"]["fields"]) | {"step", "world", "seat"}
     assert seen and all(set(j["state"]) <= fields for j in seen)
-    assert all(set(j["render"]) == {"state", "cams"} for j in seen)
+    assert all({"state", "cams"} <= set(j["render"]) <= {"state", "cams", "frame_step", "delivered_step"}
+               for j in seen)                          # (core 0.4.7: the frame's step and its delivery step)
     steps = [j["state"]["step"] for j in seen]
-    assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+    assert all(b - a >= npc.PEER_EVERY for a, b in zip(steps, steps[1:]))
     assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
-    assert {k for k, _ in applied} <= {s + m.D for s in steps}
+    assert {k for k, _ in applied} <= {s + 1 for s in steps}   # core 0.5.0: handed over at the next boundary
 
 
 def test_rl_pilot_l3_acts_through_the_engineer_interface():
     """Format match L3 (revision 10): the RL pilot (npc.PEER[3], rl_pilot.py) flies the level-3 circuit, gets
     its own observation fields plus the declared privileged facts (the other drone's true state; no image), decides
-    at most every D steps with nothing in flight, and every command is a valid acro command (the flight controller's
-    limits) taking effect D steps after the state it answers; at either action level. Its inference is deterministic
+    at most every PEER_EVERY steps with nothing in flight, and every command is a valid acro command (the flight
+    controller's limits) taking effect when it is handed over (the next boundary without a wall clock); at either action level. Its inference is deterministic
     and its weights are a private official file (the lock's opponent digest covers them)."""
     import npc
     import rl_pilot
@@ -854,9 +856,9 @@ def test_rl_pilot_l3_acts_through_the_engineer_interface():
             assert seen and all(set(j["state"]) <= fields and j["render"] is None and set(j["truth"]) == {"other"}
                                 for j in seen)
             steps = [j["state"]["step"] for j in seen]
-            assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+            assert all(b - a >= npc.PEER_EVERY for a, b in zip(steps, steps[1:]))
             assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
-            assert {k for k, _ in applied} <= {s + m.D for s in steps}
+            assert {k for k, _ in applied} <= {s + 1 for s in steps}   # core 0.5.0: handed over at the next boundary
             for _, cmd in applied:
                 race.validate_action({x: cmd[x] for x in ("throttle", "rates", "duration")})
             sp = SPORT.spec(cfg, "A", m)["event_format"]

@@ -39,6 +39,29 @@ def runs_root() -> Path:
     return Path(os.environ.get("EO_RUNS_DIR") or REPO / "runs")
 
 
+# core.seeds.SEED_RANGE: every registered hidden seed is six digits, so a public dev seed (1, 2, 3, ...), a held-out
+# diagnostic seed (e.g. 9101) or a practice world (1 000 000 + S) is never one (the framework does not import core).
+HIDDEN_SEED_RANGE = (100000, 999999)
+
+
+def official_seed_problem(value, salt) -> str | None:
+    """Why a resolved (seed, salt) cannot be an official match's seed, None when it can: the seed in the hidden range
+    and a 32-hex salt (the world is keyed from it)."""
+    try:
+        v = int(str(value))
+    except ValueError:
+        return f"seed {value!r} is not an integer"
+    lo, hi = HIDDEN_SEED_RANGE
+    if not lo <= v <= hi:
+        return f"seed {v} is outside the hidden range {lo}..{hi} (a public dev, diagnostic or practice seed)"
+    if not (len(str(salt)) == 32 and all(c in "0123456789abcdef" for c in str(salt))):
+        return "no 32-hex salt (the world would not be keyed)"
+    return None
+
+
+REFUSED_FOR_GOOD = ("credentials.",)   # pre-start rows whose refusal no retry cures (the operator must fix them)
+
+
 class RunnerError(RuntimeError):
     pass
 
@@ -119,6 +142,9 @@ class Runner:
             self._one(rec, fixture, task, ents, todo, hooks or {})
             records.append(rec.data)
             if rec.state == "refused":
+                if self._refused_for_good(rec.dir):
+                    self.log(f"{rid}: refused: a seat's credentials are not set (waiting cannot fix that); not retried")
+                    break
                 refusals += 1
                 if refusals > self.max_refusals:
                     self.log(f"{rid}: refused {refusals} times, giving up")
@@ -132,6 +158,8 @@ class Runner:
                 self.log(f"{rid}: valid ({_summary(verdict)})")
                 break
             want = bool((verdict.get("rerun") or {}).get("recommended"))
+            creds = monmod.credential_stop(rec.dir)      # a seat's gateway could not authenticate: no rerun cures it
+            want = want and creds is None
             if want and executed < max_runs:
                 nxt = ids.run_id(fid, n + 1)
                 rec.data["outcome"].update(rerun="scheduled", next_run=nxt)
@@ -145,9 +173,19 @@ class Runner:
                 continue
             rec.data["outcome"].update(rerun="exhausted" if want else "none", next_run=None)
             rec.save()
-            self.log(f"{rid}: void, " + ("reruns used up: no result" if want else "not rerun (the fault is a result)"))
+            self.log(f"{rid}: void, " + ("reruns used up: no result" if want else
+                                          "not rerun (a seat's gateway could not authenticate: fix its credentials)"
+                                          if creds else "not rerun (the fault is a result)"))
             break
         return records
+
+    @staticmethod
+    def _refused_for_good(run_dir: Path) -> bool:
+        """The pre-start check refused the Run for a row that waiting does not change (a seat's credentials not set:
+        REFUSED_FOR_GOOD); the Runner then stops instead of trying again every refused_wait_s."""
+        pre = canon.read_json(Path(run_dir) / "preflight.json") or {}
+        return any(str(r.get("name", "")).startswith(REFUSED_FOR_GOOD) and not (r.get("ok") or r.get("waived"))
+                   for r in pre.get("checks") or [])
 
     # ------------------------------------------------------------------ one Run
     def _seed_env(self, fixture: dict, task) -> dict:
@@ -165,6 +203,9 @@ class Runner:
         if r.returncode != 0:
             raise RunnerError(f"hidden seed {seed['ref']}: not resolved on this host ({r.stderr.strip()[-200:]})")
         value, _, salt = r.stdout.strip().partition(" ")
+        problem = official_seed_problem(value, salt)
+        if problem:
+            raise RunnerError(f"hidden seed {seed['ref']}: {problem}; an official run plays registered hidden seeds only")
         return {"DUEL_SEED": value, "RCB_SEED": value, "RCB_SEED_SALT": salt, "RCB_SEED_INDEX": str(idx),
                 **({"RCB_LEVEL": str(level)} if level is not None else {})}
 
@@ -238,6 +279,9 @@ class Runner:
                 self.backend.release_reservation(pre)
                 why = [r["name"] for r in pre["checks"] if not (r["ok"] or r.get("waived"))] + adm.get("reasons", [])
                 self.log(f"{rec.run_id}: refused before the start: {why}")
+                for r in pre["checks"]:          # the credentials rows say which seat lacks which variable (names only)
+                    if not (r["ok"] or r.get("waived")) and str(r.get("name", "")).startswith(REFUSED_FOR_GOOD):
+                        self.log(f"{rec.run_id}: {r['name']}: {r.get('offer')}")
                 rec.to("refused")
                 return
             plan = self._plan(rec, fixture, task, ents, pre, inject, hooks)
@@ -303,8 +347,39 @@ class Runner:
             for s, c in rec.data["carry"].items():
                 if c.get("out_candidate") and c.get("carried", True):   # over the soft cap: taken, never advanced
                     self.store.mark_advanceable(c["out_candidate"], rec.run_id)
+        if verdict.get("valid"):
+            self._post_match(rec, task, ents)
         if interrupted:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
+
+    def _post_match(self, rec: RunRecord, task, ents) -> None:
+        """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model
+        seat's controller.toml from the post-match window, its playable check in a clean seat, the fallback to the
+        last deploy's program; controllers/postmatch.json. Never part of the evidence or the verdict, never raises.
+        Runner option post_match_check (else $EO_POST_MATCH_CHECK): inline (the replay matches run now, on this
+        backend's kind) | record (the submission only; the check is deferred: `eo post-match RUNS...` runs every
+        pending one later, in a batch) | off. Default (postmatch.default_mode): inline when the match ran on this
+        machine, record when a batch scheduler or a remote host ran it (backend.executes_here() False: each check
+        would be one more scheduler job, and the Run would wait for it in the queue)."""
+        from framework.ckpt import postmatch  # noqa: PLC0415
+        mode = str(self.options.get("post_match_check") or os.environ.get("EO_POST_MATCH_CHECK")
+                   or postmatch.default_mode(self.backend))
+        if mode == "off" or postmatch.settings(task) is None or not (rec.dir / "controllers").is_dir():
+            return
+        seats = [s for s, ev in ents.items() if not ev.builtin]
+        if not seats:
+            return
+        kw = {"backend": "compose"}
+        if getattr(self.backend, "kind", None) == "apptainer":       # the replays run where the match ran
+            kw = {"backend": "apptainer", "site": getattr(self.backend, "site", None)}
+        try:
+            out = postmatch.run(rec.dir, seats, task, run_check=mode == "inline", log=self.log, **kw)
+            self.log(f"{rec.run_id}: post-match step: " + "; ".join(
+                f"{s} {r.get('submitted')} playable={r.get('playable')}"
+                + (f" fallback={r['fallback'].get('playable')}" if (r.get("fallback") or {}).get("used") else "")
+                for s, r in out["seats"].items()))
+        except Exception as e:  # noqa: BLE001  (a diagnostic: the Run is judged already)
+            self.log(f"{rec.run_id}: post-match step failed: {type(e).__name__}: {e}")
 
     def _arm_breach_monitor(self, h, task, fixture):
         """framework/run/monitor.py, on every Run with an eo-taskspec Task. integrity.abort = at_breach (decided 10-21,
@@ -394,19 +469,17 @@ class Runner:
             rec.data["timeline"]["released"] = delivered["released_at"]
         rec.data["safeguards"] = safeguards_of(evs, delivered, bool(rec.data["timeline"].get("match_start")))
         cout = collected.get("carry_out") or {}
+        cfail = collected.get("carry_failed") or {}
+        persistent = fixture["continuity"] == "persistent"
         for s, c in rec.data["carry"].items():
             o = cout.get(s) or {}
             c["out_candidate"] = o.get("digest")
-            if "bytes" in o:
-                c["out_bytes"] = o["bytes"]
-                c["disk_bytes"] = o["bytes"]   # the persistent disk's use, counted as the snapshot counts it (credentials
-                #                                and what the harness reinstalls not counted; game status counts the same)
-                c["carried"] = bool(o.get("digest")) and not o.get("over_cap")   # the soft cap (decided 10-21)
-            if "excluded" in o:            # the declared credential paths that were present and left out
-                decl = (plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None
-                c["excluded"] = _declared(o["excluded"], decl or [], o.get("home"))
-            if o.get("taken_at"):
-                c["taken_at"] = o["taken_at"]
+            _carry_fields(c, o, ((plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None) or [])
+            why = cfail.get(s) or (collected.get("error") if persistent and not o and _provisioned(rec) else None)
+            if why:                        # not collected: the line cannot go on before `eo collect RUN` takes it
+                c["out_failed"] = str(why)[:300]
+        if delivered.get("remote_kept"):
+            rec.data["remote_kept"] = delivered["remote_kept"]
         rec.save()
 
 
@@ -463,6 +536,53 @@ def _seat_view(v: dict) -> dict:
     out.setdefault("memory_layout", "per_container")
     for k, d in (("cpuset", ""), ("whole_cores", 0), ("memory", "0MiB"), ("network", "unknown")):
         out.setdefault(k, d)
+    return out
+
+
+def _provisioned(rec: RunRecord) -> bool:
+    """The Run got as far as a match (a carry-out was due): provisioned."""
+    return bool(rec.data["timeline"].get("provisioned"))
+
+
+def _carry_fields(c: dict, o: dict, declared: list) -> None:
+    """A seat's run.schema carry fields from its carry-out snapshot record (base.snapshot_streams)."""
+    if "bytes" in o:
+        c["out_bytes"] = o["bytes"]
+        c["disk_bytes"] = o["bytes"]   # the persistent disk's use, counted as the snapshot counts it (credentials
+        #                                and what the harness reinstalls not counted; game status counts the same)
+        c["carried"] = bool(o.get("digest")) and not o.get("over_cap")   # the soft cap (decided 10-21)
+    if "excluded" in o:            # the declared credential paths that were present and left out
+        c["excluded"] = _declared(o["excluded"], declared or [], o.get("home"))
+    if o.get("taken_at"):
+        c["taken_at"] = o["taken_at"]
+
+
+def late_collect(run_dir, backend, log=None) -> dict:
+    """`eo collect RUN`: what the backend's collect left on the remote side (its kept run directory) collected now
+    (backend.retry_collect). A carry-out taken now fills the Run's carry (out_candidate, collected_late; out_failed
+    gone) and, the Run being valid, becomes advanceable, so the line can go on; the Run's evidence and verdict stay
+    as they were sealed. remote_kept follows the retry (what is still missing; collected_at once nothing is)."""
+    log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
+    rec = RunRecord.load(Path(run_dir))
+    out = backend.retry_collect(Path(run_dir))
+    valid = rec.state == "judged" and bool((rec.data.get("outcome") or {}).get("valid"))
+    now = ids.utc_now()
+    for s, o in (out.get("carry_out") or {}).items():
+        c = rec.data["carry"].get(s)
+        if c is None:
+            continue
+        c["out_candidate"] = o.get("digest")
+        _carry_fields(c, o, o.get("declared") or [])
+        c.pop("out_failed", None)
+        c["collected_late"] = now
+        if valid and c.get("out_candidate") and c.get("carried", True):
+            carry.SnapshotStore(Path(o["store"])).mark_advanceable(c["out_candidate"], rec.run_id)
+            log(f"{rec.run_id}: seat {s}: carry-out {c['out_candidate']} collected, advanceable")
+    for r in out.get("failed") or []:
+        if r.get("kind") == "carry_out" and r.get("seat") in rec.data["carry"]:
+            rec.data["carry"][r["seat"]]["out_failed"] = str(r.get("error"))[:300]
+    rec.data["remote_kept"] = out.get("remote_kept")
+    rec.save()                           # the one change to a judged record: the carry-out it was waiting for
     return out
 
 

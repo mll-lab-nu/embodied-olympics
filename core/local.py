@@ -112,11 +112,11 @@ def platform_parity(m, queue) -> dict:
 def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool = True, plugin: str | None = None,
          max_actions: int = 10000, max_steps: int = 10 ** 7, every: int = 5) -> dict:
     """Play one match of built-in players (seat -> player). Turn protocol: the sport's to_move() decides who acts;
-    realtime: every `every` control steps each seat may act; reviews end at once. A declared reaction delay D
-    (sport.toml [timing] reaction_delay_steps, core 0.2.18; read when `plugin` is given) holds an act until D steps
-    after the observation it answers, where it is lowered and applied (core/realtime.py); a seat with an act held
-    does not observe."""
+    realtime: every `every` control steps each seat may act; reviews end at once. An act takes effect at the boundary
+    where the player answered (a built-in player computes in zero time; core 0.5.0: no reaction delay D, and no wall
+    clock here, so no planning budget L either); a seat with an act still queued does not observe."""
     decl = spec_mod.load(plugin) if plugin else {}
+    spec_mod.check_removed(decl)                        # core 0.5.0: [timing] reaction_delay_steps is refused
     cfg = parity_mod.with_timing(cfg, decl, None, sport.protocol or "realtime")   # core 0.4.7: the seat's timing
     m = sport.build(cfg)
     layer = sport.action_layer(cfg.action_level)
@@ -164,7 +164,6 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             n += 1
     else:
         plan = {s: sport.worker_init("plan", s, cfg) for s in cfg.seats} if getattr(layer, "worker", None) else {}
-        react = spec_mod.reaction_delay(decl)
 
         def apply(seat, low, item, when):
             """The queue's apply (core/acts.py ActionQueue): log and apply one low-level command; a rejected tick or
@@ -182,11 +181,11 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             dlog("act_dropped", seat=item["seat"], act_id=item.get("act_id"), k=m.k, why=why)
 
         # core 0.4.0: the boundary step is the live match's code (core/acts.py ActionQueue): the layer's tick for
-        # every seat, the delayed commands due, then the acts due in arrival order; an act waits for its declared
-        # reaction delay D in the queue. Core 0.4.1: no wall clock here, so no planning budget L (an act is planned
-        # synchronously and takes effect at its boundary) and the platform side's commands are waited for
-        # (platform_wait, the default: Match.platform_commands), so the match is a function of its inputs
-        queue = ActionQueue(layer, react, int(getattr(layer, "delay_steps", 0) or 0), apply=apply,
+        # every seat, the delayed commands due, then the acts due in arrival order. Core 0.4.1: no wall clock here,
+        # so no planning budget L (an act is planned synchronously and takes effect at its boundary) and the
+        # platform side's commands are waited for (platform_wait, the default: Match.platform_commands), so the
+        # match is a function of its inputs
+        queue = ActionQueue(layer, delay=int(getattr(layer, "delay_steps", 0) or 0), apply=apply,
                             seats=lambda: cfg.seats, on_drop=dropped)
 
         def say(seat, v):
@@ -205,7 +204,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             queue.apply_due(m)                          # the tick, the delayed commands due, the acts due
             if m.k % every == 0:
                 for seat in cfg.seats:
-                    if queue.waiting(seat):             # one act in flight (held by the reaction delay)
+                    if queue.waiting(seat):             # one act in flight (not yet at its boundary)
                         continue
                     v = views.view(seat, {"phase": "running", "world": "running", "step": m.k,
                                           "t_sim": m.k * m.dt, "done": False})
@@ -230,7 +229,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     queue.submit([{"seat": seat, "entity": cmd.get("entity") if isinstance(cmd, dict) else None,
                                    "cmd": cmd, "prepared": prepared, "unit": m.unit(), "arrived": time.monotonic(),
                                    "seen": m.k, "act_id": act_id}])
-                    queue.apply_due(m, tick=False, delayed=False)     # D = 0: it takes effect at this boundary
+                    queue.apply_due(m, tick=False, delayed=False)     # it takes effect at this boundary
             events = m.step()
             if events:
                 dlog("event", k=m.k, events=jsonable(events))

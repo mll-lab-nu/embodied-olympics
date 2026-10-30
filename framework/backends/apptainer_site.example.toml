@@ -9,6 +9,9 @@ ssh = "login.example.org"               # ssh destination of the host that submi
                                         # BatchMode: it never prompts. A ControlMaster in your ssh config is reused.
 ssh_multiplex = false                   # true: keep one ssh connection of our own (a host that resets bursts of
                                         # new connections); leave false when your ssh config multiplexes the host
+                                        # (a connection you open yourself, e.g. password + 2FA). With true, a run
+                                        # with $EO_SSH_CONTROL_TAG set opens a connection of its own (many runs at
+                                        # once: sshd caps the sessions per connection); key-authenticated hosts only
 workdir = "/path/to/shared/eo"          # on the submit side, visible from the compute nodes: runs/, images/, tmp/
 images = ""                             # the SIF store (default <workdir>/images)
 node_tmp = "/tmp"                       # node-local scratch for the sockets and container scratch ($VARS are

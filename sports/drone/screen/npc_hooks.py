@@ -1,5 +1,5 @@
 """The practice partner's strength check (sport.toml [devworld.npc] strength): tools/screen/play.py with these hooks,
-high level (the partner's own level), D = 3.
+high level (the partner's own level).
 
   npc         the practice partner (npc/partner.py), the black-box practice NPC
   reference   the camera-only reference unchanged (screen/hooks.py)
@@ -41,7 +41,7 @@ def _base():
 
 class Paced:
     """The partner as the practice service runs it: it observes every EVERY control steps (sport.toml [devworld.npc]
-    every) when nothing of it is in flight; play.py offers a decision every D steps, so it skips the ones in between."""
+    every) when nothing of it is in flight; play.py offers a decision at its own period, so it skips the ones in between."""
 
     EVERY = 10
 
