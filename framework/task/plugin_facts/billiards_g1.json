@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:94283e589aa1281639a1fead5ce726f33232b9dc82b73cc98a45c2c93dc176a8",
+ "source": "sha256:e85b2b904560a6f09bc3d53ded637ff73779be1a16d5969f64e00c12fca06223",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-6",
+   "revision": "billiards_g1-7",
    "seats": {
     "A": {
      "actions": [
@@ -19,9 +19,9 @@
      ],
      "cameras": [
       {
-       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "body": "the G1's head camera (bodies/unitree_g1 head_left) as the real G1's: its RealSense D435i colour stream (69.4 x 42.5 deg), fixed in torso_link at (0.0576, 0.0175, 0.4199) m, tilted 47.6 deg down (Unitree's g1 URDF, d435_joint)",
        "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
-       "fovy_deg": 58.0,
+       "fovy_deg": 42.5,
        "height": 720,
        "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
        "max_looks_per_shot": 12,
@@ -80,9 +80,9 @@
      ],
      "cameras": [
       {
-       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "body": "the G1's head camera (bodies/unitree_g1 head_left) as the real G1's: its RealSense D435i colour stream (69.4 x 42.5 deg), fixed in torso_link at (0.0576, 0.0175, 0.4199) m, tilted 47.6 deg down (Unitree's g1 URDF, d435_joint)",
        "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
-       "fovy_deg": 58.0,
+       "fovy_deg": 42.5,
        "height": 720,
        "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
        "max_looks_per_shot": 12,
@@ -151,7 +151,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": false,
-   "revision": "billiards_g1-6",
+   "revision": "billiards_g1-7",
    "seats": {
     "A": {
      "actions": [
@@ -159,9 +159,9 @@
      ],
      "cameras": [
       {
-       "body": "the G1's head camera (bodies/unitree_g1 head_left: a RealSense D435i's colour stream, looking straight ahead of the torso)",
+       "body": "the G1's head camera (bodies/unitree_g1 head_left) as the real G1's: its RealSense D435i colour stream (69.4 x 42.5 deg), fixed in torso_link at (0.0576, 0.0175, 0.4199) m, tilted 47.6 deg down (Unitree's g1 URDF, d435_joint)",
        "default": "an observation without a query: the view from where your robot stands now (upright at your last stroke's stance facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y); not counted",
-       "fovy_deg": 58.0,
+       "fovy_deg": 42.5,
        "height": 720,
        "look": "game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}' places the robot (kinematically: nothing moves in the match) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table, robot.stance; else refused); optional \"q\": its 29 joint angles (robot.joints order), the body posed with its feet where the carry posture has them (e.g. your address posture); optional \"bridge\": the bridge it holds (default rest)",
        "max_looks_per_shot": 12,
