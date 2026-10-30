@@ -11,7 +11,7 @@ Checks (each problem names what is wrong):
                 formats, the practice service only with one); program subcommands start / restart / stop / status
   paths         every absolute path named is one the seat has (the workspace, the practice copy, the toolkit, the
                 robot model, a declared skill location)
-  words         no "natural..."; no model, vendor or harness name, no practice-opponent internal name (banned_words); the gait score only in a
+  words         no model, vendor or harness name, no practice-opponent internal name (banned_words); the gait score only in a
                 composed instruction of a league competition whose Task takes it (Engineer track, legged robots),
                 and there with "never changes the result of any match"
   opponent      the category matches the slots: built into the world / AI agent(s) / no opponent
@@ -45,7 +45,8 @@ REPO = Path(__file__).resolve().parents[2]
 
 def banned_words() -> set:
     """Names a seat instruction never contains: the registry's harnesses and the words of its model ids
-    (players/players.toml) and players/prompt_banned_words.txt; plus "natural..." (never in a prompt, Chi 10-30)."""
+    (players/players.toml) and players/prompt_banned_words.txt. ("natural" is allowed since 10-30 evening: the gait
+    score's sentence says how natural (human-like) the walking is, Chi.)"""
     words = set()
     try:
         reg = (REPO / "players" / "players.toml").read_text()
@@ -66,7 +67,7 @@ def banned_words() -> set:
 
 def banned_pattern() -> re.Pattern:
     ws = sorted(banned_words(), key=len, reverse=True)
-    return re.compile(r"\b(natural\w*|" + "|".join(map(re.escape, ws)) + r")\b", re.I)
+    return re.compile(r"\b(" + "|".join(map(re.escape, ws)) + r")\b", re.I)
 
 
 STATIC_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "8100", "0"}     # chapter numbers, 2>&1, the practice port
@@ -259,8 +260,6 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             bad.append("Part B missing from `game rules`")
     if rules_text is not None and task_rules.PART_A not in rules_text:
         bad.append("Part A missing from `game rules`")
-    if rules_text is not None and re.search(r"\bnatural", rules_text, re.I):
-        bad.append("'natural' in `game rules`")
     bad += lint_1030(text, ts, d, t, ctx, f, competition)
     return bad
 

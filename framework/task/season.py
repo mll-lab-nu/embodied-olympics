@@ -92,12 +92,26 @@ def pointer(ts: dict) -> list[str]:
     return [POINTER] if league_task(ts) else []
 
 
+# A draw point that is itself a stage of extra play (sport.toml [tiebreaks] draw_after names a tiebreak step):
+# "level after <step>"; any other draw point is the match's own score (goals, points, ...): level at full time.
+EXTRA_PLAY = ("extra", "overtime", "golden", "sudden", "shootout", "shoot_out", "penalt")
+
+
+def draw_point_text(after) -> str:
+    """Where a level match ends as a draw, in words, from the Task's draw point (TaskSpec scoring.draws.after):
+    the score itself (e.g. goals) -> "at full time (end of regular time)"; a stage of extra play -> "after <it>"."""
+    a = str(after).lower()
+    if any(w in a for w in EXTRA_PLAY):
+        return f"after {a.replace('_', ' ')}"
+    return "at full time (end of regular time)"
+
+
 def _level_text(ts: dict) -> str:
     """A level round-robin match: a draw ended at full time where the Task has a draw point (TaskSpec scoring.draws,
     core 0.5.2, the fixture allowing it), else the old rule (the world plays the shoot-out, the table counts a draw)."""
     after = (((ts or {}).get("scoring") or {}).get("draws") or {}).get("after")
     if after:
-        return (f"A round-robin match level after {str(after).replace('_', ' ')} ends there as a draw: no shoot-out "
+        return (f"A round-robin match level {draw_point_text(after)} ends there as a draw: no shoot-out "
                 "is played. Playoff and Arena matches are decided as Part A states (a shoot-out when level).")
     return ("A match level after regular time is a draw in the standings; the shoot-out it then goes to decides that "
             "match's winner only (playoffs and other single matches are decided as Part A states).")
