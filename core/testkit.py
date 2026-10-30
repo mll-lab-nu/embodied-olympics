@@ -40,7 +40,7 @@ Tests (each one result row {name, ok, detail}):
   parity             core 0.4.7 (core/parity.py; Chi 10-24): every format with a platform opponent x level x action
                      level: a short in-process match of the reference players ([check] parity_steps control steps,
                      default 2000; turn: 40 actions); the platform side's measured action delay (decision -> effect)
-                     and observation age by channel against the seat's D + L and latencies; FAIL on an advantage
+                     and observation age by channel against the seat's L and latencies; FAIL on an advantage
                      (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
                      declare for that format, level and track (action timing is never declarable: a side acting sooner
                      than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are

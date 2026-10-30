@@ -148,8 +148,6 @@ pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the 
 slowdown = 10
 start_timeout_s = 1800
 ready_timeout_s = 300
-reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step; declared for the
-                                      # freeze, the same as before and as screen/hooks.py DELAY = 0
 
 [observation]
 fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]

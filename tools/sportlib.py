@@ -43,6 +43,7 @@ SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/: spectator renders only
               "seed_commitments.json",                     # the verifier's (core/seeds.py), not the sim's
+              "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
               "npc"}                                       # the black-box practice NPC: only its own container mounts it

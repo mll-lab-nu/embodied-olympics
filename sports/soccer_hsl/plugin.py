@@ -238,7 +238,7 @@ class SoccerMatch(MatchBase):
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
-        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
         timing = parity.seat_timing(cfg, DECL)
         for t, c in self.w.coaches.items():
