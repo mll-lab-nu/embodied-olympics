@@ -6,7 +6,9 @@ name = "javelin"
 title = "Javelin throw"
 summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
 protocol = "realtime"
-revision = "javelin-19"               # bump on any change that alters play (19, the user's decision of 2026-10-29:
+revision = "javelin-20"               # bump on any change that alters play (20, the user's decision of 2026-10-30:
+                                      # let go, the robot cannot touch the javelin again: a push after the release gave
+                                      # marks its release speed cannot; 19, the user's decision of 2026-10-29:
                                       # the players' cameras as the real G1's: the head camera only, the D435i's colour
                                       # camera (640 x 360, 42.5 deg) at the URDF's place on the trunk, mounted level (both
                                       # windsocks in view); no venue camera; 18: the javelin's axial drag from
@@ -25,7 +27,7 @@ revision = "javelin-19"               # bump on any change that alters play (19,
                                       # 13: the Engineer track is open robot control:
                                       # no skill in the loop, the walking policy on the legs only and its use recorded;
                                       # 12: skill_contract in the spec, the indoor hall the players see, the deadlines in the instruction)
-physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized"
+physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized; once let go, the javelin no longer touches the robot (it flies by its state at the release alone)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true

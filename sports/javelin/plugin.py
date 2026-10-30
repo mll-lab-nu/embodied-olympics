@@ -73,6 +73,8 @@ EVENT = throwing.ThrowEvent(
     rig=rig,
     fall_rule=S["fall_rule"],                                                     # D1
     power_cap=S["power_cap_kw"],                                                  # audited, not enforced
+    free_after_release=True,          # let go, the robot cannot touch it again: a push after the release gave marks
+                                      # its release speed cannot (2026-10-30, the user's decision)
     boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)
 
 

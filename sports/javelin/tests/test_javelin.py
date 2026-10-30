@@ -337,6 +337,39 @@ def test_exploit_over_the_shoulder():
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
 
 
+def test_exploit_push_after_release():
+    """Let go, the robot cannot touch the javelin again (ThrowEvent.free_after_release, the user's decision of
+    2026-10-30: a push after the release gave marks the release speed cannot). The technique let go 0.2 s early
+    (slow), then its swing on or the arm stopped: without the rule the swing pushes it (contacts after the release,
+    another landing); with it the flight and the landing are the same, and nothing touches it."""
+    assert SPORT.ev.free_after_release
+    rs = PLAN["release_s"] - 0.2
+    after = int(rs / world.BODY.dt) + 2                                   # the rows after the release
+
+    def trial(free, swing):
+        w = world.World(dataclasses.replace(SPORT.ev, free_after_release=free))
+        rows, qd = np.array(PLAN["rows"]), np.array(PLAN["qd"])
+        if not swing:
+            rows[after:], qd[after:] = rows[after], 0.0
+        held, path, touch = set(w.held), [], [0]
+
+        def on():
+            d = w.data
+            if w.out["release"] is None or w.out["landing"] is not None:
+                return
+            path.append(d.qpos[w.adr:w.adr + 7].copy())
+            touch[0] += sum(1 for c in d.contact[:d.ncon] if c.efc_address >= 0
+                            and {c.geom1, c.geom2} & held and {c.geom1, c.geom2} & w.robot_geoms)
+        w.on_step = on
+        out = w.throw(rows, rs, throwing_sport.start(STANCE), np.zeros(3), qd=qd)
+        return out["release"], out["landing"], np.array(path), touch[0]
+    swung, stopped = trial(False, True), trial(False, False)
+    assert swung[0] == stopped[0] and swung[3] > 0 and swung[1]["pos"] != stopped[1]["pos"]   # the hole
+    swung, stopped = trial(True, True), trial(True, False)
+    assert swung[0] == stopped[0] and swung[3] == stopped[3] == 0 and swung[1] == stopped[1]
+    assert np.array_equal(swung[2], stopped[2])                           # the whole flight
+
+
 def test_kit_fist_hold_and_aligned_rule():
     """The kit's opt-ins, both javelin's (D10 and its fist hold): the fist hold (robot.thrower("javelin_fist"), HOLDS
     and ARMS) stands the robot with its own throwing arm, upright, the javelin off the ground; style.Aligned (here in
