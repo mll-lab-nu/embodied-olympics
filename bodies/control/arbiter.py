@@ -133,10 +133,13 @@ class Arbiter:
         self.min_plan = int(LL["min_plan_interval_steps"])          # one plan per 20 ms (D3, 2026-10-08)
         # the simulator's numerical-stability bound on the gains (bodies/gainbound.py, body.toml [lowlevel.stability]):
         # the PD below is explicit at the physics step h, stable while h^2 kp + 2 h kd < 4 I (I: the joint's lowest
-        # effective inertia); each gain alone at its edge. Not a realism value: the real LowCmd takes any gain
-        I = np.array([float(LL["stability"]["inertia_kg_m2"][k]) for k in keys])
+        # effective inertia); each gain alone at its edge, never below a documented real gain (kp_floor / kd_floor).
+        # Not a realism value: the real LowCmd takes any gain
+        S = LL["stability"]
+        I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
         h = self.dt / self.substeps
-        self.kp_max, self.kd_max = 4.0 * I / (h * h), 2.0 * I / h
+        self.kp_max = np.maximum(4.0 * I / (h * h), [float((S.get("kp_floor") or {}).get(k, 0.0)) for k in keys])
+        self.kd_max = np.maximum(2.0 * I / h, [float((S.get("kd_floor") or {}).get(k, 0.0)) for k in keys])
         H = LL["handover"]
         self.H = H
         self.stand_kp = np.array(H["stand_kp"] * 2, float)

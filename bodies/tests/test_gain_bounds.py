@@ -16,7 +16,9 @@ the simulator's).
                damping mode, the teleoperation lock, ASAP, HOMIE; the sources in body.toml [lowlevel.source]
                real_gains) and the platform's own gains (walking policies, the body's default and hold, the stand and
                kick, the throwing kit's ready stand, beach volleyball's and basketball's arm plans) against the bound:
-               within it, except the listed ones (EXCEEDS), all kd on the G1's distal arm joints at the 1 ms step
+               within the stability edge, except the listed ones (EXCEEDS: all kd on the G1's distal arm joints at the 1 ms
+               step), and the bound as applied (the edge raised to kd_floor, which is exactly the highest documented
+               gain above the edge) binds none of them
   clipping     the arbiter clips a plan's gains above the bound (event gain_clipped, gain_clipping()), refuses negative
                ones; JointPD the same (gain_clips)
 """
@@ -106,13 +108,16 @@ REAL = {
             "knee_pitch": (500, 3), "ankle_pitch": (500, 3), "ankle_roll": (500, 3)},
     },
 }
-# the documented gains above the bound (body, set, joint key, gain): the simulator's explicit 1 ms PD cannot damp the
-# G1's lightest arm joints this hard (the real driver's PD loop runs far faster); also beach volleyball's arm plans
+# the documented and platform gains above the stability EDGE (body, set, joint key, gain): the simulator's explicit 1 ms
+# PD cannot damp the G1's lightest arm joints this hard (the real driver's PD loop runs far faster). The bound itself
+# is raised to them (body.toml [lowlevel.stability] kd_floor), so it binds none; the simulated joints chatter there
 EXCEEDS = {
     ("unitree_g1", "unitree_rl_lab velocity deploy.yaml (S15)", k, "kd") for k in
     ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")} | {
     ("unitree_g1", "damping mode, command_helper.py (S5)", "wrist_roll", "kd")} | {
     ("unitree_g1", "beachvolleyball arm plans (world.py ARM_KP / ARM_KD)", k, "kd") for k in
+    ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")} | {
+    ("unitree_g1", "basketball3x3 swing plan (builtin_players.py swing_plan)", k, "kd") for k in
     ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")}
 
 
@@ -157,21 +162,30 @@ def platform(name):
             out["throwing kit ready stand"] = ready
             out["beachvolleyball arm plans (world.py ARM_KP / ARM_KD)"] = _all(up[w:], 400.0, 10.0)
             out["basketball3x3 arm plans (builtin_players.py arm_plan)"] = _all(up[w:], 300.0, 6.0)
+            out["basketball3x3 swing plan (builtin_players.py swing_plan)"] = {
+                **dict(zip(legs, zip(H["stand_kp"] * 2, H["stand_kd"] * 2))), **_all(up[:w], 300.0, 5.0),
+                **_all(up[w:], 400.0, 10.0)}
     else:
         out["armature PD [controller] (booster_train)"] = dict(zip(B.keys, zip(B.kp, B.kd)))
     return out
 
 
-def over(name):
-    """[(set, joint key, gain, value, bound)] of every documented and platform gain above the bound."""
+def _h(D):
+    C = D["controller"]
+    return float(C["step"]["physics_dt_s"]) if "step" in C else float(C["physics_dt_s"])
+
+
+def over(name, floored=False):
+    """[(set, joint key, gain, value, bound)] of every documented and platform gain above the stability edge (or,
+    floored, above the bound as the arbiter applies it: the edge raised to [lowlevel.stability] kp_floor / kd_floor)."""
     D = load_body(name).decl
     S = D["lowlevel"]["stability"]["inertia_kg_m2"]
-    h = float(D["controller"]["step"]["physics_dt_s"]) if "step" in D["controller"] else float(D["controller"]["physics_dt_s"])
+    h = _h(D)
     out = []
     for sets in (REAL[name], platform(name)):
         for sname, G in sets.items():
             for k, (kp, kd) in G.items():
-                kpm, kdm = GB.bounds([S[k]], h)
+                kpm, kdm = GB.bounds([S[k]], h, GB.floors(D, [k]) if floored else None)
                 if kp > kpm[0] * (1 + 1e-9):
                     out.append((sname, k, "kp", kp, float(kpm[0])))
                 if kd > kdm[0] * (1 + 1e-9):
@@ -189,6 +203,16 @@ def test_real_and_platform_gains():
         for sname, k, g, v, b in over(name):
             assert (name, sname, k, g) in EXCEEDS, (name, sname, k, g, v, b)
             seen.add((name, sname, k, g))
+        assert over(name, floored=True) == [], over(name, floored=True)    # the bound binds none of them
+        D = load_body(name).decl                                           # each floor = the highest documented
+        for f, gi in (("kp_floor", 0), ("kd_floor", 1)):                   # gain above the edge, nothing else
+            fl = D["lowlevel"]["stability"].get(f) or {}
+            above = {}
+            for sname, G in REAL[name].items():
+                for k, gains in G.items():
+                    if any(x[0] == name and x[1] == sname and x[2] == k and x[3] == f[:2] for x in EXCEEDS):
+                        above[k] = max(above.get(k, 0.0), gains[gi])
+            assert fl == above, (name, f, fl, above)
     assert seen == EXCEEDS, EXCEEDS - seen
 
 
@@ -204,7 +228,8 @@ def _chatter_g1(s, key="wrist_roll"):
     j = arb.JOINTS.index(f"left_{key}_joint")
     kp, kd = arb.default_kp[A].copy(), arb.default_kd[A].copy()
     c = list(A).index(j)
-    kp[c], kd[c] = 0.0, s * arb.kd_max[j]
+    edge = 2.0 * float(arb.D["lowlevel"]["stability"]["inertia_kg_m2"][key]) / (arb.dt / arb.substeps)
+    kp[c], kd[c] = 0.0, s * edge
     arb.kp_max[:] = arb.kd_max[:] = np.inf               # the raw simulator: no clipping at the bound
     assert arb.plan(d, ["arms"], arb.target()[A][None], kp=kp, kd=kd) is None
     v = arb.vadr[j]
@@ -278,7 +303,7 @@ def table():
     for name in GB.ROBOTS:
         D = load_body(name).decl
         S = D["lowlevel"]["stability"]["inertia_kg_m2"]
-        h = float(D["controller"]["step"]["physics_dt_s"]) if "step" in D["controller"] else float(D["controller"]["physics_dt_s"])
+        h = _h(D)
         print(f"{name} (PD step {h * 1000:g} ms)")
         for sets in (REAL[name], platform(name)):
             for sname, G in sets.items():

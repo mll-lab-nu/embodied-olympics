@@ -174,7 +174,8 @@ class VendorBody:
         from . import gainbound as GB
         if "stability" not in (self.decl.get("lowlevel") or {}):
             return None
-        return GB.bounds(GB.from_decl(self.decl, self.keys), self.physics_dt if dt is None else float(dt))
+        return GB.bounds(GB.from_decl(self.decl, self.keys), self.physics_dt if dt is None else float(dt),
+                         GB.floors(self.decl, self.keys))
 
 
 class JointPD:

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f2a2054515718477842fba3455e48c5b2bdcb354648db51342070877c85ea8f1",
+   "digest": "sha256:62f79c938cb0e55b7476c4ac2163d1d984744808e92945ab19d35c202437f6ab",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:63f67499a6491a1575e3da607b6809b89402b013254ff4e93d237132e7aadf2d",
+   "digest": "sha256:f8ab585e05f182b704bbdc3f38559adba4ed981687bce87e0b4057888cc2d97d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.0"
   },
   "robot_assets": {
-   "digest": "sha256:b93b5c70d8097302eae16825f7f45e71f54fdf71681523fdb70879a801b66739",
+   "digest": "sha256:71bde5c13ea5da1f973e8f942e2b3ca829c1284474a729ebeb3b5a035456c8ae",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5774a0d1a6f9f762dd1d032314214ea9fccf9177a2387ead83ace54c2f411bf4",
+   "digest": "sha256:c28e0729018420a2526a56776aa7cffe73817a806333aa38cc56c2ed9633004c",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:501a5573a0f811e4994b1bfe3a52a956e08367051ee47a32268aa32978f45048",
+   "digest": "sha256:5a6f996e09ff9a69e7a4944546cdb5012bbaf60ca934e18aa0dec81b93148a47",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
@@ -48,7 +48,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:7b8a99c24067ac1d664a904dad8fed3c4e57cd94654cb50a31efa7e461bf02ff",
+   "digest": "sha256:612e4bb8c3414526be16f6aa82ea8fe77e77836d1273d3d31ce39ae53ec5e9d7",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:a10b66ad0a1f5e051770273657ccdaaac35701c012efdaea56f24351324d814a",
+   "digest": "sha256:06390a91a403b624de0a45e1f9110d1844f1201d414ef541f51a623f6bf2610d",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {

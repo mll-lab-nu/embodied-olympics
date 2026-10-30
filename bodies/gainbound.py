@@ -20,6 +20,11 @@ joint, rounded down to 3 significant digits. body.toml stores I (kg m^2) per joi
 bodies' JointPD turn it into kp_max = 4 I / h^2 and kd_max = 2 I / h at their own physics step, so a sport that runs
 the robot at a different step gets the bound of that step.
 
+The bound never binds a gain documented on the real robot: where such a gain lies above the edge (only kd on the G1's
+shoulder yaw and wrists at 1 ms: unitree_rl_lab's arm kd 10, the damping mode's kd 8), body.toml [lowlevel.stability]
+kd_floor raises the bound to it (floors()). Between the edge and the floor the simulated joint chatters, which the real
+driver's much faster PD loop does not: a known gap of the simulator, listed by the test.
+
     python -m bodies.gainbound unitree_g1           the derived I, kp_max, kd_max per joint key (at the body's PD step)
     python -m bodies.gainbound unitree_g1 --toml    the [lowlevel.stability] line for body.toml
     python -m bodies.gainbound --check              every body's stored I against a fresh derivation (exit 1 if not)
@@ -45,10 +50,23 @@ def floor3(x: float) -> float:
     return math.floor(x / 10.0 ** e * (1 + 1e-12)) * 10.0 ** e
 
 
-def bounds(inertia, h: float):
-    """(kp_max, kd_max) per joint from the effective inertia I (kg m^2) and the PD step h (s): 4 I / h^2, 2 I / h."""
+def bounds(inertia, h: float, floor=None):
+    """(kp_max, kd_max) per joint from the effective inertia I (kg m^2) and the PD step h (s): 4 I / h^2, 2 I / h,
+    each at least its floor (floor: (kp_floor, kd_floor) per joint, from_decl; 0 where none)."""
     I = np.asarray(inertia, float)
-    return 4.0 * I / (h * h), 2.0 * I / h
+    kp, kd = 4.0 * I / (h * h), 2.0 * I / h
+    if floor is not None:
+        kp, kd = np.maximum(kp, floor[0]), np.maximum(kd, floor[1])
+    return kp, kd
+
+
+def floors(decl: dict, keys) -> tuple[np.ndarray, np.ndarray]:
+    """(kp_floor, kd_floor) per joint from [lowlevel.stability] kp_floor / kd_floor (joint key -> gain; 0 where none):
+    the highest gain documented on the real robot where it lies above the simulator's stability edge, so the bound
+    never binds a sourced real-robot value (#417 option 4'); between the edge and the floor the simulated joint
+    chatters (a known gap, bodies/tests/test_gain_bounds.py)."""
+    S = (decl.get("lowlevel") or {}).get("stability") or {}
+    return tuple(np.array([float((S.get(f) or {}).get(k, 0.0)) for k in keys]) for f in ("kp_floor", "kd_floor"))
 
 
 def from_decl(decl: dict, keys) -> np.ndarray:

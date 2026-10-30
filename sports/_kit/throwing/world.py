@@ -85,8 +85,11 @@ def default_gains() -> tuple[np.ndarray, np.ndarray]:
 def gain_bounds() -> tuple[np.ndarray, np.ndarray]:
     """The arbiter's kp_max / kd_max in the columns' order: the simulator's numerical-stability bound at the physics
     step (bodies/gainbound.py, body.toml [lowlevel.stability])."""
-    I = np.array([float(LL["stability"]["inertia_kg_m2"][R.short(R.JOINTS[i])]) for g in GROUPS for i in R.GROUPS[g]])
-    return 4.0 * I / (DT * DT), 2.0 * I / DT
+    S = LL["stability"]
+    keys = [R.short(R.JOINTS[i]) for g in GROUPS for i in R.GROUPS[g]]
+    I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
+    floor = [np.array([float((S.get(f) or {}).get(k, 0.0)) for k in keys]) for f in ("kp_floor", "kd_floor")]
+    return np.maximum(4.0 * I / (DT * DT), floor[0]), np.maximum(2.0 * I / DT, floor[1])
 
 
 READY_GAINS = default_gains()

@@ -113,8 +113,9 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
    计划不带增益时：腿用行走策略的增益，腰和手臂用 `[lowlevel.default]`（宇树实机行走部署值）。工程师赛道要让选手
    自定增益和前馈力矩，运动用 `OpenArbiter(rig, gains="capped", feedforward=True)`（只在 `[lowlevel] interface =
    "gains+torque"` 的机体上），完整厂商模型条目用 `vendor_body.pd(..., gains="capped", feedforward=True)`。
-   G1 在 1 ms 步长下，宇树 unitree_rl_lab 部署的手臂 kd 10 和阻尼模式的 kd 8 在手腕和肩偏航上超过稳定上限
-   （真机驱动器的 PD 环快得多，所以真机没事），`bodies/tests/test_gain_bounds.py` 列出这几项。
+   上限不压任何有出处的真机增益：G1 在 1 ms 步长下，宇树 unitree_rl_lab 部署的手臂 kd 10 和阻尼模式的 kd 8 在手腕和
+   肩偏航上高于稳定边界（7.9–10），这几个关节的 kd 上限用 `[lowlevel.stability] kd_floor` 抬到 10；边界和 10 之间仿真关节
+   会来回抖（真机驱动器的 PD 环快得多，没有这个问题），是已知差距，`bodies/tests/test_gain_bounds.py` 列出。
 5. **关节测量噪声默认关闭**，运动自己打开：`Arbiter(rig, sensing=seed)`、`vendor_body.pd(..., sensing=seed)`；
    `OpenArbiter` 在 `gains="capped"` 或 `feedforward=True` 时默认打开（种子 0），运动要传比赛种子。双方对应的机器人用同一个种子和
    同一个流号（按角色编号，不按边），噪声序列才一样。座位工具包要在本地复现比赛时，连同 `bodies/sensing.py` 一起给。

@@ -147,7 +147,8 @@ def _lowlevel_problems(decl: dict) -> list[str]:
     """[lowlevel] (B): interface says what the real low-level command takes ("position", or "gains+torque" with a
     source). No gain caps (#417 option 4': the real command takes any gain); a "gains+torque" body declares the
     simulator's numerical-stability bound, [lowlevel.stability] inertia_kg_m2 for every [motors.assign] key (source
-    "DERIVED: bodies/gainbound.py ..."), and [lowlevel.default] (the gains without a command's own), when it has
+    "DERIVED: bodies/gainbound.py ..."; kp_floor / kd_floor, a documented real gain above the edge, with the source
+    floor), and [lowlevel.default] (the gains without a command's own), when it has
     one, with its source (S<k>)."""
     LL = decl.get("lowlevel")
     if not isinstance(LL, dict):
@@ -179,6 +180,8 @@ def _lowlevel_problems(decl: dict) -> list[str]:
                        "real-robot value)")
     elif S is not None:
         out.append("[lowlevel.stability] on a body whose real low-level command takes no gains")
+    if isinstance(S, dict) and (S.get("kp_floor") or S.get("kd_floor")):
+        out += _sourced(decl, src.get("floor"), "[lowlevel.source] floor")     # a documented real gain
     if "default" in LL:
         out += _sourced(decl, src.get("default"), "[lowlevel.source] default")
     return out

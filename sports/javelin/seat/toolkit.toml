@@ -72,7 +72,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "39a64e4c5616033d3197f9c413238603f1fba1b7229b185a79dd9163266ab5db"
+sha256 = "7237a875e87bbbc1e97e743f9db6698754ba47aa52b93b56d68860bdbaf73d8a"
 api = ["the G1's declaration: limits with sources, motor curves, the simulator's numerical-stability bound on the gains, the walking policies' parameters"]
 
 [[tools]]
@@ -240,7 +240,7 @@ name = "realism"
 kind = "library"
 file = "/opt/robot/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "baa3a671159dd3d9205eb0da7e2e82fede3dcdba40e880ff124abc5ed527d85e"
+sha256 = "8d7ae6c66ef27124f4d0143c51a09945d3a7bddb035612ac1d57cb68e62a69f3"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 
@@ -275,7 +275,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "e3e0434d3868145630de7876398cfcc787d9683b3194332f586d7300f573a7f3"
+sha256 = "b5a5894890f8a22f87674344d23041ba7a2979fa7284f7670c5a84d5096bd7b0"
 version = "g1-4"
 api = ["Arbiter(rig): the joint arbiter of the match: plan(d, groups, Q, QD, TAU, kp, kd), walk(d, cmd), release(d, group), begin_step(d) then apply(d, j) for j = 1..10 and mj_step every 10 ms control step"]
 
