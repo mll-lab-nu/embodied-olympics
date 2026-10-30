@@ -7,13 +7,16 @@ practice final (opponent "npc": a final of two, sports/_kit/throwing/sport.py pr
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the
 low action level (stance, plan). No ground truth, no simulator import.
 
-  wind     on its first look of each trial (its robot standing ready), the windsocks in the venue's two camera tiles
-           (taken by name, VIEWS; the robot's head camera looks down at the runway): the orange pixels near each
-           sock's mouth (/spec windsocks, projected by /spec cameras' pinhole model) and their centroid, fitted by
-           the centroid a sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by
-           4 deg; /spec windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
-  choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
-           more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first)
+  wind     each trial it first stands ready at its far technique's stance, and once the image shows it there (LOOK
+           control steps on: the camera's latency) reads the windsocks in its robot's head camera tile (VIEW; the
+           venue has no camera since 2026-10-29): the orange pixels near each sock's mouth (/spec windsocks,
+           projected by the head camera's pinhole model: its mount on torso_link and intrinsics from /spec cameras,
+           torso_link where a robot standing ready has it, TORSO_READY) and their centroid, fitted by the centroid a
+           sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by 4 deg; /spec
+           windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
+  choice   its far technique, or its safe one (its stance then sent, the robot not moved yet) when it reads a wind
+           down the runway of technique.json tail_m_s or more (a standing throw's javelin turns its nose down too
+           little in a tail wind and lands tail first)
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
            (observation body.last_release), so that the next one leaves towards the middle of the sector
   motion   the technique (technique.json: key poses, their times, the release time and the stance; found offline by a
@@ -45,22 +48,37 @@ TAIL = 0.3                        # m/s of wind down the runway, as it reads it,
 GAIN = 0.8                        # the share of its measured release heading it turns its stance by
 SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, orange at the mouth (0, 2, 4)
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
-VIEWS = ("behind", "side")        # the tiles it reads the windsocks from (/spec cameras: the venue's, fixed)
+VIEW = "head"                     # the tile it reads the windsocks from (/spec cameras: its robot's head camera)
+LOOK = 30                         # control steps after its stance before it reads them (the camera's latency: 20)
+TORSO_READY = ((0.005644, -0.000163, 0.827132),                 # m: torso_link's origin and orientation (rows) in
+               ((0.999943, -0.000521, 0.010694),                # the stance's frame (x along its facing, z up, over
+                (0.000552, 0.999996, -0.002869),                # its x, y) while the robot stands ready: the same at
+                (-0.010693, 0.002875, 0.999939)))               # every stance (the robot is put there; measured with
+                                                                # the match's world, 2026-10-30)
 
 
 # ============================================================================================ the wind, from the images
 class Lens:
-    """A camera of /spec cameras: its pose (pos, lookat, world z up) and pinhole intrinsics."""
+    """A camera: its pose (pos, forward, the image's up) and pinhole intrinsics (/spec cameras)."""
 
-    def __init__(self, c: dict):
-        self.o = np.asarray(c["pos"], float)
-        f = np.asarray(c["lookat"], float) - self.o
-        self.f = f / np.linalg.norm(f)
-        r = np.cross(self.f, [0.0, 0.0, 1.0])
+    def __init__(self, pos, forward, up, c: dict):
+        self.o = np.asarray(pos, float)
+        self.f = np.asarray(forward, float) / np.linalg.norm(forward)
+        r = np.cross(self.f, up)
         self.r = r / np.linalg.norm(r)
         self.u = np.cross(self.r, self.f)
         self.k = float(c["focal_px"])
         self.c = np.asarray(c["principal_point_px"], float)
+
+    @classmethod
+    def head(cls, c: dict, x: float, y: float, facing_deg: float) -> "Lens":
+        """The head camera (/spec cameras: its mount on torso_link) of a robot standing ready at stance (x, y,
+        facing): torso_link at TORSO_READY in the stance's frame."""
+        a = math.radians(facing_deg)
+        turn = np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
+        p, rot = turn @ np.asarray(TORSO_READY[0]) + [x, y, 0.0], turn @ np.asarray(TORSO_READY[1])
+        mount = c["mount"]
+        return cls(p + rot @ mount["pos_m"], rot @ mount["forward"], rot @ mount["up"], c)
 
     def pixel(self, p):
         """Pixel (x, y) of world point(s) p (..., 3)."""
@@ -83,7 +101,7 @@ class Wind:
     """The wind read off the windsocks: fit() -> (speed m/s, direction rad: where it blows to, 0 = +x) or None."""
 
     def __init__(self, spec: dict):
-        self.lens = {c["name"]: Lens(c) for c in spec.get("cameras") or [] if c.get("name") in VIEWS}
+        self.cam = next((c for c in spec.get("cameras") or [] if c.get("name") == VIEW), None)
         self.mouths = [np.asarray(m, float) for m in spec.get("windsocks") or []]
         self.full = float(spec.get("windsock_full_speed_m_s") or 10.0)
         top = float(spec.get("wind_max_m_s") or 5.0)
@@ -97,37 +115,35 @@ class Wind:
         self.t = t                                                          # points along the orange stripes
         self.w = 1.0 - 0.45 * t / SOCK_M                                    # their tapering radius (weight)
 
-    def fit(self, observation: dict | None):
-        tiles = {t.get("camera"): t for t in (observation or {}).get("tiles") or []}
+    def fit(self, observation: dict | None, stance: dict):
+        """The wind from the head camera's tile of a robot standing ready at `stance` (x, y, facing deg)."""
+        tile = {t.get("camera"): t for t in (observation or {}).get("tiles") or []}.get(VIEW)
         b64 = (observation or {}).get("image_png_b64")
-        if not tiles or not b64 or not self.mouths:
+        if tile is None or not b64 or not self.mouths or self.cam is None:
             return None
         img = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")).astype(np.int32)
+        lens = Lens.head(self.cam, stance["x"], stance["y"], stance["facing"])
+        x0, y0, w, h = (int(tile[k]) for k in ("x", "y", "width", "height"))
+        sub = img[y0:y0 + h, x0:x0 + w]
         cost, used = np.zeros(len(self.grid)), 0
-        for name, lens in self.lens.items():
-            tile = tiles.get(name)
-            if tile is None:
+        for m in self.mouths:
+            z = lens.depth(m)
+            if z <= 1.0:
                 continue
-            x0, y0, w, h = (int(tile[k]) for k in ("x", "y", "width", "height"))
-            sub = img[y0:y0 + h, x0:x0 + w]
-            for m in self.mouths:
-                z = lens.depth(m)
-                if z <= 1.0:
-                    continue
-                mx, my = lens.pixel(m)
-                rad = lens.k * SOCK_M / z + 3.0                             # the sock's reach in pixels
-                xa, xb = int(max(0, mx - rad)), int(min(w, mx + rad + 1))
-                ya, yb = int(max(0, my - rad)), int(min(h, my + rad + 1))
-                if xa >= xb or ya >= yb:
-                    continue
-                ys, xs = np.nonzero(orange(sub[ya:yb, xa:xb]))
-                if len(xs) < MIN_PX:
-                    continue
-                seen = np.array([xs.mean() + xa, ys.mean() + ya])
-                pts = m + self.axis[:, None, :] * self.t[None, :, None]   # (candidates, points, 3)
-                pred = (lens.pixel(pts) * self.w[None, :, None]).sum(axis=1) / self.w.sum()
-                cost += ((pred - seen) ** 2).sum(axis=1)
-                used += 1
+            mx, my = lens.pixel(m)
+            rad = lens.k * SOCK_M / z + 3.0                                 # the sock's reach in pixels
+            xa, xb = int(max(0, mx - rad)), int(min(w, mx + rad + 1))
+            ya, yb = int(max(0, my - rad)), int(min(h, my + rad + 1))
+            if xa >= xb or ya >= yb:
+                continue
+            ys, xs = np.nonzero(orange(sub[ya:yb, xa:xb]))
+            if len(xs) < MIN_PX:
+                continue
+            seen = np.array([xs.mean() + xa, ys.mean() + ya])
+            pts = m + self.axis[:, None, :] * self.t[None, :, None]       # (candidates, points, 3)
+            pred = (lens.pixel(pts) * self.w[None, :, None]).sum(axis=1) / self.w.sum()
+            cost += ((pred - seen) ** 2).sum(axis=1)
+            used += 1
         if not used:
             return None
         s, d = self.grid[int(np.argmin(cost))]
@@ -175,8 +191,9 @@ def plans(rows, speeds, release_s, k0) -> list[dict]:
 
 
 class Partner:
-    """The practice partner: on each of its trials (one per round) the stance of the technique the wind calls for,
-    then that technique's plans; nothing on another athlete's trial."""
+    """The practice partner: on each of its trials (one per round) its far technique's stance, the wind read there,
+    the safe technique's stance if the wind calls for it, then the technique's plans; nothing on another athlete's
+    trial."""
 
     def __init__(self, spec, seat, seed=0, path=None):
         with open(path or os.path.join(HERE, "technique.json")) as f:
@@ -187,26 +204,36 @@ class Partner:
         self.facing = {k: float(t["facing"]) for k, t in self.tech.items()}
         self.motion = {k: expand(t, spec["robot"]) for k, t in self.tech.items()}
         self.wind = Wind(spec)
-        self.round = self.pick = self.queue = self.seen = None
+        self.round = self.pick = self.queue = self.seen = self.stood = None
         self.log: list = []
 
     def act(self, view):
         st = view.get("state") or {}
         if not (st.get("trial") or {}).get("yours"):
             return None
-        if st.get("round") != self.round:                     # a new trial: aim, read the wind, stand
+        step = int(st.get("step", 0))
+        if st.get("round") != self.round:                     # a new trial: aim, stand where it reads the wind
             self.round, self.queue = st.get("round"), None
             self.learn((st.get("body") or {}).get("last_release"))
-            w = self.wind.fit(view.get("observation"))
+            self.pick, self.stood = None, step
+            return self.stance("far")
+        if self.pick is None:                                 # standing ready there: the wind, once the image shows it
+            if step < self.stood + LOOK:
+                return None
+            w = self.wind.fit(view.get("observation"), self.stance("far"))
             tail = None if w is None else w[0] * math.cos(w[1])
             self.pick = "safe" if tail is not None and tail >= self.tail else "far"
             self.log.append({"round": self.round, "wind": None if w is None else [round(w[0], 2),
                              round(math.degrees(w[1]), 1)], "pick": self.pick})
-            t = self.tech[self.pick]
-            return {"type": "stance", "x": t["x"], "y": t["y"], "facing": round(self.facing[self.pick], 3)}
+            if self.pick == "safe":
+                return self.stance("safe")
         if self.queue is None:
             self.queue = plans(*self.motion[self.pick], int(st.get("step", 0)) + LEAD)
         return self.queue.pop(0) if self.queue else None
+
+    def stance(self, pick: str) -> dict:
+        t = self.tech[pick]
+        return {"type": "stance", "x": t["x"], "y": t["y"], "facing": round(self.facing[pick], 3)}
 
     def learn(self, got):
         """Turn the facing of the technique thrown last by GAIN x the heading its release measured (0 = the middle of
