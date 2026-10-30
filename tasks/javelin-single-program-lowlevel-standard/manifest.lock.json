@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:4c542b6f41a88e69450d42ad2532999a21971944171fdcf366d2421553937438",
+   "digest": "sha256:637cc87bc1534f98f731bbd892a582d0347dc3b4608df293451c918910a9b252",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9a6b4a90efed1a335b1aa1e72a82d0b4b3dcaeea1243a7df8ca69d8de2ce5a73",
+   "digest": "sha256:609c2ada59cdedc59d7cba4f447c728fe2cca3fb43b3fa22512c10c8fba31050",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8ad9a57d47ec7aad32df8c3ee1ccf47fb699d7cfce32c165220db687b6227f77",
+  "digest": "sha256:cc7bbbb9ce52e51917e41faf69064a7c26b085a7f908753b759f44d7e0f57dbd",
   "path": "instruction.md"
  },
  "private": {

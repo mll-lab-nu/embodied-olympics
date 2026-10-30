@@ -316,19 +316,28 @@ class DriverAndTasks(unittest.TestCase):
         self.assertFalse(agg.gait_tiebreak(TaskInfo(key="k", release="r", taskspec=ath)))
 
     def test_prompt_and_rules_text(self):
-        """The instruction names no gait or naturalness; the pointer line only in league Tasks; RULES.md lists the gait
-        score only where the Task takes it."""
+        """The Task's frozen files name no gait or naturalness (the unified instruction of 10-30); the gait score
+        appears only in the brief and Part B of a league competition whose Task takes it."""
+        from framework.competition import brief
+        comp = {"competition_id": "c", "title": "the Championship", "continuity": {"mode": "fresh"},
+                "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "league_table@1"}}
         for key in sorted(p.name for p in (REPO / "tasks").iterdir() if (p / "instruction.md").is_file()):
             text = (REPO / "tasks" / key / "instruction.md").read_text()
-            self.assertNotRegex(text.lower(), r"\bgait score\b|natural|human-like|look like a human", key)
+            self.assertNotRegex(text.lower(), r"\bgait\b|natural|human-like|look like a human", key)
+            self.assertNotIn(season.POINTER, text, key)
             tsx = json.loads((REPO / "tasks" / key / "taskspec.json").read_text())
-            self.assertEqual(season.POINTER in text, season.league_task(tsx), key)
-        lines = "\n".join(season.rules_lines(json.loads(
-            (REPO / "tasks" / "soccer_hsl-duel-wallclock-program-lowlevel-standard" / "taskspec.json").read_text())))
+            if season.league_task(tsx):
+                b = " ".join(brief.brief(comp, tsx)["rules"])
+                self.assertEqual("gait score" in b, season.gait_tiebreak(tsx), key)
+                self.assertIn("it never changes the result of any match" in b, (season.gait_tiebreak(tsx),), key)
+        eng = json.loads((REPO / "tasks" / "soccer_hsl-duel-wallclock-program-lowlevel-standard" / "taskspec.json")
+                         .read_text())
+        lines = brief.part_b(comp, eng)
         self.assertIn("6. the gait score", lines)
         self.assertIn("7. lots", lines)
-        lines = "\n".join(season.rules_lines(json.loads(
-            (REPO / "tasks" / "soccer_hsl-duel-wallclock-program-standard" / "taskspec.json").read_text())))
+        self.assertIn("fouls: every penalty the referee calls", lines)
+        lines = brief.part_b(comp, json.loads(
+            (REPO / "tasks" / "soccer_hsl-duel-wallclock-program-standard" / "taskspec.json").read_text()))
         self.assertNotIn("gait", lines)
         self.assertIn("6. lots", lines)
 

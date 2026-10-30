@@ -34,12 +34,12 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:8b0b10e55d2e36be077af4077232a6b3272aab203d886d60823fccc0662cd842",
+   "digest": "sha256:1952921e2cc948f83f738743f9cadbe84fac7bb137b55ef63b0e84d124cf8e8f",
    "in": "seat_runtime",
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9ad8c8151917daae10af7504f16266dd9a2a6a9f20626df6b71443a60d630804",
+   "digest": "sha256:3e3fc8fbd6f51ca6d7b4ba3ecaa05f65adda8162fea424ef4e85e35d60132fcb",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e5af44d52f67af28a0d56f0add50e538a6bd8641ca62c13384116086464955fb",
+  "digest": "sha256:6852bacc75f17184e22b23dde3c018c6c74c10d4cd621762068fa95b26c06b00",
   "path": "instruction.md"
  },
  "private": {

@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:3a6a22e68fe807416b1b170cb5328786f02a66c45f351502355ca7c37166b528",
+   "digest": "sha256:daa76b558fcb1bb94acf76a3c489807c7f4f83a9a71cd93e76e62d10253541a3",
    "in": "seat_runtime",
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7cbdd91193821e789cb33ce065d4ffe861987369f19a818002c5d33e1b18e690",
+   "digest": "sha256:abb75b1eeb2b9770c243b169c951491afd79d3a8c656bb0890500ff525fca3c1",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a5a851c88ed6c3a43a0eca421d17e32a07d46ccb35b1beed4b36dc785077a72b",
+  "digest": "sha256:d52e2629e2026d971a4183323407c07de9975784627f740fb75877808e6b95d7",
   "path": "instruction.md"
  },
  "private": {

@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:135f13943c512eb39865547d554a8d6c0dec721a20ffa773d82a62427fa7b8e6",
+   "digest": "sha256:7953edf22f9f90d30200c17c4cdba045c12caf65a7ebc57336ccb7661560e1b4",
    "in": "seat_runtime",
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:52b324f3ab38472d41bf5305b798671a4d2d78f6a6ecd2a1151e00fa4824330d",
+   "digest": "sha256:b200d89d7204b5ca41ddbacb86b4348cde38bffab30433d2cbca19ec2143a737",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:06921462ff0c5bfaf4e31270e5fb719276c0e3932beab22c0e0f9cce23f6e557",
+  "digest": "sha256:2618f6df0cb80586544ad10fd6ff17ba38256e6c78dcf5292f11ce80ead769ed",
   "path": "instruction.md"
  },
  "private": {

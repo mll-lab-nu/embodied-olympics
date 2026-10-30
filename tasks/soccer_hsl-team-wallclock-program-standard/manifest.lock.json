@@ -29,12 +29,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:6001d7065ceae075c845c06499fae665678cc723c715d3690824f58c26054002",
+   "digest": "sha256:8e94baa088ff0cef3fde52bc720914af0abaf23773902c3896b54ba395bd63ee",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:382f939afa2e2d8796ae254e60e72461a6c8e09e9f1855cd85c206c4f80c2a5d",
+   "digest": "sha256:0d1053982462a1eeaca2cb3020040fa09a53c79ad81934a1cb815b2b271ffde9",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5b23c18aad7bf36e792490561210cf53b1f8e7059b2cb9b252881521a92597ea",
+  "digest": "sha256:501c1e176435ef3eb0339971220062250958ad0c8f3cd602b773e27ac825c727",
   "path": "instruction.md"
  },
  "private": {

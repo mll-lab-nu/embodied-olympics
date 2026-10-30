@@ -34,12 +34,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:2f1aa078799259302e586896bf56fa03da15fa138c457be50de7316c9b98f528",
+   "digest": "sha256:775c7c8c50fa25b0cf7c074cc10f54b1f68a8ef2c22196b4fd7937bda17f88cd",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:30c5ab03d5eb8ca91e73b3950fe8d470690a3d0b4f3618323efda5beba9d8832",
+   "digest": "sha256:e413210f782fd7d2b5d34d3878b545a1df59a4747364fff677f9c16d72e29c25",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c6ef91fc0f6b32a723b1d45dd48588e831816c74968607c42dc59655b58525c1",
+  "digest": "sha256:82742c4177b4ad14c85bc1c4d243a016235327f478dd5cf9fbeb1f09cea7f472",
   "path": "instruction.md"
  },
  "private": {

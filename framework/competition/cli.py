@@ -81,7 +81,10 @@ def _runner(a, d: Driver):
         return SimulatedRunner(Path(a.runs or d.dir / "runs-dryrun"), d.catalog, faults=faults,
                                void_all=set(a.void_all or []))
     from .runner_port import FrameworkRunner  # noqa: PLC0415
-    return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"))
+    # the competition's definition rides to the backends: they compose its brief into each seat's instruction and
+    # add its Part B to `game rules` (framework/competition/brief.py; the unified instruction of 10-30)
+    return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"),
+                           options={"competition": d.comp.rec})
 
 
 # ------------------------------------------------------------------ commands

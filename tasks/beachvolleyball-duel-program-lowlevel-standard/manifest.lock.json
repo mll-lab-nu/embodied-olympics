@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:b3c675a5bf562c9a79d19b40442d26cb1754b25e0d959bcd923e87381950a100",
+   "digest": "sha256:26a5634611915a63bd6cc77a2f47649d82bee146023dd443a5814722df91005c",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f62457a9c83c4b69a61853bba4b2fe39f2d4c07151ca15c79b0c37559bd53c97",
+   "digest": "sha256:73395da9998495f688d3eead5c75394940e2676397ddd512f1d2a3191ff5e009",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e39a12167b98db77006c8669a4b216aca523e07b724750db994a0bda3c1e0db2",
+  "digest": "sha256:310d5970cdb2631b10d13fe04f952eee1c3fa28a75d3efb1ced78d76e9041365",
   "path": "instruction.md"
  },
  "private": {
