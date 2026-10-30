@@ -41,7 +41,8 @@ The walker service. The rig's walking policy (Unitree's for the G1 / H1-2, or th
 walker=)) runs every step it would run under the arbiter (50 Hz), whoever has the legs: while the agent has them it
 runs in the shadow on the robot's measured state (its memory stays current, its targets are not applied), so a walk
 command takes over at once, and observe()["walker"]["targets"] gives the agent its latest leg targets (to copy, blend
-or ignore). Its command is clipped to the real joystick range and rate-limited ([limits.walk]), as the arbiter's; it
+or ignore). Its command is clipped to the real joystick range and rate-limited where the body declares a rate
+([limits.walk] command_accel; the G1 none), as the arbiter's; it
 is zeroed when the agent takes the legs. While the walker has the legs they run on the walker's own PD gains.
 
 Limits kept (B0), never raw torque by default:
@@ -354,7 +355,8 @@ class OpenArbiter(Arbiter):
                     else "exact"),
             sensing=_sensing_spec(self.D) if self.sense is not None else None,
             walker=dict(name=getattr(self.rig, "walker", "unitree"), rate_hz=1.0 / (2 * self.dt),
-                        command_max=r(L["command_max"]), command_accel=r(L["command_accel"]),
+                        command_max=r(L["command_max"]),
+                        command_accel=r(L["command_accel"]) if "command_accel" in L else None,
                         kp=r(self.walk_kp), kd=r(self.walk_kd)),
             limits_rule="targets saturated at the ranges and speed limits (from the previous step's target), qd at the "
                         "speed limits, tau at the effort; malformed commands refused")

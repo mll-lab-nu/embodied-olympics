@@ -26,6 +26,9 @@ Layout under OUT (the Run's controllers/ directory: never part of the match reco
     OUT/<seat>/snap_NNN.json     the manifest (SCHEMA): files {path: [sha256, size, mode, class]}, links, unstored,
                                  omitted, procs (the program processes: pid, nspid, start, cwd, argv, env with secret
                                  values redacted, open files), packages, weights {stored_bytes, quota}, reads (below)
+    OUT/<seat>/resources.json    written after the match (framework/ckpt/resources.py, link.finalize): the seat's
+                                 cumulative wall time, model calls, tokens and GPU time at each snapshot
+    OUT/<seat>/gpu_usage.jsonl   the seat's GPU use sampled on the host during the match (framework/ckpt/gpu.py)
     STORE/blobs/ab/<sha256>      file contents;  STORE/weights/ab/<sha256>   weights and large files
 
 Read evidence (`reads`: which program process read which version of a program / config file since the previous

@@ -203,13 +203,14 @@ class PracticeWorld(Views):
         self.seen: dict = {}
         # the match's boundary step (core/acts.py, as the match service runs it): tick, delayed commands, then the
         # acts in arrival order; a tick that fails here is no command (a layer whose loop has no socket in practice)
-        # core 0.4.1: the act timing of the match, e = r + D + L (L: the task's planning budget, else the sport's,
+        # core 0.4.1: the act timing of the match, e = r + L (L: the task's planning budget, else the sport's,
         # core/spec.layer_delay); the platform side's commands are waited for (no wall clock: platform_wait)
         ts0 = taskspec.load()
-        self.sched = ActionQueue(self.layer, spec_mod.reaction_delay(self.decl),
-                               int(getattr(self.layer, "delay_steps", 0) or 0), apply=self.apply_low,
-                               seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore",
-                               plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level)))
+        spec_mod.check_removed(self.decl)        # core 0.5.0: no reaction delay D
+        self.sched = ActionQueue(self.layer, delay=int(getattr(self.layer, "delay_steps", 0) or 0),
+                                 apply=self.apply_low, seats=lambda: self.mine, reply_job=self.reply_job,
+                                 tick_errors="ignore",
+                                 plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level)))
         self.attempts = {s: 0 for s in self.mine}
         self.n_obs = 0
         from .service import camera_ids, camera_latency
@@ -218,8 +219,8 @@ class PracticeWorld(Views):
         self.on_turn = self.review_due = None
         if self.npc is not None:                 # the NPC's acts: its level's layer, the match's act timing
             self.npc_layer = self.sport.action_layer(self.npc_level)
-            self.npc_sched = ActionQueue(self.npc_layer, spec_mod.reaction_delay(self.decl),
-                                         int(getattr(self.npc_layer, "delay_steps", 0) or 0), apply=self.apply_low,
+            self.npc_sched = ActionQueue(self.npc_layer, delay=int(getattr(self.npc_layer, "delay_steps", 0) or 0),
+                                         apply=self.apply_low,
                                          seats=lambda: self.npc_seats, tick_errors="ignore",
                                          plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.npc_level)))
         self.init_views(self.mine + self.npc_seats, lazy_render=True)   # plan workers now; render on first use
@@ -236,13 +237,15 @@ class PracticeWorld(Views):
         self.turn()
 
     @property
-    def react(self) -> int:
-        """The sport's declared reaction delay D in control steps (the scheduler's)."""
-        return self.sched.react
+    def plan(self) -> int:
+        """The action layer's planning budget L in control steps (the scheduler's; core 0.5.0: e = r + L)."""
+        return self.sched.plan
 
-    @react.setter
-    def react(self, steps):
-        self.sched.react = int(steps or 0)
+    @plan.setter
+    def plan(self, steps):
+        self.sched.plan = int(steps or 0)
+        if hasattr(self.layer, "lead_steps"):    # a layer that plans for the effect step (core 0.4.1)
+            self.layer.lead_steps = self.sched.lead()
 
     @property
     def delay(self) -> int:
@@ -299,7 +302,7 @@ class PracticeWorld(Views):
         return {"now_by_seat": out}
 
     def now(self, query=None):
-        """The `now` of your (first) seat; every seat you control has seen this state (the reaction delay)."""
+        """The `now` of your (first) seat; every seat you control has seen this state (the reaction report)."""
         out = self.state(self.mine[0], query)
         for s in self.mine:
             self.seen[s] = self.m.k
@@ -435,7 +438,7 @@ class PracticeWorld(Views):
                     "unit": self.m.unit(), "arrived": t0, "entry": entry, "seen": self.seen.get(seat), "now": True,
                     "received": self.m.k}
             self.sched.submit([item])
-            if item.get("earliest", self.m.k) > self.m.k:   # core 0.4.0: received step + D + L, as in the match
+            if item.get("earliest", self.m.k) > self.m.k:   # core 0.5.0: received step + L, as in the match
                 entry["effect_step"] = item["earliest"]
             results.append(entry)
             mine.append(entry)
@@ -484,8 +487,7 @@ class PracticeWorld(Views):
         from .local import seat_spec
         cfg = dataclasses.replace(self.cfg, action_level=self.npc_level)
         sp = seat_spec(self.sport, cfg, seat, self.m, self.plugin)
-        sp["action"] = {"reaction_delay_steps": int(self.npc_sched.react),
-                        "layer_delay_steps": int(self.npc_sched.plan)}
+        sp["action"] = {"layer_delay_steps": int(self.npc_sched.plan)}
         return json.loads(json.dumps(sp, default=float))
 
     def npc_begin(self, seed):
@@ -504,7 +506,7 @@ class PracticeWorld(Views):
     def npc_step(self):
         """At a boundary: every npc_every steps each NPC seat with nothing in flight observes and may act (its act
         queued with the match's timing, planned synchronously as the seat's are); its acts due take effect before it
-        observes (an act whose effect step is this boundary is no longer in flight) and after (D + L = 0)."""
+        observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0)."""
         self.npc_sched.apply_due(self.m, tick=False)
         if self.m.k % self.npc_every == 0 and self.m.phase().state == "playing":
             for s in self.npc_seats:
@@ -1019,7 +1021,7 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         ("POST /step {\"id\", \"acts\": [ONE act]}   your one action; the world then plays until it is your turn "
          "again or the game is over  -> {now, results, done, result?}" if turn else
          f"POST /step {{\"id\", \"acts\": [act, ...], \"n\": 1..{N_MAX}}}   the acts take effect at this control step "
-         "(after the declared reaction delay, as in the match), then n control steps run; a unit's end (a point, a "
+         "(after the layer's planning budget L, as in the match), then n control steps run; a unit's end (a point, a "
          "goal) is listed in stoppages and play goes on at once (no reviews)  -> {now, results, stoppages, done}"),
         "POST /observe {\"id\", \"query\"?: {...}}   the match's observation (same fields, cameras and image size)",
         "POST /close {\"id\"}               close a world",

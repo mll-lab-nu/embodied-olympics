@@ -150,7 +150,8 @@ def spec() -> dict:
             "rate_hz": 50,
             "action_scale": FP.ACTION_SCALE,
             "command_max": [float(x) for x in W.B.decl["limits"]["walk"]["command_max"]],
-            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]],
+            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]]
+            if "command_accel" in W.B.decl["limits"]["walk"] else None,  # None: no rate limit
             "trained": FP.TRAINED.tolist(),
             "waist_max": FP.WAIST_MAX.tolist(),
             "heading_k": FP.HEADING_K,

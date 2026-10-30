@@ -25,6 +25,9 @@ from . import canon, ids
 SCHEMA = "eo-fixture/1"
 FAULT_CLASSES = ("agent", "plugin", "platform", "external", "undetermined")
 DEFAULT_RERUN = {"max_runs": 3, "on_faults": ["plugin", "platform", "external", "undetermined"]}
+# The environment names that carry a match's seed into the world (core.taskspec.HIDDEN_ENV + RCB_SEED_INDEX). Only the
+# Runner sets them, from the fixture's seed; an official fixture never overrides them (a dev seed must not ride in).
+SEED_ENV = ("DUEL_SEED", "RCB_SEED", "RCB_SEED_SALT", "RCB_SEED_INDEX", "RO_SEED", "RO_SEED_SALT", "RO_SEED_INDEX")
 
 
 class FixtureError(ValueError):
@@ -158,6 +161,9 @@ def validate(fx: dict, task=None) -> list[str]:
                 bad.append(f"seat {s}: only the first match of a line starts empty")
     if fx.get("overrides") and not all(isinstance(v, str) for v in fx["overrides"].values()):
         bad.append("overrides are strings (environment values)")
+    if kind == "official" and set(fx.get("overrides") or {}) & set(SEED_ENV):
+        bad.append("an official fixture's seed comes from its hidden reference only (overrides set "
+                   + ", ".join(sorted(set(fx["overrides"]) & set(SEED_ENV))) + ")")
     rr = fx.get("rerun") or {}
     if int(rr.get("max_runs", 0)) < 1:
         bad.append("rerun.max_runs >= 1")

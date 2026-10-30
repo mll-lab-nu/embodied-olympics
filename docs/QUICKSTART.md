@@ -118,7 +118,7 @@ The verdict is a pure function of the sealed evidence and the Judge.
 ## 5. Add a sport (World plugin + the core's Host)
 
 - Copy `sports/hello` (the smallest complete sport). Write `sports/SPORT/sport.toml` (formats, `[[tasks]]`, `[timing]`
-  `reaction_delay_steps` / `layer_delay_steps`, `[observation]` whitelist + `latency_steps`, `[spec]`, `[players]`,
+  `layer_delay_steps` (an act takes effect at e = r + L; no reaction delay since core 0.5.0), `[observation]` whitelist + `latency_steps`, `[spec]`, `[players]`,
   `[golden]`, `[official]`) and `plugin.py` exporting `SPORT`.
 - The World plugin is contract 2 in `core/sport.py` (`eo-world/1`): `Sport.build(cfg) -> Match`; `Match.step`,
   `state_digest`, `schema`, `apply`, `phase`, `scores`, `tiebreaks`, `observe`, `cameras`; optional `result()`,

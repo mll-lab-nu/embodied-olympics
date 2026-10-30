@@ -208,7 +208,9 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
     slow = opts.get("timing.slowdown") if realtime else None
     period = round(dt * slow, 9) if (dt and slow) else None
-    D = int((d.get("timing") or {}).get("reaction_delay_steps", 0) or 0)
+    if "reaction_delay_steps" in (d.get("timing") or {}):     # core 0.5.0: removed (e = r + L); tools/check stage 1
+        raise ValueError("sport.toml [timing] reaction_delay_steps was removed in core 0.5.0 (an act takes effect at "
+                         "e = r + L): delete it")
     L_decl = layer_delay_of(d, TRACK_LAYER[track])          # the sport's planning budget for this track's layer
     L = int(L_decl) if L_decl is not None else int(facts.get("layer_delay_steps") or 0)
     if realtime and track == "athlete" and L_decl is None:
@@ -275,8 +277,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "heartbeat": {"max_stall_s": defaults.get("timing.heartbeat_max_stall_s")},
                    "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
         "termination": termination,
-        "action": {"reaction_delay_steps": D, "layer_delay_steps": L,
-                   "in_flight_per_robot": in_flight(D, L),
+        "action": {"layer_delay_steps": L,
+                   "in_flight_per_robot": in_flight(L),
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
@@ -438,11 +440,13 @@ def layer_delay_of(d: dict, layer: str):
     return None if v is None else int(v)
 
 
-def in_flight(D: int, L: int) -> int:
+def in_flight(L: int) -> int:
+    """K, the acts per robot received and not yet in effect: L + 1 (core 0.5.0; an act received at r takes effect at
+    r + L, so a program acting every step has at most L + 1 open)."""
     rule = defaults.get("action.in_flight")
-    if rule != "D+L+1":
-        raise ValueError(f"defaults.toml [action] in_flight = {rule!r}: only D+L+1 is implemented")
-    return D + L + 1
+    if rule != "L+1":
+        raise ValueError(f"defaults.toml [action] in_flight = {rule!r}: only L+1 is implemented")
+    return L + 1
 
 
 def tools_of(d: dict, t: dict, track: str) -> dict:
@@ -546,9 +550,11 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
             errs.append("a turn-based task needs clock_s")
         if a["batch"]:
             errs.append("turn-based tasks take no batch")
-    want = a["reaction_delay_steps"] + a["layer_delay_steps"] + 1
+    want = a["layer_delay_steps"] + 1
+    if "reaction_delay_steps" in a:
+        errs.append("action.reaction_delay_steps was removed in core 0.5.0 (e = r + L)")
     if a["in_flight_per_robot"] != want:
-        warns.append(f"in_flight_per_robot {a['in_flight_per_robot']} != D + layer_delay_steps + 1 = {want}")
+        warns.append(f"in_flight_per_robot {a['in_flight_per_robot']} != layer_delay_steps + 1 = {want}")
     tm = ts["termination"]
     if None not in (tm["max_units"], tm["max_unit_sim_s"], tm["max_sim_s"]):
         if tm["max_sim_s"] > tm["max_units"] * tm["max_unit_sim_s"] + 1e-9:

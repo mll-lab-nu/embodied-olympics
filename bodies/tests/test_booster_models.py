@@ -39,6 +39,20 @@ def test_realism_rule_every_robot():
         assert name in bodies.ROBOTS and repl in bodies.ROBOTS and why
 
 
+
+def test_action_latency_per_vendor():
+    """Action latency per the vendor's code (Chi 10-30): Unitree 0, Booster 20 ms, each with an S<k> source; 0 passes,
+    a missing or non-vendor source fails."""
+    want = {"unitree_g1": 0.0, "unitree_h1": 0.0, "booster_t1_23dof": 20.0, "booster_t2": 20.0}
+    for r, ms in want.items():
+        decl = tomllib.loads((ROOT / "bodies" / r / "body.toml").read_text())
+        assert decl["realism"]["action_latency_ms"] == ms and decl["realism"]["action_latency"].startswith("S"), r
+    decl = tomllib.loads((ROOT / "bodies" / "unitree_g1" / "body.toml").read_text())
+    del decl["realism"]["action_latency"]
+    assert any("action_latency missing" in x for x in RL.problems(decl))
+    decl["realism"]["action_latency"] = "MODEL: a guess"
+    assert any("action_latency" in x for x in RL.problems(decl))
+
 def test_limits_are_the_motor_curves():
     for r in bodies.MODELS:
         decl = tomllib.loads((ROOT / "bodies" / r / "body.toml").read_text())

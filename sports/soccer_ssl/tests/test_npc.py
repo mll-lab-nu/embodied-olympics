@@ -44,8 +44,8 @@ def test_practice_config_npc():
     assert sp.practice_seats(c, "A") == ("A",)
     c = sp.practice_config(_cfg("duel", ("A", "B"), None), "B", "npc", 4, None, first="opponent")
     assert c.format == "duel" and c.first == "A" and sp.practice_seats(c, "B") == ("B",), c
-    c = sp.practice_config(_cfg("match_b"), "A", "npc", 4, None, first="opponent")
-    assert c.format == "duel_b" and c.first == "B" and sp.practice_seats(c, "A") == ("A",), c
+    c = sp.practice_config(_cfg("match"), "A", "npc", 4, None, first="opponent")
+    assert c.format == "duel" and c.first == "B" and sp.practice_seats(c, "A") == ("A",), c
     try:
         sp.practice_config(_cfg(), "A", "L1", 4, None)
         raise AssertionError("the scripted levels are never practice opponents")
@@ -88,36 +88,6 @@ def test_npc_plays_practice_world():
     finally:
         os.environ.pop("PRACTICE_NPC_LOCAL", None)
         taskspec.reset()
-
-
-def test_coach_reads_the_images():
-    """The coach's own detector on a rendered view (the camera previews, duel_cam): the ball and every robot of the
-    other team within 2 cm."""
-    import math
-    from core import local
-    from core import spec as spec_mod
-    import coach as C
-    sp = _sport()
-    cfg = dataclasses.replace(_cfg("duel_cam", ("A", "B"), None), first="A")
-    m = sp.build(cfg)
-    for _ in range(30):
-        m.step()
-    views = local.Views(sp, cfg, m, spec_mod.load(PLUGIN), True, PLUGIN)
-    v = views.view("B", {"t_sim": m.k * m.dt, "step": m.k})
-    eyes = C.Eyes(local.seat_spec(sp, cfg, "B", m, PLUGIN))
-    t0 = time.perf_counter()
-    ball, opp = eyes.see(v["observation"], "blue")
-    took = time.perf_counter() - t0
-    k_cap = v["state"]["vision"]["step_capture"]
-    assert k_cap <= m.k
-    w = m.w
-    bp = w.ball.pos
-    assert ball is not None and math.hypot(ball[0] - bp[0], ball[1] - bp[1]) < 0.02, (ball, bp)
-    blue = [w.robot_pose(r)[0][:2] for r in w.ids if r[0] == "blue" and w.on_field[r]]
-    assert len(opp) == len(blue), (opp, blue)
-    for p in blue:
-        assert min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in opp) < 0.02, p
-    assert took < 0.25, took
 
 
 def test_coach_reads_the_vision_packets():

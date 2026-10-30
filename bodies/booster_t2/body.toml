@@ -154,8 +154,9 @@ qd_noise_std_rad_s = "S8 (DERIVED: no published value; two estimates near 0.05 r
 profile = "A+B"
 armature = "S2 (booster_train actuator.py per motor and wrapper ratios; = S1 T2_31dof.xml joint armature)"
 motor_curves = "S2 (booster_train BoosterDelayedPDActuator T-N curves, [motors])"
-action_latency_ms = 20.0               # B: the humanoid default (booster_train trains the T2 with 0-8 physics steps =
+action_latency_ms = 20.0               # B: per the vendor's code (booster_train trains the T2 with 0-8 physics steps =
                                        # 0-40 ms at random, S2; a fixed 20 ms here: deterministic)
+action_latency = "S2 (booster_train trains the T2 with 0-8 physics steps = 0-40 ms at random; a fixed 20 ms here: deterministic)"
 
 [rest]                                 # the vendor's initial pose (S2 booster_t2.py init_state); unlisted joints at 0
 base_z_m = 0.977                       # DERIVED: the trunk height at which the straight legs' feet touch the floor (the

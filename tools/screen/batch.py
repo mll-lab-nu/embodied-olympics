@@ -2,13 +2,17 @@
 """Run a grid of screening matches (tools/screen/play.py) in the sport's image, a few containers at a time.
 
     python3 tools/screen/batch.py SPORT --variants reference,fixed --levels 1-4 --seeds 1-10 --data DIR \
-        [--jobs 4] [--cpus 2] [--max-load 40] [--delay D] [--opt K=V ...] [--fresh-sim]
+        [--jobs 4] [--cpus 2] [--max-load 40] [--program-latency P | --program-latency-dist FILE] [--opt K=V ...] \
+        [--fresh-sim]
 
 DIR/sim          the simulator directory (tools/sportlib.assemble_sim, as a generated task gets it), assembled once
                  (DIR/sim/STAMP holds the commit it came from; --fresh-sim re-assembles it). Every match of a batch
                  runs the same frozen copy, so editing the checkout while a batch runs changes nothing.
 DIR/code         a copy of tools/screen/play.py and sports/SPORT/screen/ (the hooks; --hooks picks the file, default
-                 hooks.py), and sports/SPORT/npc/ (the practice NPC, for its strength hooks) when the sport has one
+                 hooks.py), and sports/SPORT/npc/ (the practice NPC, for its strength hooks) when the sport has one;
+                 with --program-latency-dist also DIR/code/latency/<FILE's name>
+--program-latency / --program-latency-dist   play.py's simulated program latency (a tool option, off by default:
+                 the hooks' DELAY); --delay is a deprecated alias of --program-latency
 DIR/runs/<variant>/L<level>_s<seed>/result.json   one match (skipped when it exists; a run.log without a result
                  means a match is running or failed: delete the directory to run it again)
 
@@ -87,8 +91,11 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--cpus", type=float, default=2)
     ap.add_argument("--max-load", type=float, default=40.0)
-    ap.add_argument("--delay", type=int, default=None, help="an experiment's effect delay (default: the sport's "
-                    "declared reaction delay, sport.toml [timing] reaction_delay_steps; play.py)")
+    ap.add_argument("--program-latency", type=int, default=None,
+                    help="simulated program latency in control steps (play.py; default: the hooks' DELAY, else off)")
+    ap.add_argument("--program-latency-dist", default=None,
+                    help="a JSON file of measured program latencies (steps), sampled per decision (play.py)")
+    ap.add_argument("--delay", type=int, default=None, help="deprecated alias of --program-latency")
     ap.add_argument("--action-level", default=None, help="the action level (default: the hooks' ACTION_LEVEL)")
     ap.add_argument("--name-prefix", default="screen", help="container names: <prefix>-<sport>-<variant>-L<l>-s<seed>")
     ap.add_argument("--opt", action="append", default=[])
@@ -97,13 +104,24 @@ def main(argv=None):
     ap.add_argument("--hooks", default="hooks.py", help="the hooks file in sports/SPORT/screen/ (e.g. hooks_low.py)")
     ap.add_argument("--format", default=None, help="the format (default: the hooks' FORMAT); duel: both seats play")
     ap.add_argument("--firsts", default="", help="format duel: first movers to play, e.g. A,B (the fairness check)")
-    ap.add_argument("--every", type=int, default=None, help="observation period without a delay (play.py --every)")
+    ap.add_argument("--every", type=int, default=None, help="observation period without a program latency (play.py --every)")
     ap.add_argument("--episode", action="store_true", help="each match also writes episode.jsonl (play.py --episode; "
                     "core 0.2.25: replay + diagnostic rows for python -m core.diagnose)")
     a = ap.parse_args(argv)
     data = Path(a.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
+    if a.delay is not None and a.program_latency is not None and a.delay != a.program_latency:
+        raise SystemExit("--delay is an alias of --program-latency: give one of them")
+    fixed = a.program_latency if a.program_latency is not None else a.delay
+    if fixed is not None and a.program_latency_dist:
+        raise SystemExit("give --program-latency or --program-latency-dist, not both")
     stage(a.sport, data, a.fresh_sim)
+    dist = None
+    if a.program_latency_dist:                     # inside the container: /code/latency/<name>
+        src = Path(a.program_latency_dist).resolve()
+        (data / "code" / "latency").mkdir(exist_ok=True)
+        shutil.copy2(src, data / "code" / "latency" / src.name)
+        dist = f"/code/latency/{src.name}"
     image = a.image or sportlib.image(a.sport)
     levels = ints(a.levels) or [None]
     todo = []
@@ -134,8 +152,10 @@ def main(argv=None):
             args = ["--hooks", f"/code/hooks/{a.hooks}", "--variant", v, "--seed", str(s), "--out", "/out"]
             if lv is not None:
                 args += ["--level", str(lv)]
-            if a.delay is not None:
-                args += ["--delay", str(a.delay)]
+            if fixed is not None:
+                args += ["--program-latency", str(fixed)]
+            if dist is not None:
+                args += ["--program-latency-dist", dist]
             if a.format:
                 args += ["--format", a.format]
             if fi:

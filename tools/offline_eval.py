@@ -46,6 +46,8 @@ match start (all required seats ready) and at the match end (OUT/<seat>/frozen.j
 Use held-out seeds: never the hidden official ones, never a practice world's (the practice service plays 1000000 + S
 for S < 1000000: those seeds are refused with --at). The results stay on this host: they are never shown to the agent
 (its trial is over) and never change its match result.
+Fewer than MIN_CONCLUSION_SEEDS (6) distinct seeds: a warning on stderr, recorded as `seed_warning` in metrics.json
+(and compare.json); the evaluation still runs (--repeat and drill cases do not add seeds).
 Needs docker and python >= 3.11 (tomllib).
 """
 from __future__ import annotations
@@ -67,6 +69,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
+
+MIN_CONCLUSION_SEEDS = 6        # fewer distinct seeds under a pooled result: a warning, not a block (also
+                                # tools/screen/gates.py and framework/ckpt/replay.py)
+
+
+def seed_warning(seeds) -> str | None:
+    """The warning for a pooled result over these seeds, None when there are enough distinct ones."""
+    n = len({int(x) for x in seeds})
+    if n >= MIN_CONCLUSION_SEEDS:
+        return None
+    return (f"the pooled result rests on {n} distinct seed(s) < {MIN_CONCLUSION_SEEDS}: a weak basis for a conclusion "
+            "(add held-out seeds)")
 
 
 def sim_image(sport: str, d: dict) -> str:
@@ -461,6 +475,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    warn = seed_warning(x for x in a.seeds.split(",") if x)
+    if warn and a.at != "both":                       # --at both: each half warns itself
+        print(f"WARNING [offline_eval] {warn}", file=sys.stderr, flush=True)
     frozen_at = None
     if a.at:
         bad = [x for x in a.seeds.split(",") if x and 1_000_000 <= int(x) < 2_000_000]
@@ -551,6 +568,7 @@ def main(argv=None):
                                                    "program": {k: v for k, v in seats_prog[a.seat].items()
                                                                if k != "root"},
                                                    "level": a.level, "drill": a.drill, "pooled": pooled,
+                                                   **({"seed_warning": warn} if warn else {}),
                                                    "matches": rows}, indent=1))
     print(json.dumps(pooled))
     return 0
@@ -595,6 +613,7 @@ def compare_both(argv, a, out: Path, fz: dict) -> int:
     deploys = [d for d in fz.get("deploys") or [] if k0 is None or (d.get("first_k") or 0) >= k0]
     (out / "compare.json").write_text(json.dumps({
         "task": res["match_end"]["task"], "seat": a.seat, "seeds": a.seeds, "level": a.level, "drill": a.drill,
+        **({"seed_warning": res["match_end"]["seed_warning"]} if res["match_end"].get("seed_warning") else {}),
         "frozen": {p: fz.get(p) for p in ("match_start", "match_end")},
         "same_files": (fz["match_start"] or {}).get("program_sha") == (fz["match_end"] or {}).get("program_sha"),
         "pooled": {p: res[p]["pooled"] for p in res}, "change": comp,
