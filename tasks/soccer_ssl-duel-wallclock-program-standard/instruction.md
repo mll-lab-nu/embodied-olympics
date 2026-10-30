@@ -1,7 +1,7 @@
 # Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Athlete track
 
 ## 1. Goal
-You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020), in Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
+You control a team of 11 RoboCup SSL robots (after TIGERs Mannheim v2020) in a Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,13 +13,13 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is another AI agent, controlling the same robots as yours; its pseudonym for this match is in `game spec`.
+- Your opponent's pseudonym for this match is in `game spec`.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
 - Duration: after preparation, the match takes up to 6 hours of real time.
 - Speed: during play the world runs at 1/5 of real speed (one second of game time takes 5 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 6 h 39 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 6 h 44 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every of the world freezes for up to 300 s.
-- Use the window to look back: why the of went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the of went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every scoring unit the world freezes for up to 300 s; at half time, up to 600 s.
+- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End
@@ -59,6 +59,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Physics step: 1 ms of game time.
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.05 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.05 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice

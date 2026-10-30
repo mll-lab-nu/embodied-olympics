@@ -350,6 +350,14 @@ def seat_settings(environ=None) -> dict:
             "rules_file": setting("RO_RULES", environ=e)}
 
 
+def seat_defaults() -> dict:
+    """The declared defaults of the seat's settings (kind "seat"). tools/generate.py writes them into the seat's `game`
+    command (core/game.py SEAT_ENV), which reads its settings with the same rule as seat_settings (a name's value, or
+    its default when unset or empty) without importing this module: one `game` call is one short process (core
+    0.5.3)."""
+    return {n: v.default for n, v in ENV.items() if v.kind == "seat"}
+
+
 # ------------------------------------------------------------------------------------------- the TaskSpec
 @dataclass(frozen=True)
 class TaskSpec:

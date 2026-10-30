@@ -55,7 +55,7 @@ DIVISION = "A"
 FORMAT_OF = {"match": "match", "duel": "duel"}
 
 
-def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
+def build(fmt="duel", seed=1, first="A", level=None, action_level="high", draws=None):
     fmt = FORMAT_OF.get(fmt, fmt)
     f = DECL["formats"][fmt]
     cfg = MatchConfig(
@@ -67,6 +67,7 @@ def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
         level=level,
         action_level=action_level,
         sides=f.get("sides"),
+        draws=draws,
     )
     return P.SPORT.build(cfg), P.SPORT.action_layer(action_level)
 
@@ -406,6 +407,30 @@ def test_exploit_no_draw_tiebreaks():
         assert m.observe("A")["result"]["winner"] == ("us" if out.winner == "A" else "them")
 
 
+def test_round_robin_draw_and_playoff_shootout():
+    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw
+    point, a round-robin fixture): a level full time ends the match, the core calls it a draw (no winner), the
+    observation's result has winner None. Not allowed (a playoff, the open board): the same level full time starts
+    the shoot-out."""
+    from core.outcome import decide
+
+    assert DECL["tiebreaks"]["draw_after"] == "goals"
+    for draws, stage in (("goals", "POST_GAME"), (None, "SHOOTOUT")):
+        m, _ = build("duel", draws=draws)
+        ref = m.w.referee
+        ref.stage, ref.half = "SECOND_HALF", 2
+        ref.score = {"blue": 1, "yellow": 1}
+        ref._end_half()
+        m.step()
+        assert ref.stage == stage, (draws, ref.stage)
+        if draws:
+            out = decide(m, sides=["A", "B"], side_of=m.cfg.side_of, draw_after=m.cfg.draws)
+            assert out.draw and out.winner is None and out.decided_by == "draw", out
+            assert m.observe("A")["result"]["winner"] is None and m.observe("A")["result"]["how"] == "DRAW"
+        else:
+            assert ref.shootout is not None and m.phase().state != "finished"
+
+
 def test_exploit_substitution_rules():
     """E10: after a card any robot may be named (taken off at once); otherwise only from the substitution area; a
     robot comes back only when the team is below the allowed number."""
@@ -724,14 +749,14 @@ def _rush(m, layer, max_speed, passes=3):
 
 
 def test_practice_worlds_call_fouls_and_cards():
-    """The practice worlds (opponent none: the other team stands; pp: the duel's world the practice coach plays in)
-    are the match's world with its referee: robots driven through the opponents at the default (full) speed collect
-    crash fouls and a card there as in the match, shown in the observation (referee); with max_speed 1.4 the same
-    drill has no crash."""
+    """The practice world with robots of both teams (pp: the duel's world the practice coach plays in; opponent none
+    has no other team: test_practice_none_takes_the_other_team_off_the_field) is the match's world with its referee:
+    robots driven through the opponents at the default (full) speed collect crash fouls and a card there as in the
+    match, shown in the observation (referee); with max_speed 1.4 the same drill has no crash."""
     f = DECL["formats"][FORMAT_OF["match"]]
     cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["match"], seats=tuple(f["seats"]), seed=3, first="A",
                       level=None, action_level="high", sides=f.get("sides"))
-    for opponent in ("none", P.PRACTICE_PLAYER):
+    for opponent in (P.PRACTICE_PLAYER,):
         cfg_p = P.SPORT.practice_config(cfg, "A", opponent, 3, None)
         m = P.SPORT.build(cfg_p)
         layer = P.SPORT.action_layer("high")
@@ -745,6 +770,64 @@ def test_practice_worlds_call_fouls_and_cards():
         m2 = P.SPORT.build(cfg_p)
         clean = _rush(m2, layer, 1.4)
         assert not [e for e in clean if e["type"].startswith("BOT_CRASH")], (opponent, clean)
+
+
+def test_practice_none_takes_the_other_team_off_the_field():
+    """Practice opponent none (Chi 10-30): the other team is OFF THE FIELD: its robots are not built (not in the world,
+    the MuJoCo model, the render scene, the SSL-Vision packets, the tracker or the truth), /set refuses "opponents"
+    (409), the referee runs with one team (a goal, the other team's kick-off goes into play by its timeout, the other
+    team never places the ball), and the match (both teams) is unchanged. A seat B of a duel keeps yellow only."""
+    for fmt, seat, mine in ((FORMAT_OF["match"], "A", "blue"), (FORMAT_OF["duel"], "B", "yellow")):
+        f = DECL["formats"][fmt]
+        cfg = MatchConfig(sport="soccer_ssl", format=fmt, seats=tuple(f["seats"]), seed=3, first="A", level=None,
+                          action_level="high", sides=f.get("sides"))
+        cfg_p = P.SPORT.practice_config(cfg, seat, "none", 3, None)
+        assert P.SPORT.practice_seats(cfg_p, seat) == (seat,), cfg_p.seats
+        m = P.SPORT.build(cfg_p)
+        w, them = m.w, ("yellow" if mine == "blue" else "blue")
+        assert {r[0] for r in w.ids} == {mine} and len(w.ids) == P.N, w.ids
+        names = [mujoco.mj_id2name(w.model, mujoco.mjtObj.mjOBJ_BODY, i) or "" for i in range(w.model.nbody)]
+        assert not [n for n in names if n.startswith(them)] and [n for n in names if n.startswith(mine)], names
+        xml = P.SPORT.scene(cfg_p).xml
+        assert f'"{them}0' not in xml and f'"{mine}0' in xml
+        both = P.SPORT.build(cfg)                                  # the match: both teams, as before
+        assert {r[0] for r in both.w.ids} == {"blue", "yellow"} and len(both.w.ids) == 2 * P.N
+        assert both.w.model.nq > w.model.nq and f'"{them}0' in P.SPORT.scene(cfg).xml
+        with_refused = None
+        try:
+            P.SPORT.practice_set(m, seat, {"opponents": {"1": [0.0, 0.0, 0.0]}})
+        except Refused as e:
+            with_refused = (e.code, str(e))
+        assert with_refused and with_refused[0] == 409 and "off the field" in with_refused[1], with_refused
+        assert P.SPORT.practice_truth(m, seat)["truth"]["them"] == {}
+        if seat != "A":
+            continue
+        # a short stepped run: a goal, the other team's kick-off (nobody there: in play by the timeout), play on
+        P.SPORT.practice_set(m, seat, {"ball": {"xy": [5.0, 0.0], "v": [4.0, 0.0]}})
+        layer = P.SPORT.action_layer("high")
+        act(m, layer, seat, {"type": "move", "entity": "3", "x": -1.0, "y": 2.0, "theta": 0.0})
+        evs, goals = [], 0
+        for _ in range(3000):                                   # 30 s of game time
+            evs += m.step() or []
+            if m.phase().state == P.UNIT_OVER:
+                goals += 1
+                m.resume()
+        kinds = [(e.get("type"), e.get("team")) for e in evs]
+        assert goals == 1 and w.referee.score == {"blue": 1, "yellow": 0}, kinds
+        assert ("KICKOFF", "yellow") in kinds and ("BALL_IN_PLAY", "yellow") in kinds, kinds
+        assert w.referee.stage == "FIRST_HALF" and not [k for k in kinds if k == ("BALL_PLACEMENT", "yellow")], kinds
+        o = m.observe(seat)
+        assert o["referee"]["on_field"] == {"us": P.N, "them": 0} and o["team"]["opponent"] == "none", o["referee"]
+        pk = o["vision"]["packets"]
+        assert pk and all(not p["detection"]["robots_yellow"] for p in pk), pk[0]
+        assert any(p["detection"]["robots_blue"] for p in pk)
+        assert {r["robot_id"]["team"] for r in o["tracked"]["tracked_frame"]["robots"]} == {"BLUE"}
+        # the ball placement never goes to the absent team: its free kick is placed by your team (else the referee)
+        ref = w.referee
+        ref.next_cmd, ref.placement_failed = ("FREE_KICK", "yellow"), []
+        assert ref._placing_team() == "blue"
+        ref.placement_failed = ["blue"]
+        assert ref._placing_team() is None
 
 
 # ------------------------------------------------------------------------------------------------ runner

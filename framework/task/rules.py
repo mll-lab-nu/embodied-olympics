@@ -22,6 +22,7 @@ MAX_BULLETS = 7                      # + the closing `game rules` line: at most 
 MAX_BULLET_CHARS = 420
 RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
              "game", "match", "heat", "race", "points")    # [spec] keys whose text states rules, in this order
+FUNCTION_WORDS = ("of", "the", "a", "an", "its", "their", "this", "that", "these", "those")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 
 
@@ -43,9 +44,10 @@ def unit_noun(d: dict) -> str | None:
                 d.get("deviations") or []]
     for sec in sections:                          # the rule texts, the rest of the declaration, the deviations
         for v in _texts(sec):
-            m = pat.search(v)
-            if m:
-                return (m.group(1) or m.group(2)).strip()
+            for m in pat.finditer(v):
+                noun = (m.group(1) or m.group(2)).strip()
+                if noun.split()[0] not in FUNCTION_WORDS:      # "freezes after each of ..." names no unit
+                    return noun
     return None
 
 
@@ -148,7 +150,13 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
               + (f"; levels {', '.join(str(x) for x in f['levels'])}" if f.get("levels") else "") + "."]
     lines.append(f"- End of the match: {ts['termination']['rule']['text']}")
     tb = d.get("tiebreaks") or {}
-    if tb.get("text"):
+    if tb.get("text") and tb.get("draw_after") and not (ts.get("scoring") or {}).get("draws"):
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+    elif tb.get("text") and (ts.get("scoring") or {}).get("draws"):    # core 0.5.2: a draw where the fixture allows
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+        lines.append("- Draws: a match ends as a draw only in a fixture that allows one (a round-robin match; `game "
+                     "spec` result says whether this one does); every other match is decided by the tiebreaks above.")
+    elif tb.get("text"):
         lines.append(f"- Winner: {tb['text'].rstrip('.')}. There are no draws.")
     sc = d.get("score") or {}
     if sc:
