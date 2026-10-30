@@ -8,6 +8,11 @@
                                             hand playable fixtures to the Runner, record, advance, until none is left
     eo comp advance STATE [--runs DIR]      record results the Runner already wrote, make the next fixtures
     eo comp aggregate STATE [--public]      standings (pairwise matrix, Bradley-Terry, win rates, points) per Task
+    eo comp league-stats STATE --runs DIR [--gait-replay [--repo CODE]]
+                                            league_table@1: fouls, cards and gait records of every resolved fixture
+                                            (world/final.json, world/gait.json of its final run) into the state's
+                                            league_stats.json; --gait-replay first writes the missing gait.json files
+                                            (framework/competition/gait_replay.py, docker, the code that played)
     eo comp admit STATE --entry ENTRY       admit an entrant to an open board (an Entry id or an eo-entry/1 file)
     eo comp rotate STATE GROUP              open board: switch to the next committed seed group
     eo comp close STATE                     no more fixtures; codes may be revealed (aliasing.reveal)
@@ -193,6 +198,33 @@ def cmd_aggregate(a) -> int:
     return 0
 
 
+def cmd_league_stats(a) -> int:
+    from . import league  # noqa: PLC0415
+    d = _driver(a)
+    runs = Path(a.runs)
+    if a.gait_replay:
+        from . import gait_replay  # noqa: PLC0415
+        sport = None
+        for row in d.state.ordered_rows():
+            if row.status != "resolved" or not row.final_run:
+                continue
+            wdir = runs / row.fixture_id / row.final_run.rsplit("/", 1)[-1] / "world"
+            if (wdir / "gait.json").exists() or not (wdir / "episode.jsonl").exists():
+                continue
+            task = d.tasks.get(row.task)
+            sport = (task.taskspec or {}).get("sport") if task is not None else sport
+            rc = gait_replay.docker_run(sport, wdir, Path(a.repo).resolve() if a.repo else
+                                        Path(__file__).resolve().parents[2], None)
+            if rc != 0:
+                raise SystemExit(f"eo comp league-stats: the gait replay of {row.final_run} failed ({rc})")
+    stats = league.collect(d.state, runs)
+    canon.write_json(d.dir / league.LEAGUE_STATS_FILE, stats)
+    gaits = sum(1 for r in stats.values() for s in r["sides"].values() if s.get("gait"))
+    _out(a, {"runs": len(stats), "gait_records": gaits}, f"{d.comp.id}: league stats of {len(stats)} run(s), "
+                                                          f"{gaits} side gait record(s)")
+    return 0
+
+
 def cmd_admit(a) -> int:
     d = _driver(a)
     p = Path(a.entry)
@@ -329,6 +361,12 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--no-write", action="store_true")
     common(q)
     q.set_defaults(comp_f=cmd_aggregate)
+    q = sub.add_parser("league-stats", help="league_table@1: fouls, cards and gait records from the match records")
+    q.add_argument("--runs", required=True, help="the Runner's runs directory (<fixture>/run-<n>/world/...)")
+    q.add_argument("--gait-replay", action="store_true", help="replay the matches without world/gait.json first")
+    q.add_argument("--repo", default=None, help="the code that played (default: this repository)")
+    common(q)
+    q.set_defaults(comp_f=cmd_league_stats)
     q = sub.add_parser("admit", help="admit an entrant to an open board")
     q.add_argument("--entry", required=True, help="Entry id (entrant@vN) or an eo-entry/1 file")
     q.add_argument("--entrant", default=None)

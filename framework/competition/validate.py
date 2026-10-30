@@ -242,6 +242,11 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
     ag = comp.aggregate
     if ag.get("rule") not in agg.RULES:
         rep.error(f"aggregate.rule {ag.get('rule')!r} (known: {', '.join(agg.RULES)})")
+    if ag.get("rule") == "league_table@1":            # the football round robin (league.py, framework/task/season.py)
+        from framework.task import season  # noqa: PLC0415
+        for key, t in (tasks or {}).items():
+            if t is not None and t.taskspec and not season.league_task(t.taskspec):
+                rep.error(f"aggregate.rule league_table@1: Task {key} is not a two-side football Task")
     if ag.get("missing", "no_result") != "no_result":
         rep.error("aggregate.missing: no_result")
     if ag.get("secondary") not in (None, "bradley_terry", "mean_point_share", "mean_metric"):

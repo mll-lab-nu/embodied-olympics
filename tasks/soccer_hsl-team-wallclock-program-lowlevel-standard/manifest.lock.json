@@ -29,12 +29,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:c7b189e4ea82eb7183ba52305907382b2b7a183ddaa4a9cc9a1b405b116b3782",
+   "digest": "sha256:46697340e1d39fb12e073f43fea1204ec0c1e6a618c3131ed988d2eab200d9b1",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9150e93c59ef25f9e8ff788d7dfc7aea7b335f2557f56214ab95e71ac05cd9f8",
+   "digest": "sha256:a16dcf67ab58657a5231c137b65d0395252d204f9e3c9fe302311629a31c6fc6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a74e2a7aaf23e28b5e85373ad91ba313d4c0c81689fb176c13c3f7470ae6986b",
+  "digest": "sha256:4c780c34bdca5ca48d740ef953e20e5cf85dfe7e0cae4bd429534194d14292f9",
   "path": "instruction.md"
  },
  "private": {

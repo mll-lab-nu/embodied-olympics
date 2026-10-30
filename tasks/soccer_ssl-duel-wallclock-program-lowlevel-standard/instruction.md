@@ -30,6 +30,7 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 - Division A: 11 v 11, the rulebook's number (its group-phase option of 8 robots is not used)
 - The world runs at 1/5 of real speed (game time is real SSL time; the players' wall clock is 5 x slower; soccer_ssl-1: 1/10) and freezes after each of the first 8 goals, at half time and before the shoot-out for the players' reviews (at most 300 s each; soccer_ssl-1 also reviewed every goal and every shoot-out kick for up to 600 s): the cost of an 11 v 11 match (report: review-notes/handoff/ssl_a_1021.md)
 - No overtime: level after two halves goes straight to the shoot-out (5 penalty kicks each, then sudden death); each team shoots at the goal it attacked in the second half and the team that kicked off first shoots first (the rulebook does not say); robot 1 kicks and robot 0 keeps; after 10 rounds without a winner a coin toss drawn from the seed decides (the rulebook's note gives the human referee time instead)
+- Ties on points in the round-robin standings are broken in the order given in `game rules`.
 - Full rules and every deviation from the Rules of the RoboCup Small Size League (Division A): `game rules`.
 
 ## Not allowed

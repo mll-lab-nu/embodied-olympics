@@ -34,12 +34,12 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:f20f462984016715d2f2ebc8a0f017207e238e4a47e02471c2578527ecbbda40",
+   "digest": "sha256:e85c2d84c7f6efb730b814c22de9651745cfef723b7b73bc3c6782e4d0684427",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4c925496cb4a7d7130a894a2e0ce186a81987225064f54498b07012d55aed463",
+   "digest": "sha256:04e4954b743203a35f9aafa3d1808f09b878f287c32c897d539b270ec0460735",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3483d8fcfac3822125060ae9b927e8d6638bcf594c9281eed9a855b3dd88d14a",
+  "digest": "sha256:c824cd1f9f8a11c44d5e93753238f297ef96f5322f9ef889aeb153281b1030db",
   "path": "instruction.md"
  },
  "private": {
