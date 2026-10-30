@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import floatmode
 from . import deploys as deploys_mod
 from . import parity as parity_mod
 from . import reviews as reviews_mod
@@ -302,7 +303,7 @@ class Service(Views, PhaseRules):
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
-                      source_sha=self.source_sha, versions=self.versions,
+                      source_sha=self.source_sha, versions=self.versions, numeric=floatmode.current(),
                       player_modes={s: st.mode for s, st in self.seats.items()},
                       **({"seed_hidden": {"commitment": self.hidden["commitment"], "world": seeds_mod.WORLD}}
                          if self.hidden else {}),
