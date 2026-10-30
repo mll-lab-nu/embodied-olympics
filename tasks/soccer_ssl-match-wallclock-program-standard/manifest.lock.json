@@ -43,7 +43,7 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:2e603db4b929a1f7fff8ac7d017f21e9d9afca9c9f619de957897e554d8ad59a",
+   "digest": "sha256:6dc93ee954689796822ae826d4163c9c2de374c0db1f6c3053a4ad8f7486af87",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e7e2c9b9ae7026a54683727a93480e1b83c62bbb4966ef60bf9d1823c4ddf7a6",
+  "digest": "sha256:9dfd98c2cc1c4052ec29d7d609dc5cde65c8dc004d8400d3c01168765be76ddd",
   "path": "instruction.md"
  },
  "private": {

@@ -43,7 +43,7 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0dda7212aee51e504813514a112b7dd476aed73243185de5de01d0227e28f372",
+   "digest": "sha256:f0d2f82a236299ed7e28e2c03d9d9f454d3c00566baf8c20a07e05e091629a69",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2b79f95f7edf3e75cd6d15040ea1c705bb59beb54e770468223d93c5a8108d81",
+  "digest": "sha256:2cb2ce23735892ee005da1b18ed50b405a7e3a3899e0f3de8a867f13df9cf372",
   "path": "instruction.md"
  },
  "private": {
