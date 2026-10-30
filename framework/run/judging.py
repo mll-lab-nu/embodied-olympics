@@ -230,7 +230,8 @@ class LegacyJudge:
             seats = [s for s, x in seat_side.items() if x == side]
             o = so.get(side) or {}
             res = o.get("result")
-            status = {"won": "finished", "lost": "finished", "ranked": "finished", "solo": "finished",
+            status = {"won": "finished", "lost": "finished", "drew": "finished", "ranked": "finished",
+                      "solo": "finished",
                       "forfeit": "retired", "dnf": "dnf", "void": "void"}.get(res, "finished" if valid else "void")
             if not valid:
                 status = "void"

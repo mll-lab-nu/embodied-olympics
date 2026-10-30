@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:de5d7e385fd98a4cc266c147890b6c0a1c309fa5d55225329d15855a25417d83",
+   "digest": "sha256:d6af73870a61e510f8cde903a4834cc3a67e5e2f2a74104af21c116c632c7bc9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:0fd615df74181042ec8d3b668d894b8ae33d805621096d57d4c94866e24c4672",
+   "digest": "sha256:49abb1c611a152b7560b8343563594f5c830f9973c493164ccf948f2c18a9312",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,12 +29,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:98bec7503da12c799e300181ffed7b9777e2f151f7656e133a8e98c753da866a",
+   "digest": "sha256:a2b458e1b100a304356f4625c2f7c1ea60275df219dc8ca94b8d286141a77554",
    "in": "seat_runtime",
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7ff91220e692896257557ac972b3e4fa7c96ac28a1d2af161e98c9e7e4fe75c4",
+   "digest": "sha256:6aa8adf7670823259d92b031cba50da87d3eb7d4d01c26a2455684bf49751aa6",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2c29913c9dab600f5365e1c0f9938eca49fad606abecbf4c3adf85cc76ab5f21",
+  "digest": "sha256:da146751fd30111a7c1ef45486867d5dea6e4ccc34a2bb4fb51b7566f9a98005",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.first.meaning",

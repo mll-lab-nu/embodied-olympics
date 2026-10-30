@@ -55,6 +55,7 @@ class Row:
     lines: dict = field(default_factory=dict)
     depends_on: list = field(default_factory=list)
     entries: dict = field(default_factory=dict)     # entrant -> EntryRef bound at planning
+    draws: bool = False                             # core 0.5.2: the fixture allows a draw (round robin)
     order: int = 0
     status: str = "planned"
     fixture_digest: str | None = None
@@ -219,7 +220,8 @@ class LedgerState:
         self.rows[ev["fixture_id"]] = Row(fixture_id=ev["fixture_id"], task=ev["task"], seats=dict(ev["seats"]),
                                           seed=dict(ev["seed"]), first=ev["first"], labels=dict(ev.get("labels") or {}),
                                           lines=dict(ev.get("lines") or {}), depends_on=list(ev.get("depends_on") or []),
-                                          entries=dict(ev.get("entries") or {}), order=len(self.rows))
+                                          entries=dict(ev.get("entries") or {}), order=len(self.rows),
+                                          draws=bool(ev.get("draws")))
 
     def _ev_fixture(self, ev, check):
         r = self._row(ev)

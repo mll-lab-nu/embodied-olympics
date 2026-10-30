@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:17f7a249befe702fc9c8600af39ccbd9602d6b2008c44494c7ec8c858bdc6cfd",
+   "digest": "sha256:ac0e99f1e3dc94f378e7a5cfd621822e3286cc5fddf8f8429dc017ba8e59319d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:17181835454ffef2adacc86c8eed10726a9e08d702e096bf400933385cb8bf6e",
+   "digest": "sha256:f4a73fa9af9ed2de1f60df506bc650e79b9d41ae15fd4938d05ead65c61006eb",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,12 +29,12 @@
    "ref": "baseball-robot"
   },
   "rules": {
-   "digest": "sha256:3cfcdc81a65836c5a9e6e17e86a975b44fac12120716680048c7abf67f9c695a",
+   "digest": "sha256:78af4b6a1ad02091cb44c4071f238dbeaf329e55f704dbadda98230b722d63fe",
    "in": "seat_runtime",
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:91554487b2c3548a3ea0d48346e5c5bcd955507da42175a4bb429dbc9d5dc6e9",
+   "digest": "sha256:2f3ed2e0e9f3af2324fe744dde9eebe03bd62e41369d53e57f3225401f9fcc80",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d0b6492890e4eb77511ec8d07069fadbeb6b892925a2ce60dd945a9164792916",
+  "digest": "sha256:95f17c90cb1eea9e9ba6d96c9039b7dbd25faa272c1136e93a9735d239381f18",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.first.meaning",

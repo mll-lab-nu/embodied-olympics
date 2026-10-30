@@ -89,6 +89,12 @@ class TaskInfo:
         return [s for s in self.sides if s.kind == "platform"]
 
     @property
+    def draw_after(self) -> str | None:
+        """The Task's draw point (TaskSpec scoring.draws.after, from sport.toml [tiebreaks] draw_after; core 0.5.2):
+        a fixture may allow a draw only for such a Task. None: its matches are always decided."""
+        return (((self.taskspec or {}).get("scoring") or {}).get("draws") or {}).get("after")
+
+    @property
     def seats(self) -> list:
         """Every entrant seat, side by side, in the Task's order."""
         return [seat for s in self.entrant_sides for seat in s.seats]
