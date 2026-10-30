@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3bb92b2132344fcd021526f5c71891fc316cd59c7083dae662dccd143daab5f8",
+   "digest": "sha256:056b3d8cc40d6b22574c595b58a8daceadd09b4dc0a83c39bbc3e3c48e36a4f0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:3cb11902cb73bd80efbb127289ed0f9ca90bc7d0537a3ea2090eb400f6dafb05",
+   "digest": "sha256:3917084ecf21869c3b8fc8656aae33527318f6121b1159091ec46eb5b1ba883d",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:5eb8252862ce56e65094762ab2e4d8cc62e4eeb244b22081a21077bdd04efd7c",
+   "digest": "sha256:7f0e7533880b26d63d4367e0d616669b9f56d3f55b10324906d9ccc5e41ccb13",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -24,41 +24,41 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-6a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:f1cc4df7a88d18e7ab8624bb01ee413fbc21a4d7d02bf2ed4161ce98f35f10f3",
+   "digest": "sha256:04a23c85a76d21f58229e0938893f063bb4b37060f266748713413b7b4eda516",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-6a+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "digest": "sha256:f65b72939d64c70b2e065e6b0dd23e2dae3ef6fa3e7f266e4ae3d9130344cfda",
    "in": "official_runtime",
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:69da296bf0c8bee40790d10ef2684c9715a4d61c7d3eed0115271e8c49a4c527",
+   "digest": "sha256:f427e2a5019f1a9243cc03f94fa2d3751a4113c10f44514fca48947c06cc31fb",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bfb2b46e746ebf836a552d1d4c01fcca4fe903b5dc15a8476312d21f8221feda",
+   "digest": "sha256:80368b62f67b85c8eed1816ce5ba294e97a8d6e83f9d1dd366dde2cb6eb43410",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:6a2c3040e3f4561c23aea9f5435ff418f7cda2fd0452da53ceaf1cf35d698df0",
+   "digest": "sha256:c64645de3d3b82e95bd7a78ed93c1c1032a388f16e6bde907d8597dea6342364",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:bab1cefc588e5a62df842475bc569f1c5d9882ee95be72ebdf87714b762e46e4",
+   "digest": "sha256:e42402dfd0ea1fbadc54d15e6d1f755c2b81eb7475105f63d16a806a5eb984b6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ad7eb0d5db2cf4a3f275a48978e618ac3d2a0a51de966e974e40187ee1d04c91",
+   "digest": "sha256:cb1e951c1054e81b8ecfa7fe0b630df38e09309095b2aca246146cc2e40757ff",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:210fe372ff33dec4f54b5a0a5bc6389296a842501dc116a1716ffdf2e015cd2b",
+  "digest": "sha256:3382b476f3689f67e1d9eba6998f7e80232fdbda7004640d99926e1b2c3801e1",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+   "source": "sha256:5b48594934230b9ebcca108f9d711aad38f6c550f112b200c5e1c9f08366f90c",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

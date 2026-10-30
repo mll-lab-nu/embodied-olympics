@@ -379,7 +379,7 @@ def _implied_seat(rep, us, seat, tr):
              path; err_space = the offset vector's length, err_time = when the true ball was / will be nearest to the
              implied point minus the effect time (searched over the last 0.6 s too: a point the ball already passed
              gives a negative time); extra: the offset (dx, dy), ball speed, robot-ball distance, the time the robot
-             needs to get there at the platform's limits (3 m/s, 3 m/s^2) vs the ball's true arrival
+             needs to get there at the platform's limits (3 m/s, 4.7 m/s^2) vs the ball's true arrival
       pass   a kick of ours whose true heading points within 0.6 m of a teammate's latest move target (>= 0.8 m ahead):
              implied = that target, truth = the true ball path's nearest point to it; err_space = the miss distance;
              extra: the ball's true speed there, the lane's openness (nearest opponent to the kick-target segment at
@@ -581,7 +581,7 @@ def _who(who, recv=None):
 
 
 def _reach_time(p, v, q, vmax=3.0, amax=3.0):
-    """the platform's limits (bodies/ssl_robot: 3 m/s, 3 m/s^2): bang-bang time from (p, v) to stop at q (upper bound
+    """the platform's limits (bodies/ssl_robot: 3 m/s, 4.7 m/s^2): bang-bang time from (p, v) to stop at q (upper bound
     of arriving: braking included), a property of the robot, not of the player."""
     dx, dy = q[0] - p[0], q[1] - p[1]
     d = math.hypot(dx, dy)

@@ -239,8 +239,13 @@ def build(ctx: dict) -> tuple[dict, list]:
                             "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
     lead = defaults.get("timing.lead_s")
     n_seats = sum(len(s["seats"]) for s in slots["sides"] if s["kind"] == "entrant")
+    windows = review_windows(d) if realtime else {}
+    if any(w.get("max_units") is None for w in windows.values()):
+        gaps.append({"path": "termination.wall_bound_s", "why": "a review window by reason without max_units "
+                     "(sport.toml [timing.review_windows]): the bound counts every unit at the longest window"})
     bound = wall_bound(bounds, tm, lead, slow, realtime, n_seats, bool([s for s in slots["sides"]
-                                                                       if s["kind"] == "platform"]))
+                                                                       if s["kind"] == "platform"]),
+                       windows=windows)
     wall_cap = tm["agent_timeout_s"]
     if bound is None:
         gaps.append({"path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
@@ -253,6 +258,7 @@ def build(ctx: dict) -> tuple[dict, list]:
     gpus = int(res["gpus"])
     dw = ctx.get("devworld")
     sc = d.get("score") or {}
+    draw_after = (d.get("tiebreaks") or {}).get("draw_after")
     rng = sc.get("range") or ([0, 1] if sc.get("from") == "share" else None)
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
     platform = [s for s in slots["sides"] if s["kind"] == "platform"]
@@ -302,6 +308,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                                  "realtime_rehearsal": bool(dw) and realtime}},
         "tools": tools_of(d, t, track),
         "review": {"after": "unit" if realtime else "action", "window_s": tm["review_s"] if realtime else 0,
+                   # core 0.5.2: the windows of units that end for a named reason (sport.toml [timing.review_windows])
+                   **({"windows_s": {r: float(w["window_s"]) for r, w in sorted(windows.items())}} if windows else {}),
                    **REVIEW_POLICY,
                    "why_max_chars": defaults.get("review.text_max_chars"),
                    "plan_max_chars": defaults.get("review.text_max_chars"),
@@ -317,6 +325,10 @@ def build(ctx: dict) -> tuple[dict, list]:
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": None,
+                    # core 0.5.2: where a fixture may allow a draw (sport.toml [tiebreaks] draw_after; absent: every
+                    # match is decided; only written when declared, so other Tasks' records are unchanged)
+                    **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
+                       if draw_after and result == "winner" else {}),
                     "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
@@ -404,19 +416,39 @@ def termination_bounds(d: dict, fmt: str) -> dict:
     return out
 
 
+def review_windows(d: dict) -> dict:
+    """sport.toml [timing.review_windows] (core 0.5.2): {reason: {window_s, max_units}} for the units that end for a
+    named reason (Phase.reason, e.g. half_time) and review longer or shorter than [timing] ready_timeout_s; max_units:
+    at most that many such units in a match (the wall bound)."""
+    out = {}
+    for reason, w in ((d.get("timing") or {}).get("review_windows") or {}).items():
+        w = w if isinstance(w, dict) else {"window_s": w}
+        out[str(reason)] = {"window_s": float(w["window_s"]),
+                            "max_units": int(w["max_units"]) if w.get("max_units") is not None else None}
+    return out
+
+
 def wall_bound(bounds: dict, tm: dict, lead_s, slowdown, realtime: bool, entrant_seats: int,
-               platform_side: bool) -> float | None:
+               platform_side: bool, windows: dict | None = None) -> float | None:
     """The worst-case legal wall duration from t0 (FWSPEC-1 option A, the lead 10-21): preparation + the barrier's
     lead + every scoring unit's review window used in full + the simulated time at the slowdown (realtime); a
     turn-based match: preparation + lead + every entrant seat's chess clock (reviews are on it) + the platform's own
-    turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared."""
+    turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared.
+    `windows` (core 0.5.2, review_windows): units that end for a named reason review window_s, at most max_units of
+    them; the rest review_s (a reason without max_units: every unit at the longest window)."""
     prep, lead = float(tm.get("prepare_s") or 0.0), float(lead_s or 0.0)
     if realtime:
         need = (bounds.get("max_units"), bounds.get("max_sim_s"), slowdown)
         if None in need:
             return None
-        return round(prep + lead + int(bounds["max_units"]) * float(tm.get("review_s") or 0.0)
-                     + float(bounds["max_sim_s"]) * float(slowdown), 1)
+        units, base = int(bounds["max_units"]), float(tm.get("review_s") or 0.0)
+        windows = windows or {}
+        if any(w.get("max_units") is None for w in windows.values()):
+            reviews = units * max([base] + [float(w["window_s"]) for w in windows.values()])
+        else:
+            own = min(units, sum(int(w["max_units"]) for w in windows.values()))
+            reviews = (units - own) * base + sum(int(w["max_units"]) * float(w["window_s"]) for w in windows.values())
+        return round(prep + lead + reviews + float(bounds["max_sim_s"]) * float(slowdown), 1)
     if tm.get("clock_s") is None or (platform_side and bounds.get("max_platform_s") is None):
         return None
     return round(prep + lead + entrant_seats * float(tm["clock_s"]) + float(bounds.get("max_platform_s") or 0.0), 1)
@@ -496,6 +528,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     if isinstance(gf, str) and gf.strip():
         gf = gf.strip().rstrip(".")
         return gf[:1].upper() + gf[1:] + "."
+    if tb and (d.get("tiebreaks") or {}).get("draw_after"):    # core 0.5.2: a draw only where the fixture allows one
+        return (f"The winner: {tb.rstrip('.')}; a match ends as a draw only in a fixture that allows one (game spec "
+                "result.draws); every other match is decided.")
     if tb:
         return f"The winner: {tb.rstrip('.')}; there are no draws."
     return "The match ends when the sport's rules end it."

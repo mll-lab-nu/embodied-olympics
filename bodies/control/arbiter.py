@@ -57,8 +57,9 @@ the legs on the walking policy (walk) while the agent plans the waist and the ar
 
 Limits kept in every mode (B0): plan rows inside the joint ranges and the joints' speed limits (row to row, and the
 first row against where the group is now: the continuity check); walking commands clipped to Unitree's deployment
-joystick range and rate-limited ([limits.walk]); every motor torque through bodies/servo.py's output stage: its
-torque-speed curve where the body declares [motors] (Unitree's actuator model; the G1) and the URDF effort.
+joystick range and rate-limited where the body declares a rate ([limits.walk] command_accel; the G1 none); every
+motor torque through bodies/servo.py's output stage: its torque-speed curve where the body declares [motors] (Unitree's
+actuator model; the G1) and the URDF effort.
 """
 from __future__ import annotations
 
@@ -132,7 +133,7 @@ class Arbiter:
         self.residual = walker == "falcon"              # FALCON's wrist residual (AGILE has none)
         self.walk_kp, self.walk_kd = rig.lkp, rig.lkd       # the walking policy's PD ([walk], [walk.falcon], ...)
         self.cmd_max = np.array(L["walk"]["command_max"], float)
-        self.cmd_step = np.array(L["walk"]["command_accel"], float) * self.dt
+        self.cmd_step = SV.walk_rate(L["walk"]) * self.dt     # inf: no rate limit (none declared)
         C = D["controller"]
         self.servo_kp = np.r_[np.zeros(nl), C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]]
         self.servo_kd = np.r_[np.zeros(nl), C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]]

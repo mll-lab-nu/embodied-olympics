@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a29e2246ff6d15a86c8572100edc1fa61362dfdfd640f69eb9c98388121c3043",
+   "digest": "sha256:fbef06cf63bc08d1d07af7ec2521aae93b48bcdea14938ed8109019d95cd0ed3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:63d6895264a5b5b366d115aae497385cfce73cc85ca39c58d3ea3cabee1f8075",
+   "digest": "sha256:609aa8d6f17320d816df0aa59e3b29ebc02c258dd0ea78b39bd3883344cf937e",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e6b696c6555d248b66a2d7aec68e41f4b0225dd824debc09dee494f89b4cc9c8",
+   "digest": "sha256:d2408428de604356cb7deeb1a8c876d25efc5c3213f1d97895e96caacd1a1ff7",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:1b12b61cd5666e65f7234e2d8659647776224441134919a60b21dae61cb33d60",
+   "digest": "sha256:fae3dbb8ddd04cfdd12c5d818c1f83b51fba84e4cea989a2aaf56b61bc60c474",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,12 +39,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:d369f3a471b4b5fa914e0047fba09a91b31f2da6396dd942a26ed737285d0555",
+   "digest": "sha256:99ed3ec1d26ee0507d0fba0b4b48f8df0be5c7df5f09b9e1022fc5f6d2339666",
    "in": "seat_runtime",
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ec608a91b9357e582d92967b7951bf5636e2f0142622802c4feb6801d2a30886",
+   "digest": "sha256:e712c0bcceb78a61c38004184cd71e0be1bfff25812d20112d9d84ebc7e60e58",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0deb5dad8b6584054f1ad2f935be303ad06cc62168f8fd6e14f1ab50076fa8e5",
+  "digest": "sha256:f007cf6cf0fa0a2e4faff0d2b0abe5a902773c781e0739e7cb852bd80715ef90",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",

@@ -133,7 +133,8 @@ class Practice:
         self.min_plan = int(round(P["one_plan_per_s"] / self.dt))
         F = S["falcon"]
         self.fkp, self.fkd = np.array(F["kp"]), np.array(F["kd"])
-        self.cmd_max, self.cmd_step = np.array(F["command_max"]), np.array(F["command_accel"]) * self.dt
+        self.cmd_max = np.array(F["command_max"])
+        self.cmd_step = np.full(3, np.inf) if F.get("command_accel") is None else np.array(F["command_accel"]) * self.dt
         H = S["handover"]
         self.H = H
         self.stand_kp, self.stand_kd = np.array(H["stand_kp"] * 2, float), np.array(H["stand_kd"] * 2, float)
