@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
+VERSION = "0.5.3"   # 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
+# costs the interpreter's start plus ~3 ms (official CPU tier: p50 ~13-14 ms, was ~95-100 ms in a seat image and ~0.3 s
+# with the client modules on a shared file system): core/game.py imports only os and sys, sends the match calls over a
+# plain socket with the C parts of json and hands everything else (a bare 429, a failed or dropped connection, a proxy)
+# to ro_client.Seat with the same body and request_id; tools/generate.py ships it as ro_game, compiled in the image,
+# behind a `python3 -S` launcher (core/taskspec.seat_defaults: the seat settings' defaults it reads without importing
+# the TaskSpec reader). Same commands, output, exit status, identity headers and review rule (core/tests/
+# test_game_fast.py: golden text of 0.5.0); the world, the records and the replays are unchanged
+# 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
 # allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
 # fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
 # MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world

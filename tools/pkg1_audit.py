@@ -161,7 +161,7 @@ def classify(p: dict, controllers: set) -> str:
     a0 = os.path.basename(p["argv"][0]) if p["argv"] else ""
     if a0.startswith(harness_markers()):
         return "harness"
-    if any(x.endswith("/game") or x == "game" for x in p["argv"][:2]):
+    if any(x.endswith("/game") or x == "game" for x in p["argv"][:3]):    # core 0.5.3: python3 -S /usr/local/bin/game
         return "game_cli"
     if a0 in ("sh", "bash", "dash", "sleep", "tail", "cat", "timeout", "tini", "sleep"):
         return "shell"

@@ -27,7 +27,7 @@ automatic referee's tracker frame and the game controller's Referee message (dev
 No player images (the renderer draws the replay video only).
 
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
-team's robots stand still; place robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
+team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
 practice coach (`[devworld.practice_player]`, `practice_player/coach.py`, its own container, core/practice_player.py) commanding the other team of the
 duel's world from a player's observation (its robots' state, the referee, the overhead cameras) at the skill level,
 ball placement and stop rules included; about L1's strength, well below L2 (`screen/practice_player_run.py`). The scripted levels are

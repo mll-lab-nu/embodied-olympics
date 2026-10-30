@@ -159,4 +159,5 @@ def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
             "kwargs": ms.adapter_kwargs(entry, seats.get(seat) or {}, task.path, more),
             "instruction_file": "/eo/status/instruction.md", "logs_dir": "/eo/logs", "status_dir": "/eo/status",
             "setup_timeout_s": ms.setup_timeout_s(), "session_id": f"{plan.run_id.replace('/', '_')}__seat_{seat}"}
-    return spec, ms.instruction(task.path, seats.get(seat) or {}, plan.options.get("competition"))
+    brief = ms.plan_brief(plan, task)          # a competition's fixture: the instruction the Runner composed
+    return spec, (brief["instruction"][seat] if brief is not None else ms.instruction(task.path, seats.get(seat) or {}))

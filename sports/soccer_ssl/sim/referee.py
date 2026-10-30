@@ -170,6 +170,7 @@ class Referee:
         self.on_field: dict = {}
         self.events: list = []
         self.winner = None
+        self.draws = False  # the fixture allows a draw (plugin: MatchConfig.draws): a level full time ends it
         # touches and the ball
         self.prev_touch: set = set()
         self.last_touch = None  # (rid, t, ball xy)
@@ -226,6 +227,11 @@ class Referee:
         """§9.1.1 (Division A): the robot is in its team's goal substitution area (it does not count, §3.1)."""
         r = self.robots.get(rid)
         return r is not None and F.in_goal_substitution_area(r[0], r[1], -self.sign(rid[0]))
+
+    def team_absent(self, team) -> bool:
+        """The team has no robots in the world at all (none in the robot table, on or off the field): a practice world
+        of opponent none builds one team only (sim/world.py World(teams=...)). Never true in a match."""
+        return bool(self.robots) and not any(rid[0] == team for rid in self.robots)
 
     def count_on_field(self, team):
         """§3.1: the team's robots on the field; robots in the goal substitution area (Division A) do not count."""
@@ -878,8 +884,9 @@ class Referee:
 
     def _placing_team(self):
         """§5.2 (GC engine ballPlacementTeam): the team of the next command (a force start: one drawn by chance);
-        after one failure the other team; never a team with 5 failures this half; None: the referee places."""
-        ok = lambda t: self.placement_failures[t] < PLACEMENT_FAILURES_MAX  # noqa: E731
+        after one failure the other team; never a team with 5 failures this half, nor a team that has no robots in
+        the world (a practice world of opponent none: the other team is not built); None: the referee places."""
+        ok = lambda t: self.placement_failures[t] < PLACEMENT_FAILURES_MAX and not self.team_absent(t)  # noqa: E731
         if len(self.placement_failed) > 1:
             return None
         if len(self.placement_failed) == 1:
@@ -1387,6 +1394,8 @@ class Referee:
             self.event("FULL_TIME", score=dict(self.score))
             if self.score["blue"] != self.score["yellow"]:
                 self._end_match("REGULAR_TIME")
+            elif self.draws:                # the fixture allows a draw (a round robin): no shoot-out
+                self._end_match("DRAW")
             else:
                 self._start_shootout()
 
@@ -1398,6 +1407,8 @@ class Referee:
         if a == b and so is not None:
             sa, sb = so["goals"]["blue"], so["goals"]["yellow"]
             self.winner = "blue" if sa > sb else "yellow" if sb > sa else so.get("coin")
+        elif a == b and how == "DRAW":
+            self.winner = None                  # a draw (the fixture allows one)
         else:
             self.winner = "blue" if a > b else "yellow"
         self.event(

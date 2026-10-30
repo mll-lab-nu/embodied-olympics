@@ -13,6 +13,9 @@ Nothing here is written per robot or per sport: every value comes from a file.
                                              None: the body declares none)
     physics_dt_s(name) -> float | None       [controller] physics_dt_s (the PD / physics step; None: not declared)
     legged(name) -> bool                     the robot walks: [body] kind legs / legged, or a [limits.leg] group
+    camera_joints(model_path) -> dict        {camera: the actuated joints that move it} for every <camera> of the
+                                             model (the joints between its link and the robot's root; [] when no
+                                             actuated joint moves it)
 """
 from __future__ import annotations
 
@@ -64,6 +67,11 @@ def _part(name: str) -> str | None:
         if any(k in w for w in words for k in keys):
             return part
     return None
+
+
+def part_of(name: str) -> str | None:
+    """The body part of a joint by the words of its name (head, arm, waist, leg), None when it fits none."""
+    return _part(name)
 
 
 def _side(name: str) -> str | None:
@@ -120,9 +128,36 @@ def physics_dt_s(name: str | None) -> float | None:
     return float(v) if v is not None else None
 
 
+def camera_joints(model_path: str | Path | None) -> dict[str, list[str]]:
+    """{camera name: the actuated joints between its link and the model's root, root first} for every <camera> of an
+    MJCF model (the seat's robot model): moving those joints moves the camera. A free joint is the robot's floating
+    base, not a joint the seat drives; a joint without an actuator is not counted either."""
+    if not model_path:
+        return {}
+    try:
+        root = ET.parse(str(model_path)).getroot()
+    except (OSError, ET.ParseError):
+        return {}
+    driven = set(joints(model_path))
+    out: dict[str, list[str]] = {}
+
+    def walk(el, chain):
+        own = [j.get("name") for j in el.findall("joint") if j.get("type", "hinge") != "free" and j.get("name")]
+        chain = chain + [j for j in own if j in driven]
+        for i, cam in enumerate(el.findall("camera")):
+            out[cam.get("name") or f"{el.get('name', 'camera')}_{i}"] = list(chain)
+        for b in el.findall("body"):
+            walk(b, chain)
+
+    for wb in root.iter("worldbody"):
+        walk(wb, [])
+    return out
+
+
 def legged(name: str | None) -> bool:
     b = body_decl(name)
     return (b.get("body") or {}).get("kind") in LEGGED_KINDS or isinstance((b.get("limits") or {}).get("leg"), dict)
 
 
-__all__ = ["joints", "groups", "joint_text", "body_decl", "action_latency_ms", "physics_dt_s", "legged"]
+__all__ = ["joints", "groups", "joint_text", "body_decl", "action_latency_ms", "physics_dt_s", "legged", "camera_joints",
+           "part_of"]
