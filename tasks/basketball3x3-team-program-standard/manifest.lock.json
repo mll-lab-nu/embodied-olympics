@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:470f7a435f293c533aa650dc66fd38e44faf8d75aab1fec462d13a3fb1df9c13",
+   "digest": "sha256:55e63857a5da714c82c332de5f2ace232f639a7e02b28baf6cd92bd78e6fdce4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5076cd0d12888737c030b55889383881365d62bd1ef97a18f689c9f0b36a2195",
+   "digest": "sha256:c9871299a40a3fefc4e28b5c3394ccbbca6254b357e9519897f5bc8e8ee86c02",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }

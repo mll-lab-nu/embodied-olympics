@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f3a89633b860b5c5cb1c02b849cf23d4c64d91159bc243205386a7dac0a87a33",
+   "digest": "sha256:3bb92b2132344fcd021526f5c71891fc316cd59c7083dae662dccd143daab5f8",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:4fa3ee25d9e5db7823280cbab8fd4420d792e2ab4a5617d605714bf766c992a8",
+   "digest": "sha256:5eb8252862ce56e65094762ab2e4d8cc62e4eeb244b22081a21077bdd04efd7c",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-6a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:64edaf6549a1935fbf6a73273a26354f2e4b903cba2560a1f8b5dede6e2fe711",
+   "digest": "sha256:f1cc4df7a88d18e7ab8624bb01ee413fbc21a4d7d02bf2ed4161ce98f35f10f3",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-6a+core-0.2"
   },
@@ -44,21 +44,21 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a644dab3d304d5979823d761e54a987c026104cac5c6c616f0c9044090867f86",
+   "digest": "sha256:bfb2b46e746ebf836a552d1d4c01fcca4fe903b5dc15a8476312d21f8221feda",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:891338b7b00260645c2fbcf8e4a63a66fff4c3d3ca7536558b587d726d157c3f",
+   "digest": "sha256:6a2c3040e3f4561c23aea9f5435ff418f7cda2fd0452da53ceaf1cf35d698df0",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3cdb4093ab6f030078023766956e8edd1ea587a953e769113fb87194e1d82f58",
+   "digest": "sha256:bab1cefc588e5a62df842475bc569f1c5d9882ee95be72ebdf87714b762e46e4",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:31ac73df8cbf8ff475b99d863ba80fca907d15b07d872673d142a18bbe1ff505",
+   "digest": "sha256:ad7eb0d5db2cf4a3f275a48978e618ac3d2a0a51de966e974e40187ee1d04c91",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:89a42fcd1e54935de8910e582858c8f94125146ca9d235e80fc6870e7ff16575",
+  "digest": "sha256:210fe372ff33dec4f54b5a0a5bc6389296a842501dc116a1716ffdf2e015cd2b",
   "path": "instruction.md"
  },
  "private": {

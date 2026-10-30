@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7148358696a80bde5ea1a7a19f4a887180b13ee123a1f82c1285db7c23d79eae",
+   "digest": "sha256:f96d5e701529055bed07710a4c3ec830b70861d2a395541f243cdf7aae17eba2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -48,7 +48,7 @@
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:c6a91e1ea1ff3ece367bca1573d32580e3fe10933fed64a14071b341ff2653ff",
+   "digest": "sha256:56055531c870f6ed5de0ecddcf54185a62d55456b5d1df216d0f1f3972848642",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }

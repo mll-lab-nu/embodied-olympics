@@ -140,7 +140,7 @@ oracle_class = "builtin_players:JointReference"   # the low tasks' oracle: the c
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["joint_interface", "robot_model", "robot_sim", "motor_model", "motor_model_limits", "motor_model_sources",
-         "robot_limits", "walking_policy", "walking_policy_weights"]
+         "robot_limits", "walking_policy", "walking_policy_weights", "walking_policy_torchscript"]
 forbidden = ["walk", "stand", "kick"]  # the Athlete track's skills: never given at this level
 open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (x10: 200 ms of wall time per control step); `game status` gives the joint-level state without images (cheap enough for every control step), `game observe` adds the head-camera tiles (slower: run it apart from your control loop). After every placement by the referee (kick-off, restart, get-up, back from a penalty) the robot stands in Booster's default stance, held 1 s (`held_s`) while your rows already act: your controller must take over its balance at once (a T1 cannot stand on fixed targets). The toolkit's walking policy (/opt/robot/lib/t1_walk.py) walks on velocity commands from the robot's own state; /opt/robot/lib/t1_sim.py runs one robot with the match's execution chain to develop or train your own controllers on your CPUs."
 
