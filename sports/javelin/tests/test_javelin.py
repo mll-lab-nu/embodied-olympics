@@ -183,7 +183,7 @@ def test_exploit_spec_matches_the_simulator():
     assert [j["name"] for j in spec["robot"]["joints"]] == [robot.joint(i).name for i in range(1, robot.njnt)]
     assert spec["robot"]["servo"]["max_rows"] == 300 and spec["robot"]["stand"] == [round(x, 4) for x in ev.robot.home]
     cams = {c["name"]: c for c in spec["cameras"]}
-    assert list(cams) == ["behind", "side", "head"]
+    assert list(cams) == ["head"]               # the real G1's head camera only (the user's decision of 2026-10-29)
     head = cams["head"]                         # the robot's head camera: its mount as the player's own model has it
     c = robot.camera(head["camera"]).id
     link = robot.body_parentid[robot.cam_bodyid[c]]
@@ -194,7 +194,9 @@ def test_exploit_spec_matches_the_simulator():
     assert np.allclose(head["mount"]["pos_m"], Rb.T @ (d.cam_xpos[c] - d.xpos[link]), atol=1e-5)
     assert np.allclose(head["mount"]["forward"], Rb.T @ -Rc[:, 2], atol=1e-5)
     assert np.allclose(head["mount"]["up"], Rb.T @ Rc[:, 1], atol=1e-5)
-    assert head["fovy_deg"] == float(robot.cam_fovy[c]) == 58.0 and (head["width"], head["height"]) == (640, 360)
+    assert head["fovy_deg"] == float(robot.cam_fovy[c]) == 42.5 and (head["width"], head["height"]) == (640, 360)
+    assert np.allclose(head["mount"]["pos_m"], [0.0576235, 0.01753, 0.41987], atol=1e-5)    # the D435i (URDF), level
+    assert np.allclose(head["mount"]["forward"], [1, 0, 0], atol=1e-5)
     d = mujoco.MjData(mj)                       # the tile: that camera where the robot is in the state drawn
     d.qpos[:] = m.render_state()["qpos"]
     mujoco.mj_forward(mj, d)
@@ -202,6 +204,10 @@ def test_exploit_spec_matches_the_simulator():
     c = mj.camera(head["camera"]).id
     assert np.allclose(live["pos"], d.cam_xpos[c], atol=1e-9)
     assert np.allclose(np.subtract(live["lookat"], live["pos"]), -d.cam_xmat[c].reshape(3, 3)[:, 2], atol=1e-9)
+    from renderers.base import CameraDef
+    for mouth in spec["windsocks"]:             # standing ready: both windsocks in its image (level: they are 2-4 deg up)
+        u, v = CameraDef.from_dict(live).project(tuple(mouth))
+        assert 0 <= u <= 640 and 0 <= v <= 360, (mouth, u, v)
 
 
 
