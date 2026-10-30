@@ -333,6 +333,10 @@ test = "test_exploit_self_collision_blocks_and_is_recorded"
 id = "E12"
 text = "the official field never enters practice (decided 10-21): a practice world is your final alone (opponent none) or a final of two with the practice partner (npc), never a scripted robot of any level (an L<n> opponent is refused); the partner is a program of its own that sees only its seat's observation and /spec, throws only on its own trial, and neither holds nor imports an official file"
 test = "test_exploit_official_field_never_in_practice"
+[[exploits]]
+id = "E13"
+text = "a push after the release: once the hand lets go, the robot and the javelin no longer touch (ThrowEvent.free_after_release), so the javelin flies by its state at the release alone; a swing after it changes neither the flight nor the landing (task 26's 4-hour run without FALCON: 7.5-7.8 m/s at the release, 16.9 m)"
+test = "test_exploit_push_after_release"
 
 [players]
 reference = "reference"
