@@ -1,16 +1,19 @@
-"""The round-robin standings a Task's seat is told about (decisions 10-28 "赛事细则（补）" and 10-30 "自然度（改 10-29）"):
-the season section of RULES.md (`game rules`) and the one pointer line of the instruction's Rules section. The
-standings themselves are computed by framework/competition/league.py (rule league_table@1) with the same order.
+"""The round-robin standings of a league Task (decisions 10-28 "赛事细则（补）" and 10-30 "自然度（改 10-29）"): the
+standings section of Part B of `game rules` and the standings sentence of the competition's brief (both written by
+framework/competition/brief.py at fixture time since the unified instruction of 10-30; the Task's own RULES.md and
+instruction.md no longer carry them). The standings themselves are computed by framework/competition/league.py (rule
+league_table@1) with the same order.
 
     league_task(ts) -> bool         a two-side Task of a league sport: its match is won on goals and a level match
                                     goes to a shoot-out (sport.toml [tiebreaks] order "goals", then "shootout"), so a
                                     round-robin match can be level after regular time (the football rule of 10-28)
     gait_tiebreak(ts) -> bool       the Engineer track of a legged body: the gait score before lots
+    legged(body) -> bool            [body] kind legs / legged, or leg joints declared ([limits.leg]: a vendor model)
     order(ts) -> list[str]          the tiebreak order of the standings
-    rules_lines(ts) -> list[str]    RULES.md's season section ([] for other tasks)
-    POINTER                         the instruction's line ([] for other tasks: pointer(ts))
+    rules_lines(ts) -> list[str]    the standings section ([] for other tasks)
 
-The gait score is named only in `game rules`; the instruction says nothing about gait or naturalness (Chi 10-30).
+The gait score is named only where it applies (Chi 10-30): in the brief's standings sentence of an Engineer legged
+league Task, which says it never changes a match result, and its definition in Part B; never "naturalness".
 """
 from __future__ import annotations
 
@@ -32,6 +35,19 @@ def body_kind(name: str) -> str | None:
     sec = re.search(r"^\[body\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
     m = re.search(r'^kind\s*=\s*"([^"]+)"', sec.group(1) if sec else "", re.M)
     return m.group(1) if m else None
+
+
+def has_legs(name: str) -> bool:
+    """bodies/<name>/body.toml declares leg joints ([limits.leg]): a full vendor model entry (kind "model") walks too."""
+    try:
+        text = (REPO / "bodies" / str(name) / "body.toml").read_text()
+    except OSError:
+        return False
+    return re.search(r"^\[limits\.leg\]\s*$", text, re.M) is not None
+
+
+def legged(name: str) -> bool:
+    return body_kind(name) in LEGGED_KINDS or has_legs(name)
 
 
 def _entrant_sides(ts: dict) -> list:
@@ -64,7 +80,7 @@ def gait_tiebreak(ts: dict) -> bool:
     if not league_task(ts) or ts.get("track") != "engineer":
         return False
     bodies = {r.get("body") for r in (ts.get("slots") or {}).get("robots") or []}
-    return bool(bodies) and all(body_kind(b) in LEGGED_KINDS for b in bodies)
+    return bool(bodies) and all(legged(b) for b in bodies)
 
 
 def order(ts: dict) -> list[str]:
@@ -91,7 +107,8 @@ def rules_lines(ts: dict) -> list[str]:
              "2. goals scored over the round robin;",
              "3. head-to-head: among the teams still level, the points, then the goal difference, then the goals "
              "scored in the matches between them;",
-             "4. fewest fouls (the fouls and penalties the referee called on the team's robots in the match);",
+             "4. fewest fouls over the round robin (fouls: every penalty the referee calls on the team's robots, "
+             "of every kind);",
              "5. fewest card points (a yellow card 1, a red card 3; a sport without cards: 0);"]
     if gait:
         lines += ["6. the gait score, higher first: in each of the team's round-robin matches, how many of twelve "
@@ -112,5 +129,5 @@ def rules_lines(ts: dict) -> list[str]:
     return lines
 
 
-__all__ = ["LEAGUE_ORDER", "POINTER", "league_sport", "tiebreak_order", "league_task", "gait_tiebreak", "order", "pointer", "rules_lines",
+__all__ = ["LEAGUE_ORDER", "POINTER", "legged", "has_legs", "league_sport", "tiebreak_order", "league_task", "gait_tiebreak", "order", "pointer", "rules_lines",
            "body_kind"]

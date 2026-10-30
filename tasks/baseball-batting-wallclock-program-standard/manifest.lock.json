@@ -29,12 +29,12 @@
    "ref": "baseball-robot"
   },
   "rules": {
-   "digest": "sha256:3cfcdc81a65836c5a9e6e17e86a975b44fac12120716680048c7abf67f9c695a",
+   "digest": "sha256:78af4b6a1ad02091cb44c4071f238dbeaf329e55f704dbadda98230b722d63fe",
    "in": "seat_runtime",
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7256bd65bdc6da405a6be99677e1aa73f9c84a84aef59db74af0cd30044a2681",
+   "digest": "sha256:aeccc75ba2c76edf41fcbd1406976826e14dbe720a8f902acd194be11ece6f3b",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d0b6492890e4eb77511ec8d07069fadbeb6b892925a2ce60dd945a9164792916",
+  "digest": "sha256:95f17c90cb1eea9e9ba6d96c9039b7dbd25faa272c1136e93a9735d239381f18",
   "path": "instruction.md"
  },
  "private": {},

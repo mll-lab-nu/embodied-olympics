@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:ee4979d163ab0dc73039c292a2d115f65bdf78ed52de73a898e207b04afafd16",
+   "digest": "sha256:44d9b08ec930f58f459e2b7a0db642a2da1a20708067f81c2695fa09678d9147",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9bc65f92ddd0b6d836a69aef8764b0b44afb567ba3a343a7b11e6712dfbcb005",
+   "digest": "sha256:e4f255991987e1d111da3a56d96f7a3739994e2775a6ffeb0df723512d52b150",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
+  "digest": "sha256:849a2db8703b31bc9d7a2f20d92edfcbe3321c3c357025bfa07c1bc73adc2e33",
   "path": "instruction.md"
  },
  "private": {

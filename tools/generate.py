@@ -917,6 +917,15 @@ def robot_model_path(d, t) -> str | None:
     return None
 
 
+def robot_model_src(d, t) -> str | None:
+    """The source file of the seat's robot model (robot_model_path), for the instruction's joint count."""
+    dst = robot_model_path(d, t)
+    if dst is None:
+        return None
+    src = sportlib.SPORTS / d["sport"]["name"] / seat_extras(d, t)["files"][dst]
+    return str(src.resolve()) if src.is_file() else None
+
+
 def public_closure(d) -> tuple[list[str], list[str]]:
     """The source manifest's public_closure (repository paths): allow = the sport's public files (its [package]
     public groups, its [seat] files) and the platform's seat and practice code; deny = its secret set."""
@@ -975,7 +984,8 @@ def task_context(d, t, tid) -> dict:
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
-        "robot_model": robot_model_path(d, t), "body_text": body_text(d),
+        "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
+        "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
@@ -999,8 +1009,7 @@ def task_records(out: Path, d, t, tid, seat_ctx: Path, v1: dict | None = None) -
     v1 = v1 or task_v1(d, t, tid)
     ctx, ts, gaps = v1["ctx"], v1["ts"], v1["gaps"]
     (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
-    bullets = task_rules.rule_bullets(d, t, ts)
-    text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
+    text = task_instruction.render(ts, d, t, ctx)
     if legacy(d, t):                               # the legacy skill contract: its deliverable is part of the task
         text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
     task_lock.write_json(out / "taskspec.json", ts)

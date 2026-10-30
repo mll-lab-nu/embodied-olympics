@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:0f678ef2aeb23bc9587f22162f8fff7c1411ddc37303f70706a028d6ab8c3ae3",
+   "digest": "sha256:e883db92ce44ecae4d4759164c353d38ef946f753f2fe6351303b5ff524b547f",
    "in": "seat_runtime",
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:210df2d637a04e31fc5d41637a62a4cf5b93d1fa4040163158498e9b60989755",
+   "digest": "sha256:26c7b076ada1548f88478322efaba7cd72f2272a6772cbb262d14d6e3b963c22",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:76640f80ee02f34689c86821642da3386ab8c416b2695e973ac9aaf724945a90",
+  "digest": "sha256:d4c3fe630cecbe300bb87dabbbdcfbcd2b18a83ab8de281c3ddf80991f24995c",
   "path": "instruction.md"
  },
  "private": {

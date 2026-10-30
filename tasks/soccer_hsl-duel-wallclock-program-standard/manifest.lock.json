@@ -29,12 +29,12 @@
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:adcfb49db77bc7b0562db89f05f58e95f457179fcad0ef3ba175af5b82dd2a71",
+   "digest": "sha256:3689e3bf3aa4c11cb5de5e9d90664d5b2fae2c7bac64eae48e8beeae2ac781e8",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3197ff90ed9e7398649fee1b428e0a7f72a8db2eee865e23d97319adac7fa5c3",
+   "digest": "sha256:2d16bc355441862740dc6935f05d5b0912fbd13872cca41a49ec71fcb3cb8e94",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:83a094068da8d551371179aebedcdd4045b2bff955651ec08c4b042fa0942071",
+  "digest": "sha256:ab744de64850c2d4858bfc3b113d411c5ef2046d5d6c6b2c2d7ebcd11e275ba2",
   "path": "instruction.md"
  },
  "private": {

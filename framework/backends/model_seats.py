@@ -104,11 +104,48 @@ def strip_canary(text: str) -> str:
     return "\n".join(lines[i:])
 
 
-def instruction(task_dir: Path, seat_spec: dict) -> str:
-    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md."""
+def _taskspec(task_dir: Path) -> dict:
+    for p in (Path(task_dir) / "environment" / "sim" / "taskspec.json", Path(task_dir) / "taskspec.json"):
+        if p.is_file():
+            return json.loads(p.read_text())
+    raise FileNotFoundError(f"{task_dir}: no taskspec.json")
+
+
+def instruction(task_dir: Path, seat_spec: dict, competition: dict | None = None) -> str:
+    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md; for a
+    fixture of a competition (the Runner's option `competition`: its eo-competition/1 definition) with the
+    competition's brief composed in (framework/competition/brief.py, the unified instruction of 10-30)."""
     if seat_spec.get("instruction"):
-        return (Path(task_dir) / seat_spec["instruction"]).read_text()
-    return strip_canary((Path(task_dir) / "instruction.md").read_text())
+        text = (Path(task_dir) / seat_spec["instruction"]).read_text()
+    else:
+        text = strip_canary((Path(task_dir) / "instruction.md").read_text())
+    if not competition:
+        return text
+    from framework.competition import brief  # noqa: PLC0415
+    return brief.seat_files(competition, _taskspec(task_dir), text, None)[0]
+
+
+def rules_file(task_dir: Path) -> Path | None:
+    """The Task's RULES.md in its package (the seat image's /opt/rules/RULES.md: Part A of `game rules`)."""
+    for p in (Path(task_dir) / "environment" / "seat" / "RULES.md", Path(task_dir) / "environment" / "RULES.md"):
+        if p.is_file():
+            return p
+    return None
+
+
+def seat_rules(task_dir: Path, competition: dict | None) -> str | None:
+    """`game rules` for a fixture of a competition: the Task's RULES.md (Part A) followed by the competition's Part B
+    (framework/competition/brief.py); None for an ad-hoc run (the seat image's file stands as it is)."""
+    if not competition:
+        return None
+    f = rules_file(task_dir)
+    if f is None:
+        raise FileNotFoundError(f"{task_dir}: the package has no RULES.md to add the competition's rules to")
+    from framework.competition import brief  # noqa: PLC0415
+    return f.read_text().rstrip("\n") + "\n\n" + brief.part_b(competition, _taskspec(task_dir))
+
+
+SEAT_RULES_PATH = "/opt/rules/RULES.md"      # core/taskspec.py RO_RULES default: what `game rules` prints
 
 
 def task_wake(task_dir: Path) -> dict | None:

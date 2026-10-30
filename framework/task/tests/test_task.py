@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests of framework/task (no docker): canonical digests, the TaskSpec v1 builder and its checks, the release
-digest and the registry, the instruction (9 sections; fresh and persistent differ in three places), the rules, the
+digest and the registry, the instruction (the 8 chapters of 10-30, its lint, the competition brief slots), the rules, the
 secret-set scan, the package check against the lock, the image pins and the generator's determinism.
 
     python3.11+ framework/task/tests/test_task.py
@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tools"))
 import generate as g  # noqa: E402
 import sportlib  # noqa: E402
-from framework.task import canon, defaults, images, instruction, release, rules, secretset, spec, verify  # noqa: E402
+from framework.task import canon, defaults, images, instruction, prompt_lint, release, rules, secretset, spec, verify  # noqa: E402
 
 TT = "tabletennis"
 TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
@@ -179,31 +179,40 @@ class TaskSpec(unittest.TestCase):
 
 
 class Instruction(unittest.TestCase):
-    def test_nine_sections_and_numbers(self):
+    def test_eight_chapters_and_numbers(self):
         d, t, ctx, ts, _ = built()
-        text = instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+        text = instruction.render(ts, d, t, ctx)
         heads = [x for x in text.splitlines() if x.startswith("## ")]
-        self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                 "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                 "## Reference"])
-        for s in ("1/10 of real speed", "next 10 ms control step", "up to 300 s", "after every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores and 16 GB",
-                  "`/opt/practice`", "You may study how it plays", "`game rules`", "`game resign`", "/app/output/"):
+        self.assertEqual(heads, list(instruction.CHAPTERS))
+        for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores, 16 GB",
+                  "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
+                  "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
+                  instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
             self.assertIn(s, text)
-        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/"):
+        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/", "natural", "gait", "NPC"):
             self.assertNotIn(s, text)
-        self.assertLess(len(text), 7000)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
 
-    def test_fresh_and_persistent_differ_in_three_places(self):
+    def test_fresh_and_persistent(self):
         d, t, ctx, ts, _ = built()
-        fresh = instruction.render(ts, d, t, {**ctx, "rule_bullets": []}).splitlines()
-        ps = dict(ts, continuity="persistent")
-        pers = instruction.render(ps, d, t, {**ctx, "rule_bullets": []}).splitlines()
-        import difflib
-        hunks = [x for x in difflib.unified_diff(fresh, pers, n=0) if x.startswith("@@")]
-        self.assertEqual(len(hunks), 3, hunks)
-        self.assertTrue(fresh[0].endswith("Single match") and pers[0].endswith("Series"))
-        self.assertIn("## Series", pers)
+        fresh = instruction.render(ts, d, t, ctx)
+        pers = instruction.render(dict(ts, continuity="persistent", seat_resources=dict(ts["seat_resources"],
+                                                                                         disk="20GiB")), d, t, ctx)
+        self.assertIn("starts from a clean seat", fresh)
+        self.assertIn("This is a persistent series", pers)
+        self.assertIn("up to 20 GB", pers)
+
+    def test_compose(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        self.assertEqual(instruction.compose(text, None), text)
+        out = instruction.compose(text, {"rules": ["R1."], "setup": ["S1.", "S2."]})
+        self.assertNotIn(instruction.ADHOC_RULES, out)
+        self.assertIn("- R1.", out)
+        self.assertIn("- S1.\n- S2.", out)
+        with self.assertRaises(ValueError):
+            instruction.compose("no marks", {"rules": ["x"], "setup": ["y"]})
 
     def test_opponent_categories(self):
         _, _, _, ts, _ = built(TT_HIGH)
@@ -211,7 +220,31 @@ class Instruction(unittest.TestCase):
         _, _, _, ts, _ = built("archery-program-standard", "archery")
         self.assertIsNone(instruction.opponent_kind(ts))
         _, _, _, ts, _ = built("soccer-team-wallclock-program-standard", "soccer")  # a team format: one seat per player
-        self.assertEqual(instruction.opponent_kind(ts), "a team of two agent systems")
+        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
+
+    def test_lint_catches(self):
+        """The lint fails a stale number, a wrong command or path, a model name, gait or naturalness wording, a GPU
+        line without a GPU and a missing ad-hoc line."""
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        lint = lambda x: prompt_lint.lint(x, ts, d, t, ctx)       # noqa: E731
+        for bad in (text.replace("up to 300 s", "up to 600 s"), text.replace("`game ready", "`game practice help` `game ready", 1),
+                    text.replace("`/app/output/`", "`/opt/secret/`"), text + "\nAsk Claude.", text + "\nWalk naturally.",
+                    text + "\nA gait score counts.", text.replace("There is no internet", "Make full use of your "
+                                                                 "resources, including your GPU. There is no internet"),
+                    text.replace(instruction.ADHOC_SETUP, "x")):
+            self.assertTrue(lint(bad), bad[-200:])
+
+    def test_body_facts(self):
+        from framework.task import bodyfacts
+        names = ["aahead_yaw_joint", "aahead_pitch_joint"] + [f"{s}_{j}_joint" for s in ("left", "right") for j in
+                                                              ("shoulder_pitch", "shoulder_roll", "elbow_pitch", "elbow_yaw")] + \
+            ["waist_yaw_joint"] + [f"{s}_{j}_joint" for s in ("left", "right") for j in
+                                   ("hip_pitch", "hip_roll", "hip_yaw", "knee_pitch", "ankle_pitch", "ankle_roll")]
+        self.assertEqual(bodyfacts.joint_text(names), "23 actuated joints (head 2, arms 2 × 4, waist 1, legs 2 × 6)")
+        self.assertEqual(bodyfacts.joint_text(["joint1", "joint2"]), "2 actuated joints")
+        self.assertTrue(bodyfacts.legged("unitree_g1"))
+        self.assertFalse(bodyfacts.legged("franka_panda"))
 
 
 class Rules(unittest.TestCase):

@@ -1,0 +1,222 @@
+"""The seat instruction's lint (the unified instruction of 10-30): what the text states must be true of its Task.
+
+    lint(text, ts, d, t, ctx, rules_text=None, competition=None) -> list[str]     [] = clean
+
+Checks (each problem names what is wrong):
+  structure     the eight chapters in order; no unfilled template slot
+  numbers       each stated value equals the TaskSpec / robot library value (preparation, speed, control step,
+                review window and text limit, camera latency, safety cap, resources, joints, actuator latency,
+                points), and every number in the text comes from the Task's own values or texts (no stale numbers)
+  commands      every `game ...` command exists (core/game.py) and applies to the task (team chat only in team
+                formats, the practice service only with one); program subcommands start / restart / stop / status
+  paths         every absolute path named is one the seat has (the workspace, the practice copy, the toolkit, the
+                robot model, a declared skill location)
+  words         no "natural..."; no practice "NPC"; no model, vendor or harness name; the gait score only in a
+                composed instruction of a league competition whose Task takes it (Engineer track, legged robots),
+                and there with "never changes the result of any match"
+  opponent      the category matches the slots: built into the world / AI agent(s) / no opponent
+  practical     the no-internet line, the pkill warning, the review written by the agent itself ("why the <unit> went
+                as it did"), the GPU sentence exactly when the seat has a GPU, the expected duration and the safety cap
+  competition   ad hoc: both ad-hoc lines and Part A only; composed: no ad-hoc line, the competition named, the
+                opponents' continuity in a persistent competition with agent opponents, Part B in `game rules`
+"""
+from __future__ import annotations
+
+import re
+
+from . import bodyfacts, instruction as ins, season
+
+LEGACY_HEAD = "\n## The skill contract (legacy task)"
+GAME_CMDS = {"spec", "rules", "status", "start", "wait", "observe", "act", "ready", "resign", "say", "team", "program",
+             "practice"}
+PROGRAM_SUB = {"start", "restart", "stop", "status"}
+BANNED = re.compile(r"\b(natural\w*|npc|claude|codex|gpt[-\w]*|opus|sonnet|haiku|gemini|openai|anthropic|openhands|"
+                    r"aider|cursor|harbor|terminus|astra|luna|sol)\b", re.I)
+STATIC_NUMBERS = {"1", "2", "3", "4", "5", "6", "7", "8", "8100", "0"}     # chapter numbers, 2>&1, the practice port
+NUM = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.]*[A-Za-z_])")
+
+
+def _numbers(s: str) -> set:
+    return {m.group(1) for m in NUM.finditer(s or "")}
+
+
+def _sources(ts, d, t, ctx, f, competition) -> str:
+    """Every text the template injects (their numbers are the Task's own)."""
+    from framework.competition import brief as brief_mod  # noqa: PLC0415
+    parts = [ts.get("title", ""), d["sport"]["title"], ins.win_sentence(ts), f.get("body_text") or "",
+             f.get("joint_text") or "", f.get("duration") or "", ins.opponent_kind(ts) or "",
+             ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
+             " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
+             " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
+             str(ctx.get("robot_model") or "")]
+    decl = ctx.get("decl") or d
+    fmt_decl = (decl.get("formats") or {}).get(t.get("format")) or {}
+    parts.append(str(fmt_decl.get("see") or (decl.get("observation") or {}).get("see") or ""))
+    if competition:
+        b = brief_mod.brief(competition, ts)
+        parts += b["rules"] + b["setup"]
+    return " ".join(parts)
+
+
+def _expected(ts, f) -> dict:
+    """Stated value -> the exact text the instruction must use for it."""
+    tm, res = ts["timing"], ts["seat_resources"]
+    out = {"prepare": f"You have {ins.minutes(tm['prepare_s'])} before the match starts",
+           "cpus": f"{res['cpus']} CPU cores", "memory": f"{f['memory']} of memory"}
+    if f["realtime"]:
+        if tm.get("slowdown"):
+            out["speed"] = f"1/{tm['slowdown']:g} of real speed"
+        if tm.get("control_dt_s"):
+            out["step"] = f"Control step: {ins.ms(tm['control_dt_s'])} of game time"
+        out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
+        if f["camera_latency_steps"] and tm.get("control_dt_s"):
+            out["camera"] = (f"returns it {ins.plural(f['camera_latency_steps'], 'control step')} "
+                             f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) later")
+        out["duration"] = (f"the match takes {f['duration']} of real time" if f["duration"].startswith(("about", "up to"))
+                           else "declares no expected length")
+    else:
+        out["clock"] = f"your chess clock ({ins.minutes(tm['clock_s'])})"
+    if tm.get("wall_cap_s"):
+        out["cap"] = f"a wall-clock cap of {ins.hm(tm['wall_cap_s'])}"
+    if f["review_chars"]:
+        out["chars"] = f"up to {f['review_chars']} characters each"
+    if f["gpus"]:
+        out["gpus"] = f"{ins.plural(f['gpus'], 'GPU')}"
+    if f["track"] == "engineer" and f["joints"]:
+        out["joints"] = f"with {f['joint_text']}"
+    if f["realtime"] and f["action_latency_ms"]:
+        out["actuator"] = f"targets {f['action_latency_ms']:g} ms old"
+    if f["realtime"] and f["physics_dt_s"]:
+        out["physics"] = f"Physics step: {ins.ms(f['physics_dt_s'])}"
+    return out
+
+
+def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | None = None,
+         competition: dict | None = None) -> list[str]:
+    from framework.task import rules as task_rules  # noqa: PLC0415
+    f = ins.facts(ts, d, t, ctx)
+    bad: list[str] = []
+    text = text.split(LEGACY_HEAD)[0]          # a legacy task's skill contract (its own generator) is not linted here
+    # structure
+    heads = [x for x in text.splitlines() if x.startswith("## ") and x[3:4].isdigit()]
+    if heads != list(ins.CHAPTERS):
+        bad.append(f"chapters {heads}")
+    if re.search(r"\{\{|\}\}|\bNone\b|\{[a-z_]+\}", text):
+        bad.append("an unfilled template slot")
+    # numbers: the stated values
+    for k, want in _expected(ts, f).items():
+        if want not in text:
+            bad.append(f"{k}: '{want}' not stated")
+    # numbers: nothing from outside the Task's values and texts
+    allowed = STATIC_NUMBERS | _numbers(_sources(ts, d, t, ctx, f, competition)) | _numbers(" ".join(_expected(ts, f).values()))
+    allowed |= _numbers(" ".join(str(x) for x in (f["review_window_s"], f["cpus"], f["gpus"], f["warn_at_pct"],
+                                                  f["snapshot_cap"], f["n_robots"], f["layer_delay_steps"] + 1)))
+    tm = ts["timing"]
+    if f["realtime"] and tm.get("control_dt_s") and tm.get("slowdown"):
+        dt, S = tm["control_dt_s"], tm["slowdown"]
+        lat = f["camera_latency_steps"]
+        allowed |= _numbers(f"{ins.secs(dt * S)} {round((f['layer_delay_steps'] + 1) * dt * S, 3):g} "
+                            f"{ins.secs(lat * dt * S)} {S:g}")
+    for c in ts["sensors"].get("cameras") or []:
+        allowed |= _numbers(f"{c.get('width')} {c.get('height')}")
+        if (c.get("history") or 1) > 1 and c.get("rate_hz"):
+            allowed |= _numbers(ins.ms(1 / c["rate_hz"]))
+    stray = sorted(n for n in _numbers(text) if n not in allowed)
+    if stray:
+        bad.append(f"numbers not from the Task: {stray}")
+    # commands
+    for m in re.finditer(r"`game ([a-z]+)(?: ([a-z]+))?", text):
+        cmd, sub = m.group(1), m.group(2)
+        if cmd not in GAME_CMDS:
+            bad.append(f"`game {cmd}` does not exist")
+        if cmd == "program" and sub and sub not in PROGRAM_SUB:
+            bad.append(f"`game program {sub}` does not exist")
+        if cmd == "practice" and (sub or not f["sidecar"]):
+            bad.append("`game practice " + (sub or "") + "` named without a practice service or with a subcommand")
+        if cmd in ("say", "team") and not f["team"]:
+            bad.append(f"`game {cmd}` in a task without teammates")
+    # paths
+    seat = set(ctx.get("seat_files") or [])
+    allowed_paths = {"/app/output", "/app/output/", "/app/output/program.log"}
+    if f["pkg_open"]:
+        allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
+        if p:
+            if seat and p not in seat:
+                bad.append(f"{p} is not a seat file")
+            allowed_paths.add(p)
+    mode = (d.get("modes") or {}).get(t.get("action_level", "high"))
+    ls = mode.get("learned_skills") if isinstance(mode, dict) else None
+    if isinstance(ls, dict) and ls.get("where"):
+        allowed_paths.add(ls["where"])
+    for m in re.finditer(r"`(/[^`\s]*)`", text):
+        if m.group(1) not in allowed_paths:
+            bad.append(f"path {m.group(1)} is not one the seat has")
+    if "setsid nohup YOUR_COMMAND > /app/output/program.log" not in text:
+        bad.append("the detached start by hand is missing")
+    # words
+    for m in BANNED.finditer(text):
+        bad.append(f"banned word {m.group(0)!r}")
+    gait_ok = bool(competition) and (competition.get("aggregate") or {}).get("rule") == "league_table@1" \
+        and season.gait_tiebreak(ts)
+    if re.search(r"\bgait\b", text, re.I):
+        if not gait_ok:
+            bad.append("gait wording outside an Engineer legged league competition")
+        elif "it never changes the result of any match" not in text:
+            bad.append("the gait score without 'it never changes the result of any match'")
+    elif gait_ok:
+        bad.append("an Engineer legged league competition without its gait score line")
+    if gait_ok and not all(bodyfacts.legged(b) for b in f["bodies"]):
+        bad.append("gait score for robots that do not walk")
+    # opponent category
+    kind = f["opponent"]
+    if kind is None:
+        if "There is no opponent" not in text:
+            bad.append("solo task without 'There is no opponent'")
+    elif f["platform"]:
+        if "built into the world" not in text or "AI agent" in text:
+            bad.append("platform opponent not stated as built into the world")
+    else:
+        if "AI agent" not in text or "built into the world" in text:
+            bad.append("agent opponent not stated as another AI agent")
+    # practical lines
+    if "There is no internet: everything you need is installed." not in text:
+        bad.append("no-internet line missing")
+    if "Do not stop programs with `pkill -f` or `killall`" not in text:
+        bad.append("pkill warning missing")
+    if f["realtime"] and f"why the {f['unit']} went as it did" not in text:
+        bad.append("review wording 'why the <unit> went as it did' missing")
+    if "write the review yourself" not in text.lower():
+        bad.append("'write the review yourself' missing")
+    gpu_line = "Make full use of your resources, including your GPU" in text
+    if gpu_line != bool(f["gpus"]):
+        bad.append("GPU sentence " + ("without a GPU" if gpu_line else "missing"))
+    # competition layer
+    adhoc = f"- {ins.ADHOC_RULES}" in text and f"- {ins.ADHOC_SETUP}" in text
+    if competition is None:
+        if not adhoc:
+            bad.append("ad-hoc lines missing")
+        if rules_text is not None and task_rules.PART_B in rules_text:
+            bad.append("Part B in an ad-hoc `game rules`")
+    else:
+        if ins.ADHOC_RULES in text or ins.ADHOC_SETUP in text:
+            bad.append("ad-hoc line left in a composed instruction")
+        title = str(competition.get("title") or "")
+        if title and title not in text:
+            bad.append("competition not named")
+        persistent = (competition.get("continuity") or {}).get("mode") == "persistent"
+        if persistent != f["persistent"]:
+            bad.append("competition continuity differs from the Task's")
+        agents = len([s for s in ts["slots"]["sides"] if s["kind"] == "entrant"]) >= 2
+        if persistent and agents and "keep improving" not in text:
+            bad.append("persistent competition without the opponents' continuity")
+        if rules_text is not None and task_rules.PART_B not in rules_text:
+            bad.append("Part B missing from `game rules`")
+    if rules_text is not None and task_rules.PART_A not in rules_text:
+        bad.append("Part A missing from `game rules`")
+    if rules_text is not None and re.search(r"\bnatural", rules_text, re.I):
+        bad.append("'natural' in `game rules`")
+    return bad
+
+
+__all__ = ["lint"]

@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import re
 
-from . import season
-
+PART_A = "# Part A: the match rules"
+PART_B = "# Part B: the competition rules"           # framework/competition/brief.py writes it (part_b)
+PART_B_NOTE = ("When this match belongs to a competition, Part B (the competition's rules: how results count, the "
+               "standings or ratings, continuity) follows Part A; without Part B the match stands on its own.")
 MAX_BULLETS = 7                      # + the closing `game rules` line: at most 8 of the template's 5-10
 MAX_BULLET_CHARS = 420
 RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
@@ -127,13 +129,15 @@ def quality(bullets: list[str]) -> list[str]:
 def rules_md(d: dict, t: dict, ts: dict) -> str:
     """RULES.md: everything sport.toml says about the rules of this task: the summary, the rulebook, the format, the
     rule texts and constants ([spec]), how the winner is decided, the continuous score and every deviation from the
-    rulebook; for a league Task also the round-robin standings and their tiebreaks (season.py)."""
+    rulebook. This is Part A of `game rules`; a competition's own rules (the round-robin standings and their tiebreaks of
+    season.py among them) are its Part B, added at fixture time (framework/competition/brief.py)."""
     sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
     f = d["formats"][t["format"]]
     lines = [f"# {d['sport']['title']}: rules", "",
-             f"Task `{ts['task_key']}` ({ts['title']}). Generated from the sport's declaration "
-             f"(`sports/{d['sport']['name']}/sport.toml`, revision `{d['sport']['revision']}`); this file is part of "
-             "the Task's frozen release.", "",
+             f"Task `{ts['task_key']}` ({ts['title']}). Part A, the match rules, is generated from the sport's "
+             f"declaration (`sports/{d['sport']['name']}/sport.toml`, revision `{d['sport']['revision']}`) and is part "
+             "of the Task's frozen release. " + PART_B_NOTE, "",
+             PART_A, "",
              "## The match", "", cap(d["sport"]["summary"]).rstrip(".") + ".", ""]
     if rb:
         lines += [f"Rulebook: {rb.get('name', '-')}, version {rb.get('version', '-')}"
@@ -150,7 +154,6 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
     if sc:
         lines.append(f"- Continuous score `{sc.get('name')}` (larger is better): {str(sc.get('text', '')).rstrip('.')}"
                      + (f"; a side that forfeits gets {sc['forfeit']}" if "forfeit" in sc else "") + ".")
-    lines += season.rules_lines(ts)              # the round-robin standings of a league Task (season.py)
     if sp:
         lines += ["", "## Rule texts and constants", ""]
         for k, v in sp.items():
