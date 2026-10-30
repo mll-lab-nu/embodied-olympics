@@ -232,29 +232,67 @@ def test_pitch_called_by_the_zone():
         assert m.ump.info["result"] == want, (z, m.ump.info)
 
 
-def _pitch_into_the_batter(swung: bool) -> dict:
-    """A pitch flying into the batter's hip (8 m/s, below its hands and bat): the umpire's record."""
+def _pitch_into_the_batter(swung: bool, moved: float = 0.0) -> dict:
+    """A pitch flying into the batter's hip (8 m/s, below its hands and bat, outside the zone): the umpire's record.
+    moved: the batter's trunk this much nearer the pitch's line at the release (it moved away since)."""
     m = match()
     m.report(t(m), "pitch_released")
     m.ump.released, m.stage, m.ump.swung = m.k, "pitch", swung
-    x, y = m.W.team.pos(m.batter_slot())
+    b = m.batter_slot()
+    x, y = m.W.team.pos(b)
     m.W.hands.reset()
-    m.W.put_ball((x + 1.2, y, 0.7), (-8.0, 0.0, 0.0))
+    p, v = np.array([x + 1.2, y, 0.7]), np.array([-8.0, 0.0, 0.0])
+    m.W.put_ball(p, v)
+    q = m.W.data.xpos[m.W.team.torso[b]].copy()
+    off = (q - p) * (0.0, 1.0, 1.0)                    # the trunk from the pitch's line, across it
+    m.ump.at_release = (b, q - moved * off / np.linalg.norm(off), p, v)
     for _ in range(30):
         m.ump.step(m.k, m.W, m.W.step())
         m.k += 1
         if m.ump.judged:
             break
-    return {**m.ump.info, "kinds": kinds(m)}
+    return {**m.ump.info, "kinds": kinds(m), "phase": m.game.phase}
 
 
 def test_pitch_touching_the_batter_is_dead():
-    """D12, 5.05(b)(2), 5.09(a)(2): a pitch touching the batter's body is dead at once: unswung a hit by pitch (the
-    batter awarded first), swung at a strike; never a batted ball."""
+    """D12, 5.05(b)(2), 5.06(c)(1): a pitch touching the batter's body is dead at once, never a batted ball: swung at,
+    a strike; outside the zone a hit by pitch (the batter awarded first) only if the batter tried to avoid it (its
+    trunk moved referee.AVOID_M away from the pitch's line), else a ball (no award)."""
     e = _pitch_into_the_batter(False)
+    assert e["result"] == "ball" and e["touched"] and "award" not in e["kinds"] and e["phase"] == "dead", e
+    e = _pitch_into_the_batter(False, moved=2 * referee.AVOID_M)
     assert e["result"] == "hbp" and "award" in e["kinds"], e
-    e = _pitch_into_the_batter(True)
-    assert e["result"] == "swinging_strike", e
+    e = _pitch_into_the_batter(False, moved=referee.AVOID_M / 2)
+    assert e["result"] == "ball", e
+    e = _pitch_into_the_batter(True, moved=2 * referee.AVOID_M)
+    assert e["result"] == "swinging_strike" and e["phase"] == "dead", e
+
+
+def test_pitch_touching_the_batter_in_the_zone_is_a_strike():
+    """5.05(b)(2), Definitions: Strike (g): a pitch touching the batter in the strike zone is a strike, the attempt to
+    avoid it or not; judged where its flight before the touch would cross the plate's middle plane (the batter over
+    the plate, or in front of it, cannot turn strikes into balls); a pitch off the ground never."""
+    m = match()
+    u, b = m.ump, m.batter_slot()
+    mid = (F.ZONE_LO + F.ZONE_HI) / 2
+    for at, bounced, want in (((1.5, 0.0, mid), False, "called_strike"),          # in front of the plate, in the zone
+                              ((1.5, 0.0, mid), True, "ball"),                    # the same off the ground
+                              ((1.5, 0.9, mid), False, "ball")):                  # in the batter's box
+        u.crossed, u.zone, u.prev_ball = None, None, np.array(at)
+        u.prev_flight = (np.array([-8.0, 0.0, 0.0]), np.zeros(3))
+        assert u._touched_batter(m.W, b, bounced) == want, (at, bounced)
+
+
+def test_avoiding_the_pitch_is_moving_the_trunk_away_from_its_line():
+    """5.05(b)(2)(B): the batter tried to avoid the pitch if its trunk moved referee.AVOID_M away from the pitch's line
+    (across it) between the release and the touch; standing still or moving into the pitch did not."""
+    m = match()
+    u, b = m.ump, m.batter_slot()
+    q = m.W.data.xpos[m.W.team.torso[b]].copy()
+    p, v = q + (3.0, -0.6, 0.0), np.array([-8.0, 0.0, 0.0])          # a pitch passing 0.6 m on the plate's side
+    for moved, want in ((0.0, False), (0.02, False), (0.1, True), (-0.1, False)):   # +: away from the plate
+        u.at_release = (b, q - (0.0, moved, 0.0), p, v)
+        assert u._avoided(m.W, b) is want, moved
 
 
 def test_batted_ball_fair_foul_and_caught():

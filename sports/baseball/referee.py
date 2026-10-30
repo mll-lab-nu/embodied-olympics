@@ -10,7 +10,10 @@ rules engine's event (rules.py, its module docstring):
   plane, a bat contact or touching the batter: pitch_reached_batter, LL 7.13); the result (pitch_result): crossing
   the plane inside the zone (field.in_zone) a called strike, swung at (the bat square before the ball reached the
   plate) and missed a swinging strike, touching the ground first or outside the zone a ball, touching the batter's body
-  unswung a hit by pitch (swung: a strike, the ball dead), met by the bat a batted ball (a bunt if the bat's sweet spot
+  dead at once (5.06(c)(1)): swung at, or in the strike zone (where it crossed the plate's middle plane or, touching
+  the batter first, where its flight before the touch would cross it), a strike; else a hit by pitch if the batter
+  tried to avoid it (its trunk moved AVOID_M away from the pitch's line since the release), a ball if not (5.05(b)(2):
+  no award either way); met by the bat a batted ball (a bunt if the bat's sweet spot
   moved slower than BUNT_MPS) or, held by the catcher before it touched anything else within FOUL_TIP_S, a foul tip;
   the catcher holding the pitch before it touched the ground or anything else (catcher_caught, clean or not: a third
   strike waits for it).
@@ -78,6 +81,9 @@ OVERRUN_M, OVERRUN_W = 2.5, 1.0        # m: past first along the line and across
 BAG_MARGIN = 0.06                      # m: a foot's sole point this near a bag's square touches it (half a foot's width)
 HOME_R = 0.3                           # m: a foot this near the plate's middle touches home
 PAST = -0.3                            # m: a pitch this far behind the plate's back point is past the batter
+AVOID_M = 0.05                         # m: the batter's trunk moving this far away from the pitch's line between the
+                                       # release and the touch tried to avoid it (OBR 5.05(b)(2)(B) leaves it to the
+                                       # umpire: a step back, a duck or a lean away all move the trunk farther)
 BUNT_MPS = 3.0                         # m/s: a contact with the sweet spot slower than this is a bunt
 IFLY_APEX = 3.0                        # m: an infield fly's apex at least this high
 FIELDING_M = 1.0                       # m: a fielder fields the ball (or a throw comes to it) its pocket this near the
@@ -140,6 +146,8 @@ class Umpire:
         self.apex_done = False           # the infield fly judged at its apex
         self.throw_t = None              # the latest throw's release time (the pitch's first)
         self.prev_ball = None
+        self.prev_flight = None          # the pitch's velocity and spin at the step before (its flight before a touch)
+        self.at_release = None           # (the batter's slot, its trunk, the ball's position and velocity) at the release
         self.touch: dict = {}            # rid -> the bases its feet touch now
         self.overrun = None              # the batter-runner's overrun: "lane" (protected), None
         self.forcing: set = set()        # (fielder, base): holding the ball with a foot on the bag
@@ -203,6 +211,8 @@ class Umpire:
             if self.g.phase == rules.LIVE and self.g.halves == halves:
                 self._time(k, w)
         self.prev_ball = w.ball_pos()
+        if self.released is not None and not self.judged:
+            self.prev_flight = (w.ball_vel(), w.ball_spin())
 
     # ------------------------------------------------------------------ the pitch
     def _before(self, k, w, events):
@@ -216,6 +226,9 @@ class Umpire:
             self.throw_t = self.t(k)
             self.report(k, "pitch_released")
             self.info.update(k=k, speed=round(float(np.linalg.norm(w.ball_vel())), 2))
+            b = self.m.batter_slot()
+            if b is not None:
+                self.at_release = (b, w.data.xpos[w.team.torso[b]].copy(), w.ball_pos(), w.ball_vel())
             x, y = w.team.pos(R.PITCHER)
             why = None
             if math.hypot(x - (F.PITCH + F.RUBBER[1] / 2), y) > RUBBER_M:
@@ -245,10 +258,11 @@ class Umpire:
         self.prev_bat = ang
         return crossed
 
-    def _result(self, k, kind, bunt=False, why=None):
+    def _result(self, k, kind, bunt=False, why=None, touched=False):
         self.judged = True
-        self.info.update(result=kind, swung=self.swung, zone=self.zone, **({"why": why} if why else {}))
-        self.report(k, "pitch_result", kind, bunt=bunt)
+        self.info.update(result=kind, swung=self.swung, zone=self.zone, **({"why": why} if why else {}),
+                         **({"touched": True} if touched else {}))
+        self.report(k, "pitch_result", kind, bunt=bunt, **({"touched": True} if touched else {}))
         if kind == "in_play":
             self.batted = True
 
@@ -276,13 +290,12 @@ class Umpire:
                 self.info.update(contact={"exit": e.get("exit"), "bat_mps": round(sp, 2)})
                 return
             if e["ev"] == "touch" and e["what"] == batter and batter is not None and self.pitch_touched in (None, GROUND):
-                self._reach(k)                         # dead at once (5.05(b)(2)); swung: a strike (5.09(a)(2))
-                self.pitch_touched = batter
-                if self.swung:
-                    self._result(k, "swinging_strike")
+                self._reach(k)                         # dead at once (5.06(c)(1))
+                bounced, self.pitch_touched = self.pitch_touched == GROUND, batter
+                kind = self._touched_batter(w, batter, bounced)
+                self._result(k, kind, touched=True)
+                if "strike" in kind:
                     self._caught(k, True)              # (a dead ball: never a dropped third strike)
-                else:
-                    self._result(k, "hbp")
                 return
             if e["ev"] == "touch" and self.pitch_touched is None and e["what"] != R.CATCHER:
                 self.pitch_touched = e["what"]
@@ -310,6 +323,41 @@ class Umpire:
         if not self.reached:
             self.reached = True
             self.report(k, "pitch_reached_batter")
+
+    def _touched_batter(self, w, b, bounced: bool) -> str:
+        """The pitch touched batter b (5.05(b)(2); Definitions: Strike (f), (g)): swung at, a swinging strike; in the
+        strike zone, a called strike; else a hit by pitch if the batter tried to avoid it, a ball if not."""
+        if self.swung:
+            return "swinging_strike"
+        if self._zone_at_touch(bounced):
+            return "called_strike"
+        return "hbp" if self._avoided(w, b) else "ball"
+
+    def _zone_at_touch(self, bounced: bool) -> bool:
+        """Was the pitch in the strike zone when it touched the batter? Judged as every pitch is, where it crossed the
+        plate's middle plane; touching the batter before, where its flight before the touch would have crossed it (a
+        pitch off the ground never)."""
+        if self.crossed is None and not bounced and self.prev_flight is not None:
+            v, spin = self.prev_flight
+            r = BL.fly_to_x(self.prev_ball, v, spin, x_stop=F.ZONE_X, h=0.002, t_max=1.0)
+            self.zone = r is not None and F.in_zone(r[1][1], r[1][2], BL.RADIUS)
+            if r is not None:
+                self.info.update(cross=[round(float(r[1][1]), 3), round(float(r[1][2]), 3)])
+        return bool(self.zone)
+
+    def _avoided(self, w, b) -> bool:
+        """Did batter b try to avoid the pitch: its trunk moved AVOID_M away from the pitch's line (across it) since
+        the release? (A trunk on the line: AVOID_M across it, any way.)"""
+        if self.at_release is None or self.at_release[0] != b:
+            return False
+        _, q0, p, v = self.at_release
+        d = v / (np.linalg.norm(v) or 1.0)
+        off, move = q0 - p, w.data.xpos[w.team.torso[b]] - q0
+        off, move = off - (off @ d) * d, move - (move @ d) * d
+        n = float(np.linalg.norm(off))
+        away = float(move @ off) / n if n > 0.01 else float(np.linalg.norm(move))
+        self.info.update(avoid_m=round(away, 3))
+        return away >= AVOID_M
 
     def _sweet_speed(self, w) -> float:
         m, d = w.model, w.data

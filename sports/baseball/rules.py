@@ -28,9 +28,11 @@ EVENTS IN (methods; the first argument is always t, match seconds, never decreas
                                        (LL 7.13). overrun=True: the batter-runner ran past 1st right after touching it
                                        (protected from tags until it touches a base, OBR 5.09(b)(4) Exception); report
                                        it again with overrun=False if it then attempts 2nd (5.09(b)(11)).
-  pitch_result(t, kind, bunt=False)    kind: ball, called_strike, swinging_strike, foul, foul_tip (caught by
+  pitch_result(t, kind, bunt=False, touched=False)
+                                       kind: ball, called_strike, swinging_strike, foul, foul_tip (caught by
                                        definition), hbp, in_play (a batted ball, fair/foul still open). bunt: the
-                                       batter bunted (a two-strike foul bunt is a strikeout; LL 7.13(c)).
+                                       batter bunted (a two-strike foul bunt is a strikeout; LL 7.13(c)). touched: the
+                                       pitch touched the batter (a ball or a strike, no award; hbp: the award).
   catcher_caught(t, clean)             the catcher held the pitch (True) or not; decides a third strike.
   fair(t, infield=False)               the batted ball is fair; infield: it stayed in the infield (LL 7.13(c)).
   foul(t)                              the batted ball is foul (dead ball).
@@ -69,7 +71,8 @@ QUERIES
   over, winner(), tiebreak, state(log=True), Game.restore(state).
 
 RULES (OBR unless marked LL)
-  count: 4 balls = walk 5.05(b)(1); hit by pitch 5.05(b)(2), dead 5.06(c)(1); 3 strikes 5.09(a)(2); a foul is a strike
+  count: 4 balls = walk 5.05(b)(1); hit by pitch 5.05(b)(2), dead 5.06(c)(1) (a pitch touching the batter is dead also
+    when it is a ball or a strike, 5.05(b)(2): the runners back, a strike held); 3 strikes 5.09(a)(2); a foul is a strike
     below 2 strikes, a bunted foul always (Definitions: Strike; two strikes: 5.09(a)(4)); a foul tip is a strike and
     the ball stays live (Definitions: Foul Tip); a foul is dead, runners return 5.06(c)(5).
   awards to the batter move only the forced runners 5.06(b)(3).
@@ -274,13 +277,18 @@ class Game:
         self.play["reached"] = True
 
     @_event()
-    def pitch_result(self, kind: str, bunt: bool = False):
+    def pitch_result(self, kind: str, bunt: bool = False, touched: bool = False):
         self._need_live()
         p = self.play
         if kind not in KINDS or p["judged"]:
             raise ValueError(f"one pitch result per pitch, one of {KINDS}")
+        if touched and kind not in ("ball", "called_strike", "swinging_strike", "hbp"):
+            raise ValueError(f"a pitch touching the batter is a ball, a strike or a hit by pitch, not {kind}")
         p["reached"] = p["judged"] = True
         p["bunt"] = bool(bunt)
+        if touched and kind != "hbp":                   # dead at once, no award (5.05(b)(2), 5.06(c)(1)): the runners
+            self._place_at_start("OBR 5.05(b)(2), 5.06(c)(1)")   # back; a strike held by definition (no dropped
+            p["caught"] = True                                   # third strike)
         if kind == "ball":
             self.balls += 1
             self._count("ball")

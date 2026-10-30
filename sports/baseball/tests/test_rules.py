@@ -198,6 +198,28 @@ def test_hit_by_pitch_is_dead_and_moves_only_forced_runners():
     assert (g.hits["A"], g.pa["A"], g.batter) == (1, 2, 2)
 
 
+
+def test_pitch_touching_the_batter_unawarded_is_dead():
+    """5.05(b)(2), 5.06(c)(1): a pitch touching the batter called a ball or a strike is dead: no award, the runners back
+    to their bases at the pitch; a third strike so is held (no dropped third strike: the batter out)."""
+    g = R.Game()
+    hit(g, 2)                                         # 0 on 2nd
+    ev(g, "pitch_released")
+    ev(g, "pitch_reached_batter")
+    run(g, 0, 1)                                      # steals 3rd on the pitch
+    d = ev(g, "pitch_result", "ball", touched=True)
+    assert g.phase == "dead" and g.bases() == [None, 0, None] and not kinds(d, "award") and g.balls == 1
+    ev(g, "time")
+    for _ in range(2):
+        call(g, "called_strike")
+    ev(g, "pitch_released")
+    ev(g, "pitch_reached_batter")
+    d = ev(g, "pitch_result", "called_strike", touched=True)
+    assert g.phase == "dead" and g.outs == 1 and kinds(d, "out"), d
+    g = R.Game()
+    ev(g, "pitch_released")
+    assert raises(ValueError, ev, g, "pitch_result", "foul", touched=True)
+
 # ---------------------------------------------------------------------- dropped third strike (LL 6.09(b))
 def test_dropped_third_strike_first_occupied_fewer_than_two_out_batter_out():
     g = R.Game()
