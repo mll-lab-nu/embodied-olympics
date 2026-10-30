@@ -271,7 +271,13 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     lat = max([int(c.get("latency_steps") or 0) for c in cams] or [0])      # the latency the Host keeps (core 0.4.0)
     late = (f" The newest image reaches you {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
             "after it is taken." if realtime and lat and tm.get("control_dt_s") else "")
-    if late and tm.get("slowdown"):                       # core 0.4.5: an observation waits for that image
+    stream = (ts.get("sensors") or {}).get("delivery") == "every_step"
+    if late and stream:                                   # core 0.5.0: the every-step camera (core/stream.py)
+        late = (f" Every camera takes a frame at every control step; an `observe` call returns at once the frame taken "
+                f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) before, one frame per "
+                "call (the newest you can have; at the start of play and after each placement the first image comes "
+                f"{plural(lat, 'step')} later); `game status` returns your robot's state at once.")
+    elif late and tm.get("slowdown"):                     # core 0.4.5: an observation waits for that image
         late += (f" An `observe` call returns when its image is delivered (up to "
                  f"{round(lat * tm['control_dt_s'] * tm['slowdown'], 3):g} s of wall time); `game status` returns your "
                  "robot's state at once.")

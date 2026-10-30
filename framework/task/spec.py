@@ -284,6 +284,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
+                    **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
                                                                              obs.get("reply_images"))
