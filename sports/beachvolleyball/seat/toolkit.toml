@@ -12,7 +12,7 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "2.0.1"   # 2.0.1 (2026-10-30): Unitree's walking policy in its own module (unitree_walk.py), body.py without policy code; was                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "2.0.1"   # 2.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out
 sport = "beachvolleyball"
@@ -25,7 +25,7 @@ optional = true                              # every tool but the joint interfac
 name = "joint_interface"
 kind = "interface"
 api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains; with walk the legs go to FALCON at once",
-       "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range, rate-limited); the legs go to FALCON at once",
+       "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range, no rate limit); the legs go to FALCON at once",
        "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd}: the library's arbiter's plan (its refusal checks; the platform's gains)",
        "act walk_plan {entity, v: a walking command (held) or rows of them, or goal: [x, y, speed] with face, hold_face (the world walks the robot there with FALCON: navigate.py); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
@@ -42,7 +42,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"
-sha256 = "0a67dbd963bffee7bf7f7d5c11c0824a3e4a2e00c0c8b41de2088e1da9bec6ec"
+sha256 = "e8f7cbb41fa00bea00aa8401c055ebba8032c5e4c8772bcc42c3010e3644feb2"
 api = ["MJCF of your G1 alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the palm boxes and sites left_palm / right_palm; the head camera head_left tilted as in the match; no mesh geoms (python3 robot.py writes it)"]
 [[tools]]
 name = "ik_library"
@@ -99,7 +99,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/ro/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 [[tools]]
@@ -123,7 +123,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+sha256 = "c7be986b89657e1818f3c13e490e7d5be724dec93d5059f0ea5c59b31ad911e3"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -134,6 +134,14 @@ source = "../../bodies/sources.py"
 sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/ro/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+version = "g1-5"
+api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
 name = "bodies_assembly"
 kind = "library"
@@ -162,7 +170,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
+sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 [[tools]]
@@ -170,7 +178,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "7f4c35f54fc9429848203fd1d911258c28adb29689dd873819c8887e0b83a664"
+sha256 = "4988f51009f578973ce2db52caf95e2099096d65fff057035b295443ef6e9003"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
@@ -186,7 +194,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "75dd85e17b38c5f3bd199e8a13466b8cab8c6fabe9c679b2dd219950707d1942"
+sha256 = "b264fffcc3411f0dcb04a564b438b039dc1503664eee6a9212bbb0af1ab6bac7"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 
@@ -204,7 +212,7 @@ name = "g1_walker_params_unitree"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/unitree_walk.toml"
 source = "../../bodies/unitree_g1/unitree_walk.toml"
-sha256 = "25f41a02b2a14e3c6fcf54a9e8af77468420b3ccefb7d801a364578edaadb8e8"
+sha256 = "293bbf17bca90fce87c7ef4621167a090fa13b7d14c8e80613773dfae3280d57"
 api = ["Unitree's walking policy's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
 
 [[tools]]
@@ -227,7 +235,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "e01b74adbf3e9ab28627a78dd703aeed005121675a7e303ec741fe792014d39c"
+sha256 = "7a0c7da17273c8b39b0987f4ea10c119163b5d21bab86d1ed5ed9e01f5a7785d"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"

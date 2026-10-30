@@ -33,8 +33,7 @@ def test_reference_diagnosis_short_match():
     import diag_play
 
     d = Path(tempfile.mkdtemp(prefix="diag-ssl-"))
-    # diagnose.py reads the Division B field and team (5 v 5): the B match format
-    res = diag_play.play("ref", 2, 101, str(d), half=None, max_steps=1500, fmt="match_b")
+    res = diag_play.play("ref", 2, 101, str(d), half=None, max_steps=1500, fmt="match")
     assert res["k"] == 1500
     r = subprocess.run([sys.executable, "-m", "core.diagnose", PLUGIN, str(d)], cwd=ROOT, capture_output=True,
                        text=True)

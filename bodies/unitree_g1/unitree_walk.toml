@@ -15,4 +15,3 @@ action_scale = 0.25
 obs_scales = { ang_vel = 0.25, dof_pos = 1.0, dof_vel = 0.05, cmd = [2.0, 2.0, 0.25] }
 command_max = [1.0, 1.0, 1.0]          # the policy's training range (lin_vel_x, lin_vel_y, ang_vel_yaw); measured in
                                        # MuJoCo: 0.49 m/s for 0.5, 0.91 m/s for 1.0, 0.30 m/s sideways for 0.4
-command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second): our rule, not the policy's

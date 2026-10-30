@@ -59,6 +59,9 @@ def official_seed_problem(value, salt) -> str | None:
     return None
 
 
+REFUSED_FOR_GOOD = ("credentials.",)   # pre-start rows whose refusal no retry cures (the operator must fix them)
+
+
 class RunnerError(RuntimeError):
     pass
 
@@ -139,6 +142,9 @@ class Runner:
             self._one(rec, fixture, task, ents, todo, hooks or {})
             records.append(rec.data)
             if rec.state == "refused":
+                if self._refused_for_good(rec.dir):
+                    self.log(f"{rid}: refused: a seat's credentials are not set (waiting cannot fix that); not retried")
+                    break
                 refusals += 1
                 if refusals > self.max_refusals:
                     self.log(f"{rid}: refused {refusals} times, giving up")
@@ -152,6 +158,8 @@ class Runner:
                 self.log(f"{rid}: valid ({_summary(verdict)})")
                 break
             want = bool((verdict.get("rerun") or {}).get("recommended"))
+            creds = monmod.credential_stop(rec.dir)      # a seat's gateway could not authenticate: no rerun cures it
+            want = want and creds is None
             if want and executed < max_runs:
                 nxt = ids.run_id(fid, n + 1)
                 rec.data["outcome"].update(rerun="scheduled", next_run=nxt)
@@ -165,9 +173,19 @@ class Runner:
                 continue
             rec.data["outcome"].update(rerun="exhausted" if want else "none", next_run=None)
             rec.save()
-            self.log(f"{rid}: void, " + ("reruns used up: no result" if want else "not rerun (the fault is a result)"))
+            self.log(f"{rid}: void, " + ("reruns used up: no result" if want else
+                                          "not rerun (a seat's gateway could not authenticate: fix its credentials)"
+                                          if creds else "not rerun (the fault is a result)"))
             break
         return records
+
+    @staticmethod
+    def _refused_for_good(run_dir: Path) -> bool:
+        """The pre-start check refused the Run for a row that waiting does not change (a seat's credentials not set:
+        REFUSED_FOR_GOOD); the Runner then stops instead of trying again every refused_wait_s."""
+        pre = canon.read_json(Path(run_dir) / "preflight.json") or {}
+        return any(str(r.get("name", "")).startswith(REFUSED_FOR_GOOD) and not (r.get("ok") or r.get("waived"))
+                   for r in pre.get("checks") or [])
 
     # ------------------------------------------------------------------ one Run
     def _seed_env(self, fixture: dict, task) -> dict:
@@ -193,10 +211,13 @@ class Runner:
 
     def _plan(self, rec: RunRecord, fixture, task, ents, pre, inject, hooks):
         from framework.backends.base import Plan  # noqa: PLC0415
+        from framework.backends import model_seats as ms  # noqa: PLC0415
         first = fixture["first"]
         world_env = {**self._seed_env(fixture, task), "FIRST_PLAYER": first, "FIRST_RECEIVER": first,
                      "FIRST_KICKOFF": first,
                      "RO_SEAT_CODES": ",".join(f"{s}={c}" for s, c in fixture["codes"].items())}
+        if fixture.get("draws"):            # core 0.5.2: the fixture allows a draw (RO_DRAWS, a fixture variable)
+            world_env["RO_DRAWS"] = "1"
         world_env.update({k: str(v) for k, v in (fixture.get("overrides") or {}).items()})
         world_env.update(fingerprint.float_env(self.float_mode))   # the run setting (recorded by the fingerprint)
         seat_env = {}
@@ -215,7 +236,12 @@ class Runner:
         cap = self._snapshot_cap(fixture, task) if persistent else None
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
-        return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents,
+        # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
+        # each seat's instruction and Part B added to `game rules`, once, here; every backend delivers this text
+        # (model_seats.seat_brief) and the Run keeps it with its digests (task/brief/, sealed with the evidence)
+        brief = ms.seat_brief(task.path, list(ents), self.options.get("competition"))
+        ms.write_brief(brief, rec.dir / "task")
+        return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents, brief=brief,
                     world_env=world_env, seat_env=seat_env, reservation=(pre or {}).get("reservation") or {},
                     carry_in=cin, carry_out=persistent, snapshot_paths=paths, snapshot_store=self.store,
                     snapshot_cap=cap,
@@ -261,6 +287,9 @@ class Runner:
                 self.backend.release_reservation(pre)
                 why = [r["name"] for r in pre["checks"] if not (r["ok"] or r.get("waived"))] + adm.get("reasons", [])
                 self.log(f"{rec.run_id}: refused before the start: {why}")
+                for r in pre["checks"]:          # the credentials rows say which seat lacks which variable (names only)
+                    if not (r["ok"] or r.get("waived")) and str(r.get("name", "")).startswith(REFUSED_FOR_GOOD):
+                        self.log(f"{rec.run_id}: {r['name']}: {r.get('offer')}")
                 rec.to("refused")
                 return
             plan = self._plan(rec, fixture, task, ents, pre, inject, hooks)

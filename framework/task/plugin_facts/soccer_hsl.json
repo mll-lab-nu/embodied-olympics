@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+ "source": "sha256:5b48594934230b9ebcca108f9d711aad38f6c550f112b200c5e1c9f08366f90c",
  "sport": "soccer_hsl",
  "tasks": {
   "soccer_hsl-duel-wallclock-program-lowlevel-standard": {
@@ -14,7 +14,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -44,6 +48,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -80,7 +85,11 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -110,6 +119,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -157,7 +167,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -187,6 +201,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -222,7 +237,11 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -252,6 +271,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -298,7 +318,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -328,6 +352,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -375,7 +400,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -405,6 +434,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -451,7 +481,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -465,6 +499,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -500,7 +535,11 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -514,6 +553,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -549,7 +589,11 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -563,6 +607,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -609,7 +654,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -623,6 +672,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -659,7 +709,11 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -673,6 +727,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -709,7 +764,11 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -723,6 +782,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -759,7 +819,11 @@
      ]
     },
     "B1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -773,6 +837,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -809,7 +874,11 @@
      ]
     },
     "B2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -823,6 +892,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -859,7 +929,11 @@
      ]
     },
     "B3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -873,6 +947,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -920,7 +995,11 @@
    "revision": "soccer-rc-6a+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -934,6 +1013,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -969,7 +1049,11 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -983,6 +1067,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -1018,7 +1103,11 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1032,6 +1121,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -1067,7 +1157,11 @@
      ]
     },
     "B1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1081,6 +1175,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -1116,7 +1211,11 @@
      ]
     },
     "B2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1130,6 +1229,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -1165,7 +1265,11 @@
      ]
     },
     "B3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1179,6 +1283,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",

@@ -9,7 +9,7 @@ DIR/sim          the simulator directory (tools/sportlib.assemble_sim, as a gene
                  (DIR/sim/STAMP holds the commit it came from; --fresh-sim re-assembles it). Every match of a batch
                  runs the same frozen copy, so editing the checkout while a batch runs changes nothing.
 DIR/code         a copy of tools/screen/play.py and sports/SPORT/screen/ (the hooks; --hooks picks the file, default
-                 hooks.py), and sports/SPORT/npc/ (the practice NPC, for its strength hooks) when the sport has one;
+                 hooks.py), and sports/SPORT/practice_player/ (the practice player, for its strength hooks) when the sport has one;
                  with --program-latency-dist also DIR/code/latency/<FILE's name>
 --program-latency / --program-latency-dist   play.py's simulated program latency (a tool option, off by default:
                  the hooks' DELAY); --delay is a deprecated alias of --program-latency
@@ -70,8 +70,8 @@ def stage(sport: str, data: Path, fresh: bool) -> None:
     code.mkdir(parents=True)
     shutil.copy2(REPO / "tools" / "screen" / "play.py", code / "play.py")
     shutil.copytree(REPO / "sports" / sport / "screen", code / "hooks", ignore=sportlib.IGNORE)
-    if (REPO / "sports" / sport / "npc").is_dir():       # the practice NPC (never in the sim): its strength hooks
-        shutil.copytree(REPO / "sports" / sport / "npc", code / "npc", ignore=sportlib.IGNORE)   # import ../npc
+    if (REPO / "sports" / sport / "practice_player").is_dir():       # the practice player (never in the sim): its strength hooks
+        shutil.copytree(REPO / "sports" / sport / "practice_player", code / "practice_player", ignore=sportlib.IGNORE)   # import ../practice_player
 
 
 def load1() -> float:
@@ -96,6 +96,11 @@ def main(argv=None):
     ap.add_argument("--program-latency-dist", default=None,
                     help="a JSON file of measured program latencies (steps), sampled per decision (play.py)")
     ap.add_argument("--delay", type=int, default=None, help="deprecated alias of --program-latency")
+    ap.add_argument("--platform-latency", type=int, default=None,
+                    help="experiment: the in-world platform side's simulated program latency (play.py)")
+    ap.add_argument("--platform-latency-dist", default=None,
+                    help="experiment: the platform side's program latency from a measured distribution (play.py)")
+    ap.add_argument("--platform-latency-mode", default=None, help="busy (play.py's default) or pipe")
     ap.add_argument("--action-level", default=None, help="the action level (default: the hooks' ACTION_LEVEL)")
     ap.add_argument("--name-prefix", default="screen", help="container names: <prefix>-<sport>-<variant>-L<l>-s<seed>")
     ap.add_argument("--opt", action="append", default=[])
@@ -122,6 +127,12 @@ def main(argv=None):
         (data / "code" / "latency").mkdir(exist_ok=True)
         shutil.copy2(src, data / "code" / "latency" / src.name)
         dist = f"/code/latency/{src.name}"
+    pdist = None
+    if a.platform_latency_dist:                    # the platform side's distribution, likewise
+        src = Path(a.platform_latency_dist).resolve()
+        (data / "code" / "latency").mkdir(exist_ok=True)
+        shutil.copy2(src, data / "code" / "latency" / src.name)
+        pdist = f"/code/latency/{src.name}"
     image = a.image or sportlib.image(a.sport)
     levels = ints(a.levels) or [None]
     todo = []
@@ -156,6 +167,12 @@ def main(argv=None):
                 args += ["--program-latency", str(fixed)]
             if dist is not None:
                 args += ["--program-latency-dist", dist]
+            if a.platform_latency is not None:
+                args += ["--platform-latency", str(a.platform_latency)]
+            if pdist is not None:
+                args += ["--platform-latency-dist", pdist]
+            if a.platform_latency_mode:
+                args += ["--platform-latency-mode", a.platform_latency_mode]
             if a.format:
                 args += ["--format", a.format]
             if fi:
