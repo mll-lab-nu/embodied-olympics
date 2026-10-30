@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:ba616858209a9a393110619cfd99633f28185fa87e7a4684f0142270c89b54d7",
+   "digest": "sha256:1dc9ae54482d0de90561036cec15ba4c13edfdd2b6855193355125605864219e",
    "in": "seat_runtime",
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:82c053724007c677fdd7c344bd103c706a335a8a1dd9087d9b60e2b592023c1e",
+   "digest": "sha256:6990d04075b1124d1f00fb499582c80bf0c8bb69f19f86f28bed7d2a70cc24af",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e74e2b12f8a1b36230e44a432f9de67f0ee877c38b71b00de345117d1a5f0398",
+  "digest": "sha256:a4cd2dbc3c8e423ce54c27d9e275b468a17120095f613d51600d0712a4ce9d2e",
   "path": "instruction.md"
  },
  "private": {

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:7e46c7fefc80a729b37be0d27a69ce19bb5d76d0cd5370deb64361e7193dfaae",
+   "digest": "sha256:03f4dd42b62652f28d4095faeeebbc5fe3b665dad7fd5e433146221db7921149",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-6a+core-0.2"
   },
@@ -29,21 +29,21 @@
    "ref": "renderers@0.5.1"
   },
   "robot_assets": {
-   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "digest": "sha256:f7b4e0a9e2681bf36eb1e927d46e7c39211ecf165d99b56129a23b841bd0963f",
    "in": "official_runtime",
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:69da296bf0c8bee40790d10ef2684c9715a4d61c7d3eed0115271e8c49a4c527",
+   "digest": "sha256:f427e2a5019f1a9243cc03f94fa2d3751a4113c10f44514fca48947c06cc31fb",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2d82daa1f8c8577a6cffdd1b1143e48d6ffcc3b686862029d3e63e99ec0dc29f",
+   "digest": "sha256:9ec5c3093bb530ba4312ea77d7d097e009bc4e15589c93445e0e31303a5a87a8",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:891338b7b00260645c2fbcf8e4a63a66fff4c3d3ca7536558b587d726d157c3f",
+   "digest": "sha256:bf6382e85ad047f5aeb3543f95a871ef350b1031e33e785b72a4d2336e1d5a8b",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
@@ -53,7 +53,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:157de74c784de93ea750e15b406f521ff6db29b356a27e8cc09d2505e2711eb4",
+   "digest": "sha256:70e31a2c402096c5abf8360f70edfde8f0f9a14a3623061e30d7044b2e385af1",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:99b266763859b1215fed57f802d60c208311eb6cb92ceb08efb991e81655d480",
+  "digest": "sha256:efaf84d2d51aaf1e7fa7d6e43c25d3ba958dd06f74c3fbb4a4ac511e4f19dbde",
   "path": "instruction.md"
  },
  "private": {

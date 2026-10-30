@@ -29,12 +29,12 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:26fe225f4292f3c62278bdcc14b028f57e948f714fc8e29ddbfe75cbbcc270da",
+   "digest": "sha256:1b5294aee0154fffafef5fc73347444787e8bd50c708d05f2d6b6e25b1236058",
    "in": "seat_runtime",
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6848de39b762c949bdf8f1d5953120e53baad73869aa5b055228e0cfe53eb8b6",
+   "digest": "sha256:edae2207443527b7703cade9f408679f6a9ec9b189e03b54b15d3fd4279bb64f",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:cc1b0a4620904b020de97db748ddbc2d12c6fd258008cf29f4f64f593f65b5e8",
+  "digest": "sha256:da5cb8bb12ad681ccf9ac56c40e9e5a50dfdf9fcf77dc9a8aa0ae26f483085d7",
   "path": "instruction.md"
  },
  "private": {

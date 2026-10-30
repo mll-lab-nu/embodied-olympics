@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c33e15a3ac1668f2cdd850852e43d4f92dfb52c56421add8531db52063dcd748",
+   "digest": "sha256:cbb2089dd7b62f394dec3ee2cc950d7aad4d915df008a310cf158f529c15a655",
    "in": "official_runtime",
    "ref": "eo-host@0.5.1"
   },
@@ -24,31 +24,31 @@
    "ref": "renderers@0.5.1"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:ebf64526ceb9d964b44e116f0f0cc8763367fb4335fedc40d617275b06f17560",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:ee4979d163ab0dc73039c292a2d115f65bdf78ed52de73a898e207b04afafd16",
+   "digest": "sha256:b9e7a2aaf33248d33de966277692de81bcec9800690c762b6ececa136b42a1dd",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b01d383794e82bf053b108b287c414f58ec8efa46202eb9c3956198b4da0f3eb",
+   "digest": "sha256:b69ca1225202ef2f1e36ff321589f4efc906c35a3a7b385384a4b2ee9e6258f8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1d649a6ee36c464c32a9397dacfd91afdd354096948c5094fdf41d0bec3eb310",
+   "digest": "sha256:016e3ab714ac19a8e69abbc0d261c2c3807d02085fa63a304236f37ae328c1b6",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:7d58c8a20d5736cf174b7f3653a832885490da1890fe71b2b5fdd1bd103b7497",
+   "digest": "sha256:a0b9439907d19bc4fdada8730991cd10fea63bdacc23cdb792ef1d23f3fda831",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5a7bc266c255959fabd07c393eaa537ac730fa7788895de1aed0f0ba08ada1b8",
+   "digest": "sha256:2f5be65d8e7137acceb98b3592c45bf49249f704d5803bf929a67816d2555710",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
+  "digest": "sha256:53261ab0685161173569d57cd580e20d7260ec97ee2fdeb7a549941080214fd5",
   "path": "instruction.md"
  },
  "private": {
