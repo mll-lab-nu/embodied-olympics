@@ -120,3 +120,6 @@ class ThrowEvent:
                                       # by default
     venue_cameras: bool = True        # the venue's two views (scene.cameras) beside them (opt-out: sport.toml
                                       # [observation] venue_cameras = false)
+    free_after_release: bool = False  # from the release on, the robot and the implement do not touch: it flies by its
+                                      # state at the release alone (opt-in: the plugin; world.World.let_go); False: the
+                                      # robot may still push it
