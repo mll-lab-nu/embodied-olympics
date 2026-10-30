@@ -216,6 +216,13 @@ ENV: dict = {
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
+    # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
+    # world records them in its episode header, the replay entry points restart under the recorded ones
+    "NPY_DISABLE_CPU_FEATURES": Var("deploy", None, "numpy's SIMD features switched off (float mode portable)"),
+    "OPENBLAS_CORETYPE": Var("deploy", None, "the OpenBLAS kernel pinned (float mode portable)"),
+    "MKL_CBWR": Var("deploy", None, "MKL's conditional bitwise reproducibility (float mode portable)"),
+    "RO_FLOAT_REEXEC": Var("deploy", "", "set by a replay entry point that restarted itself under the episode's "
+                                         "float mode (it never restarts twice)"),
     # the seat's client (ro_client, game)
     "SIM_URL": Var("seat", "http://sim:8000", "the match service"),
     "SEAT": Var("seat", "A", "this seat"),

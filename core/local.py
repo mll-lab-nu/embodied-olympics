@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import PROTOCOLS, VERSION
+from . import floatmode
 from . import score as score_mod
 from . import parity as parity_mod
 from . import spec as spec_mod
@@ -80,7 +81,8 @@ class Views:
 def _header(ep, sport, cfg):
     if ep is not None:
         ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=sport.protocol,
-                 source_sha=None, versions={"core": VERSION, "sport": sport.revision}, local=True)
+                 source_sha=None, versions={"core": VERSION, "sport": sport.revision}, numeric=floatmode.current(),
+                 local=True)
 
 
 def seat_spec(sport, cfg, seat, m=None, plugin=None) -> dict:
