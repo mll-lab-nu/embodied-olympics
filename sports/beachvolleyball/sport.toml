@@ -322,12 +322,12 @@ text = "the API test's hidden requests stay on the simulator side: the seat gets
 test = "test_exploit_hidden_cases_stay_in_the_simulator"
 
 [devworld]                            # D1 (core/practice.py): the practice service of the low tasks
-opponents = ["none", "L1"]            # none: your side alone with a ball launcher; L1: the public scripted pair (a black box)
+opponents = ["none", "L1"]            # none: your side alone with a ball launcher (the other side's robots off the field: not built); L1: the public scripted pair (a black box)
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side) or serve {depth, apex, seed} (a legal service drawn from a public distribution: hit 0.25-0.7 m behind the opponents' end line, |y| <= 1.2 m, 0.6-0.95 m high, coming down at any side of your half depth = [1.5, 2.8] m off the net, its top apex = [4.0, 4.6] m high (both ranges narrowable), aimed in the practice world's wind); the reply carries no world quantities"
 max_worlds = 4
 formats = ["single", "duel"]
 levels = ["low"]
-note = "a practice world is the single format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls"
+note = "a practice world is the single format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; opponent none: the other side's robots are off the field (not built: your two robots, the ball and the launcher only); without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
