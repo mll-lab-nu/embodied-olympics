@@ -385,7 +385,8 @@ def test_joint_layer_nothing_given():
     finally:
         FM.Falcon = real
     o = m.observe("A")
-    jl = o["robot"]["joint_layer"] if "joint_layer" in o["robot"] else o["joint_layer"]
+    jl = o["robot"]["joint_layer"]
+    assert "joint_layer" not in SPORT.build(cfg("match", level="high")).observe("A")["robot"]
     assert len(jl["targets"]) == 29 and len(jl["imu"]["quat"]) == 4 and jl["placed"] >= 1 and jl["down"] is False
 
 

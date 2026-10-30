@@ -296,9 +296,10 @@ class BadmintonG1(MatchBase):
                        "z": round(st["z"], 4), "roll": round(st["roll"], 4), "pitch": round(st["pitch"], 4),
                        "vx": round(st["vx"], 3), "vy": round(st["vy"], 3), "wz": round(st["wz"], 3),
                        "joints": r(st["joints"], 4), "joint_speeds": r(st["joint_speeds"], 3),
-                       "arm_targets": r(st["arm_targets"], 4), "walk": r(st["walk"], 3), "fallen": st["fallen"]},
+                       "arm_targets": r(st["arm_targets"], 4), "walk": r(st["walk"], 3), "fallen": st["fallen"],
+                       **({"joint_layer": {**_clean(w.joint_view()), "down": bool(g.down[s])}}
+                          if g.modes[s] == "joint" else {})},
              "racket_pos": r(c), "racket_normal": r(n), "racket_vel": r(v),
-             **({"joint_layer": {**_clean(w.joint_view()), "down": bool(g.down[s])}} if g.modes[s] == "joint" else {}),
              "last_points": [{"winner": None if p["winner"] is None else ("you" if p["winner"] == s else "opponent"),
                               "how": p["how"], "score": [p["score"][s], p["score"][1 - s]]} for p in g.points[-3:]]}
         la = self.last_act[s]
