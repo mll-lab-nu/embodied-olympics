@@ -30,8 +30,14 @@ python3 tools/screen/gates.py SPORT --data DIR --out DIR/gates.md --json DIR/gat
   `delay=` (passed as `--sport-delay`); `--delay` is a deprecated alias of `--program-latency`. The sport's
   `[timing] reaction_delay_steps` (the declared reaction delay D) was removed in core 0.5.0 and is not read.
   `result.json` records `program_latency` (`mode` off / fixed / dist, `steps`, the distribution's summary, `source`)
-  and, for older readers, `delay` / `delay_source`. `batch.py` passes `--program-latency` /
-  `--program-latency-dist` through.
+  and, for older readers, `delay` / `delay_source`; a weighted distribution's median and p90 are the weighted ones.
+  `batch.py` passes `--program-latency` / `--program-latency-dist` through.
+- An experiment for the in-world platform side (a scripted opponent on `core/parity.PlatformLink`, which decides
+  and acts in the same step): `--platform-latency P` / `--platform-latency-dist FILE` give it a simulated program
+  latency too (off by default; not a match rule). `--platform-latency-mode busy` (default): its program is busy for
+  `P` steps after a decision and the decisions meanwhile are dropped, as a seat observes only when free; `pipe`: every
+  decision is delayed by `P`, in order. A decision at `k` takes effect at `k + L + P`. `result.json`
+  `platform_latency` records the setting and, per side, the decisions, the accepted ones and their latencies.
 - `gates.py` reads the results and the hooks' lists (without importing the hooks) and prints the four gates:
 
 | gate | rule (defaults) |
