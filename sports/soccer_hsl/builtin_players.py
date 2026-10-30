@@ -1548,6 +1548,213 @@ class JointReference(Reference):
             stop.set()
 
 
+# ------------------------------------------------------------------------------------------------ the truth reference's plan
+# soccer-rc-10 (Chi 2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
+# reference check (coach.Coach level "reference": every field robot goes for the ball, the in-walk kick, the goalkeeper on
+# its line) ported from coach.py (plan_robot, Coach.roles, the press time; the branches the reference level takes; its
+# constants as of soccer-rc-9: coach.COACH_LEVELS["reference"], UNSTICK, STEP, SHOT_AIM_Y) and driven by the camera
+# estimates (the ball with its velocity carried over the camera latency, the opponents' jersey blobs) instead of the
+# world's truth. builtin_players runs in the seat (numpy only), so the plan is a copy, not an import of coach.py.
+CP_LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.5)
+CP_UNSTICK = dict(stage_m=0.8, window_m=0.15, round_m=0.75, press_s=4.0, rest_s=3.0, back_m=1.0, keeper_m=1.0,
+                  keeper_goal_side_m=0.2)
+CP_STEP = dict(line_m=0.16, lat_tol=0.05, yaw_tol=0.15, approach_v=0.5)
+CP_SHOT_AIM_Y, CP_TURN_TRANS = 0.8, 0.3
+
+
+def cp_go(p, yaw, tgt, others, face=None, vmax=None, avoid=None):
+    """coach.plan_robot's go(): walk to tgt (team frame) with the repulsion from the other robots, -> a walk command."""
+    lv = CP_LV
+    vmax = vmax or lv["vmax"]
+    own = np.array([-HALF_L, 0.0])
+    tgt = np.array([np.clip(tgt[0], -(HALF_L + 0.4), HALF_L + 0.4), np.clip(tgt[1], -(HALF_W + 0.4), HALF_W + 0.4)])
+    if avoid is not None:
+        c, rad, gk = avoid
+        u = tgt - c
+        dd = float(np.hypot(*u))
+        if dd < rad + 0.35:
+            u = u / dd if dd > 1e-6 else (own - c) / max(np.hypot(*(own - c)), 1e-6)
+            tgt = c + (rad + 0.5) * u
+        if gk and tgt[0] > PEN_AREA_L_X() - 0.5 and abs(tgt[1]) < PEN_AREA_W / 2 + 0.5:
+            tgt[0] = PEN_AREA_L_X() - 0.6
+    e = tgt - p
+    dist = float(np.hypot(*e))
+    if face is None:
+        face = math.atan2(e[1], e[0]) if dist > 0.25 else yaw
+    elif dist > 0.8:
+        face = math.atan2(e[1], e[0])
+    v = 1.6 * e
+    for o in others:
+        rel = p - o
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < 0.75:
+            v += 0.8 * (0.75 - dd) / 0.75 * rel / dd * 1.5
+    if avoid is not None:
+        rel = p - avoid[0]
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < avoid[1] + 0.6:
+            v += 2.5 * (avoid[1] + 0.6 - dd) * rel / dd
+        if avoid[2] and p[0] > PEN_AREA_L_X() - 0.5 and abs(p[1]) < PEN_AREA_W / 2 + 0.5:
+            v[0] -= 1.5
+    sp = float(np.hypot(*v))
+    if sp > vmax:
+        v *= vmax / sp
+    c, s = math.cos(yaw), math.sin(yaw)
+    vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
+    err = float(wrap(face - yaw))
+    if abs(err) > 0.9:
+        vx *= CP_TURN_TRANS
+        vy *= CP_TURN_TRANS
+    vx = float(np.clip(vx, -0.5 * vmax, vmax))
+    vy = float(np.clip(vy, -lv["vlat"], lv["vlat"]))
+    wz = float(np.clip(1.8 * err, -lv["wmax"], lv["wmax"]))
+    if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
+        return dict(type="stand")
+    return dict(type="walk", v=walk_api([vx, vy, wz]))
+
+
+def PEN_AREA_L_X():
+    """The penalty area's front edge (x, team frame) of the opponents' area."""
+    return HALF_L - PEN_AREA_L
+
+
+def cp_plan(me, ball, others, opps, role, ref):
+    """coach.plan_robot for the reference level's roles (striker, keeper, support, idle): me = the robot's state."""
+    lv = CP_LV
+    p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), float(me["pose"]["yaw"])
+    goal, own = np.array([HALF_L, 0.0]), np.array([-HALF_L, 0.0])
+    avoid = ref.get("avoid")
+    face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
+    allo = list(others) + list(opps)
+    if role == "idle":
+        return dict(type="stand")
+    if role == "keeper":
+        y = float(np.clip(0.45 * ball[1], -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
+        return cp_go(p, yaw, np.array([-HALF_L + CP_UNSTICK["keeper_m"], y]), allo, face=face_ball, avoid=avoid)
+    if role == "support":
+        tgt = own + 0.42 * (ball - own)
+        tgt[0] = min(tgt[0], -0.6)
+        return cp_go(p, yaw, tgt, allo, face=face_ball, avoid=avoid)
+    aim = goal.copy()
+    if float(np.hypot(*(goal - ball))) < lv["shoot_m"]:      # a shot at the corner farther from the opponents
+        best, gap = goal.copy(), -1.0
+        for y in (CP_SHOT_AIM_Y, -CP_SHOT_AIM_Y):
+            c = np.array([HALF_L, y])
+            v = c - ball
+            n = float(np.hypot(*v))
+            d = min([abs(float(np.cross(v / n, o - ball))) for o in opps if 0 < float(np.dot(o - ball, v)) < n * n]
+                    or [9.0])
+            if d > gap:
+                best, gap = c, d
+        aim = best
+    u = aim - ball
+    u /= max(np.hypot(*u), 1e-6)
+    left = np.array([-u[1], u[0]])
+    rel = p - ball
+    behind, lat = float(np.dot(rel, u)), float(np.dot(rel, left))
+    face = math.atan2(u[1], u[0])
+    if avoid is not None:                                # their free kick: wait outside the region
+        return cp_go(p, yaw, ball + (avoid[1] + 0.5) * (own - ball) / max(np.hypot(*(own - ball)), 1e-6), allo,
+                     face=face_ball, avoid=avoid)
+    opp_d = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
+    if ref.get("rest"):                                  # back off out of the stuck radius, on the line
+        return cp_go(p, yaw, ball - CP_UNSTICK["back_m"] * u, allo, face=face)
+    my_d = float(np.hypot(*rel))
+    if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
+        ref["_act"] = "press"
+        return cp_go(p, yaw, ball - 0.2 * u, allo, face=face)
+    foot_s, ry = ("right", CP_STEP["line_m"]) if lat >= 0 else ("left", -CP_STEP["line_m"])
+    Ps = ball - CP_UNSTICK["stage_m"] * u + ry * left
+    err_y = float(wrap(face - yaw))
+    if -CP_UNSTICK["stage_m"] - CP_UNSTICK["window_m"] < behind < -0.35 and abs(lat - ry) < CP_STEP["lat_tol"] and \
+            abs(err_y) < CP_STEP["yaw_tol"]:
+        power = 1.0 if float(np.hypot(*(goal - ball))) < lv["shoot_m"] else 0.6
+        if ref.get("kickoff_touch"):
+            power = 0.0
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        vy = float(np.clip(1.5 * (ry - lat) * float(-s_ * left[0] + c * left[1]), -lv["vlat"], lv["vlat"]))
+        cmd = dict(type="kick", style="step", power=power,
+                   v=[round(min(lv["vmax"], CP_STEP["approach_v"]), 3), round(vy, 3),
+                      round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
+        if foot_s != "right":
+            cmd["foot"] = foot_s
+        return cmd
+    if behind > -0.2:                                    # not behind the ball: go round it
+        side = 1.0 if lat >= 0 else -1.0
+        tgt = ball - CP_UNSTICK["round_m"] * u + side * CP_UNSTICK["round_m"] * left
+        return cp_go(p, yaw, tgt, allo, face=face if np.hypot(*(p - tgt)) < 0.8 else None)
+    return cp_go(p, yaw, Ps, allo, face=face, vmax=min(lv["vmax"], 0.3) if np.hypot(*(Ps - p)) < 0.3 else None)
+
+
+class CoachPlanMixin:
+    """decide(): in open play the truth reference's plan (cp_plan, chase roles) on the camera estimates; every other
+    state (ready, set, penalty kick, shoot-out) and an unknown ball: the camera reference's own decide()."""
+
+    def decide(self, now):
+        ref = now["referee"]
+        pk = ref.get("penalty_kick")
+        if ref.get("state") != "play" or ref.get("shootout") or (pk and not pk.get("striker_touched")) \
+                or self.ball is None:
+            return super().decide(now)
+        age = now["t_sim"] - self.ball[1]
+        rs = now["robots"]
+        mine = {r: np.array([rs[r]["pose"]["x"], rs[r]["pose"]["y"]]) for r in self.robots}
+        near = min(float(np.hypot(*(q - self.ball[0]))) for q in mine.values()) < 0.7
+        if not (age <= BALL_MEMORY_S or (near and age <= BALL_MEMORY_NEAR_S)):
+            return super().decide(now)
+        ball = self.ball_pred(now)
+        opps = [o for (o, t) in self.opps if now["t_sim"] - t < 1.0]
+        k = int(now.get("step") or 0)
+        press = self.__dict__.setdefault("cp_press", {})
+        rest = self.__dict__.setdefault("cp_rest", {})
+        ko, fk = ref.get("kickoff"), ref.get("free_kick")
+        their_ko = bool(ko and not ko.get("ball_in_play") and not ko.get("ours"))
+        avoid = (np.array(ball, float), CENTER_R, fk.get("kind") == "goal_kick") \
+            if fk and not fk.get("ball_in_play") and not fk.get("ours") else None
+        kickoff_touch = bool(ko and ko.get("ours") and float(np.hypot(*ball)) < CENTER_R + 0.2)
+        avail = [r for r in self.robots if not rs[r]["fallen"] and not rs[r]["penalized"]]
+        dist = {r: float(np.hypot(*(mine[r] - ball))) for r in avail}
+        roles = {r: "idle" for r in self.robots}
+        gk = KEEPER if KEEPER in avail and N_TEAM >= 3 else None
+        field = [r for r in avail if r != gk]
+        if gk is not None:
+            roles[gk] = "keeper"
+            if in_own_area(ball) and all(dist[gk] <= dist[r] for r in field) and not their_ko and \
+                    float(mine[gk][0]) < float(ball[0]) - CP_UNSTICK["keeper_goal_side_m"]:
+                roles[gk] = "striker"
+        for r in field:                                  # the chase plan: every field robot goes for the ball
+            roles[r] = "support" if their_ko else "striker"
+        out = {}
+        for r in self.robots:
+            st = rs[r]
+            if st["fallen"] or st["penalized"] or st["command"]["type"] == "kick":
+                continue
+            role = roles[r]
+            if ko and not ko.get("ball_in_play") and (not ko.get("ours") or role != "striker"):
+                role = "idle"
+            others = [mine[o] for o in self.robots if o != r and o in avail]
+            rr = dict(avoid=avoid, kickoff_touch=kickoff_touch, rest=k < rest.get(r, -1))
+            cmd = cp_plan(st, ball, others, opps, role, rr)
+            if rr.get("_act") == "press":                # at most press_s pressing, then rest_s backing off
+                if press.get(r) is None:
+                    press[r] = k
+                elif (k - press[r]) * 0.02 > CP_UNSTICK["press_s"]:
+                    rest[r] = k + int(round(CP_UNSTICK["rest_s"] / 0.02))
+                    press[r] = None
+            else:
+                press[r] = None
+            out[r] = cmd
+        return out
+
+
+class CamCoach(CoachPlanMixin, Reference):
+    """The Athlete camera reference on the truth reference's plan (CoachPlanMixin), over the x1 loop."""
+
+
+class JointCamCoach(CoachPlanMixin, JointReference):
+    """The Engineer reference program on the truth reference's plan (CoachPlanMixin), joint level."""
+
+
 class Stand:
     """Starts, then stands still: every robot keeps its stand command (check policy)."""
 
