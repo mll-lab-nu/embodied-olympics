@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:08dfe228d7a62b944812088449e5e2ac6f72a28f9289f0427215bec7a615cbb6",
+   "digest": "sha256:544055eb00c13f4bf17e78ff528b8fe6987fb28e595080d08c33b222dd6e9b7f",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:a29ff155e0a6ed1a3f813f3c6bf4464620e5b3588fa2fe0f64f596df697aa731",
+   "digest": "sha256:3af6593c0ec1350c91d809aa0028f6fa6c5dccd0654e642c6d46416adfffd391",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a8a35a248ad53ed38fb32ad6acab2ada5623df5bd26833a7be8c63e3bd494101",
+   "digest": "sha256:2b235a9e6a82243d08b5c5dce90e26b908b532729ee131955756a79d96a42eb4",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
-  "practice_npc": {
-   "digest": "sha256:869c383d02a079a01b74860c6cba8cfb474b3cef6a39d064eb8ebfe23c7aa9bd",
+  "practice_player": {
+   "digest": "sha256:1993f82258a44b80cc490f9c70080aac98553d0560ccadd905effa0ade257c4c",
    "in": "official_runtime",
-   "ref": "drone-practice-npc@drone-race-11+core-0.2"
+   "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:65a64b911abe6a4b2071abb02e9ed7d925f082c194ed90a0b2bcde57151e5d17",
+   "digest": "sha256:3dd7f2c792f340ac0b153094bfdf05cb552f34023b14064ff5a1cf3fed75e22f",
    "in": "seat_runtime",
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9e9df4cedef8167f2996793400c96741ef685358c7fe9e69f3d2fa71bc8edfe6",
+   "digest": "sha256:8bcd640419c96c336ae32199c53a3f7c4c06a7264d48b6afec72988a62478ddc",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:0638a7af3ad3f8bbe50728a34df35bcad6914d9f841fe9495eb6172798468888",
+   "digest": "sha256:59a5d60fadcf7512ad43cd8dce058e09bef0abaa05f7a2593fae83ce67f790a0",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:70d9705fccc9635b4ecec7c7eaf2a98dc5af007e395a109af1c0395d7308394c",
+   "digest": "sha256:6543eb882f2c21a2b6bf571d29b2fa8ce8aa73f3285044e392dd10fa372a7a20",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c0fc2b4485a60fba622d30dd8be184db558444b4a249c7471acd4d4289a366e4",
+  "digest": "sha256:6bfdd5b258e56d68d64360e1d791fce9faed5ce56537331c92b4195f01b66ea9",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:9cce464236c59fc91d38e1457f1bfd7b687f4bf7f42d1de664185533fed58a68",
+   "digest": "sha256:fc5182613650a874e05405c6b4237cdad8ba9f2d1c219faa6f7b74e134d8e33b",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -115,7 +115,7 @@
   "legacy_task_id": "drone-match-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:6fa6825dd67a9ecd82050a4e502e7ac20fc6abb33ba840774b3a5bb4190b8e44",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-11+core-0.2"
@@ -123,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:13cbb258f37560f358c2cadd1ab0d17b8aa515bca20f9d27a1d43b8048e11b4e",
+  "digest": "sha256:7c086106dbff57ed5ca6e72345366379c0d83a191fa04503c396017d4358272b",
   "path": "taskspec.json"
  }
 }

@@ -212,12 +212,11 @@ definitions:
   Action:
     type: object
     additionalProperties: false
-    required: [reaction_delay_steps, layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
-    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。"
+    required: [layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
+    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。服务器在第 r 步接收的动作固定在第 r + layer_delay_steps 步生效。reaction_delay_steps（反应延迟 D）在 core 0.5.0 删除：程序自己的计算和传输时间算程序的，世界不等；写了会被拒绝。"
     properties:
-      reaction_delay_steps: {type: integer, minimum: 0, description: "反应延迟 D：服务器在第 r 步接收的动作，固定在第 r + D + layer_delay_steps 步生效。"}
       layer_delay_steps: {type: integer, minimum: 0, description: "动作层的固定延迟：skill 动作层的规划预算，平台必须在这段时间里备好；joint 动作层一般为 0。"}
-      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 D + layer_delay_steps + 1（待实测验证）。"}
+      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 layer_delay_steps + 1。"}
       limits:
         description: "座位限速：derived 按 eo-seat/1 的公式推出，或者给固定值。"
         oneOf:
@@ -262,7 +261,7 @@ definitions:
             mount: {type: string, description: "安装位置的说明。"}
       delivery:
         enum: [on_request, every_step]
-        description: "相机交付模型（core 0.5.0）：on_request（缺省）= observe 时画当前世界、按 latency_steps 扣住再交付；every_step = 每个控制步都拍一帧、后台画，observe 立刻返回 latency_steps 步之前拍的那一帧，一次一帧。"
+        description: "相机交付模型（core 0.5.4）：on_request（缺省）= observe 时画当前世界、按 latency_steps 扣住再交付；every_step = 每个控制步都拍一帧、后台画，observe 立刻返回 latency_steps 步之前拍的那一帧，一次一帧。"
       state:
         type: object
         additionalProperties: false
@@ -334,6 +333,7 @@ definitions:
     properties:
       after: {enum: [unit, action, none], description: "实时项目每个计分单元之后、回合制每手之后、不复盘。"}
       window_s: {type: number, minimum: 0, description: "复盘窗口（墙钟秒，从冻结时刻算）。"}
+      windows_s: {type: object, additionalProperties: {type: number, minimum: 0}, description: "core 0.5.2：按单元结束原因（Phase.reason，如 half_time）的复盘窗口，覆盖 window_s；没列的原因用 window_s。"}
       on_timeout: {const: auto_resume, description: "窗口到点自动恢复比赛，不判负。"}
       early_resume: {const: all_due_ready, description: "该复盘的座位都 ready 就提前恢复。"}
       submitter: {const: any_seat_process, description: "参赛系统的任何进程都可以提交；平台记录调用路径和文本。"}
@@ -398,6 +398,14 @@ definitions:
       result: {enum: [winner, ranking, score], description: "winner：有唯一的第一名；ranking：完整名次；score：对一条线计分（单人）。"}
       hook: {type: string, description: "运动计分和有效性规则在锁定文件里的条目名（judge）。"}
       points: {type: [array, "null"], items: {type: number}, description: "名次积分表（ranking 用），没有写 null。"}
+      draws:
+        type: [object, "null"]
+        additionalProperties: false
+        required: [after, allowed_by]
+        description: "core 0.5.2：可以打平的位置（运动 sport.toml [tiebreaks] draw_after）；场次允许平局时（fixture draws），这一步之后仍平就以平局结束、后面的决胜（点球）不进行。null：每场分胜负。"
+        properties:
+          after: {type: string, description: "最后一个仍然进行的决胜项，例如 goals。"}
+          allowed_by: {const: fixture, description: "由场次（赛事排程）决定这一场是否允许平局。"}
       continuous:
         type: [object, "null"]
         additionalProperties: false

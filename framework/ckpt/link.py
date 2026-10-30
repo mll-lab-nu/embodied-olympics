@@ -35,19 +35,37 @@ after its change while the process ran (the agent's own `cat` included), so "rea
 fielded(): the seat's last fielded version, the replay's default restart (framework/ckpt/replay.py target()): the last
 deploy row's process with the program files it ran and the newest config / data / weights files not shown unread.
 
+The model gateway (framework_v1 principle A23, task T16): did the program itself contact the seat's model gateway?
+gateway_use() reads the seat's gateway log (world/think_calls_<seat>.jsonl, every request the seat's metering proxy
+saw, refused ones included) and sets apart the harness's own requests: those carrying a harness session header (the
+proxy records them under `session`) or a User-Agent whose product name starts with one of the seat harness's
+shell_markers (players/adapters.toml, through the seat's Entry). Every other request came from another process of the
+seat, the program or a script the agent ran, and is counted against the version live at that time: by snapshot (from
+its time to the next snapshot's) and by deploy row (from its linked snapshot to the next deploy row's). summary.json
+seats.<s>.gateway {basis, requests, model_calls, by_snapshot, by_deploy, user_agents} and each deploy row's
+`gateway_requests` carry it; the replay (framework/ckpt/replay.py) marks a controller whose version did as
+"depends on an online model" and cuts the gateway by default. The flag is evidence by time, not by process: the
+gateway sees one client address per seat, so a request of the agent's own script while a version was live counts too
+(an upper bound); a program that calls a harness CLI itself looks like the harness (a lower bound).
+
 controller.toml (optional, written by the agent in /app/output or any watched root): {entry = "command" | [argv],
 cwd = "...", deps = ["pkg==1.2", ...] | "requirements.txt", env = {...}} is read from each snapshot that holds one and
 is what the replay starts (framework/ckpt/replay.py); without it the replay starts the program process of the seat's
 last deploy row (its `proc`, as recorded in the snapshot that ran it).
+
+finalize() also writes each seat's controllers/<seat>/resources.json: the cumulative wall time, model calls, input /
+output tokens, GPU time allocated and GPU use measured (gpu_usage.jsonl) at every snapshot (resources.py);
+summary.json seats.<seat>.resources holds the last row.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from framework.run import canon
 
-from . import snap
+from . import resources, snap
 
 SCHEMA = "eo-controllers/1"
 DECLARE = "controller.toml"
@@ -422,6 +440,83 @@ def declared(seat_dir: Path, store: snap.Store, man: dict) -> dict | None:
             else None}
 
 
+def harness_markers(run_dir: Path, seat: str) -> list:
+    """The seat harness's shell_markers (its Entry in fixture.json), else the union of every adapter's; [] when the
+    roster cannot be read."""
+    try:
+        from framework.run import entries  # noqa: PLC0415
+        fx = canon.read_json(Path(run_dir) / "fixture.json", {}) or {}
+        ref = ((fx.get("seats") or {}).get(seat) or {}).get("entry")
+        if ref:
+            try:
+                return list(entries.resolve(ref).record["harness"].get("shell_markers") or [])
+            except Exception:  # noqa: BLE001  (an Entry no longer in the roster: every adapter's markers)
+                pass
+        out: set = set()
+        for p in entries.roster():
+            out |= set(entries._adapter_table(p).get("shell_markers") or [])
+        return sorted(out)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def harness_request(rec: dict, markers) -> bool:
+    """A gateway request of the harness itself: a harness session header, or a User-Agent whose product name starts
+    with one of the harness's shell markers (case-insensitive)."""
+    if rec.get("session"):
+        return True
+    prod = re.split(r"[/\s(]", str(rec.get("user_agent") or "").strip().lower(), maxsplit=1)[0]
+    return bool(prod) and any(prod.startswith(str(m).lower()) for m in markers or () if m)
+
+
+def _window_counts(starts: list, calls: list) -> list:
+    """How many of `calls` (times) fall in each window [starts[i], starts[i + 1]) (the last open-ended; calls before
+    the first window go to none)."""
+    out = [0] * len(starts)
+    for t in calls:
+        i = None
+        for j, s0 in enumerate(starts):
+            if s0 is not None and t >= s0:
+                i = j
+        if i is not None:
+            out[i] += 1
+    return out
+
+
+def gateway_use(run_dir: Path, seat: str, rows: list, links: list, markers=None) -> dict:
+    """The seat's gateway requests that were not the harness's, by snapshot and by deploy row (the module text).
+    basis: gateway_log, or none (no gateway log: the seat had no model gateway, e.g. a built-in player)."""
+    f = Path(run_dir) / "world" / f"think_calls_{seat}.jsonl"
+    if not f.is_file():
+        return {"basis": "none", "requests": None, "model_calls": None, "by_snapshot": {}, "by_deploy": {}}
+    markers = harness_markers(run_dir, seat) if markers is None else list(markers)
+    other, harness, uas = [], 0, {}
+    for line in f.read_text(errors="replace").splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or not isinstance(rec.get("t0"), (int, float)):
+            continue
+        if harness_request(rec, markers):
+            harness += 1
+            continue
+        other.append(rec)
+        ua = str(rec.get("user_agent") or "")[:60] or "(none)"
+        uas[ua] = uas.get(ua, 0) + 1
+    times = [float(r["t0"]) for r in other]
+    snaps = sorted((r for r in rows if isinstance(r.get("t"), (int, float))), key=lambda r: r["n"])
+    by_snap = dict(zip([r["n"] for r in snaps], _window_counts([float(r["t"]) for r in snaps], times)))
+    t_of = {r["n"]: float(r["t"]) for r in snaps}
+    deps = sorted((d for d in links if d.get("snapshot") in t_of), key=lambda d: d.get("deploy_n") or 0)
+    by_dep = dict(zip([d["deploy_n"] for d in deps], _window_counts([t_of[d["snapshot"]] for d in deps], times)))
+    return {"basis": "gateway_log", "markers": markers, "harness_requests": harness, "requests": len(other),
+            "model_calls": sum(1 for r in other if r.get("model_call")),
+            "by_snapshot": {str(k): v for k, v in by_snap.items() if v},
+            "by_deploy": {str(k): v for k, v in by_dep.items() if v},
+            "user_agents": dict(sorted(uas.items(), key=lambda kv: -kv[1])[:10])}
+
+
 def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
     """controllers/deploys.json and controllers/summary.json of a Run whose snapshots are in place (None: none)."""
     run_dir = Path(run_dir)
@@ -442,6 +537,10 @@ def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
             if lv:
                 ln.update({k: v for k, v in lv.items() if not k.startswith("_")})
         fv = fielded(out / s, rows, mine, view) if view else None
+        gw = gateway_use(run_dir, s, rows, mine)
+        for ln in mine:                         # requests to the model gateway while this row's version was live
+            if gw["basis"] != "none":
+                ln["gateway_requests"] = gw["by_deploy"].get(str(ln.get("deploy_n")), 0)
         links += mine
         by_snap: dict = {}
         for ln in mine:
@@ -466,7 +565,9 @@ def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
                         ("program", "config", "weights", "state")},
             "deploys": [{"deploy_n": ln["deploy_n"], "snapshot": ln.get("snapshot"), "by": ln.get("by"),
                          "actor": ln.get("actor"), "loaded": ln.get("loaded"),
-                         "program_version": ln.get("program_version")} for ln in mine],
+                         "program_version": ln.get("program_version"),
+                         "gateway_requests": ln.get("gateway_requests")} for ln in mine],
+            "gateway": gw,
             # program versions that ran: a program process with the code it started with (or re-read), never a
             # row the world opened for files the process did not load
             "program_versions_loaded": (view or {}).get("program_versions"),
@@ -478,6 +579,15 @@ def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
             "bytes_new": sum(r.get("new_bytes") or 0 for r in rows),
             "why": {w: sum(1 for r in rows if w in (r.get("why") or [])) for w in
                     ("start", "files", "config", "weights", "proc", "end")}}
+    try:                                        # each snapshot's cumulative resources (resources.py)
+        res = resources.write(run_dir, seat_names)
+    except Exception as e:  # noqa: BLE001  (a diagnostic: never fails the collect)
+        res = {}
+        summary["resources_error"] = f"{type(e).__name__}: {e}"[-300:]
+    for s, rec in res.items():
+        last = (rec.get("snapshots") or [None])[-1]
+        summary["seats"][s]["resources"] = {"file": f"{s}/{resources.FILE}", "last": last,
+                                            "unknown": rec.get("unknown") or {}}
     canon.write_json(out / "deploys.json", {"schema": SCHEMA, "deploys": links,
                                             "deploys_overflow": final.get("deploys_overflow")})
     canon.write_json(out / "summary.json", summary)

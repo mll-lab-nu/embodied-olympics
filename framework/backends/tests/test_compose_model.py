@@ -242,6 +242,99 @@ class Credentials(unittest.TestCase):
         self.assertFalse(ms.credential_row("A", luna, slot, absent)["ok"])                  # not in the file
         self.assertTrue(ms.credential_row("A", entries.resolve("oracle"), "", [])["ok"])    # none declared
 
+    def test_required_variables_follow_the_gateway(self):
+        """The variables the pre-start check requires are the ones players/metering/think_proxy.py reads per route;
+        the other declared ones (a second account, the Azure pool) are optional."""
+        proxy = (REPO / "players" / "metering" / "think_proxy.py").read_text()
+        for route, names in entries.pl().GATEWAY_CREDENTIALS.items():
+            for v in names:
+                self.assertIn(f'"{v}"', proxy, (route, v))
+        req = {p: ms.required_credentials(entries.resolve(p)) for p in
+               ("opus", "fable", "astra", "sol", "astra-sub", "luna", "luna-minish", "oracle", "stub-wake")}
+        self.assertEqual(req, {"opus": ["CLAUDE_CODE_OAUTH_TOKEN"], "fable": ["CLAUDE_CODE_OAUTH_TOKEN"],
+                               "astra": ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY"],
+                               "sol": ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY"],
+                               "astra-sub": ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"],
+                               "luna": ["OPENROUTER_API_KEY"], "luna-minish": ["OPENROUTER_API_KEY"],
+                               "oracle": [], "stub-wake": []})
+        for p in entries.legal_ids():                    # every model player's required variables are declared
+            ev = entries.resolve(p)
+            refs = (ev.record.get("credentials") or {}).get("refs") or []
+            self.assertTrue(set(ms.required_credentials(ev)) <= set(refs), p)
+
+    def test_a_mistyped_source_is_refused_naming_seat_and_variable(self):
+        """GPUPROMPT 10-29: --credential A:CLAUDE_CODE_OAUTH_TOKEN=FILE:<a variable the file lacks>, while the optional
+        second account came from the env file: the old check (any one declared variable found) let the match start."""
+        f = Path(self.tmp.name) / "accounts.env"
+        f.write_text(f"CLAUDE_TOKEN_REAL={SECRET}\nCLAUDE_CODE_OAUTH_TOKEN_2={SECRET}-2\nCLAUDE_TOKEN_EMPTY=\n")
+        opus = entries.resolve("opus")
+        slot = 'X: "${CLAUDE_CODE_OAUTH_TOKEN_A:-}"\nY: "${CLAUDE_CODE_OAUTH_TOKEN_2_A:-}"'
+
+        def row(src, env_file=str(f)):
+            rows = ms.credential_sources("A", opus, env_file, [{"seat": "A", "var": "CLAUDE_CODE_OAUTH_TOKEN",
+                                                                 "file": str(f), "from": src}])
+            return ms.credential_row("A", opus, slot, rows)
+        bad = row("CLAUDE_TOKEN_TYPO")
+        self.assertFalse(bad["ok"], bad)
+        self.assertTrue(bad["offer"].startswith("seat A: credential not set: CLAUDE_CODE_OAUTH_TOKEN "
+                                                "(CLAUDE_TOKEN_TYPO in "), bad["offer"])
+        self.assertNotIn(SECRET, json.dumps(bad))
+        self.assertNotIn(str(len(SECRET)), bad["offer"])                   # no length either
+        self.assertFalse(row("CLAUDE_TOKEN_EMPTY")["ok"])                   # set but empty: the gateway lacks it too
+        self.assertTrue(row("CLAUDE_TOKEN_REAL")["ok"])
+        self.assertTrue(row("CLAUDE_TOKEN_REAL", env_file=None)["ok"])     # the second account is optional
+
+    def test_every_required_variable_of_a_route(self):
+        f = Path(self.tmp.name) / "azure.env"
+        f.write_text(f"AZURE_AI_ENDPOINT=https://example.invalid\nAZURE_DEPLOYMENTS=a,b\n")
+        astra = entries.resolve("astra")
+        rows = ms.credential_sources("B", astra, str(f), [])
+        slot = "".join("${%s_B" % v for v in ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"))
+        r = ms.credential_row("B", astra, slot, rows)
+        self.assertFalse(r["ok"])
+        self.assertIn("seat B: credential not set: AZURE_AI_API_KEY", r["offer"])
+        f.write_text(f"AZURE_AI_ENDPOINT=https://example.invalid\nAZURE_AI_API_KEY={SECRET}\n")
+        r = ms.credential_row("B", astra, slot, rows)
+        self.assertTrue(r["ok"], r)                                        # the pool (AZURE_DEPLOYMENTS) is optional
+        self.assertNotIn(SECRET, json.dumps(r))
+
+    def test_after_loading_a_missing_variable_stops_the_start(self):
+        """The backends' second look, once the values were loaded (compose `up`, the apptainer world's env file, the
+        node's report): BackendError naming the seat and the variable."""
+        opus, luna = entries.resolve("opus"), entries.resolve("luna")
+        src = {"A": ms.credential_sources("A", opus, "/f", []), "B": ms.credential_sources("B", luna, "/f", [])}
+        ents = {"A": opus, "B": luna}
+        ms.check_found(src, {"CLAUDE_CODE_OAUTH_TOKEN_A": True, "OPENROUTER_API_KEY_B": True}, ents)
+        with self.assertRaises(base.BackendError) as e:
+            ms.check_found(src, {"CLAUDE_CODE_OAUTH_TOKEN_2_A": True, "OPENROUTER_API_KEY_B": True}, ents)
+        self.assertIn("seat A: credential not set: CLAUDE_CODE_OAUTH_TOKEN", str(e.exception))
+        self.assertNotIn("seat B", str(e.exception))
+
+    def test_apptainer_row_probes_local_and_remote_files(self):
+        """The apptainer backend's pre-start row (local and slurm schedulers alike): a local file is probed here, a
+        `remote:` one on the submit side by a shell that answers found / none only."""
+        from framework.backends import apptainer
+
+        class Tr:                                         # the submit side is this host here
+            def exists(self, p):
+                return Path(p).exists()
+
+            def run(self, cmd, **kw):
+                assert SECRET not in cmd
+                return subprocess.run(["bash", "-c", cmd], capture_output=True, timeout=30)
+        luna = entries.resolve("luna")
+        slot = "${OPENROUTER_API_KEY_A"
+        for prefix in ("", "remote:"):
+            rows = ms.credential_sources("A", luna, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
+                                                             "file": prefix + str(self.f), "from": "OTHER_TOKEN"}])
+            r = apptainer._credential_row("A", luna, slot, rows, Tr())
+            self.assertTrue(r["ok"], (prefix, r))
+            rows[0]["from"] = "OPENROUTER_KEY_TYPO"
+            r = apptainer._credential_row("A", luna, slot, rows, Tr())
+            self.assertFalse(r["ok"], (prefix, r))
+            self.assertIn("seat A: credential not set: OPENROUTER_API_KEY (OPENROUTER_KEY_TYPO in", r["offer"])
+            self.assertNotIn(SECRET, json.dumps(r))
+
     def test_record_has_names_only(self):
         rows = {"A": ms.credential_sources("A", entries.resolve("luna"), str(self.f), [])}
         rec = ms.credentials_record(rows, {"OPENROUTER_API_KEY_A": True})
@@ -378,6 +471,24 @@ class PreStart(unittest.TestCase):
         bad = [c["name"] for c in pre["checks"] if not (c["ok"] or c.get("waived"))]
         self.assertEqual(bad, ["credentials.A"])
 
+    def test_a_required_variable_missing_is_refused_even_in_dev_mode(self):
+        """The compose backend's pre-start check: opus on seat A with its token from a variable the file lacks (the
+        optional second account present) is refused, naming the seat and the variable; nothing starts."""
+        f = Path(self.tmp.name) / "accounts.env"
+        f.write_text(f"CLAUDE_CODE_OAUTH_TOKEN_2={SECRET}\nCLAUDE_TOKEN_REAL={SECRET}\n")
+        ents = {"A": entries.resolve("opus"), "B": entries.resolve("oracle")}
+        typo = [{"seat": "A", "var": "CLAUDE_CODE_OAUTH_TOKEN", "file": str(f), "from": "CLAUDE_TOKEN_TYPO"}]
+        pre = self.check(self.be(env_file=str(f), credentials=typo), ents)
+        self.assertEqual(pre["result"], "refuse")
+        self.assertIsNone(pre["reservation"])
+        bad = [c for c in pre["checks"] if not (c["ok"] or c.get("waived"))]
+        self.assertEqual([c["name"] for c in bad], ["credentials.A"])
+        self.assertIn("seat A: credential not set: CLAUDE_CODE_OAUTH_TOKEN", bad[0]["offer"])
+        self.assertNotIn(SECRET, json.dumps(pre))
+        good = [dict(typo[0], **{"from": "CLAUDE_TOKEN_REAL"})]
+        pre = self.check(self.be(env_file=str(f), credentials=good), ents)
+        self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not (c["ok"] or c.get("waived"))])
+
     def test_without_the_pinned_fork_it_is_refused(self):
         tv = view(shapes.duel())
         ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
@@ -503,3 +614,36 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         os.environ.setdefault("RCB_POOL_LEDGER", str(Path(d) / "ledger.json"))
         unittest.main(verbosity=1)
+
+
+class CompetitionRules(unittest.TestCase):
+    def test_every_seat_gets_part_a_and_b(self):
+        """The unified instruction of 10-30: a competition's fixture writes Part A + Part B over each seat's
+        /opt/rules/RULES.md; an ad-hoc run leaves the image's file alone."""
+        comp = {"competition_id": "c", "title": "the Open Arena", "continuity": {"mode": "fresh"},
+                "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "pairwise_matrix+bradley_terry@1"}}
+        repo = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp) / "task"
+            (t / "environment" / "seat").mkdir(parents=True)
+            src = repo / "tasks" / "tabletennis-duel-wallclock-program-lowlevel-standard"
+            (t / "taskspec.json").write_text((src / "taskspec.json").read_text())
+            (t / "environment" / "seat" / "RULES.md").write_text("# Part A: the match rules\n\nx\n")
+            calls = []
+            proj = types.SimpleNamespace(cp_in=lambda f, svc, dst: calls.append(("cp", Path(f).read_text(), svc, dst)),
+                                         exec=lambda svc, cmd, **k: calls.append(("exec", svc, cmd)))
+            events = []
+            seen = {}
+            for options, n in (({"competition": comp}, 4), ({}, 0)):
+                calls.clear()
+                plan = types.SimpleNamespace(task=types.SimpleNamespace(path=t), options=options,
+                                             entries={"A": None, "B": None}, run_dir=Path(tmp) / "run")
+                h = types.SimpleNamespace(plan=plan, p=proj, seat_svc={"A": "seat_a", "B": "seat_b"},
+                                          events=types.SimpleNamespace(add=lambda *a, **k: events.append(a)))
+                compose.ComposeBackend._competition_rules(None, h)
+                self.assertEqual(len(calls), n)
+                seen[bool(options)] = list(calls)
+            cps = [c for c in seen[True] if c[0] == "cp"]
+            self.assertEqual(sorted(c[2] for c in cps), ["seat_a", "seat_b"])
+            self.assertTrue(all(c[3] == "/opt/rules/RULES.md" and "# Part B: the competition rules" in c[1]
+                                for c in cps))

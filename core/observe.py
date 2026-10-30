@@ -113,7 +113,7 @@ def players_scene(sport, plugin: str, cfg):
 
 
 def camera_lod(decl: dict) -> dict:
-    """sport.toml [observation.camera_lod] (core 0.5.0): a camera-only simplification of the players' scene, never
+    """sport.toml [observation.camera_lod] (core 0.5.4): a camera-only simplification of the players' scene, never
     of the physics: `meshes` (a directory under the sport's: mesh files that replace the scene's assets of the same
     names, e.g. decimated robot meshes), `plane_grid` ({plane geom name: the render grid spacing in m}: MuJoCo draws a
     plane as squares of its third size; contact ignores it) and `msaa` (the offscreen multisampling, the scene's

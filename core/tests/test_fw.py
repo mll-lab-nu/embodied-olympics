@@ -311,7 +311,7 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
                     data += conn.recv(65536)
                 head, _, rest = data.partition(b"\r\n\r\n")
                 n = int(([x.split(b":")[1] for x in head.split(b"\r\n") if x.lower().startswith(b"content-length")]
-                         or [b"0"])[0])                    # a GET (core 0.5.0: the client reads /spec first) has none
+                         or [b"0"])[0])                    # a GET (core 0.5.4: the client reads /spec first) has none
                 while len(rest) < n:
                     rest += conn.recv(65536)
                 with socket.create_connection(("127.0.0.1", up)) as u:
@@ -349,7 +349,7 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
 
 
 def test_a_plain_status_act_loop_keeps_up_with_a_50_hz_world():
-    """core 0.5.0 (SPEEDTEST / REALTIME1, 10-30): ro_client paces at the seat's /spec request_limits (a sliding second),
+    """core 0.5.4 (SPEEDTEST / REALTIME1, 10-30): ro_client paces at the seat's /spec request_limits (a sliding second),
     so a plain synchronous loop - status, then a batch act that waits for its reply - acts at about every control step
     of a 50 Hz world (period 20 ms). Up to core 0.4.9 the client spaced any two calls 60 ms apart: one act per ~6
     steps. The limit itself allows it: rate_per_s >= 2 calls per step + spare."""
@@ -481,7 +481,7 @@ def test_scheduler_order_tick_delayed_then_arrival_order():
         log.append((when, seat, low.get("tick") or low.get("n")))
         return {}
     m = _Match()
-    sch = acts.Scheduler(_Layer(delay=2), react=0, delay=2, apply=apply, seats=lambda: ["A", "B"])
+    sch = acts.Scheduler(_Layer(delay=2), delay=2, apply=apply, seats=lambda: ["A", "B"])
     t = time.monotonic()
     sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t}])
     done = sch.apply_due(m)                                   # k = 0: ticks, then act 1 lowered (effect at k = 2)
@@ -493,19 +493,23 @@ def test_scheduler_order_tick_delayed_then_arrival_order():
     sch.apply_due(m)                                          # k = 2: ticks, the delayed act 1, then 2, 3 lowered
     assert log == [("tick", "A", "A"), ("tick", "B", "B"), ("delayed", "A", 1)], log
     assert [x[3]["cmd"]["n"] for x in sch.scheduled] == [2, 3]
-    # a declared reaction delay: held acts keep their order, before later arrivals
+    # a planning budget L (core 0.5.0: e = r + L, no reaction delay): held acts keep their order, before later
+    # arrivals; `seen` changes nothing
     log.clear()
     m2 = _Match()
-    sch = acts.Scheduler(_Layer(tick=False), react=3, delay=0, apply=apply, seats=lambda: ["A"])
-    sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t, "seen": 0},
-                {"seat": "B", "entity": "e0", "cmd": {"n": 2}, "prepared": None, "unit": 0, "arrived": t, "seen": 1}])
+    sch = acts.Scheduler(_Layer(tick=False), delay=0, plan=3, apply=apply, seats=lambda: ["A"])
+    sch.submit([{"seat": "A", "entity": "e0", "cmd": {"n": 1}, "prepared": None, "unit": 0, "arrived": t, "seen": 0,
+                 "received": 0},
+                {"seat": "B", "entity": "e0", "cmd": {"n": 2}, "prepared": None, "unit": 0, "arrived": t, "seen": 0,
+                 "received": 1}])
     m2.k = 1
     sch.apply_due(m2)                                         # held: earliest 3 and 4
-    sch.submit([{"seat": "A", "entity": "e1", "cmd": {"n": 3}, "prepared": None, "unit": 0, "arrived": t, "seen": 0}])
+    sch.submit([{"seat": "A", "entity": "e1", "cmd": {"n": 3}, "prepared": None, "unit": 0, "arrived": t, "seen": 1,
+                 "received": 0}])
     assert [x["cmd"]["n"] for x in sch.pending] == [1, 2, 3] and log == []
     m2.k = 3
     sch.apply_due(m2)
-    assert log == [("now", "A", 1), ("now", "A", 3)], log    # 1 and 3 due (seen 0 + 3), 2 still held
+    assert log == [("now", "A", 1), ("now", "A", 3)], log    # 1 and 3 due (received 0 + 3), 2 still held
     m2.k = 4
     sch.apply_due(m2)
     assert log[-1] == ("now", "B", 2)

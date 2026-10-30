@@ -229,7 +229,7 @@ class SoccerMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
         self.joint_level = (cfg.action_level or "high") == "low"
-        # each seat's action level: the task's, except a practice world's NPC seat (the black-box practice NPC plays
+        # each seat's action level: the task's, except a practice world's practice player seat (the black-box practice player plays
         # its team at the high level, the seat's team at the joint level: a mixed-level world)
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
@@ -238,7 +238,7 @@ class SoccerMatch(MatchBase):
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
-        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
         timing = parity.seat_timing(cfg, DECL)
         for t, c in self.w.coaches.items():
@@ -628,13 +628,13 @@ class Soccer:
     # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
     # L1-L3 are never a practice opponent, decided 10-21):
     #   none  format match's world, team B standing on the skill layer (no coach): drills against nobody
-    #   npc   the duel's world with the black-box practice NPC (sport.toml [devworld.npc], npc/ in its own container,
-    #         core/npc.py) playing team B at the high level from team B's own observation (cameras, own robots,
+    #   pp   the duel's world with the black-box practice player (sport.toml [devworld.practice_player], practice_player/ in its own container,
+    #         core/practice_player.py) playing team B at the high level from team B's own observation (cameras, own robots,
     #         referee); you play team A at your task's level
     #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
     # In every world you are team A, in team A's frame (you attack +x), whatever your match seat. /set places robots
     # and the ball (team A's frame).
-    PRACTICE_OPPONENTS = ("none", "npc", "self")
+    PRACTICE_OPPONENTS = ("none", "practice_player", "self")
     PRACTICE_SEED_BASE = 1_000_000
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
@@ -655,9 +655,9 @@ class Soccer:
         if opponent == "none":
             return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
                                        params={**params, "practice": {"opponent": "none", "seat": seat}}, **base)
-        if opponent == "npc":
+        if opponent == "practice_player":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
-                                       params={**params, "practice": {"opponent": "npc", "seat": seat,
+                                       params={**params, "practice": {"opponent": "practice_player", "seat": seat,
                                                                       "levels": {"B": "high"}}}, **base)
         if opponent == "self":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
@@ -667,7 +667,7 @@ class Soccer:
 
     def practice_seats(self, cfg_practice, seat):
         """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
-        "self" world (the NPC plays B in an "npc" world)."""
+        "self" world (the practice player plays B in an "practice_player" world)."""
         pr = (cfg_practice.params or {}).get("practice") or {}
         return ("A", "B") if pr.get("opponent") == "self" else ("A",)
 

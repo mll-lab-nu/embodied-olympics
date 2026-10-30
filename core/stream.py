@@ -1,4 +1,4 @@
-"""The every-step camera (core 0.5.0; Chi 10-30, the camera model of the real-time launch): a seat's cameras take one
+"""The every-step camera (core 0.5.4; Chi 10-30, the camera model of the real-time launch): a seat's cameras take one
 frame at EVERY control step and the frames are drawn in the background while the world runs on; an observation
 returns AT ONCE the frame taken L steps before (L = the task's declared camera latency, eo-taskspec/1
 sensors.cameras[].latency_steps), one frame per observation. Declared by the task (TaskSpec sensors.delivery =

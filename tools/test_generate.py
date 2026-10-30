@@ -127,9 +127,8 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
             text = (out / "instruction.md").read_text()
             heads = [x for x in text.splitlines() if x.startswith("## ")]
-            self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                     "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                     "## Reference"])
+            from framework.task import instruction as task_instruction
+            self.assertEqual(heads, list(task_instruction.CHAPTERS))      # the unified instruction of 10-30
             for f in g.TASK_FILES:
                 self.assertTrue((out / f).is_file(), f)
             ts = json.loads((out / "taskspec.json").read_text())
@@ -232,7 +231,7 @@ def instruction_of(d, t, tid) -> str:
     ctx = g.task_context(d, t, tid)
     from framework.task import instruction, rules, spec
     ts, _ = spec.build(ctx)
-    return instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+    return instruction.render(ts, d, t, ctx)
 
 
 class RacePrompt(unittest.TestCase):
@@ -242,11 +241,12 @@ class RacePrompt(unittest.TestCase):
         d = sportlib.decl("racing")
         tasks = dict(g.tasks_of("racing"))
         race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("You compete against three other agent systems, one per side.", race)
-        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer · Single match", race)   # decided 10-21: racing is Engineer
-        self.assertIn("Your opponents are three other agent systems, one per side; their pseudonyms", race)
+        self.assertIn("You compete against three other AI agents, one per side.", race)
+        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer track", race)   # decided 10-21: racing is Engineer
+        self.assertIn("Your opponents are three other AI agents, one per side, controlling the same robot as yours; "
+                      "their pseudonyms", race)
         duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
-        self.assertIn("Your opponent is another agent system", duel)
+        self.assertIn("Your opponent is another AI agent", duel)
 
 
 class Stale(unittest.TestCase):
@@ -319,6 +319,17 @@ class BlasThreads(unittest.TestCase):
                 self.assertEqual(spec["resource"]["cpus"], c, tid)
                 n += 1
         self.assertGreater(n, 50)
+
+
+class Draws(unittest.TestCase):
+    def test_world_gets_ro_draws_only_with_a_draw_point(self):
+        """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
+        draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
+        d, t = tt(TT_LOW)
+        self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
+        d2 = copy.deepcopy(d)
+        d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
+        self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
 
 
 if __name__ == "__main__":

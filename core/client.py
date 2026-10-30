@@ -23,17 +23,17 @@ reply, sends the act again with the same id (the service applies it at most once
 (one act per entity of the seat, all taking effect at the same control step).
 
 Act timing (core 0.4.5). In real time the reply to an act comes once the act has taken effect: at the control-step
-boundary e = r + D + L after its receipt step r (/spec action), i.e. after up to D + L + 1 control steps, at most
-(D + L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most once every
-D + L + 1 control steps (e.g. D = 3: every 4th step), and one that also waits for an image (an observation with
+boundary e = r + L after its receipt step r (/spec action; core 0.5.0: no reaction delay), i.e. after up to L + 1
+control steps, at most (L + 1) x timing.period_s wall seconds. A loop that waits for each reply therefore acts at most
+once every L + 1 control steps (e.g. L = 3: every 4th step), and one that also waits for an image (an observation with
 images returns when its newest frame is delivered, after the camera latency) less often still. To act at every control
 step, send acts without waiting for their replies, up to /spec action.in_flight_per_robot per robot:
 Seat.act(cmd, wait=False) returns at once a concurrent.futures.Future of the reply (its request_id as .request_id);
 the act is sent from the Seat's own sender threads, with the same request id and resend rule as a blocking act, so it
-still takes effect at most once. The effect step and the information delay are the same either way (e = r + D + L);
+still takes effect at most once. The effect step is the same either way (e = r + L);
 only the loop's rate changes. `status` returns the seat's state at once (no image).
 
-A real-time loop (core 0.5.0; measured at x1, review doc realtime1): keep one Seat per thread in ONE long-running
+A real-time loop (core 0.5.4; measured at x1, review doc realtime1): keep one Seat per thread in ONE long-running
 process (a `game` command per call costs ~0.3 s of interpreter start; the Seats of a seat in a process share its
 request budget). Control thread: send the batch of every robot's act (Seat.act([...])) and take the next state from
 its reply (`now`: the state at the step it took effect), so one request per control step; `status` only when there is
@@ -530,7 +530,7 @@ def new_request_id() -> str:
 
 
 class _Pace:
-    """core 0.5.0: the request pacing of one seat in this process, shared by every Seat of it (a program's control and
+    """core 0.5.4: the request pacing of one seat in this process, shared by every Seat of it (a program's control and
     camera threads each with their own Seat used to pace apart and together exceed the seat's rate). The service
     counts a seat's requests in the last second (core/http.py); so does this: a call waits only when `cap` calls were
     made in the last second (cap = 90 % of the seat's request_limits.rate_per_s from /spec, read once; 18 until
@@ -571,7 +571,7 @@ class _Pace:
 class Seat:
     """One seat's calls. The service allows at least 20 requests per second and 4 open requests per seat (core 0.3.0:
     more for a seat with several robots or a short control step, /spec `request_limits`): the client paces its calls
-    at the seat's own rate (core 0.5.0: /spec request_limits.rate_per_s, read at the first call, shared by every Seat of
+    at the seat's own rate (core 0.5.4: /spec request_limits.rate_per_s, read at the first call, shared by every Seat of
     the seat in this process; MIN_GAP_S, under the floor of 20 per second, until then; up to core 0.4.9 always
     MIN_GAP_S, which held a real-time loop to about 16 calls per second) and retries a request the HTTP layer refused
     before reading it (a bare 429 or a reset connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
@@ -588,7 +588,7 @@ class Seat:
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
         self.learn_limits = learn_limits         # False: a one-call process (the `game` command) asks no /spec first
         self.ident = ident or Ident("client")    # D3: the act's program (headers; core/deploys.py)
-        self._pace = _Pace.of(self.base, seat, self.MIN_GAP_S)    # the seat's pacing in this process (core 0.5.0)
+        self._pace = _Pace.of(self.base, seat, self.MIN_GAP_S)    # the seat's pacing in this process (core 0.5.4)
         self._pool = None                        # wait=False: the sender threads (made at the first such act)
         self._limits = None                      # /spec request_limits (read once)
 
@@ -649,7 +649,7 @@ class Seat:
     def call(self, ep: str, body: dict | None = None, tries: int = 20) -> dict:
         if ep == "act" and isinstance(body, dict) and "request_id" not in body:
             body = {**body, "request_id": new_request_id()}      # resent with the same id after a dropped reply
-        if ep != "spec" and self.learn_limits and not self._pace.known:   # the seat's own rate (core 0.5.0)
+        if ep != "spec" and self.learn_limits and not self._pace.known:   # the seat's own rate (core 0.5.4)
             self.limits()
         for i in range(tries):
             slot = self._pace.slot()         # each call takes the seat's next free slot (every Seat of it here)
@@ -691,7 +691,7 @@ class Seat:
         raise RuntimeError("the match service kept refusing")
 
     def backoff(self, i: int) -> float:
-        """The wait before retry i + 1 of a refused request (core 0.5.0: from one pacing gap, doubling, at most
+        """The wait before retry i + 1 of a refused request (core 0.5.4: from one pacing gap, doubling, at most
         0.25 * (i + 1) s, the wait up to core 0.4.9; a real-time loop no longer loses 12 control steps to one 429)."""
         return min(0.25 * (i + 1), max(0.01, self._pace.gap) * (2 ** i))
 

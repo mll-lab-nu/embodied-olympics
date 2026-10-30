@@ -72,7 +72,7 @@ class MujocoRenderer(Renderer):
 
     # ---------------------------------------------------------------- model
     def make_spec(self):
-        """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.0, the camera-only
+        """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.4, the camera-only
         simplification, core/observe.camera_opts): plane_grid {plane geom name: render grid spacing (m)}, the third
         size of those planes (MuJoCo draws a plane as squares of that size; contact ignores it); msaa: the offscreen
         multisampling (visual/quality offsamples; 0 = off)."""
@@ -148,6 +148,8 @@ class MujocoRenderer(Renderer):
         """MuJoCo clips at zfar * stat.extent: keep every geom of the current state inside every camera's far plane
         (a small scene seen from afar, or a body far from the scene centre, would otherwise vanish). Visualization
         only, on our own model copy."""
+        if not cams:                                   # nothing to draw (e.g. a perception without images)
+            return
         m, d = self.m, self.d
         ext = max(float(m.stat.extent), 1e-6)
         pts = np.asarray(d.geom_xpos) if m.ngeom else np.zeros((1, 3))

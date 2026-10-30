@@ -57,6 +57,24 @@ def load(manifest) -> dict:
     return tomllib.loads(Path(manifest).read_text())
 
 
+def declared_sha256(manifest, sport_dir: Path | None = None) -> set:
+    """Every content the toolkit declares (weights isolation, Chi 10-30): each [[tools]] sha256, and for a tool whose
+    source is a directory of the sport (sport_dir, default the manifest's) the sha256 of each of its files. An
+    Engineer seat holds no learned weight outside this set (framework/task/practice.py violations, kind "weights";
+    tools/gen_package.py build_sandbox keep_weights)."""
+    m = load(manifest) if not isinstance(manifest, dict) else manifest
+    out = set()
+    for t in m.get("tools") or []:
+        if t.get("sha256"):
+            out.add(str(t["sha256"]))
+        src = t.get("source")
+        if src and sport_dir is not None and (Path(sport_dir) / src).is_dir():
+            for f in sorted((Path(sport_dir) / src).rglob("*")):
+                if f.is_file() and "__pycache__" not in f.parts:
+                    out.add(hashlib.sha256(f.read_bytes()).hexdigest())
+    return out
+
+
 def problems(manifest, sport: str | None = None, level: str | None = None) -> list[str]:
     """Schema and sha256 problems of a manifest (empty: fine)."""
     manifest = Path(manifest)

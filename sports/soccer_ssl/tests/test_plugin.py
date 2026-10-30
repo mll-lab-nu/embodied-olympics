@@ -50,11 +50,9 @@ import skill_api as K  # noqa: E402
 from sim import field as F  # noqa: E402
 
 DECL = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
-# The exploit tests run in the division SSL_TEST_DIVISION (default A, the main configuration; B: the previews): the
-# formats match / duel / team stand for that division's formats (A has no team format: team_b in both).
-DIVISION = os.environ.get("SSL_TEST_DIVISION", "A").upper()
-FORMAT_OF = {"match": "match", "duel": "duel", "team": "team_b"} if DIVISION == "A" else {
-    "match": "match_b", "duel": "duel_b", "team": "team_b"}
+# The exploit tests run in Division A, the formats match and duel (the preview formats are archived).
+DIVISION = "A"
+FORMAT_OF = {"match": "match", "duel": "duel"}
 
 
 def build(fmt="duel", seed=1, first="A", level=None, action_level="high"):
@@ -205,42 +203,30 @@ def test_exploit_no_world_state_in_observation():
 
 
 def test_exploit_images_are_delayed():
-    """E4: the perception shows the world late: SSL-Vision's packets (Division A's main formats) are delivered 40 ms
-    after their capture and are the same for both teams; the camera images (previews) show render_state, the world 4
-    control steps ago, right after a command too; both teams the same."""
-    if DIVISION == "A":
-        m, layer = build("duel")
-        hist = {}
-        for i in range(30):
-            if i == 15:
-                act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 2.0, "theta": 1.0})
-            m.step()
-            hist[m.k] = m.w.robot_pose(("blue", 2))[0]
-        oa, ob = m.observe("A"), m.observe("B")
-        assert oa["vision"] == ob["vision"] and oa["tracked"] == ob["tracked"] and m.cameras("A") == []
-        caps = [p["detection"]["t_capture"] for p in oa["vision"]["packets"]]
-        assert caps and max(caps) <= (m.k - 4) * 0.01 + 1e-9, (max(caps), m.k)
-        newest = max(caps)
-        r = [x for p in oa["vision"]["packets"] if p["detection"]["t_capture"] == newest
-             for x in p["detection"]["robots_blue"] if x["robot_id"] == 2][0]
-        k_cap = int(round(newest / 0.01))
-        x, y, _ = hist[k_cap]
-        assert math.hypot(r["x"] / 1000 - x, r["y"] / 1000 - y) < 0.01  # where it was at the capture, 40 ms ago
-        m, layer = build("match_cam")
-    else:
-        m, layer = build("duel")
-    qs = []
-    for i in range(12):
-        if i == 6:
+    """E4: the perception shows the world late: SSL-Vision's packets are delivered 40 ms after their capture and are
+    the same for both teams, right after a command too; no images (the replay video's render_state is the frame of
+    the vision delay)."""
+    m, layer = build("duel")
+    hist, qs = {}, []
+    for i in range(30):
+        if i == 15:
             act(m, layer, "A", {"type": "move", "entity": "2", "x": 0.0, "y": 2.0, "theta": 1.0})
         m.step()
+        hist[m.k] = m.w.robot_pose(("blue", 2))[0]
         qs.append(np.array(m.w.data.qpos))
+    oa, ob = m.observe("A"), m.observe("B")
+    assert oa["vision"] == ob["vision"] and oa["tracked"] == ob["tracked"] and m.cameras("A") == [] == m.cameras("B")
+    caps = [p["detection"]["t_capture"] for p in oa["vision"]["packets"]]
+    assert caps and max(caps) <= (m.k - 4) * 0.01 + 1e-9, (max(caps), m.k)
+    newest = max(caps)
+    r = [x for p in oa["vision"]["packets"] if p["detection"]["t_capture"] == newest
+         for x in p["detection"]["robots_blue"] if x["robot_id"] == 2][0]
+    k_cap = int(round(newest / 0.01))
+    x, y, _ = hist[k_cap]
+    assert math.hypot(r["x"] / 1000 - x, r["y"] / 1000 - y) < 0.01  # where it was at the capture, 40 ms ago
     shown = np.array(m.render_state()["qpos"])
     assert P.VISION_DELAY_STEPS == 4
     assert np.array_equal(shown, qs[-1 - 4]) and not np.array_equal(shown, qs[-1])
-    assert m.observe("A")["vision"]["step_capture"] == m.k - 4
-    assert m.cameras("A") == m.cameras("B")
-    assert len(m.cameras("A")) == 4 and all(c["width"] == 800 and c["height"] == 600 for c in m.cameras("A"))
 
 
 # ------------------------------------------------------------------------------------------------ actions
@@ -385,15 +371,7 @@ def test_exploit_unit_end_freezes_the_world():
 
 
 def test_exploit_seats_command_only_their_robots():
-    """E8: the team format's robot seat commands only its own robot (the default entity), a team seat its team's."""
-    m, layer = build("team")
-    assert m.entities("A2") == ("2",) and m.entities("B0") == ("0",)
-    assert refused(m, layer, "A2", {"type": "move", "entity": "3", "x": 0, "y": 0, "theta": 0}) == 400
-    r = act(m, layer, "A2", {"type": "move", "x": -0.5, "y": 0.3, "theta": 0})
-    assert r["robot"] == 2 and m.w.rigs[("blue", 2)].target is not None
-    r = act(m, layer, "B3", {"type": "dribble", "rpm": 500})
-    assert r["robot"] == 3 and m.w.rigs[("yellow", 3)].w_target > 0
-    assert set(m.observe("A2")["robots"]) == {"2"}
+    """E8: a team seat commands only its own team's robots."""
     m2, layer2 = build("duel")
     assert m2.entities("B") == tuple(str(n) for n in range(P.N))
     act(m2, layer2, "B", {"type": "dribble", "entity": "1", "rpm": 800})
@@ -547,72 +525,6 @@ def test_cards_beyond_the_robots_do_not_crash():
     for _ in range(300):
         w.step()
     assert m.observe("A")["referee"]["on_field"]["us"] == 0 and ref.stage == "FIRST_HALF"
-
-
-def test_exploit_onboard_mode_gives_no_global_pose():
-    """E11, the onboard mode (formats *_onboard, S17): no global pose anywhere a player can read: no camera definitions
-    in /spec (they hold world poses), no pose / vel / target in the robots' state (odometry and the told pose only),
-    a move's reply echoes the commanded target; the targets are taken in the odometry frame, so an odometry error
-    carries into where the robot goes; a referee move tells the robot its new pose; the front cameras are posed from
-    the shown (40 ms old) frame."""
-    from core import local
-
-    m, layer = build("match_onboard")
-    w = m.w
-    assert type(m).__name__ == "SSLOnboardMatch" and m.cameras("A") == []
-    spec = local.seat_spec(P.SPORT, m.cfg, "A", plugin=os.path.join(SPORT_DIR, "plugin.py"))
-    assert "cameras" not in spec and spec["perception"] == "onboard" and "onboard_camera" in spec
-    steps(m, 30)
-    o = m.observe("A")
-    for n, r in o["robots"].items():
-        assert not set(r) & {"pose", "vel", "vel_body", "target"}, r
-        assert {"odom", "odom_vel_body", "told"} <= set(r)
-    # an odometry error of 0.3 m in x: the robot goes 0.3 m short of the commanded point (in the field)
-    rid = ("blue", 2)
-    p0, _ = w.robot_pose(rid)
-    w.odo[rid].pose[0] += 0.3
-    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": -1.0, "y": 1.0, "theta": 0.0})
-    assert r["target"] == [-1.0, 1.0, 0.0], r
-    steps(m, 300)
-    p1, _ = w.robot_pose(rid)
-    assert abs(p1[0] - (-1.0 - 0.3)) < 0.03 and abs(p1[1] - 1.0) < 0.03, p1
-    assert "target" not in m.observe("A")["robots"]["2"]
-    # the referee moves a robot: its odometry and told pose are reset to the new pose
-    w._reset_robot(rid, (0.5, -2.0, 1.0))
-    st = w.own_state(rid)
-    assert st["told"]["pose"] == [0.5, -2.0, 1.0] and abs(st["odom"][0] - 0.5) < 1e-9
-    # cameras: one per robot on the field, from the frame the images show
-    job, _ = m.camera_job("A")
-    k, q = w.vision_frame()
-    assert len(job["cams"]) == 5 and job["state"]["qpos"] == [float(x) for x in q] and k <= m.k - 4
-    assert k % P.ONBOARD_PERIOD == 0
-
-
-def test_onboard_scripted_team_commands_true_poses():
-    """The onboard mode puts the AGENT's move targets into each robot's odometry frame; the scripted team reads the
-    truth, so its targets are true team-frame poses: an odometry error of a scripted robot does not carry into where
-    it goes (before this fix the scripted levels drifted with their unread odometry: 0.3-1 m after collisions)."""
-    m, layer = build("match_onboard")
-    w = m.w
-    assert w.truth_frame_teams == {"yellow"}
-    m.opp = None  # this test commands the scripted team's robot itself
-    steps(m, 30)
-    rid = ("yellow", 2)
-    w.odo[rid].pose[0] += 0.3
-    m.execute("yellow", {"type": "move", "entity": "2", "x": -1.0, "y": 1.0, "theta": 0.0})
-    steps(m, 300)
-    p1, _ = w.robot_pose(rid)
-    s = w.sign("yellow")
-    assert abs(p1[0] - s * -1.0) < 0.03 and abs(p1[1] - s * 1.0) < 0.03, p1
-
-
-def test_overhead_formats_unchanged_by_the_onboard_mode():
-    """The onboard machinery runs only in the *_onboard formats: the overhead formats draw no odometry random numbers
-    and keep their vision frame (the goldens replay unchanged)."""
-    m, _ = build("duel")
-    assert not m.w.onboard and m.w.odo == {} and m.w.vision_period == 1
-    steps(m, 10)
-    assert m.w.vision_frame()[0] == m.k - 4
 
 
 # ------------------------------------------------------------------------------------------------ feasibility
@@ -812,14 +724,14 @@ def _rush(m, layer, max_speed, passes=3):
 
 
 def test_practice_worlds_call_fouls_and_cards():
-    """The practice worlds (opponent none: the other team stands; npc: the duel's world the practice coach plays in)
+    """The practice worlds (opponent none: the other team stands; pp: the duel's world the practice coach plays in)
     are the match's world with its referee: robots driven through the opponents at the default (full) speed collect
     crash fouls and a card there as in the match, shown in the observation (referee); with max_speed 1.4 the same
     drill has no crash."""
     f = DECL["formats"][FORMAT_OF["match"]]
     cfg = MatchConfig(sport="soccer_ssl", format=FORMAT_OF["match"], seats=tuple(f["seats"]), seed=3, first="A",
                       level=None, action_level="high", sides=f.get("sides"))
-    for opponent in ("none", P.NPC):
+    for opponent in ("none", P.PRACTICE_PLAYER):
         cfg_p = P.SPORT.practice_config(cfg, "A", opponent, 3, None)
         m = P.SPORT.build(cfg_p)
         layer = P.SPORT.action_layer("high")

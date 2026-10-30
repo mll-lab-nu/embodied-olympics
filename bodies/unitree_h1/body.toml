@@ -126,7 +126,7 @@ head_pitch_rad = 0.5
 profile = "A+B"
 armature = "MODEL: Unitree publishes no rotor inertia or gear ratio for the H1-2's motors; the official MJCF's value stands (S4 h1_2.xml: armature 0.01 on every joint)"
 motor_curves = "NONE: Unitree publishes no torque-speed curve or motor assignment for the H1-2 (unitree_rl_lab has none): the URDF torque limit and speed limit only (the estimated curves of h1-2..h1-4 dropped)"
-action_latency_ms = 20.0               # B: the humanoid default; a sport that decided its own D keeps it
+action_latency_ms = 20.0               # B: the humanoid default, a property of the body (no sport-level D since core 0.5.0)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # The low-level plan interface of the optional joint-group arbiter (bodies/control/arbiter.py), as the G1's. The gains

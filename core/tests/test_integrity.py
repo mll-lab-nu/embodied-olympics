@@ -292,7 +292,7 @@ def test_observations_arrive_at_the_declared_latency():
 
 
 def test_every_step_camera_returns_the_frame_taken_L_steps_ago_at_once():
-    """core 0.5.0 (core/stream.py): a frame of every step drawn in the background; observe returns the frame of step
+    """core 0.5.4 (core/stream.py): a frame of every step drawn in the background; observe returns the frame of step
     k - L at once (no hold), stamped with its step and available step; the stream's report in final.json; the world
     and its replay are unchanged."""
     svc, post = _img_service(3, slowdown=5.0, model="stream")     # 1 step = 50 ms: a tiny scene draws in time

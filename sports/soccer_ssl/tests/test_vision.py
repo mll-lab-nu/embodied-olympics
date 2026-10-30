@@ -298,15 +298,5 @@ def test_scripted_levels_see_ssl_vision_as_peers():
     assert all("ball_in_beam" in r for r in ov["us"].values())
 
 
-def test_camera_preview_formats_keep_the_images():
-    """match_cam / duel_cam (Division A) and Division B keep the overhead camera images (previews)."""
-    for fmt in ("duel_cam", "match_cam", "duel_b"):
-        m = build(fmt, level=1 if fmt == "match_cam" else None)
-        assert m.perception == "camera" and len(m.cameras("A")) == 4
-        o = m.observe("A")
-        assert "tracked" not in o and "gc" not in o and "step_capture" in o["vision"]
-    DIV.use("A")
-
-
 if __name__ == "__main__":
     sys.exit(1 if run_all(globals()) else 0)

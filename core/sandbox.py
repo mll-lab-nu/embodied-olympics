@@ -12,14 +12,14 @@ full control. In the seat: `import ro_practice` (a thin module that puts this tr
     w.reset(); w.close()
     w.match                                 # the sport's world object itself (its MuJoCo model / data, its referee):
                                             # read or change anything in YOUR practice world
-    r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # core 0.5.0, real-time sports: a world that runs by itself
+    r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # core 0.5.4, real-time sports: a world that runs by itself
                                             # on the wall clock at the pace you choose (slowdown 1 = real time, 2 = half
                                             # speed, ...), the match's own service code; point your program at r.url
                                             # (SIM_URL=r.url SEAT=r.seat) and send start; cameras=False draws no images
                                             # (the state only) so that real time fits in your CPUs; r.set(), r.truth(),
                                             # r.close()
 
-Speeds (core 0.5.0): w.step() runs as fast as your CPUs allow (images only when you observe, ground truth any time);
+Speeds (core 0.5.4): w.step() runs as fast as your CPUs allow (images only when you observe, ground truth any time);
 a rehearsal runs at the slowdown you give it. The match's cameras deliver a frame of every control step, which at real
 time takes more CPUs than a seat has: rehearse at real time with cameras=False, or with cameras at a slowdown your
 CPUs keep up with (the observation's frames say `late` when they do not); a real-time rehearsal with cameras runs in
@@ -175,7 +175,7 @@ def new(seed: int = 0, opponent: str = "none", scene: dict | None = None, first:
 
 
 class Rehearsal:
-    """A real-time practice world in this container (core 0.5.0): core/practice.py's realtime world (the match's
+    """A real-time practice world in this container (core 0.5.4): core/practice.py's realtime world (the match's
     RealtimeService on the practice config, its own HTTP server on a loopback port) at the slowdown you choose, with or
     without cameras. Your program plays it as the match: SIM_URL=self.url, SEAT=self.seat (status, observe, act, wait,
     start, ready); reviews are answered for you."""
