@@ -111,7 +111,7 @@ for s in SEATS:
     procs.append(subprocess.Popen([sys.executable, "oracle_play.py"], cwd="/solution", env=env,
                                   stdout=open(f"/data/player_{s}.log", "w"), stderr=subprocess.STDOUT))
 cl = ro_client.Seat(SIM, seat0, timeout=120)
-obs_t, stat_t, phases, review = [], [], [], {}
+obs_t, stat_t, phases, review, slow = [], [], [], {}, []
 t_end = time.monotonic() + SMOKE_S
 last_phase = None
 while time.monotonic() < t_end:
@@ -119,6 +119,8 @@ while time.monotonic() < t_end:
     st = cl.call("status")
     stat_t.append(time.monotonic() - t)
     ph = st.get("phase")
+    if stat_t[-1] > 2.0:                       # a slow status: when (the phase before and after, the step)
+        slow.append({"s": round(stat_t[-1], 2), "before": last_phase, "after": ph, "step": st.get("step")})
     if ph != last_phase:
         phases.append([round(time.monotonic(), 2), ph])
         if ph == "review" and "first_left_s" not in review:
@@ -146,9 +148,11 @@ for p in procs:
     p.terminate()
 out["samples"].update({"observe": obs_t, "status_max_s": round(max(stat_t or [0]), 3), "phases": phases[:20],
                        "review": review})
-check("status_during_play_at_once", stat_t and max(stat_t) < 5.0, f"max {max(stat_t or [0]):.2f} s")
+out["samples"]["slow_status"] = slow
+check("status_during_play_at_once", stat_t and max(stat_t) < 5.0,
+      f"max {max(stat_t or [0]):.2f} s; calls over 2 s: {slow}")
 L = EXP.get("latency_steps") or 0
-if EXP.get("cameras"):
+if EXP.get("cameras") and L:                     # the instruction states a camera latency only when L > 0
     if obs_t:
         want = L * EXP["control_dt_s"] * EXP["slowdown"]
         ok = all(x["latency_steps"] == L for x in obs_t) and \
