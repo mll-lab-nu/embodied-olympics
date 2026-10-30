@@ -38,7 +38,7 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:0ffa3ae23cd8dfacd9ba4f79cba1f6317fa65369c7c443fb508391a6d45a3cc7",
+   "digest": "sha256:ac256203e1338e53e8005af0b375de1f9a2f5b378218fdf4084c766898328340",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:a2bb5c1772488ca83b419e07ccf1bcec78ca0948bf46bcf8aeb0c8d486f85e7a",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:9c3f0674ef4c57ac39ccf0d9a9ea4c8aec524640c3e70d18bd064d4a3e3cd633",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-9+core-0.2"
