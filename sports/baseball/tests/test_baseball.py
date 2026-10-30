@@ -612,7 +612,7 @@ def test_no_ball_in_observation():
     for seat in ("A", "B"):
         o = m.observe(seat)
         assert not {"ball", "ball_xyz", "ball_pos"} & set(keys(o))
-        assert {"game", "robots"} <= set(o) and len(m.cameras(seat)) == len(o["robots"]) + 2
+        assert {"game", "robots"} <= set(o) and len(m.cameras(seat)) == len(o["robots"]) + 1
 
 
 # ---------------------------------------------------------------------------------------------- B9, the platform's acts
@@ -1120,3 +1120,32 @@ def test_robot_sim_places_the_feet_on_the_ground():
     assert sim.command(q=q, kp=float(sim.arb.kp_max.max()) + 1.0) is not None      # beyond the caps: refused
     sim.step(100)
     assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
+
+
+def test_head_camera_is_the_real_g1s():
+    """A seat sees its robots' head cameras and the broadcast camera only (the user's decision of 2026-10-29); a head
+    camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5 deg, 640 x 360), level
+    on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw, roll and pitch."""
+    import mujoco
+    import match as M
+    m = SPORT.build(DUEL)
+    team = m.W.team
+    for seat in ("A", "B"):
+        side = m.side_of_seat(seat)
+        assert [c["name"] for c in m.cameras(seat)] == list(m.on_field(side)) + ["broadcast"]
+    i = next(iter(m.on_field(m.fielding()).values()))
+    team.data.qpos[team.arbs[i].qadr[12:15]] = (0.4, 0.1, 0.3)             # the waist: yaw, roll, pitch
+    mujoco.mj_forward(m.W.model, team.data)
+    e = next(e for e, k in m.on_field(m.fielding()).items() if k == i)
+    cam = next(c for c in m.cameras("A" if m.side_of_seat("A") == m.fielding() else "B") if c["name"] == e)
+    T, st = team.data.xmat[team.torso[i]].reshape(3, 3), team.state(i)
+    assert np.allclose(cam["pos"], team.data.xpos[team.torso[i]] + T @ M.D435I_POS)
+    assert np.allclose(np.subtract(cam["lookat"], cam["pos"]), T[:, 0]) and np.allclose(cam["up"], T[:, 2])
+    assert (cam["fovy_deg"], cam["width"], cam["height"]) == (42.5, 424, 240)
+    P = np.zeros(9)
+    mujoco.mju_quat2Mat(P, np.array(st["pelvis_quat"]))
+    y, r, p = st["joints"][12:15]
+    Rz = np.array([[math.cos(y), -math.sin(y), 0], [math.sin(y), math.cos(y), 0], [0, 0, 1]])
+    Rx = np.array([[1, 0, 0], [0, math.cos(r), -math.sin(r)], [0, math.sin(r), math.cos(r)]])
+    Ry = np.array([[math.cos(p), 0, math.sin(p)], [0, 1, 0], [-math.sin(p), 0, math.cos(p)]])
+    assert np.allclose(P.reshape(3, 3) @ Rz @ Rx @ Ry, T, atol=1e-3)            # what /spec documents

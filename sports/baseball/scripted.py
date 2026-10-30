@@ -53,7 +53,7 @@ import tactics
 import throwing
 from core.rng import stream
 from core.sport import Refused
-from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT, head_camera
+from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT, WAIST_YAW
 from renderers.base import CameraDef
 from world import DT
 
@@ -1628,6 +1628,20 @@ RAY_T = 3.0                     # s: the nominal flight predicted this far
 BAT_TRUST_S = 0.3               # s: a batted ball's ray track not trusted this long after its start is dropped
 
 
+HEAD = {"fovy_deg": 80.0, "width": 320, "height": 240}     # the sight model's head camera: the players' before
+HEAD_POS, HEAD_DOWN = (0.08, 0.0, 0.42), 0.3                # 2026-10-29 (kept until the peer levels' refit)
+
+
+def head_camera(st, name):
+    """The sight model's head camera: HEAD_POS from the robot's (x, y, z), turned by the trunk's heading (yaw plus the
+    waist's yaw joint), looking along it and down HEAD_DOWN per metre."""
+    h = st["yaw"] + st["joints"][WAIST_YAW]
+    c, s = math.cos(h), math.sin(h)
+    pos = [st["x"] + HEAD_POS[0] * c - HEAD_POS[1] * s, st["y"] + HEAD_POS[0] * s + HEAD_POS[1] * c,
+           st["z"] + HEAD_POS[2]]
+    return {"name": name, "pos": pos, "lookat": [pos[0] + c, pos[1] + s, pos[2] - HEAD_DOWN], **HEAD}
+
+
 def camera(c: dict) -> BP.Cam:
     """A fixed camera as /spec describes it (its pose and intrinsics: renderers.base.CameraDef)."""
     return BP.Cam({**c, **CameraDef.from_dict(c).intrinsics()})
@@ -1650,7 +1664,7 @@ class Sight:
 
     def look(self, flight: bool, ground: bool = True, heads=None):
         """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet; else one camera's
-        ray on the ground if they do not (its own fielders' head cameras first, heads(): match.head_camera dicts; the
+        ray on the ground if they do not (its own fielders' head cameras first, heads(): head_camera dicts; the
         nearest that sees it), unless not `ground` (its own throw in the air: a look of it there from one
         camera, on the ground 5-30 m beyond, restarted its way (Track's JUMP) and its receiver found no catch, 0 of 6
         of round 4's quick throws caught; screen probe of L2 s34's). Its rays (rays: each camera's that saw it, the

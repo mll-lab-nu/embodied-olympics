@@ -51,8 +51,8 @@ DT = 0.01
 G = 9.81
 DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in the air (its own estimate)
 ROLL = (1.1, 2.0)                 # m/s^2, 1/s: a rolling ball slows by about ROLL[0] + ROLL[1] |v| (its estimate)
-HEAD = (0.08, 0.0, 0.42, 0.3, 80.0, 320, 240)   # a head camera: forward, left, up from the pelvis (z: the trunk's
-                                                # height), looking down 0.3 per metre, 80 deg, 320 x 240 (match.py)
+HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 424, 240)   # a head camera: the D435i forward, left, up on the trunk,
+                                                       # level on it, 42.5 deg, 424 x 240 (match.py)
 LINEUP = ("b1", "b2", "b3", "b4", "b5")
 FIELDERS = ("pitcher", "catcher", "first", "short", "centre")
 WHITE = 205                       # a ball pixel: every channel at least this, the channels within SAT
@@ -108,13 +108,14 @@ class Lens:
         return self.w / 2 + self.k * float(d @ self.r) / z, self.h / 2 - self.k * float(d @ self.u) / z
 
 
-def head_lens(st: dict, view=(HEAD[4], HEAD[5], HEAD[6]), waist_yaw_index: int = 12) -> Lens:
-    """A robot's head camera from its observed pose (match.py's: its trunk's heading, level, looking down); its
-    field of view and size as /spec's cameras give them."""
-    h = st["yaw"] + st["joints"][waist_yaw_index]
-    c, s = math.cos(h), math.sin(h)
-    p = (st["x"] + HEAD[0] * c - HEAD[1] * s, st["y"] + HEAD[0] * s + HEAD[1] * c, st["z"] + HEAD[2])
-    return Lens(p, (p[0] + c, p[1] + s, p[2] - HEAD[3]), *view)
+def head_lens(st: dict, view=(HEAD[3], HEAD[4], HEAD[5]), waist_yaw_index: int = 12) -> Lens:
+    """A robot's head camera from its observed pose (match.py's: on the trunk, turned by its heading, leaning with its
+    pitch; its roll left out); its field of view and size as /spec's cameras give them."""
+    h, a = st["yaw"] + st["joints"][waist_yaw_index], st["pitch"]
+    f = np.array([math.cos(h) * math.cos(a), math.sin(h) * math.cos(a), -math.sin(a)])
+    u = np.array([math.cos(h) * math.sin(a), math.sin(h) * math.sin(a), math.cos(a)])
+    p = np.array([st["x"], st["y"], st["z"]]) + HEAD[0] * f + HEAD[1] * np.cross(u, f) + HEAD[2] * u
+    return Lens(p, p + f, *view)
 
 
 def blobs(img: np.ndarray, static: np.ndarray | None = None, max_area: int = 120) -> list[tuple]:
@@ -181,12 +182,12 @@ class Eyes:
 
     def __init__(self, spec):
         self.fixed = {}
-        self.head = (HEAD[4], HEAD[5], HEAD[6])
+        self.head = (HEAD[3], HEAD[4], HEAD[5])
         for c in spec.get("cameras") or []:
             if c.get("name") in ("broadcast", "centrefield"):
                 self.fixed[c["name"]] = Lens(c["pos"], c["lookat"], c.get("fovy_deg", 45.0), c["width"], c["height"])
             elif c.get("name") in LINEUP + FIELDERS:
-                self.head = (float(c.get("fovy_deg", HEAD[4])), int(c["width"]), int(c["height"]))
+                self.head = (float(c.get("fovy_deg", HEAD[3])), int(c["width"]), int(c["height"]))
         self.hist: dict = {}                             # camera -> its last white masks
 
     def rays(self, view) -> list[dict]:

@@ -120,9 +120,9 @@
                           <body name="left_mount" pos="0.08 0.0030 0" quat="0.7071068 0 0.7071068 0" />
                           <site name="left_palm" pos="0.08 0 0" size="0.01" />
                           <body name="bat" pos="0.08 0 0" quat="0.226139 -0.51305 0.266377 0.784018">
-                            <geom name="bat_handle" type="capsule" fromto="0 0 0.03250 0 0 -0.25500" size="0.0125" mass="0.15560" rgba="0.78 0.6 0.38 1" contype="0" conaffinity="0" />
-                            <geom name="bat_taper" type="capsule" fromto="0 0 -0.25500 0 0 -0.38500" size="0.019" mass="0.08000" rgba="0.78 0.6 0.38 1" contype="0" conaffinity="0" />
-                            <geom name="bat_barrel" type="capsule" fromto="0 0 -0.38500 0 0 -0.61240" size="0.0286" mass="0.21840" rgba="0.78 0.6 0.38 1" contype="0" conaffinity="0" />
+                            <geom name="bat_handle" type="capsule" fromto="0 0 0.03250 0 0 -0.25500" size="0.0125" mass="0.15560" rgba="0.7 0.53 0.33 1" contype="0" conaffinity="0" />
+                            <geom name="bat_taper" type="capsule" fromto="0 0 -0.25500 0 0 -0.38500" size="0.019" mass="0.08000" rgba="0.7 0.53 0.33 1" contype="0" conaffinity="0" />
+                            <geom name="bat_barrel" type="capsule" fromto="0 0 -0.38500 0 0 -0.61240" size="0.0286" mass="0.21840" rgba="0.7 0.53 0.33 1" contype="0" conaffinity="0" />
                             <site name="bat_knob" pos="0 0 0.04500" size="0.01" />
                             <site name="bat_rgrip" pos="0 0 -0.09000" size="0.01" />
                             <site name="bat_sweet" pos="0 0 -0.49100" size="0.01" />
@@ -167,8 +167,8 @@
                 </body>
               </body>
             </body>
-            <body name="head_cam" pos="0.08 0 0.39" quat="0.9921977 0 0.1246747 0">
-              <camera name="head_left" pos="0 0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
+            <body name="head_cam" pos="0.0576235 0.01753 0.41987" quat="1 0 0 0">
+              <camera name="head_left" pos="0 0 0" xyaxes="0 -1 0 0 0 1" fovy="42.5" />
               <camera name="head_right" pos="0 -0.025 0" xyaxes="0 -1 0 0 0 1" fovy="58" />
               <site name="head_center" size="0.01" group="5" />
             </body>

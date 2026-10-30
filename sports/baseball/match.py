@@ -26,6 +26,8 @@ import math
 import os
 from types import SimpleNamespace
 
+import numpy as np
+
 from bodies.control.arbiter import Arbiter
 from bodies.control.opencontrol import walker_usage
 
@@ -51,22 +53,25 @@ OPEN = LOW.get("official", "skill") == "open"   # the low level is open robot co
 assert LOW.get("walker") == R.WALKER, "[modes.low] walker is robots.WALKER (FALCON on the legs)"
 HALF_S = float(DECL["termination"]["max_unit_sim_s"])   # s: a half-inning's time limit, its last result shown (D13)
 CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lookat": [0.2, 0.3, 0.6],
-               "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher (a G1 has no neck:
-                                                                # the batter's head camera faces the plate)
-HEAD = {"fovy_deg": 80.0, "width": 320, "height": 240}
-HEAD_POS, HEAD_DOWN = (0.08, 0.0, 0.42), 0.3     # the head camera from (x, y, z) by the trunk's heading, looking down
+               "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher: no longer a
+                                                                # player's (2026-10-29); the peer levels' sight model
+                                                                # (scripted.Sight) keeps it until their refit
+HEAD = {"fovy_deg": R.D435I_FOVY, "width": 424, "height": 240}  # the real G1's head camera: the D435i's colour camera
+                                                                # (69.4 x 42.5 deg, Intel's D435 brief), 16:9 at 240
+                                                                # lines (nine G1s' tiles within the frame budget)
+D435I_POS = R.D435I_POS                         # m: the D435i on torso_link (Unitree g1_29dof.urdf d435_joint), mounted
+                                                # level (the real one looks 47.6 deg down: the pitch and the fly balls
+                                                # out of sight; the user's decision of 2026-10-29)
 WAIST_YAW = R.JOINTS.index("waist_yaw_joint")
 LAST = 8                                        # the latest decisions in the observation
 
 
-def head_camera(st, name):
-    """A level head camera HEAD_POS from the robot's (x, y, z), turned by the trunk's heading (yaw plus the waist's
-    yaw joint: as in every G1 sport), looking along it and down HEAD_DOWN per metre."""
-    h = st["yaw"] + st["joints"][WAIST_YAW]
-    c, s = math.cos(h), math.sin(h)
-    pos = [st["x"] + HEAD_POS[0] * c - HEAD_POS[1] * s, st["y"] + HEAD_POS[0] * s + HEAD_POS[1] * c,
-           st["z"] + HEAD_POS[2]]
-    return {"name": name, "pos": pos, "lookat": [pos[0] + c, pos[1] + s, pos[2] - HEAD_DOWN], **HEAD}
+def head_camera(pos, T, name):
+    """The real G1's head camera on a trunk (torso_link) at pos with orientation T: the D435i at D435I_POS, level on
+    it, so it turns with the waist and leans with the trunk (T = the pelvis's orientation x the waist's yaw, roll and
+    pitch joints)."""
+    p = np.asarray(pos, float) + T @ D435I_POS
+    return {"name": name, "pos": p.tolist(), "lookat": (p + T[:, 0]).tolist(), "up": T[:, 2].tolist(), **HEAD}
 
 
 def facing_home(x, y) -> float:
@@ -504,10 +509,11 @@ class Baseball(MatchBase):
         return out
 
     def cameras(self, seat, query=None):
-        """Each own robot's head camera (those on the field), the broadcast camera and the centre-field camera."""
-        side = self.side_of_seat(seat)
-        return [head_camera(self.W.team.state(i), e) for e, i in self.on_field(side).items()] + \
-            [BROADCAST, CENTREFIELD]
+        """Each own robot's head camera (those on the field) and the broadcast camera (the user's decision of
+        2026-10-29)."""
+        side, t = self.side_of_seat(seat), self.W.team
+        return [head_camera(t.data.xpos[t.torso[i]], t.data.xmat[t.torso[i]].reshape(3, 3), e)
+                for e, i in self.on_field(side).items()] + [BROADCAST]
 
     def render_state(self):
         return {"qpos": [float(x) for x in self.W.data.qpos]}

@@ -38,6 +38,9 @@ OFFENCE = (BATTER, 6, 7, 8)                              # worlds); FIELDERS: fi
 DEFENCE = (PITCHER, *FIELDERS, CATCHER)
 POSITIONS = {PITCHER: "pitcher", CATCHER: "catcher", 2: "first", 3: "short", 4: "centre"}   # the fielding entities
 HEAD_PITCH = 0.25                            # rad: the head cameras' tilt down (the library's default 0.6 looks at feet)
+D435I_POS = (0.0576235, 0.01753, 0.41987)    # m: the players' head camera (match.head_camera): the real G1's D435i on
+                                             # torso_link (Unitree g1_29dof.urdf d435_joint), mounted level
+D435I_FOVY = 42.5                            # deg: its colour camera's vertical field of view (69.4 x 42.5 deg)
 PALM = (0.08, 0.0, 0.0)                      # the palm's centre in its wrist_yaw_link's frame
 PALM_N = {"left": -1.0, "right": 1.0}        # the palm faces this way along the wrist frame's y (medially)
 GRIP = (0.226139, -0.51305, 0.266377, 0.784018)   # the bat's frame in the left palm's (the bat along its -z)
@@ -253,14 +256,17 @@ SEAT_MODELS = {BATTER: "g1_batter.xml", PITCHER: "g1_fielder.xml"}   # the low l
 def robot_only_xml(r: int) -> str:
     """A robot of role r alone, floating base, standing at the origin, as this sport mounts it (dressed: the batter's
     bat rigid in its left hand, a fielder's glove and throwing hand; the palm and pocket sites; the head camera
-    tilted as in the match), without meshes: the low level's toolkit model (seat/, SEAT_MODELS) for the kinematics
+    the players' D435i), without meshes: the low level's toolkit model (seat/, SEAT_MODELS) for the kinematics
     library (bodies/control/kinematics.py): the joints, the bodies' masses and inertias (the implements' included),
     no mesh file needed (the mesh geoms, looks and collision hulls, and the self-collision pairs naming them, left
     out)."""
     root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=False))
-    for b in root.iter("body"):
-        if b.get("name") == "head_cam":
-            b.set("quat", fmt((math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    b = next(b for b in root.iter("body") if b.get("name") == "head_cam")
+    b.set("pos", fmt(D435I_POS))
+    b.set("quat", "1 0 0 0")
+    c = next(c for c in b.iter("camera") if c.get("name") == "head_left")
+    c.set("pos", "0 0 0")
+    c.set("fovy", fmt((D435I_FOVY,)))
     dress(root, "", r)
     if r == BATTER:
         hand = next(b for b in root.iter("body") if b.get("name") == "left_wrist_yaw_link")

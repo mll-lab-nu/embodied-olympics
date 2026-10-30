@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:c090f0529b293f10b4998275d8231b31cf8a1890a7b3d2eb7c3930c088c326ce",
+ "source": "sha256:8b742ec7935c9a18c3186a8f69904ae8cce3e84ed968e19b1a886612748496db",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-5+core-0.4",
+   "revision": "baseball-g1-6+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -26,11 +26,11 @@
      ],
      "cameras": [
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "b1",
-       "width": 320
+       "width": 424
       },
       {
        "focal_px": 467.6537180435969,
@@ -38,13 +38,6 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
-      },
-      {
-       "focal_px": 1020.8307275311877,
-       "fovy_deg": 20.0,
-       "height": 360,
-       "name": "centrefield",
-       "width": 640
       }
      ],
      "entities": [
@@ -92,39 +85,39 @@
      ],
      "cameras": [
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "pitcher",
-       "width": 320
+       "width": 424
       },
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "catcher",
-       "width": 320
+       "width": 424
       },
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "first",
-       "width": 320
+       "width": 424
       },
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "short",
-       "width": 320
+       "width": 424
       },
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "centre",
-       "width": 320
+       "width": 424
       },
       {
        "focal_px": 467.6537180435969,
@@ -132,13 +125,6 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
-      },
-      {
-       "focal_px": 1020.8307275311877,
-       "fovy_deg": 20.0,
-       "height": 360,
-       "name": "centrefield",
-       "width": 640
       }
      ],
      "entities": [
@@ -182,7 +168,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-5+core-0.4",
+   "revision": "baseball-g1-6+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -197,11 +183,11 @@
      ],
      "cameras": [
       {
-       "focal_px": 143.01043111130522,
-       "fovy_deg": 80.0,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
        "height": 240,
        "name": "b1",
-       "width": 320
+       "width": 424
       },
       {
        "focal_px": 467.6537180435969,
@@ -209,13 +195,6 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
-      },
-      {
-       "focal_px": 1020.8307275311877,
-       "fovy_deg": 20.0,
-       "height": 360,
-       "name": "centrefield",
-       "width": 640
       }
      ],
      "entities": [

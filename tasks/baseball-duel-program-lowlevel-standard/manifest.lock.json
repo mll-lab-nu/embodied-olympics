@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:76fe339a448cd8a9cc34f13cb2690f3b14cb45a4dda9270fe3c0b5981851ae45",
+   "digest": "sha256:a027362fdeb3a35ac2b0b7fbcf537b5119cc4e7e08ad99a8cef0457fdea1a0b8",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
   "judge": {
-   "digest": "sha256:618608d3c203198bff32dc58ec2295ed6245c0c9b5002cb4e7c2fa2e773d3ae4",
-   "ref": "baseball-judge@baseball-g1-5+core-0.4"
+   "digest": "sha256:3549b93c54a2395b35105a4e46732db3ebb863780985d5ad523616d77fee1e3a",
+   "ref": "baseball-judge@baseball-g1-6+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:68e02d08b83f84992e30ad2aa5cd32b8649d2a14812013396a878e367cee13a7",
+   "digest": "sha256:a6b1b0ebf96fdff5a85f2557979b2ffc005e5d428074d9078f65d4175c903150",
    "in": "seat_runtime",
-   "ref": "baseball-practice@baseball-g1-5+core-0.4"
+   "ref": "baseball-practice@baseball-g1-6+core-0.4"
   },
   "practice_npc": {
-   "digest": "sha256:769b0e668fcf7d10891c78abb4ead16e3b2ed9d035339d93e1e4254aa2d9470d",
+   "digest": "sha256:f1b9424f782513510eed661b27a73b5ccc9a078cf9d91e56f97111e455549b9e",
    "in": "official_runtime",
-   "ref": "baseball-practice-npc@baseball-g1-5+core-0.4"
+   "ref": "baseball-practice-npc@baseball-g1-6+core-0.4"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -34,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:ada9ff59725c55328630910660a46626f0cef85d1f38a9c35e087d09f6d567ad",
+   "digest": "sha256:0d29f0f66d4be6aa63939782c269fcfeb1e072b6cb9fb14d5b1e798eb6e223fe",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:89b3f04d91ae2ae47e2ba50fc2b2e7038330d8ae9a219e8101b5a86591168836",
+   "digest": "sha256:993f0b6ac40b8d108cab80bdc4622ebbd04d83905d7c866c3682bcb166d97959",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:4075935e72de245425cc22cfa07bd0308c90f9af8c8d53983237607e1d753c08",
+   "digest": "sha256:91494e844d4bb4c98195e41a3dbf269b72719e98f65350dc08b4b2f171afa7e7",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-5+core-0.4"
+   "ref": "baseball-toolkit@baseball-g1-6+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:7783da98daeb05564883a4c657a57ae72bf87478e5db20cb10b5665dd19a6c5d",
+   "digest": "sha256:1298ccb97b66e3ccbc2e75558178619f0c39424965763b460f5fdb90b1c2c430",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-5+core-0.4"
+   "ref": "baseball-world-decl@baseball-g1-6+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c81ae849d8369bdef208cb7f03052ef1d8ba460431c1f07f26a39ad91f745060",
+   "digest": "sha256:34b42e54aa192c66f7f3a8123cede2ba76d947bb889880eb8cebf9ecbadb88d0",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-5+core-0.4"
+   "ref": "baseball-world@baseball-g1-6+core-0.4"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4aede7c2557f9394049bcdad7809645c67e6e6ef894642b0c8719451e3710735",
+  "digest": "sha256:2d936820030d97918e424ed25b7000c7fd7db4b39e92704b240246994127c7d9",
   "path": "instruction.md"
  },
  "private": {},
@@ -104,16 +104,16 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c090f0529b293f10b4998275d8231b31cf8a1890a7b3d2eb7c3930c088c326ce",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:8b742ec7935c9a18c3186a8f69904ae8cce3e84ed968e19b1a886612748496db",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-5+core-0.4"
+  "sport_revision": "baseball-g1-6+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:47cb711d565a4902ca23880e22e89ecc7b359b92193855b0c46f5685ebd74494",
+  "digest": "sha256:e5ab4b36c5cccacfce33a015a98688c411f4d6efe80b59eda4cd7bf9dd330f9f",
   "path": "taskspec.json"
  }
 }
