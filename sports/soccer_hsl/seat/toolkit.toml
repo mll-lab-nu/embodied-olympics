@@ -8,7 +8,7 @@
 
 [toolkit]
 id = "soccer_hsl-booster_t1-low"
-version = "1.0.0"   # 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the joint interface, the robot-only model, the released walking policy as an optional tool, the robot-only simulator with the match's execution chain
+version = "1.0.1"   # 1.0.1 (2026-10-30): the released policy's TorchScript file in /opt/practice declared (weights isolation; the same weights as walking_policy_weights); 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the joint interface, the robot-only model, the released walking policy as an optional tool, the robot-only simulator with the match's execution chain
 sport = "soccer_hsl"
 level = "low"
 configuration = "Booster T1 lower body (sai-mujoco 0.1.30, MIT; legs and trunk, no arms: deviation D13) held to bodies/booster_t1 (sport.toml [legs]), three per team on the HSL M-Field, revision soccer-rc-1"
@@ -123,6 +123,16 @@ source = "seat/lib/t1_walk_policy.npz"
 sha256 = "3cd837752de77ffdcc23120b6fe6009850e6621ff67938d33707e8411ae1b49c"
 api = ["the policy's weights as float32 arrays 0_weight, 0_bias, 2_weight, ..., 6_bias (models/make_walk_npz.py from the released TorchScript file)"]
 license = "MIT License, Copyright (c) 2025 ArenaX Labs"
+
+[[tools]]
+name = "walking_policy_torchscript"
+kind = "data"
+file = "/opt/practice/sport/models/robot/lower_t1_control.pt"
+source = "models/robot/lower_t1_control.pt"
+sha256 = "697cac61dbed2e76f25519c97ceb686f244d065dabf7d5d7ca386573143d215b"
+api = ["the same released walking policy as the TorchScript file the simulator loads (the practice sandbox's world runs it; walking_policy_weights is its NumPy copy)"]
+license = "MIT License, Copyright (c) 2025 ArenaX Labs"
+notes = "declared for the weights isolation (Chi 2026-10-30: an Engineer seat holds only the learned weights its toolkit declares); nothing new for the seat"
 
 [limits]
 source = "bodies/booster_t1/body.toml (Booster's URDF joint speeds, torques and ranges, S1-S3; the motor curves, thermal and bus as labelled estimates)"

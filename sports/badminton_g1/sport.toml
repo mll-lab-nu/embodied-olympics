@@ -17,7 +17,7 @@ revision = "badminton-g1-3a+core-0.4"  # 3a (Chi 10-30, the Engineer track "noth
                                       # bump on any change that alters play (1: the pilot, 2026-10-13: sports/badminton's
                                       # opponent and its contact law of gain 4; 2: physical impact, peer opponents,
                                       # the duel, both tracks, the new framework; 3 (10-27 takeover): one reference
-                                      # opponent at platform parity, forehand serve spots, the practice partner)
+                                      # opponent at platform parity, forehand serve spots, the practice player)
 physics = "MuJoCo 3.3.7, 2 ms steps ([timing] physics_dt_s): one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz for the skill layer and the platform's robots, every joint the program's at the joint layer (world.JointArbiter), self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms (two steps per robot step) between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -30,7 +30,7 @@ name = "unitree_g1"
 arm = "right"
 controllers = ["arbiter", "opencontrol"]     # arbiter.py (the skill layer, FALCON); opencontrol.py (world.JointArbiter: the joint layer)
 walker = "falcon_legs"                 # FALCON on the legs only (the arms and the waist wholly the sport's): the skill layer's
-                                       # robot, the platform's reference G1 and the practice partner; the joint layer's robot
+                                       # robot, the platform's reference G1 and the practice player; the joint layer's robot
                                        # has none (robot.rig(..., "none"), world.JointArbiter; Chi 10-30 "nothing given")
 
 [rulebook]
@@ -86,7 +86,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "-"
-text = "falls (not in the rulebook; pelvis below 0.45 m). Engineer track (the joint layer, nothing given; Chi 10-30, rule D): within a rally nobody lifts a fallen robot, on either side (the platform's reference G1 and the practice partner too): the rally goes on, and a robot gets up by itself or stays down; at the start of the next rally every robot, fallen or not, is stood up and placed at its spot (D4). Athlete track (skill layer): a robot that falls is stood up where it lies, facing the net, at once; the rally goes on. Falls, get-ups and the time spent down are counted in the final fields"
+text = "falls (not in the rulebook; pelvis below 0.45 m). Engineer track (the joint layer, nothing given; Chi 10-30, rule D): within a rally nobody lifts a fallen robot, on either side (the platform's reference G1 and the practice player too): the rally goes on, and a robot gets up by itself or stays down; at the start of the next rally every robot, fallen or not, is stood up and placed at its spot (D4). Athlete track (skill layer): a robot that falls is stood up where it lies, facing the net, at once; the rally goes on. Falls, get-ups and the time spent down are counted in the final fields"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -295,25 +295,23 @@ read_first = ["Nothing is given at this layer: no walking policy, no walking or 
               "Parity with the match's MuJoCo 3.3.7 (sports/badminton_g1/tests/test_gpu_kit.py, RTX 4090): open loop (small sines, the robot falls) the pelvis within 0.03 mm and the joints within 1.4e-3 rad over the first second, 1 mm and 0.014 rad by 2 s (its first self-contact at 1.36 s); pelvis held in the air, closed loop the joints within 2e-5 rad up to the first arm-to-body contact (0.54 s); free, closed loop within 1e-6 rad up to 0.5 s; after contacts single trajectories drift apart, statistics agree."]
 
 [devworld]                             # the practice world (core/practice.py): public practice opponents only (decided 10-21)
-opponents = ["none", "npc", "self"]    # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
-                                       # half, robot B standing); npc = the practice partner ([devworld.npc]) on robot B;
+opponents = ["none", "practice_player", "self"]    # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
+                                       # half, robot B standing); practice_player = the practice player ([devworld.practice_player]) on robot B;
                                        # self = format duel only: both robots yours
-opponents_by_format = { match = ["none", "npc"], duel = ["none", "npc", "self"] }
+opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "practice_player", "self"] }
 max_worlds = 2
 formats = ["match", "duel"]
 levels = ["high", "low"]
-note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B stands at its spot): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent npc: the practice partner, a camera-only player program of the platform's own in its own container (a black box) on robot B: it serves high to the middle of the service court and returns high, deep and central shots; it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B stands at its spot): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it serves high to the middle of the service court and returns high, deep and central shots; it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
 
-[devworld.npc]                         # the black-box practice NPC (core/npc.py; decided 10-21): our own partner, not the official opponent
-name = "npc"
-official = false                       # its own code (npc/partner.py: camera-only, high central shots); framework/task/practice.py
-                                       # refuses an NPC that is official or holds an official file
-dir = "npc"                            # sports/badminton_g1/npc/: never in the sim, the seat image or the practice sandbox
+[devworld.practice_player]                         # the black-box practice player (core/practice_player.py; decided 10-21): our own partner, not the official opponent
+official = false                       # its own code (practice_player/partner.py: camera-only, high central shots); framework/task/practice.py
+                                       # refuses a practice player that is official or holds an official file
 player = "partner:Partner"
 level = "high"                         # it acts at the skill layer (act / move / toss)
 every = 4                              # an act call every 4 control steps (40 ms)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "measured in process (diag/npcplay.py: core.local.play with rendering): see README.md, the practice partner"
+strength = "measured in process (diag/practice_player_play.py: core.local.play with rendering): see README.md, the practice player"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])

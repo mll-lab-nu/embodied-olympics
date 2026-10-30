@@ -662,9 +662,19 @@ class GatewayTail:
                     self.records[s].append(rec)
 
     def access(self) -> dict:
+        """{seat: model_access}, with `credential_failures` (framework/run/monitor.py) for a seat whose first calls
+        failed for its credentials (the monitor's early stop)."""
         from framework.judge import gateway  # noqa: PLC0415
+        from framework.run.monitor import credential_failures  # noqa: PLC0415
         self.poll()
-        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+        out = {}
+        for s, r in self.records.items():
+            if r:
+                out[s] = gateway.model_access(r)
+                cf = credential_failures(r)
+                if cf:
+                    out[s]["credential_failures"] = cf
+        return out
 
 
 def model_seats(plan) -> list:

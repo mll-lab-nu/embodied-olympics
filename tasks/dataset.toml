@@ -306,18 +306,6 @@ name = "robot-coding-bench/sim3d-match-program-standard"
 digest = "sha256:7b505e9ebdadd677c29d47f464e10255193ecdc025e596a0a06fb411850531df"
 
 [[tasks]]
-name = "robot-coding-bench/soccer_ssl-divb-duel-wallclock-program-standard"
-digest = "sha256:c3151e4330fada115bd7c9636ca5e795b56fba8e3b7ae6e91948d86996fb943b"
-
-[[tasks]]
-name = "robot-coding-bench/soccer_ssl-divb-match-wallclock-program-standard"
-digest = "sha256:d906ca831ff3c021dac1990fbf1dc16de1997bd2ae5e8c0535ee8258c68858b5"
-
-[[tasks]]
-name = "robot-coding-bench/soccer_ssl-divb-team-wallclock-program-standard"
-digest = "sha256:b695e86404d9fad2f0688a80181054713a6a962aa9207654bfe09827856c502a"
-
-[[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
 digest = "sha256:cd0a81201f69191eb8d6264f7ecceb646e9cab02b8ed865b4b4ee9ae53d859d8"
 

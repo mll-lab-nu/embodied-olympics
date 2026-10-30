@@ -1,9 +1,9 @@
-"""G1 badminton's practice partner: the black-box practice NPC (decided 10-21; sport.toml [devworld.npc]).
+"""G1 badminton's practice player, a black box (decided 10-21; sport.toml [devworld.practice_player]).
 
 A player program of its own, written for practice only: it is not the official opponent (opponent.py, the reference
 G1 of format match) and not the reference player (builtin_players.py); it shares no code with either. It runs in its
-own container next to a seat's practice service (core/npc.py serves it) and plays robot B of a practice world (opponent
-"npc") through the player's interface only: that robot's observation (the whitelisted state and the head cameras' PNG)
+own container next to a seat's practice service (core/practice_player.py serves it) and plays robot B of a practice world (opponent
+"practice_player") through the player's interface only: that robot's observation (the whitelisted state and the head cameras' PNG)
 and /spec, acts at the skill layer (act / move / toss). No ground truth, no simulator import (numpy and pillow).
 
   sight   the orange cork in each head camera's tile (red over blue, green between), its pixel centroid -> a ray

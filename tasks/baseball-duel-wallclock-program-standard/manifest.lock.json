@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:84ff50023e965aaf367e932bac816f0a32bbe58907bb5297f1ed12072f0c8b0f",
+   "digest": "sha256:ff56fc6ab55c28256b549fc04cd19e808194d71a80e1eb8f8d5a38f26efe80b2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -34,7 +34,7 @@
    "ref": "baseball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7c303eb6045549ad2fd5200c7e009f3d559325db079ab003dd2c2aa86388fdaa",
+   "digest": "sha256:4ba14b80cf2837aaf980747f55b771dc98c751a39901555ad93eccc3c0902d61",
    "ref": "build:environment/seat"
   },
   "world_decl": {

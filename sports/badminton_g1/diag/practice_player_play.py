@@ -1,7 +1,7 @@
-"""The practice partner (npc/partner.py) in process (core.local.play, rendering): format duel, seat A = PLAYER_A
+"""The practice player (practice_player/partner.py) in process (core.local.play, rendering): format duel, seat A = PLAYER_A
 ("partner", "reference" or "idle"), seat B = the partner. Its strength and whether it keeps a rally going.
 
-    python diag/npcplay.py PLAYER_A SEED MAX_STEPS OUT_DIR
+    python diag/practice_player_play.py PLAYER_A SEED MAX_STEPS OUT_DIR
 """
 import json
 import os
@@ -10,7 +10,7 @@ import time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [REPO, os.path.join(HERE, "npc")]
+sys.path[:0] = [REPO, os.path.join(HERE, "practice_player")]
 from core import local  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402

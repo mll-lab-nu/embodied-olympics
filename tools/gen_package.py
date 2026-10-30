@@ -16,6 +16,10 @@ sport.toml:
                                     # file may make (reached only when the official opponent is built)
     transitional_cut = []           # public files still cut by `# >>> sandbox-cut` markers (a warning; empty it by
                                     # splitting the file)
+    learned = ["rl/skills"]         # the sport's learned weights (the platform's trained skills and policies), files of
+                                    # a public group: the practice world has them all; an Engineer seat's sandbox only
+                                    # those its toolkit declares by sha256 (weights isolation, Chi 10-30)
+    not_weights = ["sim/instance.npz"]   # files of a weight type (*.npz, ...) that hold data, not learned weights
 
 Rules (check_boundary):
   - every file of sports/<sport>/ is in exactly one group, outside tests/, golden/, screen/, diag* and the other parts
@@ -30,7 +34,10 @@ Rules (check_boundary):
 
 The sandbox (build_sandbox): the task's simulator directory (tools/sportlib.py assemble_sim) without the platform parts
 a seat never needs (metering/, spectator/, core/tests/, skilleval/tests/) and without the sport's private_official
-files; the transitional cuts applied. MANIFEST.json:
+files; the transitional cuts applied. With keep_weights (a set of sha256: an Engineer seat's toolkit), a learned weight
+(is_weight: a file of [package] learned, or any *.npz / .pt / .pth / .onnx / .safetensors / .ckpt) whose sha256 is not
+in the set is left out too (MANIFEST "withheld_weights"); the practice world (the sidecar) keeps the full tree.
+MANIFEST.json:
 
     {"schema": "ro-sandbox/1", "sport": NAME, "package_sha256": the [package] declaration's hash,
      "files": {PATH: {"sha256": ..., "group": "platform" | "shared_physics" | "public_practice", "cut"?: true}},
@@ -65,7 +72,8 @@ import sportlib  # noqa: E402
 
 GROUPS = ("shared_physics", "public_practice", "private_official")
 PUBLIC = ("shared_physics", "public_practice")
-KEYS = (*GROUPS, "lazy_private", "transitional_cut")
+KEYS = (*GROUPS, "lazy_private", "transitional_cut", "learned", "not_weights")
+WEIGHT_SUFFIXES = (".npz", ".pt", ".pth", ".onnx", ".safetensors", ".ckpt")   # learned weights by their file type
 EXEMPT = {"tests", "golden", "screen", "__pycache__", *sportlib.NOT_IN_SIM}   # top-level names under sports/<sport>/
 PLATFORM_EXCLUDE = ("metering", "spectator", "core/tests", "skilleval/tests")  # under the sim directory
 SCHEMA = "ro-sandbox/1"
@@ -165,7 +173,8 @@ def package_sha256(decl: dict) -> str | None:
     pk = package_decl(decl)
     if pk is None:
         return None
-    return hashlib.sha256(json.dumps({k: pk.get(k, []) for k in KEYS}, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps({k: pk.get(k, []) for k in KEYS if k not in ("learned", "not_weights") or k in pk},
+                                     sort_keys=True).encode()).hexdigest()
 
 
 def load_manifest(sport_dir, decl: dict, files: list[str] | None = None) -> dict:
@@ -222,6 +231,14 @@ def load_manifest(sport_dir, decl: dict, files: list[str] | None = None) -> dict
             errs.append(f"{name}: lazy_private {e!r} must be FILE:MODULE (e.g. plugin.py:scripted)")
             continue
         lazy.add((f.strip(), mod.strip()))
+    for lp in [*pk.get("learned", []), *pk.get("not_weights", [])]:   # weights isolation: public files of the sport
+        lp = lp.strip().strip("/")
+        hit = [f for f in files if f == lp or f.startswith(lp + "/")]
+        if repo and not hit:
+            errs.append(f"{name}: learned {lp}: no such file or directory of the sport")
+        bad = sorted({groups[f] for f in hit if f in groups and groups[f] not in PUBLIC})
+        if bad:
+            errs.append(f"{name}: learned {lp} is {', '.join(bad)}: learned weights listed here are public files")
     if errs:
         raise ManifestError("\n".join(errs))
     warn = [f"{name}: {c} is shipped with the transitional sandbox cut (split it, then empty transitional_cut)"
@@ -406,9 +423,45 @@ def sandbox_taskspec(text: str) -> str:
     return json.dumps(ts, indent=1, sort_keys=True) + "\n"
 
 
-def build_sandbox(sim_dir, decl: dict, out) -> dict:
+def learned_paths(decl: dict, key: str = "learned") -> list[str]:
+    """sport.toml [package] learned (or not_weights): paths relative to the sport directory."""
+    pk = decl.get("package") if isinstance(decl.get("package"), dict) else {}
+    return [str(x).strip("/") for x in pk.get(key) or []]
+
+
+def _under(rel: str, paths) -> bool:
+    return any(rel == x or rel.startswith(x + "/") for x in paths)
+
+
+def is_weight(rel: str, learned=(), not_weights=()) -> bool:
+    """A learned weight: a file of the sport's [package] learned paths, or a file of a weight type (WEIGHT_SUFFIXES)
+    that [package] not_weights does not name (rel relative to the sport directory; a file outside it: by type)."""
+    if _under(rel, not_weights):
+        return False
+    return rel.lower().endswith(WEIGHT_SUFFIXES) or _under(rel, learned)
+
+
+def weight_hashes(sport_dir, decl: dict) -> tuple[set, set]:
+    """(sha256 of the files of the sport's learned paths, sha256 of its not_weights files): the weights check
+    (framework/task/practice.py, kind "weights") tells weights from data by content."""
+    sport_dir = Path(sport_dir)
+    out = []
+    for key in ("learned", "not_weights"):
+        hs = set()
+        for lp in learned_paths(decl, key):
+            p = sport_dir / lp
+            for f in ([p] if p.is_file() else sorted(p.rglob("*")) if p.is_dir() else []):
+                if f.is_file() and "__pycache__" not in f.parts:
+                    hs.add(hashlib.sha256(f.read_bytes()).hexdigest())
+        out.append(hs)
+    return out[0], out[1]
+
+
+def build_sandbox(sim_dir, decl: dict, out, keep_weights: set | None = None) -> dict:
     """The practice sandbox of a task: `out` (replaced) = the task's simulator directory `sim_dir` without
     PLATFORM_EXCLUDE and the sport's private_official files, the transitional cuts applied, plus MANIFEST.json.
+    keep_weights (a set of sha256; None: no filter): only the learned weights with one of these contents stay (an
+    Engineer seat's sandbox: its toolkit's declared weights); the others are listed in "withheld_weights".
     -> the manifest. Raises ManifestError when a file of the simulator's sport/ is in no group (or several)."""
     sim_dir, out = Path(sim_dir), Path(out)
     sport = sim_dir / "sport"
@@ -419,7 +472,8 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
     man = load_manifest(sport, decl, [f for f in sfiles if f not in render and f not in skip])
     if out.exists():
         shutil.rmtree(out)
-    files, withheld = {}, []
+    files, withheld, held_weights = {}, [], []
+    learned, not_weights = learned_paths(decl), learned_paths(decl, "not_weights")
     for p in sorted(sim_dir.rglob("*")):
         rel = p.relative_to(sim_dir).as_posix()
         if p.is_dir() or "__pycache__" in p.parts or rel.endswith(".pyc"):
@@ -436,6 +490,10 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
             if _platform_skip(rel):
                 continue
             srel, group = None, "platform"
+        if keep_weights is not None and (is_weight(srel, learned, not_weights) if srel is not None else is_weight(rel)) \
+                and hashlib.sha256(p.read_bytes()).hexdigest() not in keep_weights:
+            held_weights.append(rel)                # weights isolation: not declared by the seat's toolkit
+            continue
         dst = out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         row = {"group": group}
@@ -450,6 +508,8 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
         files[rel] = dict(sorted(row.items()))
     manifest = {"schema": SCHEMA, "sport": man["sport"], "package_sha256": package_sha256(decl), "files": files,
                 "withheld": withheld, "transitional_cut": [f"sport/{c}" for c in man["cut"]]}
+    if keep_weights is not None:
+        manifest["withheld_weights"] = held_weights
     (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     return manifest
 

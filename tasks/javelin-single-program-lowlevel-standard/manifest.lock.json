@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a21d2a39ad0286eb51d9d28bd4b023bfa27cdf53b74fd970e503e2b3f2c20716",
+   "digest": "sha256:620688c8670d185a8cab3f8d766fb1974bb8d49f3a845b112b6638335a14a5fe",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -34,7 +34,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5c3f5ab6bd9dc94e78aa09f2b7f4b6e3c4bfe47e05e33817e069a86284e110c5",
+   "digest": "sha256:842638aaedf40d513334c866047c8e3238841a0e1b67cb04b50882770ed6c09e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:03da4c2cfc4d08b4a7bc43e00980ef0c75fe5629c3fcddf298503e74a6983232",
+   "digest": "sha256:b604e99cf426ea3537a447988d309eda6f7481770e4fc1a2b7e37275c497ecff",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }

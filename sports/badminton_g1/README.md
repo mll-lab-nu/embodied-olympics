@@ -17,7 +17,7 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 3. **The new framework.** Gen-2 Tasks: formats `match` and `duel`; tracks Athlete (skill layer: `act`, `move`,
    `toss`, `none`) and Engineer (joint layer: `plan` rows for the waist and arms, `walk`, `walk_to`, `release`,
    `toss`); a persistent (Series) variant of the match on both tracks; the practice world with public opponents only
-   (`none`: a shuttle machine; `npc`: the practice partner; `self` in the duel; never the reference opponent).
+   (`none`: a shuttle machine; `practice_player`: the practice player; `self` in the duel; never the reference opponent).
 
 ## Files
 
@@ -35,9 +35,9 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `scene.py`, `perceive.py` | the head cameras' drawing; cork detection and the ray fit |
 | `navigate.py`, `waiting.py` | walking (copies of beach volleyball's, byte-identical) |
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
-| `npc/partner.py` | the black-box practice partner (its own container; never in the simulator or the seat) |
+| `practice_player/partner.py` | the black-box practice player (its own container; never in the simulator or the seat) |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
-| `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/npcplay.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
+| `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
 ## Realism (A + B + C)
 
@@ -124,11 +124,11 @@ Reading the true state wins every match: perception is the largest single factor
 mirror): 40 % "the stroke rehearsed in but missed the real shuttle" (the camera fit), 36 % no stance or pose reachable
 in time, 16 % no stroke the planner could lower. Next round: a reference built on the safe style.
 
-## The practice partner (npc)
+## The practice player
 
-`npc/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
-stance), high serves to the middle of the service court. A black box in its own container (core/npc.py, sport.toml
-[devworld.npc]). Strength, in process (`diag/npcplay.py`, the partner on both robots, seed 1): of 16 points, 9 legal
+`practice_player/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
+stance), high serves to the middle of the service court. A black box in its own container (core/practice_player.py, sport.toml
+[devworld.practice_player]). Strength, in process (`diag/practice_player_play.py`, the partner on both robots, seed 1): of 16 points, 9 legal
 serves went unreturned and 7 serves were faults (5 misses, 2 feet moved); it returned nothing. It is a serving partner
 that also tries returns; the shuttle machine (`none`) is the better feeder for returns.
 

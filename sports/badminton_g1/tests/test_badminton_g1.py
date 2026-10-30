@@ -334,9 +334,9 @@ def CT_FLY(p, v, t):
 
 
 def test_practice_partner_world():
-    """Practice opponent npc: the duel's world with your seat and the partner's robot, no official opponent, the
+    """Practice opponent practice_player: the duel's world with your seat and the partner's robot, no official opponent, the
     practice seed offset; the official opponent and L1 are never practice opponents."""
-    c = SPORT.practice_config(cfg("match"), "A", "npc", 3, None)
+    c = SPORT.practice_config(cfg("match"), "A", "practice_player", 3, None)
     assert c.seats == ("A", "B") and c.level is None and c.seed == 1_000_003
     assert SPORT.practice_seats(c, "A") == ("A",)
     m = SPORT.build(c)
@@ -350,7 +350,7 @@ def test_practice_partner_world():
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
     """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
-    platform's robots (the reference opponent, the practice partner) keep FALCON; robot B of the practice machine at the
+    platform's robots (the reference opponent, the practice player) keep FALCON; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
     import bodies.unitree_g1.falcon as FM
@@ -368,7 +368,7 @@ def test_joint_layer_nothing_given():
     assert SPORT.build(cfg("duel", level="low")).g.modes == ("joint", "joint")
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     assert SPORT.build(pn).g.modes == ("joint", "frozen")
-    pp = SPORT.practice_config(cfg("match", level="low"), "A", "npc", 3, None)
+    pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
     assert SPORT.build(pp).g.modes == ("joint", "falcon")
     real = FM.Falcon
 

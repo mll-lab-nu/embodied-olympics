@@ -79,13 +79,13 @@ def court_of(cfg) -> C.Court:
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     """Each side's control (world.MODES): the Engineer track's seats (the joint layer) "joint": every joint the
     program's, no walking policy (Chi 10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
-    and the practice partner "falcon" (FALCON on the legs); robot B of the practice machine (opponent none) at the joint
+    and the practice player "falcon" (FALCON on the legs); robot B of the practice machine (opponent none) at the joint
     layer "frozen" (a prop: the machine plays the shuttle; so a joint-layer practice world never needs FALCON)."""
     if cfg.action_level != "low":
         return ("falcon", "falcon")
     if not duel:
         return ("joint", "frozen" if practice.get("opponent") == "none" or cfg.level is None else "falcon")
-    if practice.get("opponent") == "npc":           # the practice partner plays the seat that is not yours
+    if practice.get("opponent") == "practice_player":           # the practice player plays the seat that is not yours
         mine = practice.get("seat") or cfg.seats[0]
         return tuple("joint" if seat == mine else "falcon" for seat in cfg.seats[:2])
     return ("joint", "joint")
@@ -506,15 +506,19 @@ class SkillLayer:
 
 
 class PlanCtx:
-    """The seat's plan worker: its own World (restored from each act's snapshot) and the planner's kinematics."""
+    """The seat's plan worker: its own World (restored from each act's snapshot) and the planner's kinematics, built
+    on the first stroke it plans (the skill layer's): a joint-layer seat never plans one, so its worker never builds
+    FALCON's robot and an Engineer seat's practice sandbox needs no walking weights (weights isolation, Chi 10-30)."""
 
     def __init__(self):
-        self.w = W.World(M.robot_spec())
-        self.body = PL.Body(M.robot_spec())
+        self.w = self.body = None
 
     def plan(self, job):
         t0 = time.monotonic()
         k0 = int(job["k_req"]) + int(job["lead"])
+        if self.w is None:
+            self.w = W.World(M.robot_spec())
+            self.body = PL.Body(M.robot_spec())
         w = self.w
         w.restore(job["snap"])
         for _ in range(int(job["lead"])):
@@ -656,8 +660,8 @@ class BadmintonG1Sport:
         import builtin_players as bp
         return {"reference": bp.Reference, "idle": bp.Idle}
 
-    # the practice world (core/practice.py): opponents none (the shuttle machine), npc (the practice partner, its own
-    # container: sport.toml [devworld.npc]) and self (format duel); the world seed 1 000 000 + the practice seed
+    # the practice world (core/practice.py): opponents none (the shuttle machine), practice_player (the practice player, its own
+    # container: sport.toml [devworld.practice_player]) and self (format duel); the world seed 1 000 000 + the practice seed
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
         from core.practice import SEED_BASE
@@ -667,19 +671,19 @@ class BadmintonG1Sport:
         if opponent in (None, "none"):
             return dataclasses.replace(cfg, seats=(seat,), first=None, **base,
                                        params=dict(cfg.params or {}, practice={"opponent": "none"}))
-        if opponent == "npc":                   # the duel's world: you on your seat, the partner on the other robot
+        if opponent == "practice_player":                   # the duel's world: you on your seat, the partner on the other robot
             seats = ("A", "B")
             mine = seat if seat in seats else "A"
             return dataclasses.replace(cfg, seats=seats, first=mine, **base,
-                                       params=dict(cfg.params or {}, practice={"opponent": "npc", "seat": mine}))
+                                       params=dict(cfg.params or {}, practice={"opponent": "practice_player", "seat": mine}))
         if opponent == "self" and len(cfg.seats) > 1:
             return dataclasses.replace(cfg, **{k: v for k, v in base.items() if k != "level"})
-        raise Refused("practice opponents here: none (the shuttle machine), npc (the practice partner)"
+        raise Refused("practice opponents here: none (the shuttle machine), practice_player (the practice player)"
                       f"{' and self' if len(cfg.seats) > 1 else ''}")
 
     def practice_seats(self, cfg_p, seat):
         pr = (cfg_p.params or {}).get("practice") or {}
-        if pr.get("opponent") == "npc":
+        if pr.get("opponent") == "practice_player":
             return (pr.get("seat") or seat,)
         return tuple(cfg_p.seats)
 

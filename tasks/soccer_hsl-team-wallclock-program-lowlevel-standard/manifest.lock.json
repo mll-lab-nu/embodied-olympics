@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:058ddffbd79945a4fa48cd383b0c98de392718cf3e274444ab3b8e195203e4e0",
+   "digest": "sha256:c6d1e4f4be3a906c321ea554f61b45d785f69f775af6d8b7b8392d00b506cf93",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -34,21 +34,21 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1fe3a9db6783777b43862e626476d298dd4da67170a29f6a37048b8c4266d177",
+   "digest": "sha256:24e3224ca02e19ee0089e57a404f08716364b4380cc1b7258658703c8c52d0fd",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:0330a5eb80163c56859e5824f2443ccbb36f8fd61fad473c2ddab468e6443bdc",
+   "digest": "sha256:563d0b9641833dc487f595586da0b290114cfdd708adeda0ec4166858eaa299a",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-6a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:59f07863903904aa534a4c1aafcb2d87672625db60894e1cbbea64b1267126fa",
+   "digest": "sha256:24b3c364c68fde81229449e54ee0458138a3f6af107f1903098aa704e728ffac",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:157de74c784de93ea750e15b406f521ff6db29b356a27e8cc09d2505e2711eb4",
+   "digest": "sha256:ad7eb0d5db2cf4a3f275a48978e618ac3d2a0a51de966e974e40187ee1d04c91",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a74e2a7aaf23e28b5e85373ad91ba313d4c0c81689fb176c13c3f7470ae6986b",
+  "digest": "sha256:47d3fa25d7126f1e1d6f6c4ed99c1c20cc6f70faffaee46455a4a890ff865eb8",
   "path": "instruction.md"
  },
  "private": {
