@@ -124,6 +124,8 @@ class MujocoRenderer(Renderer):
         """MuJoCo clips at zfar * stat.extent: keep every geom of the current state inside every camera's far plane
         (a small scene seen from afar, or a body far from the scene centre, would otherwise vanish). Visualization
         only, on our own model copy."""
+        if not cams:                                   # nothing to draw (e.g. a perception without images)
+            return
         m, d = self.m, self.d
         ext = max(float(m.stat.extent), 1e-6)
         pts = np.asarray(d.geom_xpos) if m.ngeom else np.zeros((1, 3))
