@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:9c3f0674ef4c57ac39ccf0d9a9ea4c8aec524640c3e70d18bd064d4a3e3cd633",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ec05f0347b0427e216da810911827ed25b5beac544e94c74147d33c5a41f09e1",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-9+core-0.2"
