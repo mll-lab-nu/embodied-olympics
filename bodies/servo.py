@@ -13,7 +13,7 @@ says which). What this module enforces, per layer:
 
   command     `Servo.check` / the rigs' `check`: a 10 ms target row inside the ranges, within the speed limits from
               the row before, and (given the row before that) within the acceleration limits; walking commands
-              clipped to the real joystick range and rate-limited (`WalkCommand`)
+              clipped to the real joystick range and, where declared, rate-limited (`WalkCommand`)
   setpoint    every 1 ms physics step the reference (the 10 ms targets, interpolated) passes a jerk-limited setpoint
               generator (`SetpointGenerator`, limits.JerkLimiter's cascade and braking law, which holds for any ratio
               of acceleration to jerk, for joints and joint-like coordinates; `PlanarBase` for a planar base,
@@ -615,14 +615,22 @@ def legged_layout(model, rig, decl: dict, phys_dt: float, upper_keys: list, leg_
 
 
 # ------------------------------------------------------------------------------------------------ walking command
+def walk_rate(L: dict) -> np.ndarray:
+    """The walking command's rate limit per second (vx, vy, wz) of a [limits.walk] table: command_accel, or no limit
+    (inf) when the body declares none (the G1: Unitree's deployment writes the joystick value into the command every
+    control cycle, with no ramp)."""
+    a = L.get("command_accel")
+    return np.full(3, np.inf) if a is None else np.asarray(a, float)
+
+
 class WalkCommand:
     """A legged robot's walking command (vx, vy, wz in the robot's frame): clipped to the range the real robot's
-    deployment accepts ([limits.walk] command_max: Unitree's joystick limits) and changed by at most command_accel
-    per second."""
+    deployment accepts ([limits.walk] command_max: Unitree's joystick limits) and, where the body declares
+    command_accel, changed by at most that much per second (walk_rate)."""
 
     def __init__(self, L: dict, dt: float):
         self.max = np.asarray(L["command_max"], float)
-        self.step_max = np.asarray(L["command_accel"], float) * float(dt)
+        self.step_max = walk_rate(L) * float(dt)
         self.cmd = np.zeros(3)
 
     def reset(self):

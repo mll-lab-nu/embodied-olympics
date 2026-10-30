@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:698f4549c50ead75b4b524b51692fd66fc872206377df6e373ae5542f060eca1",
+   "digest": "sha256:042598c5b35502ced40cf7dba6740777a9a06b455d337a3366f21f5d570d9da0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:3abab96a00320a22d64c268386f3e8a8459b4e49164c76223eeac50af419df1c",
+   "digest": "sha256:09b9f2f33672784d2abe54e85b70664f12927a3ec514ec30394fb9df3f18b0e1",
    "ref": "soccer_ssl-judge@soccer_ssl-9"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9cc8b08e510db8116194aad628d7447cbae3e59ddc33868748d7ef7cf3fc52f0",
+   "digest": "sha256:c13bf53fa2d3d2ede56c1e243dceed244e4b9a5c45d0341ceaba9b86e8ab4d76",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9"
   },
@@ -26,20 +26,20 @@
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
-   "digest": "sha256:008b9d1b3200f628c1142607b6fe04d03c75b63d9aa4a5b4030dd0708d691cbb",
+   "digest": "sha256:5235aafa9f3b3e5c87cfe5e9eb4222fd82f010f99d5d2d2866be4e2795e81077",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:f20a4e7eed19eeb54dab1c84c28fbda8566a06c17849bcc5ac7e6cfec5ad9ec4",
+   "digest": "sha256:110588879a183054967069b31e15ec4fc9f8752ab746042465335040a13a5c05",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2ba03a5ae1d9fed4442c12fa7c8ed4985f31b966e189837fec81ecb22fb6d053",
+   "digest": "sha256:4cd1764184c4dcd0731cfe87c9b6961191e421577076a78ce63560ea3476113d",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8f6099eec2d70856223b80348f16fed0a6dd6d476d6b7b4b00c80d5ef4f7e4d8",
+  "digest": "sha256:48f208619c4a197b866591c8d45c761c8841dfd5822906357fdde3bca0be9e92",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.first.meaning",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7316146893cfeeea8460c90c098b3128c64373bce97aadd7f3389eaaf8889dc9",
+   "digest": "sha256:077e8edac99e97164c8c7cf98514da3aecc1df0903f9c2ba23763a1cff491240",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:e67a0fced8658e453405c3a8008cd82d0305755e34084d150c573797985411a5",
+   "digest": "sha256:df2a4a5e1b0a4587d1a7745d0223c9ea807f72d1eb8cb2b8d62aa8b0e8d0eef5",
    "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
   },
   "official_runtime": {
@@ -21,20 +21,20 @@
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
-   "digest": "sha256:987f7a64eb0041eae4d097a27d6f670cdc07ee6e9b744f29e757b1e509d8e9ac",
+   "digest": "sha256:f65b72939d64c70b2e065e6b0dd23e2dae3ef6fa3e7f266e4ae3d9130344cfda",
    "in": "official_runtime",
    "ref": "booster_t1"
   },
   "rules": {
-   "digest": "sha256:a4d5c8fc14e31fddc65c94d3564933a057e1d2ee8353934c79453a4a4ce26307",
+   "digest": "sha256:0755c51967c8776b0a7720f8b4fd054c84e41464443644b415b6c811eb5d2724",
    "in": "seat_runtime",
    "ref": "soccer-hsl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:106fd46f1f2d7d18a7290309eec0622a46466d0bf3f0f3c8dc5c78e70d0646c1",
+   "digest": "sha256:46e0b1e4ec8ecb30f5a59df738c57975921607786d0238cc73c6c561ea872949",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:be36d889d56e08f814a8f59537eb362866a162122aaa3f2ee5bc8e80348181b6",
+   "digest": "sha256:f74ca3c8f612c518caeabf543ca55d3198f384d317dff38a7127100d0a9cce35",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c79b4f6e4e4d4aca40ab195b6d5891f75427f8000f0014fdf57f859fd1f3b89a",
+  "digest": "sha256:dcf6d6c5374bc010443de367de7d53b019bfcd8f5c45d4ca3c2364e6475744bd",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

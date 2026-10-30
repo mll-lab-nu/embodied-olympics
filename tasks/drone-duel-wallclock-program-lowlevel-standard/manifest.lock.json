@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:149007fc2bb510f33390c5cd88e89539786c6eb5b9b0d3229f3f5dec82e38376",
+   "digest": "sha256:241a2442076b114416c969c06860e50a2986a6265f95c7ee9e85ec4b7d66ede6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.0"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:8a035a1b8122f3a54d9a9f302858f4c56960e676bc4318693958317a358d2242",
+   "digest": "sha256:943515cb6118c3253bba7980b2898716e2754d6a7e1368c3cd189cefc236342f",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bf30d88905b89ce75aa3168410cd42e7f64c3d006791aa78cbc274c664fa4dc9",
+   "digest": "sha256:9e2e0b9d271be32e7ef68bea4f19790f07aadb2e9bcbb9925863b4036fdb5005",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.5.0"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,12 +34,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:0f678ef2aeb23bc9587f22162f8fff7c1411ddc37303f70706a028d6ab8c3ae3",
+   "digest": "sha256:e883db92ce44ecae4d4759164c353d38ef946f753f2fe6351303b5ff524b547f",
    "in": "seat_runtime",
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fecbcccb49d683a6301a1d753487c347c0ccb5d37061a3c530a8dfa7e0f2bbbb",
+   "digest": "sha256:a3196c7d93c74d9e6589350b047d52d47b12efbefd02182b1f526fa6e7dbb285",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:76640f80ee02f34689c86821642da3386ab8c416b2695e973ac9aaf724945a90",
+  "digest": "sha256:73c5d06aae778aefd982fd183b388116578bb8655cda1a4caa880663a6002e5c",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.0",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.first.meaning",
