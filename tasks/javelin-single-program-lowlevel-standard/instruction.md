@@ -1,7 +1,7 @@
 # Javelin throw · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control one robot, a legged humanoid (Unitree G1, 29 DOF), in Javelin throw from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Javelin throw match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it). The platform runs it under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; they observe nothing and never react (they do not even read the wind), so they have no action latency or observation to compare with yours.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the seven scripted athletes throw fixed open-loop joint plans through the same world (same robot, wind and scatter, D5) between your trials; they observe nothing and never react (they do not even read the wind), so they have no action latency or observation to compare with yours.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands (`handback`, `plan`, `stance`, `walk`). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `handback`, `plan`, `stance` and `walk` (`game spec` gives each command's fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`.
 
 ### Observations
@@ -58,7 +58,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Control timing and latency
 - Control step: 10 ms of game time (0.1 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -66,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Development tools
-- Provided toolkit: the joint interface, your robot's model, thrower model, g1 model, g1 body, g1 declaration, g1 falcon, g1 agile, g1 kick, g1 package, g1 license, g1 meshes, g1 meshes 25k, g1 policy license falcon, g1 policy license agile, g1 policy agile g1 velocity height npz, g1 policy license unitree rl gym, g1 policy falcon g1 29dof npz, g1 policy g1 deploy mujoco yaml, g1 policy motion npz, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else (`/opt/robot/toolkit.toml` lists every tool).
+- Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics libraries; learned controllers (policies and their weights); other libraries and data. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
 - Your robot's model: `/opt/robot/robot_only.xml`.
 
 ### Compute and workspace
@@ -114,7 +116,7 @@ your program decides when and where, your skill turns each decision into the rob
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
 - Deliverable: `/app/output/skill/throw.py` (plus any files it needs in `/app/output/skill/`) with
   `throw(speed, angle, heading, *, state, spec) -> one joint-level command (stance | plan | walk | handback) or None`; optional: `step(*, state, spec) -> a command or None (called every 20 ms after throw until the trial ends: the next part of a plan, corrections, a run-up)`. It may use numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec of the Engineer track; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 5 s, step 1 s.
-- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, robot_model, thrower_model, g1_model, g1_body, g1_declaration, g1_falcon, g1_agile, g1_kick, g1_package, g1_license, g1_meshes, g1_meshes_25k, g1_policy_license_falcon, g1_policy_license_agile, g1_policy_agile_g1_velocity_height_npz, g1_policy_license_unitree_rl_gym, g1_policy_falcon_g1_29dof_npz, g1_policy_g1_deploy_mujoco_yaml, g1_policy_motion_npz, robot_library_init, servo, selfcollision, limits, sources, assembly, hands, control_init, arbiter, ik_library); not given: throw.
+- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, robot_model, thrower_model, g1_model, g1_body, g1_declaration, g1_falcon, g1_agile, g1_kick, g1_package, g1_license, g1_meshes, g1_meshes_25k, g1_policy_license_falcon, g1_policy_license_agile, g1_policy_agile_g1_velocity_height_npz, g1_policy_license_unitree_rl_gym, g1_policy_falcon_g1_29dof_npz, g1_policy_g1_deploy_mujoco_yaml, g1_policy_motion_npz, robot_library_init, servo, selfcollision, limits, sources, realism, assembly, hands, control_init, arbiter, ik_library); not given: throw.
 - Practice requests: `/opt/robot/throw_cases_public.jsonl` (public; the evaluation uses hidden requests of the same kind).
 
 ### The skill in the loop

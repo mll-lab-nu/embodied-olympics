@@ -233,6 +233,14 @@ def contract(sport: str, R: Report):
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
         R.add(S, "[tiebreaks] last resort in the prompt", tb.get("last_resort_in_prompt") is True)
+    if tb.get("draw_after") is not None:              # core 0.5.2: where a fixture may allow a draw
+        order = list(tb.get("order") or [])
+        R.add(S, "[tiebreaks] draw_after names a tiebreak before the last", multi and tb["draw_after"] in order[:-1],
+              f"draw_after = {tb['draw_after']!r}, order = {order}")
+    for reason, w in ((d.get("timing") or {}).get("review_windows") or {}).items():     # core 0.5.2
+        ok = isinstance(w, dict) and isinstance(w.get("window_s"), (int, float)) and w["window_s"] >= 0 and \
+            isinstance(w.get("max_units"), int) and w["max_units"] >= 0
+        R.add(S, f"[timing.review_windows] {reason}: window_s and max_units", ok, w)
     tests = "\n".join(p.read_text() for p in sorted((src / "tests").glob("test_*.py"))) if (src / "tests").is_dir() else ""
     ex = d.get("exploits", [])
     R.add(S, "[[exploits]] declared", bool(ex), f"{len(ex)} exploit(s)")

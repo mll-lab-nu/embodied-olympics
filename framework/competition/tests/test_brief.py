@@ -58,9 +58,14 @@ class Brief(unittest.TestCase):
         ts, text, _ = task("soccer_hsl-duel-wallclock-program-lowlevel-standard")
         ts = copy.deepcopy(ts)
         ts["scoring"]["draws"] = {"after": "full_time", "allowed_by": "fixture"}
-        b = " ".join(brief.brief(LEAGUE, ts)["rules"])
-        self.assertIn("a match level after full time ends there as a draw: no shoot-out is played", b)
+        b = brief.brief(LEAGUE, ts)
+        self.assertNotIn("shoot-out", " ".join(b["rules"]))            # the winner line states the draw (10-30)
         self.assertIn("ends there as a draw: no shoot-out", brief.part_b(LEAGUE, ts))
+        old, new = b["win"]
+        self.assertIn("ends as a draw", new)
+        self.assertNotRegex(new, r"shoot-?out|penalt|sudden|coin toss|no draws")
+        self.assertNotIn("win", brief.brief(ARENA, ts))                # an Arena match is decided: the frozen line
+        self.assertIn("shoot-out", instruction.win_line(ts, False, False))
         from framework.task import prompt_lint  # noqa: F401  (the lint's expectation follows the same field)
         ts["review"]["windows_s"] = {"half_time": 600.0}
         sys.path.insert(0, str(REPO / "tools"))
@@ -71,6 +76,35 @@ class Brief(unittest.TestCase):
         out = instruction.render(ts, d, t, ctx)
         self.assertIn("; at half time, up to 600 s.", out)
         self.assertEqual(prompt_lint.lint(out, ts, d, t, ctx), [])
+        league = dict(LEAGUE, continuity={"mode": "fresh"})            # (this Task's release is the fresh one)
+        seat = instruction.compose(out, brief.brief(league, ts))       # the round robin: the draw, no shoot-out
+        self.assertIn(new, seat)
+        self.assertNotIn(old, seat)
+        self.assertEqual(prompt_lint.lint(seat, ts, d, t, ctx, competition=league), [])
+        arena = instruction.compose(out, brief.brief(ARENA, ts))       # the Arena: the tiebreaks
+        self.assertIn(old, arena)
+        self.assertEqual(prompt_lint.lint(arena, ts, d, t, ctx, competition=ARENA), [])
+        bad = seat.replace(new, old)                                    # the lint catches a decided line in a draw
+        self.assertTrue(prompt_lint.lint(bad, ts, d, t, ctx, competition=league))
+
+    def test_winner_text_of_a_sport_with_the_fixture_clause(self):
+        """The sports' winner text with the fixture clause (MATCHRULES #451-#453): the decided fixture keeps the
+        tiebreaks, the round robin that allows draws states the draw and no tiebreak."""
+        ts = {"scoring": {"draws": {"after": "goals", "allowed_by": "fixture"}}, "termination": {"rule": {"text": (
+            "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, "
+            "in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise "
+            "a penalty shoot-out of 3 kicks each; then (last resort) a coin toss drawn from the seed; a match ends as "
+            "a draw only in a fixture that allows one (game spec result.draws); every other match is decided.")}}}
+        dec, dr = instruction.win_sentence(ts, False), instruction.win_sentence(ts, True)
+        self.assertEqual(dec, "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy "
+                              "rule); if level, a penalty shoot-out of 3 kicks each; then (last resort) a coin toss "
+                              "drawn from the seed; there are no draws.")
+        self.assertTrue(dr.startswith("The winner: more goals after two halves wins (or a 10-goal lead at any time, "
+                                      "the mercy rule); if level, the match ends as a draw"), dr)
+        self.assertNotRegex(dr, r"shoot-?out|penalt|coin toss|no draws")
+        sim = dict(ts, termination={"rule": {"text": ts["termination"]["rule"]["text"].replace(
+            "the match is a draw, otherwise", "the match is a draw (the rule book's round-robin ranking), otherwise")}})
+        self.assertEqual(instruction.win_sentence(sim, False), dec)
 
     def test_athlete_and_arena_have_no_gait(self):
         ts, text, _ = task("soccer_hsl-duel-wallclock-program-standard")

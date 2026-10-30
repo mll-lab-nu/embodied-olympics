@@ -216,6 +216,8 @@ class Runner:
         world_env = {**self._seed_env(fixture, task), "FIRST_PLAYER": first, "FIRST_RECEIVER": first,
                      "FIRST_KICKOFF": first,
                      "RO_SEAT_CODES": ",".join(f"{s}={c}" for s, c in fixture["codes"].items())}
+        if fixture.get("draws"):            # core 0.5.2: the fixture allows a draw (RO_DRAWS, a fixture variable)
+            world_env["RO_DRAWS"] = "1"
         world_env.update({k: str(v) for k, v in (fixture.get("overrides") or {}).items()})
         world_env.update(fingerprint.float_env(self.float_mode))   # the run setting (recorded by the fingerprint)
         seat_env = {}

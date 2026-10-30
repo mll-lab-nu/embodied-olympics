@@ -18,7 +18,7 @@ Steps (each its own resource container: a Slurm job step, or locally a systemd s
   world            the official world (compose `sim`)
   seat_<S>         seat S's container and the sidecars in its pool (the compose services pinned to the seat's cpuset:
                    its practice service), sharing the seat's CPUs and memory as the compose file shares them
-  <sidecar>        a seat's sidecar outside its pool (the practice NPC), with its own limits
+  <sidecar>        a seat's sidecar outside its pool (the practice player), with its own limits
   driver_<S>       a model seat's seat driver (the pinned Harbor fork's adapter), linked to the seat by the exec
                    channel; outside the seat's pool, as ComposeBackend runs it outside the seat's containers
 
@@ -36,7 +36,7 @@ from pathlib import Path
 
 from framework.run.tasks import size_bytes
 
-KNOWN_PORTS = {"practice": ("PRACTICE_PORT", 8100), "practice_npc": ("NPC_PORT", 8200)}
+KNOWN_PORTS = {"practice": ("PRACTICE_PORT", 8100), "practice_player": ("PRACTICE_PLAYER_PORT", 8200)}
 WORLD_PORT = ("RCB_PORT", 8000)
 GATEWAY_BASE = 18090                       # core/launch.py: seat i's metering proxy on 18090 + i
 EGRESS_BASE = 3128                         # the world's local port of seat i's egress proxy: 3128 + i
@@ -212,7 +212,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
             role, seat = "seat", seat_of_svc[n]
         else:
             seat = next((x for x in seats if n.endswith("_" + x.lower()) and n.split("_")[0] in POOL_PREFIXES), None)
-            if seat is None and len(seats) == 1 and n in ("practice", "skill", "onboard", "practice_npc"):
+            if seat is None and len(seats) == 1 and n in ("practice", "skill", "onboard", "practice_player"):
                 seat = seats[0]
             if seat is None:
                 raise PlanError(f"compose service {n!r} is neither the world, a seat nor a seat's sidecar")
@@ -245,7 +245,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
             port = int(env.get(WORLD_PORT[0]) or WORLD_PORT[1])
             c.ports = [port] + [GATEWAY_BASE + i for i in range(len(world_seats))]
         elif role == "sidecar":
-            base = "practice_npc" if n.startswith("practice_npc") else n.split("_")[0]
+            base = "practice_player" if n.startswith("practice_player") else n.split("_")[0]
             if base in KNOWN_PORTS:
                 var, dflt = KNOWN_PORTS[base]
                 c.ports = [int(env.get(var) or dflt)]
