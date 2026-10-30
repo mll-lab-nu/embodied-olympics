@@ -38,7 +38,8 @@ process (a `game` command per call costs ~0.3 s of interpreter start; the Seats 
 request budget). Control thread: send the batch of every robot's act (Seat.act([...])) and take the next state from
 its reply (`now`: the state at the step it took effect), so one request per control step; `status` only when there is
 nothing to send. Camera thread: observe once per new frame (an every-step camera returns at once the frame of k - L;
-asking again within the same step returns the same frame and spends the budget). A request costs ~1-2 ms on the
+asking again within the same step returns the same frame and spends the budget: after a new frame wait about 0.8
+control periods, /spec timing.period_s, before the next observe). A request costs ~1-2 ms on the
 host (p99 ~6 ms).
 """
 from __future__ import annotations

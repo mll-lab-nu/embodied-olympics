@@ -1262,6 +1262,10 @@ class JointReference(Reference):
         import time as _time
         seat_cls = type(c)
         eye = seat_cls(c.base, c.seat)
+        try:
+            spec_timing = c.call("spec").get("timing")
+        except Exception:  # noqa: BLE001
+            spec_timing = None
         stop = threading.Event()
 
         def see():
@@ -1279,15 +1283,18 @@ class JointReference(Reference):
                 k = fr[-1].get("step") if fr else None
                 if now.get("world") == "running" and ob.get("image_png_b64") and k != seen[0]:
                     seen[0] = k
+                    t_new = _time.monotonic()
                     with self.lock:
                         if now.get("stoppages") == self.unit:
                             self.perceive(ob, self.localize(now))
+                    _time.sleep(max(0.0, 0.8 * period - (_time.monotonic() - t_new)))   # the next frame: a step on
                 elif now.get("world") == "running" and ob.get("image_png_b64"):
-                    _time.sleep(0.005)              # the same frame again: wait for the next control step's
+                    _time.sleep(0.2 * period)       # the same frame again: its successor is due within the step
                 else:
                     _time.sleep(0.2)
 
         seen = [None]
+        period = float((spec_timing or {}).get("period_s") or 0.02)
         th = threading.Thread(target=see, daemon=True)
         th.start()
         last_k, nxt = None, None

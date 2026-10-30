@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8927c68c1498ee8f527a034d2eeba6cd524568e1b49de2cd372a38e7cb14f04b",
+   "digest": "sha256:7bb846b7bde4c4b16f617ac201561c5fb85499ab9a3a47bec4cac6394386d978",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e7f25c71a2be47677cf1f2f9b8b2a7a2d1cad0a4103f6a1757fc46d563d42443",
+   "digest": "sha256:73984a70ad105ba7539e6ae0f0f2b93fa2b25196090a1f13d8a7bcc7c3879abb",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3d7d13b62d56f2aac691aec3b740e16c95aa8157e60c390e068a61ff76d21d60",
+   "digest": "sha256:6f8a7ed8f137d915e1bfdc41f78272ad990cc89b3e0e5bd718113ead7a89848c",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }
