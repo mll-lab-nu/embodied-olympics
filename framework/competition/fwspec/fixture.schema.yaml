@@ -76,6 +76,9 @@ properties:
       on_faults: {type: array, items: {$ref: "common.schema.yaml#/definitions/FaultClass"}, description: "哪些故障类别触发重赛。"}
   labels:
     $ref: "common.schema.yaml#/definitions/Labels"
+  draws:
+    type: boolean
+    description: "core 0.5.2：true 时平局可以成立（足球单循环：常规时间打平就结束，不踢点球）；只用于 TaskSpec 声明了 scoring.draws 的任务。不写 = false：每场分胜负（季后赛、开放榜照踢点球）。Runner 用 RO_DRAWS=1 告诉世界。"
   depends_on:
     type: array
     items: {$ref: "common.schema.yaml#/definitions/FixtureId"}

@@ -11,7 +11,7 @@ RobotMoveCommand: MoveLocalVelocity / MoveWheelVelocity, KickSpeed / KickAngle, 
              direction, vy to its left, m/s; omega counter-clockwise, rad/s). The robot's base controller (its
              firmware: bodies/ssl_robot Rig.set_base_velocity, the velocity mode of the base's setpoint generator,
              RatePlanarBase.step_vel = the library's PlanarBase step) follows the setpoint at the real limits: speed
-             3 m/s, acceleration and braking 3 m/s^2, jerk 150 m/s^3 (on the norm, in the robot's frame); yaw rate
+             3 m/s, acceleration 4.7 m/s^2, braking 5.9 m/s^2, jerk 235 m/s^3 (on the norm, in the robot's frame); yaw rate
              20 rad/s, yaw acceleration 50 rad/s^2, yaw jerk 2500 rad/s^3. It reads only its own robot's state (no
              ball, no other robot, no wall, no referee) and plans nothing: no pose, no trajectory, no arrival time.
              Going somewhere, stopping on a spot, turning to a heading are the player's.
@@ -42,7 +42,8 @@ import skill_api as K
 # bodies/ssl_robot/body.toml [limits.base] (tests/test_engineer.py checks they are equal); the speed, acceleration and
 # yaw rate are skill_api's (the same robot)
 VEL_MAX, ACCEL_MAX, YAW_RATE_MAX = K.BASE_SPEED, K.BASE_ACCEL, K.YAW_RATE
-JERK_MAX, YAW_ACCEL_MAX, YAW_JERK_MAX = 150.0, 50.0, 2500.0
+JERK_MAX, YAW_ACCEL_MAX, YAW_JERK_MAX = 235.0, 50.0, 2500.0
+BRAKE_MAX = 5.9              # body.toml [limits.base] brake_m_s2 (ssl-3): the braking deceleration, the whole grip
 # bodies/ssl_robot/body.toml [drive]: the firmware's command timeout and the omni wheels' geometry (ESTIMATES)
 HOLD_DEFAULT, HOLD_MIN, HOLD_MAX = 0.1, 0.01, 1.0
 WHEEL_ORDER = ("front_right", "front_left", "back_left", "back_right")
@@ -56,7 +57,7 @@ CHANNELS = ("base", "kick", "dribble", "substitute")
 SILENCE = (
     "Engineer (low level): a vel or wheels command holds for its hold_s (default 0.1 s, the robot firmware's command "
     "timeout; at most 1 s); if your program sends no new base command by then, the robot brakes to rest at its limits "
-    "(3 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed "
+    "(5.9 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed "
     "for its armed_for. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its "
     "dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, "
     "keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone "
@@ -194,7 +195,7 @@ def describe() -> dict:
         "limits": {
             "speed_m_s": VEL_MAX,
             "accel_m_s2": ACCEL_MAX,
-            "braking_m_s2": ACCEL_MAX,
+            "braking_m_s2": BRAKE_MAX,
             "jerk_m_s3": JERK_MAX,
             "yaw_rate_rad_s": YAW_RATE_MAX,
             "yaw_accel_rad_s2": YAW_ACCEL_MAX,
