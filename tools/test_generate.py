@@ -321,5 +321,16 @@ class BlasThreads(unittest.TestCase):
         self.assertGreater(n, 50)
 
 
+class Draws(unittest.TestCase):
+    def test_world_gets_ro_draws_only_with_a_draw_point(self):
+        """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
+        draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
+        d, t = tt(TT_LOW)
+        self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
+        d2 = copy.deepcopy(d)
+        d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
+        self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
+
+
 if __name__ == "__main__":
     unittest.main()
