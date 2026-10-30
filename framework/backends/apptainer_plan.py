@@ -352,8 +352,9 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     user = _agent_user(task.path)
     home = f"/home/{user}" if user and user != "root" else None
     probes, harness, seat_ready, prepare = {}, {}, {}, []
-    from . import model_seats as ms  # noqa: PLC0415  (a competition's fixture: `game rules` = Part A + Part B)
-    comp_rules = ms.seat_rules(task.path, (getattr(plan, "options", None) or {}).get("competition"))
+    from . import model_seats as ms  # noqa: PLC0415  (a competition's fixture: `game rules` = Part A + Part B,
+    brief = ms.plan_brief(plan, task)      # the text the Runner composed: Plan.brief)
+    comp_rules = brief["rules"] if brief is not None else None
     for s in seats:
         svc = task.services[s]
         c = cont[svc]

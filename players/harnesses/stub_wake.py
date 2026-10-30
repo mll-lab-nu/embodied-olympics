@@ -1,6 +1,7 @@
 """The platform test seat of the re-wake (wake.py): a stub harness, no model, no credentials (players.toml `stub-wake`,
 harness `testseat`). It runs the whole seat lifecycle of a model seat through the same code (run_seat, the seat's watch,
-the wake prompt, the budget, the records), so a cluster run checks the platform end to end without a model account:
+the wake prompt, the budget, the records), so a cluster run checks the platform end to end without a model account;
+it keeps what it was given (/logs/agent/given_instruction.md, given_rules.md: the brief and Part B of a competition):
 
     start   deploy the task's reference program (its solution/, uploaded to /solution, solve.sh in a session of its
             own), exit right after the kick-off
@@ -76,10 +77,24 @@ class StubWake(BaseAgent):
         await environment.exec(command=f"printf %s {shlex.quote(prompt)} > {f}", timeout_sec=60)
         await environment.exec(command=f"{CMD} wake {STATE} {f} >> {LOG} 2>&1", env=self._env(), timeout_sec=7200)
 
+    async def _record_given(self, instruction, environment) -> None:
+        """What the seat was given, kept in the seat's logs for the platform's checks: the instruction as the backend
+        handed it to this harness (/logs/agent/given_instruction.md) and `game rules` as the seat reads it
+        (/logs/agent/given_rules.md)."""
+        import tempfile  # noqa: PLC0415
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
+            f.write(instruction or "")
+        try:
+            await environment.upload_file(f.name, "/logs/agent/given_instruction.md")
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+        await environment.exec(command="game rules > /logs/agent/given_rules.md 2>&1; true", timeout_sec=120)
+
     async def run(self, instruction, environment, context) -> None:
         if not self._solution_dir or not Path(self._solution_dir).is_dir():
             raise FileNotFoundError(f"StubWake needs the task's solution directory (solution_dir={self._solution_dir!r})")
         await environment.upload_dir(source_dir=self._solution_dir, target_dir="/solution")
+        await self._record_given(instruction, environment)
         if self._proxy:     # the world plays a model seat only with a live meter (core/metering/think_clock.py:
             # at least one request through the seat's proxy): one models listing, which reaches no model (the stub's
             # proxy holds no credential: it answers 500) and is no model call
