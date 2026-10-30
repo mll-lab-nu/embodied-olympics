@@ -1252,9 +1252,12 @@ class JointReference(Reference):
         return {"acts": [{"type": "joints", "q": [round(x, 5) for x in q], "entity": r} for r, q in rows.items()]}
 
     def play(self, c):
-        """The HTTP loop (core/client.py main calls it after start): `status` (GET, no images) every control step and
-        the batch of rows for the step after it; the cameras through a second client of the seat in a second thread
-        (one observation in flight; each client keeps its own request pacing)."""
+        """The HTTP loop (core/client.py main calls it after start), the pattern the platform recommends at x1 (review
+        doc realtime1): one persistent client per thread of the seat (core 0.5.0: they share the seat's request
+        budget); the control thread sends one batch of rows per control step and takes the next state from the act's
+        own reply (it comes at the step the batch took effect, with the world's state then), `status` only when there
+        is nothing to send; the camera thread observes once per new frame (the every-step camera delivers one frame
+        per control step; asking again for the same frame only spends the seat's request budget)."""
         import threading
         import time as _time
         seat_cls = type(c)
@@ -1272,19 +1275,26 @@ class JointReference(Reference):
                 if now.get("done"):
                     break
                 ob = v.get("observation") or {}
-                if now.get("world") == "running" and ob.get("image_png_b64"):
+                fr = ob.get("frames") or []
+                k = fr[-1].get("step") if fr else None
+                if now.get("world") == "running" and ob.get("image_png_b64") and k != seen[0]:
+                    seen[0] = k
                     with self.lock:
                         if now.get("stoppages") == self.unit:
                             self.perceive(ob, self.localize(now))
+                elif now.get("world") == "running" and ob.get("image_png_b64"):
+                    _time.sleep(0.005)              # the same frame again: wait for the next control step's
                 else:
                     _time.sleep(0.2)
 
+        seen = [None]
         th = threading.Thread(target=see, daemon=True)
         th.start()
-        last_k = None
+        last_k, nxt = None, None
         try:
             while True:
-                now = c.call("status")               # GET: the state without images
+                now = nxt if nxt is not None else c.call("status")    # the act's reply carries the state at its effect
+                nxt = None
                 if now.get("done"):
                     return now
                 if now.get("http_status") or now.get("world") is None:
@@ -1303,7 +1313,9 @@ class JointReference(Reference):
                 view = {"state": now, "observation": {}}
                 body = self.act(view)
                 if body is not None:
-                    c.call("act", body)
+                    rep = c.call("act", body)
+                    if not rep.get("http_status") and isinstance(rep.get("now"), dict):
+                        nxt = rep["now"]
                 text = self.message(view)              # the team formats: pose and ball sighting every 0.2 s
                 if text:
                     c.call("say", {"text": text})

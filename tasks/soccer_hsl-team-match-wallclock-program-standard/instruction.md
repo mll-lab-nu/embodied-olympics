@@ -15,7 +15,7 @@ The winner: more goals after two halves wins (or a 10-goal lead at any time, the
 Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills; the platform executes each one within the robot's limits.
 - Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to one control step (0.2 s of wall time) after it arrives.
-- What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you ten control steps (200 ms of game time) after it is taken. An `observe` call returns when its image is delivered (up to 2 s of wall time); `game status` returns your robot's state at once.
+- What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. Every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later); `game status` returns your robot's state at once.
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
@@ -24,7 +24,7 @@ Your robot, a Booster T1 (23 DoF), is held to the real robot's limits; `game spe
 ## What you may do
 - Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
-- The platform runs it under your timing and information: its commands always take effect at the next control step after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets, camera images ten control steps late as yours. Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
+- The platform runs it under your timing and information: its commands always take effect at the next control step after the world state they answer, as yours do (no exception), and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (sport.toml asymmetry; `game spec` names those of your level): every level: the scripted team knows its own robots' exact poses (as the coach formats' players do, D14), while in this one-seat-per-robot format each of your robots has only its own head camera, IMU and leg odometry.
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 
 ## Rules

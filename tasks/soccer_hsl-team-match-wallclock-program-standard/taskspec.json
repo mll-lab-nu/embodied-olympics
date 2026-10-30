@@ -122,11 +122,12 @@
     "height": 360,
     "history": 1,
     "id": "robot1",
-    "latency_steps": 10,
+    "latency_steps": 2,
     "rate_hz": 50.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false

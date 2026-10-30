@@ -122,7 +122,7 @@
     "height": 360,
     "history": 1,
     "id": "robot1",
-    "latency_steps": 10,
+    "latency_steps": 2,
     "rate_hz": 50.0,
     "width": 480
    },
@@ -130,7 +130,7 @@
     "height": 360,
     "history": 1,
     "id": "robot2",
-    "latency_steps": 10,
+    "latency_steps": 2,
     "rate_hz": 50.0,
     "width": 480
    },
@@ -138,11 +138,12 @@
     "height": 360,
     "history": 1,
     "id": "robot3",
-    "latency_steps": 10,
+    "latency_steps": 2,
     "rate_hz": 50.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -239,7 +240,7 @@
    "ref": "soccer_hsl/duel@soccer-rc-9+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
-  "wall_bound_s": 35570.2
+  "wall_bound_s": 10901.2
  },
  "timing": {
   "clock_s": null,
@@ -248,14 +249,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
+  "period_s": 0.02,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 37349.0
+  "wall_cap_s": 11447.0
  },
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Duel · Athlete",
  "tools": {

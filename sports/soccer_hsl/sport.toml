@@ -111,6 +111,7 @@ preview = true                        # the declaration of that (core 0.2.21: of
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
 sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
 first = ["A", "B"]
+render_workers = 1                    # one tile per seat at x10 (the [[tasks]] entries keep slowdown 10): one camera worker
 [formats.team_match]                  # format B against the scripted team: one player per robot of team A (one side).
                                       # PREVIEW, not official (user decision 2026-10-13): official in a later soccer revision,
                                       # once a model camera win is registered and the freeze checks pass; no hidden seeds,
@@ -120,6 +121,7 @@ seats = ["A1", "A2", "A3"]
 sides = { A1 = "A", A2 = "A", A3 = "A" }
 opponent = true                       # success = the side winning a valid match, as `match`
 levels = [1, 2, 3]                    # the scripted team's level (RCB_LEVEL; default 2); official 2 and 3, level 1 a warm-up
+render_workers = 1                    # as team (x10)
 
 [team_channel]                        # core/channel.py: teammates only (format B)
 max_bytes = 512                       # HSL Law 3: 512 bytes per message
@@ -145,10 +147,11 @@ tools = ["joint_interface", "robot_model_t1", "robot_model_t2", "robot_sim", "wa
          "walking_skill_weights_t1", "walking_skill_weights_t2", "getup_skill_weights_t1", "platform_pd", "body_realism", "self_collision_plan", "motor_model", "motor_model_limits",
          "motor_model_sources", "bodies_package", "robot_limits_t1", "robot_entry_t1", "robot_limits_t2", "robot_entry_t2"]
 forbidden = ["walk", "stand", "kick", "receive", "dribble"]  # the Athlete track's skills: never given at this level
-open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (x10: 200 ms of wall time per control step); `game status` gives the joint-level state without images (cheap enough for every control step), `game observe` adds the head-camera tiles (slower: run it apart from your control loop). Your rows reach the motors through the platform's PD with a 20 ms action latency (a row acts one control step after it is applied). After every placement by the referee (kick-off, restart, back from a penalty) the robot stands at the body's rest pose, held 1 s (`held_s`) while your rows already act: your controller must take over its balance at once. A fallen robot is never lifted (HSL 2026): your program must get it up (no attempt within 20 s, or 3 failed attempts: a removal penalty). The toolkit's walking skill (/opt/robot/lib/skill_walk.py) walks on velocity commands from the robot's own state; /opt/robot/lib/robot_sim.py runs one robot with the match's execution chain to develop or train your own controllers on your CPUs."
+open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (real time: 20 ms of wall time per control step). Play from a program that keeps running (the python client `ro_client`, not one `game` command per step: starting a command costs about 0.3 s): send one batch per control step and take the next state from the act's reply (it comes at the step the batch took effect, with the state then), and observe the cameras in a second thread once per new frame (`game observe` / observe returns at once the frame taken a few steps before; one new frame per control step). Your rows reach the motors through the platform's PD with a 20 ms action latency (a row acts one control step after it is applied). After every placement by the referee (kick-off, restart, back from a penalty) the robot stands at the body's rest pose, held 1 s (`held_s`) while your rows already act: your controller must take over its balance at once. A fallen robot is never lifted (HSL 2026): your program must get it up (no attempt within 20 s, or 3 failed attempts: a removal penalty). The toolkit's walking skill (/opt/robot/lib/skill_walk.py) walks on velocity commands from the robot's own state; /opt/robot/lib/robot_sim.py runs one robot with the match's execution chain to develop or train your own controllers on your CPUs."
 
 [timing]
-slowdown = 10                         # the legacy default (RCB_SLOWDOWN; official: match 1, 2, 5, 10; duel and team 10)
+slowdown = 1                          # real time (Chi 2026-10-30: the launch target is x1, x2 the fallback): match and duel;
+                                      # the PREVIEW team formats keep x10 ([[tasks]] slowdown). Up to 2026-10-30: 10
 start_timeout_s = 1800
 ready_timeout_s = 120                 # every review (goals, a dropped ball, half time, full time; Chi 2026-10-22: 600 -> 120 s, the worst case 47 810 -> 28 130 s); the shoot-out's kicks have no review (plugin.phase)
 replay_timeout_s = 3600               # the fresh-process replay of a whole match (64 700 control steps; at the Engineer level
@@ -225,12 +228,28 @@ text = "If your program sends nothing, each robot holds its last row of joint ta
 fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result"]   # no ground truth at either level (Chi 2026-10-21)
 renderer = "mujoco"
 frame_budget_ms = 1500                # three head cameras of 480 x 360 (match, duel): about 0.45 s on a loaded CPU host
-latency_steps = 10                    # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
-                                      # c + 10, a later one is a render miss), the same for every seat: measured with the
-                                      # Engineer oracle against L1 at x10 (tools/live.py offline, host-1 at load ~40, three
-                                      # 480 x 360 tiles): observation age p50 4, p99 9, max 11 steps (826 observations),
-                                      # so L = ceil(p99) + 1 = 10 (2026-10-21; recalibrate on a dedicated pool)
+camera_model = "stream"               # core 0.5.0 (Chi 2026-10-30, the real-time launch): every camera takes a frame at every
+                                      # 20 ms control step, drawn in the background; observe returns at once the frame
+                                      # taken latency_steps before (core/stream.py; TaskSpec sensors.delivery = every_step)
+latency_steps = 2                     # L: the frame of step c is delivered at c + L (40 ms), the same for every seat. Measured
+                                      # at x1 on the official CPU tier (EPYC 7V13, world 16 CPUs, render_workers 4 x
+                                      # render_procs 3, the camera-only meshes, MSAA off, PNG level 1; Engineer oracle vs L1,
+                                      # 52 776 frames): drawn within 1 step 99.9 %, within 2 steps all but 18 (0.03 %, stalls
+                                      # of up to 5 steps that L = 3 does not remove either: 11): review doc realtime1
+                                      # (2026-10-30). Up to 2026-10-30: 10 steps on request at x10
+render_workers = 4                    # frames of a seat drawn at once (RO_CAMERA_WORKERS): 50 frames per second at x1
+render_procs = 3                      # each frame's three tiles drawn side by side (RO_CAMERA_PROCS, core/observe.TilePool)
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS)
+png_level = 1                         # zlib level of the images (lossless; level 6 cost ~15 ms of a frame's ~35 ms)
+sim_cpus = 16                         # the world's container (world thread + the seats' camera workers); a duel's two seats too
 columns = 3                           # one tile per own robot, side by side
+
+[observation.camera_lod]              # camera-only simplification (core 0.5.0; review doc camspeed): the players' images only,
+                                      # never the physics or the spectators' video
+meshes = "models/camera_lod"          # the robot's visual meshes at 20 % of their faces (Trunk.stl and Logo.stl kept full;
+                                      # models/NOTICE.md): the platform's ball / robot detectors find the same (camspeed §3)
+plane_grid = { floor = 0.5, hall_floor = 1.0 }   # the floor planes' render grid (0.05 m: ~0.8 M triangles; contact ignores it)
+msaa = 0                              # no multisampling (about half of a frame's cost once the geometry is cut; jagged edges)
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them
 frame = "metres, seconds; your team's frame: you attack the goal at x = +7 and defend the goal at x = -7, y to the left when facing +x, z up, yaw counter-clockwise from +x (both teams see the pitch this way in their own frame)"
@@ -466,32 +485,34 @@ track = "athlete"                 # the skill layer (decided 10-21, fwspec decis
 id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
-agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
-agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 
 [[tasks]]                             # the Engineer track (Chi 2026-10-21): coach format (one seat, the three robots of team A) against the scripted team, joint level
 track = "engineer"
 id = "soccer_hsl-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
-agent_timeout_s = 18000                # 5 h: preparation (30 min) + 2 x 10 min at x10 (12000 s) + the ready / set phases and the reviews
+agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }   # the seat's controller (joint rows every control step), its camera perception and its own training share it
 [[tasks]]                             # the Engineer track, decentralized 3 v 3 (PREVIEW, format team: one seat per robot, six seats; teammates talk only through the team channel, HSL Law 3.9's 512 bytes, one message per robot every 0.2 s)
 track = "engineer"
@@ -499,13 +520,14 @@ id = "soccer_hsl-team-wallclock-program-lowlevel-standard"
 format = "team"
 action_level = "low"
 agent_timeout_s = 18000
+slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 pool = { cpus = 3, memory = "8g", pids = { player = 4096 } }
 [[tasks]]                             # the Engineer track: coach format duel (seat A team A, seat B team B), joint level
 track = "engineer"
 id = "soccer_hsl-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
-agent_timeout_s = 18000
+agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
 pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
 
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
