@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests of framework/task (no docker): canonical digests, the TaskSpec v1 builder and its checks, the release
-digest and the registry, the instruction (9 sections; fresh and persistent differ in three places), the rules, the
+digest and the registry, the instruction (the 8 chapters of 10-30, its lint, the competition brief slots), the rules, the
 secret-set scan, the package check against the lock, the image pins and the generator's determinism.
 
     python3.11+ framework/task/tests/test_task.py
@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tools"))
 import generate as g  # noqa: E402
 import sportlib  # noqa: E402
-from framework.task import canon, defaults, images, instruction, release, rules, secretset, spec, verify  # noqa: E402
+from framework.task import canon, defaults, images, instruction, prompt_lint, release, rules, secretset, spec, verify  # noqa: E402
 
 TT = "tabletennis"
 TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
@@ -76,8 +76,8 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual([(c["id"], c["width"], c["height"], c["history"], c["rate_hz"])
                           for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
         self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
-        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "npc", "self"])  # no official L1 (D5);
-        self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")       # the practice NPC (10-21)
+        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "practice_player", "self"])  # no official L1 (D5);
+        self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_practice_player")       # the practice player (10-21)
         self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
         self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
 
@@ -179,31 +179,40 @@ class TaskSpec(unittest.TestCase):
 
 
 class Instruction(unittest.TestCase):
-    def test_nine_sections_and_numbers(self):
+    def test_eight_chapters_and_numbers(self):
         d, t, ctx, ts, _ = built()
-        text = instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+        text = instruction.render(ts, d, t, ctx)
         heads = [x for x in text.splitlines() if x.startswith("## ")]
-        self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                 "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                 "## Reference"])
-        for s in ("1/10 of real speed", "next 10 ms control step", "up to 300 s", "after every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores and 16 GB",
-                  "`/opt/practice`", "You may study how it plays", "`game rules`", "`game resign`", "/app/output/"):
+        self.assertEqual(heads, list(instruction.CHAPTERS))
+        for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores, 16 GB",
+                  "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
+                  "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
+                  instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
             self.assertIn(s, text)
-        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/"):
+        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/", "natural", "gait", "NPC"):
             self.assertNotIn(s, text)
-        self.assertLess(len(text), 7000)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
 
-    def test_fresh_and_persistent_differ_in_three_places(self):
+    def test_fresh_and_persistent(self):
         d, t, ctx, ts, _ = built()
-        fresh = instruction.render(ts, d, t, {**ctx, "rule_bullets": []}).splitlines()
-        ps = dict(ts, continuity="persistent")
-        pers = instruction.render(ps, d, t, {**ctx, "rule_bullets": []}).splitlines()
-        import difflib
-        hunks = [x for x in difflib.unified_diff(fresh, pers, n=0) if x.startswith("@@")]
-        self.assertEqual(len(hunks), 3, hunks)
-        self.assertTrue(fresh[0].endswith("Single match") and pers[0].endswith("Series"))
-        self.assertIn("## Series", pers)
+        fresh = instruction.render(ts, d, t, ctx)
+        pers = instruction.render(dict(ts, continuity="persistent", seat_resources=dict(ts["seat_resources"],
+                                                                                         disk="20GiB")), d, t, ctx)
+        self.assertIn("starts from a clean seat", fresh)
+        self.assertIn("This is a persistent series", pers)
+        self.assertIn("up to 20 GB", pers)
+
+    def test_compose(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        self.assertEqual(instruction.compose(text, None), text)
+        out = instruction.compose(text, {"rules": ["R1."], "setup": ["S1.", "S2."]})
+        self.assertNotIn(instruction.ADHOC_RULES, out)
+        self.assertIn("- R1.", out)
+        self.assertIn("- S1.\n- S2.", out)
+        with self.assertRaises(ValueError):
+            instruction.compose("no marks", {"rules": ["x"], "setup": ["y"]})
 
     def test_opponent_categories(self):
         _, _, _, ts, _ = built(TT_HIGH)
@@ -211,7 +220,147 @@ class Instruction(unittest.TestCase):
         _, _, _, ts, _ = built("archery-program-standard", "archery")
         self.assertIsNone(instruction.opponent_kind(ts))
         _, _, _, ts, _ = built("soccer-team-wallclock-program-standard", "soccer")  # a team format: one seat per player
-        self.assertEqual(instruction.opponent_kind(ts), "a team of two agent systems")
+        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
+
+    def test_lint_catches(self):
+        """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
+        line without a GPU and a missing ad-hoc line."""
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        lint = lambda x: prompt_lint.lint(x, ts, d, t, ctx)       # noqa: E731
+        for bad in (text.replace("up to 300 s", "up to 600 s"), text.replace("`game ready", "`game practice help` `game ready", 1),
+                    text.replace("`/app/output/`", "`/opt/secret/`"), text + "\nAsk Claude.",
+                    text + "\nA gait score counts.", text.replace("There is no internet", "Make full use of your "
+                                                                 "resources, including your GPU. There is no internet"),
+                    text.replace(instruction.ADHOC_SETUP, "x")):
+            self.assertTrue(lint(bad), bad[-200:])
+
+    def test_body_facts(self):
+        from framework.task import bodyfacts
+        names = ["aahead_yaw_joint", "aahead_pitch_joint"] + [f"{s}_{j}_joint" for s in ("left", "right") for j in
+                                                              ("shoulder_pitch", "shoulder_roll", "elbow_pitch", "elbow_yaw")] + \
+            ["waist_yaw_joint"] + [f"{s}_{j}_joint" for s in ("left", "right") for j in
+                                   ("hip_pitch", "hip_roll", "hip_yaw", "knee_pitch", "ankle_pitch", "ankle_roll")]
+        self.assertEqual(bodyfacts.joint_text(names), "23 actuated joints (head 2, arms 2 × 4, waist 1, legs 2 × 6)")
+        self.assertEqual(bodyfacts.joint_text(["joint1", "joint2"]), "2 actuated joints")
+        self.assertTrue(bodyfacts.legged("unitree_g1"))
+        self.assertFalse(bodyfacts.legged("franka_panda"))
+
+
+class Followups1030(unittest.TestCase):
+    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each new sentence only where it applies."""
+
+    MODEL = """<mujoco><worldbody><body name="trunk"><freejoint name="root"/>
+      <body name="head_yaw_link"><joint name="head_yaw_joint" axis="0 0 1"/>
+        <body name="head_pitch_link"><joint name="head_pitch_joint" axis="0 1 0"/><camera name="eye"/></body></body>
+      <body name="left_hip_link"><joint name="left_hip_joint"/></body></body>
+      <body name="post"><camera name="fixed"/></body></worldbody>
+      <actuator><position joint="head_yaw_joint"/><position joint="head_pitch_joint"/><position joint="left_hip_joint"/>
+      </actuator></mujoco>"""
+
+    def test_camera_joints(self):
+        from framework.task import bodyfacts
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "robot_only.xml"
+            f.write_text(self.MODEL)
+            self.assertEqual(bodyfacts.camera_joints(f), {"eye": ["head_yaw_joint", "head_pitch_joint"], "fixed": []})
+            f.write_text(self.MODEL.replace('<position joint="head_yaw_joint"/>', ""))   # an unactuated joint
+            self.assertEqual(bodyfacts.camera_joints(f)["eye"], ["head_pitch_joint"])
+
+    def test_camera_line_only_for_the_engineer_with_a_declared_moving_camera(self):
+        d, t, ctx, ts, _ = built()                       # table tennis: no robot camera declared
+        self.assertNotIn("change the view", instruction.render(ts, d, t, ctx))
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "robot_only.xml"
+            f.write_text(self.MODEL)
+            dd = dict(d, observation=dict(d.get("observation") or {}, robot_camera="eye"))
+            cx = dict(ctx, decl=dd, robot_model_src=str(f))
+            text = instruction.render(ts, dd, t, cx)
+            self.assertIn("camera is in its head and moves with the head: the head joints (`head_yaw_joint`, "
+                          "`head_pitch_joint`) are yours to command", text)
+            self.assertEqual([x for x in prompt_lint.lint(text, ts, dd, t, cx) if "camera" in x], [])
+            self.assertTrue(prompt_lint.lint(text.replace("`head_yaw_joint`, ", ""), ts, dd, t, cx))
+            dd2 = dict(dd, observation=dict(dd["observation"], robot_camera="fixed"))   # a camera nothing moves
+            self.assertNotIn("change the view", instruction.render(ts, dd2, t, dict(cx, decl=dd2)))
+            ad, at, actx, ats, _ = built(TT_HIGH)        # the Athlete's skills hold the head: no line
+            actx = dict(actx, decl=dict(ad, observation={"robot_camera": "eye"}), robot_model_src=str(f))
+            self.assertNotIn("change the view", instruction.render(ats, actx["decl"], at, actx))
+
+    def test_engineer_commands_come_from_game_spec(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        self.assertIn("commands: `hold`, `slew` and `traj` (`game spec` gives each command's fields, units and the "
+                      "joint order)", text)
+        lint = prompt_lint.lint(text.replace("`slew` and `traj`", "`slew` and `joints`"), ts, d, t, ctx)
+        self.assertTrue([x for x in lint if "Engineer commands" in x], lint)
+        cx = dict(ctx, actions=[])                       # no probed action types: the pointer only
+        self.assertIn("commands (`game spec` lists them with their fields, units and the joint order)",
+                      instruction.render(ts, d, t, cx))
+
+    def test_athlete_skills_are_the_available_ones(self):
+        d, t, ctx, ts, _ = built(TT_HIGH)
+        sk = list(ctx["skills"])
+        cx = dict(ctx, skills_available=[{"path": "robot.x", "available": [], "among": [sk[-1]]}])
+        text = instruction.render(ts, d, t, cx)
+        self.assertIn(f"- Not enabled in this match: `{sk[-1]}`", text)
+        self.assertNotIn(f"`{sk[-1]}`", [x for x in text.splitlines() if x.startswith("- You are the Athlete")][0])
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, cx), [])
+        self.assertTrue(prompt_lint.lint(instruction.render(ts, d, t, ctx), ts, d, t, cx))   # an off skill listed
+
+    def test_high_frequency_line(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        line = [x for x in text.splitlines() if x.startswith("- High-frequency control:")][0]
+        self.assertIn("`ro_client`", line)
+        self.assertIn(defaults.get("seat.client_doc"), line)
+        self.assertIn("one command in flight per robot", line)
+        self.assertNotIn("batch", line)                 # one robot
+        self.assertIn(f"one call takes about {defaults.get('seat.game_call_ms'):g} ms of real time, and a shell loop "
+                      f"of `game` calls reaches about {defaults.get('seat.game_loop_calls_per_s'):g} calls per second",
+                      line)                         # CLIFAST's figures (#471) from config
+        old = instruction.GAME_CALL_MS
+        try:
+            instruction.GAME_CALL_MS = 123.0              # a measured figure from config
+            text2 = instruction.render(ts, d, t, ctx)
+            self.assertIn("one call takes about 123 ms of real time", text2)
+            self.assertEqual(prompt_lint.lint(text2, ts, d, t, ctx), [])
+            self.assertTrue(prompt_lint.lint(text2.replace("about 123 ms", "about 12 ms"), ts, d, t, ctx))
+        finally:
+            instruction.GAME_CALL_MS = old
+        d, t, ctx, ts, _ = built("curling-duel-program-standard", "curling")
+        self.assertNotIn("High-frequency control", instruction.render(ts, d, t, ctx))   # turn-based
+
+    def test_toolkit_categories(self):
+        cats = instruction.tool_categories(
+            ["joint_interface", "robot_model_t1", "robot_sim", "motor_model", "platform_pd", "robot_limits_t1",
+             "gpu_twin", "gpu_training_env", "walking_skill_weights_t1", "falcon_license", "arbiter"],
+            {"joint_interface": "interface"})
+        self.assertEqual([c for c, _ in cats], ["model", "sim", "actuator", "learned", "gpu", "other"])
+        self.assertIn("a simulator of your robot with the match's execution chain", [x for _, x in cats])
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, ctx)
+        self.assertIn("- Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics "
+                      "libraries. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.", text)
+        self.assertTrue(prompt_lint.lint(text.replace("kinematics libraries.", "kinematics libraries; ik_library."),
+                                         ts, d, t, ctx))
+
+    def test_goal_sentence_and_opponent_once(self):
+        self.assertEqual(instruction.robots_plural("a Booster T1 (23 DoF)", 3), "three Booster T1 robots (23 DoF each)")
+        self.assertEqual(instruction.robots_plural("a RoboCup SSL robot (after TIGERs Mannheim v2020)", 11),
+                         "11 RoboCup SSL robots (after TIGERs Mannheim v2020)")
+        self.assertEqual(instruction.robots_plural("a legged humanoid (Unitree G1, 29 DOF)", 2),
+                         "two legged humanoids (Unitree G1, 29 DOF)")
+        d, t, ctx, ts, _ = built(TT_HIGH)
+        text = instruction.render(ts, d, t, ctx)
+        self.assertIn("You control a Franka Emika Panda (FER) arm in a Table tennis match from seat `A`.", text)
+        self.assertEqual(text.count(instruction.opponent_kind(ts)), 1)
+
+    def test_learned_skills_ban_stays_off(self):
+        d, t, ctx, ts, _ = built()
+        dd = copy.deepcopy(d)
+        dd["modes"]["low"]["learned_skills"] = {"what": "the ball skills", "where": "/opt/practice/skills"}
+        text = instruction.render(ts, dd, t, dict(ctx, decl=dd))
+        self.assertTrue([x for x in prompt_lint.lint(text, ts, dd, t, dict(ctx, decl=dd)) if "learned-skills" in x])
 
 
 class Rules(unittest.TestCase):
@@ -333,7 +482,9 @@ class Secrets(unittest.TestCase):
             self.assertEqual(secretset.scan(out), [])
             # the sidecar mounts the practice tree, never the simulator directory
             mounts = [m.relative_to(out.resolve()).as_posix() for m in secretset.sidecar_mounts(out)]
-            self.assertEqual(mounts, ["environment/seat/practice_sandbox", "environment/practice_npc"])
+            # (an Engineer seat: the sidecar's own full tree, practice_world/; the seat's sandbox keeps its toolkit's
+            # weights only)
+            self.assertEqual(mounts, ["environment/practice_world", "environment/practice_player"])
             leak = out / "environment" / "seat" / "seat_files" / "leak.py"
             shutil.copy2(sportlib.SPORTS / TT / "builtin_players.py", leak)
             df = out / "environment" / "seat" / "Dockerfile"
@@ -355,19 +506,19 @@ class Secrets(unittest.TestCase):
             self.assertNotIn("eai-olympiad:0.1.0\n", compose)
             seat = compose[compose.index("  seat_a:"):compose.index("  seat_b:")]
             self.assertIn('security_opt: ["no-new-privileges:true"]', seat)
-            self.assertIn('PRACTICE_OPPONENTS: "none,npc,self"', compose)
-            # the practice NPC: its own container on a network shared only with its seat's practice service
-            npc = compose[compose.index("  practice_npc_a:"):compose.index("  practice_b:")]
-            self.assertIn("aliases: [npc]", npc)
-            self.assertIn("      npc_a:", npc)
-            self.assertNotIn("npc_a", compose[compose.index("  seat_a:"):compose.index("  seat_b:")])
+            self.assertIn('PRACTICE_OPPONENTS: "none,practice_player,self"', compose)
+            # the practice player: its own container on a network shared only with its seat's practice service
+            pp = compose[compose.index("  practice_player_a:"):compose.index("  practice_b:")]
+            self.assertIn("aliases: [practice-player]", pp)
+            self.assertIn("      practice_player_net_a:", pp)
+            self.assertNotIn("practice_player_net_a", compose[compose.index("  seat_a:"):compose.index("  seat_b:")])
             self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
 
 
 class PracticePublicOnly(unittest.TestCase):
-    """Decided 10-21 (SIDECAR rule 1, amended: public content plus declared non-official black-box NPCs); the release
+    """Decided 10-21 (SIDECAR rule 1, amended: public content plus declared non-official black-box practice players); the release
     check (framework/task/practice.py) fails a Task whose practice exposes an official opponent, by name or by the
-    content of its files, or whose practice NPC is not a non-official black box."""
+    content of its files, or whose practice player is not a non-official black box."""
 
     def test_marked_task_and_what_exposes(self):
         from framework.task import practice
@@ -375,13 +526,13 @@ class PracticePublicOnly(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = g.write_task(TT, TT_LOW, t, Path(tmp))
             ts = json.loads((out / "taskspec.json").read_text())
-            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")
+            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_practice_player")
             self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
-            self.assertIn("npc", ts["practice"]["sidecar"]["opponents"])
-            # table tennis practises against its practice NPC, not the official L1: the Task passes, unmarked
+            self.assertIn("practice_player", ts["practice"]["sidecar"]["opponents"])
+            # table tennis practises against its practice player, not the official L1: the Task passes, unmarked
             self.assertEqual(practice.violations(out), [])
             self.assertFalse(practice.marked(out))
-            # an NPC sidecar that does not say so
+            # a practice player sidecar that does not say so
             ts2 = copy.deepcopy(ts)
             ts2["practice"]["sidecar"]["exposes"] = "public_only"
             (out / "taskspec.json").write_text(json.dumps(ts2))
@@ -403,46 +554,47 @@ class PracticePublicOnly(unittest.TestCase):
                           [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
             (out / "taskspec.json").write_text(json.dumps(ts))
             cf = out / "environment" / "docker-compose.yaml"
-            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,npc,self"',
+            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,practice_player,self"',
                                                  'PRACTICE_OPPONENTS: "none,self,L2"'))
             hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
             self.assertTrue(hits and all(v["where"].startswith("compose ") for v in hits), hits)
-            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,npc,self"'))
+            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,practice_player,self"'))
             self.assertEqual(practice.violations(out), [])
             # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
             mount = secretset.sidecar_mounts(out)[0]
             shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
             hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
-            self.assertIn("practice sidecar practice_sandbox/renamed.json", [v["where"] for v in hits])
+            self.assertIn(f"practice sidecar {mount.name}/renamed.json", [v["where"] for v in hits])
             self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
 
-    def test_npc_rule(self):
-        """The practice NPC must be declared non-official, hold no official / reference file and import no official
+    def test_practice_player_rule(self):
+        """The practice player must be declared non-official, hold no official / reference file and import no official
         module, and never be in the seat image or the practice tree."""
         from framework.task import practice
         d = sportlib.decl(TT)
-        self.assertEqual(practice.npc_problems(TT, d), [])
+        self.assertEqual(practice.practice_player_problems(TT, d), [])
         bad = copy.deepcopy(d)
-        bad["devworld"]["npc"]["official"] = True
-        self.assertTrue(any("official = false" in x for x in practice.npc_problems(TT, bad)))
+        bad["devworld"]["practice_player"]["official"] = True
+        self.assertTrue(any("official = false" in x for x in practice.practice_player_problems(TT, bad)))
         bad = copy.deepcopy(d)
-        bad["devworld"]["npc"]["name"] = "L1"
-        self.assertTrue(any("official opponent's name" in x for x in practice.npc_problems(TT, bad)))
+        bad["devworld"]["practice_player"]["name"] = "L1"                    # name and directory are the framework's
+        self.assertTrue(any("in every sport" in x for x in practice.practice_player_problems(TT, bad)))
         bad = copy.deepcopy(d)
-        bad["devworld"]["npc"]["dir"] = "lowlevel/reference"          # the platform's reference skill: a secret
-        self.assertTrue(any("reference_skill" in x for x in practice.npc_problems(TT, bad)), practice.npc_problems(TT, bad))
-        bad = copy.deepcopy(d)
-        bad["devworld"]["npc"]["dir"] = "sim"                         # imports the official opponent's module
-        self.assertTrue(any("imports opponent" in x for x in practice.npc_problems(TT, bad)))
+        bad["devworld"]["npc"] = bad["devworld"].pop("practice_player")         # the old key (renamed 10-30)
+        self.assertTrue(any("renamed" in x for x in practice.practice_player_problems(TT, bad)))
+        probs = practice.practice_player_problems(TT, d, root="lowlevel/reference")   # the reference skill: a secret
+        self.assertTrue(any("reference_skill" in x for x in probs), probs)
+        probs = practice.practice_player_problems(TT, d, root="sim")           # imports the official opponent's module
+        self.assertTrue(any("imports opponent" in x for x in probs), probs)
         # its files never in the seat image or the practice tree
         t = dict(dict(g.tasks_of(TT))[TT_HIGH])
         with tempfile.TemporaryDirectory() as tmp:
             out = g.write_task(TT, TT_HIGH, t, Path(tmp))
             self.assertEqual(practice.violations(out), [])
-            shutil.copy2(sportlib.SPORTS / TT / "npc" / "partner.py",
+            shutil.copy2(sportlib.SPORTS / TT / "practice_player" / "partner.py",
                          out / "environment" / "practice_sandbox" / "sport" / "p.py")
-            hits = [v for v in practice.violations(out) if v["kind"] == "npc"]
-            self.assertTrue(hits and "practice NPC" in hits[0]["what"], hits)
+            hits = [v for v in practice.violations(out) if v["kind"] == "practice_player"]
+            self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
 
     def test_public_task_passes(self):
         from framework.task import practice
@@ -457,6 +609,101 @@ class PracticePublicOnly(unittest.TestCase):
     def test_black_box_mount_is_gone(self):
         self.assertEqual(secretset.sidecar_allowed("black_box"), ())
         self.assertEqual(defaults.get("practice.sidecar_mount"), "public")
+
+
+class WeightsIsolation(unittest.TestCase):
+    """Weights isolation (Chi 10-30): an Engineer seat holds only the learned weights its toolkit declares by sha256;
+    the practice world (the sidecar) keeps them all; framework/task/practice.py refuses a leak (kind "weights")."""
+
+    def test_sandbox_filter(self):
+        import gen_package
+        d = sportlib.decl(TT)
+        self.assertTrue(gen_package.is_weight("rl/skills/a.bin", ["rl/skills"]))      # a declared learned path
+        self.assertTrue(gen_package.is_weight("bodies/g1/policy/walk.onnx"))            # a weight type
+        self.assertFalse(gen_package.is_weight("sim/instance.npz", [], ["sim/instance.npz"]))   # declared data
+        self.assertFalse(gen_package.is_weight("sim/match.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = Path(tmp) / "sim"
+            sportlib.assemble_sim(TT, sim)
+            (sim / "bodies" / "x").mkdir(parents=True, exist_ok=True)
+            (sim / "bodies" / "x" / "policy.pt").write_bytes(b"w" * 200)
+            keep = {canon_sha(sim / "bodies" / "x" / "policy.pt")}
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "kept", keep_weights=keep)
+            self.assertEqual(m["withheld_weights"], [])
+            self.assertIn("bodies/x/policy.pt", m["files"])
+            self.assertIn("sport/sim/instance.npz", m["files"])                   # data, not a weight
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "none", keep_weights=set())
+            self.assertEqual(m["withheld_weights"], ["bodies/x/policy.pt"])
+            self.assertFalse((Path(tmp) / "none" / "bodies" / "x" / "policy.pt").exists())
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "all")              # no filter (an Athlete seat)
+            self.assertNotIn("withheld_weights", m)
+            self.assertIn("bodies/x/policy.pt", m["files"])
+
+    def test_leak_refused_declared_passes(self):
+        from framework.task import practice
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
+            self.assertTrue((out / "environment" / "practice_world").is_dir())   # the sidecar's full tree
+            self.assertNotIn("practice_world", (out / "environment" / "seat" / "Dockerfile").read_text())
+            # a learned weight in the seat's sandbox that the toolkit does not declare: refused
+            leak = out / "environment" / "seat" / "practice_sandbox" / "sport" / "skills.onnx"
+            leak.write_bytes(b"\x01" * 300)
+            hits = [v for v in practice.violations(out) if v["kind"] == "weights"]
+            self.assertEqual([v["where"] for v in hits], ["seat image practice_sandbox/sport/skills.onnx"], hits)
+            with self.assertRaises(release.ReleaseError):
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            # the same file declared in the seat's toolkit (by sha256): it passes
+            kit = next((out / "environment" / "seat").rglob("toolkit.toml"))
+            kit.write_text(kit.read_text() + '\n[[tools]]\nname = "skills"\nkind = "data"\nfile = "/opt/practice/'
+                           'sport/skills.onnx"\nsource = "x"\nsha256 = "' + canon_sha(leak) + '"\n')
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
+
+    def test_skill_code_withheld_and_refused(self):
+        """[package] skill_code (Chi 10-30): an Engineer seat holds none of the platform's skill code its toolkit does
+        not declare; a planted copy is refused (kind "skills"); the practice world keeps it."""
+        import gen_package
+        from framework.task import practice
+        d = copy.deepcopy(sportlib.decl(TT))
+        d["package"]["skill_code"] = ["sim/serve.py"]          # (a stand-in: any public file of the sport)
+        code = gen_package.skill_hashes(sportlib.SPORTS / TT, d)
+        self.assertEqual(len(code), 1)
+        self.assertEqual(gen_package.load_manifest(sportlib.SPORTS / TT, d)["groups"]["sim/serve.py"], "shared_physics")
+        bad = copy.deepcopy(d)
+        bad["package"]["skill_code"] = ["no_such_skill.py"]
+        with self.assertRaises(gen_package.ManifestError):
+            gen_package.load_manifest(sportlib.SPORTS / TT, bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = Path(tmp) / "sim"
+            sportlib.assemble_sim(TT, sim)
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "seat", keep_weights=set(), skill_sha=code)
+            self.assertEqual(m["withheld_skills"], ["sport/sim/serve.py"])
+            self.assertFalse((Path(tmp) / "seat" / "sport" / "sim" / "serve.py").exists())
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "kept", keep_weights=set(code), skill_sha=code)
+            self.assertEqual(m["withheld_skills"], [])              # declared by the toolkit: it stays
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "world")   # the practice world: everything
+            self.assertIn("sport/sim/serve.py", m["files"])
+            # the check: the task (generated without the declaration) holds the file in its seat sandbox
+            _, t = tt()
+            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "tasks")
+            hits = [v for v in practice.violations(out, d) if v["kind"] == "skills"]
+            self.assertEqual([v["where"] for v in hits], ["seat image practice_sandbox/sport/sim/serve.py"], hits)
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] == "skills"], [])   # undeclared: fine
+
+    def test_athlete_seat_unfiltered(self):
+        from framework.task import practice
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        self.assertIsNone(g.seat_weights(sportlib.decl(TT), t))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            self.assertFalse((out / "environment" / "practice_world").exists())
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
+
+
+def canon_sha(p: Path) -> str:
+    import hashlib
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
 if __name__ == "__main__":

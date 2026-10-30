@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6a7dfae6793303b67ff218e9830e5c5c14b1adcd17e49f2e687ef18ae6ecdced",
+ "source": "sha256:7c3e7f0ec94523ab0bd79f2c50292833a128abefe9b23040004da0ffe6e725f4",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard": {
@@ -11,10 +11,17 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -30,6 +37,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -73,7 +81,14 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -89,6 +104,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -140,10 +156,17 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -159,6 +182,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -202,7 +226,14 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -218,6 +249,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -269,10 +301,16 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -288,6 +326,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -331,7 +370,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -347,6 +392,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -398,10 +444,16 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -417,6 +469,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -460,7 +513,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -476,6 +535,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -527,10 +587,17 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -546,6 +613,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -597,10 +665,17 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -616,6 +691,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -667,10 +743,16 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -686,6 +768,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -737,10 +820,16 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer_ssl-6",
+   "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -756,6 +845,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",

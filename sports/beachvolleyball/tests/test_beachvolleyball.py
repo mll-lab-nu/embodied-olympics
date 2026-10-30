@@ -435,6 +435,36 @@ def test_practice_world_observes_as_the_match():
         SPORT.practice_config(cfg, "A", "L2", 1, None)
 
 
+def test_practice_none_takes_the_other_side_off_the_field():
+    """Chi 10-30 (core/practice.py): opponent "none" builds the world without the other side's robots (not in the model,
+    the state, the observation or the players' scene; no standing dummies); L1 keeps all four; the launcher still
+    plays a rally to its point."""
+    from core import local, spec as spec_mod
+    decl = spec_mod.load(PLUGIN)
+    for fmt, seats in (("single", ("A",)), ("duel", ("A", "B"))):
+        cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
+                          level=2 if fmt == "single" else None)
+        pc = SPORT.practice_config(cfg, "A", "none", 3, None)
+        pm = SPORT.build(pc)
+        names = {pm.W.model.body(b).name for b in range(pm.W.model.nbody)}
+        assert pm.W.n == 2 and pm.robots_of("A") == [0, 1] and pm.scripted is None
+        assert f"{RB.prefix(0)}pelvis" in names and f"{RB.prefix(1)}pelvis" in names
+        assert not [n for n in names if n.startswith((RB.prefix(2), RB.prefix(3)))]
+        scene = SPORT.scene(pc).xml
+        assert RB.prefix(1) + "pelvis" in scene and RB.prefix(2) not in scene and RB.prefix(3) not in scene
+        assert len(pm.render_state()["qpos"]) == mujoco.MjModel.from_xml_string(scene).nq == pm.W.model.nq
+        v = local.Views(SPORT, pc, pm, decl, True, PLUGIN).view("A", {})
+        assert sorted(v["state"]["robots"]) == ["1", "2"]
+        assert SPORT.practice_set(pm, "A", {"serve": {}}) == {"ok": True, "launched": 1}
+        for _ in range(400):
+            pm.step()
+        assert pm.points and pm.points[-1]["launched"]
+        assert set(pm.final_fields()["self_collision"]) == {"r0", "r1"}
+        full = SPORT.build(SPORT.practice_config(cfg, "A", "L1", 3, None))
+        assert full.W.n == 4 and RB.prefix(3) + "pelvis" in SPORT.scene(SPORT.practice_config(cfg, "A", "L1", 3,
+                                                                                                 None)).xml
+
+
 class pytest_raises:
     def __init__(self, exc):
         self.exc = exc
