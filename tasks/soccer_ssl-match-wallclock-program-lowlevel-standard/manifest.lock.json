@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:09cef4a0899e67fcfba2a5a89261545754f0f04cda5344d53122b3c9b3c43dbc",
+   "digest": "sha256:7a09361e5ce2aee38fa8797fd54da93be596ff232cfcce4f50666c520036fb90",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4856ee1af45f15d4e15b8a18a87118e79b6c457350c88aaee17ac668294e97b8",
+   "digest": "sha256:9f59e53e9d8f49f0ea1d261e3cc72f8c27b223812959aead1d652e7f98fe09d8",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-6"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-6"
   },
   "practice_world": {
-   "digest": "sha256:db29558e8e14a9c95ecc4755910bac9e7cdbb6cef6245c277a5fdd72caafcacf",
+   "digest": "sha256:7e358eb60c92c12d0c490685aaf3faaa5ac8fe5d453015c65743c7ebb743139b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-6"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f1222ee3530224d373ef0a3981c9389b510f0701aae56e2d2f90fff94e500617",
+   "digest": "sha256:08092bc0491e838c0a433fea7642ced0dd01e00f4014635415222bb1104abad6",
    "ref": "build:environment"
   },
   "world_decl": {
