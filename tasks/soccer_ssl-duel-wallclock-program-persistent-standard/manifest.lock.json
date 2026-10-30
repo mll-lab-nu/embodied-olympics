@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4b3845ab8fdf59e2ac79c4f8bb720e97e21fd59d691162b479e6d546bd818d9a",
+   "digest": "sha256:3b077483190cc14868aa62a860062cbda12a7c8136d53220f451b020a1a10d99",
    "in": "official_runtime",
    "ref": "eo-host@0.5.0"
   },
   "judge": {
-   "digest": "sha256:c7564ecc2993425fe620a8a6526dd0309189af261464e3aac617ca13207c0a7e",
+   "digest": "sha256:961d595b9a4ee7d3c86db30308343201a8e492371bae127d1f5d84071b3f7eb5",
    "ref": "soccer_ssl-judge@soccer_ssl-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:de132652b07ba25bad7701871fd61d50191813613f02ef440757b6d31c67d3a5",
+   "digest": "sha256:164290f0ad9b08661293fc757372fd086b05359a8db71a73a7bcfb94279b5d8c",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-6"
   },
-  "practice_npc": {
-   "digest": "sha256:aadf8510353daa2c9e20c812d1dfbd89ef63657dc6aeeec71081e9fe650c2953",
+  "practice_player": {
+   "digest": "sha256:e8c716b2533dab676f1fc3ec6c7b3275e37759aeed5d441842d97152d3e88a0d",
    "in": "official_runtime",
-   "ref": "soccer_ssl-practice-npc@soccer_ssl-6"
+   "ref": "soccer_ssl-practice-player@soccer_ssl-6"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6f47f72f4092930d9c91bd4722b67abf6c49236b1866e3d210def06ff4163af3",
+   "digest": "sha256:201e674a5e27abac2062d24a2c2e2c115127b0d191271d87b6104f6a7906ab42",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c6a385bb1cfdb1f5ecd4d4755868e200f4bcd178d64f436f62f0227a8e5c99b8",
+   "digest": "sha256:e1e6e924362e82966c2a8a769c79327fee59bb35e7fbae3bbb0eaf8ab44ee488",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-6"
   },
   "world_plugin": {
-   "digest": "sha256:c06d85913863ed8d8029b929f79acc54e4bef295a097069f0a457409a333ce84",
+   "digest": "sha256:00537a02ffbccef6260b70e61ec61f1e6a286b02514d179a272041a77f0f4390",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-6"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:73a26535cbd52b047659982efdf710a96cd60ad3ddf90e04bfcccae6a61d78ea",
+  "digest": "sha256:7ed5050886823df8b45e45512c13dd5c5be61948ae8b5f5c59a3288c4e41729f",
   "path": "instruction.md"
  },
  "private": {
@@ -119,7 +119,7 @@
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
    "source": "sha256:6a7dfae6793303b67ff218e9830e5c5c14b1adcd17e49f2e687ef18ae6ecdced",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-6"
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:b899e9a42e5c021259363431ac09a099b571cccad867525d8ccd6be428c54f87",
+  "digest": "sha256:f75d3efa2ba95f316ee4f75f34574a5f27bd10d34e1b898f4e45ac108d6ebdfb",
   "path": "taskspec.json"
  }
 }

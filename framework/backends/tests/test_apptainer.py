@@ -259,18 +259,18 @@ services:
     networks:
       play:
         aliases: [practice]
-      npc: {}
-  practice_npc:
+      pp: {}
+  practice_player:
     image: sha256:aaaa
-    command: ["python3", "/srv/npc_server.py", "serve"]
+    command: ["python3", "/srv/practice_player_server.py", "serve"]
     cpus: 1
     mem_limit: 1g
     networks:
-      npc:
-        aliases: [npc]
+      pp:
+        aliases: [practice-player]
 networks:
   play: {internal: true}
-  npc: {internal: true}
+  pp: {internal: true}
   egress: {}
 volumes:
   agent_output: {}
@@ -279,7 +279,7 @@ volumes:
 
 class GpuPlan(unittest.TestCase):
     """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
-    for one GPU, the seat and its practice run with --nv, the world and the NPC get none."""
+    for one GPU, the seat and its practice run with --nv, the world and the practice player get none."""
 
     def build(self, scheduler="slurm", reservation=None, gres=None):
         d = Path(tempfile.mkdtemp(prefix="eo-gpu-plan-"))
@@ -307,13 +307,13 @@ class GpuPlan(unittest.TestCase):
         self.assertEqual((steps["seat_A"]["gpus"], steps["seat_A"]["gres"]), (1, "gpu:a100:1"))
         self.assertEqual(sorted(steps["seat_A"]["members"]), ["player", "practice"])
         self.assertEqual((steps["world"]["gpus"], steps["world"]["gres"]), (0, ""))
-        self.assertEqual(steps["practice_npc"]["gpus"], 0)
+        self.assertEqual(steps["practice_player"]["gpus"], 0)
         seat = b.files["steps/seat_A.sh"]
         self.assertEqual(seat.count("--nv"), 2)                      # the seat and its practice
         self.assertIn("APPTAINERENV_CUDA_VISIBLE_DEVICES", seat)
         self.assertIn("seat_entry.sh player oracle gpu", seat)
         self.assertNotIn("--nv", b.files["steps/world.sh"])
-        self.assertNotIn("--nv", b.files["steps/practice_npc.sh"])
+        self.assertNotIn("--nv", b.files["steps/practice_player.sh"])
         self.assertNotIn("agent_output", seat)                       # /app/output is the backend's own
 
     def test_local_gpu_device(self):

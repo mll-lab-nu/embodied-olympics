@@ -244,9 +244,9 @@ ENV: dict = {
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),
     "PRACTICE_OPPONENTS": Var("practice", "", "the practice service's opponents when set (gen-2: what its files build)"),
-    "PRACTICE_NPC_URL": Var("practice", "", "the practice NPC's container (core/npc.py; empty: no NPC)"),
-    "PRACTICE_NPC_LOCAL": Var("practice", "", "module:Class of an in-process practice NPC (tests and checks only)"),
-    "PRACTICE_NPC_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice NPC"),
+    "PRACTICE_PLAYER_URL": Var("practice", "", "the practice player's container (core/practice_player.py; empty: no practice player)"),
+    "PRACTICE_PLAYER_LOCAL": Var("practice", "", "module:Class of an in-process practice player (tests and checks only)"),
+    "PRACTICE_PLAYER_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice player"),
 }
 # names with a seat or a worker kind in them: <SEAT> = a seat id, <KIND> = a worker kind (upper case)
 ENV_PATTERNS: dict = {

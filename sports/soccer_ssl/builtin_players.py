@@ -2875,7 +2875,7 @@ class VisionTrack:
     dribblers without the ball in that robot's beam is the break beam's light (dropped); a ball in an own robot's
     break beam (its own sensor) sits at that robot's front; a ball unseen for 0.12 s is under the front of the other
     team's robot nearest to where it was. Velocity: a least-squares fit over the last 70 ms (follows bounces). The
-    other team: the newest capture, velocities from differences. (The practice NPC's tracking, npc/coach.py, as an
+    other team: the newest capture, velocities from differences. (The practice player's tracking, practice_player/coach.py, as an
     own implementation: the official files never import practice files.)"""
 
     WINDOW, GATE, HIDDEN_S, DRIB_FALSE = 0.07, 0.3, 0.12, 0.08
