@@ -113,5 +113,5 @@
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "badminton-g1-match-engineer-persistent"
+ "task_key": "badminton-g1-match-engineer-persistent-arm-gpu"
 }

@@ -100,8 +100,8 @@
  "seat_resources": {
   "cpus": 6,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpus": 0,
+  "gpu_class": "rtx4090",
+  "gpus": 1,
   "memory": "16GiB",
   "network": {
    "install": "egress",
@@ -201,13 +201,13 @@
   ]
  },
  "sport": "badminton_g1",
- "task_key": "badminton-g1-duel-engineer",
+ "task_key": "badminton-g1-duel-engineer-arm-gpu",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "badminton_g1/duel@badminton-g1-3+core-0.4",
+   "ref": "badminton_g1/duel@badminton-g1-3a+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
   "wall_bound_s": null
@@ -220,13 +220,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.2,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": 20.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 23400.0
  },
  "title": "Robot badminton (Unitree G1) · Duel · Engineer",
  "tools": {

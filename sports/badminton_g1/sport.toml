@@ -28,7 +28,7 @@ category = "robotics-sports-arena"
 name = "unitree_g1"
 # hand: none of the library's: the racket is this sport's own tool (racket.xml, registered by robot.py)
 arm = "right"
-controllers = ["arbiter"]
+controllers = ["arbiter", "opencontrol"]     # arbiter.py (the skill layer, FALCON); opencontrol.py (world.JointArbiter: the joint layer)
 walker = "falcon_legs"                 # FALCON on the legs only (the arms and the waist wholly the sport's): the skill layer's
                                        # robot, the platform's reference G1 and the practice partner; the joint layer's robot
                                        # has none (robot.rig(..., "none"), world.JointArbiter; Chi 10-30 "nothing given")
@@ -233,7 +233,7 @@ id = "OP2"
 what = "unmeasured"
 formats = ["match"]
 tracks = ["engineer"]
-text = "at the joint layer (the Engineer track, nothing given) the reference opponent is not: it plays the skill layer with the platform's stroke planner on FALCON's walking policy (at your timing and information, OP1), and when it falls it is stood up where it lies (D10, skill layer), while your robot has no walking policy and gets up by itself. (its falls are counted in the final fields)"
+text = "at the joint layer you have nothing given, while the reference opponent plays the skill layer: the platform's stroke planner on FALCON's walking policy (at your timing and information, OP1), and when it falls it is stood up where it lies (D10, skill layer); your robot has no walking policy and gets up by itself; both sides' falls are counted in the final fields"
 
 [parity]                               # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit
 checked = true                         # t_parity with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

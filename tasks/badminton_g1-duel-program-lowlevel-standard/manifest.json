@@ -109,5 +109,5 @@
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "badminton-g1-duel-engineer"
+ "task_key": "badminton-g1-duel-engineer-arm-gpu"
 }
