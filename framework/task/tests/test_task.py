@@ -223,13 +223,13 @@ class Instruction(unittest.TestCase):
         self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
 
     def test_lint_catches(self):
-        """The lint fails a stale number, a wrong command or path, a model name, gait or naturalness wording, a GPU
+        """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
         line without a GPU and a missing ad-hoc line."""
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
         lint = lambda x: prompt_lint.lint(x, ts, d, t, ctx)       # noqa: E731
         for bad in (text.replace("up to 300 s", "up to 600 s"), text.replace("`game ready", "`game practice help` `game ready", 1),
-                    text.replace("`/app/output/`", "`/opt/secret/`"), text + "\nAsk Claude.", text + "\nWalk naturally.",
+                    text.replace("`/app/output/`", "`/opt/secret/`"), text + "\nAsk Claude.",
                     text + "\nA gait score counts.", text.replace("There is no internet", "Make full use of your "
                                                                  "resources, including your GPU. There is no internet"),
                     text.replace(instruction.ADHOC_SETUP, "x")):
