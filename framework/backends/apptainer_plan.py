@@ -352,10 +352,16 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     user = _agent_user(task.path)
     home = f"/home/{user}" if user and user != "root" else None
     probes, harness, seat_ready, prepare = {}, {}, {}, []
+    from . import model_seats as ms  # noqa: PLC0415  (a competition's fixture: `game rules` = Part A + Part B,
+    brief = ms.plan_brief(plan, task)      # the text the Runner composed: Plan.brief)
+    comp_rules = brief["rules"] if brief is not None else None
     for s in seats:
         svc = task.services[s]
         c = cont[svc]
         kind = entry_kinds[s]
+        if comp_rules is not None:
+            files[f"seats/{s}/rules/RULES.md"] = comp_rules
+            binds[svc].append((f"$R/seats/{s}/rules/RULES.md", ms.SEAT_RULES_PATH, True))
         for p in SEAT_WRITABLE:
             binds[svc].append((f"$R/seats/{s}/fs{p}", p, False))
         if home:

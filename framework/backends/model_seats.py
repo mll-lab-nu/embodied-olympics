@@ -21,6 +21,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 import os
@@ -104,11 +105,107 @@ def strip_canary(text: str) -> str:
     return "\n".join(lines[i:])
 
 
-def instruction(task_dir: Path, seat_spec: dict) -> str:
-    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md."""
+def _taskspec(task_dir: Path) -> dict:
+    """The Task's TaskSpec (eo-taskspec/1, the slots the brief reads): the Task's own taskspec.json; the package's
+    environment/sim/taskspec.json is the core's options record, a different schema."""
+    for p in (Path(task_dir) / "taskspec.json", Path(task_dir) / "tests" / "task" / "taskspec.json"):
+        if p.is_file():
+            doc = json.loads(p.read_text())
+            if doc.get("schema") == "eo-taskspec/1":
+                return doc
+    raise FileNotFoundError(f"{task_dir}: no eo-taskspec/1 taskspec.json")
+
+
+def instruction(task_dir: Path, seat_spec: dict, competition: dict | None = None) -> str:
+    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md; for a
+    fixture of a competition (the Runner's option `competition`: its eo-competition/1 definition) with the
+    competition's brief composed in (framework/competition/brief.py, the unified instruction of 10-30)."""
     if seat_spec.get("instruction"):
-        return (Path(task_dir) / seat_spec["instruction"]).read_text()
-    return strip_canary((Path(task_dir) / "instruction.md").read_text())
+        text = (Path(task_dir) / seat_spec["instruction"]).read_text()
+    else:
+        text = strip_canary((Path(task_dir) / "instruction.md").read_text())
+    if not competition:
+        return text
+    from framework.competition import brief  # noqa: PLC0415
+    return brief.seat_files(competition, _taskspec(task_dir), text, None)[0]
+
+
+def rules_file(task_dir: Path) -> Path | None:
+    """The Task's RULES.md in its package (the seat image's /opt/rules/RULES.md: Part A of `game rules`)."""
+    for p in (Path(task_dir) / "environment" / "seat" / "RULES.md", Path(task_dir) / "environment" / "RULES.md"):
+        if p.is_file():
+            return p
+    return None
+
+
+def seat_rules(task_dir: Path, competition: dict | None) -> str | None:
+    """`game rules` for a fixture of a competition: the Task's RULES.md (Part A) followed by the competition's Part B
+    (framework/competition/brief.py); None for an ad-hoc run (the seat image's file stands as it is)."""
+    if not competition:
+        return None
+    f = rules_file(task_dir)
+    if f is None:
+        raise FileNotFoundError(f"{task_dir}: the package has no RULES.md to add the competition's rules to")
+    from framework.competition import brief  # noqa: PLC0415
+    return f.read_text().rstrip("\n") + "\n\n" + brief.part_b(competition, _taskspec(task_dir))
+
+
+SEAT_RULES_PATH = "/opt/rules/RULES.md"      # core/taskspec.py RO_RULES default: what `game rules` prints
+
+
+def _sha(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def seat_brief(task_dir: Path, seats, competition: dict | None) -> dict | None:
+    """What every seat of a competition's fixture gets (the unified instruction of 10-30), composed once by the Runner
+    and delivered the same way by every backend (compose, harbor, apptainer):
+
+        {"competition_id": ..., "instruction": {seat: text}, "rules": text,
+         "digests": {"instruction": {seat: sha256:...}, "rules": sha256:...}}
+
+    instruction  the seat's instruction (its own file, else instruction.md) with the competition's brief composed in
+    rules        `game rules` (the seat's /opt/rules/RULES.md): the Task's RULES.md (Part A) + the competition's Part B
+
+    None for an ad-hoc run: the seats get the frozen files as they are."""
+    if not competition:
+        return None
+    specs = task_seats(task_dir)
+    ins = {s: instruction(task_dir, specs.get(s) or {}, competition) for s in seats}
+    rules = seat_rules(task_dir, competition)
+    return {"competition_id": competition.get("competition_id"), "instruction": ins, "rules": rules,
+            "digests": {"instruction": {s: _sha(t) for s, t in ins.items()}, "rules": _sha(rules)}}
+
+
+def plan_brief(plan, task=None) -> dict | None:
+    """The Run's seat brief: the one the Runner composed (Plan.brief), else composed here from the Runner's option
+    `competition` (a backend driven without the Runner: tests, tools)."""
+    b = getattr(plan, "brief", None)
+    if b is not None:
+        return b
+    comp = (getattr(plan, "options", None) or {}).get("competition")
+    if not comp:
+        return None
+    task = task if task is not None else getattr(plan, "task", None)
+    seats = list(getattr(plan, "entries", None) or getattr(task, "seats", None) or [])
+    return seat_brief(task.path, seats, comp)
+
+
+def write_brief(brief: dict | None, under: Path) -> None:
+    """The Run's record of what its seats were given: <under>/brief/ (the Runner: <run>/task/brief/) with brief.json
+    (the digests) and the texts."""
+    if not brief:
+        return
+    d = Path(under) / "brief"
+    d.mkdir(parents=True, exist_ok=True)
+    for s, t in brief["instruction"].items():
+        (d / f"instruction.{s}.md").write_text(t)
+    (d / "RULES.md").write_text(brief["rules"])
+    canon.write_json(d / "brief.json", {"schema": "eo-seat-brief/1", "competition_id": brief.get("competition_id"),
+                                        "digests": brief["digests"],
+                                        "files": {"instruction": {s: f"instruction.{s}.md"
+                                                                  for s in brief["instruction"]},
+                                                  "rules": "RULES.md"}})
 
 
 def task_wake(task_dir: Path) -> dict | None:

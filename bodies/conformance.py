@@ -580,7 +580,7 @@ def check_leg_output(name, R: Report):
     for _ in range(500):
         c = wc(rng.uniform(-3, 3, 3)).copy()
         bad += int(np.any(np.abs(c) > np.asarray(W["command_max"]) + 1e-12) or
-                   np.any(np.abs(c - prev) > np.asarray(W["command_accel"]) * 0.02 + 1e-12))
+                   np.any(np.abs(c - prev) > SV.walk_rate(W) * 0.02 + 1e-12))
         prev = c
     R.add("4c WalkCommand within the range and the rate", "PASS" if not bad else "FAIL", f"{bad} violations in 500")
 

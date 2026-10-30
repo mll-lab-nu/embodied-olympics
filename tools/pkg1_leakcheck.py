@@ -241,6 +241,7 @@ def weights_config(task: Path, sport: Path, decl: dict) -> dict:
         for kit in sorted((ctx / "seat_files").rglob("toolkit.toml")) if (ctx / "seat_files").is_dir() else []:
             allowed |= toolkit.declared_sha256(kit, Path(__file__).resolve().parents[1] / "sports" / ts["sport"])
     learned, data = gen_package.weight_hashes(sport, decl)
+    learned |= gen_package.skill_hashes(Path(__file__).resolve().parents[1] / "sports" / ts["sport"], decl)   # + skill code
     return {"allowed": sorted(allowed), "learned": sorted(learned), "data": sorted(data),
             "suffixes": list(gen_package.WEIGHT_SUFFIXES)}
 
@@ -274,7 +275,7 @@ def problems(out: dict) -> list[str]:
     bad += [f"sandbox: the private module {m} is importable ({o})"
             for m, o in (out.get("private_importable") or {}).items()]
     if out.get("undeclared_weights"):
-        bad.append(f"learned weights the seat's toolkit does not declare: {out['undeclared_weights'][:5]}")
+        bad.append(f"learned weights or skill code the seat's toolkit does not declare: {out['undeclared_weights'][:5]}")
     if out.get("practice_player_files_in_seat"):
         bad.append(f"the practice player's files in the seat: {out['practice_player_files_in_seat'][:5]}")
     if out.get("practice_player_reachable"):
