@@ -7,7 +7,8 @@ platform()                    our implementation in process: the platform's cont
                               the high level runs, with the low level's timing (LEAD 0.14 s, see lowlevel/reference)
 api_case(case, skill)         one run of our reference player's matches replayed from rest at the low level: its skill
                               calls at their control steps, step() every D = 3 steps, each answer acting D steps after
-                              the state it answered (the match's reaction delay); measured by the referee at the run's
+                              the state it answered (the evaluation's fixed act latency, the former match reaction
+                              delay: the contract's timing, kept); measured by the referee at the run's
                               last jump (skill_api.py LAND / ROLL)
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference's decisions, unchanged) flying
                               with the implementation: a bigair L2 event on seed s, scored as in a match
@@ -43,7 +44,8 @@ from skill_api import CONTRACTS  # noqa: E402
 PLUGIN = str(SPORT_DIR / "plugin.py")
 DECL = load(PLUGIN)
 ALLOWED = whitelist(DECL)
-D = 3                                     # sport.toml [timing] reaction_delay_steps
+D = 3                                     # the evaluation's decision period and act latency (control steps): the
+                                          # former match reaction delay, kept as the skill contract's timing
 COMPETITION_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 COMPETITION = ("bigair", 2)
 CASE_FORMATS = ("bigair", "precision", "slopestyle")

@@ -86,7 +86,6 @@ plays = ["program"]
 
 [timing]
 slowdown = 10
-reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
 replay_timeout_s = 1800

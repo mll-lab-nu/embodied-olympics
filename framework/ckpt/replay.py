@@ -73,6 +73,8 @@ GATEWAY_CUT = "eo-replay-gateway-cut"                # the cut seat's model lock
 RESTARTS = 3
 READY_TRIES = 5                                     # a review's ready, sent again while the status says it is owed
 PLAYABLE_ACTS = 20                                  # the playable check: applied acts that make a controller playable
+MIN_CONCLUSION_SEEDS = 6                            # a pooled re-test on fewer distinct seeds: a warning, not a block
+                                                    # (also tools/screen/gates.py and tools/offline_eval.py)
 PLATFORM_ENV = ("HOME", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOSTNAME", "TERM", "SEAT", "SIM_URL", "LANG", "LC_ALL",
                 "USER", "LOGNAME", "SHELL", "MAIL", "PYTHONUNBUFFERED", "TMPDIR")
 PLATFORM_PREFIX = ("RO_", "RCB_", "THINK_", "ANTHROPIC", "OPENAI", "AZURE", "OPENROUTER", "NODE_",
@@ -756,13 +758,27 @@ def pooled(rows: list) -> dict:
             "mean_score_share": round(sum(sh) / len(sh), 4) if sh else None}
 
 
+def seed_warning(seeds) -> str | None:
+    """The warning for a pooled re-test over these seeds, None when it has MIN_CONCLUSION_SEEDS distinct ones."""
+    n = len({int(s) for s in seeds})
+    if n >= MIN_CONCLUSION_SEEDS:
+        return None
+    return (f"the pooled re-test rests on {n} distinct seed(s) < {MIN_CONCLUSION_SEEDS}: a weak basis for a "
+            "conclusion (add held-out seeds)")
+
+
 def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel=1, out=None, log=None,
                 state="fresh", drop=(), gateway="cut", **kw) -> dict:
     """eo replay-controller: snapshot k of a seat on each seed (in parallel), metrics.json in `out`. state: fresh (the
     default, A23) or restore (the program's own runtime state, state_files()); gateway: cut (the default) or allow
-    (the module text)."""
+    (the module text). Fewer than MIN_CONCLUSION_SEEDS distinct seeds: a warning (stderr, metrics.json
+    `seed_warning`); the re-test still runs."""
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    import sys  # noqa: PLC0415
     import time  # noqa: PLC0415
+    warn = seed_warning(seeds)
+    if warn:
+        print(f"WARNING [replay-controller] {warn}", file=sys.stderr, flush=True)
     run_dir = Path(run_dir).resolve()
     ev = controller_entry(run_dir, seat, snapshot, deploy, state=state, drop=drop, gateway=gateway)
     kw["state"] = state
@@ -784,7 +800,7 @@ def run_matches(run_dir, seat, *, snapshot=None, deploy=None, seeds=(), parallel
            "state": state, "state_files": _state_record(ev),
            **_gateway_record(ev),
            "settings": {k: v for k, v in kw.items() if k in ("vs", "level", "backend")}, "matches": rows,
-           "pooled": pooled([r for r in rows if "error" not in r])}
+           "pooled": pooled([r for r in rows if "error" not in r]), **({"seed_warning": warn} if warn else {})}
     canon.write_json(out / "metrics.json", res)
     return res
 

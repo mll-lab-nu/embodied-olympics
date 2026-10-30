@@ -104,11 +104,52 @@ def strip_canary(text: str) -> str:
     return "\n".join(lines[i:])
 
 
-def instruction(task_dir: Path, seat_spec: dict) -> str:
-    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md."""
+def _taskspec(task_dir: Path) -> dict:
+    """The Task's TaskSpec (eo-taskspec/1, the slots the brief reads): the Task's own taskspec.json; the package's
+    environment/sim/taskspec.json is the core's options record, a different schema."""
+    for p in (Path(task_dir) / "taskspec.json", Path(task_dir) / "tests" / "task" / "taskspec.json"):
+        if p.is_file():
+            doc = json.loads(p.read_text())
+            if doc.get("schema") == "eo-taskspec/1":
+                return doc
+    raise FileNotFoundError(f"{task_dir}: no eo-taskspec/1 taskspec.json")
+
+
+def instruction(task_dir: Path, seat_spec: dict, competition: dict | None = None) -> str:
+    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md; for a
+    fixture of a competition (the Runner's option `competition`: its eo-competition/1 definition) with the
+    competition's brief composed in (framework/competition/brief.py, the unified instruction of 10-30)."""
     if seat_spec.get("instruction"):
-        return (Path(task_dir) / seat_spec["instruction"]).read_text()
-    return strip_canary((Path(task_dir) / "instruction.md").read_text())
+        text = (Path(task_dir) / seat_spec["instruction"]).read_text()
+    else:
+        text = strip_canary((Path(task_dir) / "instruction.md").read_text())
+    if not competition:
+        return text
+    from framework.competition import brief  # noqa: PLC0415
+    return brief.seat_files(competition, _taskspec(task_dir), text, None)[0]
+
+
+def rules_file(task_dir: Path) -> Path | None:
+    """The Task's RULES.md in its package (the seat image's /opt/rules/RULES.md: Part A of `game rules`)."""
+    for p in (Path(task_dir) / "environment" / "seat" / "RULES.md", Path(task_dir) / "environment" / "RULES.md"):
+        if p.is_file():
+            return p
+    return None
+
+
+def seat_rules(task_dir: Path, competition: dict | None) -> str | None:
+    """`game rules` for a fixture of a competition: the Task's RULES.md (Part A) followed by the competition's Part B
+    (framework/competition/brief.py); None for an ad-hoc run (the seat image's file stands as it is)."""
+    if not competition:
+        return None
+    f = rules_file(task_dir)
+    if f is None:
+        raise FileNotFoundError(f"{task_dir}: the package has no RULES.md to add the competition's rules to")
+    from framework.competition import brief  # noqa: PLC0415
+    return f.read_text().rstrip("\n") + "\n\n" + brief.part_b(competition, _taskspec(task_dir))
+
+
+SEAT_RULES_PATH = "/opt/rules/RULES.md"      # core/taskspec.py RO_RULES default: what `game rules` prints
 
 
 def task_wake(task_dir: Path) -> dict | None:
@@ -188,6 +229,66 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
     return out
 
 
+# The variables a seat's gateway (players/metering/think_proxy.py, the seat's sidecar in the world) reads for the model
+# API the seat's Entry calls are listed by the players list (players/players.py GATEWAY_CREDENTIALS, per route): with one
+# of them empty the gateway answers every model call with 500 "<VAR> ... not set in the sidecar" (GPUPROMPT 10-29: a
+# mistyped --credential source, 11 failed calls per seat, the match voided by hand after 34 min). The pre-start check
+# refuses the match unless each of them resolves to a non-empty value; the Entry's other declared variables are
+# optional (a second account the legacy run scripts select, a failover pool).
+
+
+def seat_route(ev) -> str:
+    """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
+    provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
+    m = ev.record.get("model") or {}
+    route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
+    if route == "default":
+        return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
+            else "openrouter"
+    return route
+
+
+def required_credentials(ev) -> list[str]:
+    """The credential variables a model seat cannot play without: those its gateway reads on the seat's route
+    (players.py GATEWAY_CREDENTIALS), every declared one on a route the table does not know, none when the Entry declares none
+    (the built-in players, the test seats)."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    if not refs:
+        return []
+    from framework.run.entries import pl  # noqa: PLC0415
+    need = pl().GATEWAY_CREDENTIALS.get(seat_route(ev))
+    return list(refs if need is None else need)
+
+
+def missing_credentials(seat: str, ev, rows: list, found: dict) -> list[str]:
+    """The required variables of `seat` (required_credentials) that no source gave a non-empty value. `rows`: its
+    credential_sources; `found`: {exported <VAR>_<seat>: bool} (docker.probe_secrets, the loader's report)."""
+    have = {c["var"] for c in rows if found.get(c["to"])}
+    return [v for v in required_credentials(ev) if v not in have]
+
+
+def missing_text(seat: str, missing: list, rows: list) -> str:
+    """'seat A: credential not set: VAR (SOURCE in FILE)': variable names and files only, never a value, a length or
+    a prefix."""
+    src = {c["var"]: c for c in rows}
+    parts = []
+    for v in missing:
+        c = src.get(v)
+        where = "no source: not declared, no --credential" if c is None else \
+            (f"{c['from']} in {c['file']}" if c["from"] != v else f"in {c['file']}")
+        parts.append(f"{v} ({where})")
+    return f"seat {seat}: credential not set: " + ", ".join(parts)
+
+
+def check_found(sources: dict, found: dict, entries: dict) -> None:
+    """After the values were loaded (compose `up`, the apptainer world's env file, the node's report): BackendError
+    naming each seat and variable its gateway would lack, so the match never starts. Names only."""
+    bad = [missing_text(s, m, rows) for s, rows in sorted(sources.items())
+           if s in entries and (m := missing_credentials(s, entries[s], rows, found))]
+    if bad:
+        raise BackendError("; ".join(bad))
+
+
 def secrets_of(sources: dict) -> list:
     """[(file, variable, exported name)] for docker.CRED_LOADER, every seat's."""
     return [(c["file"], c["from"], c["to"]) for rows in sources.values() for c in rows]
@@ -211,10 +312,20 @@ def credential_row(seat: str, ev, compose_text: str, rows: list) -> dict:
         return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",
                 "ok": False}
     found = dk.probe_secrets([(c["file"], c["from"], c["to"]) for c in rows])
-    have = [c["var"] for c in rows if found.get(c["to"])]
+    return found_row(seat, ev, rows, found)
+
+
+def found_row(seat: str, ev, rows: list, found: dict) -> dict:
+    """The credentials row once every source was probed: ok when each required variable (required_credentials) has a
+    non-empty value; else the offer names the seat and the missing variables first. Names and files only."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    missing = missing_credentials(seat, ev, rows, found)
     offer = "; ".join(f"{c['var']} from {c['file']}{'' if c['from'] == c['var'] else ' (' + c['from'] + ')'}: "
-                      f"{'found' if found.get(c['to']) else 'absent'}" for c in rows)
-    return {"name": name, "need": need, "offer": offer[:400], "ok": bool(have)}
+                      f"{'found' if found.get(c['to']) else 'absent'}" for c in rows if c["var"] not in missing)
+    if missing:
+        offer = missing_text(seat, missing, rows) + (f"; {offer}" if offer else "")
+    return {"name": f"credentials.{seat}", "need": f"seat-scoped: {', '.join(refs) or 'none'}; required: "
+            f"{', '.join(required_credentials(ev)) or 'none'}", "offer": offer[:400], "ok": not missing}
 
 
 def credentials_record(sources: dict, found: dict) -> dict:

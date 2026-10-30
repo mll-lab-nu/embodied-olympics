@@ -10,6 +10,11 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     open_board@1          one entrant against the Task's platform side, the same seed set for everyone, entrants
                           admitted over time (fresh only)
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
+
+Draws (core 0.5.2; Chi 10-28 / 10-30): params.draws = allowed | decided (default decided). Only the round robins
+(round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
+level match ends as a draw); a playoff or an open board is always decided (the shoot-out). framework/competition/
+validate.py checks the rest (every Task has a draw point, the aggregation counts draws).
 """
 from __future__ import annotations
 
@@ -29,11 +34,12 @@ class Planned:
     labels: dict = field(default_factory=dict)
     lines: dict = field(default_factory=dict)  # persistent: seat -> line
     depends_on: list = field(default_factory=list)
+    draws: bool = False                        # core 0.5.2: the fixture allows a draw (params.draws = allowed)
 
     def as_event(self) -> dict:
         return {"fixture_id": self.fixture_id, "task": self.task, "seats": dict(self.seats), "seed": dict(self.seed),
                 "first": self.first, "labels": dict(self.labels), "lines": dict(self.lines),
-                "depends_on": list(self.depends_on)}
+                "depends_on": list(self.depends_on), **({"draws": True} if self.draws else {})}
 
 
 @dataclass
@@ -46,6 +52,17 @@ class Context:
 
 class StrategyError(ValueError):
     pass
+
+
+DRAWS = ("allowed", "decided")
+
+
+def draws_allowed(ctx: Context) -> bool:
+    """params.draws (core 0.5.2): allowed -> every planned fixture allows a draw; decided (the default) -> none."""
+    v = ctx.comp.params.get("draws", "decided")
+    if v not in DRAWS:
+        raise StrategyError(f"params.draws {v!r}: one of {', '.join(DRAWS)}")
+    return v == "allowed"
 
 
 def fixture_id(comp, n: int, width: int) -> str:
@@ -97,6 +114,7 @@ class Strategy:
     version = 1
     admits = False                              # entrants may join after the start (open boards)
     persistent = False                          # the strategy plans persistent lines
+    draws = False                               # the strategy may plan fixtures that allow a draw (params.draws)
 
     @property
     def id(self) -> str:
@@ -135,8 +153,10 @@ class Strategy:
 class RoundRobin(Strategy):
     """Every pair of entrants (or the pairs named), on every seed; seat_orders both: each seed twice with the seats
     swapped, so each entrant sits on each side once per seed and, with `first` fixed to one side, also moves first
-    once per seed (competitions/PREP_zh.md S1). Fixture numbering: pairs in entrant order, then seeds, then seat orders."""
+    once per seed (competitions/PREP_zh.md S1). Fixture numbering: pairs in entrant order, then seeds, then seat orders.
+    params.draws = allowed: every fixture allows a draw."""
     name = "round_robin"
+    draws = True
 
     def _pairs(self, ctx: Context) -> list[tuple]:
         spec = ctx.comp.params.get("pairs", "all")
@@ -207,7 +227,8 @@ class RoundRobin(Strategy):
                         labels = {"pair": f"{e1} vs {e2}", "seed_index": si, "order": oi}
                         if len(firsts) > 1:
                             labels["first_index"] = fi
-                        rows.append(Planned("", key, seats_for(task, {a_side: a, b_side: b}), seed, first, labels))
+                        rows.append(Planned("", key, seats_for(task, {a_side: a, b_side: b}), seed, first, labels,
+                                            draws=draws_allowed(ctx)))
         w = width_for(len(rows))
         for n, r in enumerate(rows, 1):
             r.fixture_id = fixture_id(ctx.comp, n, w)
@@ -242,9 +263,11 @@ def balanced_cycle(entrants: list) -> list[tuple]:
 class RoundRobinSerial(Strategy):
     """Persistent round robin: one line per entrant; `cycles` cycles of `cycle_order` (each pair in both seat
     orders); each fixture a seed its two lines have not played (decision 10: so no seat swap on one seed); a fixture is
-    made only after the previous fixture of both its lines has a result (its carry_in is then known)."""
+    made only after the previous fixture of both its lines has a result (its carry_in is then known).
+    params.draws = allowed: every fixture allows a draw (the Championship's round robin)."""
     name = "round_robin_serial"
     persistent = True
+    draws = True
 
     def _cycle(self, ctx: Context) -> list[tuple]:
         spec = ctx.comp.params.get("cycle_order")
@@ -346,7 +369,8 @@ class RoundRobinSerial(Strategy):
             deps = [last[e] for e in (a, b) if e in last]
             rows.append(Planned(fid, key, {a_seat: a, b_seat: b}, seed, first,
                                 {"cycle": c, "round": r, "pair": f"{a} vs {b}", "seat_order": seen_pair[pk]},
-                                {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps))))
+                                {a_seat: line_name(a), b_seat: line_name(b)}, list(dict.fromkeys(deps)),
+                                draws=draws_allowed(ctx)))
             last[a] = last[b] = fid
         return rows
 

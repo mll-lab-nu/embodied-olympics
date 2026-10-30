@@ -115,7 +115,8 @@ def cmd_replay(a) -> int:
                              log=log, state=a.state or "fresh", drop=drop, **gw, **kw)
     print(json.dumps({"pooled": res["pooled"], "snapshot": res["snapshot"], "launch": res["launch"],
                       "state": res["state"], "state_files": len(res["state_files"]),
-                      "gateway": res["gateway"], "depends_on_online_model": res["depends_on_online_model"]},
+                      "gateway": res["gateway"], "depends_on_online_model": res["depends_on_online_model"],
+                      **({"seed_warning": res["seed_warning"]} if res.get("seed_warning") else {})},
                      indent=1))
     return 0
 

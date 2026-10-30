@@ -4,7 +4,38 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
+# allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
+# fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
+# MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world
+# does not play the later tiebreaks (no shoot-out) and a match level after it ends as a draw (core/outcome.py: winner
+# None, decided_by "draw", Outcome.draw; final.json side_outcome "drew", result ranks 1 for both sides; grading counts
+# it complete, reward `draw` 1); /spec `result` says whether this match may end in a draw; every other fixture of the
+# same Task is decided as before (a playoff, an open board: the shoot-out); the episode header carries cfg.draws, so a
+# replay decides the same; testkit t_draws. (2) review windows by unit end reason: eo-taskspec/1 review.windows_s
+# {reason: seconds} (e.g. half_time 600) over review.window_s for a unit that ends for that Phase.reason (/spec
+# ready.review_timeout_by_reason_s); a Task without it is unchanged
+# 0.5.1 (offline replay in the world's float mode, REPLAYDIV 10-29; core/floatmode.py): the
+# episode header records the world's float mode ("numeric": {float_mode, env}: NPY_DISABLE_CPU_FEATURES,
+# OPENBLAS_CORETYPE, MKL_CBWR); episode.replay refuses another one (ValueError, float_check=False to skip), and
+# `python -m core.episode` / `python -m core.spectator` restart themselves under the recorded settings (an episode of an
+# earlier core: the Run's fingerprint.json next to its directory; --float-mode portable | native | ignore forces);
+# replay_check.json has "numeric". A portable match replayed natively on an AVX-512 host had diverged at step 2.
+# 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+# step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
+# reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
+# e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own
+# compute and transport time is the program's business, the world does not wait. K = L + 1 in flight per robot by
+# default; an act whose layer plans nothing is queued under the admission's lock, so at L = 0 it takes effect at the
+# next boundary, never late; a platform side's commands follow the same rule (Chi 10-29): received at r (the
+# boundary where Match.platform_commands hands them over), in effect at r + L; its planner's time is its program
+# latency (final.json reaction.platform: effect - decision step), never a plan miss (plan_miss_fraction counts the
+# seats' acts only; the Judge likewise) (core/parity.py; an episode header recorded with D keeps D + L for its
+# replay); /spec timing and action carry no reaction_delay_steps; act replies no
+# seen_step; final.json `reaction`: on_time (was within_d) and program_latency_steps (effect - seen, was delay_steps),
+# a diagnostic; acts.ActionQueue(layer, *, delay, ..., plan) is keyword-only (no react); in-process screening can
+# simulate a program's latency (tools/screen/play.py --program-latency / --program-latency-dist, off by default)
+# 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
 # new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
 # (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
 # nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command
@@ -49,7 +80,7 @@ VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec 
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
-# as plan misses in final.json integrity: platform_commands, platform_late)
+# as plan misses in final.json integrity: platform_commands, platform_late; core 0.5.0: no longer plan misses)
 # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
 # and of the process environment (tools/ci/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:

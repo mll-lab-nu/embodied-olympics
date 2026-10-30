@@ -413,6 +413,27 @@ class ReplayState(unittest.TestCase):
         self.assertEqual(saved["state"], "fresh")
         self.assertEqual((row["state"], row["state_files"]["/app/output/memo.json"]), ("restore", "written_by_program"))
         self.assertEqual(got, ["fresh", "restore"])          # passed on to the match (a controller --vs follows it)
+        self.assertIn("1 distinct seed(s) < 6", saved["seed_warning"])
+
+    def test_few_seeds_warn_but_run(self):
+        """A pooled re-test on fewer than 6 distinct seeds warns (stderr, metrics.json seed_warning) and still runs;
+        6 or more: no warning."""
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+        tv = mock.Mock(dev_seeds=[1])
+        one = mock.Mock(return_value={"joined": True, "applied": 30, "valid": True, "won": True, "score_share": 0.6})
+        with mock.patch.object(replay, "_task_of", return_value=(tv, False)), \
+                mock.patch.object(replay, "one_match", one):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                few = replay.run_matches(self.r.rd, "A", seeds=[121, 131, 141, 141], out=self.tmp / "few")
+            self.assertIn("WARNING [replay-controller]", err.getvalue())
+            self.assertIn("3 distinct seed(s) < 6", few["seed_warning"])
+            self.assertEqual(len(few["matches"]), 4)
+            many = replay.run_matches(self.r.rd, "A", seeds=list(range(121, 127)), out=self.tmp / "many")
+        self.assertNotIn("seed_warning", many)
+        self.assertNotIn("seed_warning", json.loads((self.tmp / "many" / "metrics.json").read_text()))
+        self.assertIsNone(replay.seed_warning(range(6)))
 
 
 def call(t, ua, session=None, model_call=True, **kw):

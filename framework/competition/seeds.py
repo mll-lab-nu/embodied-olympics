@@ -13,6 +13,9 @@ A seed list in a strategy's params is one of
                                                             a committed draw: the pool's indices ordered by
                                                             sha256(reveal|cell|index), the first `distinct` taken
     {pool: dev, values: [1, 2, 3]}
+
+Indices are 0-based, as core.seeds.resolve and tools/seeds.py resolve read them: a cell of pool_size seeds has
+hidden-pool/<cell>/0 .. hidden-pool/<cell>/<pool_size - 1>.
 """
 from __future__ import annotations
 
@@ -51,8 +54,9 @@ def key(seed: dict) -> str:
 
 
 def ranked_indices(cell: str, pool_size: int, reveal: str) -> list[int]:
-    """The committed draw: indices 1..pool_size ordered by sha256(reveal|cell|index)."""
-    return sorted(range(1, pool_size + 1),
+    """The committed draw: indices 0..pool_size-1 (0-based, as core.seeds.resolve) ordered by
+    sha256(reveal|cell|index)."""
+    return sorted(range(pool_size),
                   key=lambda i: hashlib.sha256(f"{reveal}|{cell}|{i}".encode()).hexdigest())
 
 
@@ -120,8 +124,9 @@ def problems(seeds: list[dict], *, official: bool, task=None) -> list[str]:
             m = HIDDEN.match(s["ref"])
             if task.seed_cell and m.group("cell") != task.seed_cell:
                 bad.append(f"seed {s['ref']} is not from the task's cell {task.seed_cell} ({task.key})")
-            if task.pool_size and int(m.group("index")) > task.pool_size:
-                bad.append(f"seed {s['ref']}: the cell has {task.pool_size} seeds ({task.key})")
+            if task.pool_size and int(m.group("index")) >= task.pool_size:
+                bad.append(f"seed {s['ref']}: the cell has {task.pool_size} seeds, indices 0..{task.pool_size - 1} "
+                           f"({task.key})")
         elif task.dev_seeds and s["value"] not in task.dev_seeds:
             bad.append(f"dev seed {s['value']} is not one of {task.key}'s public dev seeds {task.dev_seeds}")
     return bad

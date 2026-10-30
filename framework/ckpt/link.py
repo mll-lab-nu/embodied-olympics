@@ -52,6 +52,10 @@ controller.toml (optional, written by the agent in /app/output or any watched ro
 cwd = "...", deps = ["pkg==1.2", ...] | "requirements.txt", env = {...}} is read from each snapshot that holds one and
 is what the replay starts (framework/ckpt/replay.py); without it the replay starts the program process of the seat's
 last deploy row (its `proc`, as recorded in the snapshot that ran it).
+
+finalize() also writes each seat's controllers/<seat>/resources.json: the cumulative wall time, model calls, input /
+output tokens, GPU time allocated and GPU use measured (gpu_usage.jsonl) at every snapshot (resources.py);
+summary.json seats.<seat>.resources holds the last row.
 """
 from __future__ import annotations
 
@@ -61,7 +65,7 @@ from pathlib import Path
 
 from framework.run import canon
 
-from . import snap
+from . import resources, snap
 
 SCHEMA = "eo-controllers/1"
 DECLARE = "controller.toml"
@@ -575,6 +579,15 @@ def finalize(run_dir: Path, store_root: str | Path, seats=None) -> dict | None:
             "bytes_new": sum(r.get("new_bytes") or 0 for r in rows),
             "why": {w: sum(1 for r in rows if w in (r.get("why") or [])) for w in
                     ("start", "files", "config", "weights", "proc", "end")}}
+    try:                                        # each snapshot's cumulative resources (resources.py)
+        res = resources.write(run_dir, seat_names)
+    except Exception as e:  # noqa: BLE001  (a diagnostic: never fails the collect)
+        res = {}
+        summary["resources_error"] = f"{type(e).__name__}: {e}"[-300:]
+    for s, rec in res.items():
+        last = (rec.get("snapshots") or [None])[-1]
+        summary["seats"][s]["resources"] = {"file": f"{s}/{resources.FILE}", "last": last,
+                                            "unknown": rec.get("unknown") or {}}
     canon.write_json(out / "deploys.json", {"schema": SCHEMA, "deploys": links,
                                             "deploys_overflow": final.get("deploys_overflow")})
     canon.write_json(out / "summary.json", summary)

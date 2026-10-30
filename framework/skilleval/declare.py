@@ -183,7 +183,8 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         row("toolkit [limits] enforced by the shared limit / servo path (B0)", "bodies/" in src, src)
     # ---------------------------------------------------------------- seat
     seat = ((d.get("seat") or {}).get("low") or {}).get("files") or {}
-    want = {t["file"]: t["source"] for t in m.get("tools", []) if t.get("kind") != "interface"}
+    want = {t["file"]: t["source"] for t in m.get("tools", []) if t.get("kind") != "interface"
+            and not str(t.get("file", "")).startswith("/opt/practice/")}   # the practice sandbox ships those
     want[str(lo.get("toolkit_path", ""))] = lo.get("toolkit")
     missing = {k: v for k, v in want.items() if seat.get(k) != v}
     row(

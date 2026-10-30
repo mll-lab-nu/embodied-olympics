@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:df3edc20207f2b686a422edacdc2ab749e834798e1deb792f902ce26c53f8892",
+   "digest": "sha256:b8ae0e5ff86d0470e35069e28ecbe62aa401176080504da4b7acb653ff82c8e6",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.2"
   },
   "judge": {
-   "digest": "sha256:0cca60bd4eda06460955501853f62e5309dda1a0bc3e17486dfee171fe95d77c",
+   "digest": "sha256:4d19ccebea05b90a872b5d2e8e1a2e7023c738d1237ee81f7e50205de085df0c",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,12 +29,12 @@
    "ref": "baseball-robot"
   },
   "rules": {
-   "digest": "sha256:36300c6065b3bb05cee62cb6652900d18a1334c5656e7804f77729c441486f03",
+   "digest": "sha256:148987d94722f0e7290c824ee76f8adb666137e6d288109cf3e683de2336b2a8",
    "in": "seat_runtime",
    "ref": "baseball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:08b74a6dbc1ab432f0814ead9de6df0fa7b23bfb698cb0120b2e468d7e18957b",
+   "digest": "sha256:5fc96db4df002d08c84185f273785cab033cebd86b188aa068371906d95da09e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:13919f0df938a10e6c49d9c7384826597bd1cb1f9161af5b86e2c14f313a1f48",
+  "digest": "sha256:7a13ce127e15ea64f7ca37bfef4f5acd9e3d15ab3ac6b10123c6239d6999c49b",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.2",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:3d946428d2514ba2d1b055e576c3a0a873bd8c7d60eab056cd822d22987a0bf5",
+  "digest": "sha256:4f522d2c2aebdda67dfc33649de6e760a9f99660d783a08a15a06a809aa2a6c3",
   "path": "taskspec.json"
  }
 }
