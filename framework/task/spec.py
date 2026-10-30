@@ -187,12 +187,12 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
 
 
 def practice_exposes(d: dict, ctx: dict) -> str:
-    """practice.sidecar.exposes: public_and_npc when the sidecar offers the sport's declared black-box practice NPC
-    (sport.toml [devworld.npc]), else public_only (framework/task/practice.py checks either)."""
+    """practice.sidecar.exposes: public_and_practice_player when the sidecar offers the sport's declared black-box practice player
+    (sport.toml [devworld.practice_player]), else public_only (framework/task/practice.py checks either)."""
     from . import practice as practice_mod  # noqa: PLC0415
-    n = practice_mod.npc_decl(d)
+    n = practice_mod.practice_player_decl(d)
     offers = n is not None and n["name"] in (ctx.get("sidecar_opponents") or [])
-    return practice_mod.PUBLIC_AND_NPC if offers else practice_mod.PUBLIC_ONLY
+    return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -301,7 +301,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                      "sandbox": {"in_seat": bool(ctx.get("pkg_open")), "resettable_host": bool(ctx.get("pkg_open")),
                                  "truth": bool(ctx.get("pkg_open"))},
                      "sidecar": {"exposes": practice_exposes(d, ctx),   # decided 10-21: public content
-                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared NPC)
+                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared practice player)
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
         "tools": tools_of(d, t, track),

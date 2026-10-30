@@ -470,7 +470,7 @@ class Robot:
         self.s_quat, self.s_gyro, self.s_acc = s("torso_quat"), s("torso_gyro"), s("accelerometer")
         self.imu = m.site(p + "imu").id
         self.trunk = m.body(p + "trunk").id
-        bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
+        bodies = self.bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
         self.gset = {g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in bodies and m.geom_contype[g]}
         self.gsorted = sorted(self.gset)
         part = {g: SC.link_part(m.body(int(m.geom_bodyid[g])).name) for g in self.gsorted}
@@ -566,13 +566,20 @@ def _rest_joints():
 
 
 # ---------------------------------------------------------------------------------------------- the world
+ABSENT_XY = (0.0, -5000.0)    # where an absent robot is kept (World absent): out of the world, beyond the far planes
+
+
 class World:
-    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=()):
+    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), absent=()):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
-        robots under joint control (the Engineer track; the others are on the skill layer)."""
+        robots under joint control (the Engineer track; the others are on the skill layer); absent: teams (or robots)
+        that are off the field for the whole world (the practice opponent none: core/practice.py) - out of the world
+        (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
+        referee count and in no state."""
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
+        self.absent = {r for r in ROBOTS if r in set(absent) or r[0] in set(absent)}
         self.seed, self.first_kickoff = int(seed), first_kickoff
         self.rob = {r: Robot(m, r, i) for i, r in enumerate(ROBOTS)}
         self.joint = tuple(r for r in ROBOTS if r in set(joint) or r[0] in set(joint))
@@ -590,6 +597,12 @@ class World:
             for g in r.gset:
                 self._geom_robot[g] = r.name
         self._geom_arm = set().union(*(r.garm for r in self.rob.values()))
+        for r in self.absent:                            # off the field: no contact with anything, never drawn
+            rb = self.rob[r]
+            for g in range(m.ngeom):
+                if int(m.geom_bodyid[g]) in rb.bodies:
+                    m.geom_contype[g] = m.geom_conaffinity[g] = 0
+                    m.geom_rgba[g][3] = 0.0
         self.scripted = dict(scripted or {})
         # {team: level} or {team: (level, style)} (style: the 5 v 5 team plan of the feasibility study)
         if self.scripted:                               # the scripted team: coach.py (private_official), imported
@@ -651,7 +664,9 @@ class World:
 
     def place(self, name, x, y, yaw, world=True):
         """Put a robot upright at the entry's rest pose and stand height at (x, y, yaw) (world frame): its PD, its
-        skills and its command start afresh."""
+        skills and its command start afresh. An absent robot goes to its spot out of the world instead."""
+        if name in self.absent:
+            x, y, yaw = ABSENT_XY[0] + 2.0 * self.rob[name].idx, ABSENT_XY[1], 0.0
         r, d = self.rob[name], self.d
         d.qpos[r.rq:r.rq + 3] = [x, y, self.base_z]
         d.qpos[r.rq + 3:r.rq + 7] = _yaw_quat(yaw)
@@ -851,7 +866,7 @@ class World:
         return from_team(name[0], (-(HALF_L - PEN_MARK) + 0.8 * (int(name[1:]) - 1), -(HALF_W + 0.35)))
 
     def on_bench(self, name):
-        return self.penalty[name] is not None
+        return name in self.absent or self.penalty[name] is not None
 
     def _to_bench(self, name):
         x, y = self.bench_xy(name)
@@ -2587,6 +2602,8 @@ class World:
         d = self.d
         out = dict(ball=to_team(team, self.ball_xy()), ball_v=to_team(team, self.ball_v()), k=self.k, robots={})
         for r in ROBOTS:
+            if r in self.absent:                          # off the field: in no state
+                continue
             rb = self.rob[r]
             out["robots"][r] = dict(xy=to_team(team, rb.xy(d)), yaw=yaw_to_team(team, rb.yaw(d)),
                                     fallen=self.fallen[r] is not None, bench=self.on_bench(r),

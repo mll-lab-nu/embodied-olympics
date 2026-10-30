@@ -1327,14 +1327,14 @@ def test_exploit_world_builds_without_the_official_coach():
 
 
 def test_exploit_practice_offers_no_official_opponent():
-    """E27: the practice worlds offer none (team B standing, no coach), npc (the black-box practice NPC on team B at
+    """E27: the practice worlds offer none (team B off the field), practice_player (the practice player on team B at
     the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
     refused; /set places robots and the ball; ground truth only through practice_truth."""
     from core import practice as practice_mod
     from core import taskspec
-    npc_dir = os.path.join(HERE, "npc")
-    if npc_dir not in sys.path:
-        sys.path.insert(0, npc_dir)
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
     plugin_path = os.path.join(HERE, "plugin.py")
     mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
                        action_level="low")
@@ -1353,21 +1353,38 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
-    c_npc = P.SPORT.practice_config(mcfg, "A", "npc", 5, None)
-    mn = P.SPORT.build(c_npc)
+    # opponent none: team B is off the field (Chi 10-30): out of the world, without contacts, in no state
+    assert m.w.absent == set(S.TEAM_ROBOTS["B"]) and all(m.w.on_bench(r) for r in S.TEAM_ROBOTS["B"])
+    assert not any(k.startswith("them") for k in tr["robots"]) and len(tr["robots"]) == len(S.TEAM_ROBOTS["A"])
+    for r in S.TEAM_ROBOTS["B"]:
+        assert abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0
+        assert all(m.w.m.geom_contype[g] == 0 and m.w.m.geom_conaffinity[g] == 0 for g in range(m.w.m.ngeom)
+                   if int(m.w.m.geom_bodyid[g]) in m.w.rob[r].bodies)
+    try:
+        P.SPORT.practice_set(m, "A", {"opponents": {"1": {"xy": [1.0, 0.0]}}})
+        raise AssertionError("placing opponents in a world without opponents must be refused")
+    except Refused:
+        pass
+    for _ in range(250):                                 # 5 s of play alone (the ready phase, the kick-off): B stays out
+        m.w.advance()
+    assert all(abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0 for r in S.TEAM_ROBOTS["B"])
+    mf = P.SPORT.build(P.SPORT.practice_config(mcfg, "A", "self", 5, None))   # the other worlds keep team B
+    assert not mf.w.absent
+    c_pp = P.SPORT.practice_config(mcfg, "A", "practice_player", 5, None)
+    mn = P.SPORT.build(c_pp)
     assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
     assert set(mn.w.joint) == set(S.TEAM_ROBOTS["A"])
-    os.environ["PRACTICE_NPC_LOCAL"] = "team:Practice"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
     taskspec.reset()
     try:
-        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "npc", 0)
-        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0)
+        assert w.mine == ("A",) and w.pp_seats == ("B",)
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
-        assert r["npc"]["acts"] >= 1 and r["npc"]["faults"] == 0 and r["npc"]["refused"] == 0, r["npc"]
-        assert w.npc_view("B")["state"]["seat"] == "B"
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0 and r["practice_player"]["refused"] == 0, r["practice_player"]
+        assert w.pp_view("B")["state"]["seat"] == "B"
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 

@@ -129,7 +129,7 @@ def test_self_opponent():
 
 
 class _Mirror:
-    """A practice NPC for the fixture: it moves its entity against the seat's last observed position."""
+    """A practice player for the fixture: it moves its entity against the seat's last observed position."""
 
     def __init__(self, spec, seat, seed):
         self.seat, self.n = seat, 0
@@ -139,47 +139,47 @@ class _Mirror:
         return {"type": "move", "v": -1}
 
 
-def _npc_fixture(tmp: Path) -> str:
-    """The realtime fixture with a declared practice NPC (sport.toml [devworld.npc])."""
+def _pp_fixture(tmp: Path) -> str:
+    """The realtime fixture with a declared practice player (sport.toml [devworld.practice_player])."""
     import shutil
     d = tmp / "fixture"
     shutil.copytree(ROOT / "core" / "tests" / "fixture", d)
     toml = (d / "sport.toml").read_text()
     if "[devworld]" not in toml:
-        toml += '\n[devworld]\nopponents = ["none", "npc", "self"]\n'
-    toml += '\n[devworld.npc]\nname = "npc"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
+        toml += '\n[devworld]\nopponents = ["none", "practice_player", "self"]\n'
+    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
     (d / "sport.toml").write_text(toml)
     return str(d / "plugin.py")
 
 
-def test_npc_opponent():
-    """The black-box practice NPC (core/npc.py): it drives the seats that are not yours, every `every` steps, from the
-    observation of its seat, through the same action layer; without an NPC connection the opponent is refused."""
-    from core import npc as npc_mod
+def test_practice_player_opponent():
+    """The black-box practice player (core/practice_player.py): it drives the seats that are not yours, every `every` steps, from the
+    observation of its seat, through the same action layer; without a practice player connection the opponent is refused."""
+    from core import practice_player as pp_mod
     with tempfile.TemporaryDirectory() as tmp:
-        plugin = _npc_fixture(Path(tmp))
+        plugin = _pp_fixture(Path(tmp))
         cfg = rt_cfg(("A", "B"), fmt="duel")
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         from core import taskspec
         taskspec.reset()
         try:
-            practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
-            raise AssertionError("an NPC world without an NPC connection must be refused")
+            practice.PracticeWorld(plugin, cfg, "A", "practice_player", 0)
+            raise AssertionError("a practice player world without a practice player connection must be refused")
         except practice.Refused as exc:
             assert exc.code == 409
-        os.environ["PRACTICE_NPC_LOCAL"] = "test_practice:_Mirror"
+        os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
         taskspec.reset()
         try:
-            w = practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
-            assert w.mine == ("A",) and w.npc_seats == ("B",) and isinstance(w.npc, npc_mod.Local)
+            w = practice.PracticeWorld(plugin, cfg, "A", "practice_player", 0)
+            assert w.mine == ("A",) and w.pp_seats == ("B",) and isinstance(w.pp, pp_mod.Local)
             r = w.step({"acts": [{"type": "move", "v": 1}], "n": 4})
-            assert r["npc"]["acts"] == 2 and r["npc"]["faults"] == 0, r       # it observed at steps 0 and 2
+            assert r["practice_player"]["acts"] == 2 and r["practice_player"]["faults"] == 0, r       # it observed at steps 0 and 2
             assert w.m.scores()["B"] < 0, w.m.scores()
-            view = w.npc_view("B")
+            view = w.pp_view("B")
             assert view["state"]["seat"] == "B" and "step" in view["state"], view
             w.close()
         finally:
-            os.environ.pop("PRACTICE_NPC_LOCAL", None)
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
             taskspec.reset()
 
 

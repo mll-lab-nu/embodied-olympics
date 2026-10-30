@@ -16,11 +16,13 @@ The invariants (spec §0):
     and worker processes (core.service.Views, which the match service runs too); no full-state switch;
   - the same world: the plugin's Sport.build(cfg) with the practice cfg (another seed, opponent, scene); the same
     action layer (parse_action, snapshot, prepare in the seat's plan worker, lower, apply);
-  - the opponents are public ones only (none, self, a sport's public practice opponents; never an official opponent:
-    decided 10-21, practice shows public content only) plus the sport's declared black-box practice NPC (decided
-    10-21 evening; sport.toml [devworld.npc], core/npc.py): a player program of its own in its own container that
-    plays its robot through the same observation path (that robot's whitelisted state and camera images, no ground
-    truth) and the same action layer and act timing; nothing is slowed down or metered.
+  - the opponents are public ones only (never an official opponent: decided 10-21, practice shows public content
+    only), the same three kinds for every seat of every sport (Chi 10-30): `none` - the other side's robots are OFF THE
+    FIELD (not built or not spawned: the sport's practice_config leaves them out; never standing dummies), `self` -
+    your own program drives every side, and `practice_player` - the sport's declared practice player (sport.toml
+    [devworld.practice_player], core/practice_player.py): a program of the platform's (not the official opponent) in
+    its own container that plays its robots through the same observation path (their whitelisted state and camera
+    images, no ground truth) and the same action layer and act timing; nothing is slowed down or metered.
 
 Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE | "you" | "opponent"}
@@ -87,7 +89,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import spec as spec_mod
 from . import taskspec
-from . import npc as npc_mod
+from . import practice_player as pp_mod
 from .diaglog import view_steps
 from .service import Views
 from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
@@ -108,20 +110,24 @@ CLOSED_MSG = ("the development world is closed: this task's development access w
               "usable, and you may still edit and deploy programs")
 
 
-def npc_decl(decl: dict) -> dict | None:
-    """sport.toml [devworld.npc] (the black-box practice NPC), with its defaults, or None."""
-    n = (decl.get("devworld") or {}).get("npc")
+PRACTICE_PLAYER = "practice_player"       # the practice player's opponent name, the same in every sport
+
+
+def practice_player_decl(decl: dict) -> dict | None:
+    """sport.toml [devworld.practice_player] (the black-box practice player), with its defaults, or None."""
+    n = (decl.get("devworld") or {}).get(PRACTICE_PLAYER)
     if not isinstance(n, dict):
         return None
-    return {"name": "npc", "every": 5, **n}
+    return {"every": 5, **n, "name": PRACTICE_PLAYER}
 
 
 # ---------------------------------------------------------------------------------------------- default sport hooks
-def default_config(cfg, seat, opponent, seed, scene, npc=None):
+def default_config(cfg, seat, opponent, seed, scene, pp=None):
     """The practice world's cfg from the match cfg: the practice seed, and the level by opponent ("none" -> no
-    scripted opponent, "L<n>" -> level n, "self" -> unchanged: the seat drives every seat; the sport's practice NPC
-    `npc` -> no scripted opponent, the NPC drives the seats that are not yours); the format unchanged."""
-    if opponent == "none" or (npc is not None and opponent == npc):
+    scripted opponent, and a sport's practice_config takes the other side's robots off the field; "L<n>" -> level n;
+    "self" -> unchanged: the seat drives every seat; "practice_player" -> no scripted opponent, the practice player
+    drives the seats that are not yours); the format unchanged."""
+    if opponent == "none" or (pp is not None and opponent == pp):
         level = None
     elif opponent == "self":
         level = cfg.level
@@ -184,19 +190,19 @@ class PracticeWorld(Views):
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)
         self.mine = tuple(hs(self.cfg, seat) if hs is not None else default_seats(self.cfg, seat, opponent))
-        nd = npc_decl(self.decl)                 # the black-box practice NPC plays the seats nobody else drives
-        self.npc_seats, self.npc, self.npc_info = (), None, None
+        nd = practice_player_decl(self.decl)                 # the black-box practice player plays the seats nobody else drives
+        self.pp_seats, self.pp, self.pp_info = (), None, None
         if nd is not None and opponent == nd["name"]:
             if self.protocol != "realtime":
-                raise Refused("the practice NPC plays real-time sports only (for now)", 409)
-            self.npc = npc_mod.connect()
-            if self.npc is None:
-                raise Refused("this practice service has no practice NPC (no NPC container in this task)", 409)
-            self.npc_seats = tuple(s for s in self.cfg.seats if s not in self.mine)
-            self.npc_world = secrets.token_hex(6)
-            self.npc_every = int(nd["every"])
-            self.npc_level = str(nd.get("level") or self.cfg.action_level)
-            self.npc_info = {"name": nd["name"], "seats": list(self.npc_seats), "acts": 0, "refused": 0,
+                raise Refused("the practice player plays real-time sports only (for now)", 409)
+            self.pp = pp_mod.connect()
+            if self.pp is None:
+                raise Refused("this practice service has no practice player (no practice player container in this task)", 409)
+            self.pp_seats = tuple(s for s in self.cfg.seats if s not in self.mine)
+            self.pp_world = secrets.token_hex(6)
+            self.pp_every = int(nd["every"])
+            self.pp_level = str(nd.get("level") or self.cfg.action_level)
+            self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
                              "faults": 0}
         clock = float(taskspec.load().timing.get("clock_s") or 3600)
         self.seats = {s: PracticeSeat(s, clock) for s in self.cfg.seats}
@@ -217,15 +223,15 @@ class PracticeWorld(Views):
         ts = taskspec.load()                      # the declared camera latency and cameras, as the match (core 0.4.0)
         self.obs_latency, self.camera_ids = camera_latency(ts, self.decl), camera_ids(ts)
         self.on_turn = self.review_due = None
-        if self.npc is not None:                 # the NPC's acts: its level's layer, the match's act timing
-            self.npc_layer = self.sport.action_layer(self.npc_level)
-            self.npc_sched = ActionQueue(self.npc_layer, delay=int(getattr(self.npc_layer, "delay_steps", 0) or 0),
+        if self.pp is not None:                 # the practice player's acts: its level's layer, the match's act timing
+            self.pp_layer = self.sport.action_layer(self.pp_level)
+            self.pp_sched = ActionQueue(self.pp_layer, delay=int(getattr(self.pp_layer, "delay_steps", 0) or 0),
                                          apply=self.apply_low,
-                                         seats=lambda: self.npc_seats, tick_errors="ignore",
-                                         plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.npc_level)))
-        self.init_views(self.mine + self.npc_seats, lazy_render=True)   # plan workers now; render on first use
-        if self.npc is not None:
-            self.npc_begin(seed)
+                                         seats=lambda: self.pp_seats, tick_errors="ignore",
+                                         plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.pp_level)))
+        self.init_views(self.mine + self.pp_seats, lazy_render=True)   # plan workers now; render on first use
+        if self.pp is not None:
+            self.pp_begin(seed)
         if scene:
             hk = getattr(self.sport, "practice_scene", None)
             if hk is None:
@@ -271,9 +277,9 @@ class PracticeWorld(Views):
                                   len(cfg.side_list()) > 1 else "first: this sport takes it in scene "
                                   "({\"scene\": {\"first\": \"you\" | \"opponent\"}}), if at all (GET /)")
                 cfg = dataclasses.replace(cfg, first=first)
-            nd = npc_decl(spec_mod.load(plugin))
+            nd = practice_player_decl(spec_mod.load(plugin))
             cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                     else default_config(cfg, seat, opponent, seed, scene, npc=nd["name"] if nd else None))
+                     else default_config(cfg, seat, opponent, seed, scene, pp=nd["name"] if nd else None))
         cfg_p = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         hs = getattr(sport, "practice_seats", None)
         mine = tuple(hs(cfg_p, seat) if hs is not None else default_seats(cfg_p, seat, opponent))
@@ -323,7 +329,7 @@ class PracticeWorld(Views):
         return self.observe_seat(seat, body)
 
     def observe_seat(self, seat, body):
-        """The match's observation of `seat` (any seat of the world: the NPC's too)."""
+        """The match's observation of `seat` (any seat of the world: the practice player's too)."""
         query = body.get("query")
         if query is not None and (not isinstance(query, dict) or len(json.dumps(query)) > 4096):
             raise Refused("query must be a JSON object of at most 4 KiB")
@@ -448,13 +454,13 @@ class PracticeWorld(Views):
         for _ in range(n):
             for item in self.sched.apply_due(self.m):
                 self.settle(item, earlier)
-            if self.npc is not None:
-                self.npc_step()
+            if self.pp is not None:
+                self.pp_step()
             self.m.step()
             ph = self.m.phase()
             if ph.state != "playing":
-                if self.npc is not None:
-                    self.npc_sched.drop_all("unit_over")
+                if self.pp is not None:
+                    self.pp_sched.drop_all("unit_over")
                 for item in self.sched.drop_all("unit_over"):     # the match drops the acts of an ended unit
                     if "result" not in item:     # (a delayed command already lowered keeps its reply)
                         self.settle(item, earlier)
@@ -473,29 +479,29 @@ class PracticeWorld(Views):
             e.pop("_seat", None)
         out = {"now": self.now(), **self.by_seat(), "results": results, "stoppages": stoppages,
                "done": self.phase == "over"}
-        if self.npc_info is not None:
-            out["npc"] = dict(self.npc_info)
+        if self.pp_info is not None:
+            out["practice_player"] = dict(self.pp_info)
         if earlier:
             out["earlier"] = earlier
         if self.phase == "over":
             out["result"] = self.result()
         return out
 
-    # the black-box practice NPC ---------------------------------------------------------------------
-    def npc_spec(self, seat) -> dict:
-        """What /spec tells the NPC's seat (core/local.py seat_spec at the NPC's level) and the act timing."""
+    # the black-box practice player ---------------------------------------------------------------------
+    def pp_spec(self, seat) -> dict:
+        """What /spec tells the practice player's seat (core/local.py seat_spec at the practice player's level) and the act timing."""
         from .local import seat_spec
-        cfg = dataclasses.replace(self.cfg, action_level=self.npc_level)
+        cfg = dataclasses.replace(self.cfg, action_level=self.pp_level)
         sp = seat_spec(self.sport, cfg, seat, self.m, self.plugin)
-        sp["action"] = {"layer_delay_steps": int(self.npc_sched.plan)}
+        sp["action"] = {"layer_delay_steps": int(self.pp_sched.plan)}
         return json.loads(json.dumps(sp, default=float))
 
-    def npc_begin(self, seed):
-        for s in self.npc_seats:
-            self.npc.begin(self.npc_world, s, int(seed), self.npc_spec(s))
+    def pp_begin(self, seed):
+        for s in self.pp_seats:
+            self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
 
-    def npc_view(self, seat) -> dict:
-        """The NPC's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
+    def pp_view(self, seat) -> dict:
+        """The practice player's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
         the camera images and their metadata} - what a player of that seat sees, nothing more."""
         o = self.observe_seat(seat, {})
         st = dict(o["now"])
@@ -503,43 +509,43 @@ class PracticeWorld(Views):
         st.setdefault("world", "running")
         return {"state": {"seat": seat, **st}, "observation": o["observation"]}
 
-    def npc_step(self):
-        """At a boundary: every npc_every steps each NPC seat with nothing in flight observes and may act (its act
+    def pp_step(self):
+        """At a boundary: every pp_every steps each practice player seat with nothing in flight observes and may act (its act
         queued with the match's timing, planned synchronously as the seat's are); its acts due take effect before it
         observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0)."""
-        self.npc_sched.apply_due(self.m, tick=False)
-        if self.m.k % self.npc_every == 0 and self.m.phase().state == "playing":
-            for s in self.npc_seats:
-                if self.npc_sched.waiting(s):
+        self.pp_sched.apply_due(self.m, tick=False)
+        if self.m.k % self.pp_every == 0 and self.m.phase().state == "playing":
+            for s in self.pp_seats:
+                if self.pp_sched.waiting(s):
                     continue
                 try:
-                    body = self.npc.act(self.npc_world, s, self.npc_view(s)).get("act")
-                except Exception:  # noqa: BLE001  (the NPC failed or timed out: it acts nothing this time)
-                    self.npc_info["faults"] += 1
+                    body = self.pp.act(self.pp_world, s, self.pp_view(s)).get("act")
+                except Exception:  # noqa: BLE001  (the practice player failed or timed out: it acts nothing this time)
+                    self.pp_info["faults"] += 1
                     continue
                 if body is None:
                     continue
                 try:
-                    cmd = parse_action(self.npc_layer, s, body, self.m, {})
+                    cmd = parse_action(self.pp_layer, s, body, self.m, {})
                 except Refused:
-                    self.npc_info["refused"] += 1
+                    self.pp_info["refused"] += 1
                     continue
-                job = self.npc_layer.snapshot(s, cmd, self.m, self.npc_info["acts"] + 1)
+                job = self.pp_layer.snapshot(s, cmd, self.m, self.pp_info["acts"] + 1)
                 prepared = None
                 if job is not None:
-                    prepared = (self.workers["plan", s].call(job, wait=True) if self.npc_layer.worker
-                                else self.npc_layer.prepare(job))
-                self.npc_info["acts"] += 1
-                self.npc_sched.submit([{"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
+                    prepared = (self.workers["plan", s].call(job, wait=True) if self.pp_layer.worker
+                                else self.pp_layer.prepare(job))
+                self.pp_info["acts"] += 1
+                self.pp_sched.submit([{"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
                                         "unit": self.m.unit(), "arrived": time.monotonic(), "entry": {},
                                         "seen": self.m.k, "now": False, "received": self.m.k}])
-        lay_tick = getattr(self.npc_layer, "tick", None)
+        lay_tick = getattr(self.pp_layer, "tick", None)
         if lay_tick is not None:
-            for s in self.npc_seats:
+            for s in self.pp_seats:
                 low = lay_tick(s, self.m)
                 if low is not None:
                     self.apply_low(s, low, None, "tick")
-        self.npc_sched.apply_due(self.m, tick=False)
+        self.pp_sched.apply_due(self.m, tick=False)
 
     def apply_low(self, seat, low, item, when):
         """The scheduler's apply: a lowered command on the practice world (nothing is recorded in practice)."""
@@ -598,9 +604,9 @@ class PracticeWorld(Views):
                 "solo": o.solo, "reason": self.reason}
 
     def close(self):
-        if self.npc is not None:
+        if self.pp is not None:
             try:
-                self.npc.end(self.npc_world)
+                self.pp.end(self.pp_world)
             except Exception:  # noqa: BLE001
                 pass
         for w in self.workers.values():
@@ -649,9 +655,9 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
         if len(mine) != 1:
             raise Refused("a realtime practice world has one seat of yours (not opponent self)")
-        nd = npc_decl(spec_mod.load(plugin))
+        nd = practice_player_decl(spec_mod.load(plugin))
         if nd is not None and opponent == nd["name"]:
-            raise Refused(f"the practice NPC ({nd['name']}) plays in synchronous worlds only (no realtime rehearsal "
+            raise Refused(f"the practice player ({nd['name']}) plays in synchronous worlds only (no realtime rehearsal "
                           "against it yet)", 409)
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
@@ -1007,9 +1013,9 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         "",
         f"When: {when}",
         f"Opponents: {', '.join(worlds.opponents)} (public practice opponents, self-play"
-        + (f" and {npc_decl(decl)['name']}, the practice partner: a program of its own in its own container, not the "
-           "official opponent, synchronous worlds only" if npc_decl(decl) and npc_decl(decl)["name"] in worlds.opponents
-           else "") + "; the official opponents are not available in practice).",
+        + (f" and {PRACTICE_PLAYER}: the practice player, a program of the platform's (not the official opponent) "
+           "in its own container, synchronous worlds only"
+           if practice_player_decl(decl) and PRACTICE_PLAYER in worlds.opponents else "") + "; the official opponents are not available in practice).",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
         f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
