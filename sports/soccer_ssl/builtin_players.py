@@ -635,7 +635,7 @@ class TeamBase:
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
         self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
-        #                                  D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
+        #                                  the former D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
@@ -2602,8 +2602,8 @@ class BaseDriver:
     jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
     min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
     the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
-    delay, (D + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency sets it from
-    the task's spec latency, 0.055 s at D = 1; the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
+    delay, (command_delay + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency
+    sets it from the task's spec latency, 0.045 s at command_delay 0 (core 0.5.0; 0.055 s at the former D = 1); the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
     over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
     frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
     velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves

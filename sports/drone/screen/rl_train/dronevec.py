@@ -7,8 +7,8 @@ Physics mirrored from race.Craft / race.Race.step, line for line:
   stages from X0, the free joint's quaternion integrated in the local frame by the angular velocity, the final
   update with the B-weighted velocities and accelerations); then the referee: contacts (here: a sphere of the
   drone's collision radius against every box of the scene) and the next gate's crossing (race.Gate.crossed).
-The command protocol is the match's peer protocol: a decision every D = 3 control steps from the state at step k,
-in force from step k + 3 (an acro command with a duration; afterwards rates 0, throttle kept).
+The command protocol is the training's peer protocol: a decision every D = 3 control steps from the state at step k,
+in force from step k + 3 (the match's former reaction delay D = 3, removed in core 0.5.0; the policy was trained so) (an acro command with a duration; afterwards rates 0, throttle kept).
 
 Equivalence with race.Race (open-loop, the same acro commands and gusts): equiv.py.
 """
@@ -27,7 +27,7 @@ SUB = R.SUBSTEPS
 H = DT / SUB
 V = R.VEHICLE
 FCD = R.FC
-D_STEPS = 3                      # reaction delay = decision period (control steps)
+D_STEPS = 3                      # the training's decision period = its effect delay (control steps)
 CMD_DURATION = 0.05              # s: each decision's acro command holds 5 control steps
 DRONE_R = V["collision_radius_m"]   # 0.19 m: prop tip from the centre (the training collision sphere)
 NGMAX = 10

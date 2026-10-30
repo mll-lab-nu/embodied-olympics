@@ -2,8 +2,8 @@
 
 episode.jsonl is append-only, one JSON object per line. Rows the replay reads (everything else is information):
   {"ev": "header", "cfg": MatchConfig, "sport", "revision", "protocol", "source_sha", "versions"}
-                                                               (+ realtime, core 0.2.23: "timing": {reaction_delay_steps,
-                                                               effect_delay_steps})
+                                                               (+ realtime, core 0.2.23: "timing": {effect_delay_steps,
+                                                               layer_delay_steps}; core 0.5.0: no reaction_delay_steps)
   {"ev": "cmd", "k": K, "seat": S, "cmd": LOW_LEVEL_COMMAND}   applied before control step K (turn: as action K);
                                                                a delayed command is logged at its effect step; a
                                                                realtime act's row also has "seen" (core 0.2.23)
@@ -193,24 +193,24 @@ class Episode:
                 self._f.close()
 
 
-def reaction_report(rows, seats, react: int = 0, effect_delay: int = 0, plan: int = 0) -> dict:
+def reaction_report(rows, seats, effect_delay: int = 0, plan: int = 0) -> dict:
     """The reaction report (core 0.2.23; report only, no effect on validity or grading). A realtime act's command row
     carries `seen` = s, the step of the latest world state the service had sent to the seat when the act arrived (any
     reply's `now`), and (core 0.4.0) `received_step` = r, the step at which the service admitted it; it is logged at
-    its effect step k. Core 0.4.0 (fw_pattern §7 decision 4): an act received at r is due at r + D + L (D the declared
-    reaction delay, L the planning budget, + the action layer's effect delay, 0 in every sport); it took effect on time
-    when k <= r + D + L + effect_delay, else it was late by the difference (planning or the world ran late). Rows
-    without received_step (episodes before 0.4.0) count from s as before: k - s <= D + effect_delay. Per seat: acts
-    (rows with a known r or s), within_d (on time), share = within_d / acts (None without acts), delay_steps
-    {median, p90 (nearest rank), max} of k - s (the act's whole reaction from the state it answered; None without),
-    late (acts after their due step), late_steps_max, unseen (act rows without s). Rows without `seen` (layer ticks)
-    are not acts here."""
+    its effect step k. Core 0.5.0 (decided 10-28; no reaction delay D): an act received at r is due at r + L (L the
+    planning budget, + the action layer's effect delay, 0 in every sport); it took effect on time when
+    k <= r + L + effect_delay, else it was late by the difference (planning or the world ran late). Rows without
+    received_step (episodes before 0.4.0) count from s: k - s <= effect_delay. Per seat: acts (rows with a known r or
+    s), on_time, share = on_time / acts (None without acts), program_latency_steps {median, p90 (nearest rank), max}
+    of k - s (a diagnostic: the act's whole latency from the state it answered, the program's own compute and
+    transport time included; None without), late (acts after their due step), late_steps_max, unseen (act rows
+    without s). Rows without `seen` (layer ticks) are not acts here."""
     lags: dict = {s: [] for s in seats}
     acts = {s: 0 for s in seats}
     unseen = {s: 0 for s in seats}
     on_time = {s: 0 for s in seats}
     late = {s: [] for s in seats}
-    lead = int(react) + int(plan) + int(effect_delay)
+    lead = int(plan) + int(effect_delay)
     for r in rows:
         if r.get("ev") != "cmd" or "seen" not in r:
             continue
@@ -221,7 +221,7 @@ def reaction_report(rows, seats, react: int = 0, effect_delay: int = 0, plan: in
             unseen[seat] += 1
         else:
             lags[seat].append(int(r["k"]) - int(r["seen"]))
-        if r.get("received_step") is not None:           # core 0.4.0: due at r + D + L
+        if r.get("received_step") is not None:           # core 0.4.0: due at r + L
             acts[seat] += 1
             over = int(r["k"]) - int(r["received_step"]) - lead
             if over > 0:
@@ -230,21 +230,22 @@ def reaction_report(rows, seats, react: int = 0, effect_delay: int = 0, plan: in
                 on_time[seat] += 1
         elif r["seen"] is not None:                      # before 0.4.0: from the state the seat had seen
             acts[seat] += 1
-            if int(r["k"]) - int(r["seen"]) <= int(react) + int(effect_delay):
+            if int(r["k"]) - int(r["seen"]) <= int(effect_delay):
                 on_time[seat] += 1
     by_seat = {}
     for seat, v in lags.items():
         x, n = sorted(v), acts[seat]
-        by_seat[seat] = {"acts": n, "within_d": on_time[seat], "share": round(on_time[seat] / n, 6) if n else None,
-                         "delay_steps": {"median": float(statistics.median(x)), "p90": x[math.ceil(0.9 * len(x)) - 1],
-                                         "max": x[-1]} if x else None,
+        by_seat[seat] = {"acts": n, "on_time": on_time[seat], "share": round(on_time[seat] / n, 6) if n else None,
+                         "program_latency_steps": {"median": float(statistics.median(x)),
+                                                   "p90": x[math.ceil(0.9 * len(x)) - 1], "max": x[-1]}
+                         if x else None,
                          "late": len(late[seat]), "late_steps_max": max(late[seat], default=0),
                          "unseen": unseen[seat]}
-    return {"policy": "report_only", "reaction_delay_steps": int(react), "layer_delay_steps": int(plan),
-            "effect_delay_steps": int(effect_delay),
-            "rule": "on time: effect step - received step <= reaction_delay_steps + layer_delay_steps + "
-                    "effect_delay_steps (the delay counts from the server's receipt; rows before core 0.4.0: from the "
-                    "state the seat had seen)", "by_seat": by_seat}
+    return {"policy": "report_only", "layer_delay_steps": int(plan), "effect_delay_steps": int(effect_delay),
+            "rule": "on time: effect step - received step <= layer_delay_steps + effect_delay_steps (the delay counts "
+                    "from the server's receipt; rows before core 0.4.0: from the state the seat had seen); "
+                    "program_latency_steps: effect step - the step of the state the seat had seen (a diagnostic)",
+            "by_seat": by_seat}
 
 
 def _dispatch(match, row, forfeits, retired, on_cmd=None):
@@ -328,8 +329,7 @@ def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | Non
             "continuous": _continuous(match, decl, cfg, fo, retired),
             "reaction": None if sport.protocol == "turn" else
             reaction_report(rep, cfg.seats, *(int((head.get("timing") or {}).get(k) or 0)
-                                              for k in ("reaction_delay_steps", "effect_delay_steps",
-                                                        "layer_delay_steps")))}
+                                              for k in ("effect_delay_steps", "layer_delay_steps")))}
 
 
 def _continuous(match, decl, cfg, fo, retired):

@@ -3,11 +3,15 @@
 Twenty-two SSL robots after TIGERs Mannheim's v2020 (`bodies/ssl_robot`) and an orange golf ball on the 12 x 9 m
 Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S19 of `sport.toml`. Two halves of 300 s
 of playing time, a shoot-out when level, an automatic referee, and the robots' own ball placement after every stoppage
-(Division A, §5.2). Since soccer_ssl-2 (10-21) Division A is the main configuration; Division B 5 v 5 (soccer_ssl-1)
-stays playable as preview formats (`*_b`, `*_onboard`). `sim/division.py` holds every difference the rulebook lists
-(field, margins, defense areas, penalty marks, goals, team size, ball placement, aimless kick, 5 s / 10 s timings,
-goal substitution area); the plugin switches the field, the referee, the world, the cameras and the skill contract to
-the format's division (`[formats.*] division`).
+(Division A, §5.2). Two formats, `match` and `duel` (Division A 11 v 11, SSL-Vision, Athlete and Engineer tracks;
+Chi 10-29).
+
+**Archived preview formats.** The seven preview formats (`match_cam`, `duel_cam`: the overhead camera images;
+`match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
+`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They live on the branch and
+tag `archive/soccer_ssl-preview-formats` (main 984d5b065, the last commit with them); what they were and how to bring
+them back: `review-notes/handoff/ssl_preview_archive.md`. `sim/division.py` still holds Division B's numbers: the
+rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
 |---|---|---|
@@ -15,13 +19,12 @@ the format's division (`[formats.*] division`).
 | `soccer_ssl-duel-wallclock-program-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
 | `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
 | `soccer_ssl-{match,duel}-wallclock-program-lowlevel[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' firmware interface, no move skill; fresh and persistent |
-| `soccer_ssl-divb-{match,duel,team}-wallclock-program-standard` | `match_b`, `duel_b`, `team_b` (B, previews) | soccer_ssl-1's three tasks |
 
 Perception (soccer_ssl-3, Chi 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
 what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,
 with the ER-Force simulator's RC2021 realism: noise, missed and false ball detections, occlusion, camera overlap), the
 automatic referee's tracker frame and the game controller's Referee message (deviation S2; `tests/test_vision.py`).
-The overhead camera images are previews (`match_cam`, `duel_cam`, Division B); the onboard camera stays a preview (S17).
+No player images (the renderer draws the replay video only).
 
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team's robots stand still; place robots and the ball with /set), in the duels `self`, and `npc`: the black-box
@@ -32,7 +35,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 
 | File | Part of contract ② | What it is |
 |---|---|---|
-| `sport.toml` | declarations | rulebook and deviations S1-S17, `[body]` ssl_robot, formats (with their `division`), `[devworld]` / `[package]` (the practice world), `[team_channel]`, modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]` Division A, `[spec_division_b]`), tiebreaks, exploits E1-E14, players, fairness, official seeds, tasks, capabilities |
+| `sport.toml` | declarations | rulebook and deviations (S1-S20; S3, S6, S17 archived with the previews), `[body]` ssl_robot, formats match and duel, `[devworld]` / `[package]` (the practice world), modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]`, `[spec_low]`), tiebreaks, exploits (E11 archived), players, fairness, official seeds, tasks, capabilities |
 | `lowlevel_api.py` | actions of the low level (single source) | the Engineer track's contract: `vel(vx, vy, omega, hold_s)` (body velocity in the robot's frame), `wheels(rad_s, hold_s)` (four wheel speeds, the geometry of body.toml [drive]), `kick`, `dribble`, `substitute`, `batch` (one command per robot and channel); the limits, the silence rule (= `[timing] failure_rule`), the feedback; `/spec control_contract` |
 | `skill_api.py` | actions (single source) | the skill contract: `move(x, y, theta, t, v_end, max_speed, avoid)`, `kick(speed, mode, armed_for)`, `dribble(rpm)` as `SkillContract`s, the robot handler's `substitute(to)` and the `batch` envelope; ranges, timing, feedback, control authority, failure handling (P1-P6); the scripted team's interface |
 | `plugin.py` | world, actions, referee, observation | `SSLMatch` around `sim/world.py` `World`; `SkillLayer` (schema generated from the contract; `check_act` for players and the scripted team alike); units (goal, half time, full time before a shoot-out, each shoot-out kick); tiebreaks; observation; the four overhead cameras (`sim/camera.py camera_defs()`) drawn from `scene()` and `render_state()` (the world 4 control steps ago) |

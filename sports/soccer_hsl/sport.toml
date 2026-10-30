@@ -515,7 +515,7 @@ b3 = 0                                # not declared (soccer-2v2-9 screening, ไป
 physics = ["locomotion", "contact"]
 
 # Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the scripted team's commands go through the act timing
-# (D + L = 0 here, as yours) and its camera model (field of view, range, the detector's hit rates and range error, no
+# (L = 0 here, as yours) and its camera model (field of view, range, the detector's hit rates and range error, no
 # occlusion) delivers at the players' 10-step camera latency; every remaining difference in its favour:
 [[asymmetry]]
 id = "HP1"

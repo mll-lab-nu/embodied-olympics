@@ -255,8 +255,6 @@ variant = "outdoor"                   # the centre court by the sea; "arena" (an
 slowdown = 10                         # the user's decision of 10-23 (was 20): a look of four tiles every 50 ms of game time has 500 ms
                                       # of wall time (frames p90 319 ms locally, 843 ms on a loaded cluster A node: the official
                                       # evaluation needs uncontended cores); the generator's default
-reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
-                                      # ran with: screen/hooks.py DELAY = 0)
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back

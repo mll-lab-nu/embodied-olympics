@@ -12,8 +12,9 @@ RO_TASKSPEC names another file. Two schemas are read:
                              "options": {OPTION: value, ...}, "practice": {...}}
   "eo-taskspec/1" (fwspec)  review-notes/handoff/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
                              start_barrier, prepare_s, wall_cap_s, grace_s, clock_s), termination, action
-                             (reaction_delay_steps D, layer_delay_steps L, in_flight_per_robot K, limits, batch,
-                             safe_action), sensors, review, practice, ... (read_eo maps it onto the same TaskSpec)
+                             (layer_delay_steps L, in_flight_per_robot K, limits, batch, safe_action; core 0.5.0:
+                             reaction_delay_steps is refused), sensors, review, practice, ... (read_eo maps it
+                             onto the same TaskSpec)
 
 Options (OPTIONS below; the generator applies --variant > the task entry's options > sport.toml [options] > DEFAULTS):
 
@@ -166,7 +167,7 @@ LAYERS = {"skill": "high", "joint": "low", "high": "high", "low": "low"}   # act
 # ONE place; the code reads them from here only (change them here, nowhere else)
 UNDECIDED: dict = {
     "layer_delay_steps": 0,            # #3: the planning budget L of a task that declares none
-    "in_flight_extra": 1,              # K = D + L + in_flight_extra for a task that declares none (eo-seat/1 9.3; to verify)
+    "in_flight_extra": 1,              # K = L + in_flight_extra when a task declares none (eo-seat/1 9.3; to verify)
     "resign": "any_seat",              # #13: any seat of a side resigns for it (all_seats: every seat of the side must)
     "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
     "turn_review_window_s": 300.0,     # a turn task's per-move review window when it declares none (gen-2 writes
@@ -389,12 +390,6 @@ class TaskSpec:
         the task's to declare). None: no file, or a gen-1 file that does not state it."""
         return self.data.get("track") or None
 
-    def reaction_delay(self) -> int | None:
-        """The declared reaction delay D (eo-taskspec/1 action.reaction_delay_steps); None: the sport's declaration
-        (sport.toml [timing] reaction_delay_steps, core/spec.py)."""
-        v = self.action.get("reaction_delay_steps")
-        return None if v is None else int(v)
-
     def layer_delay(self, default: int | None = None) -> int:
         """The action layer's planning budget L (eo-taskspec/1 action.layer_delay_steps); not declared: `default` (core
         0.4.1: the sport's declaration, sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else UNDECIDED."""
@@ -403,14 +398,13 @@ class TaskSpec:
             v = default
         return int(UNDECIDED["layer_delay_steps"] if v is None else v)
 
-    def in_flight_per_robot(self, react: int = 0, layer: int | None = None) -> int:
-        """K (eo-taskspec/1 action.in_flight_per_robot); not declared: D + L + UNDECIDED in_flight_extra (= D + L + 1),
-        with `react` = the D in force (the task's or the sport's declaration) and `layer` = the L in force (default:
-        layer_delay())."""
+    def in_flight_per_robot(self, layer: int | None = None) -> int:
+        """K (eo-taskspec/1 action.in_flight_per_robot); not declared: L + UNDECIDED in_flight_extra (= L + 1), with
+        `layer` = the L in force (default: layer_delay()). Core 0.5.0: no reaction delay D in it."""
         v = self.action.get("in_flight_per_robot")
         if v is not None:
             return int(v)
-        return int(react) + (self.layer_delay() if layer is None else int(layer)) + int(UNDECIDED["in_flight_extra"])
+        return (self.layer_delay() if layer is None else int(layer)) + int(UNDECIDED["in_flight_extra"])
 
     def safe_action(self) -> dict | None:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""
@@ -588,6 +582,10 @@ def read_eo(data: dict) -> dict:
     practice = data.get("practice") or {}
     rv = data.get("review") or {}
     act = data.get("action") or {}
+    if "reaction_delay_steps" in act:
+        raise ValueError("eo-taskspec/1 action.reaction_delay_steps was removed in core 0.5.0 (decided 10-28): an act "
+                         "takes effect at e = r + L (r: the step at which the service admits it, L: "
+                         "action.layer_delay_steps); regenerate the task (tools/generate.py)")
     options = {"timing.t0": "barrier", "timing.match_cap": "void",
                # the lead 10-21: the review from the agent itself (submitter agent, the default); a Task that
                # declares any_seat_process keeps that research variant
@@ -629,8 +627,7 @@ def read_eo(data: dict) -> dict:
                         for s in (slots or {}).get("sides") or []) else "on"
     review = {k: rv[k] for k in ("after", "window_s", "on_timeout", "early_resume", "submitter", "why_max_chars",
                                  "plan_max_chars", "diagnostics") if k in rv}
-    action = {k: act[k] for k in ("reaction_delay_steps", "layer_delay_steps", "in_flight_per_robot", "batch",
-                                  "safe_action") if k in act}
+    action = {k: act[k] for k in ("layer_delay_steps", "in_flight_per_robot", "batch", "safe_action") if k in act}
     return {"id": data.get("task_key") or data.get("id"), "options": options, "timing": timing, "match": match,
             "action": action, "review": review, "slots": slots, "sensors": data.get("sensors"),
             "termination": data.get("termination"), "continuity": data.get("continuity") or "fresh",

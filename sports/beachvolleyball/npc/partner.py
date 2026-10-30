@@ -28,8 +28,8 @@ arms, walk for FALCON on the legs). No ground truth, no simulator import.
 
     Partner(spec, seat, seed=0, lead=None).act(view) -> one low-level command or None   (core/local.py's interface)
 
-lead = the control steps from an observation to its act's effect (default: /spec action reaction_delay_steps +
-layer_delay_steps). numpy + Pillow only."""
+lead = the control steps from an observation to its act's effect (default: /spec action layer_delay_steps; core 0.5.0:
+an act received at r takes effect at r + L). numpy + Pillow only."""
 from __future__ import annotations
 
 import json
@@ -96,8 +96,7 @@ class Stroke:
 class Partner:
     def __init__(self, spec: dict, seat: str, seed: int = 0, lead: int | None = None):
         act = spec.get("action") or {}
-        self.lead = int(lead if lead is not None else
-                        int(act.get("reaction_delay_steps") or 0) + int(act.get("layer_delay_steps") or 0))
+        self.lead = int(lead if lead is not None else int(act.get("layer_delay_steps") or 0))
         self.spec = spec
         self.eyes = eyes.Eyes(spec)
         self.flight = eyes.Flight(spec)

@@ -828,7 +828,7 @@ def test_termination_bounds_follow_the_rules():
     m.over, m.rally.received, m.score = False, False, {a: 16, b: 15}  # a service fault: a point (16-all), no end
     m.end_rally(-m.half[m.serving], "12.4.4", "late")
     assert not m.over and sorted(m.score.values()) == [16, 16]
-    assert d["timing"]["reaction_delay_steps"] == 0 and scripted.LATENCY == d["observation"]["latency_steps"] == 6
+    assert "reaction_delay_steps" not in d["timing"] and scripted.LATENCY == d["observation"]["latency_steps"] == 6
     assert (d["timing"]["slowdown"], d["timing"]["ready_timeout_s"]) == (10, 25)
     for track in ("athlete", "engineer"):
         sa = d["safe_action"][track]

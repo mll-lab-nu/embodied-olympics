@@ -1,7 +1,7 @@
 """The practice NPC's strength check (sport.toml [devworld.npc] strength): in-process matches of the practice coach
 (npc/coach.py) through the plugin's observation and action layer, as the practice service plays it (core/practice.py
-npc_step: it observes every `every` = 5 control steps when it has no act in flight, its act takes effect D = 2 steps
-later; the camera tiles drawn by the task's renderer from the plugin's scene, as a seat gets them).
+npc_step: it observes every `every` = 5 control steps when it has no act in flight, its act takes effect at e = r + L
+(core 0.5.0, L = 0 here: at once; --latency N simulates a program's own latency of N steps); the camera tiles drawn by the task's renderer from the plugin's scene, as a seat gets them).
 
   --opp L1 / L2 / L3   format match: the coach on seat A (blue) against the scripted team of that level (official
                        code, here only as the measuring opponent; the coach never imports it)
@@ -63,7 +63,7 @@ def record(m, hist, keep):
 
 
 def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=None, log=False, log_every=1.0,
-        division="A"):
+        division="A", latency=0):
     import numpy as np
     from core import local
     from core import spec as spec_mod
@@ -77,7 +77,7 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
 
     sport = load_plugin(PLUGIN)
     decl = spec_mod.load(PLUGIN)
-    D = int((decl.get("timing") or {}).get("reaction_delay_steps") or 0)
+    D = int(latency or 0)                    # a simulated program latency (control steps; the rule itself: e = r + L, L = 0)
     duel = not (opp.startswith("L") and opp[1:].isdigit())
     sfx = "" if division.upper() == "A" else "_b"
     if duel:
@@ -92,7 +92,7 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     layer = sport.action_layer("high")
     views = local.Views(sport, cfg, m, decl, eyes == "camera", PLUGIN)
     spec = local.seat_spec(sport, cfg, npc_seat, m, PLUGIN)
-    spec["action"] = {"reaction_delay_steps": D, "layer_delay_steps": 0}
+    spec["action"] = {"layer_delay_steps": 0}
     hist: dict = {}
     vd = int(m.w.vision_delay)
     players = {npc_seat: C.Coach(spec, npc_seat, seed, eyes=TruthEyes(hist) if eyes == "truth" else None)}
@@ -161,7 +161,12 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
                 if log:
                     print("refused", s, m.k, exc, json.dumps(body)[:300], flush=True)
                 continue
-            pending[s] = (m.k + D, cmd)
+            if D:
+                pending[s] = (m.k + D, cmd)
+            else:                                # e = r + L, L = 0: it takes effect at this boundary
+                low, _ = layer.lower(s, cmd, None, m)
+                if "rejected" in (m.apply(s, low) or {}):
+                    refused[s] += 1
         if m.k % 10 == 0 and m.w.referee.state == "RUNNING":
             bx = float(m.w.ball.pos[0]) * m.w.sign(npc_team)
             zone[0 if bx < -2 else 1 if bx < 2 else 2] += 1
@@ -258,11 +263,13 @@ def main(argv=None):
     ap.add_argument("--max-steps", type=int, default=None)
     ap.add_argument("--first", default=None)
     ap.add_argument("--division", default="A", help="A (11 v 11) or B (5 v 5: formats match_b / duel_b)")
+    ap.add_argument("--latency", type=int, default=0, help="a simulated program latency in control steps (default 0)")
     ap.add_argument("--log", action="store_true")
     ap.add_argument("--log-every", type=float, default=1.0)
     ap.add_argument("--out", default=None)
     a = ap.parse_args(argv)
-    res = run(a.opp, a.seed, a.half, a.eyes, a.every, a.max_steps, a.first, a.log, a.log_every, a.division)
+    res = run(a.opp, a.seed, a.half, a.eyes, a.every, a.max_steps, a.first, a.log, a.log_every, a.division,
+              latency=a.latency)
     s = json.dumps(res, default=str)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
