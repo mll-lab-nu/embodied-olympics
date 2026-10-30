@@ -67,6 +67,9 @@ class Plan:
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
+    brief: dict | None = None                      # a competition's fixture: what each seat gets (model_seats.seat_brief:
+    #                                                the composed instruction per seat, `game rules` = Part A + Part B);
+    #                                                None: ad hoc, the frozen files as they are
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")

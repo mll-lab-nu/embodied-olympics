@@ -4,8 +4,12 @@
     eo comp plan DEF [--state DIR]          freeze it into a state directory, open the ledger, draw the codes, plan
                                             the fixtures and seal the playable ones
     eo comp status STATE [--public]         fixture states, runs, lines, codes (hidden with --public until revealed)
-    eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor] [--max N]
-                                            hand playable fixtures to the Runner, record, advance, until none is left
+    eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor|apptainer] [--max N]
+                [--scheduler slurm|local] [--site SITE.toml] [--env-file FILE] [--keep] [--video]
+                                            hand playable fixtures to the Runner, record, advance, until none is left;
+                                            every backend gives each seat the competition's brief in its instruction
+                                            and Part B in `game rules`; apptainer: one job per fixture under the
+                                            site's scheduler (the site file is the operator's, outside the repository)
     eo comp advance STATE [--runs DIR]      record results the Runner already wrote, make the next fixtures
     eo comp aggregate STATE [--public]      standings (pairwise matrix, Bradley-Terry, win rates, points) per Task
     eo comp league-stats STATE --runs DIR [--gait-replay [--repo CODE]]
@@ -84,7 +88,19 @@ def _runner(a, d: Driver):
     # the competition's definition rides to the backends: they compose its brief into each seat's instruction and
     # add its Part B to `game rules` (framework/competition/brief.py; the unified instruction of 10-30)
     return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"),
-                           options={"competition": d.comp.rec})
+                           options={"competition": d.comp.rec}, backend_options=backend_options(a))
+
+
+def backend_options(a) -> dict:
+    """The backend's options from `eo comp run`'s flags, as `eo run` makes them (framework/cli.py _execute)."""
+    kind = getattr(a, "backend", "compose")
+    env_file = getattr(a, "env_file", None)
+    if kind == "harbor":
+        return {"env_file": env_file}
+    opts = {"keep": bool(getattr(a, "keep", False)), "video": bool(getattr(a, "video", False)), "env_file": env_file}
+    if kind == "apptainer":
+        opts.update(site=getattr(a, "site", None), scheduler=getattr(a, "scheduler", None))
+    return opts
 
 
 # ------------------------------------------------------------------ commands
@@ -348,7 +364,15 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.set_defaults(comp_f=cmd_status)
     q = sub.add_parser("run", help="hand playable fixtures to the Runner until none is left")
     q.add_argument("--runner", choices=("framework", "dryrun"), default="framework")
-    q.add_argument("--backend", choices=("compose", "harbor"), default="compose")
+    q.add_argument("--backend", choices=("compose", "harbor", "apptainer"), default="compose")
+    q.add_argument("--scheduler", default=None, choices=("slurm", "local"),
+                   help="apptainer: run each fixture's job under Slurm or directly on this machine (default: the site's)")
+    q.add_argument("--site", default=None, help="apptainer: the site file (TOML; template "
+                   "framework/backends/apptainer_site.example.toml; default $EO_APPTAINER_SITE)")
+    q.add_argument("--env-file", default=None, help="the credentials file of the model seats (names only are read here)")
+    q.add_argument("--keep", action="store_true", help="compose: leave each stack up; apptainer: keep the remote run "
+                   "directories")
+    q.add_argument("--video", action="store_true", help="render the spectator video")
     q.add_argument("--runs", default=None, help="the Runner's runs directory")
     q.add_argument("--max", type=int, default=None, help="at most this many fixtures")
     q.add_argument("--fault", action="append", default=None, help="dryrun: FIXTURE@ATTEMPT=CLASS:CODE (void it)")
