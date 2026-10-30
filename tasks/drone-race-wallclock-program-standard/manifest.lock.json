@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:02e7a113d8a2799fa845223550266cf86a713a0a2e938ec40f5a9703385941e6",
+   "digest": "sha256:f6c8a2aeef81a847f53a611839ab420d01e32e8272d2780fa06f2623db6bafe4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.2"
   },
@@ -29,12 +29,12 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:c5d731ea16201e74e745fbdf2667228e1e87179dd9c763818f53bb22fe14780f",
+   "digest": "sha256:aae6fecfa978d1a5cdf9afe501467d2a1ee555d8ad8463bf3a2f4d82d0cd3cdf",
    "in": "seat_runtime",
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:209ef6dfa488a463411c79ac248ad0a684d41e6ab7dda5001ac35998a3adf8af",
+   "digest": "sha256:2ca3ed101347e365f8a1d0116a221e5702890e7f428797b2ac4cecc857c06d9e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2c29913c9dab600f5365e1c0f9938eca49fad606abecbf4c3adf85cc76ab5f21",
+  "digest": "sha256:da146751fd30111a7c1ef45486867d5dea6e4ccc34a2bb4fb51b7566f9a98005",
   "path": "instruction.md"
  },
  "private": {

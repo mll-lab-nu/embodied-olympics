@@ -4,7 +4,7 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30; 0.5.1 is #439's): (1) draws by fixture: a Run's fixture may
+VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
 # allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
 # fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
 # MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world
@@ -15,6 +15,12 @@ VERSION = "0.5.2"   # 0.5.2 (match rules 10-28 / 10-30; 0.5.1 is #439's): (1) dr
 # replay decides the same; testkit t_draws. (2) review windows by unit end reason: eo-taskspec/1 review.windows_s
 # {reason: seconds} (e.g. half_time 600) over review.window_s for a unit that ends for that Phase.reason (/spec
 # ready.review_timeout_by_reason_s); a Task without it is unchanged
+# 0.5.1 (offline replay in the world's float mode, REPLAYDIV 10-29; core/floatmode.py): the
+# episode header records the world's float mode ("numeric": {float_mode, env}: NPY_DISABLE_CPU_FEATURES,
+# OPENBLAS_CORETYPE, MKL_CBWR); episode.replay refuses another one (ValueError, float_check=False to skip), and
+# `python -m core.episode` / `python -m core.spectator` restart themselves under the recorded settings (an episode of an
+# earlier core: the Run's fingerprint.json next to its directory; --float-mode portable | native | ignore forces);
+# replay_check.json has "numeric". A portable match replayed natively on an AVX-512 host had diverged at step 2.
 # 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
 # step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
 # reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
