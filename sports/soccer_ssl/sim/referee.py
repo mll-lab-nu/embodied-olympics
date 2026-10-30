@@ -170,6 +170,7 @@ class Referee:
         self.on_field: dict = {}
         self.events: list = []
         self.winner = None
+        self.draws = False  # the fixture allows a draw (plugin: MatchConfig.draws): a level full time ends it
         # touches and the ball
         self.prev_touch: set = set()
         self.last_touch = None  # (rid, t, ball xy)
@@ -1387,6 +1388,8 @@ class Referee:
             self.event("FULL_TIME", score=dict(self.score))
             if self.score["blue"] != self.score["yellow"]:
                 self._end_match("REGULAR_TIME")
+            elif self.draws:                # the fixture allows a draw (a round robin): no shoot-out
+                self._end_match("DRAW")
             else:
                 self._start_shootout()
 
@@ -1398,6 +1401,8 @@ class Referee:
         if a == b and so is not None:
             sa, sb = so["goals"]["blue"], so["goals"]["yellow"]
             self.winner = "blue" if sa > sb else "yellow" if sb > sa else so.get("coin")
+        elif a == b and how == "DRAW":
+            self.winner = None                  # a draw (the fixture allows one)
         else:
             self.winner = "blue" if a > b else "yellow"
         self.event(
