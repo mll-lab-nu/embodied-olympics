@@ -4,6 +4,7 @@ practice service (a high-level seat observes every 5 control steps and sends one
 state every step and its camera images every 5 steps, delivered 5 steps late; D = 0).
 
     python3 screen/npc_strength.py --vs L1 --seed 1 [--half-s 180]       NPC (team A, high level) vs the scripted L1
+    python3 screen/npc_strength.py --vs L3 --player reference --seed 1    the camera Reference (A) vs the scripted L3
     python3 screen/npc_strength.py --vs reference --seed 1                 the camera Reference (A) vs the NPC (B)
     python3 screen/npc_strength.py --vs joint_reference --seed 1           JointReference (A, joint level) vs the NPC
                                                                            (B, high level): the Engineer practice world
@@ -34,6 +35,8 @@ def main(argv=None):
     ap.add_argument("--half-s", type=float, default=None)
     ap.add_argument("--every", type=int, default=5)
     ap.add_argument("--latency", type=int, default=5)
+    ap.add_argument("--player", default="npc", choices=("npc", "reference"),
+                    help="--vs Ln: the team A player (npc, or the camera Reference: the level's strength vs a seat)")
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
     if a.half_s:
@@ -60,6 +63,9 @@ def main(argv=None):
         levels = {"A": "low" if low else "high", "B": "high"}
     decl = spec_mod.load(plugin_path)
     m = sport.build(cfg)
+    import soccer as S_
+    if S_.SCRIPTED_GAIT == "nat" and a.player == "npc":   # the NPC's gait as in practice (plugin: head "camera")
+        m.w.use_nat_gait("A" if a.vs.startswith("L") else "B", "camera")
     views = Views(sport, cfg, m, decl, True, plugin_path, None)
     layers = {s: sport.action_layer(lv) for s, lv in levels.items()}
 
@@ -68,7 +74,9 @@ def main(argv=None):
         return seat_spec(sport, dataclasses.replace(cfg, action_level=levels[s]), s, m=m, plugin=plugin_path)
 
     players = {}
-    if a.vs.startswith("L"):
+    if a.vs.startswith("L") and a.player == "reference":
+        players["A"] = bp.Reference(spec_for("A"), "A", a.seed)
+    elif a.vs.startswith("L"):
         players["A"] = npc_team.Practice(spec_for("A"), "A", a.seed)
     else:
         players["A"] = (bp.JointReference if a.vs == "joint_reference" else bp.Reference)(spec_for("A"), "A", a.seed)
@@ -120,7 +128,7 @@ def main(argv=None):
     st = w.stats
     out = {"vs": a.vs, "seed": a.seed, "first": a.first, "half_s": float(os.environ.get("SOCCER_HALF_S", 600)),
            "scores": dict(w.score), "winner": w.winner, "end": w.end_reason, "k": m.k,
-           "npc_team": "A" if a.vs.startswith("L") else "B", "refused": refused, "wall_s": round(time.time() - t0, 1),
+           "npc_team": None if a.player == "reference" else "A" if a.vs.startswith("L") else "B", "player": a.player, "refused": refused, "wall_s": round(time.time() - t0, 1),
            "falls": {t: sum(int(v.get("falls", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "penalties": {t: sum(int(v.get("penalties", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
