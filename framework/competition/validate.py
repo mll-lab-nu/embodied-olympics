@@ -19,6 +19,9 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     the spec draft's example differs);
   - admission over time only for an open board or a ladder in fresh mode;
   - the rerun rule and the aggregation rule are known; controls name roles the draft knows;
+  - draws (core 0.5.2): schedule.params.draws = allowed only with a strategy that plans such fixtures (the round
+    robins), Tasks that can end in a draw (TaskSpec scoring.draws: the sport's draw point) and an aggregation that
+    counts a draw (agg.DRAW_RULES);
   - the Entry digests match the Entry records.
 """
 from __future__ import annotations
@@ -242,6 +245,20 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
     ag = comp.aggregate
     if ag.get("rule") not in agg.RULES:
         rep.error(f"aggregate.rule {ag.get('rule')!r} (known: {', '.join(agg.RULES)})")
+    dr = (comp.params or {}).get("draws", "decided")
+    if dr not in schedule.DRAWS:
+        rep.error(f"schedule.params.draws {dr!r}: one of {', '.join(schedule.DRAWS)}")
+    elif dr == "allowed":                             # core 0.5.2: a level match may end as a draw
+        if strat is not None and not strat.draws:
+            rep.error(f"schedule.params.draws allowed: {comp.strategy} plans no fixture that may end in a draw "
+                      "(only the round robins do; a playoff or an open board is decided)")
+        for key, t in (tasks or {}).items():
+            if t is not None and t.taskspec and not t.draw_after:
+                rep.error(f"schedule.params.draws allowed: Task {key} cannot end in a draw (its TaskSpec declares no "
+                          "scoring.draws: the sport has no draw point, sport.toml [tiebreaks] draw_after)")
+        if ag.get("rule") in agg.RULES and ag.get("rule") not in agg.DRAW_RULES:
+            rep.error(f"schedule.params.draws allowed: aggregate.rule {ag.get('rule')} does not count a draw (one of "
+                      f"{', '.join(agg.DRAW_RULES)})")
     if ag.get("missing", "no_result") != "no_result":
         rep.error("aggregate.missing: no_result")
     if ag.get("secondary") not in (None, "bradley_terry", "mean_point_share", "mean_metric"):
