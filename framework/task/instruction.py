@@ -19,7 +19,8 @@ Runner's backends call compose()), and `game rules` then prints the Task's rules
 competition's (Part B, brief.py). Without a competition (an ad-hoc run) the seat gets the frozen text as it is.
 
 ctx (tools/generate.py task_context): robot_model (path in the seat or None), robot_model_src (its source file),
-toolkit (tool names or None), toolkit_path, skills, actions, sandbox_opponents, sidecar_opponents, pkg_open, decl.
+toolkit (tool names or None), toolkit_path, skills, actions, sandbox_opponents, sidecar_opponents, pkg_open, decl,
+train_kit (the GPU training kit's facts, tools/generate.py kit_facts, or None).
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robo
              "walking_policy_weights": None, "motor_model_limits": None, "motor_model_sources": None,
              "robot_limits": "the robot's limits",
              # the GPU training kit (docs/gpu_training_kit.md): one phrase for the kit, the rest are its parts
-             "gpu_training_env": "the GPU training kit (`/opt/train`)", "gpu_twin": "the official GPU twin of your robot",
+             "gpu_training_env": "the GPU training kit", "gpu_twin": "the official GPU twin of your robot",
              "robot_sim_gpu": "the one-robot simulator's batched GPU twin", "gpu_twin_chain": None, "gpu_rl": None,
              "gpu_mjlab": None, "gpu_parity": None, "execution_chain": None, "execution_chain_t1": None,
              "execution_chain_t2": None, "twin_model": None}
@@ -263,6 +264,44 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
     return out
 
 
+def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
+    """Chapter 5's GPU training kit bullets (docs/gpu_training_kit.md), every value from the kit's facts
+    (tools/generate.py kit_facts: bodies/gpu VERSIONS and paths, the sport's twins and notes, the parity tolerances)."""
+    V, lib = kit["versions"], kit["lib"]
+    out = [f"- `{kit['python']}` runs PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo Warp {V['mujoco-warp']} "
+           f"on MuJoCo {V['mujoco']}, mjlab {V['mjlab']} and rsl_rl {V['rsl-rl-lib']} (every pinned package: "
+           f"`{kit['requirements']}`). The system `python3` runs the match's MuJoCo {kit['match_mujoco']} and has no "
+           "CUDA. The kit is optional: train or build however you like."]
+    if not gpus:
+        out.append("- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, "
+                   "much slower.")
+    out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
+               f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
+               "order.")
+    if kit["twins"]:
+        calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
+                        + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
+        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+                   "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
+                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); "
+                   "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
+                   "what its model file adds, nothing else of the match world"
+                   + ("; check what you train in practice, which runs the match's own simulator." if practice
+                      else "."))
+        tol = kit["tolerances"]
+
+        def trial(name, what):
+            x = tol[name]
+            root = f" and the root within {x['root_pos_m']:g} m" if "root_pos_m" in x else ""
+            return f"{what}, the joints within {x['joint_rad']:g} rad{root} for {secs(x['window_s'])}"
+        out.append("- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the "
+                   "same robot: " + "; ".join([trial("open", "open loop"), trial("held", "root held in the air"),
+                                               trial("closed", "closed loop")])
+                   + ". After impacts single trajectories drift apart; their statistics agree.")
+    out.append(f"- `{kit['readme']}` explains the kit: a quick start, a PPO run and the known gaps.")
+    return out + [f"- {x}" for x in kit["notes"]]
+
+
 # ------------------------------------------------------------------ facts
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
@@ -304,6 +343,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "pkg_open": bool(ctx.get("pkg_open")), "sidecar": bool(ctx.get("sidecar_opponents")),
         "practice_access": (ts.get("practice") or {}).get("access"),
         "toolkit_path": ctx.get("toolkit_path"), "robot_model": ctx.get("robot_model"),
+        "train_kit": ctx.get("train_kit") if ts["track"] == "engineer" else None,
         "rulebook": (d.get("rulebook") or {}).get("name"),
     }
 
@@ -602,6 +642,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         comp.append("- Make full use of your resources, including your GPU, during preparation and whenever you train.")
     comp.append("- There is no internet: everything you need is installed.")
     comp.append(f"- Keep your programs, trained models, logs and notes in `{WORKSPACE}`.")
+    kit = kit_lines(f["train_kit"], f["gpus"], bool(ctx.get("pkg_open") or sc_opp)) if f["train_kit"] else []
 
     # 6 Program Operation
     run = ["- You may act yourself or run programs that observe and command your " + robot_s + " continuously. "
@@ -664,6 +705,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         dev.append(f"`{ctx['toolkit_path']}`")
     if ctx.get("robot_model"):
         dev.append(f"`{ctx['robot_model']}`")
+    if f["train_kit"]:
+        dev.append(f"`{f['train_kit']['readme']}`")
     if dev:
         ref.append("- Development: " + " · ".join(dev))
     ref.append("Before you develop or deploy your programs, read `game spec` and `game rules`.")
@@ -676,6 +719,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            CHAPTERS[4], "### Practice", *prac, ""]
     if tools:
         out += ["### Development tools", *tools, ""]
+    if kit:
+        out += ["### GPU training kit", *kit, ""]
     out += ["### Compute and workspace", *comp, "",
             CHAPTERS[5], "### Running programs", *run, "", "### Monitoring and updating", *mon, "",
             "### Session and program lifetime", *life, "", "### Deployment records", *rec, "",
@@ -722,4 +767,4 @@ def post_match_text(pm: dict) -> str:
 
 __all__ = ["render", "facts", "compose", "opponent_kind", "post_match_text", "match_duration", "SERIES_CAP_GB",
            "DETACH", "ADHOC_RULES", "ADHOC_SETUP", "CHAPTERS", "not_allowed_lines", "skill_ban_line", "robot_bodies",
-           "hm"]
+           "hm", "kit_lines"]

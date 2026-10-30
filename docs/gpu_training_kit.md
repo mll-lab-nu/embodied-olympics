@@ -189,11 +189,14 @@ observations, rewards and resets, plus the PPO update.
    `seat/<robot>_chain.json` from the library's controller with `chain.from_joint_pd` or `chain.from_arbiter`. Examples: `soccer_hsl/seat/
    make_robot_only.py`, `badminton_g1/seat/make_twin.py`.
 2. In `sport.toml`, list the two files in `[seat.low] files`. Add `[seat.low.train_kit]` with `twins = [{ name,
-   model, chain }]` and `read_first = [...]` (the sport's notes and its parity numbers). `tools/generate.py` then
-   does three things:
+   model, chain }]` and `notes = [...]` (the sport's notes and its parity numbers; `read_first` is the old name).
+   `tools/generate.py` then does three things:
    - copies `/opt/train` from the kit image and the kit's code into `/opt/robot/lib/bodies/gpu`;
    - checks the import in the image build;
-   - writes a "Read first: your resources" section into the instruction.
+   - writes the kit's facts into the instruction's chapter 5 (Resources & Practice), subsection "GPU training kit":
+     the kit's Python and pinned versions, the CPU fallback when the seat has no GPU, the import order, the twins,
+     the parity test's tolerances (`parity.TOLERANCES`), the README path and the sport's notes
+     (`framework/task/instruction.py` `kit_lines`, from `generate.py` `kit_facts`).
 3. Add the toolkit manifest entries with sha256 (`python3 -m skilleval.toolkit check seat/toolkit.toml --fix`):
    `gpu_training_env`, `gpu_twin`, `execution_chain`, and so on.
 4. Add `tests/test_gpu_kit.py`:

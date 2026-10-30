@@ -215,23 +215,24 @@ def seat_extras(d, t) -> dict:
 
 
 # The GPU training kit (bodies/gpu, tools/images/train-kit, docs/gpu_training_kit.md): a sport adopts it with
-# [seat.<level>] train_kit = { twins = [{ name, model, chain }], read_first = ["..."] } (or train_kit = true). The
-# seat image then gets /opt/train (the kit image's venv, the same in both resource tiers) and the kit's code under
-# /opt/robot/lib/bodies/gpu, and the task's instruction a "Read first: your resources" section.
+# [seat.<level>] train_kit = { twins = [{ name, model, chain }], notes = ["..."] } (or train_kit = true; `read_first` is
+# the old name of `notes`). The seat image then gets /opt/train (the kit image's venv, the same in both resource
+# tiers) and the kit's code under /opt/robot/lib/bodies/gpu, and the instruction's chapter 5 (Resources & Practice)
+# the kit's facts (kit_facts).
 KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
             "README.md")
 KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the kit's CPU copy (chain.CpuChain) imports
 
 
 def train_kit(d, t) -> dict | None:
-    """The sport's train_kit declaration for this task ({"twins", "read_first"}), None when it has none."""
+    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     k = lv.get("train_kit", top.get("train_kit"))
     if not k:
         return None
     k = {} if k is True else dict(k)
-    return {"twins": list(k.get("twins") or []), "read_first": list(k.get("read_first") or [])}
+    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
 
 
 def kit_image() -> str:
@@ -240,29 +241,22 @@ def kit_image() -> str:
     return f"ghcr.io/mll-lab-nu/eai-train-kit:{v}"
 
 
-def kit_read_first(d, t, kit: dict, gpus: int) -> list[str]:
-    """The instruction's "Read first: your resources" bullets of a task whose seat has the GPU training kit."""
+def kit_facts(d, t) -> dict | None:
+    """The GPU training kit's facts for the instruction's chapter 5 (framework/task/instruction.py kit_lines), None
+    when the task's seat has no kit: the kit's Python and pinned versions, the match's MuJoCo, the seat paths, the
+    sport's twins, the parity test's tolerances (bodies/gpu/parity.py TOLERANCES) and the sport's own notes."""
+    kit = train_kit(d, t)
+    if kit is None:
+        return None
     sys.path.insert(0, str(REPO))
     from bodies import gpu as KIT
-    V = KIT.VERSIONS
-    dev = ("Your seat has a GPU." if gpus else
-           "Your seat has no GPU: the same kit runs on the CPU (torch on the CPU; MuJoCo Warp on Warp's CPU device, "
-           "much slower).")
-    out = [f"The GPU training kit: `{KIT.TRAIN_PYTHON}` (PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo "
-           f"Warp {V['mujoco-warp']} on MuJoCo {V['mujoco']}, mjlab {V['mjlab']}, rsl_rl {V['rsl-rl-lib']}); the system "
-           f"`python3` (MuJoCo {KIT.MATCH_MUJOCO}, the match's) has no CUDA. {dev} Every part is optional: train or "
-           "build however you like.",
-           "Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab` (another order can crash with a "
-           "segmentation fault); the kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) do it for you."]
-    if kit["twins"]:
-        calls = "; ".join(f"{tw.get('name', 'your robot')}: `bodies.gpu.twin.GpuTwin(\"{tw['model']}\", "
-                          f"\"{tw['chain']}\", num_envs=4096)`" for tw in kit["twins"])
-        out.append(f"The official GPU twin ({calls}): thousands of copies of the match robot on the GPU, executing "
-                   "your rows exactly as the match does (the chain file: row limiter, action latency, PD, motor "
-                   "curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example), `bodies.gpu.mjlab_compat` "
-                   "gives mjlab the same robot and chain; `/opt/robot/lib/bodies/gpu/README.md` explains them. It is "
-                   "the robot alone (no ball, no opponents): check what you train in the practice world.")
-    return out + list(kit["read_first"])
+    from bodies.gpu import parity as KP
+    lib = "/opt/robot/lib"
+    return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
+            "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
+            "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
+            "twins": [dict(x) for x in kit["twins"]],
+            "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 
 def robot_configuration(d) -> str:
@@ -1076,8 +1070,7 @@ def task_context(d, t, tid) -> dict:
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
-        "read_first": (kit_read_first(d, t, train_kit(d, t), (pool(d, t) or {}).get("gpus", 0))
-                       if track(d, t) == "engineer" and train_kit(d, t) is not None else []),
+        "train_kit": kit_facts(d, t) if track(d, t) == "engineer" else None,
         "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
         "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
