@@ -185,6 +185,7 @@ practice_package = "open"             # package 1, the fully open practice (the 
 shared_physics = ["plugin.py", "sport.toml", "soccer.py", "soccer_scene.py", "skills.py", "overhead.py", "models",
                   "rl/skills"]                 # the world, the scene, the skill layer and its weights (the Athlete level and the practice player's), the overhead cameras, the ball's texture
 learned = ["rl/skills"]               # the platform's trained skills (weights isolation, Chi 10-30): the practice world has them all; an Engineer seat's /opt/practice only those its toolkit declares by sha256
+skill_code = ["skills.py", "seat/lib/skill_walk.py"]   # the platform's skill code (the skill runtime: networks, observation order, loaders; the walking-skill wrapper): an Engineer seat holds it only where its toolkit declares it (Chi 10-30)
 public_practice = ["seat"]            # the Engineer toolkit (seat/toolkit.toml)
 private_official = ["coach.py", "builtin_players.py", "grade.py", "reference_check.py", "rl_joint.py", "rl_team.py",
                     "rl/joint", "rl/team"]   # coach.py: the official scripted levels L1-L3 and the truth reference (split from soccer.py 2026-10-21); builtin_players: the reference players

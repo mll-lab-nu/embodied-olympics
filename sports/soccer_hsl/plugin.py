@@ -883,7 +883,7 @@ class Soccer:
                                "range_max": [round(float(x), 3) for x in _WHI],
                                "rate": "the walking skill moves its command toward yours by at most %s (m/s^2, m/s^2, "
                                        "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
-                                       % [float(x) for x in S.skl_mod().CMD_ACC],
+                                       % [float(x) for x in (S.skl_mod().CMD_ACC if not m.is_joint(seat) else ())],
                                "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
                                         "it holds the head at %s rad (yaw, pitch): the camera's view" % (
                                             S.BODY_NAME, list(S.BW["athlete_head"]))},

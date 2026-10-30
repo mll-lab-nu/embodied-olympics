@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-9+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:121be53f31afbfc62f68076cd284e075186df45f756e911bbf3b405d603575d2",
+   "digest": "sha256:04a8d491eae4738f91049379ce372c4a651bc711ce7e004bc1272177fc72c508",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-9+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:730c3fd0d9316d0b89aca5bc46aa698e6211abbc98c30873d53bf463d4ab3043",
+   "digest": "sha256:99220306f52f4bfa2c5478a8065cd8f42ff295684c4492a2874f7773f3a5f4e3",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-9+core-0.2"
   }

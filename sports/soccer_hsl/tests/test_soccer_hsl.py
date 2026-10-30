@@ -2062,3 +2062,31 @@ if __name__ == "__main__":
             f()
             print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)
 
+
+
+def test_engineer_worlds_need_no_skill_code():
+    """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
+    its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
+    the skill library unimportable; only robots on the skill layer load skills."""
+    real, real_mod = sys.modules.get("skills"), S._SKL
+    sys.modules["skills"] = None                     # `import skills` raises ImportError, as in such a seat
+    S._SKL = None
+    try:
+        mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
+                           action_level="low")
+        dcfg = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+        for c in (P.SPORT.practice_config(mcfg, "A", "none", 3, None), P.SPORT.practice_config(dcfg, "A", "self", 3, None)):
+            m = P.SPORT.build(c)
+            assert all(v == {} for v in m.w.skl.values()), {r: list(v) for r, v in m.w.skl.items()}
+            for _ in range(100):
+                m.w.advance()
+            st = m.observe("A")
+            assert "walk" not in P.SPORT.spec(c, "A", m)["robot"]   # no skill-layer entries for an Engineer seat
+            assert st is not None
+        assert S._SKL is None                       # never imported
+    finally:
+        if real is None:
+            sys.modules.pop("skills", None)
+        else:
+            sys.modules["skills"] = real
+        S._SKL = real_mod

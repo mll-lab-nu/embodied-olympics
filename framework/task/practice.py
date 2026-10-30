@@ -29,6 +29,10 @@ official opponents' (or the reference player's) files and import none of their m
                        toolkit.toml files of the seat image: [[tools]] sha256, the files of a declared directory).
                        The platform's trained skills stay in the sidecar's practice world (environment/practice_world),
                        never in /opt/practice or /opt/robot of the seat unless the toolkit gives them.
+      kind "skills"    the same for the platform's skill code (Chi 10-30: nothing of the platform's skills beyond the
+                       toolkit, not even the code that runs, loads or lays out a policy): a file of the sport's
+                       [package] skill_code (by content) in an Engineer Task's seat image that its toolkit does not
+                       declare.
       kind "declared"  the sport's practice world declares an official opponent for this Task (sport.toml [devworld]
                        opponents / opponents_by_format, as core/practice.py resolves them) while the Task ships a
                        practice service: the release filters it out today (defaults.toml [practice] sidecar_mount =
@@ -188,8 +192,8 @@ def practice_player_problems(sport: str, d: dict, names: set | None = None, root
 
 
 def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) -> list[dict]:
-    """Weights isolation (kind "weights"): the learned weights in an Engineer Task's seat image that its toolkit does
-    not declare ([] for an Athlete Task)."""
+    """Weights isolation (kinds "weights" and "skills"): the learned weights and the skill code in an Engineer Task's
+    seat image that its toolkit does not declare ([] for an Athlete Task)."""
     if ts.get("track") != "engineer":
         return []
     sys.path.insert(0, str(REPO / "tools"))
@@ -206,9 +210,16 @@ def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) 
                     declared |= toolkit.declared_sha256(ctx / rel, sd)
                     kits.append(rel)
     learned, data = gen_package.weight_hashes(sd, d)
+    code = gen_package.skill_hashes(sd, d)
     out = []
     for rel, h in sorted(seat_files.items()):
         if h in data or h in declared:
+            continue
+        if h in code:
+            out.append({"kind": "skills", "where": f"seat image {rel}",
+                        "what": "the platform's skill code ([package] skill_code) that the seat's toolkit does not "
+                                "declare (" + (", ".join(kits) if kits else "the seat has no toolkit")
+                                + "): declare it there by sha256, or keep it in the practice world only"})
             continue
         if rel.lower().endswith(gen_package.WEIGHT_SUFFIXES) or h in learned:
             out.append({"kind": "weights", "where": f"seat image {rel}",
@@ -355,7 +366,7 @@ def main(argv) -> int:
         if not v:
             continue
         mk = marked(t)
-        unmarked = [x for x in v if x["kind"] in ("exposed", "practice_player", "weights") or not mk]
+        unmarked = [x for x in v if x["kind"] in ("exposed", "practice_player", "weights", "skills") or not mk]
         key = json.loads((t / "taskspec.json").read_text())["task_key"]
         failing.append((key, t.name, mk, v))
         if cmd == "check":
