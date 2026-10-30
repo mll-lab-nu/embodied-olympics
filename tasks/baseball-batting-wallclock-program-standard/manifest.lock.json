@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e6bb0527af154d5c2b87a68b43ec785710445f1e6aea2dfd7c78c84d24694a4f",
+   "digest": "sha256:79b876818831fbc56c4eb26eb9643662ad99bd4e8cc2f54cb5f8f3b929605e96",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8562d42a618607ccb223248dfc0fc17f23c48d87c60895f8a6961021081f781e",
+   "digest": "sha256:aa3af57ec9545a932173749ac75921474830464c29ef8c80b9e9a14f6b35897e",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:95f17c90cb1eea9e9ba6d96c9039b7dbd25faa272c1136e93a9735d239381f18",
+  "digest": "sha256:a32236dce418c875bcdc61d7b7597d7d4884ca69983ce80e30a34a4064ca6061",
   "path": "instruction.md"
  },
  "private": {},

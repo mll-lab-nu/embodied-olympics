@@ -14,7 +14,14 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -30,6 +37,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -73,7 +81,14 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -89,6 +104,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -143,7 +159,14 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -159,6 +182,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -202,7 +226,14 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -218,6 +249,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -272,7 +304,13 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -288,6 +326,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -331,7 +370,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -347,6 +392,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -401,7 +447,13 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -417,6 +469,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -460,7 +513,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -476,6 +535,7 @@
       "10"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -530,7 +590,14 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -546,6 +613,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -600,7 +668,14 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "vel",
+      "wheels",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -616,6 +691,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -670,7 +746,13 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -686,6 +768,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -740,7 +823,13 @@
    "revision": "soccer_ssl-9",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "move",
+      "kick",
+      "dribble",
+      "substitute",
+      "batch"
+     ],
      "cameras": [],
      "entities": [
       "0",
@@ -756,6 +845,7 @@
       "10"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",

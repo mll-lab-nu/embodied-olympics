@@ -47,38 +47,251 @@ Development world (tasks that have one: http://practice:8100/, GET / explains it
   game practice close ID | worlds
 Sport shortcuts (generated from the sport's declaration):
 @@SHORTCUTS@@"""
-import base64
-import json
 import os
 import sys
-import tempfile
-import urllib.error
-import urllib.request
 
-COMMANDS = json.loads('@@COMMANDS@@')       # shortcut -> [action type, field, field, ...]
+# core 0.5.3 (CLIFAST, 10-30): one `game` call is one short process, so it imports only os and sys at the start (the
+# interpreter's own ~15 ms is the floor). The match calls (spec, status, start, wait, observe, act, ready, resign, say,
+# team, the shortcuts) go over a plain socket with the C parts of json; the client module (ro_client, whose imports
+# and the TaskSpec reader cost ~0.1-0.3 s) is imported only for what needs it: `game program`, `game practice`, a
+# persistent seat's disk count, and every request the fast path does not finish itself (a bare 429, a connection
+# that fails or drops, a proxy in the environment), which it hands to ro_client.Seat with the same body and
+# request_id. Same commands, arguments, output, exit status and identity headers as before
+# (core/tests/test_game_fast.py).
 VIEWS = "/app/output/views"
+SEAT_ENV = '@@SEAT_ENV@@'                 # tools/generate.py: the declared defaults of the seat's settings
+                                          # (core/taskspec.py ENV); not filled in (the repository): ro_client.settings()
 
-try:                                      # core 0.3.0: one client module (core/client.py, the seat's ro_client)
-    import ro_client
-except ImportError:                       # outside a seat (the repository's tests): the same module
-    from core import client as ro_client
 
-_CF = ro_client.settings()                # core 0.4.0: the seat's settings (core/taskspec.py, the one reader)
+def _client():
+    """The client module (core 0.3.0: core/client.py, the seat's ro_client), imported on first use."""
+    try:
+        import ro_client
+    except ImportError:                   # outside a seat (the repository's tests): the same module
+        from core import client as ro_client
+    return ro_client
+
+
+# ------------------------------------------------------------------ JSON without the json package (its re: ~10 ms)
+class _Ctx:                               # = json.JSONDecoder()'s settings, for the C scanner
+    strict, object_hook, object_pairs_hook, parse_float, parse_int, memo = True, None, None, float, int, {}
+    parse_constant = {"-Infinity": float("-inf"), "Infinity": float("inf"), "NaN": float("nan")}.__getitem__
+
+
+def loads(s):
+    """= json.loads(s): the C scanner json uses (_json), with json's own fallback for anything else (the same value
+    or the same error)."""
+    orig = s
+    try:
+        import _json
+        if isinstance(s, (bytes, bytearray)):
+            s = s.decode("utf-8")
+        n, i = len(s), 0
+        while i < n and s[i] in " \t\n\r":
+            i += 1
+        obj, i = _json.make_scanner(_Ctx)(s, i)
+        while i < n and s[i] in " \t\n\r":
+            i += 1
+        if i == n:
+            return obj
+    except Exception:  # noqa: BLE001  (json says what is wrong)
+        pass
+    import json
+    return json.loads(orig)
+
+
+class _Other(Exception):
+    pass
+
+
+def dumps(o, indent=None, separators=None):
+    """= json.dumps(o, indent=indent, separators=separators) for JSON values (dict with str keys, list, tuple, str, int,
+    float, bool, None); anything else through json itself."""
+    try:
+        from _json import encode_basestring_ascii as enc
+        item, key = separators or ((",", ": ") if indent is not None else (", ", ": "))
+        pad = None if indent is None else " " * indent
+        out = []
+
+        def flt(x):
+            if x != x:
+                return "NaN"
+            if x in (float("inf"), float("-inf")):
+                return "Infinity" if x > 0 else "-Infinity"
+            return float.__repr__(x)
+
+        def val(v, level):
+            if isinstance(v, str):
+                out.append(enc(v))
+            elif v is None:
+                out.append("null")
+            elif v is True:
+                out.append("true")
+            elif v is False:
+                out.append("false")
+            elif isinstance(v, int):
+                out.append(int.__repr__(v))
+            elif isinstance(v, float):
+                out.append(flt(v))
+            elif isinstance(v, (list, tuple, dict)):
+                if not v:
+                    out.append("{}" if isinstance(v, dict) else "[]")
+                    return
+                nl = None if pad is None else "\n" + pad * (level + 1)
+                out.append("{" if isinstance(v, dict) else "[")
+                if nl:
+                    out.append(nl)
+                first = True
+                for x in v:
+                    if not first:
+                        out.append(item + nl if nl else item)
+                    first = False
+                    if isinstance(v, dict):
+                        if not isinstance(x, str):
+                            raise _Other
+                        out.append(enc(x) + key)
+                        val(v[x], level + 1)
+                    else:
+                        val(x, level + 1)
+                if nl:
+                    out.append("\n" + pad * level)
+                out.append("}" if isinstance(v, dict) else "]")
+            else:
+                raise _Other
+        val(o, 0)
+        return "".join(out)
+    except (_Other, ImportError, RecursionError):
+        import json
+        return json.dumps(o, indent=indent, separators=separators)
+
+
+COMMANDS = loads('@@COMMANDS@@')          # shortcut -> [action type, field, field, ...]
+
+
+# ------------------------------------------------------------------ the seat's settings
+def _settings() -> dict:
+    """The seat's settings `game` uses (= core/taskspec.py seat_settings: a name's value, or its declared default when
+    unset or empty). SEAT_ENV holds the declared defaults (tools/generate.py, from taskspec.ENV): read here without
+    importing the TaskSpec reader (~50 ms). Not filled in (the repository): ro_client.settings()."""
+    if SEAT_ENV.startswith("@" + "@"):
+        return _client().settings()
+    dflt, env = loads(SEAT_ENV), os.environ
+
+    def s(name):
+        v = env.get(name)
+        return v if v not in (None, "") else dflt.get(name)
+    name, n = s("RO_PROGRAM_NAME"), s("RO_PROGRAM_LAUNCH")
+    try:
+        launch = (str(name)[:40], int(n)) if name and n else None
+    except ValueError:
+        launch = None
+    return {"sim_url": s("SIM_URL"), "seat": s("SEAT"), "practice_url": s("PRACTICE_URL"),
+            "agent_shells": tuple(x.strip() for x in (s("RO_AGENT_SHELLS") or "").split(",") if x.strip()),
+            "program_dir": s("RO_PROGRAM_DIR"), "program_launch": launch, "rules_file": s("RO_RULES")}
+
+
+_CF = _settings()
 SIM, SEAT = _CF["sim_url"], _CF["seat"]
 BASE = SIM + "/" + SEAT
 PRACTICE = _CF["practice_url"]
 
-# D3: the identity of the program sending an act (core/deploys.py), computed by the client module: record only.
-Ident = ro_client.Ident
 
-
+# ------------------------------------------------------------------ D3: the identity of the program sending an act
+# The same rules as core/client.py (program_sha, proc_ident, Ident.headers; its constants), here without its imports;
+# core/tests/test_game_fast.py checks that both give the same headers. Record only (core/deploys.py).
+PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg", "ini", "c", "cc", "cpp", "h", "hpp",
+            "rs", "go", "jl", "r", "lua", "m")
+PROG_NAMES = ("Makefile",)
+PROG_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_modules", ".cache")
+MAX_FILES, MAX_HASH_BYTES = 4000, 32 << 20
+WRAPPERS = ("sh", "bash", "dash", "zsh", "ash", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "time",
+            "xargs", "flock", "taskset", "chrt", "ionice")
+GENERIC_SHELLS = ("tmux", "tmux: server", "script", "sshd", "tini", "dumb-init", "docker-init")
 CACHE_FILE = "/tmp/.ro_game_program_cache.json"       # D3: program file digests by mtime / size, across calls
+
+
+def _sha256(data: bytes) -> str:
+    try:
+        from _sha2 import sha256          # Python 3.12 (the seat's), without OpenSSL's start-up
+    except ImportError:
+        from hashlib import sha256
+    return sha256(data).hexdigest()
+
+
+def program_sha(root, cache):
+    """= ro_client.program_sha: (sha256[:16] of the program files under root, how many), cached by mtime / size."""
+    rows, budget, n = [], MAX_HASH_BYTES, 0
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in PROG_SKIP)
+        for f in sorted(files):
+            if (f.rpartition(".")[2].lower() if "." in f else "") not in PROG_EXT and f not in PROG_NAMES:
+                continue
+            n += 1
+            if n > MAX_FILES:
+                break
+            p = os.path.join(d, f)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            key = [st.st_mtime_ns, st.st_size]
+            got = cache.get(p)
+            if got and got[:2] == key:
+                dig = got[2]
+            elif st.st_size <= budget:
+                try:
+                    with open(p, "rb") as fh:
+                        dig = _sha256(fh.read())[:16]
+                except OSError:
+                    continue
+                budget -= st.st_size
+                cache[p] = key + [dig]
+            else:
+                dig = f"size{st.st_size}-mtime{st.st_mtime_ns}"
+            rows.append(f"{os.path.relpath(p, root)}\0{dig}\n")
+        if n > MAX_FILES:
+            break
+    seen = {os.path.join(root, r.partition("\0")[0]) for r in rows}
+    for p in [p for p in cache if p not in seen]:
+        del cache[p]
+    return _sha256("".join(rows).encode())[:16], min(n, MAX_FILES)
+
+
+def _proc(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            argv = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+        with open(f"/proc/{pid}/stat") as f:
+            rest = f.read().rpartition(")")[2].split()
+        return argv, int(rest[1]), int(rest[19])        # argv, ppid, starttime
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def proc_ident(via, pid):
+    """= ro_client.proc_ident: the nearest process from pid up that is not a command wrapper; `interactive` when the
+    walk ends at the agent's shell or harness (the review rule: core/sources.py)."""
+    markers, pid = _CF["agent_shells"], pid or os.getpid()
+    for _ in range(16):
+        got = _proc(pid)
+        if got is None:
+            return None
+        argv, ppid, start = got
+        base = os.path.basename(argv[0]) if argv else ""
+        wrapper = base in WRAPPERS and (base not in ("sh", "bash", "dash", "zsh", "ash") or len(argv) == 1 or
+                                        argv[1].startswith("-"))
+        if not wrapper or ppid <= 1:
+            shell = base in GENERIC_SHELLS or (bool(markers) and base.startswith(markers))
+            return {"pid": pid, "start": start, "argv": [a[:200] for a in argv[:8]], "via": via,
+                    "interactive": shell or wrapper}
+        pid = ppid
+    return None
 
 
 def _cache() -> dict:
     try:
         with open(CACHE_FILE) as f:
-            cache = json.load(f)
+            cache = loads(f.read())
     except (OSError, ValueError):
         cache = {}
     return cache if isinstance(cache, dict) else {}
@@ -88,39 +301,168 @@ def _save(cache):
     try:
         tmp = f"{CACHE_FILE}.{os.getpid()}"
         with open(tmp, "w") as f:
-            json.dump(cache, f)
+            f.write(dumps(cache))
         os.replace(tmp, CACHE_FILE)
     except OSError:
         pass
 
 
-def ident_headers():
-    """D3 (core/deploys.py): the headers naming the program that runs `game act` (record only)."""
-    cache = _cache()
-    out = Ident("game", os.getppid(), cache=cache).headers()
-    _save(cache)
+def ident_headers(cache=None):
+    """= ro_client.Ident("game", <the caller of `game`>).headers(): the headers naming the program that runs `game
+    act` (record only; {} when anything fails, as there)."""
+    try:
+        cache = {} if cache is None else cache
+        sha = program_sha(_CF["program_dir"], cache)
+        proc = proc_ident("game", os.getppid()) or {}
+        launch = _CF["program_launch"]       # started by `game program` (core 0.4.8): its launch row
+        if launch and proc:
+            proc["program"], proc["launch"] = launch
+        return {"X-RO-Program-Sha": sha[0], "X-RO-Program-Files": str(sha[1]),
+                "X-RO-Proc": dumps(proc, separators=(",", ":"))[:4000]}
+    except Exception:  # noqa: BLE001  (a record only: never stop an act)
+        return {}
+
+
+# ------------------------------------------------------------------ one request to the match
+IDENT_EPS = ("act", "ready", "start", "resign")       # = ro_client.Seat.call: the requests with identity headers
+NOT_REPEATED = ("say",)                               # = ro_client.Seat.NOT_REPEATED
+HAND_OVER, REFUSED = object(), object()        # _fast: Seat.call's own way; refused (it waits, then again)
+
+
+def _request_id() -> str:
+    """= ro_client.new_request_id(): uuid4().hex."""
+    b = bytearray(os.urandom(16))
+    b[6], b[8] = (b[6] & 0x0F) | 0x40, (b[8] & 0x3F) | 0x80
+    return b.hex()
+
+
+def _fast(ep, body, headers, timeout=600.0):
+    """One request to the match as ro_client.Seat.call sends it (urllib: GET without a body, else POST; Connection:
+    close), over a plain socket. The reply as Seat.call returns it, or HAND_OVER for what Seat.call itself must do (a
+    bare 429, a connection that fails or drops: REFUSED; an address or a reply out of the ordinary, a proxy)."""
+    env = os.environ
+    if env.get("http_proxy") or env.get("HTTP_PROXY") or not SIM.startswith("http://"):
+        return HAND_OVER                  # urllib would use the proxy: its own way
+    hostport, _, prefix = SIM[7:].partition("/")
+    host, _, port = hostport.rpartition(":") if ":" in hostport else (hostport, "", "80")
+    if not host or host.startswith("[") or not port.isdigit():
+        return HAND_OVER
+    path = ("/" + prefix).rstrip("/") + f"/{SEAT}/{ep}"
+    data = None if body is None else dumps(body).encode()
+    head = [f"{'GET' if data is None else 'POST'} {path} HTTP/1.1", f"Host: {hostport}", "Accept-Encoding: identity",
+            "Content-Type: application/json", "Connection: close"]
+    if data is not None:
+        head.append(f"Content-Length: {len(data)}")
+    head += [f"{k}: {v}" for k, v in headers.items()]
+    raw = ("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + (data or b"")
+    import _socket
+    try:
+        so, last = None, None
+        for af, kind, proto, _, addr in _socket.getaddrinfo(host.encode("ascii"), int(port), 0,   # bytes: no idna
+                                                            _socket.SOCK_STREAM):                 # codec (re: ~10 ms)
+            try:
+                so = _socket.socket(af, kind, proto)
+                so.settimeout(timeout)
+                so.connect(addr)
+                break
+            except OSError as exc:
+                last = exc
+                if so is not None:
+                    so.close()
+                so = None
+        if so is None:
+            raise last or OSError("no address")
+        try:
+            so.setsockopt(_socket.IPPROTO_TCP, _socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        so.sendall(raw)
+    except UnicodeError:
+        return HAND_OVER
+    except OSError:
+        return REFUSED                    # never reached the match (urllib: URLError; Seat.call retries or raises)
+
+    def dropped(why):                     # after the request went out: Seat.call sends it again (an act with the same
+        if ep in NOT_REPEATED:            # request_id), except what may have reached the match and is never sent twice
+            return {"error": f"the connection dropped before the reply ({why})", "http_status": -1}
+        return REFUSED
+    chunks = []
+    try:
+        while True:
+            got = so.recv(1 << 20)
+            if not got:
+                break
+            chunks.append(got)
+    except TimeoutError:
+        raise
+    except OSError as exc:
+        return dropped(type(exc).__name__)
+    finally:
+        so.close()
+    reply = b"".join(chunks)
+    top, sep, rest = reply.partition(b"\r\n\r\n")
+    lines = top.decode("latin-1").split("\r\n")
+    status = lines[0].split(" ", 2)
+    if not sep or len(status) < 2 or not status[0].startswith("HTTP/") or not status[1].isdigit():
+        return dropped("RemoteDisconnected") if not reply else HAND_OVER if ep not in NOT_REPEATED else \
+            dropped("BadStatusLine")
+    code, reason = int(status[1]), status[2] if len(status) > 2 else ""
+    length = None
+    for line in lines[1:]:
+        k, _, v = line.partition(":")
+        if k.strip().lower() == "content-length" and v.strip().isdigit():
+            length = int(v.strip())
+        elif k.strip().lower() == "transfer-encoding" and ep not in NOT_REPEATED:
+            return HAND_OVER
+    if length is not None:
+        if len(rest) < length:            # cut short (http.client: IncompleteRead)
+            return HAND_OVER if ep not in NOT_REPEATED else dropped("IncompleteRead")
+        rest = rest[:length]
+    if 200 <= code < 300:
+        return loads(rest)                # = json.load(r)
+    if code < 400:
+        return HAND_OVER                  # (urllib follows redirects; the service sends none)
+    if code == 429 and not rest:
+        return REFUSED                    # the HTTP layer's limit, not the match's: Seat.call retries it
+    try:
+        out = loads(rest)
+    except ValueError:
+        out = {"error": f"HTTP Error {code}: {reason}"}
+    out["http_status"] = code
     return out
 
 
 def call(ep, body=None, base=None):
-    if base is None:                     # the match, through the client module (core 0.3.0): the identity headers
-        cache = _cache()                 # (act, ready: the review from your shell), a request_id on every act (sent
-        seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=Ident("game", os.getppid(), cache=cache),   # again
-                              learn_limits=False)    # one call per process: no pacing to learn (core 0.5.4)
-        try:                             # with the same id when the connection drops), retries of refused requests
+    if base is None:                     # the match: the identity headers (act, ready: the review from your shell), a
+        if ep == "act" and isinstance(body, dict) and "request_id" not in body:     # request_id on every act (sent
+            body = {**body, "request_id": _request_id()}     # again with the same id when the connection drops)
+        cache = _cache() if ep in IDENT_EPS else {}
+        try:
+            out = _fast(ep, body, ident_headers(cache) if ep in IDENT_EPS else {})
+            if out is not HAND_OVER and out is not REFUSED:
+                return out
+            ro_client = _client()        # the client module retries refused requests (core 0.3.0), same body and id
+            seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=ro_client.Ident("game", os.getppid(), cache=cache),
+                                  learn_limits=False)   # one call per process: no pacing to learn (core 0.5.4)
+            if out is REFUSED:           # its wait after a refusal, before it sends again
+                import time
+                backoff = getattr(seat, "backoff", None)
+                time.sleep(backoff(0) if backoff else 0.25)
             return seat.call(ep, body)
         finally:
             if ep in ("act", "ready"):
                 _save(cache)
-    req = urllib.request.Request(base + "/" + ep, data=None if body is None else json.dumps(body).encode(),
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(base + "/" + ep, data=None if body is None else dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
             raw = r.read()
-            return json.loads(raw) if raw[:1] in (b"{", b"[") else {"text": raw.decode()}
+            return loads(raw) if raw[:1] in (b"{", b"[") else {"text": raw.decode()}
     except urllib.error.HTTPError as e:
         try:
-            out = json.load(e)
+            out = loads(e.read())
         except ValueError:
             out = {"error": str(e)}
         out["http_status"] = e.code
@@ -128,11 +470,23 @@ def call(ep, body=None, base=None):
 
 
 def save(b64, name):
+    """= base64.b64decode + tempfile.mkstemp(dir=VIEWS, prefix=name + "_", suffix=".png") (names of 8 characters of
+    [a-z0-9_], mode 0600), without importing either."""
+    import binascii
     os.makedirs(VIEWS, exist_ok=True)
-    fd, p = tempfile.mkstemp(dir=VIEWS, prefix=name + "_", suffix=".png")
-    with os.fdopen(fd, "wb") as f:
-        f.write(base64.b64decode(b64))
-    return p
+    data = binascii.a2b_base64(b64.encode("ascii") if isinstance(b64, str) else b64)
+    chars = "abcdefghijklmnopqrstuvwxyz0123456789_"
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    for _ in range(10000):
+        p = os.path.join(os.path.abspath(VIEWS), name + "_" + "".join(chars[b % 37] for b in os.urandom(8)) + ".png")
+        try:
+            fd = os.open(p, flags, 0o600)
+        except FileExistsError:
+            continue
+        with open(fd, "wb") as f:
+            f.write(data)
+        return p
+    raise FileExistsError(17, "No usable temporary file name found")
 
 
 def post_match_of(o):
@@ -167,7 +521,9 @@ def show(o, prefix=""):
             o[k[:-4] + "_file"] = save(o.pop(k), k[:-10])
         else:
             o.pop(k)
-    print(json.dumps(o, indent=1))
+    print(dumps(o, indent=1))
+
+
 
 
 def rules_text() -> str:
@@ -198,21 +554,21 @@ def practice(a):
     """game practice ...: the development world's service (core/practice.py)."""
     p = lambda ep, body=None: call(ep, body, PRACTICE)  # noqa: E731
     if a[:1] == ["new"] and len(a) == 2 and a[1].lstrip().startswith("{"):
-        return p("new", json.loads(a[1]))
+        return p("new", loads(a[1]))
     if a[:1] == ["new"] and len(a) <= 3:
         body = {"seed": int(a[1]) if len(a) > 1 else 0}
         if len(a) == 3:
             body["opponent"] = a[2]
         return p("new", body)
     if a[:1] == ["step"] and len(a) in (3, 4):
-        body = {"id": a[1], "acts": json.loads(a[2])}
+        body = {"id": a[1], "acts": loads(a[2])}
         if len(a) == 4:
             body["n"] = int(a[3])
         return p("step", body)
     if a[:1] == ["observe"] and len(a) in (2, 3):
-        return p("observe", {"id": a[1], **({"query": json.loads(a[2])} if len(a) == 3 else {})})
+        return p("observe", {"id": a[1], **({"query": loads(a[2])} if len(a) == 3 else {})})
     if a[:1] == ["set"] and len(a) == 3:
-        return p("set", {**json.loads(a[2]), "id": a[1]})
+        return p("set", {**loads(a[2]), "id": a[1]})
     if a[:1] == ["close"] and len(a) == 2:
         return p("close", {"id": a[1]})
     if a == ["worlds"]:
@@ -237,6 +593,7 @@ def program(a):
     pid = int(opts["pid"]) if "pid" in opts else None
     try:
         if verb == "status":
+            ro_client = _client()
             if "name" in opts:
                 return ro_client.program_status(name)
             d = ro_client._state_dir()
@@ -245,13 +602,13 @@ def program(a):
         if verb == "stop":
             if rest:
                 sys.exit("game program stop takes no command (options: --name NAME, --pid PID, --grace S)")
-            return ro_client.program_stop(name, pid=pid, grace_s=grace)
+            return _client().program_stop(name, pid=pid, grace_s=grace)
         if not rest:
             sys.exit(f"game program {verb}: the command to run is missing")
         cmd = rest[0] if len(rest) == 1 else rest
         if verb == "start":
-            return ro_client.program_start(cmd, name=name, log=opts.get("log"))
-        return ro_client.program_restart(cmd, name=name, log=opts.get("log"), grace_s=grace, pid=pid)
+            return _client().program_start(cmd, name=name, log=opts.get("log"))
+        return _client().program_restart(cmd, name=name, log=opts.get("log"), grace_s=grace, pid=pid)
     except (RuntimeError, ValueError, OSError) as exc:
         return {"error": f"{type(exc).__name__}: {exc}"}
 
@@ -259,7 +616,7 @@ def program(a):
 def main(a):
     if a[:1] == ["program"]:
         o = program(a[1:])
-        print(json.dumps(o, indent=1))
+        print(dumps(o, indent=1))
         sys.exit(1 if "error" in o or o.get("exited") is not None or o.get("stopped") is False else 0)
     if a[:1] == ["practice"]:
         return show(practice(a[1:]), "practice_")
@@ -269,6 +626,7 @@ def main(a):
     elif a == ["status"]:
         st = call("status")
         if isinstance(st.get("disk"), dict) and "counts" in st["disk"]:   # persistent: the disk's use (core 0.4.3)
+            ro_client = _client()
             st["disk"] = ro_client.disk_status(st["disk"], ro_client.user_home())
         show(st)
     elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
@@ -286,9 +644,9 @@ def main(a):
         else:
             show(call("wait", {"dt": float(a[1]) if len(a) == 2 else 0.1}))
     elif a[:1] == ["observe"] and len(a) <= 2:
-        show(call("observe", {"query": json.loads(a[1])} if len(a) == 2 else {}))
+        show(call("observe", {"query": loads(a[1])} if len(a) == 2 else {}))
     elif a[:1] == ["act"] and len(a) == 2:
-        v = json.loads(a[1])                     # a JSON list: a batch, one act per entity (core 0.3.0)
+        v = loads(a[1])                     # a JSON list: a batch, one act per entity (core 0.3.0)
         show(call("act", {"acts": v} if isinstance(v, list) else v))
     elif a[:1] == ["ready"] and len(a) == 3:
         show(call("ready", {"why": a[1], "plan": a[2]}))

@@ -62,14 +62,22 @@ def standings_sentence(ts: dict) -> str:
     words = []
     for x in order:
         if x == "gait score":
-            words.append("a gait score measured on your robots' walking (defined in `game rules`; it never changes "
-                         "the result of any match)")
+            words.append("a gait score that measures how natural (human-like) your robots' walking is (defined in "
+                         "`game rules`; it never changes the result of any match, but it can decide your league "
+                         "ranking when the earlier criteria are level)")
         else:
             words.append(x)
     head, last = words[:-1], words[-1]
     return ("Ties on points in the round-robin standings are broken by " + ", ".join(head[:-1])
             + (", " if len(head) > 1 else "") + "then " + head[-1] + ", then " + last + "."
             if head else f"Ties on points are broken by {last}.")
+
+
+def fixture_draws(comp: dict | None, ts: dict) -> bool:
+    """The fixtures of this competition allow a draw (schedule.params.draws = allowed, core 0.5.2) and the Task has a
+    draw point (TaskSpec scoring.draws): a level match then ends as a draw."""
+    params = ((comp or {}).get("schedule") or {}).get("params") or {}
+    return params.get("draws") == "allowed" and bool(league.task_draws(ts))
 
 
 def brief(comp: dict, ts: dict) -> dict:
@@ -79,14 +87,13 @@ def brief(comp: dict, ts: dict) -> dict:
     persistent = _cont(comp) == "persistent"
     agents = _agent_opponents(ts)
     rules = []
+    draws = fixture_draws(comp, ts)
     if rule == league.RULE and season.league_task(ts):
-        draws = league.task_draws(ts) if hasattr(league, "task_draws") else None
-        level = (f"In this round robin a match level after {str(draws).replace('_', ' ')} ends there as a draw: no "
-                 "shoot-out is played (playoffs and Arena matches are decided as stated above)." if draws else
-                 "A match level after regular time counts as a draw in the standings; the shoot-out it then goes to "
+        level = ("" if draws else                     # the winner line above states the draw (instruction.win_line)
+                 " A match level after regular time counts as a draw in the standings; the shoot-out it then goes to "
                  "decides only that match's winner.")
         rules.append(f"This match is part of {title}, a round robin in which every pair of teams meets: a win scores "
-                     f"{league.WIN} points in the standings, a draw {league.DRAW}, a loss {league.LOSS}. " + level)
+                     f"{league.WIN} points in the standings, a draw {league.DRAW}, a loss {league.LOSS}." + level)
         rules.append(standings_sentence(ts))
         kind = "league"
     else:
@@ -103,7 +110,13 @@ def brief(comp: dict, ts: dict) -> dict:
     if agents:
         setup.append("Like you, your opponents carry their state over between their matches and keep improving "
                      "from match to match." if persistent else "Your opponents start each match fresh too.")
-    return {"rules": rules, "setup": setup, "kind": kind}
+    out = {"rules": rules, "setup": setup, "kind": kind}
+    if draws:                                       # the fixture's own winner line in place of the decided one
+        from framework.task import instruction  # noqa: PLC0415
+        solo = not _agent_opponents(ts) and not any(s.get("kind") == "platform"
+                                                    for s in (ts.get("slots") or {}).get("sides") or [])
+        out["win"] = [instruction.win_line(ts, solo, False), instruction.win_line(ts, solo, True)]
+    return out
 
 
 def part_b(comp: dict, ts: dict) -> str:

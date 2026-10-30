@@ -2,7 +2,8 @@
 (L1-L3: the official levels, on the camera observation model coach.CamView since soccer-rc-2; "1t"-"3t" the same
 plans on the true state, the retired levels of soccer-rc-1; "reference" the truth reference). Team A plays `--a`, team B `--b`.
 
-    python3 screen/ladder.py --a 1 --b 1t --seed 1 [--first A] [--half-s 600] [--json OUT]
+    python3 screen/ladder.py --a 1 --b 1t --seed 1 [--first A] [--half-s 600] [--gait-a nat|v1] [--gait-b nat|v1] [--json OUT]
+(--gait-*: the team's walking skill; default soccer.SCRIPTED_GAIT for L1-L3, v1 for the others)
 Run in the simulator image from the sport directory (PYTHONPATH=.:<repo>). Prints one JSON line.
 """
 from __future__ import annotations
@@ -40,6 +41,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
     ap.add_argument("--half-s", type=float, default=None)
+    ap.add_argument("--gait-a", default=None)
+    ap.add_argument("--gait-b", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--latency", type=int, default=None,
                     help="the scripted teams' camera latency in steps (default: the players', sport.toml [observation] "
@@ -49,7 +52,11 @@ def main(argv=None):
         os.environ["SOCCER_HALF_S"] = str(a.half_s)
     import soccer as S
     t0 = time.time()
-    w = S.World(seed=a.seed, first_kickoff=a.first, scripted={"A": level(a.a), "B": level(a.b)})
+    lv = {"A": level(a.a), "B": level(a.b)}
+    dflt = {t: S.SCRIPTED_GAIT if lv[t] in S.SCRIPTED_LEVELS else "v1" for t in "AB"}
+    gait = {"A": a.gait_a or dflt["A"], "B": a.gait_b or dflt["B"]}
+    w = S.World(seed=a.seed, first_kickoff=a.first, scripted=lv,
+                nat_gait={t: "own" for t, g in gait.items() if g == "nat"})
     lat = cam_latency(a.latency)
     for c in w.coaches.values():                 # the levels see what a player sees, as late (core/parity.py)
         c.cam_latency = lat
@@ -64,7 +71,9 @@ def main(argv=None):
            "falls": {t: sum(int(v.get("falls", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "penalties": {t: sum(int(v.get("penalties", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
-           "latency_steps": lat, "wall_s": round(time.time() - t0, 1)}
+           "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
+           "kicks_cancelled": {t: sum(int(v.get("kicks_cancelled", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
+           "gait": gait, "latency_steps": lat, "wall_s": round(time.time() - t0, 1)}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:92cf2e80ce5d50c00d696ae9afac020ec0b309b0b481136be9d4c9efab83cef5",
+   "digest": "sha256:208e3e3de794359c14b0cf54612a01467461adc23ce82e1f3daff014b46f07b3",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:25b29c8e0b36e64c0a9964a865161f3e1387d5c150e2db726abc0af060beedfd",
+   "digest": "sha256:d3181cf12ddcfa3469c10e39d831702b639d08696e4eec42895207043113d2f6",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:0ae50a3e2a8f7725ccef71f0d18debd25ff970af26b926d2ec6f7fd57884b6c5",
+   "digest": "sha256:0cd79a3606b26189ec1ccedd28b8373273b627c05f3ed2fc431488841335fb4b",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:133c29934e585321b605e2462530379d8685ee6ca98581bf44ac799dba2e417d",
+   "digest": "sha256:ef921a9bc3ce002b50f2b3e2f0d197f7ccd1e0a3d8ccaeb27d99e32fee12981c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
   "world_decl": {
-   "digest": "sha256:2a9752f060250af22fb0e27c5739415332e6c5d1e87c835efe1d9045d538f5d3",
+   "digest": "sha256:8700bc85ce09e04d51b922626a301ac4c258764b5d8b587163711c558d258019",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:963d9093d1cb30f5fa37e4479e5b1ff9839993c99bdc494629d7125080e425b6",
+   "digest": "sha256:66d7282e4d9e035630dd45a6d4e2b5b8dae7345f0ee850baaafe243a507ab8c3",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d51da91161d6af9bbb5e2aaaef8b51ec944b3b2657bf9abba38bd3d5a3156688",
+  "digest": "sha256:9345db763aac834f0e9df640555e8c562cd30a9783bea022d35f2830f6a0f2d9",
   "path": "instruction.md"
  },
  "private": {

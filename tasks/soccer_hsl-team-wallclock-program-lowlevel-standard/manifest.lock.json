@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:277daf2fc735c3a348388091a66e3f98cb4d1f2e5a2eaa53d00844c6c230c5c4",
+   "digest": "sha256:a87775cb8f89684bbcb6fc32994d37b8e7f27ead1c15cc431c19c2c6d04c8bd0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7680ba3c0cc59d96246db355bd45d589c7db2a424a9d159c41a550caf2fa2fe2",
+   "digest": "sha256:eb69f396ccd74d1b0858b7605af385b6573f6fbd1521a73b7a0def63185c48d0",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:864d59a01288413f0c085aa194bdc96ee57c563ca9d5cc25efeb0af49972dbf4",
+   "digest": "sha256:fdd95ca58adbdbf2f063811bfdf28953efe82b27a831a6590baeca3ea3f4f2c6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:33c72683161dc1f8dd081ceb72738748c957049779d9fcb4038bd1fc9245b424",
+   "digest": "sha256:9c5c3d0506277310644867fdc4b64537b97605509a4b63cf5e6d7a8c954d3db2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2731d79fc407b34f7f04e1fe0a70de72c460c3181702b0a4432f30ea936a859d",
+  "digest": "sha256:65d1a83a5b68f9f9b87d37beb50a50389ec50d76706fbe7b929846597b0b412e",
   "path": "instruction.md"
  },
  "private": {
@@ -105,8 +105,8 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:9c3f0674ef4c57ac39ccf0d9a9ea4c8aec524640c3e70d18bd064d4a3e3cd633",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:cba52c9fbd4c85a59c90f30de769544b56750373e4f01a4fcdb32614ca06f1e5",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-10+core-0.2"

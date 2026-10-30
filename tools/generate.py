@@ -987,6 +987,19 @@ def public_closure(d) -> tuple[list[str], list[str]]:
     return sorted(allow), deny
 
 
+def toolkit_kinds(d) -> dict:
+    """{tool: kind} from the sport's toolkit manifest ([modes.low] toolkit; framework/skilleval/toolkit.py), {} without
+    one: the instruction groups the tools by category."""
+    import tomllib
+    lo = (d.get("modes") or {}).get("low")
+    rel = lo.get("toolkit") if isinstance(lo, dict) else None
+    f = sportlib.SPORTS / d["sport"]["name"] / rel if rel else None
+    if f is None or not f.is_file():
+        return {}
+    return {str(x.get("name")): str(x.get("kind")) for x in tomllib.loads(f.read_text()).get("tools") or []
+            if x.get("name")}
+
+
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
     persistent_seating(d, t)
@@ -1028,6 +1041,9 @@ def task_context(d, t, tid) -> dict:
         or [a for a in (lo.get("forbidden") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_kinds": toolkit_kinds(d) if track(d, t) == "engineer" else {},
+        # the skills `game spec` marks available (a spec section with an `available` list; framework/task/facts.py)
+        "skills_available": list(seat0.get("skills_available") or []),
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
         "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
         "seat_files": sorted(seat_extras(d, t)["files"]),
@@ -1620,6 +1636,36 @@ memory_mb = 1024
 """
 
 
+# core 0.5.3 (CLIFAST 10-30): the seat's `game` command is a short launcher of ro_game (core/game.py with the task's
+# shortcuts and the seat settings' defaults filled in), and the client modules are compiled once in the image (the seat
+# user cannot write site-packages: before, every call compiled game, ro_client and ro_taskspec again). The launcher
+# runs the image's interpreter with -S (no site: ~3-5 ms of a call) and adds the client modules' directory itself.
+SEAT_PYTHON, SEAT_SITE = "/usr/local/bin/python3", "/usr/local/lib/python3.12/site-packages"     # PY_IMAGE's
+GAME_LAUNCHER = (                         # @PYTHON@, @SITE@: game_launcher()
+    "#!@PYTHON@ -S\n"
+    '"""game - your seat in the match (`game` alone lists the commands). The command is ro_game (core/game.py),\n'
+    'compiled in the image; -S: no site at the start, its directory is added here."""\n'
+    "import sys\n\nsys.path.append('@SITE@')\nfrom ro_game import main  # noqa: E402\n\nmain(sys.argv[1:])\n")
+
+
+def game_launcher(python: str = SEAT_PYTHON, site: str = SEAT_SITE) -> str:
+    return GAME_LAUNCHER.replace("@PYTHON@", python).replace("@SITE@", site)
+
+
+GAME_COMPILE = (f"RUN python3 -m compileall -q {SEAT_SITE}/ro_game.py {SEAT_SITE}/ro_client.py "
+                f"{SEAT_SITE}/ro_taskspec.py\n")
+
+
+def seat_env_literal() -> str:
+    """core/game.py SEAT_ENV: the declared defaults of the seat's settings (core/taskspec.py seat_defaults), as JSON
+    inside the source's single quotes."""
+    from core import taskspec
+    text = json.dumps(taskspec.seat_defaults(), sort_keys=True)
+    if "'" in text or "\\" in text:
+        raise ValueError(f"a seat default does not fit core/game.py SEAT_ENV: {text}")
+    return text
+
+
 def seat_layers(src: Path, d, t, player: Path) -> str:
     """The player image's extra layers ([seat], [seat.<level>]); "" if there are none."""
     ex, out = seat_extras(d, t), []
@@ -1668,7 +1714,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     game = game.replace("@@COMMANDS@@", json.dumps({k: [k, *v] for k, v in cli.items()}))
     game = game.replace("@@SHORTCUTS@@", "\n".join(f"  game {k} {' '.join(x.upper() for x in v)}" for k, v in
                                                    cli.items()) or "  (none)")
-    (player / "game").write_text(game)
+    (player / "ro_game.py").write_text(game.replace("@@SEAT_ENV@@", seat_env_literal()))
+    (player / "game").write_text(game_launcher())   # core 0.5.3: the command is ro_game, compiled in the image
     (player / "game").chmod(0o755)
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(REPO / "core" / "taskspec.py", player / "ro_taskspec.py")   # its settings reader (core 0.4.0)
@@ -1683,6 +1730,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "COPY RULES.md /opt/rules/RULES.md\n"
         "COPY ro_taskspec.py /usr/local/lib/python3.12/site-packages/ro_taskspec.py\n"
+        "COPY ro_game.py /usr/local/lib/python3.12/site-packages/ro_game.py\n" + GAME_COMPILE +
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
         f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"

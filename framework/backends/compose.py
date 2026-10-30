@@ -237,10 +237,12 @@ class ComposeBackend(Backend):
 
     def _competition_rules(self, h: ComposeHandle) -> None:
         """A fixture of a competition (the Runner's option `competition`): every seat's `game rules` file becomes the
-        Task's rules (Part A) followed by the competition's (Part B; model_seats.seat_rules); ad hoc: unchanged."""
-        text = ms.seat_rules(h.plan.task.path, h.plan.options.get("competition"))
-        if text is None:
+        Task's rules (Part A) followed by the competition's (Part B): the text the Runner composed (Plan.brief,
+        model_seats.seat_brief); ad hoc: unchanged."""
+        brief = ms.plan_brief(h.plan)
+        if brief is None:
             return
+        text = brief["rules"]
         f = h.plan.run_dir / "platform" / "RULES.md"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(text)
@@ -281,8 +283,9 @@ class ComposeBackend(Backend):
             h.p.exec(svc, "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             d = plan.run_dir / "platform" / "seats" / s
             d.mkdir(parents=True, exist_ok=True)
-            (d / "instruction.md").write_text(ms.instruction(task.path, seats.get(s) or {},
-                                                             plan.options.get("competition")))
+            brief = ms.plan_brief(plan)        # a competition's fixture: the instruction the Runner composed
+            (d / "instruction.md").write_text(brief["instruction"][s] if brief is not None else
+                                              ms.instruction(task.path, seats.get(s) or {}))
             spec = {"seat": s, "container": h.p.cid(svc), "service": svc, "user": user,
                     "import_path": ms.import_path(ev), "model_name": ev.player.get("model") or None,
                     "kwargs": ms.adapter_kwargs(ev, seats.get(s) or {}, task.path, more),

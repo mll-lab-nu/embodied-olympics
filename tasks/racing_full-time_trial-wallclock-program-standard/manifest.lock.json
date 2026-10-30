@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e4318e8d84bd4c576cd7c32a6ffb1090f71d7c917a52f46f0b5b8ab6251ce78c",
+   "digest": "sha256:e0b1703782bd94b9c316f65dd3da6a9a08bb666f25be37d0938ca2e847bb48dc",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d56260dc85d0dba610487dfdf645aabbfefad78ae6dad03469d89fa7eda975ed",
+   "digest": "sha256:b117527f52b506cec9b98322c3029507ef780fee981653c8e0abf76d05d652fb",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:da5cb8bb12ad681ccf9ac56c40e9e5a50dfdf9fcf77dc9a8aa0ae26f483085d7",
+  "digest": "sha256:04af3418f87fc1fad86dde29e5e1523083f28baf0db62cb3198732ba64371fb6",
   "path": "instruction.md"
  },
  "private": {
