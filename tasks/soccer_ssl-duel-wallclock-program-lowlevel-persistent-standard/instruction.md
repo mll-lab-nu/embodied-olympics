@@ -1,19 +1,19 @@
 # Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Engineer track
 
 ## 1. Goal
-You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020), in Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
+You control a team of 11 RoboCup SSL robots (after TIGERs Mannheim v2020) in a Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the Rules of the RoboCup Small Size League (Division A). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided.
+- How a match is won: The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- Your opponent is another AI agent, controlling the same robots as yours; its pseudonym for this match is in `game spec`.
+- Your opponent's pseudonym for this match is in `game spec`.
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
@@ -33,9 +33,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every of the world freezes for up to 300 s; at half time, up to 600 s.
-- Use the window to look back: why the of went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the of went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every scoring unit the world freezes for up to 300 s; at half time, up to 600 s.
+- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End
@@ -51,7 +51,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands. Everything your robots do is yours to build.
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `vel`, `wheels`, `kick`, `dribble`, `substitute` and `batch` (`game spec` gives each command's fields and units). Everything your robots do is yours to build.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
@@ -62,6 +62,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Physics step: 1 ms of game time.
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.05 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.05 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
