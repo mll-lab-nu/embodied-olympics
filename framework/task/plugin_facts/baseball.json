@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:ef90cee369b3f2b8e62c755865e116c39b18a9255052df6371dfb9e8be665618",
+ "source": "sha256:16472cde5e13cd831bafe7cbf1917d07a78df0ac55aa9233edd70c12461a9f46",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -38,6 +38,13 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
+      },
+      {
+       "focal_px": 1020.8307275311877,
+       "fovy_deg": 20.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
       }
      ],
      "entities": [
@@ -125,6 +132,13 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
+      },
+      {
+       "focal_px": 1020.8307275311877,
+       "fovy_deg": 20.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
       }
      ],
      "entities": [
@@ -195,6 +209,13 @@
        "height": 540,
        "name": "broadcast",
        "width": 960
+      },
+      {
+       "focal_px": 1020.8307275311877,
+       "fovy_deg": 20.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
       }
      ],
      "entities": [

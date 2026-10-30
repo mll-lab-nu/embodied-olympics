@@ -137,6 +137,14 @@
     "latency_steps": 9,
     "rate_hz": 100.0,
     "width": 960
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "centrefield",
+    "latency_steps": 9,
+    "rate_hz": 100.0,
+    "width": 640
    }
   ],
   "renderer": "mujoco",

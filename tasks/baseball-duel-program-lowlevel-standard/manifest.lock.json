@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:459949deed19e8f3821e93040fbc40c7dbb1bb6510572026370a564e88de4e02",
+   "digest": "sha256:f87208a3f8ce81979db397cee84bb6852cd98fe68c3c30b16f95513c02680b4f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.9"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2222a3d3b83c5cad203d08bc21b889ad9b888afa0d3408bf12b4406dbc34ebc1",
+   "digest": "sha256:9fb6a20f33ca01f069019df0946c7627190eeaa1b3683f04710f5a740e9635f4",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-7+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0a64fd8b663b66003d983e19cfd324bcefcc7c0204ae808b470d9eb59f7abf3e",
+   "digest": "sha256:dea321560cfa2c1ce51aaa09d53b27ca67ff89bde689b91634b01ad13a0a9b4d",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3b26d0e84c050f2ed6f6e2684df957c41ec971c640ee9b2528d5326df478626",
+   "digest": "sha256:3ef3da261200093500ac670c8c7cbfbe4047c0710a9fc49bd63dbf82ac4b810f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "baseball-toolkit@baseball-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:ea106f19fe339c4ebfe8c503db3a222ff10aaaa020e1d736caa1fd6bc419ca1b",
+   "digest": "sha256:9b5348645b1defa9cd5182dc52c9fc75ad7247151729d939fdbb40f76c89e3be",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:6e1098f5dafb274dace42869f902e7e6aa46e515f9c9feb7ba6a17345eedfcf9",
+   "digest": "sha256:21be47b66effd87643b643a40e1bf7464820b2349d1264186ac466f1eb9ba7d4",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-7+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2d936820030d97918e424ed25b7000c7fd7db4b39e92704b240246994127c7d9",
+  "digest": "sha256:fbb58519eedde82c1b9347ba2f05747e7cd7a7b600b06d49240760e5035adb8c",
   "path": "instruction.md"
  },
  "private": {},
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ef90cee369b3f2b8e62c755865e116c39b18a9255052df6371dfb9e8be665618",
+   "source": "sha256:16472cde5e13cd831bafe7cbf1917d07a78df0ac55aa9233edd70c12461a9f46",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -113,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:ebe85dc6145543fe1ff223a66ddf06c1afed344ca254b4be11fedf6caad50cf1",
+  "digest": "sha256:73ea8892d658fa64616a3f600e372e7b456e9f3423f4e48c5e6c438ec46b3750",
   "path": "taskspec.json"
  }
 }

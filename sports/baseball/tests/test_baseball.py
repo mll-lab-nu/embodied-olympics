@@ -650,7 +650,7 @@ def test_no_ball_in_observation():
     for seat in ("A", "B"):
         o = m.observe(seat)
         assert not {"ball", "ball_xyz", "ball_pos"} & set(keys(o))
-        assert {"game", "robots"} <= set(o) and len(m.cameras(seat)) == len(o["robots"]) + 1
+        assert {"game", "robots"} <= set(o) and len(m.cameras(seat)) == len(o["robots"]) + 2
 
 
 # ---------------------------------------------------------------------------------------------- B9, the platform's acts
@@ -1161,16 +1161,17 @@ def test_robot_sim_places_the_feet_on_the_ground():
 
 
 def test_head_camera_is_the_real_g1s():
-    """A seat sees its robots' head cameras and the broadcast camera only (the user's decision of 2026-10-29); a head
-    camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5 deg, 640 x 360), level
-    on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw, roll and pitch."""
+    """A seat sees its robots' head cameras and the broadcast's two cameras only (the user's decisions of 2026-10-29
+    and 2026-10-30); a head camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5
+    deg, 424 x 240), level on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw,
+    roll and pitch."""
     import mujoco
     import match as M
     m = SPORT.build(DUEL)
     team = m.W.team
     for seat in ("A", "B"):
         side = m.side_of_seat(seat)
-        assert [c["name"] for c in m.cameras(seat)] == list(m.on_field(side)) + ["broadcast"]
+        assert [c["name"] for c in m.cameras(seat)] == list(m.on_field(side)) + ["broadcast", "centrefield"]
     i = next(iter(m.on_field(m.fielding()).values()))
     team.data.qpos[team.arbs[i].qadr[12:15]] = (0.4, 0.1, 0.3)             # the waist: yaw, roll, pitch
     mujoco.mj_forward(m.W.model, team.data)
