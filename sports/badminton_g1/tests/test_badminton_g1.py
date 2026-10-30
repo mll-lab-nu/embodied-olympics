@@ -453,3 +453,26 @@ def test_scripted_joint_program_stands_and_moves():
             break
     assert w.upright(0) and not g.down[0] and g.falls[0] == 0, (w.robot_state(0)["z"], g.falls)
     assert z0 - zmin > 0.04, (z0, zmin)                    # it did squat
+
+
+def test_joint_practice_machine_world():
+    """The practice machine (opponent none) at the joint layer: robot B is a frozen prop (it never moves, no FALCON),
+    the shuttle machine feeds, and a scripted joint-level stand keeps the seat's G1 up across points."""
+    import builtin_players as bp
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
+    m = SPORT.build(c)
+    g = m.g
+    assert g.modes == ("joint", "frozen") and m.machine is not None
+    qb = g.worlds[1].data.qpos.copy()
+    placed = None
+    lo = SPORT.action_layer("low")
+    for _ in range(2500):
+        w = g.worlds[0]
+        if w.placed[0] != placed:
+            placed = w.placed[0]
+            assert "rejected" not in m.apply("A", lo.parse("A", bp.stand_plan(w.robot_state(0)["joints"]), m, None))
+        m.step()
+        if m.phase().state == UNIT_OVER:
+            m.resume()
+    assert len(g.points) >= 2 and g.falls[0] == 0 and g.worlds[0].upright(0), (len(g.points), g.falls)
+    assert np.array_equal(g.worlds[1].data.qpos[7:], qb[7:]) and not g.worlds[1].data.qvel.any()   # never moved
