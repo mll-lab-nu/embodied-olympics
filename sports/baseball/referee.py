@@ -32,8 +32,11 @@ rules engine's event (rules.py, its module docstring):
   predicted path, within FIELDING_M, before a fielder touched the ball) interferes (interference); a runner off its
   base touching a fielder that neither holds the ball, fields it nor is the one a throw flies to is obstructed and
   awarded the base after its last (obstruction; the batter-runner and the catcher touching within INCIDENTAL_M of the
-  plate is incidental); the bat touching the catcher, or the batter touching it, before the pitch has reached the
-  plate (it hinders the swing) is catcher's interference (obstruction of the batter).
+  plate is incidental); the batter (its body or the bat) and the catcher touching before the pitch has reached the
+  plate: where they touch says who caused it (batters_area). In the batter's box or over the plate the catcher
+  reached in: catcher's interference (obstruction of the batter, 6.01(c)); anywhere else the batter reached out:
+  batter's interference (the batter out, 6.03(a)(3)), or, its swing already square, a strike only (6.03(a)(3)
+  Comment: the backswing hitting the catcher).
 - the ball out of play: past the fence, behind the backstop or into the stands (field.in_play_area) after a throw or a
   pitch: a thrown ball out of play from its release's time (out_of_play "thrown").
 - time (D8, rules.py D6): a fielder holding the ball in the infield (or round the plate) and no runner moving (none
@@ -81,6 +84,7 @@ FIELDING_M = 1.0                       # m: a fielder fields the ball (or a thro
                                        # ball's predicted path (D12)
 PATH_S = 1.5                           # s: the predicted path's length
 INCIDENTAL_M = 3.0                     # m: the batter-runner touching the catcher this near the plate: incidental
+BUMP_M = 0.2                           # m: after a bump, the batter's and the catcher's nearest geoms within this
 
 
 def fielder_on_ball(path, pockets: dict) -> int | None:
@@ -90,6 +94,14 @@ def fielder_on_ball(path, pockets: dict) -> int | None:
     best = min(((float(np.min(np.linalg.norm(P - np.asarray(q, float), axis=1))), i) for i, q in pockets.items()),
                default=(math.inf, None))
     return best[1] if best[0] <= FIELDING_M else None
+
+
+def batters_area(x: float, y: float) -> bool:
+    """Is (x, y) the batter's: in its box (field.BOX_X, BOX_IN-BOX_OUT) or over the plate, up to the box's inner line?
+    The catcher touching the batter or the bat there reached in (6.01(c)); touched anywhere else, the batter reached out
+    (6.03(a)(3))."""
+    in_box = F.BOX_X[0] <= x <= F.BOX_X[1] and F.BOX_IN <= y <= F.BOX_OUT
+    return in_box or (0.0 <= x <= F.PLATE_FRONT and -F.PLATE_W / 2 <= y <= F.BOX_IN)
 
 
 def touching(b: int, x: float, y: float) -> bool:
@@ -467,17 +479,26 @@ class Umpire:
         return fielder_on_ball(path, pockets)
 
     def _contact(self, k, w, events):
-        """Bumps between a runner (or the batter) and a fielder: interference, obstruction, catcher's interference."""
+        """Bumps between a runner (or the batter) and a fielder: interference, obstruction; the batter and the catcher
+        before the pitch reaches the plate: catcher's or batter's interference, by where they touch (batters_area)."""
         bumps = [tuple(e["robots"]) for e in events if e["ev"] == "bump"]
         batter = self.m.batter_slot()
         if not self.judged and self.released is not None and batter is not None and self.crossed is None and \
                 self.contact is None:
-            near = any(set(b) == {batter, R.CATCHER} for b in bumps) or self._bat_on_catcher(w)
-            if near:                                              # catcher's interference (6.01(c))
+            at = self._batter_on_catcher(w, batter, any(set(b) == {batter, R.CATCHER} for b in bumps))
+            if at is not None:
                 rid = self.g.batter
-                self.judged = True
-                self.info.update(result="catcher_interference")
-                return self.report(k, "obstruction", rid, 1)
+                if batters_area(*at):                             # the catcher reached in: catcher's interference
+                    self.judged = True                            # (6.01(c))
+                    self.info.update(result="catcher_interference")
+                    return self.report(k, "obstruction", rid, 1)
+                if self.swung:                                    # the backswing: a strike only (6.03(a)(3) Comment;
+                    self._reach(k)                                # as a swung pitch touching the batter)
+                    self._result(k, "swinging_strike")
+                    return self._caught(k, True)
+                self.judged = True                                # the batter reached out: batter's interference
+                self.info.update(result="batter_interference")    # (6.03(a)(3))
+                return self.report(k, "interference", rid)
         if not bumps:
             return
         runners = self.runners()
@@ -501,16 +522,27 @@ class Umpire:
                     self.info.setdefault("calls", []).append(["obstruction", rid, R.POSITIONS[fld]])
                     return self.report(k, "obstruction", rid, min(rules.HOME, info[rid]["base"] + 1))   # 6.01(h)
 
-    def _bat_on_catcher(self, w) -> bool:
-        """The bat touching the catcher's body or glove (the bat meets no robot in the physics: scene.contact_bits)."""
-        if not w.bat_held():
-            return False
+    def _batter_on_catcher(self, w, batter: int, bumped: bool):
+        """Where the batter touches the catcher's body or glove: with the bat (which meets no robot in the physics:
+        scene.contact_bits), or, the two having bumped this step (bumped), with its body (the nearest geoms within
+        BUMP_M). The (x, y) midway between the nearest points, or None."""
         m, d = w.model, w.data
-        if np.linalg.norm(d.xpos[w.bat] - d.xpos[w.team.pelvis[R.CATCHER]]) > 1.6:
-            return False
-        bat = [m.geom(f"{R.BAT_P}bat_{n}").id for n in R.BAT["s"]]
         mine = list(w.body_geoms[R.CATCHER]) + [m.geom(R.prefix(R.CATCHER) + g).id for g in R.GLOVE_GEOMS]
-        return any(mujoco.mj_geomDistance(m, d, a, b, 0.05, None) <= 0.0 for a in bat for b in mine)
+        groups = []
+        if w.bat_held() and np.linalg.norm(d.xpos[w.bat] - d.xpos[w.team.pelvis[R.CATCHER]]) <= 1.6:
+            groups.append(([m.geom(f"{R.BAT_P}bat_{n}").id for n in R.BAT["s"]], 0.05, 0.0))
+        if bumped:
+            groups.append((w.body_geoms[batter], BUMP_M + 0.05, BUMP_M))
+        ft, best = np.zeros(6), None
+        for geoms, dmax, within in groups:
+            for a in geoms:
+                for b in mine:
+                    dist = mujoco.mj_geomDistance(m, d, a, b, dmax, ft)
+                    if dist <= within and (best is None or dist < best[0]):
+                        best = (dist, (float(ft[0] + ft[3]) / 2, float(ft[1] + ft[4]) / 2))
+            if best is not None:
+                return best[1]
+        return None
 
     # ------------------------------------------------------------------ out of play, time
     def _out_of_play(self, k, w):

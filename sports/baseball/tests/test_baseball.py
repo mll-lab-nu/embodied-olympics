@@ -462,18 +462,42 @@ def test_cover_awaiting_a_throw_is_not_obstruction():
     assert "award" in _bump(False)
 
 
-def test_catchers_interference():
-    """6.01(c): the bat touching the catcher before the pitch is judged: the batter is awarded first."""
+def _bat_meets_catcher(batter_at=None, catcher_at=None, swung: bool = False, strikes: int = 0):
+    """After the release, before the pitch reaches the plate: the batter (with the bat) or the catcher (standing: the
+    bat's height) placed where the bat touches the catcher; the umpire's result and the rules' decisions."""
     m = match()
+    m.game.strikes = strikes
     m.report(t(m), "pitch_released")
-    m.ump.released, m.stage = m.k, "pitch"
-    knob, a = m.W.bat_axis()
-    m.W.place(R.CATCHER, float(knob[0] + 0.4 * a[0]) - 0.3, float(knob[1] + 0.4 * a[1]), 0.0)
+    m.ump.released, m.stage, m.ump.swung = m.k, "pitch", swung
+    if batter_at:
+        m.W.place(m.batter_slot(), *batter_at, F.BATTER_SPOT[2], bat=True)
+    if catcher_at:
+        m.W.place(R.CATCHER, *catcher_at, 0.0, stand=False)
     m.W.settle()
     n = len(m.game.log)
     m.ump._contact(m.k, m.W, [])
-    assert any(d["kind"] == "award" and "interference" in d["text"] for d in m.game.log[n:]) or \
-        not m.ump._bat_on_catcher(m.W), m.game.log[n:]
+    return m.ump.info.get("result"), m.game.log[n:]
+
+
+def test_exploit_bat_on_the_catcher_is_the_batters():
+    """6.03(a)(3): the batter leaving its box to put the bat on the catcher at its station before the pitch arrives is
+    batter's interference, the batter out, never catcher's interference (first base); its swing already square, a
+    strike only (6.03(a)(3) Comment)."""
+    out = (-0.08, -0.53)                                # behind the plate: the bat's barrel on the catcher
+    res, log = _bat_meets_catcher(out, F.CATCHER[:2])
+    assert res == "batter_interference" and [d["kind"] for d in log] == ["out"], log
+    res, log = _bat_meets_catcher(out, F.CATCHER[:2], swung=True)
+    assert res == "swinging_strike" and not any(d["kind"] in ("award", "out") for d in log), log
+    res, log = _bat_meets_catcher(out, F.CATCHER[:2], swung=True, strikes=2)
+    assert res == "swinging_strike" and "strikeout" in log[-1]["text"], log
+
+
+def test_catchers_interference():
+    """6.01(c): the catcher reaching into the batter's box onto the bat before the pitch arrives: the batter is awarded
+    first. The batter's area: its box and over the plate."""
+    res, log = _bat_meets_catcher(catcher_at=(-0.31, 0.49))
+    assert res == "catcher_interference" and any(d["kind"] == "award" and "interference" in d["text"] for d in log), log
+    assert referee.batters_area(0.2, 0.0) and referee.batters_area(0.0, 1.0) and not referee.batters_area(-0.5, -0.4)
 
 
 def test_bad_actions_are_refused():

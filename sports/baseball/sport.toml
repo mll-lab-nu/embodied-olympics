@@ -90,7 +90,7 @@ affects_result = true
 [[deviations]]
 id = "D12"
 rule = "6.01(a), 6.01(c), 6.01(h), 5.09(b)(7), 5.05(b)(2) (interference, obstruction, a runner touched by a batted ball, a hit batter)"
-text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) is awarded the base after the one it last touched (obstruction; the batter-runner and the catcher touching within 3 m of the plate is incidental); the bat (it meets no robot in the physics) or the batter touching the catcher before the pitch has reached the plate is catcher's interference (the batter to first); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter unswung is a hit by pitch; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
+text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) is awarded the base after the one it last touched (obstruction; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter unswung is a hit by pitch; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -302,6 +302,10 @@ test = "test_exploit_no_pitch_is_a_ball"
 id = "E3"
 text = "skill in the loop ([modes.low.inloop], framework/skilleval/inloop.py; a generated low task runs each seat's skill in its own skill container: no network, read-only, no simulator files): pitch and swing cannot be bypassed: while a pitch is on the low level refuses the pitcher's and the batter's commands (409), the other robots' pass; a call's state is its robot's own, as in the API test; a call that gives nothing changes nothing"
 test = "test_exploit_skill_in_the_loop"
+[[exploits]]
+id = "E4"
+text = "the batter putting the bat (or itself) on the catcher before the pitch arrives gains nothing: touching it outside the batter's box and the plate is batter's interference (the batter out; its swing already square, a strike only); only the catcher reaching into the box or over the plate is catcher's interference (first base)"
+test = "test_exploit_bat_on_the_catcher_is_the_batters"
 
 [players]
 reference = "reference"
