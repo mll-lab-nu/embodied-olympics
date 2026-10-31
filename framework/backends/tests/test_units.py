@@ -300,6 +300,14 @@ class DevWaivers(unittest.TestCase):
                       "NVIDIA GeForce RTX 4090"):
             self.assertFalse(base.gpu_class_matches(half, other), other)
 
+    def test_compose_stop_variable(self):
+        """${VAR:?message} (a cpuset with no default on the official machine): the plan stops as compose does."""
+        from framework.backends import apptainer_plan as ap
+        self.assertEqual(ap.subst("${RCB_POOL_CPUS_C:?16 vCPU: run the allocator}", {"RCB_POOL_CPUS_C": "4-7"}), "4-7")
+        with self.assertRaises(ap.PlanError):
+            ap.subst("${RCB_POOL_CPUS_C:?16 vCPU: run the allocator}", {})
+        self.assertEqual(ap.subst("${RCB_SIM_CPUS:-1-6,25-30}", {}), "1-6,25-30")
+
     def test_mig_instances_are_the_gpu_units(self):
         """A GPU in MIG mode: each instance is an allocatable unit, given to a seat by its MIG UUID, and a device name
         "<GPU name> MIG <profile>" (Chi 10-31). The listing is the real `nvidia-smi -L` of the RTX PRO 6000 test VM

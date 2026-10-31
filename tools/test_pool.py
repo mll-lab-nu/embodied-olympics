@@ -49,12 +49,11 @@ class Pool(unittest.TestCase):
         self.assertIsNone(self.run_with(None, True, g.pool))
         a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old))
         self.assertEqual(a[:3], old)
-        sc = self.run_with(None, True, lambda d, t: g.sim_cpus(d))
-        self.assertEqual(a[3:], [f'    cpuset: "${{RCB_POOL_CPUS_A:-{sc}-{sc + 1}}}"'])
+        self.assertEqual(a[3:], ['    cpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"'])     # the official layout's
         b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old))
-        self.assertEqual(b[3:], [f'    cpuset: "${{RCB_POOL_CPUS_B:-{sc + 2}-{sc + 3}}}"'])
+        self.assertEqual(b[3:], ['    cpuset: "${RCB_POOL_CPUS_B:-16-23,40-47}"'])    # L3 domains 1 and 2
         sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old))
-        self.assertEqual(sim, old + [f'    cpuset: "${{RCB_SIM_CPUS:-0-{sc - 1}}}"'])
+        self.assertEqual(sim, old + ['    cpuset: "${RCB_SIM_CPUS:-1-6,25-30}"'])      # core 0's domain
 
     def test_split_sums_to_pool(self):
         p = self.run_with({}, True, g.pool)
@@ -124,10 +123,10 @@ class Pool(unittest.TestCase):
         lines = self.run_with({}, True, f)
         cs = {k: [x for x in v if "cpuset" in x][0] for k, v in lines.items()}
         self.assertEqual(len({cs[(r, "A")] for r in ("player", "practice", "skill")}), 1)
-        self.assertIn("RCB_POOL_CPUS_A:-12-27", cs[("player", "A")])    # after the world cap (12); seats of 16
-        self.assertIn("RCB_POOL_CPUS_B:-28-43", cs[("skill", "B")])
+        self.assertIn("RCB_POOL_CPUS_A:-8-15,32-39", cs[("player", "A")])     # one whole L3 domain per seat
+        self.assertIn("RCB_POOL_CPUS_B:-16-23,40-47", cs[("skill", "B")])
         sim = self.run_with({}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 12"]))
-        self.assertEqual(sim, ["    cpus: 12", '    cpuset: "${RCB_SIM_CPUS:-0-11}"'])
+        self.assertEqual(sim, ["    cpus: 12", '    cpuset: "${RCB_SIM_CPUS:-1-6,25-30}"'])
         for v in lines.values():
             self.assertTrue(any(x.startswith("    memswap_limit:") for x in v))
             self.assertTrue(any(x.startswith("    pids_limit:") for x in v))
@@ -176,6 +175,43 @@ class Pool(unittest.TestCase):
         in_dom = lambda cpus, d: set(pool_alloc.parse_list(cpus)) <= set(pool_alloc.parse_list(dom[d]))  # noqa: E731
         self.assertTrue(in_dom(out["RCB_SIM_CPUS"], 0), out)
         self.assertEqual({out["RCB_POOL_CPUS_A"], out["RCB_POOL_CPUS_B"]}, {dom[1], dom[2]})
+
+    def test_platform_seat_gets_its_own_domain(self):
+        """Chi 10-31: a match against a platform seat (scripted opponent): domain 0 = world 12 + system 2, domain 1 =
+        seat A, domain 2 = the platform seat, in the compose defaults (RO_PLATFORM_CPUS names the domain, the world's
+        container holds it) and from the allocator; a task needing more domains has no default (compose stops)."""
+        import tempfile
+        from unittest import mock
+        d = sportlib.decl("tabletennis")
+        d["platform_seat"] = {"formats": ["match"]}
+        t = next(x for _, x in g.tasks_of("tabletennis") if x["format"] == "match")
+        self.assertEqual(g.cpu_layout(d, t), {"world": "1-6,25-30", "platform": "16-23,40-47",
+                                              "seats": {"A": "8-15,32-39"}})
+        self.assertEqual(g.sim_cpuset(d, t), "${RCB_SIM_CPUS:-1-6,25-30,16-23,40-47}")
+        self.assertEqual(g.sim_env(d, t)["RO_PLATFORM_CPUS"], "${RCB_PLATFORM_CPUS:-16-23,40-47}")
+        self.assertEqual(g.sim_cpus(d, t), 28)
+        d3 = sportlib.decl("drone")                                       # four seats: no default fits
+        race = next(x for _, x in g.tasks_of("drone") if x["format"] == "race")
+        self.assertIsNone(g.cpu_layout(d3, race))
+        self.assertTrue(g.sim_cpuset(d3, race).startswith("${RCB_SIM_CPUS:?12 vCPU:"))
+        cs = [x for x in g.pool_lines(d3, race, "player", "D", []) if "cpuset" in x]
+        self.assertTrue(cs[0].startswith('    cpuset: "${RCB_POOL_CPUS_D:?16 vCPU'), cs)
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            out = pool_alloc.allocate("m", {"A": 16}, 12, platform=16)
+        world = set(pool_alloc.parse_list(out["RCB_SIM_CPUS"])) - set(pool_alloc.parse_list(out["RCB_PLATFORM_CPUS"]))
+        self.assertTrue(world <= set(pool_alloc.parse_list(dom[0])) and len(world) == 12, out)
+        self.assertEqual((out["RCB_POOL_CPUS_A"], out["RCB_PLATFORM_CPUS"]), (dom[1], dom[2]))
+        with tempfile.TemporaryDirectory() as tmp:                        # the sizes, read back from a compose file
+            f = Path(tmp) / "docker-compose.yaml"
+            f.write_text('cpuset: "${RCB_SIM_CPUS:-1-6,25-30,16-23,40-47}"\ncpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"\n'
+                         'RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16-23,40-47}"\n'
+                         'cpuset: "${RCB_POOL_CPUS_B:?16 vCPU: no default}"\n')
+            self.assertEqual(pool_alloc.sizes_from_compose(f), ({"A": 16, "B": 16}, 12, [], 16))
 
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]

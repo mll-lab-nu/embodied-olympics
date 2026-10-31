@@ -362,8 +362,10 @@ class Backend(abc.ABC):
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
+                plat = int((((getattr(task, "taskspec", None) or {}).get("machine") or {}).get("platform_seat")
+                            or {}).get("vcpu") or 0)      # the platform seat: a whole L3 domain of its own
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
-                                    request["world"]["cpus"], gpu_seats)
+                                    request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
                 cpusets.update({s: env.get(f"RCB_POOL_CPUS_{s}") for s in entries})
                 reservation = {"host": _host(), "cpusets": cpusets,

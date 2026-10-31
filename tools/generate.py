@@ -638,8 +638,8 @@ def sim_env(d, t) -> dict:
               if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
            **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
               if d.get("observation", {}).get("png_level") is not None else {}),
-           **({"RO_PLATFORM_CPUS": f"last:{platform_seat_cpus(d, t)}"}             # core 0.5.6: the platform
-              if platform_seat_cpus(d, t) else {}),                                  # seat's own CPUs
+           **({"RO_PLATFORM_CPUS": platform_cpuset(d, t)}                         # core 0.5.6: the platform
+              if platform_seat_cpus(d, t) else {}),                                  # seat's own L3 domain
            **({"RO_PLAN_WORKERS": str(plan_layout(d, t)[0]), "RO_PLAN_CPUS": str(plan_layout(d, t)[1])}
               if plan_layout(d, t)[0] else {})}                                      # core 0.5.6: plan workers'
 
@@ -1679,36 +1679,89 @@ def pool(d, t) -> dict | None:
             "pids": {r: int(pids[r]) for r in roles}, "roles": roles}
 
 
+def cpu_layout(d, t) -> dict | None:
+    """The compose default cpusets on the official machine (framework/task/defaults.toml [machine.layout], Chi 10-31):
+    {"world", "platform" (None without a platform seat), "seats": {seat: cpus}} with every player seat and the
+    platform seat a whole L3 domain of its own and the world on core 0's domain; None when the task needs more
+    domains than the machine has (no default: the allocator must run)."""
+    lay = task_defaults.get("machine.layout")
+    cm = core_machine()
+    parse = core_workers_cpu_list
+    if len(parse(lay["world"])) != cm.WORLD_VCPU or any(len(parse(x)) != cm.VCPU_PER_L3_DOMAIN for x in lay["domains"]):
+        raise ValueError("framework/task/defaults.toml [machine.layout] does not match core/machine.py (world "
+                         f"{cm.WORLD_VCPU}, domains of {cm.VCPU_PER_L3_DOMAIN})")
+    seats = d["formats"][t["format"]]["seats"]
+    plat = int(platform_seat_cpus(d, t) or 0)
+    if seat_cpus(d, t) != cm.VCPU_PER_L3_DOMAIN or (plat and plat != cm.VCPU_PER_L3_DOMAIN):
+        return None
+    need = len(seats) + (1 if plat else 0)
+    if need > len(lay["domains"]):
+        return None
+    doms = list(lay["domains"])
+    return {"world": lay["world"], "platform": doms[len(seats)] if plat else None,
+            "seats": {s: doms[i] for i, s in enumerate(seats)}}
+
+
+def core_workers_cpu_list(spec: str) -> list[int]:
+    """A CPU list ("1-6,25-30") as numbers."""
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
+def cpuset_var(name: str, default: str | None, n: int) -> str:
+    """A compose cpuset value: the allocator's ${NAME}, else the official layout's default, else a stop (compose
+    refuses to start: no default fits the official machine)."""
+    if default is None:
+        return f"${{{name}:?{n} vCPU: no default cpuset fits the official machine, run tools/pool_alloc.py}}"
+    return f"${{{name}:-{default}}}"
+
+
+def sim_cpuset(d, t) -> str:
+    """The world's container's cpuset: the world's CPUs plus the platform seat's own domain (RCB_SIM_CPUS)."""
+    lay = cpu_layout(d, t)
+    default = None if lay is None else (lay["world"] + ("," + lay["platform"] if lay["platform"] else ""))
+    return cpuset_var("RCB_SIM_CPUS", default, sim_cpus(d, t))
+
+
+def platform_cpuset(d, t) -> str | None:
+    """RO_PLATFORM_CPUS: the platform seat's own L3 domain inside the world's container (RCB_PLATFORM_CPUS from the
+    allocator), None without a platform seat."""
+    n = platform_seat_cpus(d, t)
+    if not n:
+        return None
+    lay = cpu_layout(d, t)
+    return cpuset_var("RCB_PLATFORM_CPUS", None if lay is None else lay["platform"], int(n))
+
+
 def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
     per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
-    its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
+    its cpuset, so that no seat's load lands on the simulator's CPUs.
 
-    Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
-    then the seats in order, `cpus` each; the runner overrides them per trial (tools/pool_alloc.py). A task without a
-    pool keeps its per-container limits and is pinned the same way: each seat's containers to the seat's one cpuset of
-    the player's `cpus`, the sim to its own."""
+    Default cpusets (no allocator) follow the official machine's layout (cpu_layout: the world on core 0's L3 domain,
+    every player seat and the platform seat a whole domain of its own); a task that needs more domains has none and
+    compose stops. The runner overrides them per trial (tools/pool_alloc.py, the same layout from the host's sysfs L3
+    domains). A task without a pool keeps its per-container limits and is pinned the same way."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d, t)
+    lay = cpu_layout(d, t)
 
-    def span(a: int, n: int) -> str:
-        return f"{a}-{a + n - 1}" if n > 1 else str(a)
+    def seat_set(s: str) -> str:
+        return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
 
-    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        if role == "sim":                          # 10-20): HarborBackend runs the compose as it is, so without these
-            return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']   # lines its seats ran unpinned
-        n = next((int(float(x.split(":", 1)[1])) for x in default if x.strip().startswith("cpus:")), seat_cpus(d, t))
-        return [*default, f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + seats.index(seat) * n, n)}}}"']
     if role == "sim":
-        return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
+        return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
+    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
+        return [*default, f'    cpuset: "{seat_set(seat)}"']   # 10-20: HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
-    i = seats.index(seat)
     m = p["memory_mib"][role]
     mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
     lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
-             f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + i * p["cpus"], p["cpus"])}}}"',   # shared limit
+             f'    cpuset: "{seat_set(seat)}"',               # shared limit
              f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
              f"    pids_limit: {p['pids'][role]}"]
     if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both

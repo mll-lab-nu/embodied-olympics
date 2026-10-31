@@ -143,14 +143,27 @@ def mig_instances(text: str | None = None) -> list[dict]:
     return out
 
 
-def sizes_from_compose(path: Path) -> tuple[dict, int, list[str]]:
-    """({seat: cpus}, sim_cpus, gpu_seats) from a generated compose file's ${RCB_POOL_CPUS_<S>:-a-b} defaults."""
+def _var_size(text: str, name: str) -> int | None:
+    """The size of a compose cpuset variable: its default's CPUs (${NAME:-a-b,c-d}) or the vCPUs its stop names
+    (${NAME:?N vCPU: ...}, a task with no default on the official machine); None when absent."""
+    m = re.search(re.escape(name) + r":-([0-9,-]+)\}", text)
+    if m:
+        return len(parse_list(m.group(1)))
+    m = re.search(re.escape(name) + r":\?(\d+) vCPU", text)
+    return int(m.group(1)) if m else None
+
+
+def sizes_from_compose(path: Path) -> tuple[dict, int, list[str], int]:
+    """({seat: cpus}, sim_cpus (the world's own, without the platform seat's), gpu_seats, platform_cpus) from a
+    generated compose file's cpuset variables."""
     text = path.read_text()
-    seats = {s: len(parse_list(v)) for s, v in re.findall(r"RCB_POOL_CPUS_([A-Z0-9]+):-([0-9,-]+)\}", text)}
-    sim = re.search(r"RCB_SIM_CPUS:-([0-9,-]+)\}", text)
-    if not seats or not sim:
+    names = sorted(set(re.findall(r"RCB_POOL_CPUS_([A-Z0-9]+):[-?]", text)))
+    seats = {s: _var_size(text, f"RCB_POOL_CPUS_{s}") for s in names}
+    sim = _var_size(text, "RCB_SIM_CPUS")
+    if not seats or sim is None:
         sys.exit(f"{path}: no per-seat pool in this task (no RCB_POOL_CPUS_<SEAT> / RCB_SIM_CPUS)")
-    return seats, len(parse_list(sim.group(1))), sorted(set(re.findall(r"RCB_POOL_GPU_([A-Z0-9]+):-", text)))
+    plat = _var_size(text, "RCB_PLATFORM_CPUS") or 0
+    return seats, sim - plat, sorted(set(re.findall(r"RCB_POOL_GPU_([A-Z0-9]+):-", text))), plat
 
 
 class Ledger:
@@ -208,10 +221,14 @@ class NoRoom(RuntimeError):
 
 
 def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = False, gpu_share: bool = False,
-             ttl_h: float = 12) -> dict:
-    """Allocate disjoint whole-core cpusets for the sim and each seat ({seat: cpus}) and a GPU per gpu seat, record
-    them in the ledger under `trial` and return {"RCB_SIM_CPUS": ..., "RCB_POOL_CPUS_<seat>": ...,
-    "RCB_POOL_GPU_<seat>": ...}. Raises NoRoom. (The framework Runner's allocator: framework/run/alloc.py.)"""
+             ttl_h: float = 12, platform: int = 0) -> dict:
+    """Allocate disjoint whole-core cpusets for the world (`sim` CPUs), each seat ({seat: cpus}) and the platform seat
+    (`platform` CPUs, 0: none) and a GPU per gpu seat, record them in the ledger under `trial` and return
+    {"RCB_SIM_CPUS": the world's + the platform seat's, "RCB_PLATFORM_CPUS": the platform seat's,
+    "RCB_POOL_CPUS_<seat>": ..., "RCB_POOL_GPU_<seat>": ...}. Each group is whole cores of one L3 domain when one
+    holds it (take: the world first, so it lands on the first domain, core 0's; then the seats, then the platform
+    seat, each a domain of its own on the official machine, Chi 10-31). Raises NoRoom. (The framework Runner's
+    allocator: framework/run/alloc.py.)"""
     cores = topology()
     with Ledger() as L:
         now = time.time()
@@ -219,7 +236,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
         held = {c for v in L.data.values() for c in v["cpus"]} | docker_pinned()
         free = {t for c in cores for t in c["threads"]} - held
         out, mine = {}, []
-        for name, n in [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()]:
+        groups = [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()] + \
+            ([("RCB_PLATFORM_CPUS", int(platform))] if platform else [])
+        for name, n in groups:
             got = take(cores, free, n, smt_share)
             if got is None:
                 raise NoRoom(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core "
@@ -231,6 +250,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
                 mine += got
             free -= set(mine)
             out[name] = fmt_list(got)
+        if platform:                               # the world's container holds the platform seat's domain too
+            out["RCB_SIM_CPUS"] = fmt_list(sorted(set(parse_list(out["RCB_SIM_CPUS"])) |
+                                                  set(parse_list(out["RCB_PLATFORM_CPUS"]))))
         gheld = {g for v in L.data.values() for g in v.get("gpus", [])}
         mine_g = []
         for s in gseats:
@@ -257,12 +279,12 @@ def release(trial: str) -> bool:
 
 def cmd_alloc(a) -> int:
     if a.compose:
-        seats, sim, gseats = sizes_from_compose(Path(a.compose))
+        seats, sim, gseats, plat = sizes_from_compose(Path(a.compose))
     else:
         seats = {s: a.cpus for s in a.seats.split(",")}
-        sim, gseats = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s]
+        sim, gseats, plat = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s], 0
     try:
-        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h)
+        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h, plat)
     except NoRoom as e:
         print(str(e), file=sys.stderr)
         return 3

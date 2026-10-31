@@ -88,6 +88,14 @@ memory_gb = 48                     # the instance's GPU memory
 equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
                                    # one whole RTX 4090 with 24 GB per seat)
 
+[machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
+system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no
+world = "1-6,25-30"                # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
+domains = ["8-15,32-39", "16-23,40-47"]   # core 0's), then one whole domain per player seat and per platform seat in
+                                   # order (seat A, B, ..., the platform seat); a task that needs more domains gets
+                                   # no default (compose stops: run tools/pool_alloc.py). The allocator places the
+                                   # same layout on any host from its sysfs L3 domains
+
 [safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
 realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force
 turn_on_silence = "stop"           # nothing moves while nobody acts
