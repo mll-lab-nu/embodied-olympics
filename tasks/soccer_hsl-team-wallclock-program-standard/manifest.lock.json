@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:8d519d69a47ebde70361bc18e64d55f16083d5da4a4d65519ed2f6eb7e049027",
+   "digest": "sha256:5370a8e7fa68194696d949abf87189da40e6a303a8328d5e3b482b1bc0ae4f3a",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:9835246f931eccaca2ed96d05a9a5ea46be82de195d1b033e73863efb91f1590",
+   "digest": "sha256:cabc07568c1e30ea5e33570948d63e01281d957c57f1c5ff24728bf17d252fec",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:9509b1f9b5f493e64e44fbe41be309f75bd107e59b84dc4acce0ba470bd159d4",
+   "source": "sha256:6f673e3c57898b0dc7a48279ca078a8cc91e4ace588328d3615ea6779f9ce9b4",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
