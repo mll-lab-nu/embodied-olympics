@@ -23,7 +23,7 @@ the joint interface with the real limits and a public toolkit, and develops the 
 * **One limit / servo path**: every robot is driven only through the library's joint-group arbiter
   (`bodies/control/arbiter.py`); every motor torque goes through `bodies/servo.py` `Actuators` (Unitree's motor
   torque-speed curves, the URDF effort). The arbiter refuses plans outside the joint ranges, faster than the speed
-  limits (row to row and from the group's current target) (`tests` E2); gains above the simulator's stability bound are clipped, negative ones refused.
+  limits (row to row and from the group's current target) (`tests` E2); a kp above the simulator's stability bound is clipped (kd has none: the damping is implicit), negative gains refused.
 * **Walking and balance: FALCON** (Zhang et al., *FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation*, arXiv
   2505.06776, L4DC 2026; github.com/LeCAR-Lab/FALCON, MIT): the released G1-29DoF policy, unchanged, run in numpy
   (`seat/lib/falcon_policy.py`, the same file in the simulator and the seat). `falcon.py` makes it the owner "walk" of

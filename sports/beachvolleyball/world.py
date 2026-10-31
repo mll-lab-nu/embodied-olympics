@@ -48,8 +48,8 @@ SUB = RB.B.substeps                              # 10 physics steps of 1 ms
 H = DT / SUB
 WALK, ARMS = 3, 14
 LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)   # the arbiter's joint order (Unitree's motor order)
-ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (within the stability bound; kd 10 is above
-                                                 # the 1 ms edge on the shoulder yaw / wrists, bodies/gainbound.py): the palm within a few mm
+ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (within the stability bound; the damping is
+                                                 # implicit, bodies/gainbound.py): the palm within a few mm
 ACCENT = ((0.85, 0.25, 0.2, 1.0), (0.85, 0.25, 0.2, 1.0), (0.2, 0.4, 0.85, 1.0), (0.2, 0.4, 0.85, 1.0))
 HOLD = 0.011                                     # m: a held ball sits r + HOLD above the right palm's face
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to

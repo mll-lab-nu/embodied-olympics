@@ -51,7 +51,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `vel`, `wheels`, `kick`, `dribble`, `substitute` and `batch` (`game spec` gives each command's fields and units). Everything your robots do is yours to build.
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `vel`, `wheels`, `kick`, `dribble`, `substitute` and `batch` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
@@ -71,7 +71,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface and your robot's model; nothing else.
+- Provided toolkit: the joint interface and your robot's model.
 
 ### Compute and workspace
 - Your seat has 2 CPU cores, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).

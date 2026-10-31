@@ -570,7 +570,7 @@ def compiled(B, hand, other_hand=None, **kw):
     import mujoco as mj
     root = ET.Element("mujoco", model="selfcol_check")
     ET.SubElement(root, "compiler", angle="radian", autolimits="true")
-    ET.SubElement(root, "option", timestep="0.001")
+    ET.SubElement(root, "option", timestep="0.001", integrator="implicitfast")   # as every library world
     for sec in ("default", "asset", "worldbody"):
         ET.SubElement(root, sec)
     if other_hand:
