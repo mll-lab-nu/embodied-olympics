@@ -164,6 +164,7 @@ class Baseball(MatchBase):
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", None, None, None
         self.n_unit, self.review, self.half_over = 0, False, False
         self.half_k0 = 0                                     # the control step the half-inning's first pitch began
+        self.clock_k0 = None                                 # a slipped ball's pitch timer, kept by the next placing
         self.power: dict = {}                                # (side, entity) -> [peak W, max 1 s mean W] (meter)
         self.pitches: list = []                              # one record per pitch (the umpire's info)
         self.errors: list = []                               # events the rules engine refused (none expected)
@@ -292,7 +293,8 @@ class Baseball(MatchBase):
         W.reacher.jobs.clear()
         if FALL_DAMPING == "opponents":                     # D15: only the official opponent's robots damped when down
             W.damp_only = set() if self.scripted is None else set(self.on_field(self.scripted.side).values())
-        self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, self.k), None, None
+        k0, self.clock_k0 = (self.k if self.clock_k0 is None else self.clock_k0), None
+        self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, k0), None, None
         self.half_over = False
         for team in self.platform_teams():                  # core 0.4.7: its commands still queued never take effect
             team.link.clear()                               # (none: D + L = 0), as a seat's acts at a unit's end
@@ -468,7 +470,7 @@ class Baseball(MatchBase):
 
     def resume(self):
         """After the review between half-innings: the sides changed roles; the next pitch."""
-        self.review = False
+        self.review, self.clock_k0 = False, None
         self.report(round(self.k * DT, 3), "time")
         self.half_k0 = self.k
         self.reset()
@@ -491,7 +493,8 @@ class Baseball(MatchBase):
         def lead(d):
             a, b = d["A"], d["B"]
             return None if a == b else ("A" if a > b else "B")
-        return [("runs", lambda m: m.name.get(lead(m.game.runs))),
+        return [("delay_of_game", lambda m: m.name.get(m.game.win) if m.game.tiebreak == "delay_of_game" else None),
+                ("runs", lambda m: m.name.get(lead(m.game.runs))),
                 ("hits", lambda m: m.name.get(lead(m.game.hits))),
                 ("lot", lambda m: m.name[m.game.lot])]
 
@@ -521,7 +524,7 @@ class Baseball(MatchBase):
         name = lambda rid: None if rid is None else LINEUP[rid]            # noqa: E731
         clock = None
         if self.stage == "ready" and self.ump is not None:
-            limit = PITCH_CLOCK_ON if any(g.bases()) else PITCH_CLOCK
+            limit = PITCH_CLOCK_ON if any(r is not None for r in g.bases()) else PITCH_CLOCK
             clock = round(max(0.0, limit - (self.k - self.ump.k0) * DT), 2)
         balls, strikes, outs = g.count()
         mine, theirs = self.inv(side), self.inv(self.other(side))

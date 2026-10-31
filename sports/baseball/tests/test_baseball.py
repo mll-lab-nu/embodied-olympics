@@ -117,12 +117,49 @@ def test_exploit_walks_are_capped():
 
 
 def test_exploit_no_pitch_is_a_ball():
-    """E2: a pitcher that never pitches: the pitch timer calls a ball."""
+    """E2: a pitcher that never pitches: the pitch timer calls a ball; on DELAY_WARN pitches in a row a warning, on
+    DELAY_FORFEIT the fielding side forfeits (D10, rules.py D14)."""
     m = match(DUEL)
     while not m.pitches:
         m.step()
     p = m.pitches[0]
     assert p["result"] == "ball" and "timer" in p.get("why", "") and p["k"] * m.dt >= referee.PITCH_CLOCK, p
+    seen = m.ump
+    while m.stage != "over" and m.k < 4000:
+        if m.ump is not seen and m.stage == "ready":
+            seen = m.ump
+            seen.k0 -= round(referee.PITCH_CLOCK / DT)          # the next timers run out at once
+        m.step()
+    assert [len(m.pitches), kinds(m).count("warning"), m.game.balls] == [rules.DELAY_FORFEIT - 1, 1, 3]
+    assert m.game.tiebreak == "delay_of_game" and m.tiebreaks()[0][1](m) == m.name[m.batting()]
+
+
+def test_exploit_dropping_the_ball_is_no_pitch_or_a_balk():
+    """E5: a pitcher letting the ball drop (a release slower than SLIP_MPS towards the plate, D17, rules.py D12): no
+    pitch with the bases empty, a balk with a runner on (each runner one base), dead, the pitch timer running on at the
+    next placing, a delay (rules.py D14); over a foul line within PITCH_S a ball."""
+    m = match()
+    k0 = m.ump.k0
+    steps(m, 1, [{"ev": "release", "robot": R.PITCHER}])  # (its hand still holds the ball: a release at 0 m/s)
+    assert m.ump.slipped is not None and m.ump.released is None
+    while m.stage != "dead" and m.k < 1000:
+        m.step()
+    assert "no_pitch" in kinds(m) and m.game.delays == 1 and m.ump.slipped * DT + referee.PITCH_S < m.k * DT
+    while m.stage == "dead":
+        m.step()
+    assert m.stage == "ready" and m.ump.k0 == k0 and not m.pitches and m.game.count() == (0, 0, 0)
+    walk(m)                                               # lineup 0 on first: a runner on (the timer's 18 s)
+    assert m.game.bases()[0] == 0 and m.game_view(m.fielding())["pitch_clock_s"] == referee.PITCH_CLOCK_ON
+    n0 = len(m.game.log)
+    steps(m, 1, [{"ev": "release", "robot": R.PITCHER}])
+    while m.stage != "dead" and m.k < 2000:
+        m.step()
+    assert kinds(m, n0)[:2] == ["balk", "award"] and m.game.bases()[1] is not None and m.game.delays == 1
+    m = match()
+    m.W.hands.reset()
+    m.W.put_ball(np.array([3.0, 4.0, 0.3]), np.array([0.5, 0.0, 0.0]))    # foul territory
+    steps(m, 2, [{"ev": "release", "robot": R.PITCHER}])
+    assert m.ump.info["result"] == "ball" and "foul line" in m.ump.info["why"] and m.game.delays == 1
 
 
 def test_exploit_skill_in_the_loop():

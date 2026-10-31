@@ -892,6 +892,60 @@ def test_time_limit_walk_off_and_a_tie_at_the_end():
            (True, {"A": 1, "B": 1}, {"A": 2, "B": 3}, "B", "hits")
 
 
+
+# ---------------------------------------------------------------------- a slipped ball, delay of game
+def test_slipped_ball_is_no_pitch_or_a_balk():
+    """D12 (OBR 6.02(b) Comment, 6.02(a)(11)): the bases empty, no pitch (dead, the count and the batter unchanged); a
+    runner on base, a balk: each runner one base from its base at the pitch (from 3rd it scores), the count unchanged."""
+    g = R.Game()
+    call(g, "ball")
+    b = g.batter
+    d = ev(g, "no_pitch")
+    assert kinds(d, "no_pitch") and g.phase == R.DEAD
+    ev(g, "time")
+    assert (g.phase, g.count(), g.batter, g.bases()) == (R.PITCH, (1, 0, 0), b, [None, None, None])
+    g = R.Game()
+    hit(g, 3)                                         # 0 on 3rd
+    walk(g)                                           # 1 on 1st
+    call(g, "ball")
+    d = ev(g, "balk")
+    assert kinds(d, "balk") and g.phase == R.DEAD and not raises(ValueError, ev, g, "time")
+    assert (g.runs["A"], g.bases(), g.count()) == (1, [None, 1, None], (1, 0, 0))
+    pitch(g, "ball")
+    assert raises(ValueError, ev, g, "no_pitch") and raises(ValueError, ev, g, "balk")   # only before a release
+
+
+def test_delay_of_game_is_warned_then_forfeited():
+    """D14 (OBR 7.03(a)(2)): the fielding side's delays in a row (the timer run out, the ball dropped): a warning at
+    DELAY_WARN, a forfeit at DELAY_FORFEIT (the other side wins, the runs as they are); a pitch released in time ends
+    the run; a new half-inning starts it again."""
+    def timer(g):
+        return ev(g, "delay", "the pitch timer ran out") + call(g, "ball")
+    g = R.Game()
+    assert not kinds(timer(g), "warning") and g.delays == 1
+    w = kinds(timer(g), "warning")
+    assert g.delays == R.DELAY_WARN == 2 and [x["who"] for x in w] == ["B"]
+    call(g, "called_strike")                          # in time: the run ends
+    assert g.delays == 0
+    timer(g)
+    assert kinds(timer(g), "warning")                 # a warning again: 3-1
+    timer(g)                                          # ball four: a walk, the run goes on
+    hit(g, 3)                                         # a triple: the walked runner scores, A leads 1-0
+    assert g.runs["A"] == 1 and g.delays == 0
+    for _ in range(R.DELAY_FORFEIT - 1):
+        timer(g)
+    d = ev(g, "delay", "the ball dropped")
+    assert (g.over, g.winner(), g.tiebreak, g.phase) == (True, "A", "delay_of_game", R.DEAD)
+    assert "B forfeits" in kinds(d, "game_over")[0]["text"] and kinds(d, "game_over")[0]["rule"] == \
+        "OBR 7.03(a)(2) (D14)"
+    g = R.Game()
+    timer(g)
+    ev(g, "time_limit")                               # the half over: its run of delays with it
+    ev(g, "time")
+    assert g.batting() == "B" and g.delays == 0
+    ev(g, "delay", "the pitch timer ran out")
+    assert g.delays == 1 and R.Game.restore(g.state()).delays == 1
+
 def test_time_limit_after_the_game_is_ignored():
     g = to_the_end(R.Game())
     s = g.state()

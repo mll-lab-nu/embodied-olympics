@@ -2168,6 +2168,7 @@ class PeerTeam(Team):
 # ============================================================================================ level 4: the BOSS
 SWING_YAW = 0.5                 # rad: rows turning the batter's waist this much are a swing
 AHEAD = 10                      # control steps: rows running on this far past the pitch's time are committed
+FALSE_READS = 2                 # committed swings read that never came (the bat never square): read no more
 
 
 class Boss(Team):
@@ -2177,7 +2178,8 @@ class Boss(Team):
       truth      the ball's true state (position, velocity, spin) and every robot's, its own and yours (Team's);
       commands   your commands as they take effect (match.do -> heard): your batter's joint rows sent before its pitch
                  that run on past it and turn the waist SWING_YAW are a committed swing, and it then throws its chase
-                 pitch (CHASE: low and away, under the zone);
+                 pitch (CHASE: low and away, under the zone), except at three balls; after FALSE_READS such reads
+                 whose pitch your batter did not swing at, it no longer believes the read (a pitcher fooled twice);
       execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 3's
                  speeds, each exactly on its spot, and level 3's memory of the batters (LEVELS[4] learn); its batter
                  without timing or height error, swinging at every strike it reads and at no ball (LEVELS[4]);
@@ -2194,7 +2196,8 @@ class Boss(Team):
     def __init__(self, match, side: str, level: int = 4):
         super().__init__(match, side, 4)
         self.cmds: dict = {}                    # the other side's robot -> (step, command) of its latest command
-        self.reads = {"commands": 0, "committed_swings": 0}
+        self.reads = {"commands": 0, "committed_swings": 0, "false": 0}
+        self.read_at = None                     # the pitch (its index in match.pitches) thrown on a read
 
     def apply(self, low) -> dict:
         return self.submit(low, lambda c: self.m.do(self.side, c, exact=True))   # its release scatter drawn and
@@ -2240,8 +2243,13 @@ class Boss(Team):
         return {"level": 4, "kind": "boss", "reads": dict(self.reads), "throws": self.throws}
 
     def spot(self, g) -> tuple:
-        if self.committed_swing():
+        pitches = self.m.pitches
+        if self.read_at is not None and len(pitches) > self.read_at:
+            self.reads["false"] += not pitches[self.read_at].get("swung")
+            self.read_at = None
+        if g.count()[0] < 3 and self.reads["false"] < FALSE_READS and self.committed_swing():
             self.reads["committed_swings"] += 1
+            self.read_at = len(pitches)
             return CHASE
         return super().spot(g)
 

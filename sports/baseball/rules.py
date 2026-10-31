@@ -22,6 +22,10 @@ ball and returns to `pitch` (also after a half-inning: the new half's first pitc
 
 EVENTS IN (methods; the first argument is always t, match seconds, never decreasing)
   pitch_released(t)                    pitch -> live.
+  no_pitch(t), balk(t)                 the ball slipped from the pitcher's hand and did not cross a foul line (D12):
+                                       pitch -> dead; the bases empty no pitch, a runner on base a balk.
+  delay(t, what)                       the fielding side ran out the pitch timer or dropped the ball (D14); report it
+                                       before that pitch's events.
   pitch_reached_batter(t)              runners may leave their bases from now (LL 7.13). Implied by pitch_result.
   runner_left_base(t, rid, base, overrun=False)
                                        rid stopped touching `base`. Before the pitch reached the batter: left early
@@ -62,7 +66,8 @@ Every event returns the list of decisions it caused; all are also kept in `log`.
 {"t", "inning", "top", "kind", "who", "rule", "text"} plus "base" where one is meant. Kinds:
   count (who = batter: the count after a pitch), out, run, run_void (a run that does not count), award (a base given),
   return (a runner sent back), batter_runner (the batter becomes a runner), left_early, retouch, infield_fly, hit,
-  half_over (who = the side that batted), game_over (who = the winner; "tiebreak": runs, hits or lot).
+  half_over (who = the side that batted), game_over (who = the winner; "tiebreak": runs, hits, lot or delay_of_game),
+  no_pitch, balk (who = the batter), warning (who = the fielding side: D14).
 
 QUERIES
   batting(), fielding(), batter (lineup id at the plate or None), next_batter(), bases() ([rid on 1st, 2nd, 3rd]),
@@ -123,8 +128,10 @@ DEVIATIONS AND APPROXIMATIONS
   D11 A hit: a fair ball (or home run / ground-rule double) on which the batter-runner touches 1st (or is still
      short of it when the play is stopped by the cap, a walk-off, a third out or the time limit) and no preceding
      runner is forced out (OBR 9.05 without the scorer's error judgement).
-  D12 No balks (LL Majors sources conflict; the G1 makes no deceptive motions). No pitched ball out of play (the
-     backstop is a net).
+  D12 The only balk is the ball slipping from the pitcher's hand (OBR 6.02(a)(11); LL Majors' sources conflict on
+     the others and the G1 makes no deceptive motions): not crossing a foul line (6.02(b) Comment: crossing one, a
+     ball), with a runner on base a balk, each runner one base from its base at the pitch (6.02(a) Penalty), the
+     bases empty no pitch; either way dead, the count unchanged. No pitched ball out of play (the backstop is a net).
   D13 A time limit per half-inning (new; MLB: none; the precedent: youth leagues' time limits): time_limit() makes the
      ball dead at once and ends the half. No further outs or advances: the runners hold where they are (no out for
      being off base or short of a base, no batter-runner out); a plate appearance not finished (a pending third
@@ -133,6 +140,10 @@ DEVIATIONS AND APPROXIMATIONS
      resolved as at its end), within the run cap (D1) and the walk-off (7.01(g)(3)). A batted ball not yet judged
      counts as fair (D8), except an infield fly: its plate appearance is abandoned too (no out, no hit). The hit:
      D11. Then the game goes on as after any half.
+  D14 Delay of game (OBR 7.03(a)(2): a side's tactics palpably designed to delay the game forfeit it, the umpire
+     warning first by custom; the number is ours): the fielding side running out the pitch timer (5.07(c)) or
+     dropping the ball (D12) on DELAY_WARN pitches in a row in a half-inning is warned; on DELAY_FORFEIT in a row it
+     forfeits the game (the other side wins, the runs as they are). A pitch released in time ends the run.
 """
 from __future__ import annotations
 
@@ -147,10 +158,11 @@ HOME = 4
 INNINGS, RUN_CAP, LINEUP = 2, 4, 5
 KINDS = ("ball", "called_strike", "swinging_strike", "foul", "foul_tip", "hbp", "in_play")
 OUT_OF_PLAY = ("thrown", "ground_rule_double", "home_run")
+DELAY_WARN, DELAY_FORFEIT = 2, 4         # D14: delays in a row in a half-inning: a warning, a forfeit
 NULLIFY = ("batter", "force")            # third-out kinds after which no run of the play scores (5.08(a)(1)-(2))
 FIELDS = ("innings", "run_cap", "lineup", "first", "lot", "t", "inning", "top", "outs", "balls", "strikes",
           "half_runs", "runs", "hits", "pa", "order", "batter", "pitched", "phase", "over", "win", "tiebreak",
-          "on_field", "play", "halves")
+          "on_field", "play", "halves", "delays")
 
 
 def draw_lot(seed) -> str:
@@ -270,6 +282,43 @@ class Game:
         if self.phase != PITCH:
             raise ValueError("a pitch needs phase 'pitch'")
         self.phase, self.pitched = LIVE, True
+        if not self.play["delay"]:
+            self.delays = 0                             # D14: a pitch in time ends the run of delays
+
+    @_event()
+    def no_pitch(self):
+        """D12: the ball slipped from the pitcher's hand, the bases empty: no pitch, the ball dead."""
+        self._slipped()
+        self._d("no_pitch", self.batter, "OBR 6.02(b) Comment (D12)", "the ball slipped from the pitcher's hand: no pitch")
+
+    @_event()
+    def balk(self):
+        """D12: the ball slipped from the pitcher's hand, a runner on base: each runner one base, the ball dead."""
+        self._slipped()
+        self._d("balk", self.batter, "OBR 6.02(a)(11) (D12)", "the ball slipped from the pitcher's hand: a balk")
+        for r in sorted(self.on_field, key=lambda r: -r["start"]):
+            r["early"] = False                          # no pitch to leave early on
+            self._set_base(r, r["start"] + 1, "OBR 6.02(a) Penalty", "balk: one base")
+        self.play["early"] = False
+
+    def _slipped(self) -> None:
+        if self.phase != PITCH:
+            raise ValueError("a slipped ball needs phase 'pitch'")
+        self.phase, self.pitched = DEAD, True
+
+    @_event()
+    def delay(self, what: str):
+        """D14: the fielding side ran out the pitch timer or dropped the ball (what: the umpire's words)."""
+        if self.phase != PITCH:
+            raise ValueError("a delay needs phase 'pitch'")
+        self.delays += 1
+        self.play["delay"] = True
+        side = self.fielding()
+        if self.delays >= DELAY_FORFEIT:
+            self._forfeit(side, f"delay of game: {what}, {self.delays} pitches in a row", "OBR 7.03(a)(2) (D14)")
+        elif self.delays == DELAY_WARN:
+            self._d("warning", side, "OBR 7.03(a)(2) (D14)", f"delay of game: {what}, {self.delays} pitches in a row "
+                    f"(the {DELAY_FORFEIT}th in a row in this half-inning forfeits the game)")
 
     @_event()
     def pitch_reached_batter(self):
@@ -850,7 +899,8 @@ class Game:
     def _new_play(self) -> dict:
         return {"reached": False, "judged": False, "batted": None, "bunt": False, "infield": False, "ifly": False,
                 "force": False, "chain": [], "early": False, "caught": None, "k_wait": False, "k_run": False,
-                "hr": False, "br_reached": False, "overrun_ok": False, "forced_out": False, "hit_done": False}
+                "hr": False, "br_reached": False, "overrun_ok": False, "forced_out": False, "hit_done": False,
+                "delay": False}
 
     def _next_pitch(self) -> None:
         """The ball is back with the pitcher: the runners hold their bases, the next pitch (and batter)."""
@@ -866,6 +916,7 @@ class Game:
         self.outs = self.balls = self.strikes = self.half_runs = 0
         self.on_field, self.play = [], self._new_play()
         self.batter, self.pitched = self._due(), False  # pitched: a pitch released in this half (D13)
+        self.delays = 0                                 # D14: delays in a row by the fielding side
 
     def _end_half(self, why: str, rule: str) -> None:
         self._credit_hit()
@@ -896,6 +947,14 @@ class Game:
         self.halves += 1
         self._d("game_over", self.win, rule, f"{why}: {self.win} wins on {self.tiebreak} (runs {a}-{b}, hits "
                 f"{ha}-{hb})", tiebreak=self.tiebreak)
+
+    def _forfeit(self, side: str, why: str, rule: str) -> None:
+        """`side` forfeits: the other side wins, the runs as they are (D14)."""
+        self.win, self.tiebreak = OTHER[side], "delay_of_game"
+        self.over, self.phase = True, DEAD
+        self.halves += 1
+        self._d("game_over", self.win, rule, f"{why}: {side} forfeits, {self.win} wins (runs {self.runs['A']}-"
+                f"{self.runs['B']}, hits {self.hits['A']}-{self.hits['B']})", tiebreak=self.tiebreak)
 
     # ------------------------------------------------------------------ helpers
     def _need_live(self) -> None:

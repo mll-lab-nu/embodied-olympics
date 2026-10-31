@@ -7,7 +7,12 @@ name = "baseball"
 title = "Robot baseball"
 summary = "baseball by Unitree G1 humanoids, five a side, on a diamond scaled to the robot (bases 10 m apart, the pitcher 6.5 m from the plate) under Little League Majors rules over MLB's: the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth gloves on the left hands, a Dex3-1 throwing hand) against the batting side's lineup of five (the batter with a youth bat; the runners on the bases are real robots: force, tag, tag-up, overrunning first, the infield fly, the dropped third strike), the umpire automatic; two innings, a half-inning over at 3 outs, the 4th run or 286 s of match time, then more hits, then a lot; you play the batting and the fielding side in turn, seeing only your robots' head cameras and the broadcast's two cameras (behind the backstop and behind the pitcher); at the high level the platform pitches, swings, fields and throws for you, at the low level you drive every joint of your robots yourself (open robot control: your gains within the caps and feed-forward torques; FALCON an optional walking service for the legs)"
 protocol = "realtime"
-revision = "baseball-g1-7+core-0.4"   # bump on any change that alters play (plugin.REVISION; g1-7, 2026-10-30, the
+revision = "baseball-g1-8+core-0.4"   # bump on any change that alters play (plugin.REVISION; g1-8, 2026-10-30, the
+                                      # user's decisions: every exploit closed by the real rules: delay of game (D10,
+                                      # OBR 7.03(a)(2)) warned at 2 pitches in a row, forfeited at 4; a ball slipping
+                                      # from the pitcher's hand (D17) a ball over a foul line, else no pitch or a balk;
+                                      # the BOSS's read of a committed swing not at three balls nor after 2 false
+                                      # reads (D14); the hit batter its own deviation (D18); g1-7, 2026-10-30, the
                                       # user's decisions: the centre-field camera back as the broadcast's second
                                       # camera, a player's and the camera reference's; a pitch touching the batter by
                                       # OBR 5.05(b)(2) (D12): in the strike zone a strike, else a ball unless the
@@ -88,8 +93,8 @@ text = "every release by a hand or a glove (a pitch, a fielder's throw; the play
 affects_result = true
 [[deviations]]
 id = "D10"
-rule = "5.07(c), 6.02(b) (the pitch timer, an illegal pitch)"
-text = "the pitcher has 15 s from its placing to release the ball with the bases empty, 18 s with a runner on base (the 2026 pitch timer), else a ball; a pitch released with the pitcher's pelvis more than 0.6 m from the rubber is a ball (an illegal pitch; no balks, rules.py D12: Little League Majors' sources conflict and the G1 makes no deceptive motions)"
+rule = "5.07(c), 6.02(b), 7.03(a)(2) (the pitch timer, an illegal pitch, delay of game)"
+text = "the pitcher has 15 s from its placing to release the ball with the bases empty, 18 s with a runner on base (the 2026 pitch timer), else a ball; a pitch released with the pitcher's pelvis more than 0.6 m from the rubber is a ball (an illegal pitch). Delay of game: running out the timer or dropping the ball (D17) on 2 pitches in a row in a half-inning is warned; on 4 in a row the fielding side forfeits the game"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -98,8 +103,8 @@ text = "at the pitch the catcher's pelvis is at (-0.55, -0.45), forward of the c
 affects_result = true
 [[deviations]]
 id = "D12"
-rule = "6.01(a), 6.01(c), 6.01(h), 5.09(b)(7), 5.05(b)(2) (interference, obstruction, a runner touched by a batted ball, a hit batter)"
-text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) is awarded the base after the one it last touched (obstruction; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter is dead with no award (OBR 5.05(b)(2), 5.06(c)(1)) when it is swung at or in the strike zone (where it crosses the plate's middle plane, or, touching the batter first, where its flight before the touch would cross it), a strike, or when the batter did not try to avoid it, a ball; else a hit by pitch (the batter to first). The rule leaves the attempt to the umpire: here the batter's trunk (torso_link) moving at least 0.05 m away from the pitch's line, across it, between the release and the touch (a step back, a duck or a lean away); self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
+rule = "6.01(a), 6.01(c), 6.01(h), 5.09(b)(7) (interference, obstruction, a runner touched by a batted ball)"
+text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) is awarded the base after the one it last touched (obstruction; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter: D18; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -109,7 +114,7 @@ affects_result = true
 [[deviations]]
 id = "D14"
 rule = "- (the official opponent's level 4, the BOSS, format single)"
-text = "level 4, the BOSS, is the strongest level and a privileged world plugin, not a peer (scripted.py Boss): it knows the ball's true state (position, velocity, spin) and every robot's, yours too; it reads your commands as they take effect: when your batter's latest joint rows, sent before its pitch, run on past it and turn the waist by 0.5 rad or more (a committed swing), it throws its chase pitch (low and away, under the zone); its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error and swings at every strike it reads and at no ball; it throws the quick throw; its legs walk on the platform's runner at 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release"
+text = "level 4, the BOSS, is the strongest level and a privileged world plugin, not a peer (scripted.py Boss): it knows the ball's true state (position, velocity, spin) and every robot's, yours too; it reads your commands as they take effect: when your batter's latest joint rows, sent before its pitch, run on past it and turn the waist by 0.5 rad or more (a committed swing), it throws its chase pitch (low and away, under the zone), except at three balls, and after 2 such reads your batter did not swing at it no longer believes the read; its release scatter (D9) is drawn from its stream and cancelled, so its pitches and throws leave as aimed; its batter has no timing or height error and swings at every strike it reads and at no ball; it throws the quick throw; its legs walk on the platform's runner at 2.5 m/s forwards, 1.0 m/s sideways and 1.57 rad/s turning; it uses the platform's skills (its glove's reach by the platform's inverse kinematics, the runner's pelvis lowered before a scoop) unchecked by your interface, on the same open-control arbiter as yours (its legs handed to the runner as the levels' are, D13). Its physics are the levels': the same G1 model, limits and servo, the same power audit; no GPU-trained part in this release"
 affects_result = true
 
 [[deviations]]
@@ -124,13 +129,25 @@ rule = "1.01 (the players), the robot: its senses"
 text = "each side knows its own robots' exact poses: the observation's robots give each pelvis's x, y, heading and velocity in the field's frame. Why: a real G1 would have to localise itself by vision (or an outside system); localisation is not what this match tests, so the platform gives it. The ball's state and the other side's robots are not given: they are seen through the cameras only."
 affects_result = true
 
+[[deviations]]
+id = "D17"
+rule = "6.02(a)(11), 6.02(b) Comment (a ball slipping from the pitcher's hand)"
+text = "a release slower than 2 m/s towards the plate slipped from the pitcher's hand: crossing a foul line within 2 s it is a ball; else no pitch with the bases empty, a balk with a runner on base (each runner one base). The ball is dead and back with the pitcher, the count unchanged, the pitch timer not restarted. The only balk: Little League Majors' sources conflict on the others and the G1 makes no deceptive motions"
+affects_result = true
+
+[[deviations]]
+id = "D18"
+rule = "5.05(b)(2), 5.06(c)(1) (a pitch touching the batter)"
+text = "a pitch touching the batter is dead. Swung at, or in the strike zone (where its flight, extended past the touch, crosses the plate's middle plane), it is a strike; else a hit by pitch (the batter to first) only if the batter tried to avoid it: its trunk moved at least 0.05 m away from the pitch's line between the release and the touch (the rule leaves this to the umpire); if not, a ball"
+affects_result = true
+
 [formats.single]                      # you play one side against the official opponent (levels 1-4) inside the world
 seats = ["A"]
 opponent = true                       # success = winning a valid match (core/grading.py)
 opponent_name = "the official opponent, a team built into the world (levels 1-3: peers that see what the camera reference sees and use your interface, D13; level 4: the BOSS, privileged, D14; both on your open-control arbiter)"
 levels = [1, 2, 3, 4]                 # scripted.make: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)
 boss = 4
-boss_privileges = ["the ball's true state and every robot's (yours too)", "your commands as they take effect: a committed swing before its pitch gets its chase pitch", "its release scatter (D9) cancelled: its pitches and throws leave as aimed", "a batter without timing or height error that swings at every strike and at no ball", "the platform's runner at 2.5 / 1.0 m/s, 1.57 rad/s", "the platform's skills unchecked by your interface (its reach by the platform's inverse kinematics)"]
+boss_privileges = ["the ball's true state and every robot's (yours too)", "your commands as they take effect: a committed swing before its pitch gets its chase pitch (not at three balls nor after 2 false reads)", "its release scatter (D9) cancelled: its pitches and throws leave as aimed", "a batter without timing or height error that swings at every strike and at no ball", "the platform's runner at 2.5 / 1.0 m/s, 1.57 rad/s", "the platform's skills unchecked by your interface (its reach by the platform's inverse kinematics)"]
 peer_exceptions = ["legs on the platform's runner at the level's caps", "the runner's pelvis lowered to 0.55 m before a scoop", "batter, pitcher and catcher placed with the legs held at their angles at the caps (the platform's stance)"]
 [formats.single.level_params]         # the parameter table (scripted.py SIGHT, NEED, LEVELS, runner_caps: RUNNER within runner v2's envelope)
 L1 = { sight_noise_px = 1.8, pitch_looks = 5, pitch_delay_s = 2.0, pitch_speeds_m_s = [8.0, 9.0], spots = "quadrants", chase = 0.0, aim_spread_m = 0.12, release_scatter = "D9", swing_time_err_s = 0.06, swing_height_err_m = 0.06, swings_at = [0.6, 0.4], learns = false, extra_bases = false, runner_caps = [1.0, 0.5, 1.0] , throw = "table" }
@@ -296,8 +313,8 @@ power = "every G1's power is metered (all G1 sports, the user's decision 2026-10
 observation = "the referee's information (game: inning, half, who bats, outs, count, the bases by lineup name, the batter, the runners (base, on a base, forced, must retouch), the runs and the hits, the rules' phase (pitch / live / dead) and the stage (ready / pitch / play / dead / over), the pitch timer, the latest decisions with their rules), your robots' bodies on the field (robots: pose, joints, what they hold, fallen) and, fielding, your stations; images: each of your robots' head camera on the field (the real G1's D435i colour camera, 424 x 240, fixed on the trunk and level on it; a G1 has no neck: the batter's faces the plate) and the broadcast's two cameras (960 x 540 behind the backstop: the diamond; 640 x 360 behind the pitcher: the pitch); no ball coordinates"
 
 [tiebreaks]
-order = ["runs", "hits", "lot"]
-text = "more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game"
+order = ["delay_of_game", "runs", "hits", "lot"]
+text = "a side forfeiting for delay of game (D10) loses; else more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -306,7 +323,7 @@ text = "a pitcher who walks every batter concedes at most 4 runs a half-inning (
 test = "test_exploit_walks_are_capped"
 [[exploits]]
 id = "E2"
-text = "never pitching gains nothing: the pitch timer calls a ball"
+text = "never pitching gains nothing: the pitch timer calls a ball, and on 4 pitches in a row the fielding side forfeits (D10: delay of game)"
 test = "test_exploit_no_pitch_is_a_ball"
 [[exploits]]
 id = "E3"
@@ -316,6 +333,18 @@ test = "test_exploit_skill_in_the_loop"
 id = "E4"
 text = "the batter putting the bat (or itself) on the catcher before the pitch arrives gains nothing: touching it outside the batter's box and the plate is batter's interference (the batter out; its swing already square, a strike only); only the catcher reaching into the box or over the plate is catcher's interference (first base)"
 test = "test_exploit_bat_on_the_catcher_is_the_batters"
+[[exploits]]
+id = "E5"
+text = "letting the ball drop gains nothing: a release slower than 2 m/s towards the plate is no pitch with the bases empty, a balk with a runner on (each runner one base), a ball over a foul line; the pitch timer is not restarted and each drop is a delay of game (D10, D17)"
+test = "test_exploit_dropping_the_ball_is_no_pitch_or_a_balk"
+[[exploits]]
+id = "E6"
+text = "turning the batter's waist before the pitch and never swinging does not fool the BOSS for long: after 2 such reads whose pitch was not swung at it no longer believes them, and at three balls it throws a strike (D14)"
+test = "test_boss_plays_and_its_privileges_are_wired"
+[[exploits]]
+id = "E7"
+text = "covering the plate with the batter's body gains nothing: a pitch touching the batter is a strike when it is in the strike zone and a ball unless the batter tried to avoid it (D18)"
+test = "test_pitch_touching_the_batter_is_dead"
 
 [players]
 reference = "reference"
@@ -449,7 +478,7 @@ what = "observation"
 channel = "truth"
 formats = ["single"]
 levels = [4]
-text = "the BOSS reads your commands at the control step they take effect: your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch (D14)"
+text = "the BOSS reads your commands at the control step they take effect: your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14)"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

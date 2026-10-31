@@ -172,7 +172,8 @@ def test_peer_commands_go_through_the_players_interface():
 def test_boss_plays_and_its_privileges_are_wired():
     """Level 4 is the BOSS (the open-control arbiter, its own reach, the runner at its caps): it pitches; its release
     scatter is drawn and cancelled; it reads your commands as they take effect (a committed swing gets the chase
-    pitch)."""
+    pitch, except at three balls; after FALSE_READS reads whose pitch was not swung at, no more: the exploit of
+    turning the waist and never swinging)."""
     m = single(4)
     b = m.scripted
     assert isinstance(b, scripted.Boss) and b.OPEN and scripted.RUNNER[4] == (2.5, 1.0, 2.3)
@@ -200,6 +201,14 @@ def test_boss_plays_and_its_privileges_are_wired():
                                             "q": rows.tolist(), "k0": m2.k + 1})
     assert m2.scripted.committed_swing() and m2.scripted.spot(m2.game) == scripted.CHASE
     assert m2.scripted.record()["reads"]["commands"] >= 1
+    b = m2.scripted
+    m2.game.balls = 3
+    assert b.spot(m2.game) != scripted.CHASE                 # three balls: a strike
+    m2.game.balls = 0
+    for n in range(1, scripted.FALSE_READS + 1):
+        m2.pitches.append({"result": "ball", "swung": False})   # the read's pitch: no swing came
+        chase = b.spot(m2.game) == scripted.CHASE
+        assert b.reads["false"] == n and chase == (n < scripted.FALSE_READS), (n, b.reads)
 
 
 def test_levels_and_boss_declared():

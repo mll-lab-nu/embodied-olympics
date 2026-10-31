@@ -6,7 +6,10 @@ What it judges, from where the ball, the bat and the robots are and the world's 
 rules engine's event (rules.py, its module docstring):
 - the pitch (Definitions: Strike, Ball): released by the pitcher (pitch_released; within PITCH_CLOCK s of the placing,
   18 s with a runner on base, else a ball: the pitch timer, OBR 5.07(c); released off the rubber, or a fielder off
-  its station, or the catcher out of its box: a ball, D10, D11); reaching the batter (crossing the plate's middle
+  its station, or the catcher out of its box: a ball, D10, D11; slower than SLIP_MPS towards the plate, the ball
+  slipped from the hand (rules.py D12): over a foul line within PITCH_S a ball, else no_pitch, or balk with a runner on
+  base, the timer running on at the next placing; the timer run out or the ball slipped is a delay first, rules.py
+  D14); reaching the batter (crossing the plate's middle
   plane, a bat contact or touching the batter: pitch_reached_batter, LL 7.13); the result (pitch_result): crossing
   the plane inside the zone (field.in_zone) a called strike, swung at (the bat square before the ball reached the
   plate) and missed a swinging strike, touching the ground first or outside the zone a ball, touching the batter's body
@@ -63,6 +66,7 @@ from world import DT, FENCE, GROUND, NET
 
 PITCH_CLOCK, PITCH_CLOCK_ON = 15.0, 18.0   # s: the pitcher's time to release, the bases empty or not (OBR 5.07(c))
 RUBBER_M = 0.6                         # m: the pitcher's pelvis from the rubber's middle at the release
+SLIP_MPS = 2.0                         # m/s: a release slower than this towards the plate slipped from the hand (D12)
 PITCH_S = 2.0                          # s: a released pitch not judged by then: judged
 FOUL_TIP_S = 0.3                       # s after the contact: a batted ball held first by the catcher is a foul tip
 CATCH_WAIT_S = 1.5                     # s after the plate: a pitch the catcher has not held by then is not caught
@@ -128,6 +132,7 @@ class Umpire:
     def __init__(self, m, k0: int):
         self.m, self.k0 = m, k0
         self.released = None             # control step of the pitcher's release
+        self.slipped = None              # control step the ball slipped from the pitcher's hand (D12)
         self.reached = False             # the pitch reached the batter (reported)
         self.judged = False              # the pitch's result reported
         self.swung = False               # the bat came square while the pitch was on its way
@@ -221,7 +226,13 @@ class Umpire:
         self._square(w)
         if self.g.phase != rules.PITCH:
             return
+        if self.slipped is not None:
+            self._slip(k, w)
+            return
         if any(e["ev"] == "release" and e["robot"] == R.PITCHER for e in events):
+            if -float(w.ball_vel()[0]) < SLIP_MPS:
+                self.slipped = k
+                return
             self.released = k
             self.throw_t = self.t(k)
             self.report(k, "pitch_released")
@@ -240,12 +251,34 @@ class Umpire:
             if why:
                 self._result(k, "ball", why=why)
             return
-        clock = PITCH_CLOCK_ON if any(self.g.bases()) else PITCH_CLOCK
+        clock = PITCH_CLOCK_ON if any(r is not None for r in self.g.bases()) else PITCH_CLOCK
         if (k - self.k0) * DT > clock:
+            self.report(k, "delay", "the pitch timer ran out")
+            if self.g.over:
+                return
             self.released = k
             self.info.update(k=k, speed=None)
             self.report(k, "pitch_released")
             self._result(k, "ball", why="the pitch timer (OBR 5.07(c))")
+
+    def _slip(self, k, w):
+        """D12 (OBR 6.02(b) Comment): the slipped ball crossing a foul line within PITCH_S is a pitch, a ball; else no
+        pitch (the bases empty) or a balk, the ball back with the pitcher, its pitch timer running on (match.reset)."""
+        x, y, _ = w.ball_pos()
+        crossed = not F.fair(x, y)
+        if not crossed and (k - self.slipped) * DT <= PITCH_S:
+            return
+        self.report(k, "delay", "the ball dropped")
+        if self.g.over:
+            return
+        if crossed:
+            self.released = k
+            self.info.update(k=k, speed=None)
+            self.report(k, "pitch_released")
+            self._result(k, "ball", why="the ball slipped over a foul line (OBR 6.02(b) Comment)")
+            return
+        self.m.clock_k0 = self.k0
+        self.report(k, "balk" if any(r is not None for r in self.g.bases()) else "no_pitch")
 
     def _square(self, w) -> bool:
         """Did the bat come square this step (its axis turning through the world's -y)?"""
