@@ -127,7 +127,8 @@ implementation = "plugin.py:RunLayer" # our implementation (run_policy.py in the
 implements = ["run"]
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
-tools = ["robot_model", "robot_meshes", "robot_licence", "plan_interface"]
+tools = ["robot_model", "robot_meshes", "robot_licence", "plan_interface", "twin_model", "execution_chain", "gpu_training_env",
+         "gpu_twin", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity"]   # the GPU training kit ([seat.low.train_kit])
 forbidden = ["run"]                   # the core skill: never given at the low level
 evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test); both with the
                                       # real-time timing (owner 2026-10-10): a call every 20 ms, each given the
@@ -140,7 +141,7 @@ thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success r
 path = "/app/output/skill/run.py"
 signature = "run(vx, vy, wz, *, state, spec) -> {'type': 'plan', 'groups': [...], 'q': [[...], ...], ...} or None"
 optional = ["reset(*, state, spec) -> None"]
-allowed = "the Python standard library, numpy, scipy, mujoco, the toolkit under /opt/robot and files inside /app/output/skill (for example weights you trained during the match, CPU only); module-level memory between calls of one run; no network, no other files, no other processes"
+allowed = "the Python standard library, numpy, scipy, mujoco, the toolkit under /opt/robot and files inside /app/output/skill (for example weights you trained during the preparation; the skill itself runs on the CPU); module-level memory between calls of one run; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (each API case starts from a standing robot)
 time_limits_s = { load = 30, run = 1 }
 [modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
@@ -153,11 +154,19 @@ name = "unitree_g1"
 controllers = ["arbiter"]
 
 [seat.low]                            # the low level's information boundary: the toolkit (= the manifest's tools)
-files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_robot_only.xml" = "seat/g1_robot.xml", "/opt/robot/LICENSE.unitree_g1" = "seat/LICENSE.unitree_g1", "/opt/robot/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_robot_only.xml" = "seat/g1_robot.xml", "/opt/robot/LICENSE.unitree_g1" = "seat/LICENSE.unitree_g1", "/opt/robot/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/practice.jsonl" = "lowlevel/cases/public.jsonl", "/opt/robot/g1_twin.xml" = "seat/g1_twin.xml", "/opt/robot/g1_chain.json" = "seat/g1_chain.json" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/g1_robot_only.xml'); assert (m.nq, m.nu, m.ncam) == (36, 29, 2)\""]
-note = "Your robot's own model is /opt/robot/g1_robot_only.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
+note = "Your robot's own model is /opt/robot/g1_robot_only.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. For training on many robots at once, the GPU training kit (`/opt/train`, `/opt/robot/lib/bodies/gpu`) with the same robot as one self-contained file (`/opt/robot/g1_twin.xml`) and the match's execution chain of your plan rows (`/opt/robot/g1_chain.json`). The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
+                                      # bodies/gpu in every Engineer seat, both tiers (Kangrui 10-31 decision (a): the same kit
+                                      # image in the CPU and the GPU tier; the tiers differ in resources). seat/make_twin.py
+twins = [{ name = "the Unitree G1", model = "/opt/robot/g1_twin.xml", chain = "/opt/robot/g1_chain.json" }]
+notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) through the robot library's arbiter as the match's plan does: one row per 10 ms held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd up to the simulator's stability bound (a plan without them: the legs the body's walking PD gains, the waist and arms Unitree's deployment gains, as the match), feed-forward torques, Unitree's torque-speed curves and URDF torques; no action latency (the camera's 30 ms is the observation's, not the twin's).",
+         "The twin is your robot alone on a flat floor: the track, its lines and boards, the hurdles, the start commands and the referee are in the match's simulator (and its practice copy); no cameras in the twin.",
+         "Parity with the match's MuJoCo 3.3.7 (sports/athletics/tests/test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit): tracking rows, on the floor or the pelvis held in the air, the joints within 8e-7 rad and the pelvis within 0.3 um up to the first self-contact (0.5 s); open loop for 4 s (the robot falls) the joints within 0.03 rad and the pelvis within 3 mm. After contacts single trajectories drift apart; statistics agree."]
 
 [timing]
 slowdown = 20                         # RCB_SLOWDOWN: one 10 ms control step every 0.2 wall seconds (owner 2026-10-10:

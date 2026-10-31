@@ -57,7 +57,9 @@
    "renderers/",
    "sports/athletics/lowlevel/cases/public.jsonl",
    "sports/athletics/seat/LICENSE.unitree_g1",
+   "sports/athletics/seat/g1_chain.json",
    "sports/athletics/seat/g1_robot.xml",
+   "sports/athletics/seat/g1_twin.xml",
    "sports/athletics/seat/toolkit.toml"
   ],
   "deny": [

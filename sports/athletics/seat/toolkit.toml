@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "2.2.0"                     # 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
+version = "3.0.0"                     # 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
 sport = "athletics"
 level = "low"
 configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
@@ -47,6 +47,93 @@ api = ["act {type: plan, groups (some of legs, waist, arms, in order), q: 1..300
 rate = "one plan per 20 ms at most (50 Hz)"
 notes = "no walking or running controller: until the first plan the robot stands on the stand gains (gravity support)"
 
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/robot/g1_twin.xml"
+source = "seat/g1_twin.xml"
+sha256 = "42e883a0c11cc2d87688677bdaf91415d45adf496414be2b8244cc38dc066b59"
+api = ["MJCF of your robot exactly as the match models it, as one self-contained file for the GPU training kit (track.seat_model_xml: the G1 on a flat floor, the match's mount without a hand, its self-collision pairs and IMU sensors, 1 ms implicit-fast; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1: /opt/robot/LICENSE.unitree_g1)"
+notes = "the robot alone: nothing of the track, the hurdles, the referee or the cameras"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/robot/g1_chain.json"
+source = "seat/g1_chain.json"
+sha256 = "275c152edd845508a687206d74fa62fc90518ca8a3a11812a431c5fa84e9680a"
+api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of the legs, the waist and the arms through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, the plan gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, no action latency; written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
+version = "0.1.0"
+api = ["GpuTwin('/opt/robot/g1_twin.xml', '/opt/robot/g1_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's arbiter: tests/test_gpu_kit.py)"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "4478066983b12e754eb6b0be659dc0aa46af640db0a496826fa3d4c831d4fb30"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "052b6ee0cfc5707bf3b3503ab4da98221b6e607a3a738a0168b4282b6b35fa31"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 12.6 build; the CPU without a GPU), NVIDIA Warp, MuJoCo 3.11, MuJoCo Warp, mjlab, rsl_rl (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
+
 [limits]
 source = "bodies/unitree_g1/body.toml (the G1's joint ranges, speed and torque limits, Unitree's motor torque-speed curves; the gains' numerical-stability bound [lowlevel.stability], #417)"
 enforced_by = "bodies/servo.py through bodies/control/arbiter.py (every plan row is checked; every torque goes through the motor curves)"
@@ -54,7 +141,7 @@ enforced_by = "bodies/servo.py through bodies/control/arbiter.py (every plan row
 [forbidden]
 skills = ["run: our implementation (run_policy.py, the high level's running policy and its weights policy/g1_running.npz) - the player implements run itself", "any walking or running policy (Unitree's unitree_rl_gym policy of bodies/unitree_g1 included)"]
 modules = ["plugin.py", "run_policy.py", "policy/g1_running.npz", "lowlevel/evaluator.py"]
-develop = "run(vx, vy, wz): a gait that holds the commanded forward speed, sideways speed and turn rate from a standing start, without falling, built from these tools (a controller you design, or a policy you train during the match on the CPU)"
+develop = "run(vx, vy, wz): a gait that holds the commanded forward speed, sideways speed and turn rate from a standing start, without falling, built from these tools (a controller you design, or a policy you train during the preparation on your seat's CPUs, and its GPU where your task has one, e.g. with the GPU training kit)"
 
 [boundary]
 baseline = "lowlevel/boundary"        # never plans: the robot stands

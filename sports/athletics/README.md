@@ -223,7 +223,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 | `skill_api.py` | skill API | the `run` contract (skilleval `SkillContract`) |
 | `run_policy.py`, `policy/` | high level | the running policy in numpy (shared by the world and the platform row) and its weights, licence, notice |
 | `track.py` | world | the track, the hinged hurdles, one library G1 per lane (mount, rig, arbiter, the run skill), the referee |
-| `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes` |
+| `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes`; the GPU training kit's twin `g1_twin.xml` + `g1_chain.json` (`python3 seat/make_twin.py`; `tests/test_gpu_kit.py`) |
 | `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/`; `reference_110mh/` (the hurdle skill of the built-in `Reference`, not evaluated) |
 | `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low, 100 m: the same lane keeping drives the reference skill `lowlevel/reference`; low, 110 m hurdles: the hurdle skill `lowlevel/reference_110mh` at 2.5 m/s, the next hurdle's distance from the camera, `HurdleSight`), `Stand`, `Random` |
 | `reference_player.py` | the tasks' oracle | `builtin_players.py` with the reference skills packed in (`python3 builtin_players.py pack`; generated, checked by a test): the one file `tools/generate.py` copies into `solution/` |

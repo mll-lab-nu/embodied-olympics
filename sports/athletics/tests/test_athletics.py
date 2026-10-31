@@ -333,19 +333,23 @@ def test_exploit_levels_are_separate():
 
 
 def test_exploit_lowlevel_toolkit_and_hidden_cases():
-    """The low level's seat holds exactly its toolkit (robot model, licence, manifest; meshes and the public practice
-    cases mapped in by [seat.low]); the hidden API cases and the platform's running policy stay in the simulator."""
+    """The low level's seat holds exactly its toolkit (robot model, licence, manifest, the GPU training kit's twin
+    model and chain; meshes and the public practice cases mapped in by [seat.low]; the kit's code by the generator); the
+    hidden API cases and the platform's running policy stay in the simulator."""
     import tomllib
     sport_dir = Path(PLUGIN).parent
     seat = sport_dir / "seat"
-    assert sorted(p.name for p in seat.iterdir()) == ["LICENSE.unitree_g1", "g1_robot.xml", "toolkit.toml"]
+    assert sorted(p.name for p in seat.iterdir() if p.name != "__pycache__") == [
+        "LICENSE.unitree_g1", "g1_chain.json", "g1_robot.xml", "g1_twin.xml", "make_twin.py", "toolkit.toml"]
     decl = tomllib.loads((sport_dir / "sport.toml").read_text())
     files = decl["seat"]["low"]["files"]
     lo = decl["modes"]["low"]
     assert files == {"/opt/robot/toolkit.toml": "seat/toolkit.toml", "/opt/robot/g1_robot_only.xml": "seat/g1_robot.xml",
                      "/opt/robot/LICENSE.unitree_g1": "seat/LICENSE.unitree_g1",
                      "/opt/robot/meshes": "../../bodies/unitree_g1/meshes",
-                     lo["cases"]["practice_path"]: lo["cases"]["public"]}
+                     lo["cases"]["practice_path"]: lo["cases"]["public"],
+                     "/opt/robot/g1_twin.xml": "seat/g1_twin.xml", "/opt/robot/g1_chain.json": "seat/g1_chain.json"}
+    assert "seat/make_twin.py" not in files.values()                   # the twin's writer stays in the repository
     hidden = [json.loads(x) for x in (sport_dir / lo["cases"]["hidden"]).read_text().splitlines() if x.strip()]
     public = {json.loads(x)["id"] for x in (sport_dir / lo["cases"]["public"]).read_text().splitlines() if x.strip()}
     assert hidden and all(c["id"] not in public for c in hidden)   # by id (s1004-k800 is not s1004-k8000)
