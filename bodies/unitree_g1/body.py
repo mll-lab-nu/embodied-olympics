@@ -1,5 +1,6 @@
-"""The Unitree G1 body (body.toml): MJCF assembly, the walking policy, the waist/arm servo, the kick, the controlled
-vector u.
+"""The Unitree G1 body (body.toml): MJCF assembly, the waist/arm servo, the legs' actuation, the controlled vector u.
+No policy or skill code: the walkers (unitree_walk.py, falcon.py, agile.py; WALKERS) and the kick (kick.py) are modules
+of their own, imported by name only when a rig uses them.
 
     from bodies import load_body
     B = load_body("unitree_g1")
@@ -60,6 +61,28 @@ def _toml(p):
     return tomllib.loads(Path(p).read_text())
 
 
+WALKER_FILES = ("unitree_walk.toml", "falcon.toml", "agile.toml")            # the walkers' parameters (Chi 10-30: no policy data in body.toml)
+
+
+def _merge(a: dict, b: dict) -> dict:
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge(a[k], v)
+        else:
+            a[k] = v
+    return a
+
+
+def load_decl() -> dict:
+    """body.toml, with each walker's parameters (WALKER_FILES) merged into its [walk] where the file is present: a seat
+    given no walker holds neither the walker's code nor its parameters, and the body works without them."""
+    d = _toml(HERE / "body.toml")
+    for f in WALKER_FILES:
+        if (HERE / f).is_file():
+            _merge(d, _toml(HERE / f))
+    return d
+
+
 def _fmt(v):
     return " ".join(repr(float(x)) for x in v)
 
@@ -75,7 +98,7 @@ class G1Body:
                                                  # or AGILE (agile.py)
 
     def __init__(self):
-        self.decl = _toml(HERE / "body.toml")
+        self.decl = load_decl()
         self.hands = _toml(HANDS / "hands.toml")
         self.name = self.decl["body"]["name"]
         self.revision = self.decl["body"]["revision"]
@@ -225,57 +248,17 @@ class G1Body:
         return G1Rig(self, model, prefix, arm, hand, rest, walker)
 
 
-class WalkPolicy:
-    """Unitree's walking policy (body.toml [walk]) for one robot: the observation, the LSTM memory, the leg targets. The
-    network (LSTM 47 -> 64, Linear 64 -> 32, ELU, Linear 32 -> 12) runs in numpy (float64) from policy/motion.npz
-    (tools/export_policy.py: the weights of Unitree's motion.pt, unchanged)."""
+# The walkers a rig can take (rig(..., walker=)): each in a module of its own, imported by name only when a rig walks
+# with it (body.py holds no policy code: a seat given no walking policy holds none of these modules).
+WALKERS = {"unitree": ("unitree_walk", "WalkPolicy"), "falcon": ("falcon", "Falcon"),
+           "falcon_legs": ("falcon", "Falcon"), "agile": ("agile", "Agile")}
 
-    def __init__(self, decl):
-        W = decl["walk"]
-        z = np.load(HERE / W["weights"])
-        self.w_ih, self.w_hh = z["w_ih"].astype(float), z["w_hh"].astype(float)
-        self.b = z["b_ih"].astype(float) + z["b_hh"].astype(float)
-        self.w0, self.b0 = z["w0"].astype(float), z["b0"].astype(float)
-        self.w2, self.b2 = z["w2"].astype(float), z["b2"].astype(float)
-        self.nh = self.w_hh.shape[1]
-        self.default = np.array(W["default_angles"], float)
-        self.scale = float(W["action_scale"])
-        S = W["obs_scales"]
-        self.s_ang, self.s_pos, self.s_vel = S["ang_vel"], S["dof_pos"], S["dof_vel"]
-        self.s_cmd = np.array(S["cmd"], float)
-        self.period = float(W["gait_period_s"])
-        self.reset()
 
-    def reset(self):
-        self.h = np.zeros(self.nh)
-        self.c = np.zeros(self.nh)
-        self.action = np.zeros(12)
-        self.targets = self.default.copy()
-
-    def net(self, x):
-        g = self.w_ih @ x + self.w_hh @ self.h + self.b
-        n = self.nh
-        sig = lambda v: 1.0 / (1.0 + np.exp(-v))
-        i, f, gg, o = sig(g[0:n]), sig(g[n:2 * n]), np.tanh(g[2 * n:3 * n]), sig(g[3 * n:4 * n])
-        self.c = f * self.c + i * gg
-        self.h = o * np.tanh(self.c)
-        y = self.w0 @ self.h + self.b0
-        y = np.where(y > 0, y, np.expm1(np.minimum(y, 0.0)))          # ELU
-        return self.w2 @ y + self.b2
-
-    def step(self, quat, omega, q, qd, cmd, t):
-        w, x, y, z = quat
-        g = np.array([2 * (-z * x + w * y), -2 * (z * y + w * x), 1 - 2 * (w * w + z * z)])
-        ph = (t % self.period) / self.period
-        obs = np.concatenate([omega * self.s_ang, g, np.asarray(cmd) * self.s_cmd, (q - self.default) * self.s_pos,
-                              qd * self.s_vel, self.action, [math.sin(2 * math.pi * ph), math.cos(2 * math.pi * ph)]])
-        self.action = self.net(obs)
-        self.targets = self.action * self.scale + self.default
-        return self.targets
-
-    def state(self):
-        """The policy's memory (LSTM state, last action): for hashing and copying."""
-        return np.concatenate([self.h, self.c, self.action])
+def walker_class(walker: str):
+    """The policy class of a walker (WALKERS), from its module, imported now."""
+    import importlib
+    mod, cls = WALKERS[walker]
+    return getattr(importlib.import_module(f"{__package__}.{mod}" if __package__ else mod), cls)
 
 
 class G1Rig:
@@ -322,7 +305,7 @@ class G1Rig:
         W = D["walk"]
         self.LO = np.r_[-np.array(L["walk"]["command_max"]), jr[2, 0], jr[0, 0], jr[3:10, 0]]
         self.HI = np.r_[np.array(L["walk"]["command_max"]), jr[2, 1], jr[0, 1], jr[3:10, 1]]
-        self.VEL = np.r_[L["walk"]["command_accel"], L["waist"]["speed_rad_s"][2], L["waist"]["speed_rad_s"][0],
+        self.VEL = np.r_[SV.walk_rate(L["walk"]), L["waist"]["speed_rad_s"][2], L["waist"]["speed_rad_s"][0],
                          L["arm"]["speed_rad_s"]]
         if self.planar:                           # the planar copy: u[0:3] = the pelvis position, as a mobile base
             self.LO[0:3], self.HI[0:3] = -np.inf, np.inf
@@ -349,25 +332,24 @@ class G1Rig:
             self.ltau = model.actuator_ctrlrange[self.laid, 1].copy()
             fj = next(j for j in range(model.njnt) if model.jnt_bodyid[j] == self.base_body)
             self.fqadr, self.fvadr = int(model.jnt_qposadr[fj]), int(model.jnt_dofadr[fj])
+            policy = walker_class(walker)         # the walker's module (WALKERS), imported only now
             if walker != "unitree":               # the optional FALCON / AGILE policy (falcon.py, agile.py; body.toml
                 if walker in ("falcon", "falcon_legs"):   # [walk.falcon], [walk.agile]): they read all 29 joints
-                    from .falcon import Falcon
-                    self.policy = Falcon(D, arm_actor=walker == "falcon")
+                    self.policy = policy(D, arm_actor=walker == "falcon")
                 else:
-                    from .agile import Agile
-                    self.policy = Agile(D)
+                    self.policy = policy(D)
                 self.lkp, self.lkd = self.policy.kp, self.policy.kd
                 fids = [jid(j) for j in LEGS + TORSO + [f"{s}_{a}_joint" for s in ("left", "right") for a in ARM]]
                 self.fq, self.fv = model.jnt_qposadr[fids], model.jnt_dofadr[fids]
                 self.farms = [upper.index(f"{s}_{a}_joint") for s in ("left", "right") for a in ARM]
                 self.residual = walker == "falcon"
             else:
-                self.policy = WalkPolicy(D)
+                self.policy = policy(D)           # Unitree's (unitree_walk.py)
                 self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
             self.leg_targets = self.policy.default.copy()
         # the servos (bodies/servo.py): the upper body's commanded joints (setpoints at the speed limits, the motor
         # curves at the output), the legs' output stage (the motor curves), the walking command (the real joystick
-        # range, rate-limited)
+        # range; no rate limit: Unitree's deployment has none)
         upper_keys = ([None] * 3 if self.planar else []) + [short(j) for j in body.joints(arm, fixed_base=True)]
         leg_keys = [] if self.fixed_base else [short(j) for j in LEGS]
         self.servo, self.legs_act, self.ACC = SV.legged_layout(model, self, D, body.dt / body.substeps, upper_keys,
@@ -431,7 +413,7 @@ class G1Rig:
         (or the kick's leg targets)."""
         if self.fixed_base:
             return
-        self.cmd = self.walk(u[0:3]).copy()        # the real joystick range, rate-limited (bodies/servo.py)
+        self.cmd = self.walk(u[0:3]).copy()        # the real joystick range (bodies/servo.py)
         if self.mode == "kick":
             self.leg_targets = self.kicker.step(d)
             if self.kicker.done:
@@ -468,7 +450,7 @@ class G1Rig:
             lt = kp * (self.leg_targets - d.qpos[self.lqadr]) - kd * d.qvel[self.lvadr]
             if self.mode == "kick":
                 lt = lt + self.kicker.ff
-            self.legs_act.write(d, lt)
+            self.legs_act.write(d, lt, kd)
 
     def self_collisions(self) -> dict:
         """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):

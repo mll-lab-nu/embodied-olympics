@@ -50,6 +50,7 @@ def test_engineer_contract_matches_the_robot_and_the_plugin():
     skills); sport.toml [timing] failure_rule is the contract's silence rule."""
     L, D = BODY["limits"]["base"], BODY["drive"]
     assert (LL.VEL_MAX, LL.ACCEL_MAX, LL.JERK_MAX) == (L["speed_m_s"], L["accel_m_s2"], L["jerk_m_s3"])
+    assert LL.BRAKE_MAX == L["brake_m_s2"]
     assert (LL.YAW_RATE_MAX, LL.YAW_ACCEL_MAX, LL.YAW_JERK_MAX) == (
         L["yaw_rate_rad_s"], L["yaw_accel_rad_s2"], L["yaw_jerk_rad_s3"])
     assert LL.HOLD_DEFAULT == D["command_timeout_s"] and LL.HOLD_MIN <= LL.HOLD_DEFAULT <= LL.HOLD_MAX
@@ -158,7 +159,8 @@ def test_exploit_low_level_is_the_firmware_at_the_real_limits():
         _, v = m.w.robot_pose(rid)
         meas.append(math.hypot(v[0], v[1]))
     eps = 1e-9
-    assert max(sp_v) <= LL.VEL_MAX + eps and max(sp_a) <= LL.ACCEL_MAX + eps, (max(sp_v), max(sp_a))
+    # the whole acceleration within the grip (braking 5.9 m/s^2; speeding up 4.7, checked in bodies/tests)
+    assert max(sp_v) <= LL.VEL_MAX + eps and max(sp_a) <= LL.BRAKE_MAX + eps, (max(sp_v), max(sp_a))
     assert max(sp_w) <= LL.YAW_RATE_MAX + eps and max(sp_wd) <= LL.YAW_ACCEL_MAX + eps, (max(sp_w), max(sp_wd))
     assert jerk <= LL.JERK_MAX * (1 + 1e-6), jerk
     assert max(meas) <= LL.VEL_MAX * 1.02, max(meas)
@@ -201,7 +203,7 @@ def test_exploit_low_level_silence_stops_the_robot():
     o = m.observe("A")
     assert not [e for e in o["events"] if e.get("kind") == "base_timeout"], o["events"][-3:]
     assert abs(o["robots"]["2"]["vel_body"][0] - 2.0) < 0.05 and o["robots"]["2"]["base_cmd"]["lapsed"] is False
-    # silence: the command lapses 0.1 s after the last one; braking at 3 m/s^2 from 2 m/s takes about 0.7 s
+    # silence: the command lapses 0.1 s after the last one; braking at 5.9 m/s^2 from 2 m/s takes about 0.35 s
     for k in range(10):
         m.step()
     o = m.observe("A")
@@ -214,10 +216,11 @@ def test_exploit_low_level_silence_stops_the_robot():
     for k in range(100):
         m.step()
         vs.append(math.hypot(*m.w.robot_pose(rid)[1][:2]))
-    assert vs[-1] < 1e-3 and all(b <= a + 1e-3 for a, b in zip(vs, vs[1:])), vs[-5:]   # monotone braking to rest
+    # monotone braking to rest (at 5.9 m/s^2 the servo settles with a wobble of a few mm/s at the end)
+    assert vs[-1] < 1e-3 and all(b <= a + 5e-3 for a, b in zip(vs, vs[1:])), vs[-5:]
     p1 = m.w.robot_pose(rid)[0]
     d = p1[0] - p0[0]
-    assert 0.55 < d < 0.8, d                     # v^2 / (2 x 3 m/s^2) = 0.67 m (+ the jerk ramp)
+    assert 0.25 < d < 0.5, d                     # v^2 / (2 x 5.9 m/s^2) = 0.34 m (+ the jerk ramp)
     assert "base_cmd" not in m.observe("A")["robots"]["2"]  # at rest: the velocity mode ends, the robot holds its pose
     for k in range(100):
         m.step()

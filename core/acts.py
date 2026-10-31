@@ -25,7 +25,8 @@ Boundaries (ActionQueue; core 0.4.0: the one action-application code of the live
 in-process matches of core/local.py that record the golden episodes; it was called Scheduler, the name stays as an
 alias). At a control-step boundary the order is fixed: the layer's per-step command (layer.tick, a platform resource
 such as a flight controller's velocity loop) for every seat, then the delayed commands due, then the pending acts in
-arrival order; an act held back by the declared reaction delay keeps its place before later arrivals.
+arrival order; an act whose effect step has not come yet (r + L, the layer's planning budget) keeps its place before
+later arrivals.
 """
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ def derive_limits(dt: float, slowdown: float, entities: dict[str, int], spec=Non
     "in_flight_per_entity": K (the name before 0.4.0), "robots", "from"}}.
 
     act.limits = "derived" (TaskSpec, default): period_s = dt x slowdown, n = the seat's robots, K = in_flight (acts
-    per robot received and not yet in effect: D + L + 1 by default, core/realtime.py); rate_per_s = max(20,
+    per robot received and not yet in effect: L + 1 by default, core/realtime.py); rate_per_s = max(20,
     ceil(1.25 n / period_s) + 10) (10: observations and status; the rate is the control period's, whatever K),
     open_requests = max(4, n K + 3) (eo-seat/1 9.9: K open act requests per robot, each waiting for its effect). The
     turn protocol keeps 20 / s and 4. The floors are the limits before core 0.3.0, so no task is tighter than it was.
@@ -96,23 +97,25 @@ class ActionQueue:
     world was at when the act was admitted: its receive step r), "seen" (optional, diagnostics: the step of the latest
     world state the seat had been sent; None or absent: unknown)} plus anything the caller needs back.
 
-    Effect step (core 0.4.0, fw_pattern §7 decision 4; eo-seat/1 9.3): an act received at step r takes effect at the
-    boundary e = r + D + L (D: the declared reaction delay, an information delay counted from the server's receipt,
-    the same for every seat and never the seat's own `seen`; L: the action layer's planning budget, TaskSpec
-    action.layer_delay_steps, 0 when not declared). The queue sets "earliest" = e; an item submitted after its e (the
-    planning or the world ran late) takes effect at the next boundary and its result names late_steps. An item
-    without "received" falls back to "seen" (the rule before 0.4.0: seen + D).
+    Effect step (core 0.5.0, decided 10-28; eo-seat/1 9.3): an act received at step r takes effect at the boundary
+    e = r + L (r: the step the world is at when the service admits it, the same rule for every seat and never the
+    seat's own `seen`; L: the action layer's planning budget, TaskSpec action.layer_delay_steps, 0 when not declared
+    and 0 on the joint layer). There is no declared reaction delay any more (core 0.2.18 - 0.4.9 had D, e = r + D + L):
+    a program's own compute and transport time is the program's business, the world does not wait for it. The queue
+    sets "earliest" = e; an item submitted after its e (the planning or the world ran late) takes effect at the next
+    boundary and its result names late_steps. An item without "received" (core/local.py's built-in players) takes
+    effect at the next boundary.
 
     When an item is resolved it gets either "result" (the reply's took_effect: step, t_sim, wall_s_after_request,
-    late_steps when late, seen_step / reaction_delay_steps with D and a known seen, and the layer's reply fields; a
-    delayed effect also names its effect_step) and "images" (reply_job's job, immediate effects only) or "dropped"
-    (why).
+    late_steps when late, and the layer's reply fields; a delayed effect also names its effect_step; core 0.5.0: no
+    seen_step / reaction_delay_steps, they came with D) and "images" (reply_job's job, immediate effects only) or
+    "dropped" (why).
 
-    Planning ahead (core 0.4.1): a layer that has the attribute `lead_steps` gets D + L there (the queue sets it), so
-    its snapshot (taken under the lock at the receipt step r = match.k) can plan, in the layer's plan worker, for the
+    Planning ahead (core 0.4.1): a layer that has the attribute `lead_steps` gets L there (the queue sets it), so its
+    snapshot (taken under the lock at the receipt step r = match.k) can plan, in the layer's plan worker, for the
     effect step r + lead_steps, and its lower() at that step is cheap (an act whose plan arrives later takes effect
     late, and the layer re-times it from the state then). core/local.py and the practice worlds have no wall clock:
-    their acts take effect at their boundary (lead_steps = D), planned synchronously.
+    their acts take effect at their boundary (core/local.py: lead_steps = 0), planned synchronously.
 
     Platform commands (core 0.4.1, eo-world/1 optional hook Match.platform_commands(k, wait) -> [(side, low)]): the
     commands of a platform side (a scripted opponent inside the world) that take effect at the boundary before step k,
@@ -120,14 +123,16 @@ class ActionQueue:
     after the layer's ticks through apply(side, low, None, "platform"), so they are recorded as command rows and the
     replay applies them at the same step (it never plans). `wait` = platform_wait: True where there is no wall clock
     (core/local.py, the practice service's synchronous worlds: the plugin waits for every command due at k, so the
-    match is a function of its inputs), False in real time (the world never waits: a command whose planning is late
-    takes effect at a later boundary, the plugin reports it late and the Host counts it, core/realtime.py).
+    match is a function of its inputs), False in real time (the world never waits: a command takes effect when its
+    planner has it, core/realtime.py).
 
-    Platform parity (core 0.4.7, core/parity.py): a platform command that names its decision step (`decided_step`,
-    the step of the world state it answers, and optionally `info_steps` {channel: step}) is held, like a seat's act,
-    until the boundary decided_step + D + L, and applied then (later only if its plan came late: late_steps); the two
-    fields are stripped before apply, and the queue measures every platform command (platform_parity: {side:
-    ParityStats}). A command without decided_step takes effect when returned, counted as untimed.
+    Platform parity (core 0.4.7, core/parity.py; core 0.5.0, Chi 10-29): a platform side's command follows a seat's
+    act's rule, e = r + L: r is the step at which the queue receives it (the boundary where platform_commands returns
+    it), L the seat's planning budget; it is held until then. Its planner's own time is its program latency, as a
+    seat program's is: never a plan miss. A command that names its decision step (`decided_step`, the step of the
+    world state it answers, and optionally `info_steps` {channel: step}) is measured: its program latency = effect step
+    - decision step (platform_parity: {side: ParityStats}); the two fields are stripped before apply. A command without
+    decided_step is counted as untimed.
 
     The caller's hooks:
         apply(seat, low, item, when) -> info   apply one low-level command to the match (and record it); when =
@@ -142,14 +147,15 @@ class ActionQueue:
                                                "late_steps", the plugin's report)
     """
 
-    def __init__(self, layer, react: int = 0, delay: int = 0, *, apply, seats, reply_job=None, on_effect=None,
+    def __init__(self, layer, *, delay: int = 0, apply, seats, reply_job=None, on_effect=None,
                  on_drop=None, tick_errors: str = "raise", clock=time.monotonic, plan: int = 0,
                  platform_wait: bool = True, on_platform=None):
-        """react: D; delay: the layer's effect delay after lowering (ActionLayer.delay_steps, 0 in every sport);
-        plan: L, the layer's planning budget (TaskSpec action.layer_delay_steps); platform_wait: see the class text."""
+        """delay: the layer's effect delay after lowering (ActionLayer.delay_steps, 0 in every sport); plan: L, the
+        layer's planning budget (TaskSpec action.layer_delay_steps); platform_wait: see the class text. Core 0.5.0:
+        keyword-only (the positional `react`, the removed reaction delay D, is refused rather than taken as `delay`)."""
         if tick_errors not in ("raise", "ignore"):
             raise ValueError("tick_errors must be raise or ignore")
-        self.layer, self.react, self.delay = layer, int(react or 0), int(delay or 0)
+        self.layer, self.delay = layer, int(delay or 0)
         self.plan = int(plan or 0)
         self.apply, self.seats, self.reply_job = apply, seats, reply_job
         self.on_effect, self.on_drop = on_effect, on_drop
@@ -157,29 +163,27 @@ class ActionQueue:
         self.platform_wait, self.on_platform = bool(platform_wait), on_platform
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
-        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided] held platform commands
+        self.platform_pending: list[list] = []   # core 0.4.7: [effect_k, seq, side, low, decided]: held
         self.platform_seq = 0
         self.platform_parity: dict = {}          # side -> parity.ParityStats (core 0.4.7)
         if hasattr(layer, "lead_steps"):         # core 0.4.1: a layer that plans for the effect step
             layer.lead_steps = self.lead()
 
     def lead(self) -> int:
-        """D + L: the steps from an act's receipt to its effect."""
-        return self.react + self.plan
+        """L: the steps from an act's receipt to its effect (core 0.5.0: no reaction delay)."""
+        return self.plan
 
     def submit(self, items: list[dict]) -> None:
         """Queue acts for their effect step (a batch: all of them, in order, so they take effect together)."""
         for item in items:
             base = item.get("received")
-            if base is None and self.react:          # the rule before core 0.4.0: from the state the seat had seen
-                base = item.get("seen")
             if base is not None:
                 item["earliest"] = int(base) + self.lead()
             self.pending.append(item)
 
     def apply_due(self, match, k: int | None = None, *, tick: bool = True, delayed: bool = True) -> list[dict]:
         """At the boundary before control step k (default match.k): layer.tick for every seat, the delayed commands
-        due, then the pending acts in arrival order (an act whose reaction delay has not passed stays, in its place).
+        due, then the pending acts in arrival order (an act whose effect step r + L has not come stays, in its place).
         Returns the items resolved here (took effect, scheduled for a delayed effect, or dropped), in order.
 
         tick / delayed = False: only the pending acts, at a boundary whose tick and delayed commands were already
@@ -198,28 +202,25 @@ class ActionQueue:
                 if low is not None:
                     self.apply(seat, low, None, "tick")
         plat = getattr(match, "platform_commands", None) if tick else None
-        if plat is not None:                         # core 0.4.1: the platform side's commands due at k
-            from .parity import ParityStats, split
-            for side, low in plat(k, wait=self.platform_wait) or ():
+        if plat is not None or (tick and self.platform_pending):   # core 0.4.1: the platform side's commands due at
+            from .parity import ParityStats, split                 # k (core 0.5.6: a platform seat's, received)
+            for side, low in (plat(k, wait=self.platform_wait) if plat is not None else None) or ():
                 low, decided, info_steps = split(low)
                 st = self.platform_parity.setdefault(str(side), ParityStats())
                 if decided is not None:
                     st.decision(decided, info_steps)
-                    if decided + self.lead() > k:    # core 0.4.7: held until its effect step, as a seat's act
+                    if self.lead() > 0:              # core 0.5.0: e = r + L, r = this boundary (its receipt)
                         self.platform_seq += 1
                         st.held += 1
-                        self.platform_pending.append([decided + self.lead(), self.platform_seq, side, low, decided])
+                        self.platform_pending.append([k + self.lead(), self.platform_seq, side, low, decided])
                         continue
                 self.platform_pending.append([k, 0, side, low, decided])
             due = sorted((x for x in self.platform_pending if x[0] <= k), key=lambda x: (x[0], x[1]))
             self.platform_pending = [x for x in self.platform_pending if x[0] > k]
             for e, _seq, side, low, decided in due:
-                self.platform_parity[str(side)].effect(decided, k)
+                self.platform_parity[str(side)].effect(decided, k)      # its program latency: k - decided
                 info = self.apply(side, low, None, "platform") or {}
-                if self.on_platform is not None:     # (a late one: its late_steps for the plan-miss count)
-                    late = k - decided - self.lead() if decided is not None else 0
-                    if late > 0 and isinstance(low, dict) and int(low.get("late_steps") or 0) < late:
-                        low = {**low, "late_steps": late}
+                if self.on_platform is not None:
                     self.on_platform(side, low, info)
         due = [x for x in self.scheduled if x[0] <= k] if delayed else []
         if delayed:
@@ -235,7 +236,7 @@ class ActionQueue:
                     self.on_drop(item, "unit_changed")
                 done.append(item)
                 continue
-            if item.get("earliest", 0) > k:          # held until its reaction delay has passed (core 0.2.18)
+            if item.get("earliest", 0) > k:          # held until its effect step r + L
                 self.pending.append(item)
                 continue
             low, info = self.layer.lower(seat, item["cmd"], item["prepared"], match)
@@ -248,24 +249,35 @@ class ActionQueue:
                     item["images"] = self.reply_job(seat, low, applied)
                 info = {**applied, **info}
             elapsed = self.clock() - item["arrived"]
-            seen = item.get("seen")
             late = k - item["earliest"] if item.get("earliest") is not None else 0
             item["result"] = {"step": k, "t_sim": k * match.dt, "wall_s_after_request": elapsed,
                               **({"late_steps": late} if late > 0 else {}),
-                              **({"seen_step": seen, "reaction_delay_steps": self.react}
-                                 if self.react and seen is not None else {}),
                               **self.layer.reply(seat, item["cmd"], info, match)}
             if self.on_effect is not None:
                 self.on_effect(item, info)
             done.append(item)
         return done
 
+    def platform_receive(self, side: str, cmds: list, decided: int, received: int, info_steps: dict | None = None):
+        """Core 0.5.6 (core/platform_seat.py): a platform seat's commands, received at step `received` (the step the
+        world was at when its reply arrived; with the service's lock held), in effect at received + L like a seat's
+        act, applied at that boundary in order; measured as decided at `decided` (the step of the observation they
+        answer) with the information of `info_steps`."""
+        from .parity import ParityStats
+        st = self.platform_parity.setdefault(str(side), ParityStats())
+        for low in cmds:
+            st.decision(int(decided), info_steps)
+            self.platform_seq += 1
+            if self.lead() > 0:
+                st.held += 1
+            self.platform_pending.append([int(received) + self.lead(), self.platform_seq, side, low, int(decided)])
+
     def parity_report(self) -> dict:
         """Core 0.4.7: {side: the measured timing of its platform commands} (core/parity.py ParityStats.report)."""
         return {side: st.report() for side, st in self.platform_parity.items()}
 
     def waiting(self, seat: str) -> int:
-        """The acts of `seat` queued and not yet lowered (held by the reaction delay, or not yet at a boundary)."""
+        """The acts of `seat` queued and not yet lowered (held until r + L, or not yet at a boundary)."""
         return sum(1 for x in self.pending if x["seat"] == seat)
 
     def drop_all(self, why: str) -> list[dict]:

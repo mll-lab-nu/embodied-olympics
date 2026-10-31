@@ -20,7 +20,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
-from framework.ckpt import link, snap  # noqa: E402
+from framework.ckpt import link, resources, snap  # noqa: E402
 
 
 def seat(tmp: Path):
@@ -374,6 +374,87 @@ class Linking(unittest.TestCase):
         got = link.link_deploy(d, self.rows)
         self.assertEqual(got["snapshots"], [1, 2, 3])
         self.assertEqual(got["observed_program_sha"], ["s1", "s2"])
+
+
+class Resources(unittest.TestCase):
+    """Each snapshot's cumulative resources (framework/ckpt/resources.py): wall time, model calls, tokens, GPU time;
+    a quantity the records cannot give is null with the reason, never estimated."""
+
+    def run_dir(self, tmp, *, calls=None, usage=None, gpus=0, arrived=None, snaps=(1000.0, 1010.0, 1030.0, 1100.0)):
+        rd = Path(tmp)
+        (rd / "controllers" / "A").mkdir(parents=True)
+        (rd / "controllers" / "A" / "index.jsonl").write_text(
+            "".join(json.dumps({"n": i + 1, "t": t, "digest": f"d{i}", "why": ["start" if i == 0 else "files"]}) + "\n"
+                    for i, t in enumerate(snaps)))
+        (rd / "world").mkdir()
+        if calls is not None:
+            (rd / "world" / "think_calls_A.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+        if usage is not None:
+            (rd / "world" / "think_usage_A.json").write_text(json.dumps(usage))
+        if gpus is not None:
+            (rd / "task").mkdir()
+            (rd / "task" / "taskspec.json").write_text(json.dumps({"seat_resources": {"gpus": gpus}}))
+        if arrived:
+            (rd / "run.json").write_text(json.dumps({"sessions": {"A": {"arrived": arrived}}}))
+        return rd
+
+    CALLS = [{"t0": 1001.0, "t1": 1005.0, "model_call": True, "completed": True, "output_tokens": 100},
+             {"t0": 1006.0, "t1": 1012.0, "model_call": True, "completed": True, "output_tokens": 50},
+             {"t0": 1008.0, "t1": 1008.5, "model_call": False, "status": 403},           # a blocked request: no call
+             {"t0": 1025.0, "t1": 1040.0, "model_call": True, "completed": False, "output_tokens": 0}]
+
+    def test_cumulative_rows_and_exact_input_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rd = self.run_dir(tmp, calls=self.CALLS, usage={"input_tokens": 9000, "cached_input_tokens": 7000},
+                              gpus=1)
+            rec = resources.for_seat(rd, "A")
+        rows = {r["n"]: r for r in rec["snapshots"]}
+        self.assertEqual(rec["basis"]["start"], "first_snapshot")
+        self.assertEqual([rows[n]["wall_s"] for n in (1, 2, 3, 4)], [0.0, 10.0, 30.0, 100.0])
+        self.assertEqual([rows[n]["model_calls"] for n in (1, 2, 3, 4)], [0, 2, 3, 3])
+        self.assertEqual([rows[n]["model_calls_completed"] for n in (1, 2, 3, 4)], [0, 1, 2, 2])
+        self.assertEqual([rows[n]["calls_in_flight"] for n in (1, 2, 3, 4)], [0, 1, 1, 0])
+        self.assertEqual([rows[n]["output_tokens"] for n in (1, 2, 3, 4)], [0, 100, 150, 150])
+        # input tokens: 0 before the first finished call, the cumulative count after the last one, unknown between
+        self.assertEqual([rows[n]["input_tokens"] for n in (1, 2, 3, 4)], [0, None, None, 9000])
+        self.assertEqual(rows[4]["cached_input_tokens"], 7000)
+        self.assertIn("output tokens per call only", rec["unknown"]["input_tokens"])
+        self.assertEqual([rows[n]["gpu_s"] for n in (1, 2, 3, 4)], [0.0, 10.0, 30.0, 100.0])   # one GPU allocated
+
+    def test_per_call_input_tokens_and_run_arrival(self):
+        calls = [dict(c, input_tokens=1000 * (i + 1), cached_input_tokens=10) for i, c in enumerate(self.CALLS)]
+        with tempfile.TemporaryDirectory() as tmp:
+            rd = self.run_dir(tmp, calls=calls, gpus=0, arrived="1970-01-01T00:16:35Z")       # t = 995
+            rec = resources.for_seat(rd, "A")
+        rows = {r["n"]: r for r in rec["snapshots"]}
+        self.assertEqual(rec["basis"]["start"], "run.sessions.arrived")
+        self.assertEqual(rows[1]["wall_s"], 5.0)
+        self.assertEqual([rows[n]["input_tokens"] for n in (1, 2, 3, 4)], [0, 1000, 3000, 7000])
+        self.assertEqual(rows[4]["cached_input_tokens"], 30)
+        self.assertEqual(rows[4]["gpu_s"], 0.0)                                         # a seat without GPUs
+        self.assertEqual(set(rec["unknown"]), set(resources.GPU_FIELDS))   # no GPU usage record (test_gpu.py)
+
+    def test_unknowns_are_null_with_a_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rd = self.run_dir(tmp, calls=None, gpus=None)
+            rec = resources.for_seat(rd, "A")
+        last = rec["snapshots"][-1]
+        for k in ("model_calls", "input_tokens", "output_tokens", "gpu_s"):
+            self.assertIsNone(last[k], k)
+            self.assertTrue(rec["unknown"][k], k)
+        self.assertEqual(last["wall_s"], 100.0)
+
+    def test_finalize_writes_resources_and_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rd = self.run_dir(tmp, calls=self.CALLS, usage={"input_tokens": 9000, "cached_input_tokens": 7000})
+            (rd / "world" / "final.json").write_text("{}")
+            summ = link.finalize(rd, Path(tmp) / "store")["seats"]["A"]
+            on_disk = json.loads((rd / "controllers" / "A" / "resources.json").read_text())
+            self.assertEqual(resources.at(rd, "A", 2)["output_tokens"], 100)
+        self.assertEqual(on_disk["schema"], resources.SCHEMA)
+        self.assertEqual(len(on_disk["snapshots"]), 4)
+        self.assertEqual(summ["resources"]["last"]["input_tokens"], 9000)
+        self.assertEqual(summ["resources"]["file"], "A/resources.json")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,14 @@ Host ends it as a platform fault, the Judge gives termination integrity_abort an
 Runner reruns the fixture. The monitor is off only when the Task does not declare at_breach, or for a non-official
 fixture whose Runner option integrity_abort (EO_INTEGRITY_ABORT) is "off" (diagnostic runs that want the whole match).
 
+Always on, like the no-arrival safeguard (2026-10-29, GPUPROMPT): a seat whose gateway cannot authenticate (more than
+CREDENTIAL_ABORT max_consecutive model calls in a row failed as "credentials not set in the sidecar" or 401 / 403,
+within its first window_s) cannot play; waiting for the model-access tolerance cost a host 34 min once. The monitor
+records integrity_breach {metric credential_failures, where credentials.<seat>} and ends the match the same way: the
+world's final.json gets the platform fault integrity_abort at credentials.<seat>, the Judge voids the Run (an integrity
+abort), and the Runner does not rerun it (credential_stop: the same credentials would fail again). Transient errors
+(5xx, 429, broken streams) never count toward it.
+
 A backend that cannot reach the match (a remote one whose ssh link is down: base.TransportFault) gives no reading,
 and that says nothing about the world: the monitor retries with a back-off (up to LINK_BACKOFF_MAX_S between tries),
 keeps the match running however long the outage lasts, and judges the heartbeat again on the next reading. Where a
@@ -82,6 +90,79 @@ def breach(readings: dict, taskspec: dict) -> dict | None:
             return {"metric": "model_access_lost", "value": acc.get("lost_s"), "limit": limit,
                     "where": f"{prefix}.{seat}", "seat": seat,
                     "access": {k: acc.get(k) for k in ("lost_s", "gateway_s", "provider_s", "unknown_s")}}
+    return None
+
+
+# The early stop for a seat whose gateway cannot authenticate (2026-10-29): more than `max_consecutive` model calls in a
+# row failed as platform/credentials (the variable is not set in the sidecar) or platform/auth (401 / 403; the judge's
+# gateway.cause), each started within `window_s` of the seat's first model call. In the 856 seat logs on record by
+# 10-29 such a run never recovered and always began at the seat's first call (24 x 401 over 1834 s; twice 11 x "not
+# set in the sidecar" over ~185 s, the harness's retry ladder at 0, 0.6, 1.8, 3.9 ... s), while the transient errors
+# are of other causes (429 runs up to 9 calls, 5xx and broken streams longer) and never count here. Three in a row take
+# the harness about 2 s; one stray 401 alone does not stop a match. window_s covers that retry ladder (~3 min); a later
+# loss of access stays the model-access tolerance's.
+CREDENTIAL_ABORT = {"max_consecutive": 2, "window_s": 300.0}
+CREDENTIAL_CODES = {("platform", "credentials"), ("platform", "auth")}
+
+
+def credential_failures(records: list, window_s: float | None = None) -> dict | None:
+    """The longest run of consecutive model calls of one seat that failed for its credentials (CREDENTIAL_CODES) among
+    the calls started within `window_s` of its first model call: {count, codes, first_t0, last_t0}; None without one.
+    Any other model call (a success, a transient error) ends a run."""
+    from framework.judge import gateway  # noqa: PLC0415
+    window = CREDENTIAL_ABORT["window_s"] if window_s is None else float(window_s)
+
+    def start(r):
+        v = r.get("t0") if isinstance(r.get("t0"), (int, float)) else r.get("t1")
+        return float(v) if isinstance(v, (int, float)) else 0.0
+    calls = sorted((r for r in records if isinstance(r, dict) and r.get("model_call")), key=start)
+    if not calls:
+        return None
+    t0 = start(calls[0])
+    best, run = None, []
+    for r in calls:
+        if start(r) - t0 > window:
+            break
+        c = gateway.cause(r)
+        if c in CREDENTIAL_CODES:
+            run.append((r, c))
+            if best is None or len(run) > best["count"]:
+                best = {"count": len(run), "codes": sorted({f"{k[0]}/{k[1]}" for _, k in run}),
+                        "first_t0": start(run[0][0]), "last_t0": start(r)}
+        else:
+            run = []
+    return best
+
+
+def credential_breach(readings: dict) -> dict | None:
+    """The first seat whose gateway cannot authenticate (credential_failures over CREDENTIAL_ABORT), or None:
+    {metric, value, limit, where: credentials.<seat>, seat, codes, window_s}."""
+    limit = CREDENTIAL_ABORT["max_consecutive"]
+    for seat, acc in sorted((readings.get("model_access") or {}).items()):
+        cf = (acc or {}).get("credential_failures") or {}
+        if cf.get("count", 0) > limit:
+            return {"metric": "credential_failures", "value": cf["count"], "limit": limit,
+                    "where": f"credentials.{seat}", "seat": seat, "codes": cf.get("codes") or [],
+                    "window_s": CREDENTIAL_ABORT["window_s"]}
+    return None
+
+
+def credential_stop(run_dir) -> dict | None:
+    """The Runner's credential stop of a Run (its integrity_breach event at credentials.<seat>), or None: a rerun of the
+    same fixture would fail the same way, so the Runner does not rerun it."""
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    try:
+        lines = (Path(run_dir) / "platform" / "events.jsonl").read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("ev") == "integrity_breach" and e.get("metric") == "credential_failures":
+            return e
     return None
 
 
@@ -203,8 +284,8 @@ class Monitor:
                 self._stall_after_the_end(readings.get("heartbeat"))
                 return
             hb = readings.get("heartbeat")
-            found = None
-            if self.guard:
+            found = credential_breach(readings)      # always: a seat that cannot reach its model cannot play
+            if found is None and self.guard:
                 found = breach(readings, self.taskspec)
                 if found is None and self.heartbeat is not None:
                     found = self.heartbeat.see(hb)

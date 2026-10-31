@@ -7,7 +7,11 @@
 [body]
 name = "booster_t2"
 title = "Booster T2 (31 DoF)"
-revision = "t2-1"                      # bump on any change that alters behaviour (model.xml, limits, motors, PD)
+revision = "t2-3"                      # bump on any change that alters behaviour (model.xml, limits, motors, PD)
+                                       # t2-2: [lowlevel] the real low-level command (gains + torque) with the simulator's
+                                       # stability bound (#417 option 4'), [sensing] the joint sensing model (bodies/sensing.py; issue #416)
+                                       # t2-3: [controller] pd_damping implicit: the PD's damping integrated
+                                       # implicitly (bodies/servo.py Actuators), no kd stability bound
 kind = "model"                         # a full vendor model entry (bodies/vendor_body.py): no rig, no walking policy yet
 status = "training"                    # not used by a sport yet
 model = "model.xml"                    # tools/make_model.py from S1 (bodies/vendor_body.py make_model: what changed)
@@ -100,6 +104,9 @@ ankle_roll = "B6025_ankle_roll"
 natural_freq_hz = 8.0                  # kp = J (2 pi f)^2, kd = 2 zeta J (2 pi f), J the joint's armature
 damping_ratio = 2.0
 physics_dt_s = 0.005                   # the PD rate (200 Hz)
+pd_damping = "implicit"                # the PD's damping term integrated implicitly (bodies/servo.py Actuators: the
+                                       # actuator carries -kd qd, MuJoCo implicitfast), as Isaac Lab ImplicitActuator
+                                       # and mjlab position actuators; stable for any kd (bodies/gainbound.py)
 policy_dt_s = 0.02                     # the policy rate (50 Hz)
 [controller.source]
 natural_freq_hz = "S2 (actuator.py: every T2 joint model natural_freq = 8)"
@@ -107,12 +114,56 @@ damping_ratio = "S2 (BoosterJointCfg default damping_ratio 2.0; booster_t2.py se
 physics_dt_s = "S3 (sim.dt 0.005)"
 policy_dt_s = "S3 (decimation 4)"
 
+[lowlevel]                             # the real low-level command (issue #416; bodies/vendor_body.py JointPD gains /
+                                       # feedforward, which a sport enables): Booster's LowCmd takes q, dq, tau, kp, kd
+interface = "gains+torque"             # per motor in custom mode (S4; rt/joint_ctrl lists the T2). The Engineer track
+                                       # may send any non-negative kp / kd and tau (JointPD gains="capped",
+                                       # feedforward=True; #417 option 4'); without them: [controller]'s armature PD
+[lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
+                                       # (bodies/gainbound.py): the damping is implicit ([controller] pd_damping), so kd
+                                       # has no bound; the stiffness is explicit at the physics step h, kp_max = 4 I / h^2
+                                       # per joint; I: the lowest effective inertia
+inertia_kg_m2 = { aa_head_yaw = 0.0121, head_pitch = 0.0146, shoulder_pitch = 0.0203, shoulder_roll = 0.0435, elbow_pitch = 0.0154, elbow_yaw = 0.0256, wrist_pitch = 0.0081, wrist_yaw = 0.00782, wrist_roll = 0.00904, waist_pitch = 0.0933, waist_roll = 0.127, waist_yaw = 0.0745, hip_pitch = 0.0407, hip_roll = 0.0761, hip_yaw = 0.0346, knee_pitch = 0.065, ankle_pitch = 0.0378, ankle_roll = 0.0136 }
+[lowlevel.source]
+interface = "S4 (MotorCmd q, dq, tau, kp, kd, weight; rt/joint_ctrl supported models K1, T1, T2)"
+stability = "DERIVED (bodies/gainbound.py: the stability edge of the explicit stiffness term, kp_max = 4 I / h^2, from the model's effective joint inertia and the physics step; the damping is implicit, no kd bound; python -m bodies.gainbound booster_t2)"
+real_gains = "S5: the gains booster_deploy sends to the T2 (the walking policy: head 20 / 30, arms 54-67, wrists 2 / 0.1, waist 111-207, legs 111 / 3.53, ankles 142 / 53; the prepare state: up to 500 / 3, wrists 55-70 / 1.5); none is a cap; all within the stability bound at the 5 ms step (bodies/tests/test_gain_bounds.py)"
+
+[sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416). Booster
+                                       # publishes no encoder resolution or velocity noise: proxies ([sensing.source])
+encoder_bits = 14                      # PROXY: a 14-bit rotor encoder (the Damiao DM-J4310 head motor's; the ENCOS
+                                       # 8116 class knee motor is sold as double-encoder, bits unpublished)
+encoder_ratio = 22.0                  # gear 22, inferred from the motor names (B7629-22 legs; B6025-24, B4522-35 elsewhere)
+q_noise_std_rad = 1.89e-4              # PROXY, measured on a Unitree Go1 motor (bench): std 1.89e-4 + 5.47e-5 |qd| rad;
+q_noise_per_speed_s = 5.47e-5          # about 10 x the quantum
+qd_noise_std_rad_s = 0.05              # DERIVED (no published value; booster_gym trains with Gaussian 0.1, an upper
+                                       # bound for robustness)
+[sensing.joint]
+shoulder_pitch = { encoder_ratio = 24.0 }
+shoulder_roll = { encoder_ratio = 24.0 }
+elbow_pitch = { encoder_ratio = 24.0 }
+elbow_yaw = { encoder_ratio = 24.0 }
+waist_pitch = { encoder_ratio = 24.0 }
+waist_roll = { encoder_ratio = 24.0 }
+wrist_pitch = { encoder_ratio = 35.0 }
+wrist_yaw = { encoder_ratio = 35.0 }
+wrist_roll = { encoder_ratio = 35.0 }
+aa_head_yaw = { encoder_ratio = 35.0 }
+head_pitch = { encoder_ratio = 35.0 }
+[sensing.source]
+encoder_bits = "S6 (PROXY: no Booster figure; Damiao DM-J4310-2EC 14-bit (V1.1) single-turn encoders, gear 10)"
+encoder_ratio = "S2 (PROXY: the gear inferred from booster_train actuator.py motor names B7629-22, B6025-24, B6030-24, B4522-35; Booster publishes no gear ratios. The quantum (1.1-1.7e-5 rad) is about 10 x below the position noise)"
+q_noise_std_rad = "S7 (PROXY, measured: the Go1 motor's bench-identified position noise)"
+q_noise_per_speed_s = "S7"
+qd_noise_std_rad_s = "S8 (DERIVED: no published value; two estimates near 0.05 rad/s, plausible range 0.02-0.15)"
+
 [realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
 profile = "A+B"
 armature = "S2 (booster_train actuator.py per motor and wrapper ratios; = S1 T2_31dof.xml joint armature)"
 motor_curves = "S2 (booster_train BoosterDelayedPDActuator T-N curves, [motors])"
-action_latency_ms = 20.0               # B: the humanoid default (booster_train trains the T2 with 0-8 physics steps =
+action_latency_ms = 20.0               # B: per the vendor's code (booster_train trains the T2 with 0-8 physics steps =
                                        # 0-40 ms at random, S2; a fixed 20 ms here: deterministic)
+action_latency = "S2 (booster_train trains the T2 with 0-8 physics steps = 0-40 ms at random; a fixed 20 ms here: deterministic)"
 
 [rest]                                 # the vendor's initial pose (S2 booster_t2.py init_state); unlisted joints at 0
 base_z_m = 0.977                       # DERIVED: the trunk height at which the straight legs' feet touch the floor (the
@@ -137,3 +188,8 @@ warn_force_n = "ESTIMATE: no vendor publishes a self-contact threshold for this 
 S1 = "Booster Robotics booster_assets (BSD-3-Clause), commit 12a97516f57469078707afb587a5f84c1cb110d1: robots/T2/T2_31dof/T2_31dof.xml (the model: kinematics, inertias, joint ranges, armature) and T2_31dof.urdf (joint <limit effort velocity>), https://github.com/BoosterRobotics/booster_assets"
 S2 = "Booster Robotics booster_train (Apache-2.0), commit 8bb5b53824e0fbcfe69a5cb78a81f4bddb3e2a6e: source/booster_train/booster_train/assets/robots/actuator.py (BoosterJointB4522_35, B6030_24, B6025_24, B7629_22: effort_limit, velocity_limit and knee_point_velocity in rpm, armature, natural_freq 8; BoosterT2WaistParaWrapperCfg, BoosterT2AnkleParaWrapperCfg; BoosterDelayedPDActuator's T-N curve) and booster_t2.py (the joint-to-motor assignment, delay 0-8 physics steps, init_state, enabled_self_collisions), https://github.com/BoosterRobotics/booster_train"
 S3 = "Booster Robotics booster_train, commit 8bb5b53: source/booster_train/booster_train/tasks/manager_based/beyond_mimic/robots/t2/motion_tracking/tracking_env_cfg.py (decimation 4, sim.dt 0.005)"
+S4 = "Booster Robotics booster_robotics_sdk, commit 87a9a26d06a94ddd50968e7576f1170f6fa5a80f: include/booster/idl/b1/MotorCmd.h L261-267 (MotorCmd: mode, q, dq, tau, kp, kd, weight), include/booster/idl/b1/LowCmd.h L94, L191-192 (cmd_type PARALLEL / SERIAL, motor_cmd), include/booster/robot/b1/b1_api_const.hpp L26-27 (rt/joint_ctrl, supported models K1, T1, T2), example/low_level/b1_low_sdk_example.cpp L12-14 (custom mode), L82-96 (the example's gains), https://github.com/BoosterRobotics/booster_robotics_sdk"
+S5 = "Booster Robotics booster_deploy, commit 7bb1462e2ac742eba5c01659b815e2e99fbe617f: booster_deploy/robots/t2.py L25-56 (the motion-tracking PD and effort limits), L92-108 (PrepareStateCfg stiffness / damping), tasks/locomotion/robots/t2/__init__.py L26-40 (the walking policy's gains), tasks/beyond_mimic/robots/t2/__init__.py L27-45, https://github.com/BoosterRobotics/booster_deploy"
+S6 = "Encoder proxies: Damiao DM-J4310-2EC (dual 14-bit / 16-bit single-turn magnetic encoders, gear 10), https://eckstein-shop.de/dm-j4310-2ec-v1-2-24v-dual-encoder-servo-motor_1 and https://aifitlab.com/products/damiao-dm-j4310-2ec-v1-1-servo-motor; ENCOS EC-A8116-P1-18 (130 N m, 14.66 rad/s, gear 18, double encoder: the T1 knee motor's match, our inference), https://aifitlab.com/products/encos-ec-a8116-p1-18-motor"
+S7 = "Position-noise measurement: R. Grandia et al., Design and Control of a Bipedal Robotic Character (Disney Research), arXiv:2501.05204, Appendix B Eq. 19-20 and Table VI: bench system identification of Unitree A1 / Go1 and Dynamixel XH540 actuators, joint position noise std sigma_q0 + sigma_q1 |qd| with Go1 sigma_q0 = 1.89e-4 rad, sigma_q1 = 5.47e-5 s (A1 1.80e-4 / 3.61e-5), https://arxiv.org/abs/2501.05204"
+S8 = "Velocity-estimate noise, DERIVED (no vendor publishes it; the SDKs report dq with no documented filter: unitree_sdk2 commit d1abf00 include/unitree/idl/hg/MotorState_.hpp L24-33, booster_robotics_sdk commit 87a9a26 include/booster/idl/b1/MotorState.h L285-292; the deploy code uses dq as it is: unitree_rl_gym 276801e deploy/deploy_real/deploy_real.py L158, booster_gym da396a0 deploy/deploy.py L94): two estimates land near 0.05 rad/s: the measured position noise (Grandia et al.) differenced over a 5 ms effective window, sqrt(2) x 1.89e-4 / 0.005 = 0.053; the quantisation of a 15-bit rotor encoder differenced at 10 kHz, (2 pi / 2^15) / sqrt(6) x 1e4 / 14.3 = 0.055; plausible range 0.02-0.15 rad/s. For comparison, training-time noise (robustness bounds, not measurements): legged_gym / unitree_rl_gym uniform +-1.5 rad/s (std 0.87), BeyondMimic / booster_train tracking uniform +-0.5 (std 0.29), booster_gym envs/T1.yaml L160-167 Gaussian std 0.1"

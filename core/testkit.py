@@ -37,10 +37,16 @@ Tests (each one result row {name, ok, detail}):
                      match's world plays; a sport whose code takes only 32-bit seeds folds the seed itself
   continuous_score   sport.toml [score] (core 0.2.14): well formed; the values of every no_draw match are finite, within
                      its range and not below the forfeit value; a side that never started gets the forfeit value
+  draws              core 0.5.2: a sport that declares sport.toml [tiebreaks] draw_after (a draw point: a fixture may
+                     allow a draw, e.g. football's round robin) names a tiebreak of its order there; for every format
+                     of two sides one match of the check players with the draw allowed (MatchConfig.draws) finishes,
+                     is decided by a tiebreak up to the draw point or is a draw (never by a later one: the world does
+                     not play it), and its episode replays in a fresh process to the same decision. A sport without
+                     a draw point: skipped (its matches are always decided)
   parity             core 0.4.7 (core/parity.py; Chi 10-24): every format with a platform opponent x level x action
                      level: a short in-process match of the reference players ([check] parity_steps control steps,
                      default 2000; turn: 40 actions); the platform side's measured action delay (decision -> effect)
-                     and observation age by channel against the seat's D + L and latencies; FAIL on an advantage
+                     and observation age by channel against the seat's L and latencies; FAIL on an advantage
                      (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
                      declare for that format, level and track (action timing is never declarable: a side acting sooner
                      than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are
@@ -61,6 +67,7 @@ import traceback
 from pathlib import Path
 
 from . import local
+from . import outcome as outcome_mod
 from . import score as score_mod
 from . import spec as spec_mod
 from .episode import load_plugin
@@ -174,6 +181,35 @@ def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
     kept, dropped = filter_fields(obs, allowed)
     out.append(row("whitelist:declared", allowed is not None, "sport.toml [observation] fields"))
     out.append(row("whitelist:enforced", "_secret_state" not in kept and dropped == ["_secret_state"], dropped))
+    return out
+
+
+def t_draws(sport, plugin, decl, seed=5):
+    point = outcome_mod.draw_point(decl)
+    if point is None:
+        return [row("draws", True, "skipped: no draw point (sport.toml [tiebreaks] draw_after); always decided")]
+    order = list((decl.get("tiebreaks") or {}).get("order") or [])
+    out = [row("draws:declared", point in order[:-1], f"draw_after = {point!r}, order = {order} (a tiebreak before "
+                                                      "the last one)")]
+    checks = (decl.get("players") or {}).get("check", ["random"])
+    done = set()
+    for cfg in configs(decl, sport, seeds=(seed,)):
+        if len(cfg.side_list()) != 2 or cfg.format in done:
+            continue
+        done.add(cfg.format)
+        cfg = outcome_mod.with_draws(cfg, decl, True)
+        names = {s: checks[0] for s in cfg.seats}
+        with tempfile.TemporaryDirectory() as tmp:
+            r = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), data=tmp, plugin=plugin)
+            allowed = order[:order.index(point) + 1] + [outcome_mod.DRAW]
+            ok = r["finished"] and r["decided_by"] in allowed and (r["winner"] is None) == (r["decided_by"] ==
+                                                                                           outcome_mod.DRAW)
+            rc, err = fresh_replay(plugin, tmp, decl)
+            same = rc.get("winner") == r["winner"] and rc.get("decided_by") == r["decided_by"] and \
+                rc.get("state_sha") == r["digest"]
+            out.append(row(f"draws:{cfg.format}/{cfg.action_level}", ok and same,
+                           {"scores": r["scores"], "decided_by": r["decided_by"], "winner": r["winner"],
+                            "replay": rc.get("decided_by") if rc else err[-300:]}))
     return out
 
 
@@ -679,7 +715,7 @@ def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
     for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private, t_world_seed, t_parity):
+              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private, t_world_seed, t_draws, t_parity):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)

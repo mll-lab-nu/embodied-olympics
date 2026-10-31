@@ -193,12 +193,12 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + call
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
 files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.py" = "seat/lib/stunt_lib.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]
 slowdown = 10
 failure_rule = "If your program stops sending commands, the last command runs to the end of its duration (at most 1 s); then the safe state holds: every valve closed, the motors off, the brakes full on (a car in the air falls and lands on its wheels or not); the run ends by its rules (at the latest at 30 s)."
-reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
 replay_timeout_s = 1800
@@ -300,11 +300,11 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat
-opponents = ["none"]                  # solo events: no opponent, no practice NPC
+opponents = ["none"]                  # solo events: no opponent, no practice player
 set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
 max_worlds = 4
 formats = ["trick", "distanceflight", "trickopen"]
-note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
+note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); every act takes effect as in the match. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -364,3 +364,11 @@ b1 = 0
 b2 = 2                                # strategy: trick and risk choice, air per skill (every format; slopestyle L2-L4)
 b3 = 0
 physics = ["ballistics", "wind", "drag", "inertia_latency", "contact"]
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
