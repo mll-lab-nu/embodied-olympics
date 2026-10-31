@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ec5b5016ca92afe8b96f4050f63c91c899aa5fca330ca027050816c23f31833a",
+   "digest": "sha256:62d3d154efc0d03b0afd32fb0d61a764addbd1ac75a0fb695d5d8926ade4c286",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:1f5e72cceea87911aa0d79bebb52abd40f0c520337b673c7ccaff3d9da6b213e",
+   "digest": "sha256:c65230ed0b6520dfc1ca3667820f321bf0004b623cf34c8a14334edfb1ed0a40",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:1ffd1e3c9d4dbbd409cb3378b3a4a627eb432f20421e7296a5edbaccd950eaef",
+   "digest": "sha256:677d977b0e597d2128e2970c216344632e52ac570acfd577c099270652411026",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:5a7d0a4fcdc39f561a6b637cbc04382bd0aa5ffbe5541901a3ff6dff69e669f5",
+   "digest": "sha256:a7a2f3c1caf337bcb32f1d7d6b646eaf4597cb592d9b5530f96a0bcc838835e7",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.6"
   },
   "robot_assets": {
    "digest": "sha256:abe0cb09525d3c1ac78cae7402115bce647841760cfe0924e0f7ea77c54eb108",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a36f3e1f18ce3dd966c5d34b4e596ef47ede9e7a337c1e9e685ba67960c2dcfd",
+   "digest": "sha256:2e6cce75e43374624ef31f969e1725f16e95779d26caf63aff80976aeddac659",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

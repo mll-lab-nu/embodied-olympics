@@ -68,6 +68,8 @@ def abort_request(data: Path) -> dict:
 
 def main():
     plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
+    from .workers import leave_platform_cpus
+    world_cpus = leave_platform_cpus()              # core 0.5.6: before any thread or process (a platform seat's CPUs)
     sport = load_plugin(plugin)
     ts = taskspec.load()
     cfg = config_from_env(ts, sport.protocol)
@@ -75,6 +77,7 @@ def main():
         raise ValueError("RCB_ACTION_LEVEL must be high or low, RCB_PLAY program or direct")
     data = Path(taskspec.setting("RCB_DATA"))
     svc = (RealtimeService if sport.protocol == "realtime" else TurnService)(sport, plugin, cfg, data, ts=ts)
+    svc.world_cpus = world_cpus
     hosts = taskspec.pairs(taskspec.setting("SEAT_HOSTS"))
     # SIGUSR1: harness sessions ended (an event only, core 0.4.0; the Backend's per-seat lines in RO_SESSION_EVENTS,
     # else every session); SIGUSR2: the platform ends the match (a platform fault; RO_ABORT_FILE may name why)

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90a28913a81a6fffb221bc9a0757f1003573f948c91ced7227e40b300ad62e73",
+   "digest": "sha256:3f2758a3eb36a00d82da2553732ebdc4094c309f62c833d7c40cf46c0afdf750",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:eed99594d8f766ef346330bb4e3222d6a96073ff7e4a2a1069d0d8db647cd21d",
+   "digest": "sha256:fbacd0f086b403b07f7d3d3cadf2133a92098f8737a3cd7b9a3edb87ca03bc99",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:623e7c4abc09d567ad85b1ed37528a07d71fdba1b92e6bec7963d7b81f1241d0",
+   "digest": "sha256:09c7879751cca22f01d8dbd115cb140cdee8b27cbaa3008653b5f6e37bc08514",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:b8ab048d449c73334ace3c4ac3bbdf5809a6111ca338ebbbb84bd6b3ea0f9ebb",
+   "digest": "sha256:e56cfc9836c5d26e9d629cafa188382bef914f172022718a7ad089397ba8337b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.6"
   },
   "robot_assets": {
    "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:82d2796019c3f88571c3c359fb9c6577152d333fc80e7c3805d8c475c7062a0b",
+   "digest": "sha256:07664f85b4c241afdf8b8a203e69683f361da2db4b01b6cbd6e71882b8dcdd85",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

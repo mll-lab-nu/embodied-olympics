@@ -216,6 +216,19 @@ class _Inline:
         pass
 
 
+def plan_workers_report(raw: dict) -> dict:
+    """core 0.5.6 (Chi 10-31): per seat with plan workers: their number, their CPUs (as each reported them), the plans'
+    time (seconds: p50 / p99 / max) and the acts that took effect late (after r + L: a plan back after its budget)."""
+    out = {}
+    for s, r in raw.items():
+        ps = sorted(r.pop("plan_s"))
+        n = len(ps)
+        out[s] = dict(r, plans=n, plan_s=({"p50": round(ps[n // 2], 5), "p99": round(ps[min(n - 1, int(.99 * (n - 1)))],
+                                                                                   5), "max": round(ps[-1], 5)}
+                                         if n else None))
+    return out
+
+
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
@@ -262,6 +275,13 @@ class RealtimeService(Service):
                             act_s=[], obs_age_s=[], obs_age_steps=[])
         self.t_built = time.monotonic()
         self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
+        # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
+        # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
+        from .platform_seat import PlatformSeats
+        self.pseats = PlatformSeats(self.sport, self.plugin, self.cfg, self.m, receive=self.sched.platform_receive,
+                                    live=True, lock=self.cond, now=lambda: self.m.k,
+                                    accept=lambda unit: self.phase == "running" and self.m.unit() == unit,
+                                    on_error=lambda side, exc: self.failure(f"platform_seat {side}", exc))
         self.obs_wall = []                       # core 0.5.4: the observe handler's wall time (s), every observation
 
     def init_streams(self) -> dict:
@@ -310,6 +330,18 @@ class RealtimeService(Service):
                 self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
                 continue
             fs.submit(k, unit, job)
+
+    def platform_observe(self):
+        """With the lock held, after a step (and when the world starts running): each platform seat's observation of
+        this step to its program (core/platform_seat.py), while the unit is in play."""
+        if not self.pseats:
+            return
+        try:
+            if self.m.phase().state != "playing":
+                return
+            self.pseats.observe(self.m, self.m.k, self.m.unit())
+        except Exception as exc:  # noqa: BLE001  (the plugin's observation hook: a technical failure, as a seat's)
+            self.failure("platform_observe", exc)
 
     def routes(self, post):
         if post:
@@ -561,7 +593,7 @@ class RealtimeService(Service):
         and the receipt (after the effect)."""
         for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
             if job is not None:
-                item["prepared"] = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
+                item["prepared"] = (self.plan_call(seat, job) if self.layer.worker
                                     else self.layer.prepare(job))
         with self.cond:
             for item in items:
@@ -915,6 +947,7 @@ class RealtimeService(Service):
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
                             self.take_frames()              # core 0.5.4: the unit's first frame (the placement)
+                            self.platform_observe()         # core 0.5.6: the platform seats' first observation
                             self.bc.event("run")
                             self.cond.notify_all()
                         elif self.ready_deadline and now > self.ready_deadline:
@@ -939,6 +972,7 @@ class RealtimeService(Service):
                     events = self.m.step()
                     t_step = time.monotonic()
                     self.take_frames()                  # core 0.5.4: every seat's frame of this step (a snapshot)
+                    self.platform_observe()             # core 0.5.6: the platform seats' observation of this step
                     if events:                          # diagnostics (core 0.2.25): what the step returned
                         self.diag("event", k=self.m.k, events=jsonable(events))
                         for ev in referee_events(events):   # core 0.4.0 (eo-world/1): side_retired acts; unit_over and
@@ -1052,6 +1086,16 @@ class RealtimeService(Service):
             self.heavy["t"] = now
         return self.full_final()
 
+    def plan_workers_raw(self) -> dict | None:
+        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock)."""
+        pools = getattr(self, "plan_pools", None) or {}
+        if not pools:
+            return None
+        seen = getattr(self, "plan_cpus_seen", {})
+        return {s: {"workers": len(pool), "cpus": list(seen.get(s, [])), "budget_steps": self.plan,
+                    "late_acts": self.seats[s].stats.get("late_acts", 0),
+                    "plan_s": list(self.seats[s].stats.get("plan_s") or [])} for s, pool in pools.items()}
+
     def counts_final(self) -> dict:
         """With the lock held: the integrity fields that are counts (cheap, current at every write)."""
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
@@ -1093,6 +1137,8 @@ class RealtimeService(Service):
                "period_s": self.period}
         declared = self.obs_latency
         streams, obs_wall = dict(self.streams), list(self.obs_wall)
+        pseat = self.pseats.report() if self.pseats else None         # core 0.5.6 (histograms: cheap)
+        planw_raw = self.plan_workers_raw()
 
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
 
@@ -1126,6 +1172,8 @@ class RealtimeService(Service):
                     **({"platform_parity": parity} if parity else {}),
                     "costs": rep, "slow_steps": costs.slow,
                     "observe_wall_s": StepCosts.stats(obs_wall),         # core 0.5.4: the observe handler's time
+                    **({"platform_seat": pseat} if pseat else {}),       # core 0.5.6: the platform seats
+                    **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
                     **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)

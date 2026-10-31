@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:407ecb1516f3686ffcd357b82c23c48d95faccf0e9bebb79fd91fee6b14372cf",
+   "digest": "sha256:93c04517a71fed682549cca1ab4e4e3912d698da9e47942bbf2c66db2e5d58d1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:fc6da5b394c69d6e287dba3062da56cb8e2df2ac841dc5d44ed9ed087e1a9709",
+   "digest": "sha256:5d63e6c863d6b39e41bd82fb87f4c357d2ad065aa4c241bce247b25c4151160f",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fd1360b4dd35da79d189070ad0590c0f794d8f9e8dde9f594ac637322507b20d",
+   "digest": "sha256:c99c82e0480074510269832776269a5f684f950bf5d1f6921b79d9b0e8dfa331",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:5325581151ba202cf917de06330aa8911722cfbe70e26d78dbe2b108f0e0a98f",
+   "digest": "sha256:4d5d76740482b9aa2e331333da204328744661554f69e70e5a53224a8c8ddbd6",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.6"
   },
   "robot_assets": {
    "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c8bac970ddc1970a100ddd2763e47af5f2d78a92892aa2f803656b30449f52a2",
+   "digest": "sha256:2bfa486d1504979f7f893cbbba1b7a4d65a1bde99c97b7c8c242b9b8ad203a36",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.6",
   "gaps": [
    {
     "path": "slots.first.meaning",

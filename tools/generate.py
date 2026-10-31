@@ -614,7 +614,12 @@ def sim_env(d, t) -> dict:
            **({"RO_CAMERA_WORKERS": str(render_workers(d, t))}                     # the every-step camera: frames
               if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
            **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
-              if d.get("observation", {}).get("png_level") is not None else {})}
+              if d.get("observation", {}).get("png_level") is not None else {}),
+           **({"RO_PLATFORM_CPUS": f"last:{platform_seat_cpus(d, t)}"}             # core 0.5.6: the platform
+              if platform_seat_cpus(d, t) else {}),                                  # seat's own CPUs
+           **({"RO_PLAN_WORKERS": str(plan_layout(d, t)[0]), "RO_PLAN_CPUS": str(plan_layout(d, t)[1])}
+              if plan_layout(d, t)[0] else {})}                                      # core 0.5.6: plan workers'
+
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))
@@ -651,6 +656,13 @@ def core_taskspec():
         sys.path.insert(0, str(REPO))
     from core import taskspec
     return taskspec
+
+
+def core_platform_seat():
+    """core/platform_seat.py (standard library only): the platform seat's declaration and budget (core 0.5.6)."""
+    core_taskspec()
+    from core import platform_seat
+    return platform_seat
 
 
 def core_version() -> str:
@@ -1674,12 +1686,43 @@ def render_workers(d, t=None) -> int:
 def sim_cpus(d, t=None) -> int:
     """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
     draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
-    fine visual meshes drawn on the CPU), else 4."""
+    fine visual meshes drawn on the CPU), else 4; for a task (core 0.5.6) plus its seats' plan workers' CPUs and its
+    platform seat's (platform_cpus): they count toward the world's vCPU budget and are exclusive (core/workers.py)."""
     if t is not None:
         own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus")
-        if own is not None:
-            return int(own)
+        base = int(own) if own is not None else int(d.get("observation", {}).get("sim_cpus", 4))
+        pw, pc = plan_layout(d, t)
+        return base + pc * (len(d["formats"][t["format"]]["seats"]) if pw else 0) + (platform_seat_cpus(d, t) or 0)
     return int(d.get("observation", {}).get("sim_cpus", 4))
+
+
+def _task_obs(d, t, key):
+    """A world setting of a task: its [[tasks]] entry's own (or its `observation` table's), else [formats.<f>], else
+    [observation]; None when none declares it."""
+    for src in (t, t.get("observation") or {}, (d.get("formats", {}).get(t.get("format"), {}) or {}),
+                d.get("observation", {}) or {}):
+        if isinstance(src, dict) and src.get(key) is not None:
+            return src[key]
+    return None
+
+
+def plan_layout(d, t) -> tuple[int, int]:
+    """core 0.5.6 (Chi 10-31): (plan workers per seat, CPUs per seat) of the task's platform skill planning: sport.toml
+    plan_workers / plan_cpus (like render_workers; [[tasks]], [formats.<f>] or [observation]); the Engineer track has
+    none (0, 0), nor a sport that declares none (a layer without a planner: 0)."""
+    if track(d, t) != "athlete":
+        return 0, 0
+    w, c = _task_obs(d, t, "plan_workers"), _task_obs(d, t, "plan_cpus")
+    w, c = int(w or 0), int(c or 0)
+    if w <= 0 or c <= 0:
+        return 0, 0
+    return w, c
+
+
+def platform_seat_cpus(d, t) -> int | None:
+    """core 0.5.6 (core/platform_seat.py, Chi 10-31): the CPUs of the task's platform seat (its scripted opponent's
+    program), None without one: sport.toml [platform_seat] for the task's format; the seat budget of its track."""
+    return core_platform_seat().cpus_for(d, t["format"], track(d, t))
 
 
 def compose(d, t) -> str:

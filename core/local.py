@@ -16,6 +16,7 @@ from . import PROTOCOLS, VERSION
 from . import floatmode
 from . import score as score_mod
 from . import parity as parity_mod
+from . import platform_seat as platform_seat_mod
 from . import spec as spec_mod
 from .acts import ActionQueue
 from .channel import TeamChannel
@@ -24,7 +25,7 @@ from .episode import Episode
 from .observe import CameraWorker, filter_fields, players_scene
 from .outcome import decide
 from .service import own_hook, public_spec
-from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action
+from .sport import FINISHED, PLAYING, UNIT_OVER, PluginFault, Refused, parse_action
 
 MAX_REFUSED = 50                # local play: a player whose actions keep being refused fails the match run
 
@@ -120,6 +121,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     decl = spec_mod.load(plugin) if plugin else {}
     spec_mod.check_removed(decl)                        # core 0.5.0: [timing] reaction_delay_steps is refused
     cfg = parity_mod.with_timing(cfg, decl, None, sport.protocol or "realtime")   # core 0.4.7: the seat's timing
+    cfg = platform_seat_mod.config(cfg, decl)           # core 0.5.6: a platform side played as a player seat
     m = sport.build(cfg)
     layer = sport.action_layer(cfg.action_level)
     queue = None
@@ -189,6 +191,12 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
         # match is a function of its inputs
         queue = ActionQueue(layer, delay=int(getattr(layer, "delay_steps", 0) or 0), apply=apply,
                             seats=lambda: cfg.seats, on_drop=dropped)
+        # core 0.5.6 (core/platform_seat.py): the platform seats' programs in their own processes; no wall clock here,
+        # so each observation's reply is waited for and received at its own step (a program that takes no time)
+        pseats = platform_seat_mod.PlatformSeats(sport, plugin, cfg, m, receive=queue.platform_receive, live=False) \
+            if plugin else None
+        if pseats is not None and not pseats.sides:
+            pseats = None
 
         def say(seat, v):
             """a built-in player's team-channel message (optional message(view) -> text | None; core 0.2.21), sent
@@ -203,6 +211,8 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                 queue.drop_all("unit_over")             # the acts of an ended unit never take effect
                 log("resume", k=m.k)
                 m.resume()
+            if pseats is not None and m.phase().state == PLAYING:   # core 0.5.6: observed after the step, answered
+                pseats.observe(m, m.k, m.unit())                     # at once (received at this step)
             queue.apply_due(m)                          # the tick, the delayed commands due, the acts due
             if m.k % every == 0:
                 for seat in cfg.seats:
@@ -236,6 +246,9 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             if events:
                 dlog("event", k=m.k, events=jsonable(events))
         queue.drop_all("match_over")                    # never took effect: the match ended first
+        if pseats is not None:
+            pseat_report = pseats.report()
+            pseats.close()
     finished = m.phase().state == FINISHED
     log("end", k=m.k, reason="match_over" if finished else "unfinished")
     out = decide(m, None, None, cfg.side_list(), cfg.side_of, draw_after=cfg.draws)
@@ -244,6 +257,8 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
            "k": m.k, "digest": m.state_digest(), "finished": finished,
            "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
            "continuous": score_mod.compute(m, decl, cfg.side_list())}
+    if sport.protocol != "turn" and pseats is not None:   # core 0.5.6
+        res["platform_seat"] = pseat_report
     pp = platform_parity(m, queue)
     if pp:                                              # core 0.4.7: only a match with a platform side reports
         res["platform_parity"] = pp

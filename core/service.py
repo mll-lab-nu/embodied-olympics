@@ -16,6 +16,7 @@ from . import VERSION
 from . import floatmode
 from . import deploys as deploys_mod
 from . import parity as parity_mod
+from . import platform_seat as platform_seat_mod
 from . import reviews as reviews_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
@@ -198,6 +199,40 @@ class Views:
                     self.lazy[kind, s] = k
                 else:
                     self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
+        # core 0.5.6 (Chi 10-31): each seat's plan workers (RO_PLAN_WORKERS, sport.toml plan_workers; the first is
+        # workers["plan", seat]), on the seat's own plan CPUs (core/workers.plan_cpus); a plan is a function of its job
+        self.plan_pools = {}
+        if "plan" in getattr(self.sport, "workers", ()) and getattr(getattr(self, "layer", None), "worker", True):
+            from .workers import plan_workers
+            extra = plan_workers() - 1
+            for s in seats:
+                if ("plan", s) in self.workers:
+                    self.plan_pools[s] = [self.workers["plan", s]] + [
+                        ProcessWorker(self.plugin, "plan", s, self.cfg.to_json()) for _ in range(extra)]
+                    for i, w in enumerate(self.plan_pools[s][1:], 1):
+                        self.workers["plan", f"{s}#{i}"] = w       # (closed with the others at the end)
+
+    def plan_call(self, seat, job):
+        """core 0.5.6: one plan in a free plan worker of `seat` (the first free one; all busy: the one asked least
+        recently), off the lock; -> the layer's prepared result (its worker's time in worker_s)."""
+        pool = self.plan_pools.get(seat) or [self.workers["plan", seat]]
+        res = None
+        for w in pool:
+            try:
+                res = w.call(job, wait=False)
+                break
+            except BlockingIOError:
+                continue
+        if res is None:
+            rr = self.__dict__.setdefault("_plan_rr", {})
+            i = rr.get(seat, 0) % len(pool)
+            rr[seat] = i + 1
+            res = pool[i].call(job, wait=True)
+        if isinstance(res, dict):
+            cpus = res.pop("cpus", None)
+            if cpus is not None:
+                self.__dict__.setdefault("plan_cpus_seen", {}).setdefault(seat, []).append(cpus)
+        return res
 
     def camera_job(self, seat, query=None):
         """Under the lock: the job that draws `seat`'s images, and the metadata for the reply."""
@@ -302,6 +337,8 @@ class Service(Views, PhaseRules):
         self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
         # core 0.5.2: a fixture that allows a draw (a round-robin fixture) gives the world the sport's draw point
         self.cfg = cfg = outcome_with_draws(cfg, self.decl, bool(self.fx.get("draws")) or bool(cfg.draws))
+        # core 0.5.6 (core/platform_seat.py): a platform side that plays as a player seat (sport.toml [platform_seat])
+        self.cfg = cfg = platform_seat_mod.config(cfg, self.decl, self.ts, environ)
         self.m = sport.build(cfg)
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
@@ -570,6 +607,9 @@ class Service(Views, PhaseRules):
             self.write_final()
             self.finalized = True
             self.cond.notify_all()
+        ps = getattr(self, "pseats", None)
+        if ps is not None:                       # core 0.5.6: the platform seats' programs
+            ps.close()
         for w in self.workers.values():
             busy = w.lock.acquire(timeout=60)    # a reply image may still be drawn after the last action
             w.close()
