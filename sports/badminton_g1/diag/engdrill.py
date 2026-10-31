@@ -144,9 +144,11 @@ def main():
                     if pl.eye.key != sk[0]:
                         pl.eye.key, pl.eye.choice = sk[0], None
                     plan = pl.eye.plan((ln["k"] * 0.01, np.array(RL.to_side(1, ln["p0"]), float),
-                                        np.array(RL.to_side(1, ln["v0"]), float), 0.0), k)
+                                        np.array(RL.to_side(1, ln["v0"]), float), 0.0), k,
+                                        (st["robot"]["x"], st["robot"]["y"]))
                 elif sk is not None:
-                    plan = pl.eye.frame(kf, ob["image_png_b64"], ob["view_cameras"][-1], sk[0], sk[1], k)
+                    plan = pl.eye.frame(kf, ob["image_png_b64"], ob["view_cameras"][-1], sk[0], sk[1], k,
+                                        (st["robot"]["x"], st["robot"]["y"]))
                 dt = time.perf_counter() - t0
                 if plan is not None:
                     pend_plans[s].append((k + max(1, math.ceil(dt / 0.01)), plan))
@@ -179,7 +181,7 @@ def main():
                     "err": np.round(sh - c, 3).tolist(), "pelvis": [round(rs["x"], 3), round(rs["y"], 3)],
                     "target": None if players[s].target is None else np.round(players[s].target, 3).tolist(),
                     "plan_contact": pl.get("contact"), "plan_k_c": pl.get("k_c"), "k_fit": pl.get("k_fit"),
-                    "scale": sw.get("scale"),
+                    "scale": sw.get("scale"), "base": sw.get("base"),
                     "row": sw.get("row"), "plan_rel": pl.get("rel"), "ret_land": pl.get("ret_land"),
                     "head_rel": np.round(c[:2] - np.array([rs["x"], rs["y"]]), 3).tolist() + [round(float(c[2]), 3)],
                     "retimes": players[s].stats["retimes"], "waist": [round(float(x), 3) for x in rs["joints"][12:15]],
@@ -198,12 +200,13 @@ def main():
             c, n, v = w.racket()
             pl = players[s].plan or {}
             sw = players[s].swing or {}
-            opt = next((o for o in players[s].eye.table.options if o["scale"] == sw.get("scale") and o["row"] == sw.get("row")), {})
+            opt = next((o for o in players[s].eye.table.options if o["scale"] == sw.get("scale") and o["row"] == sw.get("row")
+                        and o.get("base", "fh") == sw.get("base", "fh")), {})
             rec.setdefault("hits", []).append({
                 "k": int(m.k), "seat": s, "v_out": np.round(np.asarray(RL.to_side(sh["side"], m.g.sh.v), float), 3).tolist(),
                 "racket_n": np.round(n, 3).tolist(), "racket_v": np.round(v, 3).tolist(),
                 "plan_n": opt.get("normal"), "plan_v": opt.get("vel"), "plan_ret": sw.get("ret_land"),
-                "sw_scale": sw.get("scale"), "sw_row": sw.get("row"),
+                "sw_scale": sw.get("scale"), "sw_row": sw.get("row"), "sw_base": sw.get("base"),
                 "k_c": (players[s].swing or {}).get("k_c"), "hit_k": sh.get("k"), "hit_pos": sh.get("pos"),
                 "plan_contact": pl.get("contact"), "offcentre": sh.get("offcentre"), "racket_speed": sh.get("racket_speed"), "yaw": round(float(w.robot_state(0)["yaw"]), 3)})
         if m.k % 2000 == 0:
@@ -247,9 +250,15 @@ def main():
             row = {"point": ln["point"], "k": ln["k"], "in": bool(inside), "land": land[:2].round(3).tolist(),
                    "p0": p0.round(4).tolist(), "v0": v0.round(4).tolist()}
             if con is not None and at is not None:
-                tgt = con[1][:2] - E.HIT_REL[:2]
-                dx, dy = float(tgt[0] - at[0]), float(tgt[1] - at[1])
-                need = a.t_react + a.t_start + max(abs(dx) / a.v_side, abs(dy) / a.v_fwd)
+                rels = [E.HIT_REL[:2]] + ([np.array([-0.35, 0.3])] if len(E.BASES) > 1 else [])   # + the backhand
+                best = None
+                for rel in rels:
+                    tgt = con[1][:2] - rel
+                    dx_, dy_ = float(tgt[0] - at[0]), float(tgt[1] - at[1])
+                    nd = a.t_react + a.t_start + max(abs(dx_) / a.v_side, abs(dy_) / a.v_fwd)
+                    if best is None or nd < best[0]:
+                        best = (nd, dx_, dy_)
+                need, dx, dy = best
                 row.update(t_contact=round(float(con[0]), 3), move=[round(dx, 3), round(dy, 3)],
                            move_m=round(math.hypot(dx, dy), 3), need_s=round(need, 3),
                            returnable=bool(inside and con[0] >= need))

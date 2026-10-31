@@ -25,11 +25,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--rows", type=int, default=2, help="contact rows within +-rows of each scale's contact row")
+    ap.add_argument("--court-scale", type=float, default=None, help="another court size (x the BWF court; 0.4 now)")
     a = ap.parse_args()
     import numpy as np
     from core.episode import load_plugin
     from core.sport import FINISHED, UNIT_OVER, MatchConfig, Refused
     sport = load_plugin(os.path.join(SPORT, "plugin.py"))
+    if a.court_scale:                                # a rule study: the court (and its spots) at another scale
+        import court as CC
+        CC.COURT = CC.Court(a.court_scale)
     import engref as E
     import builtin_players as BP
     tab = E.StrokeTable(os.path.join(SPORT, "rl", "g1_serves.json"))

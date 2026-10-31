@@ -128,7 +128,8 @@ toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/robot/toolkit.toml"
 oracle_class = "engref:EngReference"   # the x1 Engineer reference (G1ENG 10-31): the platform's trained walking policy
                                        # (walker_g1.py, rl/g1_walk.npz) + the canned forehand; its files go into the
-oracle_files = ["builtin_players.py", "walker_g1.py", "contact.py", "rl/g1_walk.npz", "rl/g1_strokes.json"]   # oracle's solution/ only (never a seat)
+oracle_files = ["builtin_players.py", "walker_g1.py", "contact.py", "rl/g1_walk.npz", "rl/g1_strokes.json",
+                "rl/g1_strokes_base.json", "rl/g1_serves.json", "rl/g1_serves_measured.json"]   # oracle's solution/ only (never a seat)
 tools = ["joint_interface", "court_library", "contact_library", "twin_model", "execution_chain", "gpu_twin", "gpu_twin_chain",
          "gpu_rl", "gpu_mjlab", "gpu_parity", "gpu_training_env"]
 

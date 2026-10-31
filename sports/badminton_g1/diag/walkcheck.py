@@ -75,7 +75,7 @@ def world_step(w):
     RL.step_all([w], RL.Shuttle())
 
 
-def run(sim, cmds, swings=(), target=None, seconds=None):
+def run(sim, cmds, swings=(), target=None, seconds=None, lean=0.0):
     """cmds: a function k -> (vx, vy, wz) (heading frame) or None with target: a function k -> pelvis target."""
     ref = BP
     rows = {"t": [], "vx": [], "vy": [], "wz": [], "cx": [], "cy": [], "cz": [], "x": [], "y": [], "fell": False}
@@ -90,7 +90,7 @@ def run(sim, cmds, swings=(), target=None, seconds=None):
                 rows["fell"] = True
                 break
             c = cmds(i) if cmds is not None else target(i, r)
-            row15 = sim.wk.step(r, c)
+            row15 = sim.wk.step(r, c, lean) if getattr(sim.wk, "v2", False) else sim.wk.step(r, c)
             body = WK.Walker.plan(row15)
             if i in sw_k or (i + 1) in sw_k:
                 q = ref.CANNED["q"]
@@ -131,9 +131,9 @@ def main():
         res["drills"][name] = out
         print(name, json.dumps(out[:2])[:400], flush=True)
 
-    def vel(vx, vy, wz, secs=3.0, swing=()):
+    def vel(vx, vy, wz, secs=3.0, swing=(), lean=0.0):
         def f(sim, s):
-            r = run(sim, lambda i: (vx, vy, wz), swings=swing, seconds=secs)
+            r = run(sim, lambda i: (vx, vy, wz), swings=swing, seconds=secs, lean=lean)
             tail = slice(len(r["t"]) // 2, None)
             return {"fell": r["fell"], "vx": round(float(np.mean(r["vx"][tail])), 3) if r["vx"] else None,
                     "vy": round(float(np.mean(r["vy"][tail])), 3) if r["vy"] else None,
@@ -148,10 +148,18 @@ def main():
     drill("right_0.6", vel(0.0, -0.6, 0.0))
     drill("turn_0.8", vel(0.0, 0.0, 0.8))
     drill("left_0.6_stroke", vel(0.0, 0.6, 0.0, 3.0, swing=(100,)))
+    if WK.Walker(a.policy).v2:                       # the faster walker (round 2)
+        drill("forward_1.5", vel(1.5, 0.0, 0.0))
+        drill("forward_2.0", vel(2.0, 0.0, 0.0))
+        drill("back_1.0", vel(-1.0, 0.0, 0.0))
+        drill("left_1.0", vel(0.0, 1.0, 0.0))
+        drill("right_1.0", vel(0.0, -1.0, 0.0))
+        drill("stand_lean_0.3_stroke", vel(0.0, 0.0, 0.0, 4.0, swing=(200,), lean=0.3))
+        drill("left_0.8_lean_0.3", vel(0.0, 0.8, 0.0, 3.0, lean=0.3))
 
     def goto(dx, dy):
         def f(sim, s):
-            ref = __import__("engref").EngReference({"court": {}}, "A")
+            ref = __import__("engref").EngReference({"court": {}}, "A", walker_path=a.policy)
             tgt = np.array([sim.robot()["x"] + dx, sim.robot()["y"] + dy])
             r0 = sim.robot()
             first = {}
