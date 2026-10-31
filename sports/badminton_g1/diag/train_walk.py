@@ -14,7 +14,7 @@ The task (one policy step = 2 control steps = 20 ms, 50 Hz):
   * the action takes effect 0, 1 or 2 control steps after the state it answers (the seat's HTTP loop: state at step
     k, the plan in force from k + 1, sometimes k + 2), pushes, observation noise.
 
-Rewards (clipped at 0 per step, legged_gym only_positive_rewards): Unitree rl_gym's G1 set (velocity tracking, contact pattern, swing height, hip / orientation / height /
+Rewards: mjlab's velocity-task style (bounded positive terms: tracking, upright, posture with mjlab's G1 stds, alive) plus Unitree rl_gym's G1 shaping (velocity tracking, contact pattern, swing height, hip / orientation / height /
 action-rate / limit / torque terms) plus a standing-still pose term and waist / feet-distance terms.
 
     /opt/train/bin/python diag/train_walk.py --out OUT [--envs 4096] [--iters 1500] [--seed 0] [--resume CKPT]
@@ -136,6 +136,9 @@ class G1Walk(RL.TwinEnv):
         self.t = torch.zeros(N, device=dev)
         self.fell = torch.zeros(N, dtype=torch.bool, device=dev)
         self.cmd_scale = 1.0
+        std_w = [0.3, 0.15, 0.15, 0.35, 0.25, 0.1] * 2 + [0.2, 0.08, 0.1]      # mjlab G1 std_walking (legs, waist)
+        self.pose_std_walk = torch.tensor(std_w, device=dev)
+        self.pose_std_stand = torch.full((N_ACT,), 0.05, device=dev)
         # RL.TwinEnv's state, for 15 actions at 50 Hz (its __init__ assumes one action per joint at the chain's rate)
         self.tw, self.num_envs, self.device = twin, N, dev
         self.num_actions = N_ACT
@@ -275,7 +278,7 @@ class G1Walk(RL.TwinEnv):
         term = self.terminated()
         trunc = self.episode_length_buf >= self.max_episode_length
         done = term | trunc
-        rew = rew - 2.0 * term.float()
+        rew = rew - 5.0 * term.float()
         extras = {"time_outs": trunc, "log": {f"Reward/{k}": v.mean().item() for k, v in terms.items()}}
         ids = done.nonzero(as_tuple=False).flatten()
         if len(ids):
@@ -311,28 +314,29 @@ class G1Walk(RL.TwinEnv):
         over = torch.clamp((jp - mid).abs() - 0.9 * half, min=0.0)[:, :N_ACT].sum(-1)
         feet_rel = heading_frame(q, feet[:, 0] - feet[:, 1])
         dt = POLICY_DT
-        terms = {
-            "track_lin": 1.5 * torch.exp(-((v[:, :2] - self.cmd[:, :2]) ** 2).sum(-1) / 0.25),
-            "track_ang": 1.0 * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / 0.25),
-            "lin_vel_z": -2.0 * v[:, 2] ** 2,
-            "ang_vel_xy": -0.05 * (w[:, :2] ** 2).sum(-1),
-            "orientation": -5.0 * (g[:, :2] ** 2).sum(-1),
-            "base_height": -10.0 * (st["root_pos"][:, 2] - BASE_Z) ** 2,
-            "dof_acc": -2.5e-7 * (((jv - qd0) / dt)[:, legs] ** 2).sum(-1),
-            "dof_vel": -1e-3 * (jv[:, legs] ** 2).sum(-1),
-            "action_rate": -0.02 * ((self.actions - self.last_actions) ** 2).sum(-1),
-            "dof_pos_limits": -5.0 * over,
-            "alive": 0.15 * torch.ones(self.N, device=self.device),
-            "hip_pos": -1.0 * (jp[:, [1, 2, 7, 8]] ** 2).sum(-1),
+        dq = (jp - self.q_rest)[:, :N_ACT] / torch.where(stand[:, None], self.pose_std_stand, self.pose_std_walk)
+        terms = {                                # mjlab's velocity task style: bounded positive terms dominate
+            "track_lin": 2.0 * torch.exp(-((v[:, :2] - self.cmd[:, :2]) ** 2).sum(-1) / 0.25),
+            "track_ang": 1.5 * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / 0.5),
+            "upright": 1.0 * torch.exp(-(g[:, :2] ** 2).sum(-1) / 0.2),
+            "pose": 1.0 * torch.exp(-(dq ** 2).mean(-1)),
+            "alive": 0.5 * torch.ones(self.N, device=self.device),
+            "contact": 0.3 * (contact == want).float().sum(-1),
+            "lin_vel_z": -1.0 * v[:, 2] ** 2,
+            "ang_vel_xy": -0.02 * (w[:, :2] ** 2).sum(-1),
+            "base_height": -5.0 * (st["root_pos"][:, 2] - BASE_Z) ** 2,
+            "dof_acc": -1e-7 * (((jv - qd0) / dt)[:, legs] ** 2).sum(-1),
+            "dof_vel": -5e-4 * (jv[:, legs] ** 2).sum(-1),
+            "action_rate": -0.01 * ((self.actions - self.last_actions) ** 2).sum(-1),
+            "dof_pos_limits": -2.0 * over,
+            "hip_pos": -0.5 * (jp[:, [1, 2, 7, 8]] ** 2).sum(-1),
             "contact_no_vel": -0.2 * ((fvel ** 2).sum(-1) * contact).sum(-1),
-            "swing_height": -20.0 * (((feet[:, :, 2] - FOOT_Z0 - SWING_H) ** 2) * (~contact) * (~stand[:, None])).sum(-1),
-            "contact": 0.18 * (contact == want).float().sum(-1),
-            "waist": -1.0 * (jp[:, 12] ** 2 * 0.3 + jp[:, 13] ** 2 + jp[:, 14] ** 2),
-            "stand_pose": -0.5 * (jp - self.q_rest)[:, legs].abs().sum(-1) * stand,
-            "feet_dist": -5.0 * torch.clamp(0.16 - feet_rel[:, 1], min=0.0),
-            "torque": -1e-5 * (st["tau"][:, :N_ACT] ** 2).sum(-1),
+            "swing_height": -10.0 * (((feet[:, :, 2] - FOOT_Z0 - SWING_H) ** 2) * (~contact) * (~stand[:, None])).sum(-1),
+            "waist": -0.5 * (jp[:, 12] ** 2 * 0.3 + jp[:, 13] ** 2 + jp[:, 14] ** 2),
+            "feet_dist": -2.0 * torch.clamp(0.16 - feet_rel[:, 1], min=0.0),
+            "torque": -5e-6 * (st["tau"][:, :N_ACT] ** 2).sum(-1),
         }
-        r = torch.clamp(sum(terms.values()) * dt, min=0.0)   # legged_gym's only_positive_rewards: early on the
+        r = sum(terms.values()) * dt
         return r, terms                                         # penalties outweigh "alive" and a fall would pay
 
     def terminated(self):
