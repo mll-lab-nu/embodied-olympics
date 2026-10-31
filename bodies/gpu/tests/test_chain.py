@@ -193,6 +193,36 @@ def test_generate_train_kit_declaration():
     assert G.kit_image().startswith("ghcr.io/mll-lab-nu/eai-train-kit:")
 
 
+
+def test_parity_strict_windows():
+    """bodies/gpu/parity.py (numpy only): the strict trials run without joint sensing (the two sides' noise samples
+    differ); a landing is a robot-floor pair back after a gap; the strict window ends at the first landing (open,
+    closed) or self-contact (held, closed)."""
+    from bodies.gpu import parity as P
+    chain = CH.Chain(body="x", revision="0", joints=["j"], actuators=["a"], control_dt=0.01, physics_dt=0.001,
+                     latency_physics_steps=0, lo=[-1.0], hi=[1.0], kp=[1.0], kd=[0.1], tau_max=[1.0], rest_q=[0.0],
+                     sensing={"quantum": [0.0], "q_std": [1e-4], "q_std_v": [0.0], "qd_std": [0.05]})
+    assert P.strict_chain(chain).sensing is None and chain.sensing is not None
+    a, b = (1, 0), (2, 0)
+    pairs = [{a, b}] * 5 + [{a}] * 3 + [{a, b}] + [{a, b}] * 2
+    assert P.landings(pairs, 2) == [False] * 8 + [True, False, False]
+    assert P.landings([{a}, {a}, set(), {a}], 2) == [False] * 4          # back after one step: no landing
+    assert P.landings([None] * 4, 1) == [False] * 4                       # a CPU simulator without a model
+    J = [[0.0]] * 10
+    cpu = {t: {"joint_pos": J, "root_pos": [[0.0, 0.0, 0.0]] * 10, "self_contact": [False] * 10,
+               "landing": [False] * 10} for t in P.TRIALS}
+    cpu["open"]["landing"] = [False] * 6 + [True] + [False] * 3
+    cpu["open"]["self_contact"] = [True] * 10                             # the open trial ignores self-contact
+    cpu["closed"]["self_contact"] = [False] * 3 + [True] * 7
+    cpu["closed"]["landing"] = [False] * 5 + [True] * 5
+    gpu = {t: {"joint_pos": J, "root_pos": [[0.0, 0.0, 0.0]] * 10} for t in P.TRIALS}
+    rep = P.compare(cpu, gpu, chain, 0.1)
+    assert rep["trials"]["open"]["strict_until_s"] == 0.06 and rep["trials"]["open"]["first_landing_s"] == 0.07
+    assert rep["trials"]["closed"]["strict_until_s"] == 0.03 and rep["trials"]["held"]["strict_until_s"] == 0.1
+    rep["sensing"] = {"q_std_ratio": [0.95, 1.2], "qd_std_ratio": [1.0, 1.0]}
+    assert [f for f in P.check(rep) if f.startswith("sensing")]
+
+
 if __name__ == "__main__":
     os.environ.setdefault("MUJOCO_GL", "disable")
     fails = 0

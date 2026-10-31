@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:47ff9676dbd8108f0fa9c58dd0e0bb3b09efea56fdc8d8949e73abfa0c7092d1",
+   "digest": "sha256:0407da89a11a2c20690177cd56d10fa9e49f139f6ba9efb7e8f6171e23b56be7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.5"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:c71dce10893bc95efba5e413cf0540b0541236cac8b7467d822901c07041b885",
+   "digest": "sha256:acbd6c943d617c7aa81c3ad4263dc837a63c05e2fe4a983022aa761e3af682ae",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.5"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:9af2f49f85d7e69e46d5c18d676a13cbe7dc0d0d7deffe05e738f640478de6e1",
+   "digest": "sha256:abe0cb09525d3c1ac78cae7402115bce647841760cfe0924e0f7ea77c54eb108",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5380479ce4b06f27e760bd62cb147ba03e0df9531f01d791c3f8139dd392365a",
+   "digest": "sha256:9836b5fea913dfd67ced535df0320396b26e1df90afd60daf320b69750a3a9dd",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:f9acd460d92ef698fdda484a700cc21a733f810e067b11b219492f4b138085b7",
+   "digest": "sha256:4987273739f9f5198c48dbf4a4dfca30d9df6863983e63939fe6e012982c18ba",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:f91e9007bbfffe3c3428487f5e2fa5a083b4699906df92687e6eea63899a8dd0",
+   "digest": "sha256:2037ec8dcb4b70859bf80504f8a8085db7cf26ab1f50e72efe0e98d8301b5807",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.5",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

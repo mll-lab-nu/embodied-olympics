@@ -3,6 +3,11 @@
 # fw-v2 and every push to them (main since the new framework landed there, #276; the GitHub-hosted static-checks.yml
 # does not start on this account). Each step caps itself: tools/ci/runner/limit.sh (CPU quota, memory,
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
+# Scope (Chi 10-30): the job `scope` (tools/ci/scope.py) classifies the change (a PR: merge base..head; a push:
+# before..after; a manual run: everything). golden first runs the world-builds smoke of the sports it names (soccer
+# too; tools/ci/world_smoke.py), then replays their goldens ("all": every sport, soccer's goldens excepted as before;
+# none: the job passes in seconds); a text-only change (prose, docs, prose keys of a sport's TOML) runs only
+# the quick text checks of `unit` (tools/generate.py check, tools/ci/run_all.sh), no unit.sh and no core tests.
 name: fw-ci
 on:
   pull_request:
@@ -16,16 +21,53 @@ concurrency:
   group: fw-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  unit:
-    # a pull request from a fork never reaches the self-hosted runner
+  scope:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, eo-ci]
+    timeout-minutes: 10
+    outputs:
+      text_only: ${{ steps.scope.outputs.text_only }}
+      golden: ${{ steps.scope.outputs.golden }}
+      golden_any: ${{ steps.scope.outputs.golden_any }}
+      smoke: ${{ steps.scope.outputs.smoke }}
+      smoke_any: ${{ steps.scope.outputs.smoke_any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: "What this change can affect (tools/ci/scope.py)"
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          py="$(bash tools/ci/runner/venv.sh)"
+          case "$EVENT" in
+            pull_request) base="$(git merge-base "$PR_BASE" "$PR_HEAD" 2>/dev/null || true)"; head="$PR_HEAD" ;;
+            push) base="$PUSH_BEFORE"; head="$PUSH_AFTER" ;;
+            *) base=""; head="$PUSH_AFTER" ;;                      # a manual run: everything
+          esac
+          "$py" tools/ci/scope.py "$base" "$head" --github-output "$GITHUB_OUTPUT" | tee scope.json
+          cat "$GITHUB_OUTPUT"
+  unit:
+    needs: scope
+    # a pull request from a fork never reaches the self-hosted runner; a failed scope job means a full run (never a
+    # skipped job, which a required check would count as passed)
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    runs-on: [self-hosted, eo-ci]
     timeout-minutes: 90
+    env:
+      TEXT_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.text_only == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: "Wait for a quiet host (1-minute load < 40)"
+        if: env.TEXT_ONLY != 'true'
         run: bash tools/ci/runner/wait_load.sh 40 1800
       - name: "Unit tests without a simulator (framework, tools, scripts, players; 4 CPUs, 8 GiB, 4096 tasks)"
+        if: env.TEXT_ONLY != 'true'
         run: bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/unit.sh
       - name: "generate check (tasks/ is what tools/generate.py writes) and the repository's static checks"
         run: |
@@ -33,14 +75,46 @@ jobs:
           export PATH="$(dirname "$py"):$PATH"
           bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash -c 'python3 tools/generate.py check && bash tools/ci/run_all.sh'
       - name: "Core unit tests in the sim image (docker per test file: 4 CPUs, 6 GiB, 1024 pids, no network)"
+        if: env.TEXT_ONLY != 'true'
         run: bash tools/ci/runner/core_tests.sh
+      - name: "Text-only change: unit.sh and the core tests skipped"
+        if: env.TEXT_ONLY == 'true'
+        run: echo "text-only change (job scope) - only generate check and the static checks ran"
   golden:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: scope
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
     runs-on: [self-hosted, eo-ci]
     timeout-minutes: 180
+    env:
+      # a failed scope job: all
+      GOLDEN_ANY: ${{ needs.scope.result != 'success' || needs.scope.outputs.golden_any == 'true' }}
+      GOLDEN: ${{ needs.scope.result == 'success' && needs.scope.outputs.golden_any == 'true' && needs.scope.outputs.golden || 'all' }}
+      SMOKE_ANY: ${{ needs.scope.result != 'success' || needs.scope.outputs.smoke_any == 'true' }}
+      SMOKE: ${{ needs.scope.result == 'success' && needs.scope.outputs.smoke_any == 'true' && needs.scope.outputs.smoke || 'all' }}
+      # golden.py, the facts probe and the world smoke name their containers golden- / eo-facts- / eo-smoke-$RO_CI_TAG-...:
+      # the last step removes exactly this job's
+      RO_CI_TAG: ci${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
+        if: env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true'
+      - name: "No sport affected (job scope): no world smoke, no golden replay"
+        if: env.GOLDEN_ANY != 'true' && env.SMOKE_ANY != 'true'
+        run: echo "no world smoke or golden replay needed for this change (scope golden and smoke are empty)"
       - name: "Wait for a quiet host (1-minute load < 40)"
+        if: env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true'
         run: bash tools/ci/runner/wait_load.sh 40 1800
-      - name: "Golden replays, every sport but soccer (soccer runs nightly; each case in docker with the sport's limits)"
-        run: bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer
+      - name: "World-builds smoke of the affected sports, soccer included (each task's world in the sim image, the seat toolkit's one-step smoke)"
+        if: env.SMOKE_ANY == 'true'
+        run: |
+          if [ "$SMOKE" = all ]; then only=(); else only=(--only "$SMOKE"); fi
+          echo "smoke scope: $SMOKE"
+          bash tools/ci/runner/limit.sh 400% 8G 2048 -- bash tools/ci/runner/world_smoke.sh "${only[@]}"
+      - name: "Golden replays of the affected sports, soccer excepted (soccer runs nightly; each case in docker with the sport's limits)"
+        if: env.GOLDEN_ANY == 'true'
+        run: |
+          if [ "$GOLDEN" = all ]; then only=(); else only=(--only "$GOLDEN"); fi
+          echo "golden scope: $GOLDEN"
+          bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer "${only[@]}"
+      - name: "Remove this job's containers (golden- / eo-facts- / eo-smoke-$RO_CI_TAG-*), also after a failure or a cancel"
+        if: always() && (env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true')
+        run: bash tools/ci/runner/golden_cleanup.sh "$RO_CI_TAG"
