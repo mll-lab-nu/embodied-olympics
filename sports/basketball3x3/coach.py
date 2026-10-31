@@ -1,27 +1,28 @@
 """basketball3x3: the scripted team of the `match` format (team B, the platform side "opponent"; private_official in
 sport.toml [package]: only the official world builds it, never the seat or a practice sandbox).
 
-The levels (calibrated 2026-10-27 by agent T against the entrant's oracle, the camera reference coach, through the
-live path; README "The scripted levels"): every point of this game comes from check balls (a team keeps the check
-ball while it scores, see README), so the levels differ in how surely they shoot at a check ball; none of them plays
-by contact (their robots without the ball stand, or play the reference's defence: no chase of a held ball):
+The levels (low-11, agent LV 2026-10-31; development opponents, not calibrated targets: README "The scripted
+levels"). low-11's check ball (8.4-8.6 m from the ring) is beyond any standing throw, so every level's holder walks in
+from it with the reference's walk-in data (builtin_players walkin_*: a walking program from the check ball's standing
+state, then a whole-body throw for the stance reached); the levels differ in how surely they shoot it and in what
+their other robots do; none of them plays by contact:
 
-  L1  narrow     the holder throws from where the referee placed it, never turning: the reference's whole-body
-                 throw for its distance whose bearing is nearest the ring's (the table's throws of the standing
-                 state, program 0), its aim corrected only within the range the waist audit saw it go in; the
-                 others stand (no defence, no pick-up)
-  L2  shooter    the holder shoots as the reference does (its check-ball turn programs; never walking with the
-                 ball); the others stand
-  L3  reference  the reference team (builtin_players.Reference on each robot: its shot, pick-up, take and defence)
-                 with surer check-ball shots: only audited aim corrections, its own turn programs as well, its throws
-                 timed as the table's (Level3)
+  L1  coarse     the holder walks its facing's bin's program and throws that program's nominal throw (coarse_throw:
+                 the throw the builder solved for the bin's centre facing at 8.5 m, never re-aimed for where the
+                 placement put the ring, the release at its centre ms); the others stand (no defence, no pick-up)
+  L2  shooter    the holder plays the reference's walk-in shot (the program with the best planned P, the plan for
+                 the stance reached under the 2 ms jitter); the others stand
+  L3  reference  the reference team (builtin_players.Reference on each robot: its walk-in shot, pick-up, take after
+                 the other team scores and defence with the press) with surer shots: its throws start from its legs'
+                 state predicted to the step they take effect (its own reaction delay compensated), low-10's audited
+                 aim corrections and its own turn programs for the table's throws (Level3)
 
-low-11 (the owner 2026-10-31: the check ball 8.4-8.6 m from the ring, beyond any standing throw; a ball nobody takes
-after a made basket is the other team's check ball): L1 and L2 never walk with the ball, so they have no shot from the
-check ball; L3 (the reference team) walks in and shoots the reference's walk-in shot (agent R1, builtin_players
-walkin_*: its programs and their throws' data, the throw planned for the stance reached; the waist audit and the
-level's turn programs do not apply to it), its program on the placement's decision grid (phase 0); the levels above
-are low-10's and are to be redesigned.
+A level that stands after the other team scores never takes the ball under the ring: the held ball (D11, low-11)
+makes it its check ball. Every level plays on the placement's clock (OnTime: it decides for the step its commands
+take effect, PLACE_S counted from the referee's placement on the placement's decision grid, ScriptedTeam), so its
+walk-in programs start at phase 0 of their data. low-10's levels (L1 narrow: the table's throw from where it was
+placed; L2 shooter: the table's throws with the turn programs; L3 the reference team) had no shot from low-11's check
+ball (L1, L2) or only the reference's (L3).
 
 Every level is a camera-only peer of the entrant: each of its robots is played by its own player instance on what a
 team-format seat of that robot gets (its own state, the referee's information and the team's events of the unit; no
@@ -189,13 +190,27 @@ class ShootNow(OnTime):
 
 class Level3(OnTime):
     """L3: the reference team's play (builtin_players.Reference: its walk-in shot, throw, turn programs, pick-up,
-    take, defence with the press) with changes meant to make its table shots surer (low-10; the walk-in shot is the
-    reference's own): only the aim corrections the waist audit saw go in (safe; no such throw: the reference's), its
-    own turn programs as well (extended: builtin_players.LEVEL_PROGRAMS on), and every level's clock (OnTime)."""
+    take, defence with the press) with surer shots: its throw's joint rows start from its legs' state predicted to the
+    step the command takes effect (low-11, agent LV: the joints' q + LEAD_STEPS x dq of the state it answers; the
+    reaction delay otherwise starts the open-loop throw from a stance 60 ms old: the walk-in shot in the solo world 43
+    and 45 of 60 against 58 and 57 with the prediction, 59 without the delay); low-10's audited aim corrections for the
+    table's throws (safe; no such throw: the reference's) and its own turn programs (extended:
+    builtin_players.LEVEL_PROGRAMS on); every level's clock (OnTime)."""
 
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed)
         self.safe, self.extended = True, True
+
+    def _skill_state(self, st, t):
+        """The state its throw is planned on: the legs' joints extrapolated by their velocities to the effect step."""
+        s = super()._skill_state(st, t)
+        j = s.get("joints") or {}
+        if "q" not in j or "dq" not in j:
+            return s
+        q = [float(v) for v in j["q"]]
+        for i in range(min(12, len(q))):  # the legs (the arbiter's order: legs, waist, arms)
+            q[i] += self.lead_s * float(j["dq"][i])
+        return {**s, "joints": {**j, "q": q}}
 
 
 def robot_player(level, spec, seat, seed):
