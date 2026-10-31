@@ -4,10 +4,19 @@
     eo comp plan DEF [--state DIR]          freeze it into a state directory, open the ledger, draw the codes, plan
                                             the fixtures and seal the playable ones
     eo comp status STATE [--public]         fixture states, runs, lines, codes (hidden with --public until revealed)
-    eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor] [--max N]
-                                            hand playable fixtures to the Runner, record, advance, until none is left
+    eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor|apptainer] [--max N]
+                [--scheduler slurm|local] [--site SITE.toml] [--env-file FILE] [--keep] [--video]
+                                            hand playable fixtures to the Runner, record, advance, until none is left;
+                                            every backend gives each seat the competition's brief in its instruction
+                                            and Part B in `game rules`; apptainer: one job per fixture under the
+                                            site's scheduler (the site file is the operator's, outside the repository)
     eo comp advance STATE [--runs DIR]      record results the Runner already wrote, make the next fixtures
     eo comp aggregate STATE [--public]      standings (pairwise matrix, Bradley-Terry, win rates, points) per Task
+    eo comp league-stats STATE --runs DIR [--gait-replay [--repo CODE]]
+                                            league_table@1: fouls, cards and gait records of every resolved fixture
+                                            (world/final.json, world/gait.json of its final run) into the state's
+                                            league_stats.json; --gait-replay first writes the missing gait.json files
+                                            (framework/competition/gait_replay.py, docker, the code that played)
     eo comp admit STATE --entry ENTRY       admit an entrant to an open board (an Entry id or an eo-entry/1 file)
     eo comp rotate STATE GROUP              open board: switch to the next committed seed group
     eo comp close STATE                     no more fixtures; codes may be revealed (aliasing.reveal)
@@ -76,7 +85,22 @@ def _runner(a, d: Driver):
         return SimulatedRunner(Path(a.runs or d.dir / "runs-dryrun"), d.catalog, faults=faults,
                                void_all=set(a.void_all or []))
     from .runner_port import FrameworkRunner  # noqa: PLC0415
-    return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"))
+    # the competition's definition rides to the backends: they compose its brief into each seat's instruction and
+    # add its Part B to `game rules` (framework/competition/brief.py; the unified instruction of 10-30)
+    return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"),
+                           options={"competition": d.comp.rec}, backend_options=backend_options(a))
+
+
+def backend_options(a) -> dict:
+    """The backend's options from `eo comp run`'s flags, as `eo run` makes them (framework/cli.py _execute)."""
+    kind = getattr(a, "backend", "compose")
+    env_file = getattr(a, "env_file", None)
+    if kind == "harbor":
+        return {"env_file": env_file}
+    opts = {"keep": bool(getattr(a, "keep", False)), "video": bool(getattr(a, "video", False)), "env_file": env_file}
+    if kind == "apptainer":
+        opts.update(site=getattr(a, "site", None), scheduler=getattr(a, "scheduler", None))
+    return opts
 
 
 # ------------------------------------------------------------------ commands
@@ -190,6 +214,33 @@ def cmd_aggregate(a) -> int:
     if a.public:
         rep = {**rep, "ledger": d.ledger_record(rep, public=True)}
     _out(a, rep, _table_text(rep))
+    return 0
+
+
+def cmd_league_stats(a) -> int:
+    from . import league  # noqa: PLC0415
+    d = _driver(a)
+    runs = Path(a.runs)
+    if a.gait_replay:
+        from . import gait_replay  # noqa: PLC0415
+        sport = None
+        for row in d.state.ordered_rows():
+            if row.status != "resolved" or not row.final_run:
+                continue
+            wdir = runs / row.fixture_id / row.final_run.rsplit("/", 1)[-1] / "world"
+            if (wdir / "gait.json").exists() or not (wdir / "episode.jsonl").exists():
+                continue
+            task = d.tasks.get(row.task)
+            sport = (task.taskspec or {}).get("sport") if task is not None else sport
+            rc = gait_replay.docker_run(sport, wdir, Path(a.repo).resolve() if a.repo else
+                                        Path(__file__).resolve().parents[2], None)
+            if rc != 0:
+                raise SystemExit(f"eo comp league-stats: the gait replay of {row.final_run} failed ({rc})")
+    stats = league.collect(d.state, runs)
+    canon.write_json(d.dir / league.LEAGUE_STATS_FILE, stats)
+    gaits = sum(1 for r in stats.values() for s in r["sides"].values() if s.get("gait"))
+    _out(a, {"runs": len(stats), "gait_records": gaits}, f"{d.comp.id}: league stats of {len(stats)} run(s), "
+                                                          f"{gaits} side gait record(s)")
     return 0
 
 
@@ -313,7 +364,15 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.set_defaults(comp_f=cmd_status)
     q = sub.add_parser("run", help="hand playable fixtures to the Runner until none is left")
     q.add_argument("--runner", choices=("framework", "dryrun"), default="framework")
-    q.add_argument("--backend", choices=("compose", "harbor"), default="compose")
+    q.add_argument("--backend", choices=("compose", "harbor", "apptainer"), default="compose")
+    q.add_argument("--scheduler", default=None, choices=("slurm", "local"),
+                   help="apptainer: run each fixture's job under Slurm or directly on this machine (default: the site's)")
+    q.add_argument("--site", default=None, help="apptainer: the site file (TOML; template "
+                   "framework/backends/apptainer_site.example.toml; default $EO_APPTAINER_SITE)")
+    q.add_argument("--env-file", default=None, help="the credentials file of the model seats (names only are read here)")
+    q.add_argument("--keep", action="store_true", help="compose: leave each stack up; apptainer: keep the remote run "
+                   "directories")
+    q.add_argument("--video", action="store_true", help="render the spectator video")
     q.add_argument("--runs", default=None, help="the Runner's runs directory")
     q.add_argument("--max", type=int, default=None, help="at most this many fixtures")
     q.add_argument("--fault", action="append", default=None, help="dryrun: FIXTURE@ATTEMPT=CLASS:CODE (void it)")
@@ -329,6 +388,12 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--no-write", action="store_true")
     common(q)
     q.set_defaults(comp_f=cmd_aggregate)
+    q = sub.add_parser("league-stats", help="league_table@1: fouls, cards and gait records from the match records")
+    q.add_argument("--runs", required=True, help="the Runner's runs directory (<fixture>/run-<n>/world/...)")
+    q.add_argument("--gait-replay", action="store_true", help="replay the matches without world/gait.json first")
+    q.add_argument("--repo", default=None, help="the code that played (default: this repository)")
+    common(q)
+    q.set_defaults(comp_f=cmd_league_stats)
     q = sub.add_parser("admit", help="admit an entrant to an open board")
     q.add_argument("--entry", required=True, help="Entry id (entrant@vN) or an eo-entry/1 file")
     q.add_argument("--entrant", default=None)

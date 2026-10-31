@@ -1,6 +1,6 @@
 """The rules of a Task for the seat (instruction_design_1020.md §7 item 4): RULES.md, the complete rules and every
 deviation from the rulebook, generated from sport.toml and placed in the seat (`game rules` prints it; it is the
-lock's `rules` artifact and so counts in the release digest), and the 5-10 rule bullets of the instruction's Rules
+lock's `rules` artifact and so counts in the release digest; Part A of `game rules`), and rule bullets (no longer in the instruction since 10-30; kept for the sport checks) of the Rules
 section, extracted automatically from the same text (rule_bullets; the sports whose extraction is poor are listed by
 quality() for the sport migration to rewrite by hand).
 
@@ -14,10 +14,15 @@ from __future__ import annotations
 
 import re
 
+PART_A = "# Part A: the match rules"
+PART_B = "# Part B: the competition rules"           # framework/competition/brief.py writes it (part_b)
+PART_B_NOTE = ("When this match belongs to a competition, Part B (the competition's rules: how results count, the "
+               "standings or ratings, continuity) follows Part A; without Part B the match stands on its own.")
 MAX_BULLETS = 7                      # + the closing `game rules` line: at most 8 of the template's 5-10
 MAX_BULLET_CHARS = 420
 RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
              "game", "match", "heat", "race", "points")    # [spec] keys whose text states rules, in this order
+FUNCTION_WORDS = ("of", "the", "a", "an", "its", "their", "this", "that", "these", "those")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 
 
@@ -39,9 +44,10 @@ def unit_noun(d: dict) -> str | None:
                 d.get("deviations") or []]
     for sec in sections:                          # the rule texts, the rest of the declaration, the deviations
         for v in _texts(sec):
-            m = pat.search(v)
-            if m:
-                return (m.group(1) or m.group(2)).strip()
+            for m in pat.finditer(v):
+                noun = (m.group(1) or m.group(2)).strip()
+                if noun.split()[0] not in FUNCTION_WORDS:      # "freezes after each of ..." names no unit
+                    return noun
     return None
 
 
@@ -123,15 +129,17 @@ def quality(bullets: list[str]) -> list[str]:
 
 
 def rules_md(d: dict, t: dict, ts: dict) -> str:
-    """RULES.md: everything sport.toml says about the rules of this task, nothing added: the summary, the rulebook,
-    the format, the rule texts and constants ([spec]), how the winner is decided, the continuous score and every
-    deviation from the rulebook."""
+    """RULES.md: everything sport.toml says about the rules of this task: the summary, the rulebook, the format, the
+    rule texts and constants ([spec]), how the winner is decided, the continuous score and every deviation from the
+    rulebook. This is Part A of `game rules`; a competition's own rules (the round-robin standings and their tiebreaks of
+    season.py among them) are its Part B, added at fixture time (framework/competition/brief.py)."""
     sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
     f = d["formats"][t["format"]]
     lines = [f"# {d['sport']['title']}: rules", "",
-             f"Task `{ts['task_key']}` ({ts['title']}). Generated from the sport's declaration "
-             f"(`sports/{d['sport']['name']}/sport.toml`, revision `{d['sport']['revision']}`); this file is part of "
-             "the Task's frozen release.", "",
+             f"Task `{ts['task_key']}` ({ts['title']}). Part A, the match rules, is generated from the sport's "
+             f"declaration (`sports/{d['sport']['name']}/sport.toml`, revision `{d['sport']['revision']}`) and is part "
+             "of the Task's frozen release. " + PART_B_NOTE, "",
+             PART_A, "",
              "## The match", "", cap(d["sport"]["summary"]).rstrip(".") + ".", ""]
     if rb:
         lines += [f"Rulebook: {rb.get('name', '-')}, version {rb.get('version', '-')}"
@@ -142,7 +150,13 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
               + (f"; levels {', '.join(str(x) for x in f['levels'])}" if f.get("levels") else "") + "."]
     lines.append(f"- End of the match: {ts['termination']['rule']['text']}")
     tb = d.get("tiebreaks") or {}
-    if tb.get("text"):
+    if tb.get("text") and tb.get("draw_after") and not (ts.get("scoring") or {}).get("draws"):
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+    elif tb.get("text") and (ts.get("scoring") or {}).get("draws"):    # core 0.5.2: a draw where the fixture allows
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}.")
+        lines.append("- Draws: a match ends as a draw only in a fixture that allows one (a round-robin match; `game "
+                     "spec` result says whether this one does); every other match is decided by the tiebreaks above.")
+    elif tb.get("text"):
         lines.append(f"- Winner: {tb['text'].rstrip('.')}. There are no draws.")
     sc = d.get("score") or {}
     if sc:

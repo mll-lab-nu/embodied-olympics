@@ -1,0 +1,267 @@
+# GPU training kit
+
+The official GPU training setup of the Engineer track. Every sport may adopt it; every part of it is optional for
+the agent in the seat. The resource tiers restrict resources, not methods, so the kit is in the seat image of both
+tiers. On a CPU-only seat the same code runs on the CPU.
+
+```
+          tools/images/train-kit                       bodies/gpu (robot library)                 a sport
+   ┌────────────────────────────────┐      ┌───────────────────────────────────────┐   ┌──────────────────────────┐
+   │ /opt/train (pinned venv)        │      │ chain.py   the match's execution chain │   │ seat/<robot>_robot_only  │
+   │  torch 2.14.1+cu130             │      │            read from JointPD/Arbiter   │◄──│ seat/<robot>_chain.json  │
+   │  warp-lang 1.17.0+cu12          │─────►│ twin.py    GpuTwin: MuJoCo Warp batch  │   │ sport.toml               │
+   │  mujoco 3.11 / mujoco-warp 3.11 │      │ rl.py      rsl_rl VecEnv + example     │   │  [seat.low.train_kit]    │
+   │  mjlab 1.6.0, rsl_rl 5.4.2      │      │ mjlab_compat.py  actuator + entity     │   │ tests/test_gpu_kit.py    │
+   └────────────────────────────────┘      │ parity.py  twin vs the CPU match world │   │  (parity, mandatory)     │
+          COPY --from (generator)           └───────────────────────────────────────┘   └──────────────────────────┘
+```
+
+## 1. What is pinned
+
+| Package | Version | License |
+|---|---|---|
+| Python | 3.12.14 (the seat images' base, `python:3.12.14-slim` by digest) | PSF |
+| PyTorch | 2.14.1+cu130 (CUDA 13.0 build) | BSD-3-Clause style, bundled third-party licenses |
+| NVIDIA Warp | 1.17.0+cu12 (NVIDIA's release wheel, sha256 in the lock) | Apache-2.0 |
+| MuJoCo | 3.11.0 | Apache-2.0 |
+| MuJoCo Warp | 3.11.0 | Apache-2.0 |
+| mjlab | 1.6.0 | Apache-2.0 |
+| rsl_rl (rsl-rl-lib) | 5.4.2 | BSD-3-Clause |
+
+The full lock (144 distributions) is `tools/images/train-kit/requirements.txt`. The image writes a license inventory
+of every distribution to `/opt/train/LICENSES.md`. The nvidia-* CUDA libraries are NVIDIA's and come as PyPI wheels
+with PyTorch. Image: `ghcr.io/mll-lab-nu/eai-train-kit:0.2.0` (pinned in `tools/images/digests.json`; build with
+`tools/build_images.sh train-kit`).
+
+Why these versions:
+
+- **The match runs MuJoCo 3.3.7 (C, float64). The kit runs MuJoCo 3.11.** The only MuJoCo Warp release for 3.3.7 is
+  0.0.2. It works, but the only mjlab that accepts it is 0.1.0, which predates mjlab's 1.x API. mjlab 1.0 and later
+  need MuJoCo ≥ 3.4. Parity is the same on both stacks: open loop over 2 s, the T1's trunk was within 7.5 µm on
+  3.11 and 6.2 µm on 3.3.7 + 0.0.2. So the kit pins the current, tested set, and every adopting sport's parity test
+  is the compatibility gate.
+- **NVIDIA Warp 1.17.0, not 1.18.0.** The CUDA 12 build of 1.18.0 cannot link MuJoCo Warp's blocked Cholesky
+  kernels, which are used when a model has more than 32 degrees of freedom (e.g. the Booster T2). It fails with
+  "nvvmAddNVVMContainerToProgram, may need newer version of nvJitLink" against nvJitLink 12.9. 1.16 and 1.17 work.
+- **PyTorch's CUDA 13.0 build.** It has kernels for sm_75 through sm_120, so one image runs on the RTX 4090
+  (sm_89, through the sm_86 kernels), the A100 / A40 and Blackwell (RTX PRO 6000, sm_120). The CUDA 12.6 build has
+  no sm_120 kernels ("no kernel image is available" on Blackwell), and PyTorch 2.14.1 has no CUDA 12.8 build. The
+  cost: **NVIDIA driver ≥ 580** (CUDA 13). A host with an older driver (570) cannot run the kit's torch on the GPU.
+- **Warp stays on its CUDA 12 build.** Warp compiles its own kernels with its bundled NVRTC (targets up to sm_120)
+  and does not use torch's CUDA libraries; 1.17.0+cu12 next to torch's CUDA 13 libraries passes the parity test on
+  both the T1 and the T2 (the blocked Cholesky path).
+
+## 2. The import-order rule
+
+Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`. Another order can kill the process with
+a segmentation fault (seen in a GPU-tier seat, 10-23). `bodies/gpu/_imports.py` does this, and every kit module
+imports it first. It warns if warp was imported before torch.
+
+```python
+import sys; sys.path.insert(0, "/opt/robot/lib")      # in a seat; a repository checkout works too
+from bodies.gpu import twin as T                       # torch, torch._dynamo, warp, mujoco, mujoco_warp
+```
+
+## 3. The official twin
+
+`GpuTwin(model, chain, num_envs)` holds `num_envs` copies of the match robot, alone in the sport's robot-only model
+(the match robot with the match's contact parameters, nothing else of the world). It drives them through the
+match's **execution chain**. The chain is data (`<robot>_chain.json`, schema `eo-gpu-chain/1`), read from the robot
+library's own controller objects:
+
+| Step | What the twin does | Read from |
+|---|---|---|
+| 1. Row limiter | a non-finite value keeps the previous row's; then the joint ranges; then the body's rate limit (saturated and counted) | the model's ranges; the arbiter's speed limits |
+| 2. Latency | the row acts `latency_physics_steps` later (a queue) | JointPD's delay; the sport's D |
+| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (agent gains clipped only at the simulator's stability bound, bodies/gainbound.py), feed-forward |
+| 4. Motors | torque-rate limit, the vendor's torque-speed envelope, the torque limit | `servo.Actuators` |
+
+Joints the rows do not command are held at `hold_q` with their gains, e.g. a walking policy's stance. The twin also
+supports the referee's hold of the free root (`reset(..., hold_root_s=...)`), batched resets, sensors and sites.
+
+`chain.CpuChain` runs the same chain on MuJoCo C for one robot. Its equality with the library is tested bit for bit:
+`bodies/gpu/tests/test_chain.py` covers the G1 and H1-2 arbiter; each sport's own test covers its controller.
+
+```python
+import torch
+from bodies.gpu import twin as T
+tw = T.GpuTwin("/opt/robot/booster_t1_23dof_robot_only.xml", "/opt/robot/booster_t1_23dof_chain.json",
+               num_envs=4096)
+st = tw.reset()                        # rest pose, stand height
+for k in range(100):
+    st = tw.step(tw.row + 0.05 * torch.randn_like(tw.row))   # rows (num_envs, n_joints): one control step
+print(st["root_pos"][:4], T.throughput(tw))
+```
+
+## 4. mjlab + rsl_rl quickstart
+
+**rsl_rl directly on the twin** (`bodies/gpu/rl.py`). `TwinEnv` is rsl_rl's `VecEnv`: one step is one control step
+and actions become rows. `WalkTask` is a worked example (velocity-command tracking for a legged robot). Subclass
+`TwinEnv` for your own task: `observations()`, `rewards()`, `terminated()`, `reset_envs(ids)`.
+
+```
+cd /opt/robot/lib && /opt/train/bin/python -m bodies.gpu.rl \
+    --model /opt/robot/booster_t1_23dof_robot_only.xml --chain /opt/robot/booster_t1_23dof_chain.json \
+    --envs 4096 --iters 300 --out /app/output/ppo_t1          # tensorboard logs, model_*.pt, policy.npz
+```
+
+```python
+from bodies.gpu import rl, twin as T
+env = rl.WalkTask(T.GpuTwin(model, chain, num_envs=4096))
+run = rl.runner(env, "/app/output/ppo", iters=300)   # rsl_rl OnPolicyRunner (mjlab's), PPO defaults of mjlab
+run.learn(300)
+rl.export(run, env, "/app/output/ppo/policy.npz")     # the actor as numpy arrays for the match program
+```
+
+**mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
+curriculum, domain randomization) with the match robot and chain:
+
+```python
+from bodies.gpu import mjlab_compat as MC
+robot = MC.entity_cfg(model, chain)             # EntityCfg: the robot, rest pose, ChainActuatorCfg on every joint
+sim = MC.sim_cfg(model)                         # SimulationCfg with the match model's <option>
+floor = MC.floor_spec_fn(model)                 # SceneCfg.spec_fn: the match floor (friction, solref)
+decimation = MC.decimation(chain)               # one action = one row = one control step
+```
+
+`ChainActuator` runs the same chain as the twin. Driven open loop with the same rows, an mjlab scene and the twin
+agree to 1e-6 rad over 2 s (T1).
+
+## 5. The parity test (mandatory for every adopter)
+
+`bodies/gpu/parity.py` runs the twin (MuJoCo Warp, float32) against the CPU match world (MuJoCo 3.3.7, float64, in a
+subprocess with the match's Python). It has three trials:
+
+| Trial | What | Tolerance |
+|---|---|---|
+| open | the same rows on both sides (rest + 0.05 rad sines), root free | 2 s: root ≤ 1 cm, joints ≤ 0.05 rad |
+| held | closed loop (`row = q_ref + 0.5 (q_ref - q)`), root held 0.5 m above the floor: the chain alone | 4 s: joints ≤ 0.002 rad, tracking error within 5 % |
+| closed | the same controller, root free | 1 s: root ≤ 1 cm, joints ≤ 0.05 rad |
+
+The held and closed trials compare strictly only until the first self-contact. Contacts make single trajectories
+diverge, and MuJoCo Warp is not bit-reproducible: with the feet on the floor, two GPU runs of the same trial differed
+by up to 0.02 rad.
+
+```
+/opt/train/bin/python -m bodies.gpu.parity --model M.xml --chain C.json [--cpu module:factory] --out report.json
+```
+
+`--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator, e.g. soccer's
+`robot_sim:parity_reference`.
+
+Results on an RTX 4090 (largest deviation within the strict window):
+
+| Robot (sport) | open: joints / root | held: joints | closed: joints / root (window) |
+|---|---|---|---|
+| Booster T1 (soccer_hsl), vs robot_sim | 1.0e-3 rad / 7.5 µm (4 s) | 4.3e-7 rad (4 s) | 4.7e-3 rad / 0.10 mm (4 s, falling) |
+| Booster T2 (soccer_hsl), vs robot_sim | 3.7e-3 rad / 0.14 mm (4 s) | 2.1e-6 rad (4 s) | 7e-5 rad / 7 µm (2.16 s, to the first self-contact) |
+| Unitree G1 + racket (badminton_g1), vs CpuChain | 4e-4 rad / 0.17 mm (1 s), 0.014 rad / 2 mm (2 s) | 6.2e-4 rad (0.54 s, to the first arm–body contact) | 6.3e-4 rad / 49 µm (0.54 s) |
+
+The same tests on cluster B passed on both GPU types: an A100-SXM4-40GB and an A40, driver 595, run in the kit image
+plus the match's MuJoCo under apptainer. The A100 numbers were within 2× of the 4090's above (G1 open loop by 2 s:
+0.022 rad).
+
+The CUDA 13.0 build (kit 0.2.0) gives the same numbers on the RTX 4090 (driver 580), against CpuChain: T1 open
+1.0e-3 rad / 7.5 µm, held 4.3e-7 rad, closed 4.7e-3 rad / 0.11 mm (4 s); T2 open 4.3e-3 rad / 0.14 mm, held
+2.1e-6 rad, closed 1.4e-5 rad / 2 µm (2.16 s, to the first self-contact); G1 (`tests/test_twin_gpu.py`) open
+9.5e-7 rad.
+
+### Throughput
+
+`twin.throughput`: robot control steps per second (one robot advanced one control step, through the whole chain).
+
+| Robot (control step, physics steps per control step) | GPU | 1024 worlds | 4096 | 8192 | simulated s / wall s at 8192 |
+|---|---|---|---|---|---|
+| Booster T1 (20 ms, 4) | A100 | 185 k | 339 k | 389 k | 7 800 |
+| | A40 | 181 k | 298 k | 321 k | 6 400 |
+| Booster T2 (20 ms, 4) | A100 | 146 k | 263 k | 304 k | 6 100 |
+| | A40 | 139 k | 203 k | 207 k | 4 100 |
+| G1 + racket (10 ms, 10) | A100 | 60 k | 111 k | 131 k | 1 300 |
+| | A40 | 56 k | 87 k | 103 k | 1 000 |
+
+### PPO smoke test
+
+`python -m bodies.gpu.rl`: T1 `WalkTask`, 4096 worlds, 300 iterations × 24 steps (29.5 M environment steps).
+
+| GPU | Wall time | Env steps / s | Mean reward, iteration 0 → 299 | Mean episode length (of 1000) |
+|---|---|---|---|---|
+| A100 | 497 s | 59 k | 0.21 → 35.3 | 48 → 947 |
+| A40 | 646 s | 46 k | 0.89 → 29.0 | 72 → 810 |
+
+The robots learn to stay up for most of the 20 s episode. A walking gait needs thousands of iterations: the 10-27 runs
+needed 1400 for the T1 on a 4090. PPO runs at about 1/6 of the raw twin's rate because of the example task's
+observations, rewards and resets, plus the PPO update.
+
+## 6. Adopting the kit in a sport
+
+1. Ship the robot-only model of the match robot as one self-contained file: `model.self_contained(xml)` inlines the
+   collision meshes and drops visual ones, and `model.same_physics` checks the result. Add a script that writes
+   `seat/<robot>_chain.json` from the library's controller with `chain.from_joint_pd` or `chain.from_arbiter`. Examples: `soccer_hsl/seat/
+   make_robot_only.py`, `badminton_g1/seat/make_twin.py`.
+2. In `sport.toml`, list the two files in `[seat.low] files`. Add `[seat.low.train_kit]` with `twins = [{ name,
+   model, chain }]` and `notes = [...]` (the sport's notes and its parity numbers; `read_first` is the old name).
+   `tools/generate.py` then does three things:
+   - starts the seat image `FROM eai-train-base` (the seat's python base with the kit's `/opt/train` as one shared
+     layer: `tools/build_images.sh train-kit train-base`) and copies the kit's code into `/opt/robot/lib/bodies/gpu`;
+   - checks the import in the image build;
+   - writes the kit's facts into the instruction's chapter 5 (Resources & Practice), subsection "GPU training kit":
+     the kit's Python and pinned versions, the CPU fallback when the seat has no GPU, the import order, the twins,
+     the parity test's tolerances (`parity.TOLERANCES`), the README path and the sport's notes
+     (`framework/task/instruction.py` `kit_lines`, from `generate.py` `kit_facts`).
+3. Add the toolkit manifest entries with sha256 (`python3 -m skilleval.toolkit check seat/toolkit.toml --fix`):
+   `gpu_training_env`, `gpu_twin`, `execution_chain`, and so on.
+4. Add `tests/test_gpu_kit.py`:
+   - the shipped chain equals the library's;
+   - CpuChain equals the sport's controller bit for bit;
+   - `parity.run(...)` has no failures on a GPU.
+
+Adopted: soccer_hsl (Booster T1 / T2) and badminton_g1 (G1 + racket).
+
+## 7. MuJoCo Warp feature audit of the 16 core sports
+
+Each world's MJCF was compiled with MuJoCo 3.11 and put on MuJoCo Warp (`put_model`, `put_data`, 4 worlds). It was
+then stepped 100–200 times from its placed state and compared roughly with MuJoCo C (no NaN, similar contact
+counts). The MJCF had no blocker in any sport. What remains is the Python physics each world applies between steps.
+
+| Sport (branch checked) | MJCF under MuJoCo Warp | Verdict | What needs work |
+|---|---|---|---|
+| Table tennis G1 (#421) | runs; the ball's fluid drag and Magnus match C (bounce 0.2466 m both) | needs work | the G1 chain (kit), referee contact scans, serve writes |
+| Badminton G1 (#415) | runs | needs work | the shuttle is Python (drag, net, floor); the racket impact uses `mj_jac` / `solve_m` per world |
+| Tennis (no G1 world yet; H1-2 audited) | runs | needs work | build the G1 world; the ball is all Python (drag, Magnus, bounce, racket test) |
+| RoboCup HSL 3v3 T1/T2 (#408) | runs from the reset state | needs work (adopted for the robot) | ball rolling resistance (`xfrc_applied`), referee writes |
+| Beach volleyball G1 (#386) | runs | needs work (largest) | the ball is a mocap body with Python flight; ball–robot impulses in Python; FALCON |
+| Basketball 3x3 G1 (#410) | runs, qpos within 7e-6 of C | needs work | ball aero via `xfrc_applied`; `eq_data` must be batched; runtime contype/conaffinity changes are not honoured by MuJoCo Warp |
+| Baseball G1 (old branch) | runs; NaN-risk warning on condim-6 pairs with zero rolling friction | needs work | ball aero; Python bat–ball impulse; batched `eq_data`; MJCF fix (rolling friction ≥ 1e-5) |
+| Wheeled soccer SSL 11v11 (main) | runs with nconmax ≥ 128 (at 64 the CUDA context crashed) | needs work | 1 kHz base PD, dribbler, kicker state machine, grip via `qfrc_applied` |
+| Drone 5-inch (main) | runs (a free body, RK4) | needs work | the whole vehicle is Python (`xfrc_applied`: rotors, drag, battery); the match observes an FPV image |
+| Full-size racing car (#406) | runs | needs work | the whole car is Python (`mj_ray` suspension, tyres, drivetrain, aero); camera images |
+| Stunt car (branch sport/stuntcar-flat; rules pending) | runs | needs work | jet thrusters and gas model via `xfrc_applied`; mass and inertia change at run time (batched model fields) |
+| Curling G1 (#353) | runs (the delivery only) | needs work | ice friction computed in Python from contact forces; the stone's travel is an analytic model |
+| Billiards G1 (branch) | runs (the stroke stage); from an unsettled state MuJoCo Warp went NaN where C auto-resets | needs work, table not supported | the table is pooltool (event-based, CPU): stop the twin at cue–ball contact; batched `eq_data` |
+| Sprint 100 m G1 (athletics branch) | runs, qpos within 8e-7 of C | **works** (with the kit's G1 chain) | optional running policy; disqualification contact changes at run time |
+| Hurdles 110 m G1 (athletics branch) | runs | **works** (with the kit's G1 chain) | hurdle resets are qpos writes |
+| Javelin G1 (#382) | runs | needs work (small) | javelin aero via `xfrc_applied` while it flies |
+
+Cross-cutting:
+
+- 15 of 16 worlds trigger MuJoCo Warp's "at most 1 contact" warning for some CCD pairs (cylinders, capsule–mesh).
+  The robots' feet are spheres, so ground support is unaffected.
+- MuJoCo Warp precomputes the contact filter, so `geom_contype` / `conaffinity` changed at run time are ignored.
+  `eq_data`, masses and friction need batched model fields.
+- MuJoCo Warp has no auto-reset on bad accelerations. Training loops must detect NaN per world and reset.
+- Undersized contact buffers can crash the CUDA context instead of reporting an overflow, so size `nconmax`
+  generously (the twin's defaults are generous).
+
+## 8. Known gaps
+
+- The twin is the robot alone. Balls, shuttles and opponents are the sport's to add. Where a sport's physics lives
+  in Python between `mj_step` calls (drag, impacts, vehicle models), it must be ported to batched torch before it
+  can run on the GPU (section 7).
+- The legs of a robot walked by a policy (e.g. FALCON in badminton) are held in the twin. The policy is not ported.
+- float32 and a newer MuJoCo: statistics agree, single trajectories after impacts do not.
+- Sensing noise is drawn from torch's generator: the match's distribution, not its numbers.
+- Warp compiles its kernels into `WARP_CACHE_PATH` (the seat sets `/tmp/warp-cache`). Under apptainer with
+  `--containall`, `/tmp` is a 64 MB tmpfs and the kernel cache does not fit: the process dies with a bus error (seen
+  on cluster B). Bind a disk directory to `/tmp`, or point `WARP_CACHE_PATH` at one.
+- MuJoCo Warp gives at most one contact for some CCD pairs (cylinder–cylinder, cylinder–box, capsule–mesh). It warns
+  about this.

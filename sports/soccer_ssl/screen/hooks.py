@@ -16,7 +16,8 @@ from __future__ import annotations
 
 FORMAT = "match"
 ACTION_LEVEL = "high"
-DELAY = 1                   # control steps (10 ms) = sport.toml [timing] reaction_delay_steps (soccer_ssl-5: 1; was 2)
+DELAY = 0                   # the hooks' simulated program latency (control steps; tools/screen/play.py --program-latency
+                            # sets one): 0, core/local.py's loop (the declared reaction delay D = 1 it mirrored is removed, core 0.5.0)
 LEVELS = [2, 3]             # the official opponent levels (L1 is the warm-up)
 REFERENCE = "reference"
 REPLICAS = ["reference_rep1", "reference_rep2"]

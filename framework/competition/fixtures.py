@@ -42,6 +42,8 @@ def build(comp, task, row, *, entries: dict, codes: dict, carry_in: dict, create
           "created": {"by": created_by, "at": created_at}}
     if row.depends_on:
         fx["depends_on"] = list(row.depends_on)
+    if getattr(row, "draws", False):          # core 0.5.2: the strategy's choice (a round-robin fixture)
+        fx["draws"] = True
     fx["fixture_digest"] = canon.digest(fx)
     bad = problems(fx, task)
     if bad:
@@ -81,6 +83,8 @@ def problems(fx: dict, task=None) -> list[str]:
             bad.append(f"first {fx.get('first')!r} is not one of {task.first_choices}")
         if (fx.get("task") or {}).get("release") != task.release:
             bad.append("the task release is not the catalog's")
+        if fx.get("draws") and not task.draw_after:
+            bad.append(f"the fixture allows a draw but Task {task.key} cannot end in one (no scoring.draws)")
         if task.continuity and fx.get("continuity") != task.continuity:
             bad.append(f"continuity {fx.get('continuity')} but the release is the {task.continuity} variant")
     return bad
